@@ -109,7 +109,7 @@ pub enum FetchVerifiedNodeShasumsError {
     },
 }
 
-/// Errors raised by [`crate::fetch_verified_bun_shasums_file`].
+/// Errors raised by [`crate::fetch_verified_bun_shasums_file_cached`].
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum FetchVerifiedBunShasumsError {
     #[diagnostic(transparent)]

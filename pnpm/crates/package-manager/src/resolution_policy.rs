@@ -182,7 +182,9 @@ pub fn create_configured_registry_resolver(
         chain.push(Box::new(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun))
-                .with_platforms(platforms.clone()),
+                .with_platforms(platforms.clone())
+                .with_cache_dir(config.cache_dir.clone())
+                .with_retry_opts(config.retry_opts()),
         ));
         chain.push(Box::new(
             RustupResolver::new(Arc::clone(&http_client))

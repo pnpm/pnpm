@@ -11,7 +11,7 @@ use super::{
     fetch_shasums_file_cached,
     fetch_shasums_file_cached_with_auth_headers,
     fetch_shasums_file_cached_with_retry,
-    fetch_verified_bun_shasums_file,
+    fetch_verified_bun_shasums_file_cached,
     fetch_verified_node_shasums,
     fetch_verified_node_shasums_file_cached,
     fetch_verified_node_shasums_file_cached_with_auth_headers,
@@ -676,9 +676,11 @@ async fn fetch_served_bun_shasums(
         .create_async()
         .await;
     let client = pnpm_network::ThrottledClient::new_for_installs();
-    fetch_verified_bun_shasums_file(
+    fetch_verified_bun_shasums_file_cached(
         &client,
         &format!("{}/bun-v1.2.3/SHASUMS256.txt.asc", server.url()),
+        None,
+        RetryOpts { retries: 0, ..RetryOpts::default() },
     )
     .await
 }
@@ -696,12 +698,65 @@ async fn fetches_bun_shasums_when_signature_verifies() {
 }
 
 #[tokio::test]
-async fn rejects_tampered_bun_shasums() {
-    let tampered = BUN_1_2_3_SIGNED_SHASUMS.replacen("43dfc0de", "00000000", 1);
+async fn verified_bun_fetch_does_not_cache_a_tampered_file() {
+    let mut server = mockito::Server::new_async().await;
+    let signed = server
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc")
+        .with_status(200)
+        .with_body(BUN_1_2_3_SIGNED_SHASUMS.replacen("43dfc0de", "00000000", 1))
+        .expect(2)
+        .create_async()
+        .await;
+    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/bun-v1.2.3/SHASUMS256.txt.asc", server.url());
+    let no_retry = RetryOpts { retries: 0, ..RetryOpts::default() };
 
-    let err = fetch_served_bun_shasums(&tampered).await.expect_err("tampered list must fail");
+    for _ in 0..2 {
+        let err =
+            fetch_verified_bun_shasums_file_cached(&client, &url, Some(cache_dir.path()), no_retry)
+                .await
+                .expect_err("tampered list must fail");
+        assert!(matches!(err, FetchVerifiedBunShasumsError::SignatureInvalid { .. }));
+    }
+    signed.assert_async().await;
+}
 
-    assert!(matches!(err, FetchVerifiedBunShasumsError::SignatureInvalid { .. }));
+/// A pre-seeded entry that Bun did not sign is a miss: the cache
+/// directory is project-configurable. The refetched genuine file replaces
+/// it and serves the next read: the mock expects exactly one hit.
+#[tokio::test]
+async fn seeded_bun_cache_without_valid_signature_is_refetched() {
+    let mut server = mockito::Server::new_async().await;
+    let signed = server
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc")
+        .with_status(200)
+        .with_body(BUN_1_2_3_SIGNED_SHASUMS)
+        .expect(1)
+        .create_async()
+        .await;
+    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/bun-v1.2.3/SHASUMS256.txt.asc", server.url());
+    let no_retry = RetryOpts { retries: 0, ..RetryOpts::default() };
+    write_cached_shasums(
+        Some(cache_dir.path()),
+        ShasumsTrust::Verified,
+        &url,
+        BUN_1_2_3_SIGNED_SHASUMS.replacen("43dfc0de", "00000000", 1).as_bytes(),
+    );
+
+    let refetched =
+        fetch_verified_bun_shasums_file_cached(&client, &url, Some(cache_dir.path()), no_retry)
+            .await
+            .expect("seeded entry rejected, genuine file fetched");
+    let cached =
+        fetch_verified_bun_shasums_file_cached(&client, &url, Some(cache_dir.path()), no_retry)
+            .await
+            .expect("genuine file now serves from the cache");
+
+    assert_eq!(refetched, cached);
+    signed.assert_async().await;
 }
 
 fn node_22_11_0_signature() -> Vec<u8> {

@@ -1,4 +1,7 @@
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
 use pretty_assertions::assert_eq;
 
 use super::{
@@ -68,9 +71,15 @@ async fn a_release_bun_did_not_sign_is_refused() {
         .await;
     let mirror = format!("{}/bun", server.url());
 
-    let err = read_bun_assets(&ThrottledClient::new_for_installs(), Some(&mirror), "1.2.3")
-        .await
-        .expect_err("there is no signature to verify");
+    let err = read_bun_assets(
+        &ThrottledClient::new_for_installs(),
+        Some(&mirror),
+        None,
+        RetryOpts { retries: 0, ..RetryOpts::default() },
+        "1.2.3",
+    )
+    .await
+    .expect_err("there is no signature to verify");
 
     assert!(matches!(err, ReadBunAssetsError::FetchVerifiedShasums(_)));
 }

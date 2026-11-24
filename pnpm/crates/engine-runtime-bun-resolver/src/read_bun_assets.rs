@@ -8,7 +8,10 @@
 //! [`PlatformAssetResolution`] entries
 //! the lockfile records.
 
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 use derive_more::{
     Display,
@@ -18,7 +21,7 @@ use miette::Diagnostic;
 use pnpm_crypto_shasums_file::{
     FetchVerifiedBunShasumsError,
     ShasumsFileItem,
-    fetch_verified_bun_shasums_file,
+    fetch_verified_bun_shasums_file_cached,
 };
 use pnpm_lockfile::{
     BinaryArchive,
@@ -28,7 +31,10 @@ use pnpm_lockfile::{
     PlatformAssetResolution,
     PlatformAssetTarget,
 };
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
 use ssri::Integrity;
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -50,13 +56,20 @@ pub enum ReadBunAssetsError {
 pub async fn read_bun_assets(
     http_client: &ThrottledClient,
     mirror: Option<&str>,
+    cache_dir: Option<&Path>,
+    retry_opts: RetryOpts,
     version: &str,
 ) -> Result<Vec<PlatformAssetResolution>, ReadBunAssetsError> {
     let release = release_base(mirror, version);
     let integrities_url = format!("{release}/SHASUMS256.txt.asc");
-    let items = fetch_verified_bun_shasums_file(http_client, &integrities_url)
-        .await
-        .map_err(ReadBunAssetsError::FetchVerifiedShasums)?;
+    let items = fetch_verified_bun_shasums_file_cached(
+        http_client,
+        &integrities_url,
+        cache_dir,
+        retry_opts,
+    )
+    .await
+    .map_err(ReadBunAssetsError::FetchVerifiedShasums)?;
 
     let mut variants = Vec::new();
     for item in items {

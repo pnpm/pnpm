@@ -19,9 +19,11 @@
 //! entries under it must never carry more authority than the project
 //! that could have written them:
 //!
-//! - Signed-channel readers persist the detached signature next to the
-//!   body and re-verify it against the embedded release keys on every
-//!   read (see `fetch_verified_node_shasums_file_cached`), so a
+//! - Signed-channel readers persist the signature with the body (a
+//!   detached signature next to it for Node.js, the clearsigned file
+//!   itself for Bun) and re-verify it against the embedded release keys
+//!   on every read (see `fetch_verified_node_shasums_file_cached` and
+//!   `fetch_verified_bun_shasums_file_cached`), so a
 //!   pre-seeded entry is only accepted if it is a genuine release
 //!   body.
 //! - Unverified entries are trusted on read, which grants a project
@@ -60,7 +62,7 @@ pub const RUNTIME_SHASUMS_CACHE_DIR: &str = "v11/runtime-shasums";
 /// written. Each class caches into its own subtree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ShasumsTrust {
-    /// The body's detached `OpenPGP` signature verified against the
+    /// The body's `OpenPGP` signature verified against the
     /// embedded release keys.
     Verified,
     /// The body is trusted only as far as the TLS fetch that produced

@@ -1,6 +1,9 @@
 //! Resolves `bun@tool:<spec>` (alias `bun@runtime:<spec>`) dependencies.
 
-use std::sync::Arc;
+use std::{
+    path::PathBuf,
+    sync::Arc,
+};
 
 use derive_more::{
     Display,
@@ -11,7 +14,10 @@ use pnpm_lockfile::{
     LockfileResolution,
     VariationsResolution,
 };
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
 use pnpm_resolving_npm_resolver::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
 use pnpm_resolving_resolver_base::{
     LatestInfo,
@@ -64,11 +70,23 @@ pub struct BunResolver {
     /// `tools.bun.mirror`: where Bun's releases are downloaded from.
     pub mirror: Option<String>,
     pub platforms: VariantPlatforms,
+    /// The pnpm cache directory, which keeps each release's SHASUMS file.
+    /// `None` fetches the file on every resolution.
+    pub cache_dir: Option<PathBuf>,
+    /// How often a failed SHASUMS fetch is retried.
+    pub retry_opts: RetryOpts,
 }
 
 impl BunResolver {
     pub fn new(http_client: Arc<ThrottledClient>, npm_resolver: Arc<dyn Resolver>) -> Self {
-        Self { http_client, npm_resolver, mirror: None, platforms: VariantPlatforms::default() }
+        Self {
+            http_client,
+            npm_resolver,
+            mirror: None,
+            platforms: VariantPlatforms::default(),
+            cache_dir: None,
+            retry_opts: RetryOpts::default(),
+        }
     }
 
     #[must_use]
@@ -82,6 +100,20 @@ impl BunResolver {
     #[must_use]
     pub fn with_mirror(mut self, mirror: Option<&str>) -> Self {
         self.mirror = mirror.map(ToString::to_string);
+        self
+    }
+
+    /// Keep each release's SHASUMS file under the pnpm cache directory.
+    #[must_use]
+    pub fn with_cache_dir(mut self, cache_dir: PathBuf) -> Self {
+        self.cache_dir = Some(cache_dir);
+        self
+    }
+
+    /// Retry a failed SHASUMS fetch under `retry_opts`.
+    #[must_use]
+    pub fn with_retry_opts(mut self, retry_opts: RetryOpts) -> Self {
+        self.retry_opts = retry_opts;
         self
     }
 }
@@ -153,9 +185,15 @@ impl BunResolver {
         &self,
         version: &str,
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
-        let variants = read_bun_assets(&self.http_client, self.mirror.as_deref(), version)
-            .await
-            .map_err(|err| Box::new(BunResolverError::ReadAssets(err)) as ResolveError)?;
+        let variants = read_bun_assets(
+            &self.http_client,
+            self.mirror.as_deref(),
+            self.cache_dir.as_deref(),
+            self.retry_opts,
+            version,
+        )
+        .await
+        .map_err(|err| Box::new(BunResolverError::ReadAssets(err)) as ResolveError)?;
         Ok(self.platforms.retain(variants))
     }
 

@@ -8,6 +8,7 @@ use std::{
 
 use pnpm_network::{
     AuthHeaders,
+    RetryOpts,
     ThrottledClient,
 };
 
@@ -22,7 +23,7 @@ use crate::{
         read_cached_shasums,
         write_cached_shasums,
     },
-    fetch_shasums_file_raw,
+    fetch_shasums_file_raw_with_auth,
     parse_shasums_file,
     signatures::{
         cleartext_signed_by_trusted_key,
@@ -146,16 +147,35 @@ const BUN_RELEASE_KEYS: &[TrustedReleaseKey] = &[TrustedReleaseKey {
 
 /// Download a Bun release's clearsigned `SHASUMS256.txt.asc` and parse its
 /// rows once its signature verifies against the embedded Bun release key.
-pub async fn fetch_verified_bun_shasums_file(
+///
+/// Backed by the disk cache when `cache_dir` is given. The cache stores the
+/// signed file, and a cache hit re-verifies its signature: the cache
+/// directory is project-configurable, so a pre-seeded entry must prove it
+/// is a genuine release before it is served. Any verification failure is a
+/// miss and the file is refetched under `retry_opts`.
+/// `signed_shasums_url` must be version-pinned, a mutable URL must never be
+/// handed to the cache.
+pub async fn fetch_verified_bun_shasums_file_cached(
     http_client: &ThrottledClient,
     signed_shasums_url: &str,
+    cache_dir: Option<&Path>,
+    retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchVerifiedBunShasumsError> {
-    let message = fetch_shasums_file_raw(http_client, signed_shasums_url).await
-        .map_err(FetchVerifiedBunShasumsError::Fetch)?;
+    if let Some(message) =
+        read_cached_shasums(cache_dir, ShasumsTrust::Verified, signed_shasums_url, None)
+        && let Ok(Some(text)) = cleartext_signed_by_trusted_key(&message, BUN_RELEASE_KEYS)
+    {
+        return Ok(parse_shasums_file(&text));
+    }
+    let message =
+        fetch_shasums_file_raw_with_auth(http_client, signed_shasums_url, None, retry_opts)
+            .await
+            .map_err(FetchVerifiedBunShasumsError::Fetch)?;
     let url = || signed_shasums_url.to_string();
     let text = cleartext_signed_by_trusted_key(&message, BUN_RELEASE_KEYS)
         .map_err(|error| FetchVerifiedBunShasumsError::SignatureUnreadable { url: url(), error })?
         .ok_or_else(|| FetchVerifiedBunShasumsError::SignatureInvalid { url: url() })?;
+    write_cached_shasums(cache_dir, ShasumsTrust::Verified, signed_shasums_url, message.as_bytes());
     Ok(parse_shasums_file(&text))
 }
 

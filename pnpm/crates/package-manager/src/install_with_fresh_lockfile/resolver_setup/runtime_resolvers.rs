@@ -30,7 +30,9 @@ pub(super) fn runtime_resolvers(
         Box::new(
             BunResolver::new(Arc::clone(inputs.fetching.http_client), Arc::clone(npm_resolver))
                 .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun))
-                .with_platforms(platforms.clone()),
+                .with_platforms(platforms.clone())
+                .with_cache_dir(inputs.config.cache_dir.clone())
+                .with_retry_opts(inputs.config.retry_opts()),
         ),
         Box::new(
             RustupResolver::new(Arc::clone(inputs.fetching.http_client))
