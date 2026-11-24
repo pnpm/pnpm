@@ -12,16 +12,22 @@ use pnpm_network::{
 };
 
 use crate::{
+    FetchVerifiedBunShasumsError,
     FetchVerifiedNodeShasumsError,
     ShasumsFileItem,
+    TrustedReleaseKey,
     disk_cache::{
         ShasumsTrust,
         read_cached_bytes,
         read_cached_shasums,
         write_cached_shasums,
     },
+    fetch_shasums_file_raw,
     parse_shasums_file,
-    signatures::is_signed_by_trusted_node_release_key,
+    signatures::{
+        cleartext_signed_by_trusted_key,
+        is_signed_by_trusted_node_release_key,
+    },
 };
 
 /// Fetch a Node.js release's `SHASUMS256.txt` and verify its
@@ -129,6 +135,28 @@ async fn fetch_verified_node_shasums_file_cached_inner(
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, shasums_url, body.as_bytes());
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, &signature_url, &signature);
     Ok(parse_shasums_file(&body))
+}
+
+/// Bun's release signing key, as Bun's official Docker images embed it
+/// (<https://github.com/oven-sh/bun/tree/main/dockerhub>).
+const BUN_RELEASE_KEYS: &[TrustedReleaseKey] = &[TrustedReleaseKey {
+    fingerprint: "F3DCC08A8572C0749B3E18888EAB4D40A7B22B59",
+    armored_key: include_str!("bun-release-key.asc"),
+}];
+
+/// Download a Bun release's clearsigned `SHASUMS256.txt.asc` and parse its
+/// rows once its signature verifies against the embedded Bun release key.
+pub async fn fetch_verified_bun_shasums_file(
+    http_client: &ThrottledClient,
+    signed_shasums_url: &str,
+) -> Result<Vec<ShasumsFileItem>, FetchVerifiedBunShasumsError> {
+    let message = fetch_shasums_file_raw(http_client, signed_shasums_url).await
+        .map_err(FetchVerifiedBunShasumsError::Fetch)?;
+    let url = || signed_shasums_url.to_string();
+    let text = cleartext_signed_by_trusted_key(&message, BUN_RELEASE_KEYS)
+        .map_err(|error| FetchVerifiedBunShasumsError::SignatureUnreadable { url: url(), error })?
+        .ok_or_else(|| FetchVerifiedBunShasumsError::SignatureInvalid { url: url() })?;
+    Ok(parse_shasums_file(&text))
 }
 
 async fn fetch_node_shasums_bytes(
