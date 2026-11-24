@@ -13,10 +13,10 @@ use super::{
     fetch_verified_node_shasums,
     fetch_verified_node_shasums_file_cached,
     fetch_verified_node_shasums_file_cached_with_auth_headers,
-    is_signed_by_trusted_node_release_key,
     parse_shasums_file,
     pick_file_checksum_from_shasums_file,
     read_cached_shasums,
+    signatures::is_signed_by_trusted_node_release_key,
     write_cached_shasums,
 };
 use pnpm_network::{
