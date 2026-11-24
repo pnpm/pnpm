@@ -3,6 +3,7 @@
 //! The codes are upstream's, which the install reporter classifies by:
 //! see each variant for the stage it stands for.
 
+use crate::ReleaseSignatureError;
 use derive_more::{
     Display,
     Error,
@@ -102,6 +103,30 @@ pub enum FetchVerifiedNodeShasumsError {
         "The OpenPGP signature of {url} does not match any trusted Node.js release key. The downloaded Node.js runtime cannot be verified as a genuine release."
     )]
     #[diagnostic(code(ERR_PNPM_NODE_SHASUMS_SIGNATURE_INVALID))]
+    SignatureInvalid {
+        #[error(not(source))]
+        url: String,
+    },
+}
+
+/// Errors raised by [`crate::fetch_verified_bun_shasums_file`].
+#[derive(Debug, Display, Error, Diagnostic)]
+pub enum FetchVerifiedBunShasumsError {
+    #[diagnostic(transparent)]
+    Fetch(#[error(source)] FetchShasumsFileError),
+
+    #[display("Could not check the OpenPGP signature of {url}")]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
+    SignatureUnreadable {
+        url: String,
+        #[error(source)]
+        error: ReleaseSignatureError,
+    },
+
+    #[display(
+        "The OpenPGP signature of {url} does not match the Bun release key. The downloaded Bun runtime cannot be verified as a genuine release."
+    )]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
     SignatureInvalid {
         #[error(not(source))]
         url: String,

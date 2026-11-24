@@ -11,6 +11,9 @@
 //! - [`fetch_verified_node_shasums_file`], download a Node.js release
 //!   SHASUMS file, verify its detached `OpenPGP` signature against the
 //!   embedded Node.js release keys, then parse the trusted body.
+//! - [`fetch_verified_bun_shasums_file`], download a Bun release's
+//!   clearsigned SHASUMS file and parse it once Bun's release key
+//!   verifies it.
 //! - [`pick_file_checksum_from_shasums_file`], re-parse a previously
 //!   downloaded body to extract the integrity of a single file. The
 //!   verifier path uses it when only one variant's hash is needed.
@@ -21,6 +24,7 @@ extern crate pnpm_http as reqwest;
 pub use disk_cache::RUNTIME_SHASUMS_CACHE_DIR;
 pub use errors::{
     FetchShasumsFileError,
+    FetchVerifiedBunShasumsError,
     FetchVerifiedNodeShasumsError,
     PickFileChecksumError,
 };
@@ -30,6 +34,7 @@ pub use signatures::{
     is_signed_by_trusted_key,
 };
 pub use verified::{
+    fetch_verified_bun_shasums_file,
     fetch_verified_node_shasums,
     fetch_verified_node_shasums_file,
     fetch_verified_node_shasums_file_cached,
