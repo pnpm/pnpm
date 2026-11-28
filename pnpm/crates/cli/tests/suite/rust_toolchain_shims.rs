@@ -212,7 +212,9 @@ fn without_rustup_the_rustup_shim_answers_from_the_store() {
         format!(
             "{} (overridden by '{}')",
             toolchain_name("1.95.0"),
-            project.join("rust-toolchain.toml").display(),
+            // The shim reports the working directory with its links
+            // resolved, which a temporary directory on macOS has.
+            fs::canonicalize(project.join("rust-toolchain.toml")).unwrap().display(),
         ),
     );
 
