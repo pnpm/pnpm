@@ -10,6 +10,10 @@ use pnpm_testing_utils_registry::{
     command_env::CommandTestExt,
 };
 use pretty_assertions::assert_eq;
+use sha2::{
+    Digest,
+    Sha512,
+};
 use std::{
     fs,
     path::{
@@ -1017,6 +1021,98 @@ fn store_add_of_a_tarball_directory_warms_the_store_recursively() {
         .expect("run the offline install");
     assert!(output.status.success(), "{output:?}");
     for name in ["foo", "bar"] {
+        assert!(
+            workspace
+                .join("node_modules/@pnpm.e2e")
+                .join(name)
+                .join("package.json")
+                .exists(),
+        );
+    }
+}
+
+/// The pnpm half of the Nix recipe in `pnpm/docs/nix.md`: each tarball is
+/// downloaded from the URL `pnpm sbom` lists and checked against the hash
+/// beside it, then installed with no store, no cached registry metadata, and
+/// no network.
+#[test]
+fn sbom_lists_the_tarballs_an_offline_install_needs() {
+    let CommandTempCwd {
+        pacquet,
+        root: _root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/pkg-with-1-dep": "100.0.0",
+                "@pnpm.e2e/foo": "100.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    let sbom = pacquet_at(&workspace)
+        .with_args(["sbom", "--sbom-format", "cyclonedx", "--lockfile-only"])
+        .output()
+        .expect("run pnpm sbom");
+    assert!(sbom.status.success(), "{sbom:?}");
+    let sbom: serde_json::Value = serde_json::from_slice(&sbom.stdout).expect("parse the SBOM");
+    let tarballs_dir = workspace.join(".pnpm-tarballs");
+    fs::create_dir(&tarballs_dir).expect("create the tarball directory");
+    let mut listed = Vec::new();
+    for component in sbom["components"].as_array().expect("components") {
+        let distribution = component["externalReferences"]
+            .as_array()
+            .expect("externalReferences")
+            .iter()
+            .find(|reference| reference["type"] == "distribution")
+            .expect("a distribution reference");
+        let sha512 = distribution["hashes"]
+            .as_array()
+            .expect("hashes")
+            .iter()
+            .find(|hash| hash["alg"] == "SHA-512")
+            .expect("a SHA-512 hash")["content"]
+            .as_str()
+            .expect("hash content");
+        let tarball = _utils::http_get(distribution["url"].as_str().expect("url"));
+        assert_eq!(format!("{:x}", Sha512::digest(&tarball)), sha512);
+        fs::write(tarballs_dir.join(format!("{sha512}.tgz")), tarball).expect("save the tarball");
+        listed.push(
+            component["name"]
+                .as_str()
+                .expect("name")
+                .to_string(),
+        );
+    }
+    listed.sort();
+    assert_eq!(listed, ["dep-of-pkg-with-1-dep", "foo", "pkg-with-1-dep"]);
+
+    for dir in [&npmrc_info.store_dir, &npmrc_info.cache_dir] {
+        if dir.exists() {
+            fs::remove_dir_all(dir).expect("empty the directory");
+        }
+    }
+    pacquet_at(&workspace)
+        .with_args(["store", "add", ".pnpm-tarballs"])
+        .assert()
+        .success();
+    let output = pacquet_at(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile", "--trust-lockfile"])
+        .output()
+        .expect("run the offline install");
+
+    assert!(output.status.success(), "{output:?}");
+    for name in ["pkg-with-1-dep", "foo"] {
         assert!(
             workspace
                 .join("node_modules/@pnpm.e2e")
