@@ -53,7 +53,7 @@ fn run_with(original: Option<&str>, opts: &UpdateWorkspaceManifestOptions<'_>) -
 }
 
 /// [`run_with`] for the cleanup cases: merge `updated` (when `Some`), then
-/// run the `catalogPrune` pass over `projects`.
+/// run the `catalog.unused: prune` pass over `projects`.
 fn run_cleanup(
     original: Option<&str>,
     updated: Option<&Catalogs>,

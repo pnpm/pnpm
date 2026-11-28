@@ -13,7 +13,7 @@ use super::{
     edit::CatalogReferences,
 };
 
-/// What the `catalogPrune` pass counts as a reference to a catalog entry.
+/// What the `catalog.unused: prune` pass counts as a reference to a catalog entry.
 #[derive(Default, Clone, Copy)]
 pub struct CatalogReferenceSources<'a> {
     /// Every workspace project manifest (with in-memory dependency edits

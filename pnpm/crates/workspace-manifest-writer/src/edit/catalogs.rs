@@ -60,7 +60,7 @@ pub(crate) fn add_catalogs(
 pub(crate) type CatalogReferences =
     std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
 
-/// The `catalogPrune` pass: drop catalog entries that no
+/// The `catalog.unused: prune` pass: drop catalog entries that no
 /// collected reference names. A default-catalog entry survives via a
 /// reference to the default catalog; a named-catalog entry survives via
 /// a reference to its catalog or to the default one. Emptied blocks are
