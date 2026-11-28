@@ -25,7 +25,8 @@ Save this file in the project:
 
 rec {
   # The list of tarballs the lockfile in `src` pins. `src` needs
-  # pnpm-lock.yaml, pnpm-workspace.yaml, and each project's package.json.
+  # pnpm-lock.yaml, each project's package.json, and the files pnpm reads
+  # its settings from.
   sbom = src: runCommand "pnpm-sbom.json" { nativeBuildInputs = [ pnpm ]; } ''
     export HOME=$TMPDIR
     export pnpm_config_pm_on_fail=ignore
@@ -36,23 +37,27 @@ rec {
   # A directory of the tarballs that list names, each named by its hash.
   tarballs = sbomFile:
     let
+      # The lockfile pins a sha1 for a package published before npm recorded
+      # a sha512.
+      algorithms = { "SHA-512" = "sha512"; "SHA-1" = "sha1"; };
+      hashOf = reference:
+        lib.findFirst (hash: algorithms ? ${hash.alg}) null (reference.hashes or [ ]);
       components = (lib.importJSON sbomFile).components;
       distributions = lib.concatMap
         (component: lib.filter
-          (reference: reference.type == "distribution" && reference ? hashes)
+          (reference: reference.type == "distribution" && hashOf reference != null)
           (component.externalReferences or [ ]))
         components;
-      sha512 = distribution:
-        (lib.findFirst (hash: hash.alg == "SHA-512") null distribution.hashes).content;
     in
     linkFarm "pnpm-tarballs" (lib.listToAttrs (map
-      (distribution: {
-        name = "${sha512 distribution}.tgz";
-        value = fetchurl {
-          inherit (distribution) url;
-          sha512 = sha512 distribution;
-        };
-      })
+      (distribution:
+        let hash = hashOf distribution; in {
+          name = "${hash.content}.tgz";
+          value = fetchurl {
+            inherit (distribution) url;
+            ${algorithms.${hash.alg}} = hash.content;
+          };
+        })
       distributions));
 }
 ```
@@ -73,7 +78,8 @@ let
     root = ./.;
     fileset = lib.fileset.intersection tracked (lib.fileset.unions [
       ./pnpm-lock.yaml
-      ./pnpm-workspace.yaml
+      (lib.fileset.maybeMissing ./pnpm-workspace.yaml)
+      (lib.fileset.maybeMissing ./.npmrc)
       (lib.fileset.fileFilter (file: file.name == "package.json") ./.)
     ]);
   };
@@ -89,7 +95,7 @@ pkgs.stdenv.mkDerivation {
     export HOME=$TMPDIR/home
     export pnpm_config_pm_on_fail=ignore
     cp --recursive --dereference ${tarballs} $TMPDIR/tarballs
-    pnpm store add $TMPDIR/tarballs
+    [ -z "$(ls $TMPDIR/tarballs)" ] || pnpm store add $TMPDIR/tarballs
     pnpm install --offline --frozen-lockfile --trust-lockfile
   '';
 
@@ -107,10 +113,12 @@ Why `configurePhase` runs these commands:
 
 - `HOME` must be a directory the build can write to. pnpm keeps its store there.
 - [`pmOnFail`](./settings/cli.md#pmonfail) is `ignore` because the build runs the pnpm that Nix provides. Without it, a project that pins another pnpm version makes pnpm try to download that version.
-- The build copies the tarballs because `pnpm store add` skips a symlink that points out of the directory it reads, and Nix links each tarball from its own store path.
-- [`--trust-lockfile`](./cli/install.md#--trust-lockfile) is needed because pnpm otherwise checks the lockfile against [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) and [`trustPolicy`](./settings/dependency-resolution.md#trustpolicy), which takes registry metadata the build cannot fetch. Those settings still apply wherever pnpm writes the lockfile.
+- The build copies the tarballs because `pnpm store add` skips a symlink that points out of the directory it reads, and Nix links each tarball from its own store path. It skips `pnpm store add` for a project with no dependencies, because the command rejects an empty directory.
+- [`--trust-lockfile`](./cli/install.md#--trust-lockfile) is needed because pnpm otherwise checks the lockfile against [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) and [`trustPolicy`](./settings/dependency-resolution.md#trustpolicy), which takes registry metadata the build cannot fetch. Those settings still apply wherever pnpm writes the lockfile. The build does not check a lockfile someone edited by hand, so run `pnpm install --frozen-lockfile` with network access in CI as well.
 
 `lib.fileset.gitTracked` keeps `node_modules` and other untracked files out of the build. It needs the project to be the root of a Git repository.
+
+`manifests` must hold every file pnpm reads its settings from, because the registry settings decide the tarball URLs. Add any file that `pnpm-workspace.yaml` [includes](./config-includes.md). The files land in the Nix store, which every user of the machine can read, so keep credentials out of them.
 
 ## Getting pnpm
 
@@ -163,4 +171,6 @@ nix-build --max-jobs 16
 
 - Nix fetches the optional dependencies of every platform, not only the ones the build installs.
 - A registry that needs credentials is not covered. Nix fetches each tarball without pnpm's registry credentials.
+- The recipe fetches a Git dependency when its lockfile entry has a `tarball` and an `integrity`, as one from GitHub has. It does not fetch other Git dependencies.
+- A lockfile written with [`lockfile.integrityTarget: tar`](./settings/store.md#lockfileintegritytarget) is not covered. Its hashes are of the uncompressed tar, and Nix checks the file it downloads.
 - A runtime the project declares in [`devEngines.runtime`](./package_json.md#devenginesruntime) is not covered. pnpm downloads it during the install, which the build cannot do.
