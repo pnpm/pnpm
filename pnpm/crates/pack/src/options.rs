@@ -27,6 +27,9 @@ pub struct PackOptions {
 pub struct PackScripts {
     /// Skip the `prepack` / `prepare` / `postpack` lifecycle scripts.
     pub ignore: bool,
+    /// `prepack` and `prepare` already ran on this directory, so packing
+    /// runs only `postpack`.
+    pub prepared: bool,
     /// `--unsafe-perm`: run lifecycle scripts without dropping privileges.
     /// Threaded from [`pnpm_config::Config::unsafe_perm`] so packing
     /// honors the same policy (and `TMPDIR` isolation) as an install.

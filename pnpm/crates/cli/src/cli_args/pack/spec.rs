@@ -185,12 +185,11 @@ async fn pack_local_dir<Reporter: self::Reporter>(
         dir,
         config,
         before_packing_hooks,
-        PackDir { path, in_workspace, scripts_already_ran: false },
+        PackDir { path, in_workspace, prepared: false },
     )
     .await
 }
 
-/// A directory [`pack_dir`] packs.
 struct PackDir {
     path: PathBuf,
     /// A directory outside the current workspace is packed without the
@@ -198,9 +197,8 @@ struct PackDir {
     /// composed changelog, and root LICENSE belong to the calling project,
     /// not to the packed one.
     in_workspace: bool,
-    /// The `prepack` / `prepare` scripts already ran, so packing skips the
-    /// lifecycle scripts.
-    scripts_already_ran: bool,
+    /// See [`pnpm_pack::PackScripts::prepared`].
+    prepared: bool,
 }
 
 async fn pack_dir<Reporter: self::Reporter>(
@@ -208,11 +206,7 @@ async fn pack_dir<Reporter: self::Reporter>(
     dir: &Path,
     config: &Config,
     before_packing_hooks: &[Arc<dyn PnpmfileHooks>],
-    PackDir {
-        path,
-        in_workspace,
-        scripts_already_ran,
-    }: PackDir,
+    PackDir { path, in_workspace, prepared }: PackDir,
 ) -> miette::Result<PackResult> {
     let shared = PackSharedContext {
         catalogs: if in_workspace { configured_catalogs(config)? } else { Catalogs::default() },
@@ -230,7 +224,7 @@ async fn pack_dir<Reporter: self::Reporter>(
         options.manifest.catalogs_dir = None;
         options.manifest.workspace_packages = None;
     }
-    options.scripts.ignore |= scripts_already_ran;
+    options.scripts.prepared = prepared;
     Ok(api::<Reporter, Host>(&options).await?)
 }
 

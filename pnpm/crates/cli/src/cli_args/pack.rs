@@ -253,13 +253,7 @@ impl PackArgs {
         PackOptions {
             dir,
             workspace_dir: config.workspace_dir.clone(),
-            scripts: pnpm_pack::PackScripts {
-                ignore: config.ignore_scripts,
-                unsafe_perm: config.unsafe_perm,
-                user_agent: config.user_agent.clone(),
-                extra_bin_paths: config.extra_bin_paths.clone(),
-                extra_env: config.extra_env.clone(),
-            },
+            scripts: pack_scripts(config),
             manifest: pnpm_pack::PackManifestOptions {
                 catalogs: shared.catalogs,
                 catalogs_dir: config.workspace_dir.clone(),
@@ -284,6 +278,17 @@ impl PackArgs {
                 locks: None,
             },
         }
+    }
+}
+
+fn pack_scripts(config: &Config) -> pnpm_pack::PackScripts {
+    pnpm_pack::PackScripts {
+        ignore: config.ignore_scripts,
+        prepared: false,
+        unsafe_perm: config.unsafe_perm,
+        user_agent: config.user_agent.clone(),
+        extra_bin_paths: config.extra_bin_paths.clone(),
+        extra_env: config.extra_env.clone(),
     }
 }
 

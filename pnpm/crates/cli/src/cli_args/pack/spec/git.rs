@@ -85,7 +85,11 @@ pub(super) async fn pack_git_spec<Reporter: self::Reporter>(
         dir,
         config,
         before_packing_hooks,
-        PackDir { path: prepared.pkg_dir, in_workspace: false, scripts_already_ran: true },
+        PackDir {
+            prepared: prepared.should_be_built && !prepared.ignored_build,
+            path: prepared.pkg_dir,
+            in_workspace: false,
+        },
     )
     .await;
     drop(checkout);

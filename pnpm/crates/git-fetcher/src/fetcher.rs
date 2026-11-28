@@ -196,11 +196,11 @@ impl PrepareGitCheckout<'_> {
             prepare_package::<Reporter>(&self.prepare_options(), temp_location, self.source.path)
                 .map_err(|err| wrap_prepare_error(self.source.repo, err))?;
         if prepared.ignored_build {
+            let repo = redact_and_sanitize(self.source.repo);
             tracing::warn!(
                 target: "pacquet::git_fetcher",
-                repo = %self.source.repo,
-                "the git-hosted package fetched from {} has to be built but the build scripts were ignored",
-                self.source.repo,
+                repo = %repo,
+                "the git-hosted package fetched from {repo} has to be built but the build scripts were ignored",
             );
         }
 

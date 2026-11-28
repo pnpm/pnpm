@@ -311,38 +311,65 @@ fn packs_a_git_spec_subdirectory() {
 #[cfg(unix)]
 #[test]
 fn a_git_spec_runs_its_prepare_script() {
-    let (entries, root) = pack_git_repo_with_prepare_script(&[]);
+    let marker = tempfile::tempdir().unwrap();
+    let postpack_marker = marker.path().join("postpack.ran");
+    let scripts = json!({
+        "prepare": write_file_script("built.js"),
+        "postpack": format!("touch {}", postpack_marker.display()),
+    });
+
+    let (entries, root) = pack_git_repo_with_scripts(&scripts, &[]);
+
     assert!(
         entries.contains(&"package/built.js".to_string()),
         "`prepare` builds the named package without an `allowBuilds` entry: {entries:?}",
     );
+    assert!(postpack_marker.exists(), "`postpack` runs after packing");
+    drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_git_spec_runs_prepack_when_prepare_skips_the_build() {
+    let scripts = json!({ "prepack": write_file_script("generated.js") });
+
+    let (entries, root) = pack_git_repo_with_scripts(&scripts, &[]);
+
+    assert!(entries.contains(&"package/generated.js".to_string()), "{entries:?}");
     drop(root);
 }
 
 #[cfg(unix)]
 #[test]
 fn ignore_scripts_skips_a_git_spec_prepare_script() {
-    let (entries, root) = pack_git_repo_with_prepare_script(&["--ignore-scripts"]);
+    let scripts = json!({ "prepare": write_file_script("built.js") });
+
+    let (entries, root) = pack_git_repo_with_scripts(&scripts, &["--ignore-scripts"]);
+
     assert!(!entries.contains(&"package/built.js".to_string()), "{entries:?}");
     drop(root);
 }
 
-/// Pack a git repo whose `prepare` script writes `built.js`, and return the
-/// tarball's entry names.
 #[cfg(unix)]
-fn pack_git_repo_with_prepare_script(extra_args: &[&str]) -> (Vec<String>, tempfile::TempDir) {
+fn write_file_script(file: &str) -> String {
+    format!(r#"node -e "require('fs').writeFileSync('{file}', '')""#)
+}
+
+/// `index.js` exists, so a package without a `prepare` script is not built
+/// before packing.
+#[cfg(unix)]
+fn pack_git_repo_with_scripts(
+    scripts: &Value,
+    extra_args: &[&str],
+) -> (Vec<String>, tempfile::TempDir) {
     let CommandTempCwd { pacquet, root, workspace, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let repo = GitRepoFixture::init(root.path(), "built-pkg");
     repo.write_file(
         "package.json",
-        &json!({
-            "name": "built-pkg",
-            "version": "1.0.0",
-            "scripts": { "prepare": r#"node -e "require('fs').writeFileSync('built.js', '')""# },
-        })
-        .to_string(),
+        &json!({ "name": "built-pkg", "version": "1.0.0", "scripts": scripts }).to_string(),
     );
+    repo.write_file("index.js", "module.exports = true\n");
     let commit = repo.commit("init");
 
     pacquet

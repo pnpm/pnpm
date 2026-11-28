@@ -52,7 +52,7 @@ where
     prevent_bundled_dependencies_with_pnp(opts.manifest.node_linker, &entry_manifest)?;
     let dir = resolve_publish_directory(&opts.dir, &entry_manifest)?;
 
-    if !opts.scripts.ignore {
+    if !opts.scripts.ignore && !opts.scripts.prepared {
         opts.scripts.run_if_present::<Reporter>(
             &opts.dir,
             &["prepack", "prepare"],
