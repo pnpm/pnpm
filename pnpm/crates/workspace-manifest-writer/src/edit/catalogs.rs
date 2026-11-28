@@ -73,7 +73,6 @@ pub(crate) fn remove_unused_catalogs(
         | remove_unused_named_catalogs(manifest, references)
 }
 
-/// Whether a collected specifier of `pkg` names one of `catalog_names`.
 fn is_referenced(references: &CatalogReferences, pkg: &str, catalog_names: &[&str]) -> bool {
     references
         .get(pkg)
