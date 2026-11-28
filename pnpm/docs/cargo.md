@@ -130,7 +130,7 @@ components = ["rust-src"]
 targets = ["wasm32-unknown-unknown"]
 ```
 
-* `channel` accepts a version (`1.95.0` or `1.95`), `stable`, `beta`, `nightly`, or a dated channel such as `nightly-2026-01-01`.
+* `channel` accepts a version (`1.95.0` or `1.95`), `stable`, `beta`, `nightly`, or a dated channel such as `nightly-2026-01-01`. Since v12.25.0, the channel may end in this machine's host, such as `1.95.0-x86_64-unknown-linux-gnu`. A channel that names another host is left to rustup.
 * `profile` accepts `minimal` (`rustc`, `cargo`, and the standard library) and `default`, which adds `rustfmt` and `clippy`. pnpm leaves out `rust-docs` unless `components` lists it.
 * `components` and `targets` add components and standard libraries for other targets.
 * A file that sets `path`, sets no `channel`, names a toolchain linked with `rustup toolchain link`, or asks for another profile such as `complete` is left to rustup. So is a machine Rust publishes no toolchain for.

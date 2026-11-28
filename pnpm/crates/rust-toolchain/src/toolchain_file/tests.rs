@@ -182,3 +182,49 @@ fn adds_targets_but_not_target_specification_files() {
         ["aarch64-apple-darwin", "thumbv8m.main-none-eabi", "wasm32-wasip1-threads"],
     );
 }
+
+#[test]
+fn a_channel_may_name_this_machines_host() {
+    let Some(name) = crate::toolchain_name(&Channel::parse("nightly-2026-01-01").unwrap()) else {
+        return;
+    };
+    assert_eq!(
+        parse_toolchain_file(&format!("[toolchain]\nchannel = \"{name}\"\n"))
+            .unwrap()
+            .unwrap()
+            .channel,
+        Channel::parse("nightly-2026-01-01").unwrap(),
+    );
+    assert_eq!(
+        parse_toolchain_file("nightly-2026-01-01-sparc64-unknown-linux-gnu").unwrap(),
+        Err(Unmanaged::UnknownChannel("nightly-2026-01-01-sparc64-unknown-linux-gnu".to_string())),
+    );
+}
+
+#[test]
+fn a_request_reads_back_from_the_file_it_writes() {
+    let request = parse_toolchain_file(
+        "[toolchain]\nchannel = \"1.95\"\nprofile = \"minimal\"\ncomponents = [\"rustc-dev\", \"clippy\"]\ntargets = [\"wasm32-unknown-unknown\"]\n",
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(parse_toolchain_file(&request.to_toolchain_file()).unwrap(), Ok(request.clone()));
+
+    let wider = request
+        .clone()
+        .with_components(["miri", "clippy"])
+        .unwrap();
+    assert_eq!(wider.components, ["clippy", "miri", "rustc-dev"]);
+    assert!(
+        request
+            .clone()
+            .with_components(["../x"])
+            .is_err(),
+    );
+    let default = ToolchainRequest::for_channel(request.channel.clone());
+    assert_eq!(default.clone().widened_by(&request).profile, Profile::Default);
+    assert_eq!(
+        request.clone().widened_by(&default),
+        ToolchainRequest { profile: Profile::Default, ..request },
+    );
+}

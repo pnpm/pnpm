@@ -80,6 +80,47 @@ impl ToolchainRequest {
         })
     }
 
+    /// The request with `components` added. `Err` names one that is not a
+    /// component name.
+    pub fn with_components<'a>(
+        mut self,
+        components: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Self, String> {
+        self.components.extend(components.into_iter().map(str::to_string));
+        self.components = sorted_names(self.components)?;
+        Ok(self)
+    }
+
+    /// The request that also asks for everything `other` asks for beyond
+    /// its channel.
+    #[must_use]
+    pub fn widened_by(mut self, other: &Self) -> Self {
+        if other.profile == Profile::Default {
+            self.profile = Profile::Default;
+        }
+        for (names, more) in
+            [(&mut self.components, &other.components), (&mut self.targets, &other.targets)]
+        {
+            names.extend(more.iter().cloned());
+            names.sort();
+            names.dedup();
+        }
+        self
+    }
+
+    /// The request as a toolchain file that [`read_toolchain_file`] reads
+    /// back.
+    #[must_use]
+    pub fn to_toolchain_file(&self) -> String {
+        format!(
+            "[toolchain]\nchannel = \"{}\"\nprofile = \"{}\"\ncomponents = {:?}\ntargets = {:?}\n",
+            self.channel,
+            self.profile.as_str(),
+            self.components,
+            self.targets,
+        )
+    }
+
     /// The request with the standard libraries of `targets` added. A value
     /// that names no published target is left out: a target specification
     /// file, or `host-tuple`, which Cargo reads as the host's.
@@ -198,7 +239,7 @@ pub(crate) fn parse_toolchain_file(
     let Some(channel_name) = channel else {
         return Ok(Err(Unmanaged::NoChannel));
     };
-    let Some(channel) = Channel::parse(&channel_name) else {
+    let Some(channel) = crate::parse_toolchain_name(&channel_name) else {
         return Ok(Err(Unmanaged::UnknownChannel(channel_name)));
     };
     let profile = match profile.as_deref() {

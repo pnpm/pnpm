@@ -8,6 +8,18 @@
 //! does. Where no toolchain file applies, the toolchain `pnpm add -g rust`
 //! installed runs, and without one the shim steps aside for the next
 //! program of its name on `PATH`, such as a rustup proxy.
+//!
+//! What a tool is run with depends on whether the shims
+//! [stand in for rustup](stands_in_for_rustup):
+//!
+//! - Where they do, `RUSTUP_TOOLCHAIN` is the toolchain's rustup name and
+//!   `RUSTUP_HOME` the [rustup home](pnpm_rust_toolchain::NamedToolchain)
+//!   that holds it, so a tool that reads the two finds the toolchain where
+//!   rustup would keep it. The shims are first on `PATH`, as rustup's
+//!   proxies are, so a tool run without the two takes the toolchain of its
+//!   own directory.
+//! - Otherwise `RUSTUP_TOOLCHAIN` is the toolchain's directory, which a
+//!   rustup proxy runs, and the toolchain's `bin` is first on `PATH`.
 
 use super::{
     Candidate,
@@ -26,12 +38,15 @@ use pnpm_reporter::{
 use pnpm_rust_toolchain::{
     Channel,
     InstalledToolchain,
+    NamedToolchain,
     ToolchainRequest,
+    accumulated_request,
     expire_resolution,
     find_toolchain_file,
     install_toolchain,
     installed_release,
     installed_toolchain,
+    name_toolchain,
     parse_toolchain_name,
     read_toolchain_file,
 };
@@ -51,9 +66,14 @@ use std::{
 /// their `globalShims` entry.
 pub(crate) const RUST_SHIM_PACKAGE: &str = "rust";
 
-/// The tools a Rust toolchain installs that the shims stand for.
+/// The tools a Rust toolchain installs that the shims stand for, and
+/// [`RUSTUP`].
 pub(crate) const RUST_SHIM_BINS: &[&str] =
-    &["cargo", "cargo-clippy", "cargo-fmt", "clippy-driver", "rustc", "rustdoc", "rustfmt"];
+    &["cargo", "cargo-clippy", "cargo-fmt", "clippy-driver", "rustc", "rustdoc", "rustfmt", RUSTUP];
+
+/// The shim that answers for rustup on a machine without it. See
+/// [`super::rustup`].
+pub(super) const RUSTUP: &str = "rustup";
 
 /// Where toolchain installs anchor their configuration, for the same
 /// reason as [`super::runtime_env::RUNTIME_ENVS_DIR_NAME`].
@@ -92,7 +112,7 @@ pub(super) fn run_global_rust(
     state_dir: &Path,
 ) -> i32 {
     match global_toolchain(shim.bin_dir) {
-        Some(request) => run_rust_toolchain(state_dir, &request, shim.name, args),
+        Some(request) => run_rust_toolchain(shim, state_dir, &request, shim.name, args),
         None => run_next_on_path(shim, args),
     }
 }
@@ -259,7 +279,7 @@ pub(super) fn run_toolchain_override(
                 });
             match request {
                 Ok(request) => {
-                    run_rust_toolchain(state_dir, &request, shim.name, &args[selector_args..])
+                    run_rust_toolchain(shim, state_dir, &request, shim.name, &args[selector_args..])
                 }
                 Err(error) => {
                     pnpm_diagnostics::eprintln!(
@@ -282,17 +302,42 @@ fn is_rustup_proxy(program: &Path) -> bool {
         .is_some_and(|dir| which::which_in("rustup", Some(dir), dir).is_ok())
 }
 
+/// rustup, where the machine has it: on `PATH`, or in Cargo's home, where
+/// Cargo finds the proxies whatever `PATH` holds.
+pub(super) fn installed_rustup(shim: &ShimInvocation<'_>) -> Option<PathBuf> {
+    let on_path = next_program(&ShimInvocation { name: RUSTUP, ..*shim });
+    on_path.or_else(|| {
+        let cargo_home = std::env::var_os("CARGO_HOME")
+            .filter(|home| !home.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| pnpm_config::home_dir().map(|home| home.join(".cargo")))?;
+        let rustup = cargo_home
+            .join("bin")
+            .join(format!("{RUSTUP}{}", std::env::consts::EXE_SUFFIX));
+        (rustup.is_file() && !is_this_shim(&rustup)).then_some(rustup)
+    })
+}
+
+/// Whether the shims stand in for rustup: the machine has none, and the
+/// [`RUSTUP`] shim is beside this one. With it there, Cargo takes the
+/// shims for rustup's proxies and runs `rustc` from
+/// `$RUSTUP_HOME/toolchains/$RUSTUP_TOOLCHAIN` itself. Without it, every
+/// `rustc` Cargo runs would come back through a shim.
+fn stands_in_for_rustup(shim: &ShimInvocation<'_>) -> bool {
+    super::native_shim_is_installed(shim.bin_dir, RUSTUP) && installed_rustup(shim).is_none()
+}
+
 /// Install the toolchain `request` names, if it is not in the store yet,
-/// and run its `name` with its `bin` directory first on `PATH`, so a
-/// `cargo` it runs finds the same toolchain's `rustc`.
+/// and run its `tool` the way the [module](self) describes.
 pub(super) fn run_rust_toolchain(
+    shim: &ShimInvocation<'_>,
     state_dir: &Path,
     request: &ToolchainRequest,
-    name: &str,
+    tool: &str,
     args: &[OsString],
 ) -> i32 {
-    let toolchain = match prepare_toolchain(state_dir, request) {
-        Ok(toolchain) => toolchain,
+    let (toolchain, named) = match prepare_for_shim(shim, state_dir, request) {
+        Ok(prepared) => prepared,
         Err(error) => {
             pnpm_diagnostics::eprintln!(
                 "pnpm: failed to prepare Rust {}: {error:?}",
@@ -301,24 +346,60 @@ pub(super) fn run_rust_toolchain(
             return 1;
         }
     };
-    let program = toolchain.executable(name);
+    let program = toolchain.executable(tool);
     if !program.is_file() {
         pnpm_diagnostics::eprintln!(
-            "pnpm: Rust {} as installed has no {name}. List the component that provides it under `components` in rust-toolchain.toml.",
+            "pnpm: Rust {} as installed has no {tool}. List the component that provides it under `components` in rust-toolchain.toml.",
             request.channel,
         );
         return 127;
     }
-    // Cargo finds `cargo-clippy` and the other subcommands in
-    // `$CARGO_HOME/bin` before `PATH`, where rustup keeps its proxies, and a
-    // rustup proxy runs the toolchain `RUSTUP_TOOLCHAIN` names when it is a
-    // path. A shim reached with it set runs that toolchain too.
-    exec_program_with_env(
-        &program,
-        &[toolchain.bin_dir()],
-        &[("RUSTUP_TOOLCHAIN", toolchain.dir.as_os_str())],
-        args,
-    )
+    match named {
+        Some(named) => exec_program_with_env(
+            &program,
+            &[shim.bin_dir.to_path_buf(), toolchain.bin_dir()],
+            &[
+                ("RUSTUP_HOME", named.rustup_home.as_os_str()),
+                ("RUSTUP_TOOLCHAIN", OsStr::new(&named.name)),
+            ],
+            args,
+        ),
+        // Cargo finds `cargo-clippy` and the other subcommands in
+        // `$CARGO_HOME/bin` before `PATH`.
+        None => exec_program_with_env(
+            &program,
+            &[toolchain.bin_dir()],
+            &[("RUSTUP_TOOLCHAIN", toolchain.dir.as_os_str())],
+            args,
+        ),
+    }
+}
+
+/// The toolchain `request` names, and its rustup name where the shims
+/// [stand in for rustup](stands_in_for_rustup).
+fn prepare_for_shim(
+    shim: &ShimInvocation<'_>,
+    state_dir: &Path,
+    request: &ToolchainRequest,
+) -> miette::Result<(InstalledToolchain, Option<NamedToolchain>)> {
+    if stands_in_for_rustup(shim) {
+        let named = prepare_named_toolchain(state_dir, request)?;
+        Ok((named.toolchain.clone(), Some(named)))
+    } else {
+        Ok((prepare_toolchain(state_dir, request)?, None))
+    }
+}
+
+/// [`prepare_toolchain`], under the name rustup gives the toolchain, with
+/// everything that name already holds.
+pub(super) fn prepare_named_toolchain(
+    state_dir: &Path,
+    request: &ToolchainRequest,
+) -> miette::Result<NamedToolchain> {
+    let config = trusted_rust_config(state_dir)?;
+    let request = accumulated_request(&config, request);
+    let toolchain = prepare_toolchain(state_dir, &request)?;
+    name_toolchain(&config, &request, toolchain).map_err(miette::Report::new)
 }
 
 /// The toolchain `request` names, installed if it is not in the store yet.

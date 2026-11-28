@@ -16,13 +16,15 @@ use std::{
 use tempfile::TempDir;
 
 /// The command, isolated from the developer's pnpm and from the rustup
-/// that may have started the test run: rustup sets `RUSTUP_TOOLCHAIN` for
-/// what it runs, which outranks a toolchain file for the shims.
+/// that may have started the test run: rustup sets `RUSTUP_TOOLCHAIN` and
+/// `RUSTUP_HOME` for what it runs, and the shims look for it in
+/// `CARGO_HOME`.
 fn isolated(mut command: Command, root: &TempDir, cwd: &Path) -> Command {
-    command = command.without_env("RUSTUP_TOOLCHAIN");
+    command = command.without_env("RUSTUP_TOOLCHAIN").without_env("RUSTUP_HOME");
     command
         .without_ambient_pnpm_config()
         .with_current_dir(cwd)
+        .with_env("CARGO_HOME", cargo_home(root))
         .with_env("PNPM_HOME", root.path().join("pnpm-home"))
         .with_env("XDG_STATE_HOME", root.path().join("state"))
         .with_env("XDG_CONFIG_HOME", root.path().join("config"))
@@ -40,8 +42,16 @@ fn global_bin(root: &TempDir) -> PathBuf {
 fn add_rust_shims(root: &TempDir) {
     let config_dir = root.path().join("config/pnpm");
     fs::create_dir_all(&config_dir).unwrap();
-    fs::write(config_dir.join("config.yaml"), format!("storeDir: {}\n", store_dir(root).display()))
-        .unwrap();
+    // Nothing listens at the mirror, so a toolchain a test did not put in
+    // the store fails the test rather than being downloaded.
+    fs::write(
+        config_dir.join("config.yaml"),
+        format!(
+            "storeDir: {}\ntools:\n  rust:\n    mirror: http://127.0.0.1:9\n",
+            store_dir(root).display(),
+        ),
+    )
+    .unwrap();
     let output = isolated(Command::cargo_bin("pnpm").unwrap(), root, root.path())
         .with_args(["shim", "add", "rust"])
         .output()
@@ -49,6 +59,10 @@ fn add_rust_shims(root: &TempDir) {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("cargo") && stdout.contains("rustc"), "{stdout}");
+}
+
+fn cargo_home(root: &TempDir) -> PathBuf {
+    root.path().join("cargo-home")
 }
 
 fn store_dir(root: &TempDir) -> PathBuf {
@@ -61,9 +75,16 @@ fn shim_add_rust_writes_a_shim_for_every_tool() {
     add_rust_shims(&root);
 
     let exe = std::env::consts::EXE_SUFFIX;
-    for bin in
-        ["cargo", "cargo-clippy", "cargo-fmt", "clippy-driver", "rustc", "rustdoc", "rustfmt"]
-    {
+    for bin in [
+        "cargo",
+        "cargo-clippy",
+        "cargo-fmt",
+        "clippy-driver",
+        "rustc",
+        "rustdoc",
+        "rustfmt",
+        "rustup",
+    ] {
         assert!(
             global_bin(&root)
                 .join(format!("{bin}{exe}"))
@@ -89,55 +110,220 @@ fn shim(root: &TempDir, cwd: &Path, name: &str, path: &[&Path]) -> Command {
     isolated(Command::new(global_bin(root).join(name)), root, cwd).with_env("PATH", path)
 }
 
-/// The toolchain `rust-toolchain.toml` names, already in the store, runs
-/// with its own `bin` first on `PATH`, so the `rustc` its `cargo` runs is
-/// the same toolchain's.
+/// A project that pins 1.95.0, whose toolchain is already in the store.
+/// Its `cargo` reports its arguments, what the `rustc` on `PATH` says, and
+/// the toolchain the rustup variables name.
 #[cfg(unix)]
-#[test]
-fn a_bare_cargo_runs_the_toolchain_the_project_names() {
-    let root = tempfile::tempdir().unwrap();
-    add_rust_shims(&root);
+fn pinned_project(root: &TempDir) -> (PathBuf, PathBuf) {
     let project = root.path().join("project");
-    let member = project.join("crates/member");
-    fs::create_dir_all(&member).unwrap();
-    let toolchain_file = project.join("rust-toolchain.toml");
-    fs::write(&toolchain_file, "[toolchain]\nchannel = \"1.95.0\"\n").unwrap();
-
-    let mut config = pnpm_config::Config::new();
-    config.store_dir = pnpm_store_dir::StoreDir::from(store_dir(&root));
-    let request = pnpm_rust_toolchain::read_toolchain_file(&toolchain_file).unwrap().unwrap();
-    let pinned = pnpm_rust_toolchain::Channel::parse("1.95.0").unwrap();
-    let toolchain = pnpm_rust_toolchain::installation_dir(&config, &pinned, &request).unwrap();
+    fs::create_dir_all(project.join("crates/member")).unwrap();
+    fs::write(project.join("rust-toolchain.toml"), "[toolchain]\nchannel = \"1.95.0\"\n").unwrap();
+    let toolchain = seed_toolchain(root, "1.95.0", "pinned-cargo");
     write_script(
         &toolchain.join("bin/cargo"),
-        r#"echo pinned-cargo "$@"; command -v rustc; echo "$RUSTUP_TOOLCHAIN""#,
+        r#"echo pinned-cargo "$@"; rustc; echo "$RUSTUP_TOOLCHAIN"; echo "$RUSTUP_HOME""#,
     );
     write_script(&toolchain.join("bin/rustc"), "echo pinned-rustc");
+    (project, toolchain)
+}
 
-    let output = shim(
-        &root,
-        &member,
-        "cargo",
-        &[&global_bin(&root), Path::new("/usr/bin"), Path::new("/bin")],
-    )
-    .with_args(["build", "--release"])
-    .output()
-    .unwrap();
+/// On a machine with rustup, the toolchain `rust-toolchain.toml` names
+/// runs with its own `bin` first on `PATH`, and `RUSTUP_TOOLCHAIN` is its
+/// directory, which a rustup proxy that Cargo runs takes.
+#[cfg(unix)]
+#[test]
+fn with_rustup_a_bare_cargo_runs_the_toolchain_the_project_names() {
+    let root = tempfile::tempdir().unwrap();
+    add_rust_shims(&root);
+    let (project, toolchain) = pinned_project(&root);
+    write_script(&cargo_home(&root).join("bin/rustup"), "exit 1");
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let output = shim(&root, &project.join("crates/member"), "cargo", &[&global_bin(&root)])
+        .with_args(["build", "--release"])
+        .output()
+        .unwrap();
+
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let mut lines = stdout.lines();
-    assert_eq!(lines.next(), Some("pinned-cargo build --release"));
     assert_eq!(
-        lines
-            .next()
-            .map(fs::canonicalize)
-            .map(Result::unwrap),
-        Some(fs::canonicalize(toolchain.join("bin/rustc")).unwrap()),
+        String::from_utf8_lossy(&output.stdout).lines().collect::<Vec<_>>(),
+        ["pinned-cargo build --release", "pinned-rustc", toolchain.to_str().unwrap(), ""],
     );
-    // A rustup proxy cargo runs, such as `$CARGO_HOME/bin/cargo-clippy`,
-    // runs the same toolchain.
-    assert_eq!(lines.next().map(Path::new), Some(toolchain.as_path()));
+}
+
+/// Without rustup, the shims stand in for its proxies: the tools a tool
+/// runs come back through them, and the rustup variables name the
+/// toolchain where rustup would keep it.
+#[cfg(unix)]
+#[test]
+fn without_rustup_a_bare_cargo_runs_the_toolchain_the_project_names() {
+    let root = tempfile::tempdir().unwrap();
+    add_rust_shims(&root);
+    let (project, toolchain) = pinned_project(&root);
+
+    let output = shim(&root, &project.join("crates/member"), "cargo", &[&global_bin(&root)])
+        .with_args(["build", "--release"])
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let lines = stdout.lines().collect::<Vec<_>>();
+    let name = toolchain_name("1.95.0");
+    assert_eq!(lines[..3], ["pinned-cargo build --release", "pinned-rustc", name.as_str()]);
+    assert_eq!(
+        fs::canonicalize(Path::new(lines[3]).join("toolchains").join(&name)).unwrap(),
+        fs::canonicalize(&toolchain).unwrap(),
+    );
+}
+
+#[cfg(unix)]
+fn toolchain_name(channel: &str) -> String {
+    pnpm_rust_toolchain::toolchain_name(&pnpm_rust_toolchain::Channel::parse(channel).unwrap())
+        .unwrap()
+}
+
+/// The `rustup` shim says which toolchain applies and where its tools are,
+/// as the tools that build against one toolchain ask.
+#[cfg(unix)]
+#[test]
+fn without_rustup_the_rustup_shim_answers_from_the_store() {
+    let root = tempfile::tempdir().unwrap();
+    add_rust_shims(&root);
+    let (project, toolchain) = pinned_project(&root);
+    let nightly = seed_toolchain(&root, "nightly-2026-01-01", "nightly-cargo");
+    let global_bin = global_bin(&root);
+    let rustup = |args: &[&str]| {
+        let output = shim(&root, &project, "rustup", &[&global_bin])
+            .with_args(args)
+            .output()
+            .unwrap();
+        (
+            output.status.code(),
+            String::from_utf8_lossy(&output.stdout).trim().to_string(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    let canonical = |path: &str| fs::canonicalize(path).unwrap();
+
+    let (code, stdout, stderr) = rustup(&["show", "active-toolchain"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        stdout,
+        format!(
+            "{} (overridden by '{}')",
+            toolchain_name("1.95.0"),
+            project.join("rust-toolchain.toml").display(),
+        ),
+    );
+
+    let (code, stdout, stderr) = rustup(&["which", "rustc"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert!(stdout.ends_with(&format!("toolchains/{}/bin/rustc", toolchain_name("1.95.0"))));
+    assert_eq!(
+        canonical(&stdout),
+        canonical(
+            toolchain
+                .join("bin/rustc")
+                .to_str()
+                .unwrap()
+        ),
+    );
+
+    let (code, stdout, stderr) = rustup(&["+nightly-2026-01-01", "which", "cargo"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(
+        canonical(&stdout),
+        canonical(
+            nightly
+                .join("bin/cargo")
+                .to_str()
+                .unwrap()
+        ),
+    );
+    let (_, stdout, _) = rustup(&["+nightly-2026-01-01", "show", "active-toolchain"]);
+    assert_eq!(
+        stdout,
+        format!(
+            "{} (overridden by +toolchain on the command line)",
+            toolchain_name("nightly-2026-01-01"),
+        ),
+    );
+
+    let (code, stdout, stderr) =
+        rustup(&["run", &toolchain_name("nightly-2026-01-01"), "cargo", "--version"]);
+    assert_eq!(code, Some(0), "{stderr}");
+    assert_eq!(stdout, "nightly-cargo --version");
+
+    let (code, _, stderr) = rustup(&["which", "miri"]);
+    assert_eq!(code, Some(1));
+    assert!(stderr.contains("has no miri"), "{stderr}");
+    let (code, _, stderr) = rustup(&["default", "stable"]);
+    assert_eq!(code, Some(2));
+    assert!(stderr.contains("Install rustup for the others"), "{stderr}");
+}
+
+/// A toolchain name holds one toolchain, so a component added to it is
+/// there for every later use of the name.
+#[cfg(unix)]
+#[test]
+fn a_component_added_through_the_rustup_shim_stays() {
+    let root = tempfile::tempdir().unwrap();
+    add_rust_shims(&root);
+    let (project, _) = pinned_project(&root);
+    seed_toolchain_file(
+        &root,
+        "[toolchain]\nchannel = \"1.95.0\"\ncomponents = [\"rustc-dev\"]\n",
+        "with-rustc-dev-cargo",
+    );
+    let with_both = seed_toolchain_file(
+        &root,
+        "[toolchain]\nchannel = \"1.95.0\"\ncomponents = [\"rustc-dev\"]\ntargets = [\"wasm32-unknown-unknown\"]\n",
+        "with-both-cargo",
+    );
+    let global_bin = global_bin(&root);
+    let run = |name: &str, args: &[&str]| {
+        let output = shim(&root, &project, name, &[&global_bin])
+            .with_args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+
+    run("rustup", &["component", "add", "rustc-dev"]);
+    assert_eq!(run("cargo", &["build"]), "with-rustc-dev-cargo build");
+    run("rustup", &["target", "add", "wasm32-unknown-unknown"]);
+
+    assert_eq!(run("cargo", &["build"]), "with-both-cargo build");
+    assert_eq!(
+        fs::canonicalize(run("rustup", &["which", "cargo"])).unwrap(),
+        fs::canonicalize(with_both.join("bin/cargo")).unwrap(),
+    );
+}
+
+/// With rustup on the machine, the `rustup` shim runs it.
+#[cfg(unix)]
+#[test]
+fn with_rustup_the_rustup_shim_runs_it() {
+    let root = tempfile::tempdir().unwrap();
+    add_rust_shims(&root);
+    let (project, _) = pinned_project(&root);
+    let system = root.path().join("system-bin");
+    write_script(&system.join("rustup"), r#"echo real-rustup "$@""#);
+    let global_bin = global_bin(&root);
+
+    let output = shim(&root, &project, "rustup", &[&global_bin, &system])
+        .with_args(["+nightly", "which", "rustc"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "real-rustup +nightly which rustc");
+
+    write_script(&cargo_home(&root).join("bin/rustup"), r#"echo cargo-home-rustup "$@""#);
+    let output = shim(&root, &project, "rustup", &[&global_bin])
+        .with_args(["show"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "cargo-home-rustup show");
 }
 
 /// Outside a project that names a toolchain, the shim steps aside for the
@@ -290,13 +476,20 @@ fn a_toolchain_directory_override_runs_its_own_tool() {
 /// it, where the shims install toolchains, so nothing is downloaded.
 #[cfg(unix)]
 fn seed_toolchain(root: &TempDir, channel: &str, cargo_says: &str) -> PathBuf {
+    seed_toolchain_file(root, channel, cargo_says)
+}
+
+/// [`seed_toolchain`], for the pinned release the toolchain file
+/// `contents` asks for.
+#[cfg(unix)]
+fn seed_toolchain_file(root: &TempDir, contents: &str, cargo_says: &str) -> PathBuf {
     let request_file = root.path().join("request");
-    fs::write(&request_file, channel).unwrap();
+    fs::write(&request_file, contents).unwrap();
     let request = pnpm_rust_toolchain::read_toolchain_file(&request_file).unwrap().unwrap();
     let mut config = pnpm_config::Config::new();
     config.store_dir = pnpm_store_dir::StoreDir::from(store_dir(root));
-    let pinned = pnpm_rust_toolchain::Channel::parse(channel).unwrap();
-    let toolchain = pnpm_rust_toolchain::installation_dir(&config, &pinned, &request).unwrap();
+    let toolchain =
+        pnpm_rust_toolchain::installation_dir(&config, &request.channel, &request).unwrap();
     write_script(&toolchain.join("bin/cargo"), &format!(r#"echo {cargo_says} "$@""#));
     toolchain
 }

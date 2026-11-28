@@ -108,6 +108,7 @@ use runtime_env::{
 };
 use rust_toolchain::{
     RUST_SHIM_PACKAGE,
+    RUSTUP,
     RustSelection,
     find_rust_candidate,
     run_global_rust,
@@ -140,6 +141,7 @@ use std::{
 use trust::is_trusted;
 
 mod identity;
+mod rustup;
 mod trust;
 
 /// Environment variable that short-circuits the dispatcher to the global
@@ -309,6 +311,9 @@ fn dispatch_rust(
     policy: ShimPolicy,
     state_dir: &Path,
 ) -> i32 {
+    if shim.name == RUSTUP {
+        return rustup::dispatch_rustup(shim, args, policy, state_dir);
+    }
     let rustup_toolchain = std::env::var_os("RUSTUP_TOOLCHAIN");
     if let Some(selection) = toolchain_override(args, rustup_toolchain.as_deref()) {
         return run_toolchain_override(shim, selection, args, state_dir);
@@ -368,7 +373,7 @@ fn run_trusted_candidate(
             run_package_manager_from_pin(state_dir.to_path_buf(), pm, &version_spec, name, args)
         }
         Candidate::RustToolchain { request, .. } => {
-            run_rust_toolchain(state_dir, &request, name, args)
+            run_rust_toolchain(shim, state_dir, &request, name, args)
         }
     }
 }

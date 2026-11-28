@@ -15,6 +15,12 @@ pub use channel::{
     ChannelName,
 };
 pub use newer_release::newer_release;
+pub use rustup_home::{
+    NamedToolchain,
+    accumulated_request,
+    name_toolchain,
+    toolchain_name,
+};
 pub use rustup_settings::rustup_settings_file;
 pub use toolchain_file::{
     Profile,
@@ -30,6 +36,7 @@ mod host;
 mod install;
 mod manifest;
 mod newer_release;
+mod rustup_home;
 mod rustup_settings;
 mod toolchain_file;
 
