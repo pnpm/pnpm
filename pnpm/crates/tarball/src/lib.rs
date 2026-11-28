@@ -77,6 +77,7 @@ mod archive_request;
 mod archive_retry;
 mod body_hasher;
 mod bounded_reader;
+mod cas_write_gate;
 mod content_coding;
 mod download;
 mod error;
@@ -116,6 +117,7 @@ use std::{
     },
 };
 
+use cas_write_gate::cas_write_gate;
 use dashmap::DashSet;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;

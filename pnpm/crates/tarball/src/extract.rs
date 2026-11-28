@@ -68,6 +68,7 @@ use super::{
     Read,
     TarballError,
     UNIX_EPOCH,
+    cas_write_gate,
     cas_write_pool,
 };
 use pnpm_fs::file_mode;
@@ -179,9 +180,11 @@ pub(crate) fn write_cas_entry(
     store_dir: &StoreDir,
     file: &PendingFile<'_>,
 ) -> Result<(String, pnpm_fs::StoreFile, CafsFileInfo), TarballError> {
-    let written = store_dir
-        .write_cas_file(&file.data, file.executable)
-        .map_err(TarballError::WriteCasFile)?;
+    let gate = cas_write_gate();
+    let write = || store_dir.write_cas_file(&file.data, file.executable);
+    let written = if gate.should_limit() { gate.with_permit(write) } else { write() }.map_err(
+        TarballError::WriteCasFile,
+    )?;
     let info = written.index_entry(file.mode, checked_now());
     Ok((file.cleaned_path.clone(), written.file, info))
 }
@@ -202,6 +205,8 @@ pub(crate) fn checked_now() -> Option<u64> {
 
 pub(crate) type ExtractedEntries =
     (pnpm_fs::CasPaths, PackageFilesIndex, Option<BTreeMap<String, PackageBin>>);
+
+const PARALLEL_EXTRACT_THRESHOLD: usize = 32;
 
 /// Walk decompressed tar bytes, writing each regular-file entry into
 /// the CAFS and returning the `{in-tarball path → CAFS path}` map plus
@@ -381,7 +386,7 @@ fn write_pending_files_alongside<Side>(
     pending: &[PendingFile<'_>],
     side: impl FnOnce() -> Side,
 ) -> (Result<WrittenEntries, TarballError>, Side) {
-    const PARALLEL_EXTRACT_THRESHOLD: usize = 32;
+    let _extraction = cas_write_gate().enter_extraction();
     let write_all = || -> Result<WrittenEntries, TarballError> {
         pending
             .par_iter()

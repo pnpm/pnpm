@@ -67,9 +67,33 @@ struct CliArgs {
     #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history"])]
     version_pick: bool,
 
+    #[clap(long, help = "Measure concurrent tarball extraction for the selected workload matrix", conflicts_with_all = ["full_workspace_resolution", "trust_history", "version_pick"])]
+    tarball_matrix: bool,
+
+    #[clap(long, value_delimiter = ',', default_value = "1,8,32,128,256")]
+    tarball_counts: Vec<usize>,
+
+    #[clap(long, value_delimiter = ',', default_value = "8,32,64,256,2048")]
+    files_per_tarball: Vec<usize>,
+
+    #[clap(long, value_delimiter = ',', default_value = "128,1024")]
+    bytes_per_file: Vec<usize>,
+
+    #[clap(long, value_enum, value_delimiter = ',', default_values = ["compressible", "incompressible"])]
+    payload_patterns: Vec<PayloadPattern>,
+
+    #[clap(long, default_value_t = 20)]
+    benchmark_time_seconds: u64,
+
     /// Compare against a baseline saved by `--save-baseline` without overwriting it.
     #[clap(long, conflicts_with_all = ["full_workspace_resolution", "save_baseline"])]
     compare_baseline: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum PayloadPattern {
+    Compressible,
+    Incompressible,
 }
 
 fn bench_tarball(criterion: &mut Criterion, server: &mut ServerGuard, fixtures_folder: &Path) {
@@ -123,53 +147,97 @@ fn bench_tarball(criterion: &mut Criterion, server: &mut ServerGuard, fixtures_f
     group.finish();
 }
 
-fn bench_concurrent_tarballs(criterion: &mut Criterion, server: &mut ServerGuard) {
-    let packages = mock_batch_packages(server);
+fn bench_concurrent_tarballs(criterion: &mut Criterion) {
+    bench_tarball_matrix(
+        criterion,
+        &[BATCH_TARBALL_COUNT],
+        &[BATCH_FILES_PER_TARBALL],
+        &[128],
+        &[PayloadPattern::Compressible],
+        Duration::from_secs(20),
+    );
+}
 
+fn bench_tarball_matrix(
+    criterion: &mut Criterion,
+    tarball_counts: &[usize],
+    file_counts: &[usize],
+    file_sizes: &[usize],
+    payload_patterns: &[PayloadPattern],
+    measurement_time: Duration,
+) {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap();
     let mut group = criterion.benchmark_group("tarball_batch");
     group.sample_size(10);
-    group.measurement_time(Duration::from_secs(20));
-    group.throughput(Throughput::Elements(
-        u64::try_from(BATCH_TARBALL_COUNT * BATCH_FILES_PER_TARBALL)
-            .expect("benchmark file count fits u64"),
-    ));
+    group.measurement_time(measurement_time);
     let http_client = ThrottledClient::new_for_installs();
-    group.bench_function("cold_store_many_medium_tarballs", |bencher| {
-        bencher
-            .to_async(&rt)
-            .iter(|| async {
-                let dir = tempdir().unwrap();
-                let store_dir = dir
-                    .path()
-                    .to_path_buf()
-                    .pipe(StoreDir::from)
-                    .pipe(Box::new)
-                    .pipe(Box::leak);
-                future::try_join_all(
-                    packages
-                        .iter()
-                        .map(|package| async {
-                            ingest_benchmark_package(package, &http_client, store_dir).await
-                        }),
-                )
-                .await
-                .unwrap()
-                .iter()
-                .map(std::collections::HashMap::len)
-                .sum::<usize>()
-            });
-    });
+    for &tarball_count in tarball_counts {
+        for &file_count in file_counts {
+            for &file_size in file_sizes {
+                for &payload_pattern in payload_patterns {
+                    let mut server = mockito::Server::new();
+                    let packages = mock_batch_packages(
+                        &mut server,
+                        tarball_count,
+                        file_count,
+                        file_size,
+                        payload_pattern,
+                    );
+                    group.throughput(Throughput::Elements(
+                        u64::try_from(
+                            tarball_count
+                                .checked_mul(file_count)
+                                .expect("benchmark file count does not overflow usize"),
+                        )
+                        .expect("benchmark file count fits u64"),
+                    ));
+                    group.bench_function(
+                        format!(
+                            "{tarball_count}_tarballs_{file_count}_files_{file_size}_bytes_{payload_pattern:?}"
+                        ),
+                        |bencher| {
+                            bencher
+                                .to_async(&rt)
+                                .iter(|| async {
+                                    let dir = tempdir().unwrap();
+                                    let store_dir = StoreDir::from(dir.path().to_path_buf());
+                                    future::try_join_all(packages.iter().map(|package| async {
+                                        ingest_benchmark_package(
+                                            package,
+                                            &http_client,
+                                            &store_dir,
+                                        )
+                                        .await
+                                    }))
+                                    .await
+                                    .unwrap()
+                                    .iter()
+                                    .map(std::collections::HashMap::len)
+                                    .sum::<usize>()
+                                });
+                        },
+                    );
+                }
+            }
+        }
+    }
     group.finish();
 }
 
-fn mock_batch_packages(server: &mut ServerGuard) -> Vec<BatchPackage> {
-    (0..BATCH_TARBALL_COUNT)
+fn mock_batch_packages(
+    server: &mut ServerGuard,
+    tarball_count: usize,
+    file_count: usize,
+    file_size: usize,
+    payload_pattern: PayloadPattern,
+) -> Vec<BatchPackage> {
+    (0..tarball_count)
         .map(|package_index| {
-            let tarball = create_benchmark_tarball(package_index);
+            let tarball =
+                create_benchmark_tarball(package_index, file_count, file_size, payload_pattern);
             let path = format!("/batch-package-{package_index}.tgz");
             server
                 .mock("GET", path.as_str())
@@ -179,9 +247,9 @@ fn mock_batch_packages(server: &mut ServerGuard) -> Vec<BatchPackage> {
             BatchPackage {
                 id: format!("batch-package-{package_index}@1.0.0"),
                 integrity: Integrity::from(tarball.as_slice()),
-                unpacked_size: BATCH_FILES_PER_TARBALL * benchmark_file(package_index, 0).len(),
+                unpacked_size: file_count * file_size,
                 url: format!("{}{path}", server.url()),
-                file_count: Some(BATCH_FILES_PER_TARBALL),
+                file_count: Some(file_count),
             }
         })
         .collect::<Vec<_>>()
@@ -190,7 +258,7 @@ fn mock_batch_packages(server: &mut ServerGuard) -> Vec<BatchPackage> {
 async fn ingest_benchmark_package(
     package: &BatchPackage,
     http_client: &ThrottledClient,
-    store_dir: &'static StoreDir,
+    store_dir: &StoreDir,
 ) -> Result<pnpm_store_dir::FilesMap, pnpm_tarball::TarballError> {
     let auth_headers = AuthHeaders::default();
     IngestTarballToStore {
@@ -235,11 +303,16 @@ struct BatchPackage {
     url: String,
 }
 
-fn create_benchmark_tarball(package_index: usize) -> Vec<u8> {
+fn create_benchmark_tarball(
+    package_index: usize,
+    file_count: usize,
+    file_size: usize,
+    payload_pattern: PayloadPattern,
+) -> Vec<u8> {
     let encoder = GzEncoder::new(Vec::new(), Compression::fast());
     let mut archive = Builder::new(encoder);
-    for file_index in 0..BATCH_FILES_PER_TARBALL {
-        let content = benchmark_file(package_index, file_index);
+    for file_index in 0..file_count {
+        let content = benchmark_file(package_index, file_index, file_size, payload_pattern);
         let mut header = Header::new_gnu();
         header
             .set_path(format!("package/files/file-{file_index}.txt"))
@@ -253,11 +326,30 @@ fn create_benchmark_tarball(package_index: usize) -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-fn benchmark_file(package_index: usize, file_index: usize) -> Vec<u8> {
+fn benchmark_file(
+    package_index: usize,
+    file_index: usize,
+    file_size: usize,
+    payload_pattern: PayloadPattern,
+) -> Vec<u8> {
     let prefix = format!("package={package_index};file={file_index};").into_bytes();
-    let mut content =
-        vec![u8::try_from((package_index + file_index) % 251).expect("value is below 251"); 128];
-    content[..prefix.len()].copy_from_slice(&prefix);
+    let mut content = match payload_pattern {
+        PayloadPattern::Compressible => vec![
+            u8::try_from((package_index + file_index) % 251)
+                .expect("value is below 251");
+            file_size
+        ],
+        PayloadPattern::Incompressible => (0..file_size)
+            .scan(((package_index as u64) << 32 | file_index as u64) | 1, |state, _| {
+                *state ^= *state << 13;
+                *state ^= *state >> 7;
+                *state ^= *state << 17;
+                Some(*state as u8)
+            })
+            .collect(),
+    };
+    let prefix_length = prefix.len().min(content.len());
+    content[..prefix_length].copy_from_slice(&prefix[..prefix_length]);
     content
 }
 
@@ -308,10 +400,47 @@ pub fn main() -> Result<(), String> {
         full_workspace_resolution,
         trust_history,
         version_pick: version_pick_only,
+        tarball_matrix,
+        tarball_counts,
+        files_per_tarball,
+        bytes_per_file,
+        payload_patterns,
+        benchmark_time_seconds,
         compare_baseline,
     } = CliArgs::parse();
+    if tarball_counts
+        .iter()
+        .chain(&files_per_tarball)
+        .chain(&bytes_per_file)
+        .any(|value| *value == 0)
+    {
+        return Err(
+            "tarball counts, file counts, and file sizes must be greater than zero".to_string()
+        );
+    }
+    if tarball_matrix && benchmark_time_seconds == 0 {
+        return Err("benchmark time must be greater than zero".to_string());
+    }
     if full_workspace_resolution {
         workspace_resolution::run_full_workspace_resolution();
+        return Ok(());
+    }
+    if tarball_matrix {
+        let mut criterion = Criterion::default().without_plots();
+        if let Some(baseline) = save_baseline {
+            criterion = criterion.save_baseline(baseline);
+        }
+        if let Some(baseline) = compare_baseline {
+            criterion = criterion.retain_baseline(baseline, true);
+        }
+        bench_tarball_matrix(
+            &mut criterion,
+            &tarball_counts,
+            &files_per_tarball,
+            &bytes_per_file,
+            &payload_patterns,
+            Duration::from_secs(benchmark_time_seconds),
+        );
         return Ok(());
     }
     let mut criterion = Criterion::default().without_plots();
@@ -335,7 +464,7 @@ pub fn main() -> Result<(), String> {
     let lockfile_dir = root.join("pnpm/tasks/integrated-benchmark/src/fixtures");
 
     bench_tarball(&mut criterion, &mut server, &fixtures_folder);
-    bench_concurrent_tarballs(&mut criterion, &mut server);
+    bench_concurrent_tarballs(&mut criterion);
     bench_packument(&mut criterion, &packument);
     bench_lockfile(&mut criterion, &lockfile_dir);
     lockfile_verification::bench_local_containment(&mut criterion);

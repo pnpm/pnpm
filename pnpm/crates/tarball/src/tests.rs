@@ -13,6 +13,7 @@ use super::{
     TarLimits,
     archive_integrity::ArchiveVerification,
     archive_retry::is_transient_error,
+    cas_write_gate::CasWriteGate,
     download::{
         IngestTarballToStore,
         download_priority,
@@ -90,7 +91,14 @@ use std::{
         Path,
         PathBuf,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+    },
+    thread,
     time::Duration,
 };
 use tempfile::{
@@ -569,6 +577,50 @@ mod fetch_for_resolution;
 mod tar_resources;
 
 mod tar_integrity;
+
+#[test]
+fn cas_write_permit_caps_concurrent_writers() {
+    let gate = CasWriteGate::new(2);
+    let active = Arc::new(AtomicUsize::new(0));
+    let maximum = Arc::new(AtomicUsize::new(0));
+
+    thread::scope(|scope| {
+        for _ in 0..8 {
+            let gate = &gate;
+            let active = Arc::clone(&active);
+            let maximum = Arc::clone(&maximum);
+            scope.spawn(move || run_cas_writer(gate, &active, &maximum));
+        }
+    });
+
+    assert_eq!(maximum.load(Ordering::SeqCst), 2);
+}
+
+fn run_cas_writer(gate: &CasWriteGate, active: &AtomicUsize, maximum: &AtomicUsize) {
+    gate.with_permit(|| {
+        let active_count = active.fetch_add(1, Ordering::SeqCst) + 1;
+        maximum.fetch_max(active_count, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(10));
+        active.fetch_sub(1, Ordering::SeqCst);
+    });
+}
+
+#[test]
+fn cas_write_gate_only_limits_concurrent_extractions() {
+    let gate = CasWriteGate::new(2);
+    let first = gate.enter_extraction();
+    let second = gate.enter_extraction();
+
+    assert!(!gate.should_limit());
+
+    let third = gate.enter_extraction();
+    assert!(gate.should_limit());
+
+    drop(third);
+    assert!(!gate.should_limit());
+    drop(second);
+    drop(first);
+}
 
 /// [`extract_gzipped_tarball_with_tar`] without the tar's integrity.
 fn extract_gzipped_tarball(
