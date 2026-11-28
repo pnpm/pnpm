@@ -293,6 +293,23 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some(original));
     }
 
+    #[test]
+    fn keeps_catalog_entries_referenced_with_whitespace_around_the_catalog_name() {
+        let consumer = project(serde_json::json!({
+            "dependencies": {
+                "bar": "catalog: ",
+                "react": "catalog: default",
+                "foo": "catalog: legacy ",
+            },
+        }));
+        let original = concat!(
+            "catalog:\n  bar: 3.2.1\n  react: ^18.2.0\n",
+            "catalogs:\n  legacy:\n    foo: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(original));
+    }
+
     /// TS: `remove the unused default catalog with catalogs`.
     #[test]
     fn removes_the_unused_entries_under_catalogs_default() {

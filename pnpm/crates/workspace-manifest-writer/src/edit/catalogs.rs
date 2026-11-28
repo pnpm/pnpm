@@ -1,3 +1,6 @@
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
+use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
+
 use super::{
     Catalogs,
     IndexMap,
@@ -58,9 +61,9 @@ pub(crate) type CatalogReferences =
     std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
 
 /// The `catalogPrune` pass: drop catalog entries that no
-/// collected reference names. A default-catalog entry survives via
-/// `catalog:` or its long form `catalog:default`; a named-catalog entry
-/// survives via `catalog:<name>` or bare `catalog:`. Emptied blocks are
+/// collected reference names. A default-catalog entry survives via a
+/// reference to the default catalog; a named-catalog entry survives via
+/// a reference to its catalog or to the default one. Emptied blocks are
 /// dropped whole. Returns whether anything changed.
 pub(crate) fn remove_unused_catalogs(
     manifest: &mut Manifest,
@@ -70,13 +73,15 @@ pub(crate) fn remove_unused_catalogs(
         | remove_unused_named_catalogs(manifest, references)
 }
 
-fn is_referenced(references: &CatalogReferences, pkg: &str, specs: &[&str]) -> bool {
+/// Whether a collected specifier of `pkg` names one of `catalog_names`.
+fn is_referenced(references: &CatalogReferences, pkg: &str, catalog_names: &[&str]) -> bool {
     references
         .get(pkg)
-        .is_some_and(|refs| {
-            specs
+        .is_some_and(|specifiers| {
+            specifiers
                 .iter()
-                .any(|spec| refs.contains(*spec))
+                .filter_map(|specifier| parse_catalog_protocol(specifier))
+                .any(|catalog_name| catalog_names.contains(&catalog_name))
         })
 }
 
@@ -84,7 +89,7 @@ fn remove_unused_default_catalog(manifest: &mut Manifest, references: &CatalogRe
     let Some(catalog) = manifest.catalogs.default.as_ref() else { return false };
     let to_remove: Vec<String> = catalog
         .keys()
-        .filter(|pkg| !is_referenced(references, pkg, &["catalog:", "catalog:default"]))
+        .filter(|pkg| !is_referenced(references, pkg, &[DEFAULT_CATALOG_NAME]))
         .cloned()
         .collect();
     let path = manifest.document.sections.catalog();
@@ -164,10 +169,9 @@ fn unreferenced_catalog_entries(
     let mut names_to_drop: Vec<String> = Vec::new();
     let mut entry_removals: Vec<(String, Vec<String>)> = Vec::new();
     for (name, entries) in catalogs {
-        let scoped = format!("catalog:{name}");
         let to_remove: Vec<String> = entries
             .keys()
-            .filter(|pkg| !is_referenced(references, pkg, &[scoped.as_str(), "catalog:"]))
+            .filter(|pkg| !is_referenced(references, pkg, &[name.as_str(), DEFAULT_CATALOG_NAME]))
             .cloned()
             .collect();
         if to_remove.len() == entries.len() {
