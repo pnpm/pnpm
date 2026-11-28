@@ -129,7 +129,7 @@ impl GitFetcher<'_> {
     }
 
     fn run_sync<Reporter: self::Reporter>(self) -> Result<GitFetchOutput, GitFetcherError> {
-        let PreparedCheckout { checkout: _checkout, prepared } = PrepareGitCheckout {
+        let PreparedCheckout { checkout, prepared } = PrepareGitCheckout {
             scripts: self.scripts,
             source: self.source,
             allow_build: self.allow_build,
@@ -137,6 +137,17 @@ impl GitFetcher<'_> {
             package_name: self.package_name,
         }
         .run::<Reporter>()?;
+
+        // Delete `.git` before computing CAS contents so the resulting
+        // files-index is git-history-free. Ignore `NotFound` in case
+        // `prepare_package` already wiped it on the rare manifests that
+        // do so themselves.
+        let dot_git = checkout.path().join(".git");
+        if let Err(err) = fs::remove_dir_all(&dot_git)
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(GitFetcherError::Io(err));
+        }
 
         let files = packlist_of(&prepared.pkg_dir)?;
         let ImportedFiles { cas_paths, files_index } =
@@ -179,8 +190,9 @@ pub struct PrepareGitCheckout<'a> {
 /// Output of [`PrepareGitCheckout::run`].
 #[derive(Debug)]
 pub struct PreparedCheckout {
-    /// The checkout, without its `.git` directory. Dropping it deletes the
-    /// files, so it has to outlive every use of [`Self::prepared`].
+    /// The checkout, `.git` included, so scripts the caller runs later can
+    /// still read the repository. Dropping it deletes the files, so it has to
+    /// outlive every use of [`Self::prepared`].
     pub checkout: tempfile::TempDir,
     pub prepared: crate::PreparedPackage,
 }
@@ -202,16 +214,6 @@ impl PrepareGitCheckout<'_> {
                 repo = %repo,
                 "the git-hosted package fetched from {repo} has to be built but the build scripts were ignored",
             );
-        }
-
-        // Delete `.git` so the prepared tree is git-history-free. Ignore
-        // `NotFound` in case `prepare_package` already wiped it on the rare
-        // manifests that do so themselves.
-        let dot_git = temp_location.join(".git");
-        if let Err(err) = fs::remove_dir_all(&dot_git)
-            && err.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(GitFetcherError::Io(err));
         }
 
         Ok(PreparedCheckout { checkout, prepared })

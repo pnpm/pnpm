@@ -315,7 +315,7 @@ fn a_git_spec_runs_its_prepare_script() {
     let postpack_marker = marker.path().join("postpack.ran");
     let scripts = json!({
         "prepare": write_file_script("built.js"),
-        "postpack": format!("touch {}", postpack_marker.display()),
+        "postpack": format!("touch {}", shell_words::quote(&postpack_marker.to_string_lossy())),
     });
 
     let (entries, root) = pack_git_repo_with_scripts(&scripts, &[]);
@@ -336,6 +336,23 @@ fn a_git_spec_runs_prepack_when_prepare_skips_the_build() {
     let (entries, root) = pack_git_repo_with_scripts(&scripts, &[]);
 
     assert!(entries.contains(&"package/generated.js".to_string()), "{entries:?}");
+    drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_git_spec_pack_script_can_read_the_repository() {
+    let scripts = json!({ "prepack": "git rev-parse HEAD > revision.txt" });
+
+    let (entries, root) = pack_git_repo_with_scripts(&scripts, &[]);
+
+    assert!(entries.contains(&"package/revision.txt".to_string()), "{entries:?}");
+    assert!(
+        !entries
+            .iter()
+            .any(|entry| entry.contains(".git/")),
+        "the checkout's git metadata is not packed: {entries:?}",
+    );
     drop(root);
 }
 
