@@ -1,8 +1,9 @@
 import assert from 'assert'
 import { type IncomingMessage } from 'http'
+import { type Readable } from 'stream'
 import util from 'util'
 import { requestRetryLogger } from '@pnpm/core-loggers'
-import { FetchError } from '@pnpm/error'
+import { FetchError, PnpmError } from '@pnpm/error'
 import { type FetchResult, type FetchOptions } from '@pnpm/fetcher-base'
 import { type Cafs } from '@pnpm/cafs-types'
 import { type FetchFromRegistry } from '@pnpm/fetching-types'
@@ -58,6 +59,7 @@ export function createDownloader (
     retries: 2,
     ...gotOpts.retry,
   }
+  const fetchTimeout = gotOpts.timeout ?? 60_000
   const fetchMinSpeedKiBps = gotOpts.fetchMinSpeedKiBps ?? 50 // 50 KiB/s
 
   return async function download (url: string, opts: DownloadOptions): Promise<FetchResult> {
@@ -107,7 +109,7 @@ export function createDownloader (
           // Hence, we tell fetch to not retry,
           // and we perform the retries from this function instead.
           retry: { retries: 0 },
-          timeout: gotOpts.timeout,
+          timeout: fetchTimeout,
         })
 
         if (res.status !== 200) {
@@ -128,11 +130,19 @@ export function createDownloader (
         const startTime = Date.now()
         let downloaded = 0
         const chunks: Buffer[] = []
-        // This will handle the 'data', 'error', and 'end' events.
-        for await (const chunk of res.body!) {
-          chunks.push(chunk as Buffer)
-          downloaded += chunk.length
-          onProgress?.(downloaded)
+        const body = res.body as Readable
+        const idleTimer = fetchTimeout > 0
+          ? setTimeout(() => body.destroy(new PnpmError('FETCH_TIMEOUT', `Tarball download timed out after ${fetchTimeout}ms without data`)), fetchTimeout)
+          : undefined
+        try {
+          for await (const chunk of body) {
+            idleTimer?.refresh()
+            chunks.push(chunk as Buffer)
+            downloaded += chunk.length
+            onProgress?.(downloaded)
+          }
+        } finally {
+          clearTimeout(idleTimer)
         }
         if (size !== null && size !== downloaded) {
           throw new BadTarballError({
