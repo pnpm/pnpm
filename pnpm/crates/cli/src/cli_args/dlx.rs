@@ -1,3 +1,5 @@
+pub(crate) mod crate_binary;
+
 pub(crate) use clean::clean_expired_dlx_cache;
 
 use crate::{
@@ -512,7 +514,6 @@ mod tests;
 
 mod cache;
 mod clean;
-mod crate_binary;
 
 mod provision;
 mod rust;

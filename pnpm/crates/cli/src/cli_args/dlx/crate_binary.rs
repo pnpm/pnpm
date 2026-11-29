@@ -35,8 +35,10 @@ use miette::{
     WrapErr,
 };
 use pnpm_crypto_hash::create_short_hash;
+use pnpm_network::ThrottledClient;
 use std::{
     fs,
+    sync::Arc,
     time::SystemTime,
 };
 
@@ -74,20 +76,7 @@ pub(super) async fn run_crate<Reporter: self::Reporter + 'static>(
 ) -> miette::Result<()> {
     let http_client = State::new_http_client(config).map_err(miette::Report::new)?;
     let release = resolve_release(config, &tool.specifier, &http_client).await?;
-    let built = match cached_build(config, &release)? {
-        Ok(built) => built,
-        Err(prepare_dir) => {
-            let built = build_executables::<Reporter>(config, http_client, &release, &prepare_dir)
-                .await
-                .and_then(|_| publish_build(config, &release, &prepare_dir));
-            if built.is_err() {
-                let _ = fs::remove_dir_all(&prepare_dir);
-            }
-            built?;
-            prepare_dir
-        }
-    };
-    let bin_dir = built.join(BIN_DIR);
+    let bin_dir = built_executables::<Reporter>(config, http_client, &release).await?;
     let command = match tool.executable {
         Some(executable) => executable.to_string(),
         None => only_executable(&bin_dir, &release.name)?,
@@ -105,6 +94,29 @@ pub(super) async fn run_crate<Reporter: self::Reporter + 'static>(
     let status = run_bin(program, args, vec![bin_dir], spawn)?;
     exit_unless_success(status);
     Ok(())
+}
+
+/// The directory holding the executables of `release`, which are built
+/// unless an earlier command built them and the dlx cache still has them.
+pub(crate) async fn built_executables<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: Arc<ThrottledClient>,
+    release: &CrateRelease,
+) -> miette::Result<PathBuf> {
+    let built = match cached_build(config, release)? {
+        Ok(built) => built,
+        Err(prepare_dir) => {
+            let built = build_executables::<Reporter>(config, http_client, release, &prepare_dir)
+                .await
+                .and_then(|_| publish_build(config, release, &prepare_dir));
+            if built.is_err() {
+                let _ = fs::remove_dir_all(&prepare_dir);
+            }
+            built?;
+            prepare_dir
+        }
+    };
+    Ok(built.join(BIN_DIR))
 }
 
 /// The directory an earlier command built `release` into, or else the

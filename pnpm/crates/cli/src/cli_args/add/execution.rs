@@ -385,11 +385,12 @@ impl AddArgs {
             .or_else(|| config.save_catalog_name.clone())
     }
 
-    /// `pnpm add -g`: install the package into the global packages
-    /// directory and link its bins.
-    pub async fn run_global<Reporter: self::Reporter + 'static>(
+    /// `pnpm add -g`: install the packages into the global packages
+    /// directory and link their bins. `crates` are the crates among them.
+    pub(crate) async fn run_global<Reporter: self::Reporter + 'static>(
         self,
         config: &'static Config,
+        crates: &[crate::package_specifier::RegistryPackageSpecifier],
         dir: &Path,
     ) -> miette::Result<()> {
         // `--config` (configurational dependency) and `--lockfile-only` have
@@ -409,6 +410,7 @@ impl AddArgs {
         Box::pin(crate::cli_args::global::handle_global_add::<Reporter>(
             config,
             &self.package_names,
+            crates,
             range_spec_style,
             supported_architectures,
             &self.install.allow_build,
