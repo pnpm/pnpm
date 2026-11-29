@@ -350,7 +350,7 @@ Global packages use the [global configuration](./configuring.md#global-configura
 
 ## Global package approval
 
-Global packages with build scripts or agent skills require approval. In an interactive terminal outside CI, `pnpm add -g` and `pnpm update -g` show one prompt per install group that lists the build scripts and agent skills awaiting approval in that group. Approved build scripts run before activation, and approved skills are linked after activation. Use [`pnpm approve -g`](./cli/permissions.md) to review pending approvals later.
+Global packages with build scripts or agent skills require approval. In an interactive terminal outside CI, `pnpm add -g` and `pnpm update -g` prompt once for each install group that has build scripts or agent skills awaiting approval. Approved build scripts run before activation, and approved skills are linked after activation. Use [`pnpm approve -g`](./cli/permissions.md) to review pending approvals later.
 
 You can also pre-approve builds using the `--allow-build` flag:
 
