@@ -9,7 +9,11 @@
 
 pub mod layer;
 
-pub use layer::Layer;
+pub use layer::{
+    Layer,
+    LoaderLink,
+    loader_link,
+};
 
 use crate::{
     lockfile::Closure,

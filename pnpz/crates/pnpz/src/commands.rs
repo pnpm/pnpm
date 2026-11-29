@@ -2,14 +2,12 @@ pub mod export;
 
 use crate::{
     binary_cache::{
-        BinaryCache,
         CACHE_URL_ENV,
         DEFAULT_CACHE_URL,
         TRUSTED_KEYS_ENV,
     },
     catalog::{
         CATALOG_URL_ENV,
-        Catalog,
         DEFAULT_CATALOG_URL,
     },
     environment::{
@@ -22,6 +20,7 @@ use crate::{
         missing_paths,
     },
     lockfile::{
+        Archives,
         Closure,
         LOCKFILE_NAME,
         Lockfile,
@@ -37,6 +36,7 @@ use crate::{
         lock,
         wanted_systems,
     },
+    remotes::Remotes,
     store::Store,
     system::host_system,
 };
@@ -47,7 +47,6 @@ use miette::{
     miette,
 };
 use pnpm_diagnostics::eprintln;
-use pnpm_network::ThrottledClient;
 use pnpz_nix_store::{
     NIXOS_CACHE_KEY,
     TrustedKey,
@@ -61,7 +60,6 @@ use std::{
         PathBuf,
     },
     process::Command,
-    sync::Arc,
     time::Instant,
 };
 
@@ -98,15 +96,16 @@ fn env_or(name: &str, default: &str) -> String {
     env::var(name).unwrap_or_else(|_| default.to_string())
 }
 
-fn remotes() -> miette::Result<(Catalog, BinaryCache)> {
-    let client = Arc::new(ThrottledClient::default());
+fn remotes() -> miette::Result<Remotes> {
     let trusted_keys = env_or(TRUSTED_KEYS_ENV, NIXOS_CACHE_KEY)
         .split_ascii_whitespace()
         .map(TrustedKey::parse)
         .collect::<Result<_, _>>()?;
-    let catalog = Catalog::new(Arc::clone(&client), &env_or(CATALOG_URL_ENV, DEFAULT_CATALOG_URL));
-    let cache = BinaryCache::new(client, &env_or(CACHE_URL_ENV, DEFAULT_CACHE_URL), trusted_keys);
-    Ok((catalog, cache))
+    Ok(Remotes::new(
+        &env_or(CATALOG_URL_ENV, DEFAULT_CATALOG_URL),
+        &env_or(CACHE_URL_ENV, DEFAULT_CACHE_URL),
+        trusted_keys,
+    ))
 }
 
 pub fn add(specs: &[String], group: Group) -> miette::Result<()> {
@@ -154,12 +153,13 @@ async fn synchronize(
     frozen: Frozen,
 ) -> miette::Result<Lockfile> {
     let started = Instant::now();
-    let (catalog, cache) = remotes()?;
-    let lockfile = locked(project, manifest, frozen, (&catalog, &cache)).await?;
+    let remotes = remotes()?;
+    let lockfile = locked(project, manifest, frozen, &remotes).await?;
     let closure = closure_of(&lockfile, &project.system)?;
     let packages = describe(&lockfile, &project.system, Scope::Everything);
     eprintln!("Packages: {}", packages.join(", "));
-    fetch(&project.store, &cache, closure, started).await?;
+    let archives = lockfile.archives(&project.system);
+    fetch(&project.store, &remotes, (closure, &archives), started).await?;
     Ok(lockfile)
 }
 
@@ -169,7 +169,7 @@ async fn locked(
     project: &Project,
     manifest: &Manifest,
     frozen: Frozen,
-    (catalog, cache): (&Catalog, &BinaryCache),
+    remotes: &Remotes,
 ) -> miette::Result<Lockfile> {
     let systems = wanted_systems(manifest, &project.system);
     match Lockfile::load(&project.directory)? {
@@ -179,7 +179,8 @@ async fn locked(
             "{LOCKFILE_NAME} is not up to date with {MANIFEST_FILE_NAME}",
         )),
         previous => {
-            let lockfile = lock(manifest, previous.as_ref(), &systems, (catalog, cache)).await?;
+            let lockfile =
+                lock(manifest, previous.as_ref(), &systems, remotes, &project.store).await?;
             lockfile.save(&project.directory)?;
             Ok(lockfile)
         }
@@ -203,14 +204,14 @@ fn closure_of<'lockfile>(
 }
 
 /// Downloads the paths of `closure` that `store` lacks, and reports what it
-/// did.
+/// did. See [`install_closure`] for `archives`.
 async fn fetch(
     store: &Store,
-    cache: &BinaryCache,
-    closure: &Closure,
+    remotes: &Remotes,
+    (closure, archives): (&Closure, &Archives<'_>),
     started: Instant,
 ) -> miette::Result<()> {
-    let summary = install_closure(cache, store, closure, |path, locked| {
+    let summary = install_closure(remotes, store, (closure, archives), |path, locked| {
         eprintln!("  + {} ({})", path.name(), megabytes(locked.nar_size));
     })
     .await?;

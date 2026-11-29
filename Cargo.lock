@@ -7853,6 +7853,7 @@ dependencies = [
  "command-extra",
  "derive_more",
  "ed25519-dalek 2.2.0",
+ "flate2",
  "futures-util",
  "home",
  "lzma-rust2",

@@ -1,4 +1,7 @@
-use crate::store::Store;
+use crate::{
+    store::Store,
+    system::loader_path,
+};
 use derive_more::Display;
 use pnpz_nix_store::StorePath;
 use std::{
@@ -43,11 +46,14 @@ pub enum Layer {
     #[display("{}", describe_store_paths(_0))]
     StorePaths(Vec<StorePath>),
     /// What programs expect of any system: the commands of the packages in
-    /// `/usr/bin` and `/bin`, a `/tmp`, and the users `root` and `nobody`.
+    /// `/usr/bin` and `/bin`, a `/tmp`, the users `root` and `nobody`, and
+    /// the dynamic loader.
     #[display("commands, users, and /tmp")]
     Base {
         /// The target of each link in `/usr/bin`, keyed by the link's name.
         commands: BTreeMap<OsString, PathBuf>,
+        /// See [`loader_link`].
+        loader: Option<LoaderLink>,
     },
     /// A file or directory of the host.
     #[display("files at /{}", target.display())]
@@ -56,6 +62,54 @@ pub enum Layer {
         /// Where the image holds it, relative to the image's root.
         target: PathBuf,
     },
+}
+
+/// A link at the path where programs expect the dynamic loader, relative to
+/// the image's root, and the loader it points at.
+pub type LoaderLink = (PathBuf, PathBuf);
+
+/// The link that lets an image run a program that was built with glibc and
+/// not for a Nix store, such as a publisher's release: the loader of the
+/// newest glibc among `paths`, at the path such a program names.
+///
+/// That loader looks for libraries where nixpkgs put glibc's and nowhere
+/// else, so the program finds the C library and no other.
+///
+/// `None` when `paths` hold no glibc for `system`.
+#[must_use]
+pub fn loader_link<'paths>(
+    store: &Store,
+    paths: impl IntoIterator<Item = &'paths StorePath>,
+    system: &str,
+) -> Option<LoaderLink> {
+    let link = Path::new(loader_path(system)?);
+    let loader = Path::new("lib").join(link.file_name()?);
+    paths
+        .into_iter()
+        .filter(|path| is_glibc(path.name()))
+        .filter(|path| {
+            store
+                .location_of(path)
+                .join(&loader)
+                .is_file()
+        })
+        .max_by_key(|path| version_numbers(path.name()))
+        .map(|glibc| (link.to_path_buf(), Path::new(&glibc.to_string()).join(&loader)))
+}
+
+/// Whether `name` is the name of a glibc store path, such as `glibc-2.44-25`,
+/// and not of a package named after it, such as `glibc-locales-2.44-25`.
+fn is_glibc(name: &str) -> bool {
+    name.strip_prefix("glibc-")
+        .is_some_and(|version| version.starts_with(|first: char| first.is_ascii_digit()))
+}
+
+/// The numbers in `name`, which order two versions of one package.
+fn version_numbers(name: &str) -> Vec<u64> {
+    name.split(|character: char| !character.is_ascii_digit())
+        .map(str::parse)
+        .filter_map(Result::ok)
+        .collect()
 }
 
 fn describe_store_paths(paths: &[StorePath]) -> String {
@@ -68,7 +122,11 @@ fn describe_store_paths(paths: &[StorePath]) -> String {
 impl Layer {
     /// The [`Layer::Base`] of an image whose commands come from the `bin`
     /// directories of `packages`. The first package to hold a name gets it.
-    pub fn base(store: &Store, packages: &[&StorePath]) -> io::Result<Self> {
+    pub fn base(
+        store: &Store,
+        packages: &[&StorePath],
+        loader: Option<LoaderLink>,
+    ) -> io::Result<Self> {
         let mut commands = BTreeMap::new();
         for package in packages {
             let directory = store.location_of(package).join("bin");
@@ -80,7 +138,7 @@ impl Layer {
                 commands.entry(name).or_insert(target);
             }
         }
-        Ok(Self::Base { commands })
+        Ok(Self::Base { commands, loader })
     }
 
     /// Writes the layer to `output` as a tar archive. The same layer always
@@ -94,7 +152,7 @@ impl Layer {
                     writer.tree(&store.location_of(path), &target)?;
                 }
             }
-            Self::Base { commands } => writer.base(commands)?,
+            Self::Base { commands, loader } => writer.base(commands, loader.as_ref())?,
             // A source that is a symlink is followed. Those inside it are
             // kept as they are.
             Self::Copy { source, target } => {
@@ -192,7 +250,11 @@ impl<Output: Write> LayerWriter<Output> {
         Ok(())
     }
 
-    fn base(&mut self, commands: &BTreeMap<OsString, PathBuf>) -> io::Result<()> {
+    fn base(
+        &mut self,
+        commands: &BTreeMap<OsString, PathBuf>,
+        loader: Option<&LoaderLink>,
+    ) -> io::Result<()> {
         self.directory(Path::new("etc"), 0o755)?;
         self.file(Path::new("etc/group"), 0o644, GROUPS.as_bytes())?;
         self.file(Path::new("etc/passwd"), 0o644, USERS.as_bytes())?;
@@ -203,6 +265,11 @@ impl<Output: Write> LayerWriter<Output> {
         for (name, target) in commands {
             self.symlink(&Path::new(COMMAND_DIRECTORY).join(name), target)?;
         }
-        self.symlink(Path::new("bin"), Path::new(COMMAND_DIRECTORY))
+        self.symlink(Path::new("bin"), Path::new(COMMAND_DIRECTORY))?;
+        let Some((link, target)) = loader else { return Ok(()) };
+        if let Some(directory) = link.parent() {
+            self.directory(directory, 0o755)?;
+        }
+        self.symlink(link, target)
     }
 }

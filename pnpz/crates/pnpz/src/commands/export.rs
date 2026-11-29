@@ -18,6 +18,7 @@ use crate::{
         Config,
         Image,
         Layer,
+        loader_link,
         reference,
         store_layers,
     },
@@ -120,7 +121,8 @@ fn image(arguments: &ExportArguments, project: &Project, system: &str) -> miette
         .collect::<miette::Result<Vec<Layer>>>()?;
     let (lockfile, closure) = block_on(runtime_environment(project, &manifest, system))?;
     let packages = lockfile.environment_paths(system, Scope::Runtime);
-    let base = Layer::base(&project.store, &packages).into_diagnostic()?;
+    let loader = loader_link(&project.store, closure.keys(), system);
+    let base = Layer::base(&project.store, &packages, loader).into_diagnostic()?;
     let config = Config {
         reference: reference(&arguments.tag),
         architecture,
@@ -144,12 +146,13 @@ async fn runtime_environment(
     system: &str,
 ) -> miette::Result<(Lockfile, Closure)> {
     let started = Instant::now();
-    let (catalog, cache) = remotes()?;
-    let lockfile = locked(project, manifest, Frozen::No, (&catalog, &cache)).await?;
+    let remotes = remotes()?;
+    let lockfile = locked(project, manifest, Frozen::No, &remotes).await?;
     let roots = lockfile.environment_paths(system, Scope::Runtime);
     let closure = reachable(closure_of(&lockfile, system)?, &roots)?;
     eprintln!("Packages: {}", describe(&lockfile, system, Scope::Runtime).join(", "));
-    fetch(&project.store, &cache, &closure, started).await?;
+    let archives = lockfile.archives(system);
+    fetch(&project.store, &remotes, (&closure, &archives), started).await?;
     Ok((lockfile, closure))
 }
 

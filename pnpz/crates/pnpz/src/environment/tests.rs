@@ -5,6 +5,7 @@ use crate::{
         LockedPackage,
         LockedSystem,
         Lockfile,
+        NixpkgsBuild,
         Scope,
     },
     manifest::{
@@ -29,7 +30,8 @@ fn package(group: Group, outputs: &[(&str, &str)]) -> LockedPackage {
             ((*output).to_string(), path)
         })
         .collect();
-    let system = LockedSystem { nixpkgs: "0123abc".to_string(), attr: "attr".to_string(), outputs };
+    let build = NixpkgsBuild { nixpkgs: "0123abc".to_string(), attr: "attr".to_string(), outputs };
+    let system = LockedSystem::Nixpkgs(build);
     LockedPackage {
         specifier: "latest".to_string(),
         version: "1.0.0".to_string(),

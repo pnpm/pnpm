@@ -4,6 +4,7 @@ use super::{
     MANIFEST_FILE_NAME,
     Manifest,
     ManifestError,
+    Origin,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -13,7 +14,7 @@ use std::{
 use tempfile::TempDir;
 
 fn declaration(specifier: &str, group: Group) -> Declaration {
-    Declaration { specifier: specifier.to_string(), group }
+    Declaration { specifier: specifier.to_string(), group, origin: Origin::Nixpkgs }
 }
 
 fn load(text: &str) -> Result<Manifest, ManifestError> {
@@ -135,4 +136,80 @@ fn rejects_a_variable_whose_value_names_no_listed_package() {
     );
     let error = load("packages: [jq]\nenv:\n  CERTS: ${jq\n").unwrap_err();
     assert!(matches!(error, ManifestError::InvalidValue { .. }), "{error}");
+}
+
+const ARCHIVE_ENTRY: &str = "\
+- name: ffmpeg
+  version: 8.1.2-9
+  archives:
+    x86_64-linux:
+      url: https://example.com/ffmpeg-linux64.tar.xz
+      sha256: 00000000000000000000000000000000000000000000000000000000000000ab
+";
+
+#[test]
+fn reads_a_package_that_comes_from_an_archive() {
+    let manifest = load(&format!("packages:\n- jq\ndevPackages:\n{ARCHIVE_ENTRY}")).unwrap();
+    let packages = manifest.packages();
+    let Declaration { specifier, group, origin } = &packages["ffmpeg"];
+    assert_eq!((specifier.as_str(), *group), ("8.1.2-9", Group::Development));
+    let Origin::Archives(archives) = origin else { panic!("{origin:?}") };
+    let archive = &archives["x86_64-linux"];
+    assert_eq!(archive.url, "https://example.com/ffmpeg-linux64.tar.xz");
+    assert_eq!(archive.sha256.to_string(), format!("{}ab", "0".repeat(62)));
+    assert_eq!(packages["jq"], declaration("latest", Group::Runtime));
+}
+
+#[test]
+fn writes_an_archive_package_the_way_it_reads_it() {
+    let temp = TempDir::new().unwrap();
+    let text = format!("packages:\n{ARCHIVE_ENTRY}- zlib\n");
+    let mut manifest = load(&text).unwrap();
+    manifest.add("jq", Group::Runtime).unwrap();
+    manifest.save(temp.path()).unwrap();
+    let saved = fs::read_to_string(temp.path().join(MANIFEST_FILE_NAME)).unwrap();
+    assert_eq!(saved, format!("packages:\n{ARCHIVE_ENTRY}- jq\n- zlib\n"));
+}
+
+#[test]
+fn add_replaces_an_archive_package_of_the_same_name() {
+    let mut manifest = load(&format!("packages:\n{ARCHIVE_ENTRY}")).unwrap();
+    manifest.add("ffmpeg@7", Group::Runtime).unwrap();
+    let expected = [("ffmpeg".to_string(), declaration("7", Group::Runtime))];
+    assert_eq!(manifest.packages(), expected.into());
+}
+
+#[test]
+fn a_variable_may_name_an_archive_package() {
+    let text = format!("packages:\n{ARCHIVE_ENTRY}env:\n  FFMPEG: ${{ffmpeg}}/bin/ffmpeg\n");
+    load(&text).unwrap();
+}
+
+#[test]
+fn rejects_an_archive_package_it_cannot_name_a_store_path_after() {
+    for (from, to) in [("name: ffmpeg", "name: ff/mpeg"), ("version: 8.1.2-9", "version: 8 1")] {
+        let error = load(&format!("packages:\n{}", ARCHIVE_ENTRY.replace(from, to))).unwrap_err();
+        assert!(matches!(error, ManifestError::InvalidArchivePackage { .. }), "{to}: {error}");
+    }
+}
+
+#[test]
+fn rejects_a_malformed_archive_package() {
+    let malformed = [
+        ("sha256: 00", "sha256: zz"),
+        ("      url:", "      mirror: https://example.com\n      url:"),
+        ("  version: 8.1.2-9\n", ""),
+    ];
+    for (from, to) in malformed {
+        let text = format!("packages:\n{}", ARCHIVE_ENTRY.replacen(from, to, 1));
+        let error = load(&text).unwrap_err();
+        assert!(matches!(error, ManifestError::Invalid { .. }), "{to:?}: {error}");
+        assert!(error.to_string().contains("`name`, `version`, and `archives`"), "{error}");
+    }
+}
+
+#[test]
+fn rejects_an_archive_package_that_is_also_listed_by_name() {
+    let error = load(&format!("packages:\n- ffmpeg@8\n{ARCHIVE_ENTRY}")).unwrap_err();
+    assert!(matches!(error, ManifestError::DuplicatePackage { .. }), "{error}");
 }

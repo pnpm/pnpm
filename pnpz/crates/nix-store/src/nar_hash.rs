@@ -14,6 +14,7 @@ use serde::{
 };
 
 const DIGEST_LEN: usize = 32;
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// The SHA-256 of a store path's NAR serialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -47,6 +48,17 @@ impl NarHash {
     #[must_use]
     pub fn to_nix_base32(self) -> String {
         format!("sha256:{}", base32::encode(&self.0))
+    }
+
+    /// Lowercase hexadecimal digits, the form a store path's fingerprint
+    /// holds.
+    #[must_use]
+    pub fn to_hex(self) -> String {
+        self.0
+            .iter()
+            .flat_map(|byte| [byte >> 4, byte & 0xf])
+            .map(|digit| char::from(HEX_DIGITS[usize::from(digit)]))
+            .collect()
     }
 
     /// `sha256-<base64>`, the form lockfiles record.

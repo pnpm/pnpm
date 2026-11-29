@@ -1,4 +1,5 @@
 use super::StorePath;
+use crate::NarHash;
 use pretty_assertions::assert_eq;
 
 const HELLO: &str = "/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1";
@@ -41,4 +42,19 @@ fn rejects_a_hash_with_a_digit_outside_the_alphabet() {
 fn rejects_a_missing_name() {
     StorePath::from_base_name("1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-").unwrap_err();
     StorePath::from_base_name("1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl").unwrap_err();
+}
+
+#[test]
+fn names_a_tree_as_nix_does() {
+    // `nix hash path --sri` and `nix store add-path --name tool-1.2.3` of
+    // one directory, with Nix 2.31.
+    let nar_hash = NarHash::parse("sha256-mIhyJkXwdz5eltpNmsyuM+NRz63U1acYOLJkCE3I0ME=").unwrap();
+    let path = StorePath::of_tree("tool-1.2.3", nar_hash).unwrap();
+    assert_eq!(path.to_string(), "/nix/store/vmk4kwr29h48zjlk1kqgnxhnam4r9afq-tool-1.2.3");
+}
+
+#[test]
+fn rejects_a_tree_name_nix_rejects() {
+    let nar_hash = NarHash::parse("sha256-mIhyJkXwdz5eltpNmsyuM+NRz63U1acYOLJkCE3I0ME=").unwrap();
+    StorePath::of_tree("tool/1.2.3", nar_hash).unwrap_err();
 }

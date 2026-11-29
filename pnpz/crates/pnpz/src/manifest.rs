@@ -1,7 +1,10 @@
-use crate::template::{
-    Segment,
-    UnterminatedPlaceholderError,
-    segments,
+use crate::{
+    archive::Archive,
+    template::{
+        Segment,
+        UnterminatedPlaceholderError,
+        segments,
+    },
 };
 use derive_more::{
     Display,
@@ -34,16 +37,12 @@ const SEARCH_PATH_VARIABLE: &str = "PATH";
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
-    /// The [`Group::Runtime`] packages, as `<name>` or `<name>@<version>`
-    /// entries.
-    ///
-    /// The entries are strings, not a map from name to version, because YAML
-    /// reads an unquoted `3.10` as the number `3.1`.
+    /// The [`Group::Runtime`] packages.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    packages: Vec<String>,
-    /// The [`Group::Development`] packages, in the same form.
+    packages: Vec<Entry>,
+    /// The [`Group::Development`] packages.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    dev_packages: Vec<String>,
+    dev_packages: Vec<Entry>,
     /// Variables to set for the project's commands. See [`crate::template`]
     /// for what a value may hold.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -51,6 +50,67 @@ pub struct Manifest {
     /// The platforms to lock, in nixpkgs' naming. Empty means the host's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub systems: Vec<String>,
+}
+
+/// One package in a list of the manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    untagged,
+    expecting = "a package as `<name>` or `<name>@<version>`, or as a map of `name`, `version`, and `archives`"
+)]
+enum Entry {
+    /// A nixpkgs package, as `<name>` or `<name>@<version>`.
+    ///
+    /// It is one string, not a name and a version, because YAML reads an
+    /// unquoted `3.10` as the number `3.1`.
+    Spec(String),
+    Archive(ArchivePackage),
+}
+
+/// A package that is unpacked from an archive instead of installed from
+/// nixpkgs. See [`crate::archive`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ArchivePackage {
+    name: String,
+    version: String,
+    /// Keyed by system.
+    archives: BTreeMap<String, Archive>,
+}
+
+impl Entry {
+    fn name(&self) -> &str {
+        match self {
+            Self::Spec(spec) => spec.split_once('@').map_or(spec, |(name, _)| name),
+            Self::Archive(package) => &package.name,
+        }
+    }
+
+    /// What `pnpz add` orders the entries of a list by.
+    fn sort_key(&self) -> &str {
+        match self {
+            Self::Spec(spec) => spec,
+            Self::Archive(package) => &package.name,
+        }
+    }
+
+    /// The package's name, and what the entry says about it apart from its
+    /// group.
+    fn parsed(&self) -> Result<(String, String, Origin), ManifestError> {
+        match self {
+            Self::Spec(spec) => {
+                let (name, specifier) = parse_spec(spec)?;
+                Ok((name, specifier, Origin::Nixpkgs))
+            }
+            Self::Archive(ArchivePackage { name, version, archives }) => {
+                if !is_name(name) || !is_name(version) {
+                    let (name, version) = (name.clone(), version.clone());
+                    return Err(ManifestError::InvalidArchivePackage { name, version });
+                }
+                Ok((name.clone(), version.clone(), Origin::Archives(archives.clone())))
+            }
+        }
+    }
 }
 
 /// Where a package is needed.
@@ -81,6 +141,17 @@ pub struct Declaration {
     /// The version the entry asks for.
     pub specifier: String,
     pub group: Group,
+    pub origin: Origin,
+}
+
+/// Where a package comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// The catalog names a nixpkgs build for the specifier.
+    Nixpkgs,
+    /// The manifest names an archive for each system, keyed by system. The
+    /// specifier is the version.
+    Archives(BTreeMap<String, Archive>),
 }
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -97,6 +168,12 @@ pub enum ManifestError {
     #[display("{spec:?} is not a package in the form <name> or <name>@<version>")]
     #[diagnostic(code(ERR_PNPZ_INVALID_PACKAGE_SPEC))]
     InvalidSpec { spec: String },
+    #[display("{name:?} and {version:?} are not the name and version of a package from an archive")]
+    #[diagnostic(
+        code(ERR_PNPZ_INVALID_ARCHIVE_PACKAGE),
+        help("each holds letters, digits, and `-_.+`, and is not empty")
+    )]
+    InvalidArchivePackage { name: String, version: String },
     #[display("{MANIFEST_FILE_NAME} lists the package {name} more than once")]
     #[diagnostic(code(ERR_PNPZ_DUPLICATE_PACKAGE))]
     DuplicatePackage { name: String },
@@ -151,14 +228,14 @@ impl Manifest {
     fn declared_packages(&self) -> Result<BTreeMap<String, Declaration>, ManifestError> {
         let runtime = self.packages
             .iter()
-            .map(|spec| (spec, Group::Runtime));
+            .map(|entry| (entry, Group::Runtime));
         let development = self.dev_packages
             .iter()
-            .map(|spec| (spec, Group::Development));
+            .map(|entry| (entry, Group::Development));
         let mut declared = BTreeMap::new();
-        for (spec, group) in runtime.chain(development) {
-            let (name, specifier) = parse_spec(spec)?;
-            let declaration = Declaration { specifier, group };
+        for (entry, group) in runtime.chain(development) {
+            let (name, specifier, origin) = entry.parsed()?;
+            let declaration = Declaration { specifier, group, origin };
             if declared.insert(name.clone(), declaration).is_some() {
                 return Err(ManifestError::DuplicatePackage { name });
             }
@@ -175,16 +252,15 @@ impl Manifest {
     /// Adds `spec` to `group`, replacing any entry for the same package.
     pub fn add(&mut self, spec: &str, group: Group) -> Result<(), ManifestError> {
         let (name, _) = parse_spec(spec)?;
-        let is_other_package =
-            |existing: &String| parse_spec(existing).is_ok_and(|(other, _)| other != name);
+        let is_other_package = |existing: &Entry| existing.name() != name;
         self.packages.retain(is_other_package);
         self.dev_packages.retain(is_other_package);
         let entries = match group {
             Group::Runtime => &mut self.packages,
             Group::Development => &mut self.dev_packages,
         };
-        entries.push(spec.to_string());
-        entries.sort();
+        entries.push(Entry::Spec(spec.to_string()));
+        entries.sort_by(|left, right| left.sort_key().cmp(right.sort_key()));
         Ok(())
     }
 }
@@ -193,15 +269,18 @@ fn parse_spec(spec: &str) -> Result<(String, String), ManifestError> {
     let (name, version) = spec
         .split_once('@')
         .unwrap_or((spec, LATEST));
-    let is_valid = !name.is_empty()
-        && !version.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.+".contains(&byte));
-    if !is_valid {
+    if !is_name(name) || version.is_empty() {
         return Err(ManifestError::InvalidSpec { spec: spec.to_string() });
     }
     Ok((name.to_string(), version.to_string()))
+}
+
+/// Whether `text` can be a package's name, or a part of a store path's name.
+fn is_name(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.+".contains(&byte))
 }
 
 fn check_variable(

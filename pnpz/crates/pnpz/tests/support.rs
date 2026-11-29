@@ -8,15 +8,17 @@ use ed25519_dalek::{
     Signer,
     SigningKey,
 };
+use flate2::{
+    Compression,
+    write::GzEncoder,
+};
 use mockito::{
     Mock,
     Server,
     ServerGuard,
 };
-use pnpm_network::ThrottledClient;
 use pnpz::{
-    binary_cache::BinaryCache,
-    catalog::Catalog,
+    remotes::Remotes,
     store::Store,
 };
 use pnpz_nix_store::{
@@ -34,7 +36,6 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt,
     path::Path,
-    sync::Arc,
 };
 use tempfile::TempDir;
 
@@ -76,11 +77,21 @@ impl Remote {
         Store::at(self.temp.path().join("nix")).unwrap()
     }
 
-    pub fn clients(&self) -> (Catalog, BinaryCache) {
-        let client = Arc::new(ThrottledClient::default());
+    pub fn remotes(&self) -> Remotes {
         let keys = vec![TrustedKey::parse(&self.public_key()).unwrap()];
-        let catalog = Catalog::new(Arc::clone(&client), &self.server.url());
-        (catalog, BinaryCache::new(client, &self.server.url(), keys))
+        Remotes::new(&self.server.url(), &self.server.url(), keys)
+    }
+
+    /// Serves `body` as the release archive `file_name`, and returns its URL,
+    /// its SHA-256, and its mock.
+    pub async fn add_archive(&mut self, file_name: &str, body: Vec<u8>) -> (String, String, Mock) {
+        let sha256 = NarHash::from_digest(Sha256::digest(&body).into()).to_hex();
+        let mock = self.server
+            .mock("GET", format!("/releases/{file_name}").as_str())
+            .with_body(body)
+            .create_async()
+            .await;
+        (format!("{}/releases/{file_name}", self.server.url()), sha256, mock)
     }
 
     /// Serves a store path holding the executable `bin/<name>`, which prints
@@ -183,6 +194,40 @@ pub fn store_path(name: &str) -> StorePath {
     let hash = base32::encode(&Sha256::digest(name)[..20]);
     StorePath::from_base_name(&format!("{hash}-{name}")).unwrap()
 }
+
+/// The gzip-compressed tar archive a publisher would release for a tool: the
+/// directory `wrapper`, which holds the executable `bin/hello`, the file
+/// `README`, and the symlink `link`.
+///
+/// Nix 2.31 gives those three entries the hash [`RELEASE_NAR_HASH`], and adds
+/// them to the store as [`RELEASE_STORE_PATH`] when they are named
+/// `tool-1.2.3`.
+pub fn release_archive(wrapper: &str) -> Vec<u8> {
+    let mut builder = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::default()));
+    let mut add = |path: &str, kind: tar::EntryType, mode: u32, contents: &[u8], link: &str| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(kind);
+        header.set_mode(mode);
+        header.set_size(contents.len() as u64);
+        if !link.is_empty() {
+            header.set_link_name(link).unwrap();
+        }
+        let path = format!("{wrapper}/{path}");
+        builder.append_data(&mut header, path, contents).unwrap();
+    };
+    add("bin/", tar::EntryType::Directory, 0o755, b"", "");
+    add("bin/hello", tar::EntryType::Regular, 0o755, b"#!/bin/sh\necho hi\n", "");
+    add("README", tar::EntryType::Regular, 0o644, b"text\n", "");
+    add("link", tar::EntryType::Symlink, 0o777, b"", "bin/hello");
+    builder
+        .into_inner()
+        .unwrap()
+        .finish()
+        .unwrap()
+}
+
+pub const RELEASE_NAR_HASH: &str = "sha256-mIhyJkXwdz5eltpNmsyuM+NRz63U1acYOLJkCE3I0ME=";
+pub const RELEASE_STORE_PATH: &str = "/nix/store/vmk4kwr29h48zjlk1kqgnxhnam4r9afq-tool-1.2.3";
 
 fn write_tool(tree: &Path, name: &str, output: &str) {
     fs::create_dir_all(tree.join("bin")).unwrap();

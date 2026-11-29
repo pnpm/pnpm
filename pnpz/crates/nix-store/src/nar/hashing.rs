@@ -25,9 +25,16 @@ impl<Inner: Read> HashingReader<Inner> {
     ///
     /// Draining matters: an archive that parses completely but is followed by
     /// more bytes has a different hash than the tree that was unpacked.
-    pub fn finish(mut self) -> io::Result<(NarHash, u64)> {
+    pub fn finish(self) -> io::Result<(NarHash, u64)> {
+        let (digest, byte_count) = self.digest()?;
+        Ok((NarHash::from_digest(digest), byte_count))
+    }
+
+    /// [`HashingReader::finish`] for input that is not a NAR: the SHA-256 as
+    /// bytes.
+    pub fn digest(mut self) -> io::Result<([u8; 32], u64)> {
         io::copy(&mut self, &mut io::sink())?;
-        Ok((NarHash::from_digest(self.hasher.finalize().into()), self.byte_count))
+        Ok((self.hasher.finalize().into(), self.byte_count))
     }
 }
 

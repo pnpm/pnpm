@@ -1,4 +1,7 @@
-use crate::base32;
+use crate::{
+    NarHash,
+    base32,
+};
 use derive_more::{
     Display,
     Error,
@@ -8,12 +11,19 @@ use serde::{
     Deserialize,
     Serialize,
 };
+use sha2::{
+    Digest,
+    Sha256,
+};
 
 /// The only store directory pnpz supports. Binaries built by nixpkgs embed
 /// it, so a path under another directory would not run.
 pub const STORE_DIR: &str = "/nix/store";
 
 const HASH_LEN: usize = 32;
+
+/// How many bytes of a SHA-256 the hash part of a store path encodes.
+const HASH_PART_BYTES: usize = 20;
 const MAX_NAME_LEN: usize = 211;
 
 /// A path directly under [`STORE_DIR`], held as its `<hash>-<name>` base name.
@@ -57,6 +67,18 @@ impl StorePath {
             return Err(invalid("its name is empty, too long, or has a character Nix rejects"));
         }
         Ok(Self { base_name: text.to_string() })
+    }
+
+    /// The path Nix gives a file tree that is added to the store as `name`
+    /// and refers to no other store path. `nar_hash` is the hash of the
+    /// tree's archive.
+    pub fn of_tree(name: &str, nar_hash: NarHash) -> Result<Self, ParseStorePathError> {
+        let fingerprint = format!("source:sha256:{}:{STORE_DIR}:{name}", nar_hash.to_hex());
+        let mut hash_part = [0_u8; HASH_PART_BYTES];
+        for (index, byte) in Sha256::digest(fingerprint).iter().enumerate() {
+            hash_part[index % HASH_PART_BYTES] ^= byte;
+        }
+        Self::from_base_name(&format!("{}-{name}", base32::encode(&hash_part)))
     }
 
     #[must_use]

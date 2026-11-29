@@ -14,9 +14,16 @@ use std::{
         PathBuf,
     },
     process,
+    sync::atomic::{
+        AtomicU64,
+        Ordering,
+    },
 };
 
 const NATIVE_ROOT: &str = "/nix";
+
+/// Numbers the paths [`Store::scratch_location`] hands out.
+static NEXT_SCRATCH_NUMBER: AtomicU64 = AtomicU64::new(0);
 
 /// Overrides where the store is kept. The directory takes the place of `/nix`.
 pub const STORE_ROOT_ENV: &str = "PNPZ_STORE_ROOT";
@@ -102,6 +109,17 @@ impl Store {
         self.root
             .join("store")
             .join(format!(".pnpz-{}-{}", process::id(), path.base_name()))
+    }
+
+    /// A path that nothing else uses, for a tree whose store path is not
+    /// known yet. It is next to the store paths for the reason
+    /// [`Store::staging_location_of`] gives.
+    #[must_use]
+    pub fn scratch_location(&self) -> PathBuf {
+        let number = NEXT_SCRATCH_NUMBER.fetch_add(1, Ordering::Relaxed);
+        self.root
+            .join("store")
+            .join(format!(".pnpz-{}-{number}", process::id()))
     }
 
     /// Moves a fully unpacked and verified tree into the store.

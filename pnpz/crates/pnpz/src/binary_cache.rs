@@ -1,8 +1,8 @@
+use crate::body::consume_body;
 use derive_more::{
     Display,
     Error,
 };
-use futures_util::StreamExt as _;
 use miette::Diagnostic;
 use pnpm_network::ThrottledClient;
 use pnpz_nix_store::{
@@ -22,7 +22,6 @@ use std::{
         Mutex,
     },
 };
-use tokio::sync::mpsc;
 
 mod download;
 
@@ -34,9 +33,6 @@ pub const CACHE_URL_ENV: &str = "PNPZ_CACHE_URL";
 /// Space-separated `<name>:<base64 key>` entries that replace the default
 /// trusted key, the one of `cache.nixos.org`.
 pub const TRUSTED_KEYS_ENV: &str = "PNPZ_TRUSTED_PUBLIC_KEYS";
-
-/// How many compressed chunks may wait for the thread that unpacks them.
-const CHUNK_BACKLOG: usize = 16;
 
 /// A Nix binary cache, read over HTTP.
 pub struct BinaryCache {
@@ -146,23 +142,9 @@ impl BinaryCache {
     pub async fn fetch(&self, narinfo: &NarInfo, destination: &Path) -> Result<(), CacheError> {
         let url = format!("{}/{}", self.base_url, narinfo.url);
         let response = self.get(&url).await?;
-        let (sender, receiver) = mpsc::channel(CHUNK_BACKLOG);
-        let unpacking = tokio::task::spawn_blocking({
-            let (narinfo, destination) = (narinfo.clone(), destination.to_path_buf());
-            move || download::unpack_verified(receiver, &narinfo, &destination)
-        });
-        let mut chunks = response.bytes_stream();
-        while let Some(chunk) = chunks.next().await {
-            if sender
-                .send(chunk.map_err(std::io::Error::other))
-                .await
-                .is_err()
-            {
-                break;
-            }
-        }
-        drop(sender);
-        unpacking.await.expect("the unpacking thread does not panic")
+        let (narinfo, destination) = (narinfo.clone(), destination.to_path_buf());
+        consume_body(response, move |body| download::unpack_verified(body, &narinfo, &destination))
+            .await
     }
 
     async fn get(&self, url: &str) -> Result<reqwest::Response, CacheError> {

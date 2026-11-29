@@ -1,7 +1,9 @@
 use crate::support::{
+    RELEASE_STORE_PATH,
     Remote,
     SYSTEM,
     Served,
+    release_archive,
 };
 use assert_cmd::Command;
 use pnpz::{
@@ -274,6 +276,40 @@ async fn run_sets_the_variables_of_the_manifest() {
     let (server, compiler) =
         (crate::support::store_path("server"), crate::support::store_path("compiler"));
     assert_eq!(printed, format!("{server}/share\n{compiler}/bin/compiler\ncompiling\n"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn run_finds_a_package_that_comes_from_an_archive() {
+    let mut remote = Remote::start().await;
+    let (url, sha256, download) =
+        remote.add_archive("tool.tar.gz", release_archive("tool-1.2.3-linux")).await;
+    let project = TempDir::new().unwrap();
+    let system = host_system().unwrap();
+    let manifest = format!(
+        "packages:\n- name: tool\n  version: 1.2.3\n  archives:\n    {system}:\n      url: {url}\n      sha256: {sha256}\nenv:\n  TOOL_README: ${{tool}}/README\n",
+    );
+    fs::write(project.path().join("pnpz.yaml"), manifest).unwrap();
+
+    pnpz(&remote, project.path())
+        .arg("install")
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(project.path().join("pnpz-lock.yaml")).unwrap();
+    assert!(lockfile.contains(&format!("out: {RELEASE_STORE_PATH}")), "{lockfile}");
+    pnpz(&remote, project.path())
+        .args(["install", "--frozen"])
+        .assert()
+        .success();
+    download.expect(1).assert_async().await;
+
+    if !cfg!(target_os = "linux") || !can_mount_store(&remote, project.path()) {
+        return;
+    }
+    assert_eq!(stdout(pnpz(&remote, project.path()).args(["run", "hello"])), "hi\n");
+    let readme =
+        stdout(pnpz(&remote, project.path()).args(["run", "sh", "-c", "cat $TOOL_README"]));
+    assert_eq!(readme, "text\n");
 }
 
 #[tokio::test(flavor = "multi_thread")]

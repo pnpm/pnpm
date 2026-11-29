@@ -24,6 +24,9 @@ fn pack_node(path: &Path, writer: &mut impl Write) -> io::Result<()> {
     } else if metadata.is_dir() {
         write_strings(writer, &["directory"])?;
         pack_entries(path, writer)?;
+    } else if !metadata.is_file() {
+        let message = format!("{} is not a file, a directory, or a symlink", path.display());
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
     } else {
         write_strings(writer, &["regular"])?;
         if metadata.permissions().mode() & 0o111 != 0 {

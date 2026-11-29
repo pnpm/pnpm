@@ -7,10 +7,14 @@ use super::{
 use pretty_assertions::assert_eq;
 use std::{
     fs,
-    os::unix::fs::{
-        MetadataExt,
-        PermissionsExt,
-        symlink,
+    io,
+    os::unix::{
+        fs::{
+            MetadataExt,
+            PermissionsExt,
+            symlink,
+        },
+        net::UnixListener,
     },
     path::Path,
 };
@@ -98,6 +102,36 @@ fn hashes_the_archive_while_unpacking() {
     assert_eq!(size, archive.len() as u64);
     // `nix hash file --type sha256 --base32` of an empty file's NAR.
     assert_eq!(hash.to_nix_base32(), "sha256:0ip26j2h11n1kgkz36rl4akv694yz65hr72q4kv4b3lxcbi65b3p");
+}
+
+#[test]
+fn hashes_a_tree_as_nix_does() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("tree");
+    fs::create_dir_all(root.join("bin")).unwrap();
+    fs::write(root.join("bin/hello"), "#!/bin/sh\necho hi\n").unwrap();
+    fs::set_permissions(root.join("bin/hello"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(root.join("README"), "text\n").unwrap();
+    symlink("bin/hello", root.join("link")).unwrap();
+    let mut archive = Vec::new();
+    pack(&root, &mut archive).unwrap();
+
+    let (hash, _) = HashingReader::new(archive.as_slice()).finish().unwrap();
+
+    // `nix hash path --sri` of the same tree, with Nix 2.31.
+    assert_eq!(hash.to_sri(), "sha256-mIhyJkXwdz5eltpNmsyuM+NRz63U1acYOLJkCE3I0ME=");
+}
+
+#[test]
+fn refuses_to_pack_what_an_archive_cannot_hold() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("tree");
+    fs::create_dir(&root).unwrap();
+    let _socket = UnixListener::bind(root.join("socket")).unwrap();
+
+    let error = pack(&root, &mut Vec::new()).unwrap_err();
+
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
 }
 
 #[test]

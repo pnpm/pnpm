@@ -3,6 +3,7 @@ use super::{
     Image,
     Layer,
     MAX_STORE_LAYERS,
+    loader_link,
     reference,
     store_layers,
 };
@@ -134,7 +135,7 @@ fn image(temp: &Path, store: &Store) -> Image {
     Image {
         layers: vec![
             Layer::StorePaths(vec![tool.clone()]),
-            Layer::base(store, &[&tool]).unwrap(),
+            Layer::base(store, &[&tool], None).unwrap(),
             Layer::Copy { source: temp.join("app"), target: "srv/app".into() },
         ],
         config: Config {
@@ -261,8 +262,8 @@ fn the_first_package_to_hold_a_command_gets_its_link() {
         .unwrap();
     }
 
-    let Layer::Base { commands } =
-        Layer::base(&store, &[&path("tool-1.0"), &other, &path("absent")]).unwrap()
+    let Layer::Base { commands, .. } =
+        Layer::base(&store, &[&path("tool-1.0"), &other, &path("absent")], None).unwrap()
     else {
         panic!("not a base layer")
     };
@@ -406,4 +407,77 @@ fn reports_the_path_it_could_not_add() {
             .starts_with(&format!("{}: ", missing.display())),
         "{error}",
     );
+}
+
+/// A store that holds the loader of each of `glibcs`, and store paths named
+/// after glibc that hold none.
+fn store_with_loaders(glibcs: &[&str]) -> (TempDir, Store, Vec<StorePath>) {
+    let (temp, store) = fixture();
+    for name in glibcs {
+        let directory = store
+            .location_of(&path(name))
+            .join("lib");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("ld-linux-x86-64.so.2"), "").unwrap();
+    }
+    for name in ["glibc-2.50-1-bin", "glibc-locales-2.60"] {
+        fs::create_dir_all(
+            store
+                .location_of(&path(name))
+                .join("lib"),
+        )
+        .unwrap();
+    }
+    let paths = ["glibc-2.50-1-bin", "glibc-locales-2.60", "tool-1.0"]
+        .iter()
+        .chain(glibcs)
+        .copied()
+        .map(path)
+        .collect();
+    (temp, store, paths)
+}
+
+#[test]
+fn links_the_loader_of_the_newest_glibc_where_programs_expect_it() {
+    let (_temp, store, paths) = store_with_loaders(&["glibc-2.9-66", "glibc-2.44-25"]);
+
+    let link = loader_link(&store, &paths, "x86_64-linux");
+
+    let glibc = "/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-glibc-2.44-25";
+    let expected =
+        ("lib64/ld-linux-x86-64.so.2".into(), format!("{glibc}/lib/ld-linux-x86-64.so.2").into());
+    assert_eq!(link, Some(expected));
+    assert_eq!(loader_link(&store, &paths, "aarch64-linux"), None);
+    assert_eq!(loader_link(&store, &paths, "aarch64-darwin"), None);
+}
+
+#[test]
+fn links_no_loader_when_the_image_holds_no_glibc() {
+    let (_temp, store, paths) = store_with_loaders(&[]);
+    assert_eq!(loader_link(&store, &paths, "x86_64-linux"), None);
+}
+
+#[test]
+fn the_base_layer_holds_the_loader_link() {
+    let (_temp, store, paths) = store_with_loaders(&["glibc-2.44-25"]);
+    let loader = loader_link(&store, &paths, "x86_64-linux");
+    let mut archive = Vec::new();
+    Layer::base(&store, &[], loader)
+        .unwrap()
+        .write(&store, &mut archive)
+        .unwrap();
+
+    let written = entries(&archive);
+
+    let glibc = "/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-glibc-2.44-25";
+    let expected = [
+        ("lib64".to_string(), EntryType::Directory, 0o755, String::new()),
+        (
+            "lib64/ld-linux-x86-64.so.2".to_string(),
+            EntryType::Symlink,
+            0o777,
+            format!("{glibc}/lib/ld-linux-x86-64.so.2"),
+        ),
+    ];
+    assert_eq!(written[written.len() - 2..], expected);
 }

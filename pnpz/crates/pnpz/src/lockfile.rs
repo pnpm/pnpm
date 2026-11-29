@@ -1,4 +1,7 @@
-use crate::manifest::Group;
+use crate::{
+    archive::Archive,
+    manifest::Group,
+};
 use derive_more::{
     Display,
     Error,
@@ -28,11 +31,16 @@ pub const LOCKFILE_VERSION: u32 = 1;
 /// Every store path a system needs, with what an install has to verify.
 pub type Closure = BTreeMap<StorePath, LockedPath>;
 
+/// The store paths that are unpacked archives, with the archive of each. An
+/// install downloads every other path from the binary cache.
+pub type Archives<'lockfile> = BTreeMap<&'lockfile StorePath, &'lockfile Archive>;
+
 /// The resolved form of a manifest: which store paths each package is on each
 /// system, and the full closure of those paths.
 ///
 /// It holds everything a frozen install trusts. A binary cache is then only
-/// asked where an archive is, and the archive is checked against `nar_hash`.
+/// asked where an archive is, and what is unpacked is checked against
+/// `nar_hash`, wherever it was downloaded from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Lockfile {
@@ -74,9 +82,17 @@ impl Scope {
     }
 }
 
+/// One system's build of a package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LockedSystem {
+    Nixpkgs(NixpkgsBuild),
+    Archive(UnpackedArchive),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct LockedSystem {
+pub struct NixpkgsBuild {
     /// The nixpkgs revision the build comes from.
     pub nixpkgs: String,
     /// The package's attribute path in that revision.
@@ -85,14 +101,41 @@ pub struct LockedSystem {
     pub outputs: BTreeMap<String, StorePath>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UnpackedArchive {
+    /// The manifest's entry for the system when this was locked.
+    pub archive: Archive,
+    /// The store path of the unpacked archive, as the output `out`.
+    pub outputs: BTreeMap<String, StorePath>,
+}
+
 impl LockedSystem {
+    /// The outputs an install puts in the environment, keyed by output name.
+    #[must_use]
+    pub const fn outputs(&self) -> &BTreeMap<String, StorePath> {
+        match self {
+            Self::Nixpkgs(NixpkgsBuild { outputs, .. })
+            | Self::Archive(UnpackedArchive { outputs, .. }) => outputs,
+        }
+    }
+
+    /// The archive the build was unpacked from, unless it is a nixpkgs build.
+    #[must_use]
+    pub const fn archive(&self) -> Option<&Archive> {
+        match self {
+            Self::Nixpkgs(_) => None,
+            Self::Archive(UnpackedArchive { archive, .. }) => Some(archive),
+        }
+    }
+
     /// The output a reference to the package as a whole means: `out`, or the
     /// first output of a package that has none by that name.
     #[must_use]
     pub fn primary_output(&self) -> Option<&StorePath> {
-        self.outputs
+        self.outputs()
             .get("out")
-            .or_else(|| self.outputs.values().next())
+            .or_else(|| self.outputs().values().next())
     }
 }
 
@@ -166,7 +209,15 @@ impl Lockfile {
     #[must_use]
     pub fn environment_paths(&self, system: &str, scope: Scope) -> Vec<&StorePath> {
         self.packages_for(system, scope)
-            .flat_map(|(_, _, locked)| locked.outputs.values())
+            .flat_map(|(_, _, locked)| locked.outputs().values())
+            .collect()
+    }
+
+    /// The paths of `system` that are unpacked archives.
+    #[must_use]
+    pub fn archives(&self, system: &str) -> Archives<'_> {
+        self.packages_for(system, Scope::Everything)
+            .filter_map(|(_, _, locked)| Some((locked.primary_output()?, locked.archive()?)))
             .collect()
     }
 }

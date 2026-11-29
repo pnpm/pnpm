@@ -45,5 +45,17 @@ pub fn image_architecture(system: &str) -> Option<&'static str> {
     }
 }
 
+/// Where a program built for `system` with glibc, and not for a Nix store,
+/// expects the dynamic loader, relative to the root directory. `None` when
+/// `system` is not a Linux that an image can be for.
+#[must_use]
+pub fn loader_path(system: &str) -> Option<&'static str> {
+    match system {
+        "x86_64-linux" => Some("lib64/ld-linux-x86-64.so.2"),
+        "aarch64-linux" => Some("lib/ld-linux-aarch64.so.1"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests;

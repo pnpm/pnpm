@@ -5,9 +5,14 @@ use super::{
     LockedSystem,
     Lockfile,
     LockfileError,
+    NixpkgsBuild,
     Scope,
+    UnpackedArchive,
 };
-use crate::manifest::Group;
+use crate::{
+    archive::Archive,
+    manifest::Group,
+};
 use pnpz_nix_store::{
     NarHash,
     StorePath,
@@ -30,11 +35,11 @@ fn lockfile() -> Lockfile {
             .map(Result::unwrap)
             .collect(),
     };
-    let system = LockedSystem {
+    let system = LockedSystem::Nixpkgs(NixpkgsBuild {
         nixpkgs: "55ba7f49ef2962b42cbd126522b7df5f95037679".to_string(),
         attr: "hello".to_string(),
         outputs: [("out".to_string(), path(HELLO))].into(),
-    };
+    });
     let package = LockedPackage {
         specifier: "latest".to_string(),
         version: "2.12.1".to_string(),
@@ -141,4 +146,49 @@ fn a_development_package_is_marked_and_left_out_of_the_runtime_scope() {
         lockfile.environment_paths("x86_64-linux", Scope::Runtime),
         Vec::<&StorePath>::new(),
     );
+}
+
+#[test]
+fn records_the_archive_a_build_was_unpacked_from() {
+    const TOOL: &str = "/nix/store/vmk4kwr29h48zjlk1kqgnxhnam4r9afq-tool-1.2.3";
+    let temp = TempDir::new().unwrap();
+    let tool = StorePath::from_absolute(TOOL).unwrap();
+    let archive = Archive {
+        url: "https://example.com/tool-1.2.3.tar.gz".to_string(),
+        sha256: "ab".repeat(32).try_into().unwrap(),
+    };
+    let build = UnpackedArchive {
+        archive: archive.clone(),
+        outputs: [("out".to_string(), tool.clone())].into(),
+    };
+    let mut lockfile = lockfile();
+    let hello = lockfile.packages["hello"].clone();
+    let package = LockedPackage {
+        specifier: "1.2.3".to_string(),
+        version: "1.2.3".to_string(),
+        systems: [("x86_64-linux".to_string(), LockedSystem::Archive(build))].into(),
+        ..hello
+    };
+    lockfile.packages.insert("tool".to_string(), package);
+    lockfile.save(temp.path()).unwrap();
+
+    let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
+    let expected = format!(
+        "  tool:
+    specifier: 1.2.3
+    version: 1.2.3
+    systems:
+      x86_64-linux:
+        archive:
+          url: https://example.com/tool-1.2.3.tar.gz
+          sha256: {}
+        outputs:
+          out: {TOOL}
+",
+        "ab".repeat(32),
+    );
+    assert!(text.contains(&expected), "{text}");
+    assert_eq!(Lockfile::load(temp.path()).unwrap(), Some(lockfile.clone()));
+    assert_eq!(lockfile.archives("x86_64-linux"), [(&tool, &archive)].into());
+    assert_eq!(lockfile.archives("aarch64-linux"), [].into());
 }
