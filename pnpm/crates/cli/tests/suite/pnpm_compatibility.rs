@@ -321,12 +321,8 @@ fn install_then_compare_gvs(
     assert_eq!(&pacquet_gvs_paths, &pnpm_gvs_paths);
 }
 
-/// Pure-JS GVS parity: a package with one transitive dep, no install
-/// scripts. With `allowBuilds` left at the GVS default of `{}`
-/// (it defaults to `{}` whenever `enableGlobalVirtualStore` is on) every
-/// snapshot hashes with `engine = null`, so the GVS slot tree is
-/// engine-agnostic and the comparison is independent of the host
-/// Node.js / OS / arch the test runs on.
+/// A bin-free graph shares its slots across shim formats. Without approved
+/// builds, the graph hashes independently of the host engine.
 #[test]
 fn same_global_virtual_store_layout_pure_js() {
     let CommandTempCwd {
@@ -345,7 +341,7 @@ fn same_global_virtual_store_layout_pure_js() {
         workspace.join("package.json"),
         serde_json::json!({
             "dependencies": {
-                "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0",
+                "@pnpm.e2e/pkg-with-1-dep": "100.0.0",
             },
         })
         .to_string(),
