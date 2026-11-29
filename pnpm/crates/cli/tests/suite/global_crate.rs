@@ -10,9 +10,13 @@ use crate::dlx_crate::{
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils::command_env::CommandTestExt;
+use sha2::Digest as _;
 use std::{
     fs,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
     process::{
         Command,
         Output,
@@ -48,13 +52,15 @@ fn global_bin(root: &TempDir) -> PathBuf {
 }
 
 /// `pnpm`, with a global configuration that names `index_url` as the Cargo
-/// index. The toolchain is left to the `cargo` that runs the tests.
+/// index and its `rust` path as the Rust distribution server. The toolchain is left to the `cargo` that runs the tests.
 fn pnpm(root: &TempDir, index_url: &str, args: &[&str]) -> Output {
     let config_dir = root.path().join("config/pnpm");
     fs::create_dir_all(&config_dir).unwrap();
     fs::write(
         config_dir.join("config.yaml"),
-        format!("registries:\n  {index_url}:\n    ecosystem: cargo\n"),
+        format!(
+            "registries:\n  {index_url}:\n    ecosystem: cargo\ntools:\n  rust:\n    mirror: '{index_url}/rust'\n",
+        ),
     )
     .unwrap();
     let ambient_path = std::env::var_os("PATH").unwrap();
@@ -170,4 +176,86 @@ fn a_crate_is_added_updated_and_removed_globally() {
     assert_eq!(bins, Vec::<std::ffi::OsString>::new());
     assert_eq!(listed_version(&root, &url), serde_json::Value::Null);
     assert!(!pnpm(&root, &url, &["remove", "-g", "crate:demo"]).status.success());
+}
+
+/// A crate whose executable prints what it runs with.
+fn envtool() -> Release {
+    release(
+        "envtool",
+        "1.0.0",
+        &serde_json::json!([]),
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"envtool\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/main.rs",
+                r#"fn main() {
+    let var = |name| std::env::var(name).unwrap_or_else(|_| "unset".to_string());
+    let path = std::env::var_os("PATH").unwrap();
+    let first = std::env::split_paths(&path).next().unwrap();
+    println!("home={}", var("RUSTUP_HOME"));
+    println!("toolchain={}", var("RUSTUP_TOOLCHAIN"));
+    println!("cargo_on_path={}", first.join(format!("cargo{}", std::env::consts::EXE_SUFFIX)).is_file());
+}
+"#,
+            ),
+        ],
+    )
+}
+
+#[test]
+fn a_crate_grouped_with_rustup_runs_with_the_rustup_pnpm_installs() {
+    const RUSTUP: &[u8] = b"rustup";
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let envtool = envtool();
+    serve(&mut registry, "envtool", "1.0.0", &envtool, 1);
+    registry
+        .mock("GET", "/en/vt/envtool")
+        .with_body(format!("{}\n", envtool.index_line))
+        .create();
+    registry
+        .mock("GET", "/rust/rustup/release-stable.toml")
+        .with_body("schema-version = '1'\nversion = '1.29.3'\n")
+        .create();
+    let rustup = r"^/rust/rustup/archive/1\.29\.3/[^/]+/rustup-init(\.exe)?";
+    registry
+        .mock("GET", mockito::Matcher::Regex(format!("{rustup}$")))
+        .with_body(RUSTUP)
+        .expect(1)
+        .create();
+    registry
+        .mock("GET", mockito::Matcher::Regex(format!(r"{rustup}\.sha256$")))
+        .with_body(format!("{:x}  rustup-init\n", sha2::Sha256::digest(RUSTUP)))
+        .create();
+    let run = || {
+        let exe = std::env::consts::EXE_SUFFIX;
+        let output = Command::new(global_bin(&root).join(format!("envtool{exe}")))
+            .with_env("RUSTUP_TOOLCHAIN", "outer")
+            .output()
+            .unwrap();
+        succeed(&output)
+    };
+
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:envtool,rustup"]));
+    let stdout = run();
+    let home = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("home="))
+        .unwrap();
+    assert!(Path::new(home).ends_with("rustup/home"), "{stdout}");
+    assert!(stdout.contains("toolchain=unset"), "{stdout}");
+    assert!(stdout.contains("cargo_on_path=true"), "{stdout}");
+
+    // An update keeps the rustup the crate was added with.
+    succeed(&pnpm(&root, &url, &["update", "-g", "crate:envtool"]));
+    assert!(run().contains("cargo_on_path=true"));
+
+    // Added again on its own, the crate runs as any other does.
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:envtool"]));
+    let stdout = run_global_bin(&root, "envtool", &[]);
+    assert!(!stdout.contains(home), "{stdout}");
 }

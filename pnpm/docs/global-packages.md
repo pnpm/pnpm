@@ -153,6 +153,29 @@ A build runs the build scripts and procedural macros of the crate and of everyth
 
 :::
 
+### Running a crate with rustup
+
+Added in: v12.25.0
+
+Some Cargo tools ask rustup for the toolchains they use. [dylint](https://github.com/trailofbits/dylint) is one: it builds its lints with a nightly toolchain that it gets from rustup. Add `rustup` to the crate, separated by a comma, to give the crate a rustup of its own:
+
+```sh
+pnpm add -g crate:cargo-dylint,rustup crate:dylint-link
+```
+
+* pnpm downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools). `rustup@1.29.3` names a version, and without one the newest stable release is installed. `pnpm update -g` keeps the version the crate was added with.
+* The commands of the crate run with that rustup's `cargo`, `rustc`, and other proxies first on `PATH`. `RUSTUP_TOOLCHAIN`, `CARGO`, `RUSTC`, and `RUSTDOC` are not passed on, so rustup chooses the toolchain, as it does from a `rust-toolchain.toml`.
+* That rustup keeps its toolchains in the pnpm store, under `rustup/home`. It does not read or change `~/.rustup`, and a rustup on `PATH` is not needed. Every crate added with `rustup` shares that home.
+* Every crate in the comma-separated group runs with rustup. Each one is still installed, updated, and removed on its own.
+* Adding the crate again without `rustup` makes it run as any other crate does. Removing the crate leaves rustup and its toolchains in the store.
+* Outside a group that holds a crate, `rustup` names the npm package.
+
+:::warning
+
+The Rust project publishes rustup with a SHA-256 checksum and no signature. pnpm checks the download against that checksum, which comes from the same server.
+
+:::
+
 ## Binaries location
 
 Globally installed binaries are stored in a `bin` subdirectory of `PNPM_HOME` (i.e., `$PNPM_HOME/bin/`). This keeps the `PNPM_HOME` directory clean. Internal directories like `global/` and `store/` don't pollute shell autocompletion when `PNPM_HOME` is on PATH.

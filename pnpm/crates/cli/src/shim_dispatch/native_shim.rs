@@ -7,7 +7,9 @@
 //! bin name reads the sidecar and dispatches; there is no shell between
 //! the caller and the target, so the target inherits the caller's
 //! environment untouched. The sidecar holds the raw target path (UTF-16 on
-//! Windows), or `pkg:<package>` for a shim with nothing installed behind it.
+//! Windows), `pkg:<package>` for a shim with nothing installed behind it, or
+//! `rustup:<rustup directory>`, a NUL, and the target path for a target that
+//! runs with rustup.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,
@@ -44,6 +46,7 @@ use std::{
 const TARGET_FILE_PREFIX: &str = ".pnpm-shim-v1-";
 const TARGET_FILE_SUFFIX: &str = "-target";
 const VIRTUAL_TARGET_PREFIX: &str = "pkg:";
+const RUSTUP_TARGET_PREFIX: &str = "rustup:";
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
 const LEGACY_TARGET_MARKER: &str = "# cmd-shim-target=";
@@ -57,13 +60,16 @@ pub(crate) enum ShimTarget {
     /// Nothing is installed globally; the shim exists for `package` so a
     /// project pinning or depending on it decides what runs.
     Virtual(String),
+    /// An executable that runs with the rustup pnpm installed in `rustup`:
+    /// its proxies first on `PATH`, and its home as the rustup home.
+    WithRustup { rustup: PathBuf, target: PathBuf },
 }
 
 impl ShimTarget {
     pub(crate) fn virtual_package(&self) -> Option<&str> {
         match self {
             ShimTarget::Virtual(package) => Some(package),
-            ShimTarget::Installed(_) => None,
+            ShimTarget::Installed(_) | ShimTarget::WithRustup { .. } => None,
         }
     }
 
@@ -72,6 +78,13 @@ impl ShimTarget {
             ShimTarget::Installed(path) => encode_os(path.as_os_str()),
             ShimTarget::Virtual(package) => {
                 encode_os(OsStr::new(&format!("{VIRTUAL_TARGET_PREFIX}{package}")))
+            }
+            ShimTarget::WithRustup { rustup, target } => {
+                let mut encoded = OsString::from(RUSTUP_TARGET_PREFIX);
+                encoded.push(rustup);
+                encoded.push("\0");
+                encoded.push(target);
+                encode_os(&encoded)
             }
         }
     }
@@ -84,6 +97,16 @@ impl ShimTarget {
         {
             return is_valid_old_npm_package_name(package)
                 .then(|| ShimTarget::Virtual(package.to_string()));
+        }
+        // An installed target is an absolute path, which no prefix here
+        // starts. The two paths are text: [`install_native_shim`] refuses
+        // a rustup target it could not read back.
+        if let Some(paths) = raw
+            .to_str()
+            .and_then(|raw| raw.strip_prefix(RUSTUP_TARGET_PREFIX))
+        {
+            let (rustup, target) = paths.split_once('\0')?;
+            return Some(ShimTarget::WithRustup { rustup: rustup.into(), target: target.into() });
         }
         Some(ShimTarget::Installed(PathBuf::from(raw)))
     }
@@ -116,6 +139,12 @@ pub(crate) fn install_native_shim_from(
     name: &str,
     target: &ShimTarget,
 ) -> io::Result<()> {
+    if ShimTarget::decode(&target.encode()).as_ref() != Some(target) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("the target of the shim {name} cannot be recorded"),
+        ));
+    }
     fs::create_dir_all(bin_dir)?;
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the

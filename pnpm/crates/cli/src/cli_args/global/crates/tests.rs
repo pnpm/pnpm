@@ -24,6 +24,7 @@ fn record(name: &str, bins: &[&str]) -> CrateRecord {
             .iter()
             .map(ToString::to_string)
             .collect(),
+        rustup: None,
     }
 }
 

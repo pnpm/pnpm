@@ -6,14 +6,11 @@
 //! which keeps the install directory from the orphan cleanup. The install
 //! directory holds the executables and a [`CrateRecord`].
 
+pub(super) use bins::check_crate_bin_conflicts;
+
 use super::{
-    CmdShimHost,
-    GlobalError,
-    LinkBinsOptions,
     cleanup::discard_install_dir_on_error,
     install::GlobalInstallTarget,
-    remove::FsGlobalRemoval,
-    shims::package_bin_providers,
 };
 use crate::{
     State,
@@ -27,20 +24,22 @@ use crate::{
     },
     package_specifier::{
         RegistryPackageSpecifier,
+        RustupRequest,
         parse_crate_specifier,
     },
+};
+use bins::{
+    check_bins_free,
+    link_bins,
+    link_bins_with_rustup,
+    remove_bin_slots,
 };
 use miette::{
     Context,
     IntoDiagnostic,
 };
-use pnpm_cmd_shim::{
-    PackageBinSource,
-    link_bins_of_packages_with_excludes,
-};
 use pnpm_config::Config;
 use pnpm_global::{
-    GlobalBinConflictError,
     GlobalTool,
     bin_slot_exists,
     create_install_dir,
@@ -52,12 +51,15 @@ use pnpm_reporter::{
     LogLevel,
     Reporter,
 };
+use pnpm_rust_toolchain::{
+    InstalledRustup,
+    install_rustup,
+};
 use serde::{
     Deserialize,
     Serialize,
 };
 use std::{
-    collections::HashSet,
     env::consts::EXE_SUFFIX,
     fs,
     io,
@@ -91,6 +93,16 @@ struct CrateRecord {
     requirement: Option<String>,
     /// The executables, without the executable suffix.
     bins: Vec<String>,
+    /// The version of the rustup the executables run with, for a crate
+    /// added in a group with `rustup`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rustup: Option<String>,
+}
+
+/// What an install of a crate records beside the release it installs.
+struct CrateInstall {
+    requirement: Option<String>,
+    rustup: Option<InstalledRustup>,
 }
 
 pub(super) struct InstalledCrate {
@@ -205,12 +217,19 @@ impl GlobalInstallTarget<'_> {
     pub(super) async fn add_crate<Reporter: self::Reporter + 'static>(
         &self,
         specifier: &RegistryPackageSpecifier,
+        rustup: Option<&RustupRequest>,
     ) -> miette::Result<()> {
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
         let release = resolve_release(self.base_config, specifier, &http_client).await?;
         let version = release.version.to_string();
-        let requirement = specifier.version_spec.clone();
-        self.install_crate::<Reporter>(http_client, &release, requirement).await?;
+        let rustup = match rustup {
+            Some(rustup) => Some(
+                install_rustup::<Reporter>(self.base_config, &http_client, rustup.version()).await?,
+            ),
+            None => None,
+        };
+        let install = CrateInstall { requirement: specifier.version_spec.clone(), rustup };
+        self.install_crate::<Reporter>(http_client, &release, install).await?;
         report::<Reporter>(format!("Installed {PROTOCOL}{} {version} globally", release.name));
         Ok(())
     }
@@ -222,7 +241,9 @@ impl GlobalInstallTarget<'_> {
         installed: &InstalledCrate,
         update: CrateUpdate,
     ) -> miette::Result<()> {
-        let CrateRecord { name, version, requirement, .. } = &installed.record;
+        let CrateRecord {
+            name, version, requirement, rustup, ..
+        } = &installed.record;
         let version_spec = match update {
             CrateUpdate::WithinRequirement => requirement.clone(),
             CrateUpdate::Latest => None,
@@ -243,7 +264,16 @@ impl GlobalInstallTarget<'_> {
                 .map(|_| format!("^{newest}")),
             _ => requirement.clone(),
         };
-        self.install_crate::<Reporter>(http_client, &release, requirement).await?;
+        // The rustup the crate was added with, installed again when the
+        // store no longer has it.
+        let rustup = match rustup {
+            Some(rustup) => Some(
+                install_rustup::<Reporter>(self.base_config, &http_client, Some(rustup)).await?,
+            ),
+            None => None,
+        };
+        let install = CrateInstall { requirement, rustup };
+        self.install_crate::<Reporter>(http_client, &release, install).await?;
         report::<Reporter>(if newest == *version {
             format!("Linked {PROTOCOL}{name} {version} again")
         } else {
@@ -259,8 +289,10 @@ impl GlobalInstallTarget<'_> {
             .iter()
             .all(|bin| {
                 bin_slot_exists(self.global_bin_dir, bin)
-                    // What a command prompt runs.
+                    // What a command prompt runs. A crate that runs with
+                    // rustup has an executable in its slot instead.
                     && (!cfg!(windows)
+                        || installed.record.rustup.is_some()
                         || self.global_bin_dir
                             .join(format!("{bin}.cmd"))
                             .is_file())
@@ -275,14 +307,15 @@ impl GlobalInstallTarget<'_> {
         &self,
         http_client: Arc<ThrottledClient>,
         release: &CrateRelease,
-        requirement: Option<String>,
+        install: CrateInstall,
     ) -> miette::Result<()> {
         let built = built_executables::<Reporter>(self.base_config, http_client, release).await?;
         let record = CrateRecord {
             name: release.name.clone(),
             version: release.version.to_string(),
-            requirement,
+            requirement: install.requirement,
             bins: executable_names(&built)?,
+            rustup: install.rustup.as_ref().map(|rustup| rustup.version.clone()),
         };
         fs::create_dir_all(self.global_pkg_dir)
             .into_diagnostic()
@@ -294,35 +327,38 @@ impl GlobalInstallTarget<'_> {
             .into_diagnostic()
             .wrap_err("create global install dir")?;
         discard_install_dir_on_error(&install_dir, write_install(&install_dir, &built, &record))?;
-        self.activate_crate(&install_dir, &record, previous.as_ref())
+        let activation =
+            CrateActivation { install_dir: &install_dir, record: &record, rustup: install.rustup };
+        self.activate_crate(&activation, previous.as_ref())
     }
 
-    /// Point the crate's link at `install_dir` and its bins at the link,
-    /// over the install it replaces.
+    /// Point the crate's link at its install directory and its bins at the
+    /// link, over the install it replaces.
     fn activate_crate(
         &self,
-        install_dir: &Path,
-        record: &CrateRecord,
+        activation: &CrateActivation<'_>,
         previous: Option<&InstalledCrate>,
     ) -> miette::Result<()> {
+        let record = activation.record;
         let link = link_path(self.global_pkg_dir, &record.name);
         let previous_dir = previous.and_then(|previous| fs::canonicalize(&previous.link).ok());
+        // A bin that changes between a script and an executable is removed
+        // first: the two do not occupy the same files.
+        let keeps_its_files = previous.is_some_and(|previous| {
+            previous.record.rustup.is_some() == record.rustup.is_some()
+        });
         let stale_bins = previous
             .iter()
             .flat_map(|previous| &previous.record.bins)
-            .filter(|bin| !record.bins.contains(bin));
+            .filter(|bin| !(keeps_its_files && record.bins.contains(bin)));
         remove_bin_slots(self.global_bin_dir, stale_bins)?;
-        pnpm_fs::force_symlink_dir(install_dir, &link)
+        pnpm_fs::force_symlink_dir(activation.install_dir, &link)
             .into_diagnostic()
             .wrap_err_with(|| format!("link {}", link.display()))?;
-        link_bins_of_packages_with_excludes::<CmdShimHost>(
-            &[bin_source(link, record)],
-            self.global_bin_dir,
-            &HashSet::new(),
-            &LinkBinsOptions::default(),
-        )
-        .map_err(miette::Report::new)
-        .wrap_err("link the executables of the crate")?;
+        match &activation.rustup {
+            Some(rustup) => link_bins_with_rustup(self.global_bin_dir, &link, record, rustup),
+            None => link_bins(self.global_bin_dir, link, record),
+        }?;
         if let Some(previous_dir) = previous_dir {
             let _ = fs::remove_dir_all(previous_dir);
         }
@@ -361,6 +397,13 @@ impl GlobalInstallTarget<'_> {
     }
 }
 
+/// An install directory about to become the install of its crate.
+struct CrateActivation<'a> {
+    install_dir: &'a Path,
+    record: &'a CrateRecord,
+    rustup: Option<InstalledRustup>,
+}
+
 /// The install of the crate `name` that adding it again replaces.
 ///
 /// Adding a crate again repairs a record that cannot be read. The bins that
@@ -372,70 +415,14 @@ fn replaced_crate(global_pkg_dir: &Path, name: &str) -> miette::Result<Option<In
     };
     let link = link_path(global_pkg_dir, name);
     let Ok(bins) = executable_names(&link.join(BIN_DIR)) else { return Err(unreadable) };
-    let record =
-        CrateRecord { name: name.to_string(), version: String::new(), requirement: None, bins };
+    let record = CrateRecord {
+        name: name.to_string(),
+        version: String::new(),
+        requirement: None,
+        bins,
+        rustup: None,
+    };
     Ok(Some(InstalledCrate { record, link }))
-}
-
-/// A crate takes no bin slot that anything else holds: it has no name of its
-/// own to claim one with, as a package has for the bin named after it.
-fn check_bins_free(
-    global_bin_dir: &Path,
-    record: &CrateRecord,
-    previous: Option<&InstalledCrate>,
-) -> miette::Result<()> {
-    let taken = record.bins
-        .iter()
-        .filter(|bin| !previous.is_some_and(|previous| previous.record.bins.contains(bin)))
-        .find(|bin| bin_slot_exists(global_bin_dir, bin));
-    match taken {
-        Some(bin) => {
-            Err(GlobalError::CrateBinConflict { name: record.name.clone(), bin: bin.clone() }.into(
-            ))
-        }
-        None => Ok(()),
-    }
-}
-
-/// Fail when a package being installed globally brings a bin that an
-/// installed crate holds.
-pub(super) fn check_crate_bin_conflicts(
-    global_pkg_dir: &Path,
-    packages: &[PackageBinSource],
-) -> miette::Result<()> {
-    let providers = package_bin_providers(packages);
-    if providers.is_empty() {
-        return Ok(());
-    }
-    for installed in installed_crates(global_pkg_dir)? {
-        let Some(bin) = installed.record.bins
-            .iter()
-            .find(|bin| providers.contains_key(*bin))
-        else {
-            continue;
-        };
-        let alias = format!("{PROTOCOL}{}", installed.record.name);
-        return Err(GlobalBinConflictError {
-            bin_name: bin.clone(),
-            conflict_display: format!(r#""{alias}""#),
-            alias,
-        }
-        .into());
-    }
-    Ok(())
-}
-
-fn remove_bin_slots<'a>(
-    global_bin_dir: &Path,
-    bins: impl IntoIterator<Item = &'a String>,
-) -> miette::Result<()> {
-    for bin in bins {
-        let slot = global_bin_dir.join(bin);
-        <CmdShimHost as FsGlobalRemoval>::remove_bin_slot(&slot)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("remove {}", slot.display()))?;
-    }
-    Ok(())
 }
 
 /// The names of the executables in `bin_dir`, without the executable suffix.
@@ -473,17 +460,6 @@ fn write_install(install_dir: &Path, built: &Path, record: &CrateRecord) -> miet
         .wrap_err_with(|| format!("write {}", record_file.display()))
 }
 
-/// The executables of the crate at `link` as the bins of a package, which is
-/// what links bins into the global bin directory.
-fn bin_source(link: PathBuf, record: &CrateRecord) -> PackageBinSource {
-    let bins: serde_json::Map<String, serde_json::Value> = record.bins
-        .iter()
-        .map(|bin| (bin.clone(), format!("{BIN_DIR}/{bin}{EXE_SUFFIX}").into()))
-        .collect();
-    let manifest = serde_json::json!({ "name": record.name, "bin": bins });
-    PackageBinSource::new(link, Arc::new(manifest))
-}
-
 /// The crates `pnpm ls -g` lists beside the npm packages.
 pub(crate) fn global_tools(config: &Config) -> miette::Result<Vec<GlobalTool>> {
     let Some(global_pkg_dir) = config.global_pkg_dir.as_deref() else { return Ok(Vec::new()) };
@@ -501,6 +477,8 @@ pub(crate) fn global_tools(config: &Config) -> miette::Result<Vec<GlobalTool>> {
 fn report<Reporter: self::Reporter>(message: String) {
     Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Info, message }));
 }
+
+mod bins;
 
 #[cfg(test)]
 mod tests;
