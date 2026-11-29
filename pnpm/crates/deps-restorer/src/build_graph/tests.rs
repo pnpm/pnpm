@@ -348,23 +348,26 @@ fn a_builder_waits_for_a_builder_it_reaches_through_a_dependency_cycle() {
     );
     dbg!(&graph);
     assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
-    assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
-    assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("c", "1.0.0")]));
+    assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("a", "1.0.0")]));
     assert_eq!(graph.get(&key("a", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
+    assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("c", "1.0.0")]));
 }
 
-/// `a` and `b` depend on each other and both build. They build one after
-/// the other, and both after `c`, which only `a` depends on.
 #[test]
-fn builders_of_a_dependency_cycle_build_one_after_another() {
+fn a_dependent_of_a_dependency_cycle_waits_for_every_builder_in_it() {
     let snapshots = HashMap::from([
         (key("a", "1.0.0"), snap(&[("b", "1.0.0"), ("c", "1.0.0")])),
         (key("b", "1.0.0"), snap(&[("a", "1.0.0")])),
         (key("c", "1.0.0"), snap(&[])),
+        (key("x", "1.0.0"), snap(&[("b", "1.0.0")])),
     ]);
-    let requires_build =
-        requires([(key("a", "1.0.0"), true), (key("b", "1.0.0"), true), (key("c", "1.0.0"), true)]);
-    let importers = root_importers(&[("a", "1.0.0")]);
+    let requires_build = requires([
+        (key("a", "1.0.0"), true),
+        (key("b", "1.0.0"), true),
+        (key("c", "1.0.0"), true),
+        (key("x", "1.0.0"), true),
+    ]);
+    let importers = root_importers(&[("a", "1.0.0"), ("x", "1.0.0")]);
 
     let graph = build_graph(
         &requires_build,
@@ -376,7 +379,11 @@ fn builders_of_a_dependency_cycle_build_one_after_another() {
     );
     dbg!(&graph);
     assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
-    assert_eq!(order(&graph), vec![key("c", "1.0.0"), key("b", "1.0.0"), key("a", "1.0.0")]);
+    assert_eq!(
+        order(&graph),
+        vec![key("c", "1.0.0"), key("b", "1.0.0"), key("a", "1.0.0"), key("x", "1.0.0")],
+    );
+    assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("a", "1.0.0")]));
 }
 
 /// A chain tens of thousands of snapshots deep is walked on a test

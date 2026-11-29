@@ -80,7 +80,8 @@ pub fn build_graph(
 /// `adjacency` with each dependency cycle replaced by a chain of its
 /// members in index order. The first member of the chain depends on every
 /// node outside the cycle that a member depends on, so each member waits
-/// for all of them. A node on no cycle keeps its edges.
+/// for all of them. An edge into a cycle from outside it points at the
+/// last member of the chain, so its source waits for every member.
 ///
 /// The scheduler breaks a cycle by dropping edges, and a dropped edge can
 /// be a member's only path to a build it has to wait for.
@@ -93,16 +94,17 @@ fn acyclic_edges(adjacency: &[Vec<usize>]) -> Vec<Vec<usize>> {
     }
 
     let mut edges: Vec<Vec<usize>> = vec![Vec::new(); adjacency.len()];
-    for (component, members) in members.iter().enumerate() {
+    for (component, chain) in members.iter().enumerate() {
         let mut seen: HashSet<usize> = HashSet::new();
-        edges[members[0]] = members
+        edges[chain[0]] = chain
             .iter()
             .flat_map(|&member| &adjacency[member])
-            .copied()
-            .filter(|&dependency| component_of[dependency] != component)
-            .filter(|&dependency| seen.insert(dependency))
+            .map(|&dependency| component_of[dependency])
+            .filter(|&dependency_component| dependency_component != component)
+            .filter(|&dependency_component| seen.insert(dependency_component))
+            .filter_map(|dependency_component| members[dependency_component].last().copied())
             .collect();
-        for pair in members.windows(2) {
+        for pair in chain.windows(2) {
             edges[pair[1]] = vec![pair[0]];
         }
     }
