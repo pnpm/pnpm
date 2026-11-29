@@ -219,6 +219,22 @@ impl LinkVirtualStoreBins<'_> {
         Cow::Owned(options)
     }
 
+    /// A shared shim outlives the checkout through which the store was reached.
+    fn slot_bin_layout(
+        &self,
+    ) -> Result<Cow<'_, crate::VirtualStoreLayout>, LinkVirtualStoreBinsError> {
+        if !self.layout.enable_global_virtual_store() {
+            return Ok(Cow::Borrowed(self.layout));
+        }
+        let root = self.layout.package_store_dir();
+        let resolved = pnpm_fs::realpath_missing(root)
+            .map_err(|error| LinkVirtualStoreBinsError::ReadVirtualStore {
+                dir: root.to_owned(),
+                error,
+            })?;
+        Ok(Cow::Owned(self.layout.relocated(resolved)))
+    }
+
     /// Walk the lockfile's `snapshots:` map, build each slot's bin output
     /// directory lexically, and link every child's bins into it. The
     /// child set comes from `snapshot.dependencies` +
@@ -259,9 +275,13 @@ impl LinkVirtualStoreBins<'_> {
                 .filter(|(key, _)| !self.skipped.contains(key))
                 .collect(),
         };
+        if slot_entries.is_empty() {
+            return Ok(());
+        }
+        let layout = self.slot_bin_layout()?;
         let shim_cache = ShimTargetCache::default();
         let context = SlotBinContext {
-            layout: self.layout,
+            layout: &layout,
             sets,
             package_manifests: self.package_manifests,
             package_bins: self.package_bins,

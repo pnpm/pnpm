@@ -48,6 +48,7 @@ use std::{
         Path,
         PathBuf,
     },
+    sync::Arc,
 };
 
 /// Precomputed mapping from each snapshot key to the directory where
@@ -78,7 +79,7 @@ pub struct VirtualStoreLayout {
     /// from the snapshot key.
     ///
     /// [`PkgNameVerPeer::to_virtual_store_name`]: pnpm_lockfile::PkgNameVerPeer::to_virtual_store_name
-    gvs_suffixes: Option<HashMap<PackageKey, String>>,
+    gvs_suffixes: Option<Arc<HashMap<PackageKey, String>>>,
 
     /// Threshold passed into
     /// [`PkgNameVerPeer::to_virtual_store_name`] for the legacy flat-
@@ -288,7 +289,7 @@ impl VirtualStoreLayout {
         VirtualStoreLayout {
             engine_name: engine.map(str::to_owned),
             package_store_dir: config.global_virtual_store_dir.clone(),
-            gvs_suffixes: Some(gvs_suffixes),
+            gvs_suffixes: Some(Arc::new(gvs_suffixes)),
             virtual_store_dir_max_length: config.virtual_store_dir_max_length as usize,
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
@@ -325,7 +326,7 @@ impl VirtualStoreLayout {
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
                 package_store_dir,
-                gvs_suffixes: Some(HashMap::new()),
+                gvs_suffixes: Some(Arc::default()),
                 virtual_store_dir_max_length,
                 lockfile_dir: lockfile_dir.map(Path::to_path_buf),
                 staging_token: new_staging_token(),
@@ -336,7 +337,7 @@ impl VirtualStoreLayout {
         VirtualStoreLayout {
             engine_name: engine.map(str::to_owned),
             package_store_dir,
-            gvs_suffixes: Some(hasher.suffixes(snapshots)),
+            gvs_suffixes: Some(Arc::new(hasher.suffixes(snapshots))),
             virtual_store_dir_max_length,
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),

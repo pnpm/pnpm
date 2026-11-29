@@ -49,6 +49,8 @@ In the global virtual store, each package directory is named by the hash of its 
 
 Each checkout gets its own directory for an injected workspace package or a local directory dependency. Packages that depend on it, directly or transitively, also get checkout-specific directories so their links resolve within that checkout.
 
+Bin shims inside the shared store use its physical path. You can point multiple checkouts at the same store through a relative path or a symlink.
+
 ## When to use it
 
 The global virtual store is most useful when you have multiple checkouts of the same project on disk. For example, when using [git worktrees for multi-agent development](./git-worktrees.md). In that scenario, each worktree gets a nearly free `node_modules` because all the real package content already exists in the shared store.
