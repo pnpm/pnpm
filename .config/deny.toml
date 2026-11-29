@@ -65,6 +65,12 @@ ignore = [
   # store index and pnpr only its own data directory; a party that can write
   # either can already change package contents or registry state.
   { id = "RUSTSEC-2026-0459", reason = "Temporary risk acceptance: pnpm and pnpr open SQLite databases only in directories they own, and rusqlite 0.41 cannot link next to libsql-ffi in pnpr." },
+  # Wrong scalar multiplication results in the AVX-512 backend of
+  # `curve25519-dalek`. The fix ships only in 5.1.0, and `pgp` (Node.js release
+  # signatures) requires the 4.1 line, which has no patched release. That line
+  # compiles the AVX-512 backend only on a nightly compiler, and
+  # `rust-toolchain.toml` pins a stable one. The ban below holds the 5 line.
+  { id = "RUSTSEC-2026-0620", reason = "The unpatched curve25519-dalek 4.1 copy is reached only through pgp, and its AVX-512 backend is compiled only on nightly Rust; pnpm and pnpr build on the pinned stable toolchain." },
 ]
 
 # --- Licenses ------------------------------------------------------------
@@ -246,6 +252,10 @@ deny = [
   # the ignore once both crates move to `elliptic-curve` 0.14.
   { name = "crypto-bigint", version = "<0.7.6", wrappers = ["cx448", "elliptic-curve"] },
   { name = "elliptic-curve", version = "<0.14", wrappers = ["cx448", "ecdsa", "k256", "p256", "p384", "p521", "pgp", "primeorder"] },
+  # RUSTSEC-2026-0620 is ignored above for the 4.1 line. 5.0.0 compiles its
+  # vulnerable AVX-512 backend on stable Rust, so it is refused. Drop this with
+  # the ignore once `pgp` moves to `curve25519-dalek` 5.
+  { name = "curve25519-dalek", version = ">=5.0.0, <5.1.0" },
   { name = "ecdsa", version = "<0.17", wrappers = ["k256", "p256", "p384", "p521", "pgp"] },
   { name = "p256", version = "<0.14", wrappers = ["openidconnect", "pgp"] },
   { name = "p384", version = "<0.14", wrappers = ["openidconnect", "pgp"] },
