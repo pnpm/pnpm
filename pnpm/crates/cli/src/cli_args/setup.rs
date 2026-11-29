@@ -26,9 +26,9 @@ use path_extender::{
     ConfigReport,
     PathExtenderError,
     PathExtenderReport,
-    pwsh_quote,
     sh_quote,
 };
+use pnpm_cmd_shim::pwsh_quote;
 use pnpm_config::{
     Host,
     PNPM_VERSION,

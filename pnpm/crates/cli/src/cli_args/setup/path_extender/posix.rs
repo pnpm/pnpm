@@ -5,8 +5,6 @@
 //! shell is rendered, and a `# <section>` ... `# <section> end` block is
 //! created in / appended to / replaced in the rc file.
 
-pub(in crate::cli_args::setup) use pwsh::pwsh_quote;
-
 use super::{
     AddDirToEnvPathOpts,
     AddingPosition,

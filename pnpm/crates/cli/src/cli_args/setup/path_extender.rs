@@ -7,7 +7,6 @@
 
 pub(super) use posix::{
     detect_current_shell,
-    pwsh_quote,
     render_shell_settings,
     sh_quote,
 };
@@ -21,6 +20,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_cmd_shim::pwsh_quote;
 use std::path::{
     Path,
     PathBuf,

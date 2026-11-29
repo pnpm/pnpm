@@ -16,6 +16,7 @@ pub fn shim_link_options(config: &Config, node_linker: NodeLinker) -> LinkBinsOp
     let extra_node_paths = hoisted_node_paths(config, node_linker, &config.install_state_dir);
     LinkBinsOptions {
         force: false,
+        shared_package_shims: false,
         extra_node_paths,
         own_node_paths: OwnNodePaths::WithExtras,
         prefer_symlinked_executables: config.prefer_symlinked_executables.unwrap_or(false),

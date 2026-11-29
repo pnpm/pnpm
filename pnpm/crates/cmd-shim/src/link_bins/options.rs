@@ -22,6 +22,9 @@ pub enum OwnNodePaths {
 pub struct LinkBinsOptions {
     /// Compare full shim contents after replacing a target's interpreter or native binary.
     pub force: bool,
+    /// Windows shims in a shared package can be invoked through a project
+    /// junction. A target outside the package must use its physical path.
+    pub shared_package_shims: bool,
     /// pnpm's `extraNodePaths`; see [`super::link_bins_of_packages`].
     pub extra_node_paths: Vec<String>,
     pub own_node_paths: OwnNodePaths,
