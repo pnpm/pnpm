@@ -477,17 +477,30 @@ fn update_version_moves_a_named_catalog_alias() {
     write_manifest(&workspace, r#"{ "dep-alias": "catalog:shared" }"#);
     pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
 
-    for requested in ["101.0.0", "^100.1.0"] {
+    for (requested, expected) in
+        [("101.0.0", "101.0.0"), ("100.0.0", "100.0.0"), ("^100.0.0", "100.1.0")]
+    {
         pacquet(&workspace, ["update", "--lockfile-only", &format!("dep-alias@{requested}")])
             .assert()
             .success();
         assert_eq!(dep_spec(&workspace, "dep-alias").as_deref(), Some("catalog:shared"));
+        let packages = lockfile_package_keys(&workspace);
+        assert!(packages.contains(&format!("{DEP}@{expected}")), "{packages:?}");
         let yaml = read_workspace_yaml(&workspace);
         assert!(
             yaml.contains(&format!("npm:{DEP}@{requested}")),
             "expected the updated catalog entry: {yaml}",
         );
         pacquet(&workspace, ["install", "--frozen-lockfile", "--lockfile-only"]).assert().success();
+    }
+    let before = read_workspace_yaml(&workspace);
+    for selection in ["--recursive", "--lockfile-only"] {
+        assert_update_fails(
+            &workspace,
+            &["update", selection, "dep-alias@999.0.0"],
+            "ERR_PNPM_NO_MATCHING_VERSION",
+        );
+        assert_eq!(read_workspace_yaml(&workspace), before);
     }
     drop((root, anchor));
 }

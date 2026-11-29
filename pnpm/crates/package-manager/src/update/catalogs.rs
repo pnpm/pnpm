@@ -48,15 +48,15 @@ pub(super) fn update_versioned_catalog_entry(
     name: &str,
     previous: &str,
     version: &str,
-) -> Result<bool, UpdateError> {
+) -> Result<Option<String>, UpdateError> {
     let Some(catalog) = parse_catalog_protocol(previous) else {
-        return Ok(false);
+        return Ok(None);
     };
     let selector = get_version_selector_type(version);
     if ctx.config.catalog_mode != CatalogMode::Manual
         || !matches!(selector, Some(VersionSelectorType::Version | VersionSelectorType::Range))
     {
-        return Ok(false);
+        return Ok(None);
     }
     let effective = effective_specifier(catalog_ctx, ctx.manifest, ctx.config, previous, name)?;
     seed_requested_version(&mut plan.preferred_versions_override, name, &effective, version);
@@ -76,7 +76,7 @@ pub(super) fn update_versioned_catalog_entry(
         .entry(catalog.to_string())
         .or_default()
         .insert(name.to_string(), specifier);
-    Ok(true)
+    Ok(Some(effective))
 }
 
 /// Route each rewrite through the catalog mode, returning the workspace
