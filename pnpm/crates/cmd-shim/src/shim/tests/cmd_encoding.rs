@@ -115,6 +115,28 @@ fn cmd_shim_runs_unicode_target_and_preserves_codepage_and_exit_status() {
     }
 }
 
+#[test]
+#[cfg_attr(not(windows), ignore = "requires Windows cmd.exe")]
+fn shared_cmd_target_preserves_literal_exclamation_marks() {
+    let root = tempdir().unwrap();
+    let store = root.path().join("store!MARK!");
+    fs::create_dir(&store).unwrap();
+    let target = store.join("bin.cmd");
+    fs::write(&target, "@echo off\r\n@echo found-target\r\n").unwrap();
+    for batch in [CmdShimBatch::Kept, CmdShimBatch::EndedBeforeTarget] {
+        let body = crate::shim::generate_cmd_shim_for_target(&target, None, &[], batch);
+        fs::write(root.path().join("shim.cmd"), body).unwrap();
+        let output = Command::new("cmd.exe")
+            .with_args(["/d", "/v:on", "/c", "shim.cmd"])
+            .with_env("MARK", "expanded")
+            .with_current_dir(root.path())
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "found-target");
+    }
+}
+
 /// A shim that ends its batch context runs nothing after its last line, so
 /// that line restores the caller's code page itself, before the target runs.
 #[test]

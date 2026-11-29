@@ -167,21 +167,20 @@ pub(crate) fn generate_cmd_shim_for_target(
     };
 
     let runs_target_directly = runtime.is_none_or(|runtime| runtime.prog.is_none());
-    if batch == CmdShimBatch::EndedBeforeTarget && runs_target_directly {
+    // Ending the batch restores the caller's delayed expansion before cmd.exe
+    // executes the target. A literal exclamation mark needs the local scope.
+    let needs_literal_target = cmd_target.contains('!');
+    if batch == CmdShimBatch::EndedBeforeTarget && runs_target_directly && !needs_literal_target {
         let args = runtime.map_or_default(|runtime| cmd_escape(&runtime.args));
         return generate_batchless_cmd_shim(&quoted_target, &args);
     }
 
     let mut cmd = String::from("@SETLOCAL\r\n");
-
-    let cmd_node_path = cmd_escape(&normalize_node_path_env_var(node_path, cfg!(windows)).win32);
-    if !cmd_node_path.is_empty() {
-        write!(
-            cmd,
-            "@IF NOT DEFINED NODE_PATH (\r\n  @SET \"NODE_PATH={cmd_node_path}\"\r\n) ELSE (\r\n  @SET \"NODE_PATH={cmd_node_path};%NODE_PATH%\"\r\n)\r\n",
-        )
-        .unwrap();
+    if needs_literal_target {
+        cmd.push_str("@SETLOCAL DisableDelayedExpansion\r\n");
     }
+
+    write_cmd_node_path(&mut cmd, node_path);
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args }) => {
@@ -203,6 +202,17 @@ pub(crate) fn generate_cmd_shim_for_target(
     with_utf8_codepage(cmd)
 }
 
+fn write_cmd_node_path(cmd: &mut String, node_path: &[String]) {
+    let cmd_node_path = cmd_escape(&normalize_node_path_env_var(node_path, cfg!(windows)).win32);
+    if !cmd_node_path.is_empty() {
+        write!(
+            cmd,
+            "@IF NOT DEFINED NODE_PATH (\r\n  @SET \"NODE_PATH={cmd_node_path}\"\r\n) ELSE (\r\n  @SET \"NODE_PATH={cmd_node_path};%NODE_PATH%\"\r\n)\r\n",
+        )
+        .unwrap();
+    }
+}
+
 /// Whether a `.cmd` shim's batch context is still active while its target
 /// runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,7 +226,8 @@ pub enum CmdShimBatch {
     /// The `SETLOCAL` scope ends with the batch context, so such a shim sets no
     /// `NODE_PATH`. A target run through an interpreter keeps
     /// [`Kept`](Self::Kept), because its interpreter lookup sets `PATHEXT`,
-    /// which would then leak into an interactive cmd.exe session.
+    /// which would then leak into an interactive cmd.exe session. A literal
+    /// `!` in the target also requires the local scope to disable expansion.
     EndedBeforeTarget,
 }
 
