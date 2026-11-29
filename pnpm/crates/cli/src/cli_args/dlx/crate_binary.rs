@@ -52,7 +52,7 @@ pub(super) struct CrateTool<'a> {
     executable: Option<&'a str>,
 }
 
-/// The crate the command names with a `crate:` specifier, if it names one.
+/// The crate the command names, if it names one.
 pub(super) fn crate_tool<'a>(
     package: &'a [String],
     bin_command: &'a str,

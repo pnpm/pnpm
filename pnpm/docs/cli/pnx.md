@@ -72,11 +72,12 @@ The release gets the profile, components, and targets of the `rust-toolchain.tom
 
 Added in: v12.25.0
 
-A `crate:` specifier runs an executable of a crate from the [Cargo index](../cargo.md#registries). pnpm builds it from the crate's sources.
+A `crate:` specifier runs an executable of a crate from the [Cargo index](../cargo.md#registries). pnpm builds it from the crate's sources. A [Package URL](./add.md#package-urls) such as `pkg:cargo/ripgrep@14.1.1` names a crate too.
 
 ```sh
 pnx crate:ripgrep@14 --version
 pnx --package=crate:ripgrep rg --files
+pnx pkg:cargo/ripgrep@14.1.1 --version
 ```
 
 * The crate and its dependencies are downloaded into the store, as [`crate:` dependencies](../cargo.md) are, and compiled offline with the `stable` Rust toolchain, which pnpm installs.

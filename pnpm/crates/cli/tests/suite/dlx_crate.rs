@@ -134,6 +134,10 @@ fn dlx_builds_and_runs_the_executable_of_a_crate() {
         stdout_of(dlx(&root, &url, &["--package=crate:demo", "-c", "demo-extra && demo shell"]));
     assert!(stdout.contains("extra") && stdout.contains("demo shell"), "{stdout}");
 
+    let stdout = stdout_of(dlx(&root, &url, &["pkg:cargo/demo@1.0.0", "purl"]));
+    assert!(stdout.contains("demo purl"), "{stdout}");
+    download.assert();
+
     dlx(&root, &url, &["--package=crate:demo", "missing"]).assert().failure();
     dlx(&root, &url, &["crate:demo@2"]).assert().failure();
 }
