@@ -277,6 +277,7 @@ fn non_builder_importer_with_shared_builder_child_is_kept() {
         None,
         &SkippedSnapshots::default(),
     );
+    dbg!(&graph);
     assert_eq!(order(&graph), vec![key("c", "1.0.0"), key("a", "1.0.0"), key("b", "1.0.0")]);
 }
 
@@ -308,6 +309,7 @@ fn a_builder_waits_for_a_builder_it_reaches_through_a_shared_non_builder() {
         None,
         &SkippedSnapshots::default(),
     );
+    dbg!(&graph);
     assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
     assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("c", "1.0.0")]));
     let order = order(&graph);
@@ -344,6 +346,7 @@ fn a_builder_waits_for_a_builder_it_reaches_through_a_dependency_cycle() {
         None,
         &SkippedSnapshots::default(),
     );
+    dbg!(&graph);
     assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
     assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
     assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("c", "1.0.0")]));
@@ -371,6 +374,7 @@ fn builders_of_a_dependency_cycle_build_one_after_another() {
         None,
         &SkippedSnapshots::default(),
     );
+    dbg!(&graph);
     assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
     assert_eq!(order(&graph), vec![key("c", "1.0.0"), key("b", "1.0.0"), key("a", "1.0.0")]);
 }
