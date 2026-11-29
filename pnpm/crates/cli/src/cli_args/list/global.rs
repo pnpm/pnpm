@@ -26,7 +26,7 @@ impl ListArgs {
                 )
             })?;
 
-        let tools = crate::cli_args::global::rust::global_tools(config);
+        let tools = crate::cli_args::global::global_tools(config);
         let selects_tool =
             !crate::cli_args::global::rust::selected_tools(&tools, &self.packages).is_empty();
         let report_as = self.report_as();

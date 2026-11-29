@@ -126,9 +126,26 @@ These cannot be installed globally:
 
 * pnpm itself. `pnpm add -g pnpm` fails with `ERR_PNPM_GLOBAL_PNPM_INSTALL`. Use [`pnpm self-update`](./cli/self-update.md).
 * A package with a bin that a [`pnpm shim`](./cli/shim.md) already provides. It fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT`.
-* `crate:` and Python dependencies.
+* Python dependencies.
 
 `pnpm add -g rust` installs a [Rust toolchain](./cargo.md#rust-toolchain), not the npm package named `rust`.
+
+## Crates
+
+Added in: v12.25.0
+
+`pnpm add -g crate:<name>` builds the executables of a crate, as [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) does, and links them into the global bin directory.
+
+```sh
+pnpm add -g crate:ripgrep@14
+pnpm update -g crate:ripgrep
+pnpm remove -g crate:ripgrep
+```
+
+* `pnpm list -g` lists the crate as `crate:<name>`.
+* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release.
+* A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables. So does a package that brings a bin a crate holds.
+* `pnpm outdated -g` does not check crates.
 
 ## Binaries location
 

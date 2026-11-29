@@ -176,6 +176,10 @@ impl GlobalInstallTarget<'_> {
         )?;
         discard_install_dir_on_error(
             install_dir,
+            super::crates::check_crate_bin_conflicts(self.global_pkg_dir, pkgs),
+        )?;
+        discard_install_dir_on_error(
+            install_dir,
             check_global_bin_conflicts(
                 self.global_pkg_dir,
                 self.global_bin_dir,

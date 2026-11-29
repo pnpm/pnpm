@@ -84,6 +84,7 @@ mod fund;
 mod git_branch_lockfile;
 mod git_hosted_install;
 mod global;
+mod global_crate;
 mod global_shims;
 mod global_virtual_store;
 mod help;

@@ -203,6 +203,7 @@ impl RuntimeArgs {
         Box::pin(handle_global_add::<Reporter>(
             config,
             std::slice::from_ref(&global_request),
+            &[],
             RangeSpecStyle::Major,
             config.supported_architectures.clone(),
             // `pnpm runtime` installs a runtime, not user packages; it has

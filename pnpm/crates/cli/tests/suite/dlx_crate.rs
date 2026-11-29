@@ -14,7 +14,7 @@ use std::{
 use tempfile::TempDir;
 
 /// A registry that serves crates from the `dl` path of its own URL.
-fn registry() -> mockito::ServerGuard {
+pub(crate) fn registry() -> mockito::ServerGuard {
     let mut registry = mockito::Server::new();
     registry
         .mock("GET", "/config.json")
@@ -30,12 +30,12 @@ fn registry() -> mockito::ServerGuard {
 }
 
 /// One release of a crate: its line in the index, and its archive.
-struct Release {
-    index_line: String,
+pub(crate) struct Release {
+    pub(crate) index_line: String,
     archive: Vec<u8>,
 }
 
-fn release(
+pub(crate) fn release(
     name: &str,
     version: &str,
     dependencies: &serde_json::Value,
@@ -56,7 +56,7 @@ fn release(
 }
 
 /// Serve the archive of `release` at most `downloads` times.
-fn serve(
+pub(crate) fn serve(
     registry: &mut mockito::ServerGuard,
     name: &str,
     version: &str,

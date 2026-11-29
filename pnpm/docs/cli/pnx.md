@@ -85,6 +85,7 @@ pnx pkg:cargo/ripgrep@14.1.1 --version
 * A complete version, such as `crate:ripgrep@14.1.1`, names that release alone, as it does for `cargo install`. Any other version is a requirement, and without one the newest stable release runs.
 * Without `--package`, the executable named after the crate runs, or else the only one the crate has.
 * The executables are kept in the dlx cache for [`dlxCacheMaxAge`](../settings/node-modules.md#dlxcachemaxage).
+* [`pnpm add -g crate:<name>`](../global-packages.md#crates) installs them globally.
 
 :::warning
 
