@@ -1,6 +1,8 @@
 /// <reference path="../../../__typings__/index.d.ts" />
 import fs from 'fs'
 import path from 'path'
+import { Readable } from 'stream'
+import { setInterval as interval, setTimeout as delay } from 'timers/promises'
 import { FetchError, PnpmError } from '@pnpm/error'
 import { createFetchFromRegistry } from '@pnpm/fetch'
 import { createCafsStore } from '@pnpm/create-cafs-store'
@@ -49,6 +51,54 @@ const fetch = createTarballFetcher(fetchFromRegistry, getAuthHeader, {
   },
 })
 const pkg = {}
+
+test('retry a stalled tarball body and allow the retry to keep making progress', async () => {
+  const timeout = 200
+  const tarball = fs.readFileSync(tarballPath)
+  const scope = nock(registry)
+    .get('/slow.tgz')
+    .reply(200, () => Readable.from((async function * () {
+      yield tarball.subarray(0, 1)
+      await delay(timeout * 2)
+      yield tarball.subarray(1)
+    })()))
+    .get('/slow.tgz')
+    .reply(200, () => Readable.from((async function * () {
+      let offset = 0
+      for await (const chunkSize of interval(timeout / 4, 128)) {
+        yield tarball.subarray(offset, offset + chunkSize)
+        offset += chunkSize
+        if (offset >= tarball.length) return
+      }
+    })()))
+
+  const { remoteTarball } = createTarballFetcher(fetchFromRegistry, getAuthHeader, {
+    rawConfig: {},
+    timeout,
+    retry: { retries: 1, minTimeout: 1 },
+  })
+  const result = await remoteTarball(cafs, { tarball: `${registry}slow.tgz`, integrity: tarballIntegrity }, {
+    filesIndexFile,
+    lockfileDir: process.cwd(),
+    pkg,
+  })
+  expect(result.filesIndex).toBeTruthy()
+  expect(scope.isDone()).toBe(true)
+})
+
+test('report the timeout when no tarball body data arrives', async () => {
+  nock(registry).get('/idle.tgz').delayBody(400).replyWithFile(200, tarballPath)
+  const { remoteTarball } = createTarballFetcher(fetchFromRegistry, getAuthHeader, {
+    rawConfig: {},
+    timeout: 100,
+    retry: { retries: 0 },
+  })
+  await expect(remoteTarball(cafs, { tarball: `${registry}idle.tgz` }, {
+    filesIndexFile,
+    lockfileDir: process.cwd(),
+    pkg,
+  })).rejects.toMatchObject({ code: 'ERR_PNPM_FETCH_TIMEOUT', attempts: 1 })
+})
 
 test('fail when tarball size does not match content-length', async () => {
   const scope = nock(registry)
