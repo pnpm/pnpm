@@ -110,6 +110,12 @@ test-pnpr:
   # child, and this is the selection that puts that binary in `target/`.
   cargo nextest run {{ if shared_test_build == "1" { "--workspace -E '" + pnpr_tests + "'" } else { "-p pnpm-registry-mock -p pnpr -p pnpr-auth -p pnpr-cargo -p pnpr-config -p pnpr-error -p pnpr-fixtures -p pnpr-libsql -p pnpr-oci -p pnpr-osv -p pnpr-package-name -p pnpr-pipeline-runs -p pnpr-policy -p pnpr-pypi -p pnpr-registry -p pnpr-route -p pnpr-search -p pnpr-shared-artifacts -p pnpr-storage -p pnpr-upstream" } }}
 
+# CI runs these tests against service containers.
+# Run pnpr's PostgreSQL and MySQL tests against servers pnpz installs from `pnpz.yaml`.
+[linux]
+test-pnpr-databases *args:
+  bash pnpr/scripts/test-databases.sh {{args}}
+
 # List expected-failing test ports. The build runs on its own line so a
 # workspace that doesn't compile fails the recipe with cargo's diagnostics;
 # the listing line then tolerates `rg`'s exit 1, so an empty list reads as

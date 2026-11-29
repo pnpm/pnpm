@@ -25,6 +25,14 @@ pnpz shell
 | `pnpz run <command>...` | Runs a command with the packages on `PATH`, installing them first if needed. |
 | `pnpz shell` | Starts `$SHELL` the same way. |
 
+Every command uses the nearest `pnpz.yaml` at or above the current directory.
+
+## Used in this repository
+
+The root [`pnpz.yaml`](../pnpz.yaml) lists PostgreSQL and MySQL.
+`just test-pnpr-databases` starts both from the pnpz store and runs pnpr's
+database tests against them. It needs Linux, and no Docker.
+
 ## How it works
 
 | Step | Source |
