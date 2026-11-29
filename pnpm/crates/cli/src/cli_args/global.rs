@@ -88,6 +88,7 @@ use crate::{
 };
 
 use cleanup::discard_install_dir_on_error;
+use crates::CrateUpdate;
 use derive_more::{
     Display,
     Error,
@@ -352,12 +353,11 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
         global_pkg_dir: &global_pkg_dir,
         global_bin_dir: &global_bin_dir,
     };
-    let (tools_updated, params) =
-        update_tools::<Reporter>(&target, params, selected_hashes.is_some(), mode).await?;
-    let Some(params) = params else { return Ok(()) };
+    let tools = update_tools::<Reporter>(&target, params, selected_hashes, mode).await?;
+    let Some(params) = tools.remaining else { return Ok(()) };
     let params = params.as_slice();
 
-    let Some(all) = updatable_global_packages(&global_pkg_dir, tools_updated)? else {
+    let Some(all) = updatable_global_packages(&global_pkg_dir, tools.updated)? else {
         return Ok(());
     };
     let Some(mut to_update) = groups_matching_params(all, params) else {
@@ -378,40 +378,49 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
     Ok(())
 }
 
-/// The half of `pnpm update -g` that is not npm groups: the crates and the
-/// Rust toolchain. Returns whether one was installed to update, and the
-/// params left for the npm groups, `None` when nothing is left to update.
+/// What the half of `pnpm update -g` that is not npm groups did.
+struct ToolsUpdate {
+    /// Whether a crate or the Rust toolchain was installed to update.
+    updated: bool,
+    /// The params left for the rest of the update. `None` when the command
+    /// named only what was already updated.
+    remaining: Option<Vec<String>>,
+}
+
+/// Update the crates and the Rust toolchain. [`ToolsUpdate::remaining`] is
+/// for the npm groups.
 async fn update_tools<Reporter: self::Reporter + 'static>(
     target: &GlobalInstallTarget<'_>,
     params: &[String],
-    groups_selected: bool,
+    selected_hashes: Option<&HashSet<String>>,
     mode: GlobalUpdateMode<'_>,
-) -> miette::Result<(bool, Option<Vec<String>>)> {
-    let (crates_updated, params) =
-        update_crates::<Reporter>(target, params, groups_selected, mode).await?;
-    let Some(params) = params else { return Ok((crates_updated, None)) };
-    let (rust_updated, params) =
+) -> miette::Result<ToolsUpdate> {
+    let groups_selected = selected_hashes.is_some();
+    let crates = update_crates::<Reporter>(target, params, selected_hashes, mode).await?;
+    let Some(params) = crates.remaining else { return Ok(crates) };
+    let (rust_updated, remaining) =
         rust::update_from_params::<Reporter>(target.global_bin_dir, &params, groups_selected)
             .await?;
-    Ok((crates_updated || rust_updated, params))
+    Ok(ToolsUpdate { updated: crates.updated || rust_updated, remaining })
 }
 
 /// Update the crates `params` name, or every crate when they name nothing
-/// and no group is selected. Returns whether a crate was installed to
-/// update, and the params that name no crate, `None` when there are none
-/// and a crate was named.
+/// and no group is selected. [`ToolsUpdate::remaining`] is the params that
+/// name no crate.
 async fn update_crates<Reporter: self::Reporter + 'static>(
     target: &GlobalInstallTarget<'_>,
     params: &[String],
-    groups_selected: bool,
+    selected_hashes: Option<&HashSet<String>>,
     mode: GlobalUpdateMode<'_>,
-) -> miette::Result<(bool, Option<Vec<String>>)> {
+) -> miette::Result<ToolsUpdate> {
     let (names, others) = crates::split_crate_params(params)?;
-    let latest = match mode {
-        GlobalUpdateMode::DeclaredRange => false,
-        GlobalUpdateMode::Latest => true,
+    let update = match mode {
+        GlobalUpdateMode::DeclaredRange => CrateUpdate::WithinRequirement,
+        GlobalUpdateMode::Latest => CrateUpdate::Latest,
         // A crate has no dist-tags.
-        GlobalUpdateMode::Tag(_) if names.is_empty() => return Ok((false, Some(others))),
+        GlobalUpdateMode::Tag(_) if names.is_empty() => {
+            return Ok(ToolsUpdate { updated: false, remaining: Some(others) });
+        }
         GlobalUpdateMode::Tag(_) => {
             return Err(miette::miette!("--tag cannot update a crate: a crate has no dist-tags"));
         }
@@ -420,16 +429,16 @@ async fn update_crates<Reporter: self::Reporter + 'static>(
         crates::requested_crates(target.global_pkg_dir, &names, |param| {
             miette::miette!("{param} is not installed globally")
         })?
-    } else if params.is_empty() && !groups_selected {
+    } else if params.is_empty() && selected_hashes.is_none() {
         target.installed_crates()
     } else {
         Vec::new()
     };
     for installed in &installed {
-        target.update_crate::<Reporter>(installed, latest).await?;
+        target.update_crate::<Reporter>(installed, update).await?;
     }
     let remaining = (names.is_empty() || !others.is_empty()).then_some(others);
-    Ok((!installed.is_empty(), remaining))
+    Ok(ToolsUpdate { updated: !installed.is_empty(), remaining })
 }
 
 /// What `update -g` moves each dependency of a group to.

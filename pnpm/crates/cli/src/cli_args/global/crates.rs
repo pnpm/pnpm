@@ -151,13 +151,28 @@ pub(super) fn requested_crates(
     names: &[String],
     not_installed: impl Fn(String) -> miette::Report,
 ) -> miette::Result<Vec<InstalledCrate>> {
-    names
-        .iter()
-        .map(|name| {
-            installed_crate(global_pkg_dir, name)
-                .ok_or_else(|| not_installed(format!("{PROTOCOL}{name}")))
-        })
-        .collect()
+    let mut crates: Vec<InstalledCrate> = Vec::new();
+    for name in names {
+        let installed = installed_crate(global_pkg_dir, name)
+            .ok_or_else(|| not_installed(format!("{PROTOCOL}{name}")))?;
+        // Two spellings of one name select one crate.
+        if crates
+            .iter()
+            .all(|selected| selected.link != installed.link)
+        {
+            crates.push(installed);
+        }
+    }
+    Ok(crates)
+}
+
+/// Where `pnpm update -g` moves a crate to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CrateUpdate {
+    /// The newest release the recorded requirement accepts.
+    WithinRequirement,
+    /// The newest stable release (`--latest`).
+    Latest,
 }
 
 impl GlobalInstallTarget<'_> {
@@ -176,27 +191,55 @@ impl GlobalInstallTarget<'_> {
         Ok(())
     }
 
-    /// `pnpm update -g`: move `installed` to the newest release its
-    /// requirement accepts, or to the newest there is when `latest`.
+    /// `pnpm update -g`: move `installed` where `update` says, and link its
+    /// executables again when one of them is gone.
     pub(super) async fn update_crate<Reporter: self::Reporter + 'static>(
         &self,
         installed: &InstalledCrate,
-        latest: bool,
+        update: CrateUpdate,
     ) -> miette::Result<()> {
         let CrateRecord { name, version, requirement, .. } = &installed.record;
-        let requirement = requirement.clone().filter(|_| !latest);
-        let specifier =
-            RegistryPackageSpecifier { name: name.clone(), version_spec: requirement.clone() };
+        let version_spec = match update {
+            CrateUpdate::WithinRequirement => requirement.clone(),
+            CrateUpdate::Latest => None,
+        };
+        let specifier = RegistryPackageSpecifier { name: name.clone(), version_spec };
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
         let release = resolve_release(self.base_config, &specifier, &http_client).await?;
         let newest = release.version.to_string();
-        if newest == *version {
+        if newest == *version && self.is_linked(installed) {
             report::<Reporter>(format!("{PROTOCOL}{name} is up to date at {version}"));
             return Ok(());
         }
+        // A release outside the recorded requirement replaces it, so the
+        // next update stays inside the new one.
+        let requirement = match update {
+            CrateUpdate::Latest if newest != *version => requirement
+                .as_ref()
+                .map(|_| format!("^{newest}")),
+            _ => requirement.clone(),
+        };
         self.install_crate::<Reporter>(http_client, &release, requirement).await?;
-        report::<Reporter>(format!("Updated {PROTOCOL}{name} from {version} to {newest}"));
+        report::<Reporter>(if newest == *version {
+            format!("Linked {PROTOCOL}{name} {version} again")
+        } else {
+            format!("Updated {PROTOCOL}{name} from {version} to {newest}")
+        });
         Ok(())
+    }
+
+    /// Whether every executable of `installed` is in its install directory
+    /// and has its slot in the global bin directory.
+    fn is_linked(&self, installed: &InstalledCrate) -> bool {
+        installed.record.bins
+            .iter()
+            .all(|bin| {
+                bin_slot_exists(self.global_bin_dir, bin)
+                    && installed.link
+                        .join(BIN_DIR)
+                        .join(format!("{bin}{EXE_SUFFIX}"))
+                        .is_file()
+            })
     }
 
     async fn install_crate<Reporter: self::Reporter + 'static>(
@@ -267,6 +310,12 @@ impl GlobalInstallTarget<'_> {
             return Ok(());
         }
         let _global_bin_lock = acquire_global_bin_lock(self.global_bin_dir)?;
+        // Read again under the lock: an update that ran since the selection
+        // may have changed the executables.
+        let crates = crates
+            .iter()
+            .map(|selected| selected.link.clone())
+            .filter_map(read_installed);
         for installed in crates {
             remove_bin_slots(self.global_bin_dir, &installed.record.bins)?;
             let install_dir = fs::canonicalize(&installed.link).ok();

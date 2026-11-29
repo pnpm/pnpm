@@ -143,9 +143,15 @@ pnpm remove -g crate:ripgrep
 ```
 
 * `pnpm list -g` lists the crate as `crate:<name>`.
-* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release.
+* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release and records that release as the new requirement.
 * A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables. So does a package that brings a bin a crate holds.
 * `pnpm outdated -g` does not check crates.
+
+:::warning
+
+A build runs the build scripts and procedural macros of the crate and of everything it depends on, as `cargo install` does. Adding a crate allows that for the releases `pnpm update -g` later moves it to. With `ignoreScripts`, pnpm refuses to build a crate.
+
+:::
 
 ## Binaries location
 

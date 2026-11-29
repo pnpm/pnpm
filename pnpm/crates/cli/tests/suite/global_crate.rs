@@ -121,8 +121,13 @@ fn a_crate_is_added_updated_and_removed_globally() {
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo"]));
     assert_eq!(listed_version(&root, &url), "1.0.0");
 
+    // An update puts back a command that is gone.
+    fs::remove_file(global_bin(&root).join("demo-extra")).unwrap();
+    succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo", "pkg:cargo/demo"]));
+    assert!(run_global_bin(&root, "demo-extra", &[]).contains("extra"));
+
     index.remove();
-    registry
+    let index = registry
         .mock("GET", "/de/mo/demo")
         .with_body(format!("{}\n{}\n", first.index_line, second.index_line))
         .create();
@@ -130,7 +135,24 @@ fn a_crate_is_added_updated_and_removed_globally() {
     assert!(run_global_bin(&root, "demo", &[]).contains("demo 1.1.0"));
     assert_eq!(listed_version(&root, &url), "1.1.0");
 
-    succeed(&pnpm(&root, &url, &["remove", "-g", "crate:demo"]));
+    // `--latest` leaves the requirement the crate was added with, and
+    // records the one the next update stays inside.
+    let third = demo("2.0.0");
+    serve(&mut registry, "demo", "2.0.0", &third, 1);
+    index.remove();
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{}\n{}\n", second.index_line, third.index_line))
+        .create();
+    succeed(&pnpm(&root, &url, &["update", "-g"]));
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
+    assert_eq!(listed_version(&root, &url), "2.0.0");
+    let record = root.path().join("pnpm-home/global/v11/crate-demo/crate.json");
+    let record: serde_json::Value = serde_json::from_slice(&fs::read(record).unwrap()).unwrap();
+    assert_eq!(record["requirement"], "^2.0.0");
+
+    succeed(&pnpm(&root, &url, &["remove", "-g", "crate:demo", "crate:demo"]));
     let bins: Vec<_> = fs::read_dir(global_bin(&root))
         .unwrap()
         .flatten()
