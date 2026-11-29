@@ -53,7 +53,7 @@ fn run_with(original: Option<&str>, opts: &UpdateWorkspaceManifestOptions<'_>) -
 }
 
 /// [`run_with`] for the cleanup cases: merge `updated` (when `Some`), then
-/// run the `catalogPrune` pass over `projects`.
+/// run the `catalog.unused: prune` pass over `projects`.
 fn run_cleanup(
     original: Option<&str>,
     updated: Option<&Catalogs>,
@@ -278,6 +278,36 @@ mod remove_unused_catalogs {
         }));
         let out = run_cleanup(Some("catalog:\n  bar: 3.2.1\n  foo: ^0.1.2\n"), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some("catalog:\n  bar: 3.2.1\n"));
+    }
+
+    #[test]
+    fn keeps_default_catalog_entries_referenced_as_catalog_default() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "react": "catalog:default", "bar": "catalog:" },
+        }));
+        let original = concat!(
+            "catalog:\n  bar: 3.2.1\n  foo: 1.0.0\n  react: ^18.2.0\n",
+            "overrides:\n  foo: catalog:default\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(original));
+    }
+
+    #[test]
+    fn keeps_catalog_entries_referenced_with_whitespace_around_the_catalog_name() {
+        let consumer = project(serde_json::json!({
+            "dependencies": {
+                "bar": "catalog: ",
+                "react": "catalog: default",
+                "foo": "catalog: legacy ",
+            },
+        }));
+        let original = concat!(
+            "catalog:\n  bar: 3.2.1\n  react: ^18.2.0\n",
+            "catalogs:\n  legacy:\n    foo: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(original));
     }
 
     /// TS: `remove the unused default catalog with catalogs`.

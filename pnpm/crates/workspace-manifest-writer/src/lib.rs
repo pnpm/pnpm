@@ -192,7 +192,7 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,
-    /// Run the `catalogPrune` pass after the merge: drop catalog
+    /// Run the `catalog.unused: prune` pass after the merge: drop catalog
     /// entries nothing in [`Self::catalog_references`] references.
     pub catalog_prune: bool,
     pub catalog_references: CatalogReferenceSources<'a>,
@@ -200,7 +200,7 @@ pub struct UpdateWorkspaceManifestOptions<'a> {
     /// records. Present only when the lockfile covers every project the
     /// exclude lists govern; `None` disables the passes below that consult
     /// it, mirroring the [`CatalogReferenceSources::all_projects`] guard of
-    /// `catalogPrune`.
+    /// `catalog.unused: prune`.
     pub resolved_package_versions: Option<&'a ResolvedPackageVersions>,
     pub prune_minimum_release_age_excludes: bool,
     pub prune_trust_policy_excludes: bool,

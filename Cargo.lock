@@ -7258,6 +7258,7 @@ dependencies = [
  "indexmap 2.14.2",
  "insta",
  "miette 7.6.0",
+ "pnpm-catalogs-protocol-parser",
  "pnpm-catalogs-types",
  "pnpm-config",
  "pnpm-config-parse-overrides",

@@ -1,6 +1,6 @@
 //! Shared workspace-manifest persistence for installs and the
 //! manifest-mutating commands (`add`, `update`, `remove`): merge freshly
-//! resolved catalog entries and, under `catalogPrune`, drop the entries no
+//! resolved catalog entries and, under `catalog.unused: prune`, drop the entries no
 //! workspace project references anymore. One write covers both, the
 //! same single read-modify-write upstream's `updateWorkspaceManifest`
 //! performs.
@@ -158,8 +158,8 @@ pub(crate) fn lockfile_catalogs(lockfile: &Lockfile) -> Option<Catalogs> {
 }
 
 /// The catalog entries of the lockfile at `lockfile_path`, which
-/// `catalogPrune` keeps so a frozen install still matches that lockfile.
-/// `None` when `catalogPrune` is off, when `lockfile` is false (the file
+/// `catalog.unused: prune` keeps so a frozen install still matches that lockfile.
+/// `None` when pruning is off, when `lockfile` is false (the file
 /// would be stale), or when there is no lockfile.
 pub(crate) fn written_lockfile_catalogs(
     config: &Config,
