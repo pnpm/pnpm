@@ -291,7 +291,7 @@ pub(super) struct GroupInstall<'a> {
 
 /// Install `install.selectors` into `install.install_dir`, returning the leaked
 /// per-group [`Config`] (anchored there, saving to `dependencies`). Then run the
-/// global build-approval flow.
+/// global approval flow.
 pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     install: GroupInstall<'_>,
 ) -> miette::Result<&'static Config> {
@@ -307,14 +307,13 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         global_approval_store(install.base_config, install.global_pkg_dir)?,
     )?;
 
-    let config: &'static Config = Config::leak(cfg.clone());
-    let candidate_config = Config::leak(cfg);
+    let config: &'static Config = Config::leak(cfg);
 
     let selectors = install.selectors
         .iter()
         .map(|selector| infer_local_package_alias(selector))
         .collect::<miette::Result<Vec<_>>>()?;
-    let state = State::init(install.install_dir.join("package.json"), candidate_config, false)
+    let state = State::init(install.install_dir.join("package.json"), config, false)
         .wrap_err("initialize the global install state")?;
     add_packages::<Reporter, _>(
         state,

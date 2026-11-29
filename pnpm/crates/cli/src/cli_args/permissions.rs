@@ -287,10 +287,7 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
     let approved_config = store.config_with_approvals(config)?;
     let build_packages = pending_builds_approved(&approval.decisions, &pending.by_package);
     if !build_packages.is_empty() {
-        let mut rebuild_config = approved_config.clone();
-        rebuild_config.skills_dirs = Some(Vec::new());
-        let rebuild_config = Config::leak(rebuild_config);
-        let rebuild_state = State::init(install_dir.join("package.json"), rebuild_config, true)
+        let rebuild_state = State::init(install_dir.join("package.json"), approved_config, true)
             .wrap_err("initialize the install approval state")?;
         let selection =
             RebuildSelection { snapshots: None, names: Some(build_packages), projects: Vec::new() };

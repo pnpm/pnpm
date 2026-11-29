@@ -462,6 +462,47 @@ fn global_add_prompts_for_pending_skills() {
 }
 
 #[cfg(unix)]
+#[test]
+fn global_update_prompts_for_pending_skills_of_an_unchanged_group() {
+    use assert_cmd::assert::OutputAssertExt;
+
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    let config_path = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
+    )
+    .expect("write global config");
+    global_command(&workspace, &pnpm_home)
+        .with_args(["add", "-g", "@pnpm.e2e/with-agent-skills"])
+        .assert()
+        .success();
+    let skills_dir = pnpm_home.join(".claude/skills");
+    assert_eq!(symlink_entries(&skills_dir), Vec::<PathBuf>::new());
+
+    let output = run_global_prompt(
+        &workspace,
+        &pnpm_home,
+        &["update", "-g"],
+        ("Choose which packages to approve", " \r"),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(stdout.contains("@pnpm.e2e/with-agent-skills  skills"), "{stdout}");
+    let config = fs::read_to_string(config_path).expect("read global config");
+    assert!(config.contains("skills: true"), "{config}");
+    assert!(
+        !symlink_entries(&skills_dir).is_empty(),
+        "the approved skills of the unchanged group should be linked",
+    );
+    drop((root, npmrc_info));
+}
+
+#[cfg(unix)]
 fn run_global_prompt(
     workspace: &Path,
     pnpm_home: &Path,
