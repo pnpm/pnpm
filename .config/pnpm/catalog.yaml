@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/pnpm-workspace.json
 catalog:
-  '@emnapi/wasi-threads': 2.2.0
+  '@emnapi/wasi-threads': 2.3.0
   '@pnpm/eslint-config': 1100.0.3
   '@pnpm/meta-updater': 2.0.6
   '@tybys/wasm-util': 0.10.5
@@ -23,7 +23,7 @@ catalog:
   # Node.js >=22.13.
   cspell: 9.8.0
   esbuild: ^0.28.2
-  eslint: ^10.15.0
+  eslint: ^10.16.0
   eslint-plugin-regexp: ^3.1.1
   nm-prune: ^5.0.0
   # node-gyp 13 (with its nopt 10 and which 7 dependencies) requires Node.js

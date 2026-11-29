@@ -237,7 +237,7 @@ object = { version = "0.41.0", default-features = false, features = ["read", "st
 object_store = { version = "0.14.2", features = ["aws"] }
 open = { version = "5.4.5" }
 os_display = { version = "0.1.4" }
-owo-colors = { version = "4.4.1", features = ["supports-colors"] }
+owo-colors = { version = "4.4.2", features = ["supports-colors"] }
 reflink-copy = { version = "0.1.33" }
 junction = { version = "2.1.0" }
 libc = { version = "0.2.191" }

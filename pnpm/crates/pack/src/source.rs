@@ -52,7 +52,7 @@ where
     prevent_bundled_dependencies_with_pnp(opts.manifest.node_linker, &entry_manifest)?;
     let dir = resolve_publish_directory(&opts.dir, &entry_manifest)?;
 
-    if !opts.scripts.ignore {
+    if !opts.scripts.ignore && !opts.scripts.prepared {
         opts.scripts.run_if_present::<Reporter>(
             &opts.dir,
             &["prepack", "prepare"],
@@ -173,7 +173,7 @@ fn published_identity(publish_manifest: &mut Value) -> Result<(String, String), 
     Ok((normalize_tarball_name(published_name), published_version))
 }
 
-fn is_invalid_tarball_version(version: &str) -> bool {
+pub(crate) fn is_invalid_tarball_version(version: &str) -> bool {
     version.is_empty()
         || version == "."
         || version == ".."

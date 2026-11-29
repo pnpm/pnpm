@@ -14,6 +14,13 @@ pub use channel::{
     Channel,
     ChannelName,
 };
+pub use newer_release::newer_release;
+pub use rustup::{
+    InstalledRustup,
+    install_rustup,
+    rustup_bin_dir,
+    rustup_home,
+};
 pub use rustup_settings::rustup_settings_file;
 pub use toolchain_file::{
     Profile,
@@ -28,6 +35,8 @@ mod channel;
 mod host;
 mod install;
 mod manifest;
+mod newer_release;
+mod rustup;
 mod rustup_settings;
 mod toolchain_file;
 
@@ -348,6 +357,13 @@ pub enum RustToolchainError {
         channel: String,
     },
 
+    #[display("Cannot look up a newer Rust release than {pin} offline")]
+    #[diagnostic(code(ERR_PNPM_RUST_TOOLCHAIN_OFFLINE))]
+    OfflineUpdate {
+        #[error(not(source))]
+        pin: String,
+    },
+
     #[display("Failed to download {url}")]
     #[diagnostic(code(ERR_PNPM_RUST_TOOLCHAIN_FETCH_FAIL))]
     Network {
@@ -430,6 +446,20 @@ pub enum RustToolchainError {
     IntegrityMismatch {
         #[error(not(source))]
         url: String,
+    },
+
+    #[display("{url} does not match the SHA-256 published beside it")]
+    #[diagnostic(code(ERR_PNPM_RUST_TOOLCHAIN_INTEGRITY))]
+    RustupChecksumMismatch {
+        #[error(not(source))]
+        url: String,
+    },
+
+    #[display("{version:?} is not a rustup version. A rustup version is written as 1.29.3")]
+    #[diagnostic(code(ERR_PNPM_RUSTUP_VERSION_INVALID))]
+    InvalidRustupVersion {
+        #[error(not(source))]
+        version: String,
     },
 
     #[display("Failed to unpack {url}: {reason}")]

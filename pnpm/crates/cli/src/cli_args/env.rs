@@ -180,6 +180,7 @@ impl EnvArgs {
         Box::pin(handle_global_add::<Reporter>(
             config,
             std::slice::from_ref(&request),
+            &[],
             RangeSpecStyle::Major,
             config.supported_architectures.clone(),
             // A runtime install has no user packages, so no `--allow-build`.

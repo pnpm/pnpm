@@ -10098,6 +10098,63 @@ pnpm@12.24.0:
     - version-untracked-files
     - warn-unused-permissions
     - workspace-manifest-added-scalars-quote-style
+pnpm@12.25.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - binary-patches-in-patched-dependencies
+    - build-order-through-shared-packages
+    - catalog-prune-catalog-default
+    - catalog-versioned-update
+    - config-get-lists-every-ca
+    - config-set-dotted-fields
+    - corrupt-store-index-entry-no-abort
+    - fetch-filter-shared-lockfile
+    - frozen-install-yaml-link-target
+    - global-crate-executables
+    - global-crate-rustup
+    - global-install-skills
+    - hoisted-workspaces-limit-dependency-cycle
+    - hoisting-limits-projects
+    - include-names-overrides-unused
+    - install-input-freshness
+    - install-unknown-option
+    - jsr-name-with-underscore-rejected
+    - keep-single-project-lockfile
+    - keep-unselected-directory-dep-builds
+    - legacy-deploy-yaml-manifest
+    - loaded-linker-yaml-project
+    - local-directory-yaml-manifest
+    - local-package-yaml-bins-and-files
+    - macos-quarantine-check
+    - no-temp-file-after-interrupt
+    - pack-package-specs
+    - pnx-crate-executables
+    - print-browser-destinations
+    - prune-python-environments-and-crates
+    - read-ca-array-entries-in-npmrc
+    - readable-audit-deprecations
+    - rebuild-git-prepare
+    - reject-forged-fetched-package-names
+    - release-removed-optional-peer
+    - root-link-yaml-peer-version
+    - run-gate-refuses-missing-wanted-lockfile
+    - runtime-unset-subcommand
+    - rust-shims-run-toolchain-overrides
+    - sbom-stable-order
+    - secure-unix-lock-directory
+    - shared-bin-permissions
+    - shared-slot-bin-paths
+    - shasums-malformed-hash-skipped
+    - store-add-follows-tarball-symlinks
+    - store-add-legacy-tarballs
+    - store-prune-sweeps-after-last-project
+    - tar-agree-with-node-tar-more-forms
+    - toolchain-file-host-channel
+    - update-latest-moves-rust-toolchain
+    - url-dependency-dir-underscore
+    - verify-aliased-file-directory
+    - verify-deps-pruned-excludes
+    - view-node-release-index
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:

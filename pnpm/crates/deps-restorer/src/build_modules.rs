@@ -306,6 +306,16 @@ impl RebuildOptions {
         self.selected_snapshots.is_some()
     }
 
+    pub(crate) fn selects_git_package(
+        &self,
+        key: &PackageKey,
+        resolution: &pnpm_lockfile::LockfileResolution,
+    ) -> bool {
+        !self.rebuilds_edited_files()
+            && crate::create_virtual_store::is_git_hosted_resolution(resolution)
+            && self.selects_snapshot(key)
+    }
+
     /// Whether the snapshot installed under `key` is in the rebuild selection.
     #[must_use]
     pub fn selects_snapshot(&self, key: &PackageKey) -> bool {

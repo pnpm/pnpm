@@ -155,7 +155,9 @@ pub(super) fn check_virtual_shim_conflicts(
     Ok(())
 }
 
-fn package_bin_providers(packages: &[PackageBinSource]) -> HashMap<String, BTreeSet<String>> {
+pub(super) fn package_bin_providers(
+    packages: &[PackageBinSource],
+) -> HashMap<String, BTreeSet<String>> {
     let mut providers_by_bin: HashMap<String, BTreeSet<String>> = HashMap::new();
     for package in packages {
         let package_name = package.manifest

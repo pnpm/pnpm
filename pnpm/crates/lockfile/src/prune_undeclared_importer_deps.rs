@@ -4,7 +4,6 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
-    VersionPart,
     freshness::auto_installed_peer_deps,
 };
 use pnpm_package_manifest::{
@@ -305,16 +304,8 @@ fn should_restore_pre_resolution(
             && !matches!(pre_spec.version, ImporterDepVersion::Link(_));
     }
     ctx.merged_injected_before.contains(dep_key)
-        && is_file_dep_version(&merged_spec.version)
+        && merged_spec.version.is_file()
         && matches!(pre_spec.version, ImporterDepVersion::Link(_))
-}
-
-fn is_file_dep_version(version: &ImporterDepVersion) -> bool {
-    match version {
-        ImporterDepVersion::File(_) => true,
-        ImporterDepVersion::Alias(key) => matches!(key.suffix.version(), VersionPart::File(_)),
-        ImporterDepVersion::Regular(_) | ImporterDepVersion::Link(_) => false,
-    }
 }
 
 /// The manifest's dependency names split into the importer groups they

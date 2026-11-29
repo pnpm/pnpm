@@ -31,6 +31,8 @@ pub use fetcher::{
     GitFetchOutput,
     GitFetcher,
     GitManifestQuery,
+    PrepareGitCheckout,
+    PreparedCheckout,
     cache_checkout_bundles,
     checkout_cached_bundles,
     checkout_commit,
@@ -55,6 +57,7 @@ pub use preferred_pm::{
 pub use prepare_package::{
     PreparePackageOptions,
     PreparedPackage,
+    package_requires_prepare,
     prepare_package,
     resolve_package_build_permission,
 };

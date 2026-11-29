@@ -26,10 +26,6 @@ use crate::{
     PolicyExcludes,
     UpdateSeedPolicy,
     WorkspaceInstallSelection,
-    catalog_cleanup::{
-        write_workspace_catalogs,
-        write_workspace_catalogs_selected,
-    },
     defer_ignored_builds,
     manifest_spec_bumps::ManifestSpecBumps,
 };
@@ -62,7 +58,7 @@ pub(super) async fn run_prepared_selected_update<Reporter: self::Reporter + 'sta
     unsaved: UnsavedManifests,
     mut prepared: SelectedUpdatePreparation,
 ) -> Result<(), UpdateError> {
-    let update = saved_selected_update_options(update, &site, &prepared, selected.projects)?;
+    let update = update_with_moved_overrides(update, &prepared.updated_overrides);
 
     let bumps = (!prepared.bump_targets.is_empty()).then(|| ManifestSpecBumps {
         targets: std::mem::take(&mut prepared.bump_targets),
@@ -104,7 +100,7 @@ pub(super) async fn run_prepared_update<Reporter: self::Reporter + 'static>(
     unsaved: UnsavedManifests,
     mut prepared: UpdatePreparation,
 ) -> Result<(), UpdateError> {
-    let update = saved_single_update_options(update, &prepared, manifest)?;
+    let update = update_with_moved_overrides(update, &prepared.updated_overrides);
     let importer_id =
         pnpm_workspace::importer_id_from_root_dir(&site.workspace_root, manifest_dir(manifest));
     let bumps = (!prepared.bump_targets.is_empty()).then(|| ManifestSpecBumps {
@@ -132,7 +128,7 @@ pub(super) async fn run_prepared_update<Reporter: self::Reporter + 'static>(
         update,
         &site,
         manifest,
-        &prepared,
+        prepared,
         &importer_id,
         bumps,
         ignored_builds,
@@ -146,51 +142,6 @@ pub(super) struct UnsavedManifests {
     pub(super) hooked_paths: HashSet<PathBuf>,
     pub(super) lockfile_specifiers: Option<Vec<(PathBuf, PackageManifest)>>,
 }
-/// The update options a saving selected-projects update runs its install
-/// under: the catalogs it rewrote are written first for the resolve to
-/// re-read, and the config carries the moved overrides so the resolve
-/// answers to the moved pins rather than the ones startup read. The moved
-/// overrides themselves are persisted by [`settle_selected_update`] once
-/// the install succeeds, so a failed install leaves the workspace manifest
-/// as it was.
-fn saved_selected_update_options<'a>(
-    update: UpdateOptions<'a>,
-    site: &UpdateSite,
-    prepared: &SelectedUpdatePreparation,
-    projects: &[pnpm_workspace::Project],
-) -> Result<UpdateOptions<'a>, UpdateError> {
-    if !update.version.save {
-        return Ok(update);
-    }
-    write_workspace_catalogs_selected(
-        update.config,
-        site.catalogs_dir(prepared.catalogs.workspace_dir_for_catalogs.as_deref()),
-        &prepared.catalogs.updated_catalogs,
-        None,
-        projects,
-    )
-    .map_err(UpdateError::WriteWorkspaceManifest)?;
-    Ok(update_with_moved_overrides(update, &prepared.updated_overrides))
-}
-/// [`saved_selected_update_options`] for the single-project run.
-fn saved_single_update_options<'a>(
-    update: UpdateOptions<'a>,
-    prepared: &UpdatePreparation,
-    manifest: &PackageManifest,
-) -> Result<UpdateOptions<'a>, UpdateError> {
-    if !update.version.save {
-        return Ok(update);
-    }
-    write_workspace_catalogs(
-        update.config,
-        prepared.catalogs.workspace_dir_for_catalogs.as_deref(),
-        &prepared.catalogs.updated_catalogs,
-        None,
-        manifest,
-    )
-    .map_err(UpdateError::WriteWorkspaceManifest)?;
-    Ok(update_with_moved_overrides(update, &prepared.updated_overrides))
-}
 /// Resolve this run against the overrides it moved: the config carries the
 /// moved pins in place of the ones startup read, so the resolve, the
 /// lockfile settings it records, and the freshness checks all answer to
@@ -200,7 +151,7 @@ fn update_with_moved_overrides<'a>(
     update: UpdateOptions<'a>,
     updated_overrides: &[(String, String)],
 ) -> UpdateOptions<'a> {
-    if updated_overrides.is_empty() {
+    if !update.version.save || updated_overrides.is_empty() {
         return update;
     }
     let mut config = update.config.clone();

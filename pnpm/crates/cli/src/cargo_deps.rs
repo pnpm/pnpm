@@ -1,4 +1,5 @@
 pub(crate) mod add;
+pub(crate) mod binary;
 pub(crate) mod toolchain;
 
 pub(crate) use lockfile::{

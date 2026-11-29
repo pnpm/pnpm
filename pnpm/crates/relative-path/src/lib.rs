@@ -181,6 +181,10 @@ pub enum EntryPathRejection {
 /// lone `.` is the exception: it names the archive root rather than
 /// anything inside it, so there is no file for a key to address.
 ///
+/// A path that starts with `/` keeps its first name. npm's `strip: 1`
+/// removes the empty component before it instead, and node-tar then drops
+/// the leading `/`.
+///
 /// Joined by hand rather than with `PathBuf`, whose native separator
 /// would desynchronize these keys from pnpm's always-forward-slashed
 /// path layer and the `index.db` both implementations share.
@@ -190,12 +194,16 @@ pub enum EntryPathRejection {
     Err(_) => true,
 }))]
 pub fn clean_archive_entry_path(raw: &str) -> Result<String, EntryPathRejection> {
-    let Some(mut segments) = archive_entry_segments(raw) else {
+    let (relative, had_leading_slash) = strip_leading_slashes(raw);
+    let Some(mut segments) = archive_entry_segments(relative) else {
         return Err(EntryPathRejection::NonNormalComponent);
     };
-    if segments.len() > 1 {
+    let starts_with_current = matches!(segment_kind(segments[0]), SegmentKind::Current);
+    // The removed component is the top-level directory, or else a leading
+    // `.` that names the package directory itself.
+    if segments.len() > 1 && (!had_leading_slash || starts_with_current) {
         segments.remove(0);
-    } else if matches!(segment_kind(segments[0]), SegmentKind::Current) {
+    } else if starts_with_current {
         return Err(EntryPathRejection::ArchiveRoot);
     }
     #[cfg(creusot)]
@@ -204,6 +212,21 @@ pub fn clean_archive_entry_path(raw: &str) -> Result<String, EntryPathRejection>
     #[cfg(creusot)]
     proof_assert! { path@ == joined(segments@) && all_driveless_names(segments@) };
     Ok(path)
+}
+
+/// `raw` without its leading `/`s, and whether it had any.
+fn strip_leading_slashes(raw: &str) -> (&str, bool) {
+    let mut rest = raw;
+    let mut stripped = false;
+    loop {
+        let Some((first, after)) = rest.split_first_char() else { break };
+        if first != '/' {
+            break;
+        }
+        rest = after;
+        stripped = true;
+    }
+    (rest, stripped)
 }
 
 /// What a `..` that would climb past the root does.

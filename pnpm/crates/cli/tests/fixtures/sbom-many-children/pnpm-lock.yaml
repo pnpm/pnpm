@@ -1,0 +1,102 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      forest:
+        specifier: 1.0.0
+        version: 1.0.0
+      grove:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+
+  alder@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  birch@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  cedar@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  elm@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  forest@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  grove@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  hazel@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  juniper@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  larch@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  maple@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  quince@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  rowan@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+snapshots:
+
+  forest@1.0.0:
+    dependencies:
+      juniper: 1.0.0
+      alder: 1.0.0
+      quince: 1.0.0
+      birch: 1.0.0
+      hazel: 1.0.0
+      maple: 1.0.0
+      cedar: 1.0.0
+      elm: 1.0.0
+      rowan: 1.0.0
+      larch: 1.0.0
+
+  grove@1.0.0:
+    dependencies:
+      juniper: 1.0.0
+      alder: 1.0.0
+      quince: 1.0.0
+      birch: 1.0.0
+      hazel: 1.0.0
+      maple: 1.0.0
+      cedar: 1.0.0
+      elm: 1.0.0
+      rowan: 1.0.0
+      larch: 1.0.0
+
+  alder@1.0.0: {}
+
+  birch@1.0.0: {}
+
+  cedar@1.0.0: {}
+
+  elm@1.0.0: {}
+
+  hazel@1.0.0: {}
+
+  juniper@1.0.0: {}
+
+  larch@1.0.0: {}
+
+  maple@1.0.0: {}
+
+  quince@1.0.0: {}
+
+  rowan@1.0.0: {}

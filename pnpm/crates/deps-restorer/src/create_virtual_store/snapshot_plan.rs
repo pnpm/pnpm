@@ -66,7 +66,7 @@ pub(super) struct SnapshotPlan<'a> {
     /// store-index rows still feed the build phase's `is_built` gate,
     /// so a warm reinstall does not re-run approved build scripts.
     pub skipped_entries: Vec<SnapshotWithCacheKey<'a>>,
-    pub runtime_archives: super::RuntimeArchives,
+    pub slot_replacements: super::SlotReplacements,
     pub has_git_hosted_survivor: bool,
 }
 
@@ -99,7 +99,7 @@ pub(super) fn plan_snapshots<'a, Reporter: self::Reporter>(
     Ok(SnapshotPlan {
         survivors,
         skipped_entries,
-        runtime_archives: probe.runtime_archives,
+        slot_replacements: probe.slot_replacements,
         has_git_hosted_survivor,
     })
 }
@@ -170,7 +170,7 @@ fn skipped_entries<'a>(
 /// [`plan_snapshots`] reads to decide whether a snapshot's virtual-store
 /// slot may be left alone.
 struct WarmSlotProbe<'a, 'b> {
-    runtime_archives: super::RuntimeArchives,
+    slot_replacements: super::SlotReplacements,
     pub policy: SnapshotReusePolicy<'b>,
     packages: &'a HashMap<PackageKey, PackageMetadata>,
     current_entries: LockfileEntries<'b>,
@@ -180,7 +180,7 @@ struct WarmSlotProbe<'a, 'b> {
 impl<'a, 'b> WarmSlotProbe<'a, 'b> {
     fn of(inputs: &SnapshotPlanInputs<'a, 'b>) -> Self {
         WarmSlotProbe {
-            runtime_archives: super::RuntimeArchives::default(),
+            slot_replacements: super::SlotReplacements::default(),
             policy: inputs.policy,
             packages: inputs.packages,
             current_entries: inputs.current_entries,
@@ -200,22 +200,18 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     if probe.policy.is_hoisted {
         return Ok(false);
     }
-    match probe.packages
+    let resolution = probe.packages
         .get(&snapshot_key.without_peer())
-        .map(|meta| &meta.resolution)
+        .map(|package| &package.resolution);
+    if !probe.layout.enable_global_virtual_store()
+        && schedule_local_replacement(probe, snapshot_key, resolution, cache_keys)?
     {
-        Some(LockfileResolution::Directory(_)) => return Ok(false),
-        Some(LockfileResolution::Variations(_))
-            if !probe.layout.enable_global_virtual_store()
-                && probe.runtime_archives.schedule_if_stale(
-                    probe.layout,
-                    snapshot_key,
-                    cache_keys.get(snapshot_key),
-                )? =>
-        {
-            return Ok(false);
-        }
-        _ => {}
+        return Ok(false);
+    }
+    if matches!(resolution, Some(LockfileResolution::Directory(_)))
+        && probe.policy.rebuild.is_none_or(|rebuild| rebuild.selects_snapshot(snapshot_key))
+    {
+        return Ok(false);
     }
     let current_entry_unchanged = current_entry_unchanged(probe, snapshot_key, snapshot);
     // A global-virtual-store slot path is content-addressed: the graph
@@ -231,6 +227,30 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
         return Ok(false);
     }
     slot_contents_complete::<Reporter>(probe, snapshot_key, snapshot, current_entry_unchanged)
+}
+
+fn schedule_local_replacement(
+    probe: &mut WarmSlotProbe<'_, '_>,
+    snapshot_key: &PackageKey,
+    resolution: Option<&LockfileResolution>,
+    cache_keys: &HashMap<PackageKey, Result<SnapshotCacheKey, CreateVirtualStoreError>>,
+) -> Result<bool, CreateVirtualStoreError> {
+    match resolution {
+        Some(resolution)
+            if probe.policy.rebuild.is_some_and(|rebuild| {
+                rebuild.selects_git_package(snapshot_key, resolution)
+            }) =>
+        {
+            Ok(probe.slot_replacements.schedule_git_if_needed(
+                probe.layout,
+                snapshot_key,
+                probe.policy.allow_build_policy,
+            ))
+        }
+        Some(LockfileResolution::Variations(_)) => probe.slot_replacements
+            .schedule_runtime_if_stale(probe.layout, snapshot_key, cache_keys.get(snapshot_key)),
+        _ => Ok(false),
+    }
 }
 
 /// Whether the current lockfile records this snapshot with the same
@@ -336,10 +356,14 @@ mod tests;
 pub(crate) struct SnapshotReusePolicy<'b> {
     /// Snapshots the installability pass ruled out on this host.
     pub skipped: &'b SkippedSnapshots,
+    pub allow_build_policy: &'b crate::AllowBuildPolicy,
     pub link_dependencies: bool,
     /// Disable both the current-lockfile reuse check and the global-store
     /// existence probe to re-materialize every slot.
     pub force: bool,
     pub is_hoisted: bool,
     pub include_optional: bool,
+    /// Forced-rebuild selection. Unselected directory dependencies keep their
+    /// existing slot rather than being re-imported without running their build.
+    pub rebuild: Option<&'b crate::RebuildOptions>,
 }

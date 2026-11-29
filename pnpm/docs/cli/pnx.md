@@ -68,6 +68,33 @@ pnx --package=rust@nightly-2026-01-01 cargo build --target wasm32-unknown-unknow
 
 The release gets the profile, components, and targets of the `rust-toolchain.toml` that governs the current directory, plus the target of each `--target` argument.
 
+### Running an executable of a crate
+
+Added in: v12.25.0
+
+A `crate:` specifier runs an executable of a crate from the [Cargo index](../cargo.md#registries). pnpm builds it from the crate's sources. A [Package URL](./add.md#package-urls) such as `pkg:cargo/ripgrep@14.1.1` names a crate too.
+
+```sh
+pnx crate:ripgrep@14 --version
+pnx --package=crate:ripgrep rg --files
+pnx pkg:cargo/ripgrep@14.1.1 --version
+```
+
+* The crate and its dependencies are downloaded into the store, as [`crate:` dependencies](../cargo.md) are, and compiled offline with the `stable` Rust toolchain, which pnpm installs.
+* The dependencies are the ones the crate's `Cargo.lock` pins, as with `cargo install --locked`. A crate published without a `Cargo.lock` gets the newest versions its manifest accepts.
+* A complete version, such as `crate:ripgrep@14.1.1`, names that release alone, as it does for `cargo install`. Any other version is a requirement, and without one the newest stable release runs.
+* Without `--package`, the executable named after the crate runs, or else the only one the crate has.
+* The executables are kept in the dlx cache for [`dlxCacheMaxAge`](../settings/node-modules.md#dlxcachemaxage).
+* [`pnpm add -g crate:<name>`](../global-packages.md#crates) installs them globally.
+
+:::warning
+
+A build runs the build scripts and procedural macros of the crate and of everything it depends on. Naming a crate allows that, as `cargo install` does. [`--allow-build`](#--allow-build) does not apply. With `ignoreScripts`, pnpm refuses to build a crate.
+
+:::
+
+With [`runtimeOnFail`](../settings/cli.md#runtimeonfail) set to `error`, `warn`, or `ignore`, pnpm installs no toolchain and runs the `cargo` on `PATH`. `pnx` does not take this setting from `pnpm-workspace.yaml`. Set it with `--config.runtime-on-fail` or `PNPM_CONFIG_RUNTIME_ON_FAIL`.
+
 ## Options
 
 ### --package &lt;name\>

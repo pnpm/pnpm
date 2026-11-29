@@ -142,21 +142,14 @@ impl TarBudget {
     }
 
     /// Check a walk over a buffered archive that stopped `consumed` bytes in:
-    /// the non-payload limit, an archive that is not empty, and its trailer.
-    pub(crate) fn check_buffered_end(
-        &self,
-        tar_data: &[u8],
-        consumed: u64,
-    ) -> Result<(), TarballError> {
+    /// the non-payload limit and an archive that is not empty. What follows
+    /// the end-of-archive marker is ignored, as node-tar ignores it.
+    pub(crate) fn check_buffered_end(&self, consumed: u64) -> Result<(), TarballError> {
         self.check_consumed(consumed)?;
         if consumed == 0 {
             return Err(empty_archive_error());
         }
-        let rest = usize::try_from(consumed)
-            .ok()
-            .and_then(|start| tar_data.get(start..))
-            .unwrap_or_default();
-        check_trailer(rest)
+        Ok(())
     }
 
     /// Fail a walk whose reader overran a limit that a caller swallowed, as

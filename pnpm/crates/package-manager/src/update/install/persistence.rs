@@ -2,12 +2,14 @@ use super::super::{
     UpdateError,
     UpdateOptions,
     UpdateSite,
+    catalogs::merge_catalogs,
     prepare::{
         SelectedUpdatePreparation,
         UpdatePreparation,
     },
 };
 use crate::{
+    AppliedSpecBumps,
     InstallError,
     catalog_cleanup::{
         post_install_prune,
@@ -18,6 +20,7 @@ use crate::{
     manifest_spec_bumps::ManifestSpecBumps,
     package_manifest_prefix,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -32,16 +35,25 @@ use pnpm_reporter::{
 };
 use std::path::Path;
 
+fn settled_bumps(bumps: Option<ManifestSpecBumps>, mut planned: Catalogs) -> AppliedSpecBumps {
+    let mut applied = bumps
+        .map(|bumps| bumps.applied.into_inner().expect("never poisoned"))
+        .unwrap_or_default();
+    merge_catalogs(&mut planned, &applied.catalogs);
+    applied.catalogs = planned;
+    applied
+}
+
 pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
     update: UpdateOptions<'_>,
     site: &UpdateSite,
     manifest: &mut PackageManifest,
-    prepared: &UpdatePreparation,
+    prepared: UpdatePreparation,
     importer_id: &str,
     bumps: Option<ManifestSpecBumps>,
     ignored_builds: Option<InstallError>,
 ) -> Result<(), UpdateError> {
-    let applied = bumps.map(|bumps| bumps.applied.into_inner().expect("never poisoned"));
+    let applied = settled_bumps(bumps, prepared.catalogs.updated_catalogs);
     settle_update_manifest::<Reporter>(
         manifest,
         update.config,
@@ -49,7 +61,7 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
             save: update.version.save,
             should_persist_manifest: prepared.persist_manifest,
             importer_id,
-            applied: applied.as_ref(),
+            applied: &applied,
             workspace_dir_for_catalogs: prepared.catalogs
                 .workspace_dir_for_catalogs
                 .as_deref(),
@@ -72,20 +84,16 @@ pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
     prepared: SelectedUpdatePreparation,
     bumps: Option<ManifestSpecBumps>,
 ) -> Result<(), UpdateError> {
-    let applied = bumps.map(|bumps| bumps.applied.into_inner().expect("never poisoned"));
+    let applied = settled_bumps(bumps, prepared.catalogs.updated_catalogs);
     let persist_indices = bumped_persist_indices::<Reporter>(
         projects,
         &site.workspace_root,
-        applied.as_ref(),
+        &applied,
         prepared.persist_indices,
     );
     persist_selected_manifests::<Reporter>(projects, &persist_indices)?;
     let workspace_dir = site.catalogs_dir(prepared.catalogs.workspace_dir_for_catalogs.as_deref());
-    if update.version.save
-        && let Some(applied) = applied
-            .as_ref()
-            .filter(|applied| !applied.catalogs.is_empty())
-    {
+    if update.version.save {
         write_workspace_catalogs_selected(
             update.config,
             workspace_dir,
@@ -128,7 +136,7 @@ pub(in super::super) struct SettleUpdate<'a> {
     save: bool,
     should_persist_manifest: bool,
     importer_id: &'a str,
-    applied: Option<&'a crate::AppliedSpecBumps>,
+    applied: &'a AppliedSpecBumps,
     workspace_dir_for_catalogs: Option<&'a Path>,
 }
 /// Write back what the install settled on: the bumped manifest ranges, the
@@ -138,8 +146,8 @@ pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
     config: &Config,
     settle: SettleUpdate<'_>,
 ) -> Result<(), UpdateError> {
-    let bumped_manifest = settle.applied
-        .and_then(|applied| applied.manifests.get(settle.importer_id))
+    let bumped_manifest = settle.applied.manifests
+        .get(settle.importer_id)
         .is_some_and(|bumped| {
             apply_bumped_manifest_specs::<Reporter>(
                 manifest,
@@ -150,19 +158,15 @@ pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
     if settle.should_persist_manifest || bumped_manifest {
         persist_manifest::<Reporter>(manifest)?;
     }
-    if settle.save
-        && let Some(applied) = settle.applied.filter(|applied| !applied.catalogs.is_empty())
-    {
+    if settle.save {
         write_workspace_catalogs(
             config,
             settle.workspace_dir_for_catalogs,
-            &applied.catalogs,
+            &settle.applied.catalogs,
             None,
             manifest,
         )
         .map_err(UpdateError::WriteWorkspaceManifest)?;
-    }
-    if settle.save {
         post_install_prune(config, settle.workspace_dir_for_catalogs, manifest)
             .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
@@ -173,10 +177,9 @@ pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
 pub(in super::super) fn bumped_persist_indices<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     workspace_root: &Path,
-    applied: Option<&crate::AppliedSpecBumps>,
+    applied: &AppliedSpecBumps,
     mut persist_indices: Vec<usize>,
 ) -> Vec<usize> {
-    let Some(applied) = applied else { return persist_indices };
     for (index, project) in projects.iter_mut().enumerate() {
         let importer_id =
             pnpm_workspace::importer_id_from_root_dir(workspace_root, &project.root_dir);

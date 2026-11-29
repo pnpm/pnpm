@@ -15,6 +15,7 @@ use super::{
     write_dependencies,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pnpm_config::VirtualStoreType;
 
 #[test]
 fn store_status_rejects_a_corrupted_legacy_git_manifest() {
@@ -179,6 +180,117 @@ fn run_prepare_script_for_git_hosted_dependencies() {
         ]),
     );
 
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn named_rebuild_restores_a_skipped_git_prepare() {
+    for linker in ["isolated", "hoisted"] {
+        assert_rebuild_restores_git_prepare(linker, VirtualStoreType::Project);
+    }
+}
+
+#[test]
+fn rebuild_restores_a_skipped_git_prepare_in_a_separate_global_slot() {
+    assert_rebuild_restores_git_prepare("isolated", VirtualStoreType::Global);
+}
+
+fn assert_rebuild_restores_git_prepare(linker: &str, store: VirtualStoreType) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+    if store.is_global() {
+        crate::_utils::enable_gvs_in_workspace_yaml(&workspace, "");
+    }
+    let repo = GitRepoFixture::init(root.path(), "git-widget");
+    repo.write_file(
+        "package.json",
+        r#"{"name":"git-widget","version":"1.0.0","files":["out.txt"],"scripts":{"prepare":"node build.cjs"}}"#,
+    );
+    repo.write_file("build.cjs", "require('fs').writeFileSync('out.txt', 'ready')");
+    let spec = repo.git_url_at(&repo.commit("initial"));
+    write_dependencies(&workspace, &[("git-widget", &spec)]);
+    allow_builds(&workspace, &[&format!("git-widget@{spec}")]);
+
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let output = workspace.join("node_modules/git-widget/out.txt");
+    assert!(!output.exists());
+    let previous_dir = fs::canonicalize(output.parent().unwrap()).unwrap();
+    if !store.is_global() {
+        pnpm_at(&workspace)
+            .with_args(["rebuild", "unrelated"])
+            .assert()
+            .success();
+        assert!(!output.exists());
+    }
+    pnpm_at(&workspace)
+        .with_args(["rebuild", "git-widget"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(output).unwrap(), "ready");
+    if store.is_global() {
+        assert!(!previous_dir.join("out.txt").exists());
+    }
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn rebuild_preserves_git_dependencies_without_an_approved_prepare() {
+    for linker in ["isolated", "hoisted"] {
+        assert_rebuild_preserves_git_dependencies(linker);
+    }
+}
+
+fn assert_rebuild_preserves_git_dependencies(linker: &str) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+    let repo = GitRepoFixture::init(root.path(), "unlisted-widget");
+    repo.write_file(
+        "package.json",
+        r#"{"name":"unlisted-widget","version":"1.0.0","scripts":{"prepare":"node build.cjs"}}"#,
+    );
+    repo.write_file("build.cjs", "require('fs').writeFileSync('built.txt', 'ready')");
+    let spec = repo.git_url_at(&repo.commit("initial"));
+    let (plain, commit) = super::simple_repo(root.path(), "plain-widget", "1.0.0");
+    let plain_spec = plain.git_url_at(&commit);
+    write_dependencies(&workspace, &[("unlisted-widget", &spec), ("plain-widget", &plain_spec)]);
+    allow_builds(&workspace, &[&format!("plain-widget@{plain_spec}")]);
+    if linker == "hoisted" {
+        let path = workspace.join("pnpm-workspace.yaml");
+        let yaml = fs::read_to_string(&path).unwrap();
+        fs::write(path, format!("{yaml}  unlisted-widget: false\n")).unwrap();
+    }
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let marker = workspace.join("node_modules/plain-widget/keep.txt");
+    let unapproved_marker = workspace.join("node_modules/unlisted-widget/keep.txt");
+    fs::write(&marker, "keep").unwrap();
+    fs::write(&unapproved_marker, "keep").unwrap();
+    for args in [&["rebuild", "unlisted-widget"][..], &["rebuild"][..]] {
+        pnpm_at(&workspace)
+            .with_args(args)
+            .assert()
+            .success();
+        assert!(!workspace.join("node_modules/unlisted-widget/built.txt").exists());
+        assert!(marker.exists());
+        assert!(unapproved_marker.exists());
+    }
     drop((root, npmrc_info));
 }
 

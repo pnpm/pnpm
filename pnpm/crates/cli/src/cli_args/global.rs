@@ -6,6 +6,7 @@
 //! installs into a fresh directory under the global packages dir, then a
 //! hash symlink and the global bins are pointed at it.
 
+pub(crate) mod crates;
 pub mod rust;
 
 pub(crate) use build_policy::{
@@ -58,7 +59,6 @@ use crate::{
             exclude_disallowed_builds,
             load_global_packages_config,
             load_legacy_global_settings,
-            prompt_approve_install_builds,
         },
         global_bin_lock::acquire_global_bin_lock,
         ignored_builds::{
@@ -77,6 +77,7 @@ use crate::{
         rust_toolchain_request,
         tool_install_selector,
     },
+    package_specifier::CrateGroup,
     shim_dispatch::{
         ShimTarget,
         install_native_shim,
@@ -86,6 +87,7 @@ use crate::{
 };
 
 use cleanup::discard_install_dir_on_error;
+use crates::CrateUpdate;
 use derive_more::{
     Display,
     Error,
@@ -247,6 +249,15 @@ pub enum GlobalError {
         help(r#"Remove the shim first with "pnpm shim rm {shim_package}"."#)
     )]
     VirtualShimBinConflict { packages: String, bin: String, shim_package: String },
+
+    #[display(
+        r#"Cannot install crate:{name}: binary "{bin}" is already in the global bin directory"#
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_GLOBAL_BIN_CONFLICT),
+        help("Remove the global package that provides it first.")
+    )]
+    CrateBinConflict { name: String, bin: String },
 }
 
 /// Resolve the global packages and global bin directories, erroring with
@@ -276,6 +287,7 @@ fn check_bin_dir(global_bin_dir: &Path) -> miette::Result<()> {
 pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
     params: &[AddRequest],
+    crates: &[CrateGroup],
     range_spec_style: RangeSpecStyle,
     supported_architectures: Option<SupportedArchitectures>,
     allow_build: &[String],
@@ -296,8 +308,22 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
     check_bin_dir(&global_bin_dir)?;
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
+    let target = GlobalInstallTarget {
+        base_config,
+        global_pkg_dir: &global_pkg_dir,
+        global_bin_dir: &global_bin_dir,
+    };
     for channel in rust_channels {
         rust::add_global_rust::<Reporter>(base_config, &global_bin_dir, channel).await?;
+    }
+    for group in crates {
+        let rustup = match &group.rustup {
+            Some(request) => Some(target.install_rustup::<Reporter>(request).await?),
+            None => None,
+        };
+        for specifier in &group.crates {
+            target.add_crate::<Reporter>(specifier, rustup.as_ref()).await?;
+        }
     }
     if groups.is_empty() {
         return Ok(());
@@ -307,11 +333,6 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
         .wrap_err("create the global packages directory")?;
     clean_orphaned_install_dirs(&global_pkg_dir);
 
-    let target = GlobalInstallTarget {
-        base_config,
-        global_pkg_dir: &global_pkg_dir,
-        global_bin_dir: &global_bin_dir,
-    };
     target.add_groups::<Reporter>(&groups, range_spec_style, supported_architectures, allow_build)
         .await
 }
@@ -332,13 +353,16 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
     warn_about_legacy_global_settings::<Reporter>(base_config, &global_pkg_dir)?;
     clean_orphaned_install_dirs(&global_pkg_dir);
 
-    let (rust_updated, params) =
-        rust::update_from_params::<Reporter>(&global_bin_dir, params, selected_hashes.is_some())
-            .await?;
-    let Some(params) = params else { return Ok(()) };
+    let target = GlobalInstallTarget {
+        base_config,
+        global_pkg_dir: &global_pkg_dir,
+        global_bin_dir: &global_bin_dir,
+    };
+    let tools = update_tools::<Reporter>(&target, params, selected_hashes, mode).await?;
+    let Some(params) = tools.remaining else { return Ok(()) };
     let params = params.as_slice();
 
-    let Some(all) = updatable_global_packages(&global_pkg_dir, rust_updated)? else {
+    let Some(all) = updatable_global_packages(&global_pkg_dir, tools.updated)? else {
         return Ok(());
     };
     let Some(mut to_update) = groups_matching_params(all, params) else {
@@ -348,11 +372,6 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
         to_update.retain(|pkg| selected_hashes.contains(&pkg.hash));
     }
 
-    let target = GlobalInstallTarget {
-        base_config,
-        global_pkg_dir: &global_pkg_dir,
-        global_bin_dir: &global_bin_dir,
-    };
     let up_to_date = target.update_groups::<Reporter>(
         &to_update,
         mode,
@@ -362,6 +381,69 @@ pub async fn handle_global_update<Reporter: self::Reporter + 'static>(
     .await?;
     emit_global_update_result::<Reporter>(&global_pkg_dir, up_to_date);
     Ok(())
+}
+
+/// What the half of `pnpm update -g` that is not npm groups did.
+struct ToolsUpdate {
+    /// Whether a crate or the Rust toolchain was installed to update.
+    updated: bool,
+    /// The params left for the rest of the update. `None` when the command
+    /// named only what was already updated.
+    remaining: Option<Vec<String>>,
+}
+
+/// Update the crates and the Rust toolchain. [`ToolsUpdate::remaining`] is
+/// for the npm groups.
+async fn update_tools<Reporter: self::Reporter + 'static>(
+    target: &GlobalInstallTarget<'_>,
+    params: &[String],
+    selected_hashes: Option<&HashSet<String>>,
+    mode: GlobalUpdateMode<'_>,
+) -> miette::Result<ToolsUpdate> {
+    let groups_selected = selected_hashes.is_some();
+    let crates = update_crates::<Reporter>(target, params, selected_hashes, mode).await?;
+    let Some(params) = crates.remaining else { return Ok(crates) };
+    let (rust_updated, remaining) =
+        rust::update_from_params::<Reporter>(target.global_bin_dir, &params, groups_selected)
+            .await?;
+    Ok(ToolsUpdate { updated: crates.updated || rust_updated, remaining })
+}
+
+/// Update the crates `params` name, or every crate when they name nothing
+/// and no group is selected. [`ToolsUpdate::remaining`] is the params that
+/// name no crate.
+async fn update_crates<Reporter: self::Reporter + 'static>(
+    target: &GlobalInstallTarget<'_>,
+    params: &[String],
+    selected_hashes: Option<&HashSet<String>>,
+    mode: GlobalUpdateMode<'_>,
+) -> miette::Result<ToolsUpdate> {
+    let (names, others) = crates::split_crate_params(params)?;
+    let update = match mode {
+        GlobalUpdateMode::DeclaredRange => CrateUpdate::WithinRequirement,
+        GlobalUpdateMode::Latest => CrateUpdate::Latest,
+        // A crate has no dist-tags.
+        GlobalUpdateMode::Tag(_) if names.is_empty() => {
+            return Ok(ToolsUpdate { updated: false, remaining: Some(others) });
+        }
+        GlobalUpdateMode::Tag(_) => {
+            return Err(miette::miette!("--tag cannot update a crate: a crate has no dist-tags"));
+        }
+    };
+    let installed = if !names.is_empty() {
+        crates::requested_crates(target.global_pkg_dir, &names, |param| {
+            miette::miette!("{param} is not installed globally")
+        })?
+    } else if params.is_empty() && selected_hashes.is_none() {
+        target.installed_crates()?
+    } else {
+        Vec::new()
+    };
+    for installed in &installed {
+        target.update_crate::<Reporter>(installed, update).await?;
+    }
+    let remaining = (names.is_empty() || !others.is_empty()).then_some(others);
+    Ok(ToolsUpdate { updated: !installed.is_empty(), remaining })
 }
 
 /// What `update -g` moves each dependency of a group to.
@@ -426,6 +508,13 @@ fn updatable_global_packages(
         return Ok(None);
     }
     Ok(Some(all))
+}
+
+/// The global installs `pnpm ls -g` lists beside the npm packages.
+pub(crate) fn global_tools(config: &Config) -> miette::Result<Vec<pnpm_global::GlobalTool>> {
+    let mut tools = rust::global_tools(config);
+    tools.extend(crates::global_tools(config)?);
+    Ok(tools)
 }
 
 /// Whether `params` name the Rust toolchain, and the params left for the

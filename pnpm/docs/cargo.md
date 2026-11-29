@@ -56,7 +56,7 @@ pnpm writes the dependency into `Cargo.toml` without reformatting anything else 
 
 A crate that an earlier install unpacked into the store is linked as it is, without comparing its files with the store again. [`verifyStoreIntegrity`](./settings/store.md#verifystoreintegrity) applies when a crate is unpacked. `pnpm install --force` unpacks every crate again.
 
-`cargo build` then compiles offline against the vendored sources. pnpm does not compile anything itself. Cargo 1.95 and later read the include.
+`cargo build` then compiles offline against the vendored sources. An install of a project does not compile anything. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) and [`pnpm add -g crate:<name>`](./global-packages.md#crates). Cargo 1.95 and later read the include.
 
 Without `.pnpm`, for example in a fresh clone, Cargo skips the include and fetches crates from their registry as usual.
 
@@ -130,7 +130,7 @@ components = ["rust-src"]
 targets = ["wasm32-unknown-unknown"]
 ```
 
-* `channel` accepts a version (`1.95.0` or `1.95`), `stable`, `beta`, `nightly`, or a dated channel such as `nightly-2026-01-01`.
+* `channel` accepts a version (`1.95.0` or `1.95`), `stable`, `beta`, `nightly`, or a dated channel such as `nightly-2026-01-01`. Since v12.25.0, the channel may end in this machine's host, such as `1.95.0-x86_64-unknown-linux-gnu`. A channel that names another host is left to rustup.
 * `profile` accepts `minimal` (`rustc`, `cargo`, and the standard library) and `default`, which adds `rustfmt` and `clippy`. pnpm leaves out `rust-docs` unless `components` lists it.
 * `components` and `targets` add components and standard libraries for other targets.
 * A file that sets `path`, sets no `channel`, names a toolchain linked with `rustup toolchain link`, or asks for another profile such as `complete` is left to rustup. So is a machine Rust publishes no toolchain for.
@@ -142,7 +142,7 @@ pnpm verifies the release manifest against the Rust release signing key and chec
 
 A channel that moves, such as `stable`, is checked once a day, so a new release is installed when it comes out. Offline, or when the server cannot be reached, pnpm uses the newest release of the channel already in the store. Pin a version to avoid the check.
 
-`pnpm add rust@1.95` writes the toolchain file for you. `pnpm add -g rust` installs a toolchain globally and makes the bare `cargo`, `rustc`, and the other Rust tools in your shell run the toolchain the project's toolchain file names, and the global one elsewhere. On a machine with rustup, `pnpm shim add rust` does the same without a global toolchain. See [Adding the Rust toolchain](./cli/add.md#adding-the-rust-toolchain) and [`pnpm shim`](./cli/shim.md#how-a-version-is-chosen).
+`pnpm add rust@1.95` writes the toolchain file for you. [`pnpm outdated`](./cli/outdated.md) lists a pinned release that has a newer one, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves it. `pnpm add -g rust` installs a toolchain globally and makes the bare `cargo`, `rustc`, and the other Rust tools in your shell run the toolchain the project's toolchain file names, and the global one elsewhere. On a machine with rustup, `pnpm shim add rust` does the same without a global toolchain. See [Adding the Rust toolchain](./cli/add.md#adding-the-rust-toolchain) and [`pnpm shim`](./cli/shim.md#how-a-version-is-chosen).
 
 [`runtimeOnFail`](./settings/cli.md#runtimeonfail) set to `error`, `warn`, or `ignore` turns this off and leaves the toolchain to rustup. A distribution that builds a package with its own Rust toolchain can run `pnpm install --config.runtime-on-fail=ignore`. Download toolchains from a mirror with [`tools.rust.mirror`](./settings/cli.md#tools).
 

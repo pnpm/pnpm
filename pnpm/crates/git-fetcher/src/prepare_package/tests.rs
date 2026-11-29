@@ -1,7 +1,7 @@
 use super::{
     PreparePackageOptions,
     PreparedPackage,
-    package_should_be_built,
+    package_requires_prepare,
     prepare_package,
     safe_join_path,
 };
@@ -96,42 +96,42 @@ fn opts_allow_dep_path<'a>(
 }
 
 #[test]
-fn package_should_be_built_false_for_empty_scripts() {
+fn package_requires_prepare_false_for_empty_scripts() {
     let dir = tempdir().unwrap();
     let manifest = json!({ "name": "x", "version": "0.0.0" });
-    assert!(!package_should_be_built(&manifest, dir.path()));
+    assert!(!package_requires_prepare(&manifest, dir.path()));
 }
 
 #[test]
-fn package_should_be_built_true_for_non_empty_prepare() {
+fn package_requires_prepare_true_for_non_empty_prepare() {
     let dir = tempdir().unwrap();
     let manifest = json!({
         "name": "x", "version": "0.0.0",
         "scripts": { "prepare": "tsc" },
     });
-    assert!(package_should_be_built(&manifest, dir.path()));
+    assert!(package_requires_prepare(&manifest, dir.path()));
 }
 
 #[test]
-fn package_should_be_built_false_when_main_exists_and_prepare_absent() {
+fn package_requires_prepare_false_when_main_exists_and_prepare_absent() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("index.js"), "").unwrap();
     let manifest = json!({
         "name": "x", "version": "0.0.0",
         "scripts": { "prepublish": "true" },
     });
-    assert!(!package_should_be_built(&manifest, dir.path()));
+    assert!(!package_requires_prepare(&manifest, dir.path()));
 }
 
 #[test]
-fn package_should_be_built_true_when_main_missing_and_prepublish_set() {
+fn package_requires_prepare_true_when_main_missing_and_prepublish_set() {
     let dir = tempdir().unwrap();
     // `main` defaults to `index.js`; create no file so it's missing.
     let manifest = json!({
         "name": "x", "version": "0.0.0",
         "scripts": { "prepack": "rollup -c" },
     });
-    assert!(package_should_be_built(&manifest, dir.path()));
+    assert!(package_requires_prepare(&manifest, dir.path()));
 }
 
 #[test]

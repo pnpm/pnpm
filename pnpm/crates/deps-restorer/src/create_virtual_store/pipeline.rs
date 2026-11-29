@@ -201,7 +201,7 @@ impl<'a> CreateVirtualStore<'a> {
             self.fetching.custom_fetcher_session.is_some(),
         );
 
-        let links = self.link_plan(&plan.survivors, std::mem::take(&mut plan.runtime_archives));
+        let links = self.link_plan(&plan.survivors, std::mem::take(&mut plan.slot_replacements));
         let mut indexes =
             CasIndexes::warm(links.shared_packages.as_ref(), &partition.warm, self.is_hoisted());
         self.link_warm::<Reporter>(wanted, &partition, &links)?;
@@ -218,7 +218,7 @@ impl<'a> CreateVirtualStore<'a> {
         )
         .await?;
 
-        links.runtime_archives.record_installed(self.ctx.linker.layout, &fetch_failed)?;
+        links.slot_replacements.record_installed(self.ctx.linker.layout, &fetch_failed)?;
 
         // The writer is owned by the caller now. They drop their
         // sender and await the join handle after the build phase
@@ -251,7 +251,7 @@ impl<'a> CreateVirtualStore<'a> {
             packages,
             current_packages: self.current_entries.packages,
             force: self.ctx.config.force,
-            runtime_archives: &links.runtime_archives,
+            slot_replacements: &links.slot_replacements,
         }
     }
 
@@ -311,10 +311,12 @@ impl<'a> CreateVirtualStore<'a> {
         snapshot_plan::plan_snapshots::<Reporter>(snapshot_plan::SnapshotPlanInputs {
             policy: crate::create_virtual_store::snapshot_plan::SnapshotReusePolicy {
                 skipped: self.selection.skipped,
+                allow_build_policy: self.ctx.allow_build_policy,
                 link_dependencies: !self.is_hoisted() && config.symlink,
                 force: config.force,
                 is_hoisted: self.is_hoisted(),
                 include_optional: self.selection.include_optional,
+                rebuild: self.selection.rebuild,
             },
             snapshots: wanted.snapshots,
             packages: wanted.packages,
@@ -327,11 +329,11 @@ impl<'a> CreateVirtualStore<'a> {
     fn link_plan(
         &self,
         survivors: &[super::SnapshotWithCacheKey<'_>],
-        runtime_archives: super::RuntimeArchives,
+        slot_replacements: super::SlotReplacements,
     ) -> LinkPlan<'a> {
         let config = self.ctx.config;
         LinkPlan {
-            runtime_archives,
+            slot_replacements,
             removed_aliases_by_key: removed_aliases_by_key(
                 self.current_entries.snapshots,
                 survivors,

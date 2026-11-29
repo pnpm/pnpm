@@ -1,3 +1,5 @@
+pub(crate) mod crate_binary;
+
 pub(crate) use clean::clean_expired_dlx_cache;
 
 use crate::{
@@ -233,6 +235,9 @@ impl DlxArgs {
         let env = SpawnEnv::from_config(config, dir);
         let spawn = env.spawn(self.shell_mode);
 
+        if let Some(tool) = crate_binary::crate_tool(&self.package, bin_command) {
+            return crate_binary::run_crate::<Reporter>(config, tool?, args, &spawn).await;
+        }
         if let Some(tool) = provisioned_tool(&self.package, bin_command) {
             return run_provisioned::<Reporter>(tool, config, bin_command, args, &spawn).await;
         }

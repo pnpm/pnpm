@@ -30,10 +30,10 @@ use super::{
     is_registry_version_spec,
     moves_past_declared_range,
     needs_runtime_range_bump,
-    prompt_approve_install_builds,
     tag_checked_selectors,
     update_selectors,
 };
+use crate::cli_args::permissions::prompt_approve_install_permissions;
 use pnpm_config::{
     GetHomeDir,
     Host,
@@ -291,7 +291,7 @@ pub(super) struct GroupInstall<'a> {
 
 /// Install `install.selectors` into `install.install_dir`, returning the leaked
 /// per-group [`Config`] (anchored there, saving to `dependencies`). Then run the
-/// global build-approval flow.
+/// global approval flow.
 pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     install: GroupInstall<'_>,
 ) -> miette::Result<&'static Config> {
@@ -299,7 +299,7 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         install.base_config,
         install.install_dir,
         install.global_pkg_dir,
-        install.supported_architectures,
+        install.supported_architectures.clone(),
     )?;
     apply_allow_build(
         &mut cfg,
@@ -307,16 +307,13 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         global_approval_store(install.base_config, install.global_pkg_dir)?,
     )?;
 
-    let config: &'static Config = Config::leak(cfg.clone());
-    // The candidate may still fail global bin activation.
-    cfg.disable_agent_skills();
-    let candidate_config = Config::leak(cfg);
+    let config: &'static Config = Config::leak(cfg);
 
     let selectors = install.selectors
         .iter()
         .map(|selector| infer_local_package_alias(selector))
         .collect::<miette::Result<Vec<_>>>()?;
-    let state = State::init(install.install_dir.join("package.json"), candidate_config, false)
+    let state = State::init(install.install_dir.join("package.json"), config, false)
         .wrap_err("initialize the global install state")?;
     add_packages::<Reporter, _>(
         state,
@@ -329,15 +326,22 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     )
     .await?;
 
-    if !install.lockfile_only {
-        prompt_approve_install_builds::<Reporter>(
-            candidate_config,
-            install.install_dir,
-            global_approval_store(install.base_config, install.global_pkg_dir)?,
-        )
-        .await?;
+    approve_install_permissions::<Reporter>(config, &install).await
+}
+
+async fn approve_install_permissions<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    install: &GroupInstall<'_>,
+) -> miette::Result<&'static Config> {
+    if install.lockfile_only {
+        return Ok(config);
     }
-    Ok(config)
+    prompt_approve_install_permissions::<Reporter>(
+        config,
+        install.install_dir,
+        global_approval_store(install.base_config, install.global_pkg_dir)?,
+    )
+    .await
 }
 
 /// The virtual store dir a group's install keeps its hidden hoisted modules

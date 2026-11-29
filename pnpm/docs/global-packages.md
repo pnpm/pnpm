@@ -126,9 +126,55 @@ These cannot be installed globally:
 
 * pnpm itself. `pnpm add -g pnpm` fails with `ERR_PNPM_GLOBAL_PNPM_INSTALL`. Use [`pnpm self-update`](./cli/self-update.md).
 * A package with a bin that a [`pnpm shim`](./cli/shim.md) already provides. It fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT`.
-* `crate:` and Python dependencies.
+* Python dependencies.
 
 `pnpm add -g rust` installs a [Rust toolchain](./cargo.md#rust-toolchain), not the npm package named `rust`.
+
+## Crates
+
+Added in: v12.25.0
+
+`pnpm add -g crate:<name>` builds the executables of a crate, as [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) does, and links them into the global bin directory.
+
+```sh
+pnpm add -g crate:ripgrep@14
+pnpm update -g crate:ripgrep
+pnpm remove -g crate:ripgrep
+```
+
+* `pnpm list -g` lists the crate as `crate:<name>`.
+* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release. If the crate was added with a requirement, that release becomes the new one.
+* A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables, unless the command is the crate's own from an earlier install. So does a package that brings a bin a crate holds.
+* `pnpm outdated -g` does not check crates.
+
+:::warning
+
+A build runs the build scripts and procedural macros of the crate and of everything it depends on, as `cargo install` does. Adding a crate allows that for the releases `pnpm update -g` later moves it to. With `ignoreScripts`, pnpm refuses to build a crate.
+
+:::
+
+### Running a crate with rustup
+
+Added in: v12.25.0
+
+Some Cargo tools ask rustup for the toolchains they use. [dylint](https://github.com/trailofbits/dylint) is one: it builds its lints with a nightly toolchain that it gets from rustup. Add `rustup` to the crate, separated by a comma, to give the crate a rustup of its own:
+
+```sh
+pnpm add -g crate:cargo-dylint,rustup crate:dylint-link
+```
+
+* pnpm downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools). `rustup@1.29.3` names a version, and without one the newest stable release is installed. `pnpm update -g` keeps the version the crate was added with.
+* The commands of the crate run with that rustup's `cargo`, `rustc`, and other proxies first on `PATH`. `RUSTUP_TOOLCHAIN`, `CARGO`, `RUSTC`, and `RUSTDOC` are not passed on, so rustup chooses the toolchain, as it does from a `rust-toolchain.toml`.
+* That rustup keeps its toolchains in the pnpm store, under `rustup/home`. It does not read or change `~/.rustup`, and a rustup on `PATH` is not needed. Every crate added with `rustup` shares that home.
+* Every crate in the comma-separated group runs with rustup. Each one is still installed, updated, and removed on its own.
+* Adding the crate again without `rustup` makes it run as any other crate does. Removing the crate leaves rustup and its toolchains in the store.
+* Outside a group that holds a crate, `rustup` names the npm package.
+
+:::warning
+
+The Rust project publishes rustup with a SHA-256 checksum and no signature. pnpm checks the download against that checksum, which comes from the same server.
+
+:::
 
 ## Binaries location
 
@@ -302,9 +348,9 @@ Global packages use the [global configuration](./configuring.md#global-configura
 
 `pnpm add -g` and `pnpm update -g` do not read the caller project's `pnpm-workspace.yaml`, even when `PNPM_CONFIG_WORKSPACE_DIR` points at that project.
 
-## Build script approval
+## Global package approval
 
-Global packages that have build scripts (e.g., `postinstall`) require approval. When you install a global package that needs to run build scripts, pnpm will prompt you to approve or deny the build interactively.
+Global packages with build scripts or agent skills require approval. In an interactive terminal outside CI, `pnpm add -g` and `pnpm update -g` prompt once for each install group that has build scripts or agent skills awaiting approval. Approved build scripts run before activation, and approved skills are linked after activation. Use [`pnpm approve -g`](./cli/permissions.md) to review pending approvals later.
 
 You can also pre-approve builds using the `--allow-build` flag:
 
