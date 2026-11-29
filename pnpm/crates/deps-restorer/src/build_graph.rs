@@ -19,7 +19,7 @@ use std::collections::{
 /// the output. Snapshots not reachable from any importer are excluded.
 ///
 /// The graph has no cycle, so its edges order every build after each build
-/// it reaches. See [`acyclic_edges`] for what replaces a dependency cycle.
+/// it reaches. The packages of a dependency cycle form a chain.
 ///
 /// `requires_build` is the per-snapshot map computed by the caller after
 /// extraction (from each package's manifest scripts and presence of
