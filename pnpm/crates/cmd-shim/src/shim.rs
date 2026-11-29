@@ -167,16 +167,13 @@ pub(crate) fn generate_cmd_shim_for_target(
     };
 
     let runs_target_directly = runtime.is_none_or(|runtime| runtime.prog.is_none());
-    // Ending the batch restores the caller's delayed expansion before cmd.exe
-    // executes the target. A literal exclamation mark needs the local scope.
-    let needs_literal_target = cmd_target.contains('!');
-    if batch == CmdShimBatch::EndedBeforeTarget && runs_target_directly && !needs_literal_target {
+    if batch == CmdShimBatch::EndedBeforeTarget && runs_target_directly {
         let args = runtime.map_or_default(|runtime| cmd_escape(&runtime.args));
         return generate_batchless_cmd_shim(&quoted_target, &args);
     }
 
     let mut cmd = String::from("@SETLOCAL\r\n");
-    if needs_literal_target {
+    if cmd_target.contains('!') {
         cmd.push_str("@SETLOCAL DisableDelayedExpansion\r\n");
     }
 
@@ -226,8 +223,7 @@ pub enum CmdShimBatch {
     /// The `SETLOCAL` scope ends with the batch context, so such a shim sets no
     /// `NODE_PATH`. A target run through an interpreter keeps
     /// [`Kept`](Self::Kept), because its interpreter lookup sets `PATHEXT`,
-    /// which would then leak into an interactive cmd.exe session. A literal
-    /// `!` in the target also requires the local scope to disable expansion.
+    /// which would then leak into an interactive cmd.exe session.
     EndedBeforeTarget,
 }
 
@@ -251,7 +247,17 @@ pub enum CmdShimBatch {
 /// and the line restores the caller's code page itself, since nothing after it
 /// runs.
 fn generate_batchless_cmd_shim(quoted_target: &str, args: &str) -> String {
-    let target_command = format!("{quoted_target} {args} %*");
+    // The target runs after GOTO restores the caller's delayed-expansion mode.
+    // Percent expansion supplies the caret only when that mode will consume it.
+    let (escape_setup, target_command) = if quoted_target.contains('!') {
+        let target = quoted_target.replace('^', "%_PNPM_ESC%^").replace('!', "%_PNPM_ESC%!");
+        (
+            "@IF \"!\"==\"\" (SET \"_PNPM_ESC=^\") ELSE SET \"_PNPM_ESC=\"\r\n@SETLOCAL DisableDelayedExpansion\r\n",
+            format!("{target} {args} %*"),
+        )
+    } else {
+        ("", format!("{quoted_target} {args} %*"))
+    };
     let restore_codepage = if target_command.is_ascii() {
         ""
     } else {
@@ -259,7 +265,7 @@ fn generate_batchless_cmd_shim(quoted_target: &str, args: &str) -> String {
     };
     let mut cmd = format!(
         "@SETLOCAL\r\n\
-         @SET \"_PNPM_RESTORE_TITLE=\"\r\n\
+         {escape_setup}@SET \"_PNPM_RESTORE_TITLE=\"\r\n\
          @SETLOCAL EnableDelayedExpansion\r\n\
          @SET \"_PNPM_CMDLINE=!CMDCMDLINE:/c=!\"\r\n\
          @IF \"!_PNPM_CMDLINE!\"==\"!CMDCMDLINE!\" (ENDLOCAL & SET \"_PNPM_RESTORE_TITLE=1\") ELSE ENDLOCAL\r\n\
