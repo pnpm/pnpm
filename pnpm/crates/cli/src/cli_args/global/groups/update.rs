@@ -26,7 +26,7 @@ use super::{
     links_of_other_groups,
     lockfiles_are_equal,
     missing_file_source_warning,
-    prompt_approve_install_builds,
+    prompt_approve_install_permissions,
     read_direct_dependencies,
     read_installed_packages,
     run_group_install,
@@ -170,7 +170,7 @@ impl GlobalInstallTarget<'_> {
             self.global_pkg_dir,
             supported_architectures,
         )?);
-        prompt_approve_install_builds::<Reporter>(
+        let active_config = prompt_approve_install_permissions::<Reporter>(
             active_config,
             &pkg.install_dir,
             global_approval_store(self.base_config, self.global_pkg_dir)?,

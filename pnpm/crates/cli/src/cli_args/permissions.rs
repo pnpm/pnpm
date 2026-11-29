@@ -260,6 +260,42 @@ impl ApproveArgs {
     }
 }
 
+pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    install_dir: &Path,
+    store: ApprovalStore<'_>,
+) -> miette::Result<&'static Config> {
+    let auto_approve = std::env::var("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS").as_deref() == Ok("1");
+    if !auto_approve && !PromptAvailability::detect(config.ci).is_available() {
+        return Ok(config);
+    }
+    let mut pending = pending_permissions(config)?;
+    pending.exclude_denied_builds(config)?;
+    if pending.by_package.is_empty() {
+        return Ok(config);
+    }
+    let args = ApproveArgs { packages: Vec::new(), all: auto_approve, global: false };
+    let Some(approval) = args.decide::<Reporter>(&pending.by_package, config, install_dir)? else {
+        return Ok(config);
+    };
+    store.write_permission_decisions(&approval.decisions)?;
+    if !approval.skills_dirs.is_empty() {
+        store.write_skills_dirs(&approval.skills_dirs)?;
+    }
+    clear_decided(pending.scan, &approval.decisions)?;
+
+    let approved_config = store.config_with_approvals(config)?;
+    let build_packages = pending_builds_approved(&approval.decisions, &pending.by_package);
+    if !build_packages.is_empty() {
+        let rebuild_state = State::init(install_dir.join("package.json"), approved_config, true)
+            .wrap_err("initialize the install approval state")?;
+        let selection =
+            RebuildSelection { snapshots: None, names: Some(build_packages), projects: Vec::new() };
+        run_rebuild::<Reporter>(&rebuild_state, selection, None).await?;
+    }
+    Ok(approved_config)
+}
+
 pub(crate) fn package_choices(pending: &BTreeMap<String, Capabilities>) -> Vec<(String, String)> {
     let labels = disambiguated_labels(pending.keys().map(String::as_str));
     pending
