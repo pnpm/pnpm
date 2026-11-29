@@ -113,7 +113,8 @@ Why `configurePhase` runs these commands:
 
 - `HOME` must be a directory the build can write to. pnpm keeps its store there.
 - [`pmOnFail`](./settings/cli.md#pmonfail) is `ignore` because the build runs the pnpm that Nix provides. Without it, a project that pins another pnpm version makes pnpm try to download that version.
-- The build copies the tarballs because `pnpm store add` skips a symlink that points out of the directory it reads, and Nix links each tarball from its own store path. It skips `pnpm store add` for a project with no dependencies, because the command rejects an empty directory.
+- The build copies the tarballs for pnpm older than v12.25.0, which skips a symlinked tarball that points out of the directory. Nix links each tarball from its own store path. With pnpm v12.25.0 or later, pass `${tarballs}` to `pnpm store add` directly.
+- The build skips `pnpm store add` for a project with no dependencies, because the command rejects a directory with no tarballs.
 - [`--trust-lockfile`](./cli/install.md#--trust-lockfile) is needed because pnpm otherwise checks the lockfile against [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) and [`trustPolicy`](./settings/dependency-resolution.md#trustpolicy), which takes registry metadata the build cannot fetch. Those settings still apply wherever pnpm writes the lockfile. The build does not check a lockfile someone edited by hand, so run `pnpm install --frozen-lockfile` with network access in CI as well.
 
 `lib.fileset.gitTracked` keeps `node_modules` and other untracked files out of the build. It needs the project to be the root of a Git repository.

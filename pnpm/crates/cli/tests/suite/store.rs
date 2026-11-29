@@ -1031,6 +1031,98 @@ fn store_add_of_a_tarball_directory_warms_the_store_recursively() {
     }
 }
 
+#[test]
+fn store_add_of_a_directory_without_tarballs_fails_after_adding_the_rest() {
+    let CommandTempCwd { root, workspace, .. } =
+        CommandTempCwd::init().add_mocked_registry_with_own_storage();
+    fs::create_dir(workspace.join("empty")).expect("create the empty directory");
+    let tarball = workspace.join("foo-100.0.0.tgz");
+    fs::copy(
+        pnpr_fixtures::tarball_path(
+            &root.path().join("registry-storage"),
+            "@pnpm.e2e/foo",
+            "100.0.0",
+        ),
+        &tarball,
+    )
+    .expect("copy the tarball");
+
+    let output = pacquet_at(&workspace)
+        .with_args(["store", "add", "./empty", "./foo-100.0.0.tgz"])
+        .output()
+        .expect("run store add");
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(r#"ERR_PNPM_STORE_ADD_NO_TARBALLS: Cannot add "./empty""#), "{stderr}");
+    assert!(stderr.contains("+ file:foo-100.0.0.tgz"), "{stderr}");
+}
+
+/// A directory of symlinks to tarballs elsewhere, as Nix's `linkFarm` makes.
+#[cfg(unix)]
+#[test]
+fn store_add_of_a_directory_of_tarball_symlinks_warms_the_store() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry_with_own_storage();
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/foo": "100.0.0",
+                "@pnpm.e2e/bar": "100.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    if npmrc_info.store_dir.exists() {
+        fs::remove_dir_all(&npmrc_info.store_dir).expect("empty the store");
+    }
+
+    let storage = root.path().join("registry-storage");
+    let links_dir = workspace.join("links");
+    fs::create_dir(&links_dir).expect("create the link directory");
+    for package in ["@pnpm.e2e/foo", "@pnpm.e2e/bar"] {
+        let file_name = format!("{}-100.0.0.tgz", package.replace('/', "-"));
+        let target_dir = root
+            .path()
+            .join(format!("nix-store-{file_name}"));
+        fs::create_dir(&target_dir).expect("create the tarball's own directory");
+        let target = target_dir.join(&file_name);
+        fs::copy(pnpr_fixtures::tarball_path(&storage, package, "100.0.0"), &target)
+            .expect("copy the tarball");
+        std::os::unix::fs::symlink(&target, links_dir.join(&file_name)).expect("link the tarball");
+    }
+
+    pacquet_at(&workspace)
+        .with_args(["store", "add", "./links"])
+        .assert()
+        .success();
+
+    let output = pacquet_at(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .output()
+        .expect("run the offline install");
+    assert!(output.status.success(), "{output:?}");
+    for name in ["foo", "bar"] {
+        assert!(
+            workspace
+                .join("node_modules/@pnpm.e2e")
+                .join(name)
+                .join("package.json")
+                .exists(),
+        );
+    }
+}
+
 /// The pnpm half of the Nix recipe in `pnpm/docs/nix.md`: each tarball is
 /// downloaded from the URL `pnpm sbom` lists and checked against the hash
 /// beside it, then installed with no store, no cached registry metadata, and
