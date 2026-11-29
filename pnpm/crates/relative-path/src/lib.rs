@@ -218,8 +218,7 @@ pub fn clean_archive_entry_path(raw: &str) -> Result<String, EntryPathRejection>
 fn strip_leading_slashes(raw: &str) -> (&str, bool) {
     let mut rest = raw;
     let mut stripped = false;
-    loop {
-        let Some((first, after)) = rest.split_first_char() else { break };
+    while let Some((first, after)) = rest.split_first_char() {
         if first != '/' {
             break;
         }
