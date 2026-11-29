@@ -233,6 +233,9 @@ impl DlxArgs {
         let env = SpawnEnv::from_config(config, dir);
         let spawn = env.spawn(self.shell_mode);
 
+        if let Some(tool) = crate_binary::crate_tool(&self.package, bin_command) {
+            return crate_binary::run_crate::<Reporter>(config, tool?, args, &spawn).await;
+        }
         if let Some(tool) = provisioned_tool(&self.package, bin_command) {
             return run_provisioned::<Reporter>(tool, config, bin_command, args, &spawn).await;
         }
@@ -509,6 +512,7 @@ mod tests;
 
 mod cache;
 mod clean;
+mod crate_binary;
 
 mod provision;
 mod rust;

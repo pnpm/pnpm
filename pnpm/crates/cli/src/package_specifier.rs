@@ -379,6 +379,12 @@ fn reject_invalid_cargo_name(name: &str, source: Shown<'_>) -> Result<()> {
     Ok(())
 }
 
+/// The crate a `crate:` specifier names. `None` for any other specifier.
+pub(crate) fn parse_crate_specifier(specifier: &str) -> Option<Result<RegistryPackageSpecifier>> {
+    let rest = specifier.strip_prefix(CARGO_PROTOCOL)?;
+    Some(parse_registry_specifier(rest, Shown(specifier)))
+}
+
 fn parse_registry_specifier(
     specifier: &str,
     source: Shown<'_>,

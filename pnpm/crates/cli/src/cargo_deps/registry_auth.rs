@@ -65,7 +65,7 @@ fn crates_io_from_sources(
     Ok(Arc::new(auth_headers))
 }
 
-fn cargo_home<Sys>() -> Option<PathBuf>
+pub(super) fn cargo_home<Sys>() -> Option<PathBuf>
 where
     Sys: EnvVarOs + GetHomeDir,
 {
