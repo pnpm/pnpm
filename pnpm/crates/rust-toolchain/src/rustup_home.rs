@@ -1,6 +1,7 @@
 //! A rustup home for the toolchains in the store, for the tools that find
 //! a toolchain at `$RUSTUP_HOME/toolchains/$RUSTUP_TOOLCHAIN`.
 //!
+//! The home is `<store>/rust/.rustup/<host>`. Its
 //! `toolchains/<channel>-<host>` links to the toolchain the store holds
 //! under that name. rustup keeps one toolchain per name and adds to it, so
 //! a name here accumulates what is asked of it too: `requests/<name>`
@@ -57,7 +58,7 @@ pub fn toolchain_name(channel: &Channel) -> Option<String> {
 #[must_use]
 pub fn named_toolchain(config: &Config, request: &ToolchainRequest) -> Option<NamedToolchain> {
     let name = toolchain_name(&request.channel)?;
-    let rustup_home = rustup_home(config);
+    let rustup_home = rustup_home(config)?;
     let held = held_request(&rustup_home, &name, &request.channel)?;
     if request.clone().widened_by(&held) != held {
         return None;
@@ -86,6 +87,7 @@ pub fn lock_toolchain_name(
 ) -> Result<ToolchainNameLock, RustToolchainError> {
     let name = toolchain_name(channel).ok_or(RustToolchainError::UnsupportedHost)?;
     let path = rustup_home(config)
+        .ok_or(RustToolchainError::UnsupportedHost)?
         .join("requests")
         .join(format!("{name}.lock"));
     let lock = || {
@@ -110,7 +112,8 @@ pub fn accumulated_request(
     _lock: &ToolchainNameLock,
 ) -> ToolchainRequest {
     let held = toolchain_name(&request.channel)
-        .and_then(|name| held_request(&rustup_home(config), &name, &request.channel));
+        .zip(rustup_home(config))
+        .and_then(|(name, rustup_home)| held_request(&rustup_home, &name, &request.channel));
     match held {
         Some(held) => request.clone().widened_by(&held),
         None => request.clone(),
@@ -133,7 +136,7 @@ pub fn name_toolchain(
     _lock: &ToolchainNameLock,
 ) -> Result<NamedToolchain, RustToolchainError> {
     let name = toolchain_name(&request.channel).ok_or(RustToolchainError::UnsupportedHost)?;
-    let rustup_home = rustup_home(config);
+    let rustup_home = rustup_home(config).ok_or(RustToolchainError::UnsupportedHost)?;
     let named = NamedToolchain { name, rustup_home, toolchain };
     publish(&named, request)
         .map_err(|error| RustToolchainError::Install {
@@ -192,8 +195,14 @@ fn replace_link(toolchain: &Path, link: &Path) -> io::Result<()> {
     pnpm_fs::force_symlink_dir(toolchain, link).map(drop)
 }
 
-fn rustup_home(config: &Config) -> PathBuf {
-    toolchains_dir(config).join(".rustup")
+/// One home per host, so the host a home records never changes under a
+/// build that runs with it.
+fn rustup_home(config: &Config) -> Option<PathBuf> {
+    Some(
+        toolchains_dir(config)
+            .join(".rustup")
+            .join(host::host_triple()?),
+    )
 }
 
 fn toolchain_link(rustup_home: &Path, name: &str) -> PathBuf {
