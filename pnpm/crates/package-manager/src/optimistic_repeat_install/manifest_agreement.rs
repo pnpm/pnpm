@@ -390,7 +390,7 @@ fn linked_dep_is_up_to_date(
     dep: &pnpm_lockfile::ResolvedDependencySpec,
     current_spec: &str,
 ) -> bool {
-    if matches!(dep.version, ImporterDepVersion::File(_)) {
+    if dep.version.is_file() {
         // A `file:` directory dependency or an injected workspace project: a
         // copy, not a link. Its own dependencies were compared with its
         // snapshot by the directory freshness check `check_importer_satisfies`
