@@ -198,7 +198,7 @@ pub(crate) fn parse_toolchain_file(
     let Some(channel_name) = channel else {
         return Ok(Err(Unmanaged::NoChannel));
     };
-    let Some(channel) = Channel::parse(&channel_name) else {
+    let Some(channel) = crate::parse_toolchain_name(&channel_name) else {
         return Ok(Err(Unmanaged::UnknownChannel(channel_name)));
     };
     let profile = match profile.as_deref() {
