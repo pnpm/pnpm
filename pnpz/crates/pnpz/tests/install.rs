@@ -270,7 +270,7 @@ async fn reports_a_package_with_no_build_for_the_system() {
         .await
         .unwrap_err();
 
-    assert_eq!(error.to_string(), "tool@1.0.0 has no build for riscv64-linux");
+    assert_eq!(error.to_string(), "the catalog has no build of tool@latest for riscv64-linux");
 }
 
 /// A manifest whose only package is `tool` 1.2.3, from the archive at `url`.

@@ -172,16 +172,17 @@ impl Remote {
         )
     }
 
-    /// Serves the catalog entry of `name`, resolved to `version` and `path`.
+    /// Serves the catalog's document of `name`, which lists `version` with
+    /// `path` as its default output.
     pub async fn add_package(&mut self, name: &str, version: &str, path: &StorePath) -> Mock {
         let body = format!(
-            r#"{{"name":"{name}","version":"{version}","systems":{{"{SYSTEM}":{{
-                "flake_installable":{{"ref":{{"rev":"0123abc"}},"attr_path":"{name}"}},
+            r#"{{"name":"{name}","releases":[{{"version":"{version}","platforms":[{{
+                "system":"{SYSTEM}","attribute_path":"{name}","commit_hash":"0123abc",
                 "outputs":[{{"name":"out","path":"{path}","default":true}},
-                           {{"name":"debug","path":"{path}-debug"}}]}}}}}}"#,
+                           {{"name":"debug","path":"{path}-debug"}}]}}]}}]}}"#,
         );
         self.server
-            .mock("GET", "/v2/resolve")
+            .mock("GET", "/v2/pkg")
             .match_query(mockito::Matcher::UrlEncoded("name".into(), name.into()))
             .with_body(body)
             .create_async()

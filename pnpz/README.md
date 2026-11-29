@@ -46,10 +46,25 @@ systems:
 
 | Key | Holds |
 | --- | --- |
-| `packages` | What the project needs wherever it runs. An entry is a nixpkgs package as `<name>` or `<name>@<version>`, or [a package from an archive](#packages-from-an-archive). |
+| `packages` | What the project needs wherever it runs. An entry is a nixpkgs package as `<name>` or [`<name>@<version>`](#versions), or [a package from an archive](#packages-from-an-archive). |
 | `devPackages` | What only development and builds need. `pnpz add --dev` adds here, and an image leaves these out. |
 | `env` | Variables for `pnpz run`, `pnpz shell`, and images. `${<package>}` is the store path of that package. A variable that names a package the environment lacks, as `devPackages` are in an image, is not set there. |
 | `systems` | The platforms to lock. Without it, the platform of the machine. |
+
+### Versions
+
+- `<name>` is the newest version of the package.
+- `<name>@<version>` is that version, or the newest one that continues it.
+  `python@3.12` takes a 3.12 patch release, and never 3.120.
+- A prerelease is chosen only when nothing else matches. `python@3.15` gives a
+  release candidate until 3.15.0 is out.
+- A version counts only when the catalog lists its store paths for every
+  platform in `systems`.
+
+pnpz picks the version from the list the catalog has of the package. The
+catalog does not mark prereleases, so pnpz tells one by a word in the version,
+such as `pre`, `rc`, or `beta`, or by a stage in Python's form, such as
+`3.15.0a7`.
 
 ### Packages from an archive
 
@@ -118,7 +133,7 @@ database tests against them. It needs Linux, and no Docker.
 
 | Step | Source |
 | --- | --- |
-| Name and version to store paths | The catalog, [`src/catalog.rs`](./crates/pnpz/src/catalog.rs). The proof of concept reads the public Nixhub index. |
+| Name and version to store paths | The catalog, [`src/catalog.rs`](./crates/pnpz/src/catalog.rs). The proof of concept reads the public Nixhub index, and [picks the version](#versions) itself. |
 | Store path to its dependencies | The `.narinfo` documents of the binary cache, followed until the closure is complete. |
 | Trust | Each `.narinfo` must carry an ed25519 signature by a trusted key, by default the key of `cache.nixos.org`. The lockfile records each archive's hash. |
 | Download | Archives are decompressed (zstd or xz), unpacked, and hashed in one pass, then moved into the store. |

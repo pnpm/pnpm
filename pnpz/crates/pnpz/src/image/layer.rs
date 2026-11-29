@@ -1,6 +1,7 @@
 use crate::{
     store::Store,
     system::loader_path,
+    version::Version,
 };
 use derive_more::Display;
 use pnpz_nix_store::StorePath;
@@ -93,7 +94,7 @@ pub fn loader_link<'paths>(
                 .join(&loader)
                 .is_file()
         })
-        .max_by_key(|path| version_numbers(path.name()))
+        .max_by_key(|path| Version::parse(path.name()))
         .map(|glibc| (link.to_path_buf(), Path::new(&glibc.to_string()).join(&loader)))
 }
 
@@ -102,14 +103,6 @@ pub fn loader_link<'paths>(
 fn is_glibc(name: &str) -> bool {
     name.strip_prefix("glibc-")
         .is_some_and(|version| version.starts_with(|first: char| first.is_ascii_digit()))
-}
-
-/// The numbers in `name`, which order two versions of one package.
-fn version_numbers(name: &str) -> Vec<u64> {
-    name.split(|character: char| !character.is_ascii_digit())
-        .map(str::parse)
-        .filter_map(Result::ok)
-        .collect()
 }
 
 fn describe_store_paths(paths: &[StorePath]) -> String {

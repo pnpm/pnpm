@@ -35,3 +35,4 @@ pub use pnpz_nix_store::{
 mod body;
 mod cli;
 mod commands;
+mod version;

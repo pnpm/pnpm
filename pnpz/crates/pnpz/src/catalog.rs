@@ -1,8 +1,9 @@
 //! The catalog maps a package name and version to the store paths nixpkgs
 //! built for it on each system.
 //!
-//! This proof of concept reads the public Nixhub index, which already answers
-//! that question. The catalog pnpr is meant to publish replaces it.
+//! This proof of concept reads the public Nixhub index, which lists the
+//! versions of a package with their store paths. The catalog pnpr is meant to
+//! publish replaces it.
 
 use derive_more::{
     Display,
@@ -14,8 +15,12 @@ use pnpm_network::{
     encode_uri_component,
 };
 use pnpz_nix_store::StorePath;
+use release::{
+    PackageDocument,
+    Release,
+    newest,
+};
 use reqwest::StatusCode;
-use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -35,7 +40,7 @@ pub struct Catalog {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogPackage {
     pub version: String,
-    /// Keyed by system. A system the package has no build for is absent.
+    /// The build of each system the package was resolved for.
     pub systems: BTreeMap<String, CatalogSystem>,
 }
 
@@ -61,40 +66,23 @@ pub enum CatalogError {
     #[display("the catalog entry for {name}@{specifier} is invalid: {reason}")]
     #[diagnostic(code(ERR_PNPZ_CATALOG_INVALID))]
     Invalid { name: String, specifier: String, reason: String },
+    #[display("the catalog has no build of {name}@{specifier} for {}", systems.join(" and "))]
+    #[diagnostic(
+        code(ERR_PNPZ_NO_BUILD_FOR_SYSTEM),
+        help(
+            "pnpz installs a version only when the catalog lists its store paths for every platform the project locks"
+        )
+    )]
+    NoBuild { name: String, specifier: String, systems: Vec<String> },
 }
 
-#[derive(Deserialize)]
-struct ResolveResponse {
-    version: String,
-    #[serde(default)]
-    systems: BTreeMap<String, SystemEntry>,
-}
-
-#[derive(Deserialize)]
-struct SystemEntry {
-    flake_installable: FlakeInstallable,
-    #[serde(default)]
-    outputs: Vec<OutputEntry>,
-}
-
-#[derive(Deserialize)]
-struct FlakeInstallable {
-    #[serde(rename = "ref")]
-    reference: FlakeReference,
-    attr_path: String,
-}
-
-#[derive(Deserialize)]
-struct FlakeReference {
-    rev: String,
-}
-
-#[derive(Deserialize)]
-struct OutputEntry {
-    name: String,
-    path: String,
-    #[serde(default)]
-    default: bool,
+/// A [`CatalogError`] before it names the package.
+enum Failure {
+    NotFound,
+    Request(reqwest::Error),
+    Status(StatusCode),
+    Invalid(String),
+    NoBuild,
 }
 
 impl Catalog {
@@ -103,63 +91,58 @@ impl Catalog {
     }
 
     /// Resolves `specifier` (an exact version, a version prefix, or `latest`)
-    /// to one version of the package `name`.
+    /// to one version of the package `name`. Of the versions that match
+    /// `specifier` and have a build for every one of `systems`, it is the
+    /// first that differs from the others by, in this order:
+    ///
+    /// 1. having `specifier` as its whole version;
+    /// 2. not being a prerelease;
+    /// 3. being the newer version;
+    /// 4. the later time nixpkgs last had it.
+    ///
+    /// The catalog can resolve a version itself. That is not used: for some
+    /// packages its `latest` is years old, or has no store paths.
     pub async fn resolve(
         &self,
         name: &str,
         specifier: &str,
+        systems: &[String],
     ) -> Result<CatalogPackage, CatalogError> {
-        let url = format!(
-            "{}/v2/resolve?name={}&version={}",
-            self.base_url,
-            encode_uri_component(name),
-            encode_uri_component(specifier),
-        );
-        let (name, specifier) = (name.to_string(), specifier.to_string());
-        let client = self.client.acquire_for_url(&url).await;
-        let response = match client.get(&url).send().await {
-            Ok(response) => response,
-            Err(source) => return Err(CatalogError::Request { name, specifier, source }),
+        let found = match self.releases(name).await {
+            Ok(releases) => newest(&releases, specifier, systems),
+            Err(failure) => Err(failure),
         };
+        found.map_err(|failure| {
+            let (name, specifier) = (name.to_string(), specifier.to_string());
+            match failure {
+                Failure::NotFound => CatalogError::NotFound { name, specifier },
+                Failure::Request(source) => CatalogError::Request { name, specifier, source },
+                Failure::Status(status) => CatalogError::Status { name, specifier, status },
+                Failure::Invalid(reason) => CatalogError::Invalid { name, specifier, reason },
+                Failure::NoBuild => {
+                    CatalogError::NoBuild { name, specifier, systems: systems.to_vec() }
+                }
+            }
+        })
+    }
+
+    /// Every version of the package `name` the catalog lists.
+    async fn releases(&self, name: &str) -> Result<Vec<Release>, Failure> {
+        let url = format!("{}/v2/pkg?name={}", self.base_url, encode_uri_component(name));
+        let client = self.client.acquire_for_url(&url).await;
+        let response = client
+            .get(&url)
+            .send()
+            .await
+            .map_err(Failure::Request)?;
         match response.status() {
             StatusCode::OK => {}
-            StatusCode::NOT_FOUND => return Err(CatalogError::NotFound { name, specifier }),
-            status => return Err(CatalogError::Status { name, specifier, status }),
+            StatusCode::NOT_FOUND => return Err(Failure::NotFound),
+            status => return Err(Failure::Status(status)),
         }
-        match response.json::<ResolveResponse>().await {
-            Ok(body) => package_from_response(body)
-                .map_err(|reason| CatalogError::Invalid { name, specifier, reason }),
-            Err(source) => Err(CatalogError::Request { name, specifier, source }),
-        }
+        let document: PackageDocument = response.json().await.map_err(Failure::Request)?;
+        Ok(document.releases)
     }
 }
 
-fn package_from_response(body: ResolveResponse) -> Result<CatalogPackage, String> {
-    let systems = body.systems
-        .into_iter()
-        .map(|(system, entry)| Ok((system, system_from_entry(entry)?)))
-        .collect::<Result<_, String>>()?;
-    Ok(CatalogPackage { version: body.version, systems })
-}
-
-/// Keeps the outputs the catalog marks as installed by default. A package
-/// that marks none gets all of them.
-fn system_from_entry(entry: SystemEntry) -> Result<CatalogSystem, String> {
-    let has_default = entry.outputs.iter().any(|output| output.default);
-    let outputs = entry.outputs
-        .into_iter()
-        .filter(|output| output.default || !has_default)
-        .map(|output| match StorePath::from_absolute(&output.path) {
-            Ok(path) => Ok((output.name, path)),
-            Err(error) => Err(error.to_string()),
-        })
-        .collect::<Result<BTreeMap<_, _>, String>>()?;
-    if outputs.is_empty() {
-        return Err("a system lists no outputs".to_string());
-    }
-    Ok(CatalogSystem {
-        nixpkgs: entry.flake_installable.reference.rev,
-        attr: entry.flake_installable.attr_path,
-        outputs,
-    })
-}
+mod release;

@@ -208,10 +208,11 @@ async fn resolve(
     let Declaration { specifier, group, origin } = declaration;
     let (version, builds, unpacked) = match origin {
         Origin::Nixpkgs => {
-            let found =
-                remotes.catalog.resolve(name, &specifier).await.map_err(LockError::Catalog)?;
-            let builds = nixpkgs_builds(name, &found.version, found.systems, systems)?;
-            (found.version, builds, UnpackedPaths::new())
+            let found = remotes.catalog
+                .resolve(name, &specifier, systems)
+                .await
+                .map_err(LockError::Catalog)?;
+            (found.version, nixpkgs_builds(found.systems), UnpackedPaths::new())
         }
         Origin::Archives(archives) => {
             let (builds, unpacked) =
@@ -222,28 +223,11 @@ async fn resolve(
     Ok(Resolved { package: LockedPackage { specifier, version, group, systems: builds }, unpacked })
 }
 
-fn nixpkgs_builds(
-    name: &str,
-    version: &str,
-    mut available: BTreeMap<String, CatalogSystem>,
-    systems: &[String],
-) -> Result<BTreeMap<String, LockedSystem>, LockError> {
-    systems
-        .iter()
-        .map(|system| match available.remove(system) {
-            Some(found) => {
-                let build = NixpkgsBuild {
-                    nixpkgs: found.nixpkgs,
-                    attr: found.attr,
-                    outputs: found.outputs,
-                };
-                Ok((system.clone(), LockedSystem::Nixpkgs(build)))
-            }
-            None => Err(LockError::NoBuildForSystem {
-                name: name.to_string(),
-                version: version.to_string(),
-                system: system.clone(),
-            }),
+fn nixpkgs_builds(found: BTreeMap<String, CatalogSystem>) -> BTreeMap<String, LockedSystem> {
+    found
+        .into_iter()
+        .map(|(system, CatalogSystem { nixpkgs, attr, outputs })| {
+            (system, LockedSystem::Nixpkgs(NixpkgsBuild { nixpkgs, attr, outputs }))
         })
         .collect()
 }
