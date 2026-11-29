@@ -214,6 +214,21 @@ pub fn missing_features(
         .collect())
 }
 
+/// The checksum of the `.crate` archive of version `version` of crate
+/// `name`, read from its sparse-index entry.
+pub fn version_checksum(name: &str, index_file: &str, version: &Version) -> Result<String> {
+    let registry = Registry::new(
+        &BTreeMap::from([(name.to_string(), index_file.to_string())]),
+        CRATES_IO_SOURCE.to_owned(),
+    )?;
+    registry
+        .package(name)?
+        .iter()
+        .find(|candidate| candidate.version == *version)
+        .map(|candidate| candidate.checksum.clone())
+        .ok_or_else(|| miette::miette!("crate {name} has no version {version} in its index"))
+}
+
 /// Return the newest non-yanked version from a crates.io sparse-index entry
 /// matching `requirement`, or the newest stable non-yanked version when
 /// `requirement` is `None`.

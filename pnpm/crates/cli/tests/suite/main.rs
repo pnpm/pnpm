@@ -65,6 +65,7 @@ mod dev_install;
 mod dir_clone_cache;
 mod dist_tag;
 mod dlx;
+mod dlx_crate;
 mod docs;
 mod doctor;
 mod dry_run;

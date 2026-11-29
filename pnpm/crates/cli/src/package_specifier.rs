@@ -379,6 +379,22 @@ fn reject_invalid_cargo_name(name: &str, source: Shown<'_>) -> Result<()> {
     Ok(())
 }
 
+/// The crate a `crate:` specifier or a `pkg:cargo/` Package URL names.
+/// `None` for any other specifier.
+pub(crate) fn parse_crate_specifier(specifier: &str) -> Option<Result<RegistryPackageSpecifier>> {
+    let source = Shown(specifier);
+    if let Some(rest) = specifier.strip_prefix(CARGO_PROTOCOL) {
+        return Some(parse_registry_specifier(rest, source));
+    }
+    match Purl::parse(purl::strip_scheme(specifier)?, source) {
+        Ok(purl) if matches!(purl.package_type, PurlType::Cargo) => {
+            Some(purl_registry_specifier(&purl, source))
+        }
+        Ok(_) => None,
+        Err(error) => Some(Err(error)),
+    }
+}
+
 fn parse_registry_specifier(
     specifier: &str,
     source: Shown<'_>,
