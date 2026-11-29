@@ -64,7 +64,7 @@ Install these first:
 - [`pnpm`](https://pnpm.io)
 - `git`
 
-The repository root [`CONTRIBUTING.md`](../CONTRIBUTING.md#rust-toolchain-and-git-hooks) covers the Rust toolchain and the tools the git hooks need, including a note on why `cargo-dylint` must be installed from source and why `~/.cargo/bin` has to be on your `PATH`. Read it first, then use the pacquet-specific steps below.
+The repository root [`CONTRIBUTING.md`](../CONTRIBUTING.md#rust-toolchain-and-git-hooks) covers the Rust toolchain and the tools the git hooks need, including how `cargo-dylint` is installed and why `~/.cargo/bin` has to be on your `PATH`. Read it first, then use the pacquet-specific steps below.
 
 ### Install
 
@@ -74,7 +74,7 @@ Install the project's task tools and the git pre-push hook:
 just init
 ```
 
-`just init` invokes `cargo-binstall` to install `cargo-nextest`, `cargo-watch`, `cargo-insta`, `typos-cli`, `taplo-cli`, `wasm-pack`, and `cargo-llvm-cov`, then installs `cargo-fixit@0.1.15`, `cargo-dylint`, and `dylint-link` from source with `cargo install ... --locked`. `cargo-fixit` backs the `just fix` task. It also installs the [pinned formatter](../CONTRIBUTING.md#rust-formatting). The repo-wide `pnpm install` wires up the git hooks in `.config/githooks/` (via `core.hooksPath`): the `pre-commit` hook formats the Rust files being committed and the `pre-push` hook runs `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks.
+`just init` invokes `cargo-binstall` to install `cargo-nextest`, `cargo-watch`, `cargo-insta`, `typos-cli`, `taplo-cli`, `wasm-pack`, and `cargo-llvm-cov`, then installs `cargo-fixit@0.1.15` from source with `cargo install ... --locked` and `cargo-dylint` and `dylint-link` with `pnpm add -g`. `cargo-fixit` backs the `just fix` task. It also installs the [pinned formatter](../CONTRIBUTING.md#rust-formatting). The repo-wide `pnpm install` wires up the git hooks in `.config/githooks/` (via `core.hooksPath`): the `pre-commit` hook formats the Rust files being committed and the `pre-push` hook runs `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks.
 
 Install the test dependencies:
 

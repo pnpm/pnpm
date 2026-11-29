@@ -16,9 +16,10 @@ init:
   # `cargo-fixit` has no prebuilt binaries, so install it from source
   # with `cargo install` (pinned) instead of `cargo binstall`.
   cargo install cargo-fixit@0.1.15 --locked
-  # The prebuilt `cargo-dylint` binaries fail to build the driver locally.
-  # `--force` replaces one that is already installed at this version.
-  cargo install cargo-dylint@6.3.0 dylint-link@6.3.0 --locked --force
+  # pnpm builds both from source and runs `cargo-dylint` with a rustup of
+  # its own. A copy in Cargo's bin directory would shadow them, so remove it.
+  -cargo uninstall cargo-dylint dylint-link 2>/dev/null
+  pnpm add -g crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0
   node pnpm/scripts/rustfmt.mjs --install
 
 # When ready, run the same CI commands

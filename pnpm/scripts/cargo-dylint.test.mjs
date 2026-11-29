@@ -51,7 +51,22 @@ test('runs the cargo beside rustup, ahead of a toolchain cargo earlier on PATH',
   assert.equal(invocation.split('PATH=')[1].split(path.delimiter)[0], dirs.proxies)
 })
 
-test('fails without a directory that holds both rustup and cargo', { skip: process.platform === 'win32' }, (context) => {
+test('runs cargo-dylint directly without a directory that holds both rustup and cargo', { skip: process.platform === 'win32' }, (context) => {
+  const { dirs, record } = stubDirs(context, {
+    toolchain: ['cargo'],
+    rustupOnly: ['rustup'],
+    global: ['cargo-dylint'],
+  })
+
+  const result = runHelper([dirs.toolchain, dirs.rustupOnly, dirs.global])
+
+  assert.equal(result.status, 0, result.stderr)
+  const invocations = fs.readFileSync(record, 'utf8').trim().split('\n')
+  assert.equal(invocations.length, 1)
+  assert.ok(invocations[0].startsWith('global/cargo-dylint dylint --all PATH='), invocations[0])
+})
+
+test('fails when neither the rustup proxies nor cargo-dylint are on PATH', { skip: process.platform === 'win32' }, (context) => {
   const { dirs, record } = stubDirs(context, {
     toolchain: ['cargo'],
     rustupOnly: ['rustup'],
@@ -60,6 +75,6 @@ test('fails without a directory that holds both rustup and cargo', { skip: proce
   const result = runHelper([dirs.toolchain, dirs.rustupOnly])
 
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /needs rustup/)
+  assert.match(result.stderr, /cargo-dylint is not on PATH/)
   assert.equal(fs.existsSync(record), false)
 })
