@@ -4,6 +4,7 @@ use crate::{
     PkgName,
     PkgNameVerPeer,
     PkgVerPeer,
+    VersionPart,
 };
 use derive_more::{
     Display,
@@ -139,6 +140,16 @@ impl ImporterDepVersion {
             | ImporterDepVersion::Alias(_)
             | ImporterDepVersion::File(_) => None,
             ImporterDepVersion::Link(target) => Some(target.as_str()),
+        }
+    }
+
+    /// Whether this version resolves to a `file:` package, including through an alias.
+    #[must_use]
+    pub fn is_file(&self) -> bool {
+        match self {
+            Self::File(_) => true,
+            Self::Alias(key) => matches!(key.suffix.version(), VersionPart::File(_)),
+            Self::Regular(_) | Self::Link(_) => false,
         }
     }
 
