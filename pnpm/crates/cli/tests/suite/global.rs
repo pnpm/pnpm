@@ -386,6 +386,11 @@ fn global_add_prompts_for_pending_skills() {
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
     fs::create_dir_all(pnpm_home.join(".claude/skills")).expect("create agent dir");
+    let user_skill = root.path().join("user-skill");
+    fs::create_dir_all(&user_skill).expect("create user skill");
+    fs::write(user_skill.join("SKILL.md"), "# user skill").expect("write user skill");
+    std::os::unix::fs::symlink(&user_skill, pnpm_home.join(".claude/skills/guide"))
+        .expect("link user skill");
     let package = root.path().join("with-build-and-skills");
     fs::create_dir_all(package.join("skills/guide")).expect("create package skill");
     fs::write(
@@ -429,12 +434,29 @@ fn global_add_prompts_for_pending_skills() {
         group.install_dir.join("node_modules/with-build-and-skills/build-approved.txt").is_file(),
         "the approved build should run before activation",
     );
+    let home_skill = pnpm_home.join(".claude/skills/guide");
     assert!(
-        pnpm_home
-            .join(".claude/skills/guide")
-            .symlink_metadata()
-            .is_ok(),
-        "the approved skill should be linked after activation",
+        fs::symlink_metadata(&home_skill)
+            .expect("inspect existing user skill")
+            .file_type()
+            .is_symlink(),
+        "the existing user skill link should be preserved",
+    );
+    assert_eq!(
+        fs::read_to_string(home_skill.join("SKILL.md")).expect("read existing user skill"),
+        "# user skill",
+    );
+    let installed_skill =
+        fs::canonicalize(group.install_dir.join("node_modules/with-build-and-skills/skills/guide"))
+            .expect("canonicalize installed skill");
+    assert!(
+        fs::read_dir(pnpm_home.join(".claude/skills"))
+            .expect("read agent skill directory")
+            .filter_map(Result::ok)
+            .any(|entry| {
+                fs::canonicalize(entry.path()).is_ok_and(|path| path == installed_skill)
+            }),
+        "the approved skill should be linked under a prefixed name",
     );
     drop((root, npmrc_info));
 }

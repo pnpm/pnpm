@@ -308,7 +308,6 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     )?;
 
     let config: &'static Config = Config::leak(cfg.clone());
-    cfg.agent_skills_target_root = None;
     let candidate_config = Config::leak(cfg);
 
     let selectors = install.selectors
