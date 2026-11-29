@@ -45,8 +45,6 @@ use crate::{
     },
     shim::{
         ScriptRuntime,
-        generate_cmd_shim,
-        generate_pwsh_shim,
         is_sh_shim_basedir_anchor_current,
         is_sh_shim_hardened,
         is_sh_shim_msys_cmd_switch_doubled,

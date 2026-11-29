@@ -216,6 +216,7 @@ impl LinkVirtualStoreBins<'_> {
             options.own_node_paths = OwnNodePaths::Always;
         }
         options.extra_node_paths.clear();
+        options.shared_package_shims = true;
         Cow::Owned(options)
     }
 

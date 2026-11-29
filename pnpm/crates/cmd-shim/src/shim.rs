@@ -5,8 +5,10 @@ pub use pnpm_package_manifest::{
     parse_shebang_from_bytes,
 };
 pub use powershell::generate_pwsh_shim;
+pub(crate) use powershell::generate_pwsh_shim_for_target;
 pub use quoting::{
     cmd_escape,
+    pwsh_quote,
     sh_single_quote,
 };
 pub(crate) use relocatable::{
@@ -143,11 +145,25 @@ pub fn generate_cmd_shim(
     node_path: &[String],
     batch: CmdShimBatch,
 ) -> String {
-    let cmd_target_rel = cmd_escape(&relative_target_windows(target_path, shim_path));
-    let quoted_target = if Path::new(&cmd_target_rel).is_absolute() {
-        format!(r#""{cmd_target_rel}""#)
+    generate_cmd_shim_for_target(
+        &shim_relative_target(target_path, shim_path),
+        runtime,
+        node_path,
+        batch,
+    )
+}
+
+pub(crate) fn generate_cmd_shim_for_target(
+    target: &Path,
+    runtime: Option<&ScriptRuntime>,
+    node_path: &[String],
+    batch: CmdShimBatch,
+) -> String {
+    let cmd_target = cmd_escape(&target.to_string_lossy().replace('/', r"\"));
+    let quoted_target = if target.is_absolute() {
+        format!(r#""{cmd_target}""#)
     } else {
-        format!(r#""%~dp0\{cmd_target_rel}""#)
+        format!(r#""%~dp0\{cmd_target}""#)
     };
 
     let runs_target_directly = runtime.is_none_or(|runtime| runtime.prog.is_none());
@@ -275,15 +291,9 @@ fn insert_utf8_codepage_switch(cmd: &mut String) {
     );
 }
 
-/// Compute the Windows-style relative path from `shim_path`'s parent
-/// directory to `target_path`. The `.cmd` shim uses backslashes, so we
-/// convert the lexical-relative result. Falls back to the absolute path
-/// if the relative computation fails. Same shape as
-/// [`relative_target`] but with the slash direction flipped.
-fn relative_target_windows(target_path: &Path, shim_path: &Path) -> String {
+pub(crate) fn shim_relative_target(target_path: &Path, shim_path: &Path) -> PathBuf {
     let shim_dir = shim_path.parent().unwrap_or_else(|| Path::new(""));
-    let rel = relative_path_from(shim_dir, target_path);
-    rel.to_string_lossy().replace('/', r"\")
+    relative_path_from(shim_dir, target_path)
 }
 
 /// Compute the relative path from `shim_path`'s parent directory to
@@ -291,8 +301,7 @@ fn relative_target_windows(target_path: &Path, shim_path: &Path) -> String {
 /// computation fails, which the sh-shim generator handles via its
 /// `is_absolute` guard on the result.
 fn relative_target(target_path: &Path, shim_path: &Path) -> String {
-    let shim_dir = shim_path.parent().unwrap_or_else(|| Path::new(""));
-    let rel = relative_path_from(shim_dir, target_path);
+    let rel = shim_relative_target(target_path, shim_path);
     let rel = rel.to_string_lossy();
     if cfg!(windows) { rel.replace('\\', "/") } else { rel.into_owned() }
 }
