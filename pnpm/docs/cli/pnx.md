@@ -91,7 +91,7 @@ A build runs the build scripts and procedural macros of the crate and of everyth
 
 :::
 
-With [`runtimeOnFail`](../settings/cli.md#runtimeonfail) set to `error`, `warn`, or `ignore`, pnpm installs no toolchain and runs the `cargo` on `PATH`.
+With [`runtimeOnFail`](../settings/cli.md#runtimeonfail) set to `error`, `warn`, or `ignore`, pnpm installs no toolchain and runs the `cargo` on `PATH`. `pnx` does not take this setting from `pnpm-workspace.yaml`. Set it with `--config.runtime-on-fail` or `PNPM_CONFIG_RUNTIME_ON_FAIL`.
 
 ## Options
 

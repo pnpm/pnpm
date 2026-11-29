@@ -39,6 +39,7 @@ use pnpm_reporter::Reporter;
 use serde::Deserialize;
 use std::{
     fs,
+    io::Read as _,
     path::{
         Path,
         PathBuf,
@@ -302,23 +303,29 @@ fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
             .env("RUSTC", bin_dir.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)))
             .env_remove("RUSTUP_TOOLCHAIN");
     }
-    let output = command
-        .output()
-        .into_diagnostic()
-        .wrap_err("run cargo build")?;
-    if !output.status.success() {
-        let status = output.status;
+    let mut run = || {
+        // The build ends with pnpm, as a command `dlx` runs does.
+        let mut child = pnpm_executor::spawn_child(&mut command, None)?;
+        let mut messages = Vec::new();
+        if let Some(mut stdout) = child.child_mut().stdout.take() {
+            stdout.read_to_end(&mut messages)?;
+        }
+        Ok::<_, std::io::Error>((child.wait()?, messages))
+    };
+    let (status, messages) = run().into_diagnostic().wrap_err("run cargo build")?;
+    if !status.success() {
         return Err(miette::miette!("cargo build failed for crate {crate_name} ({status})"));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&messages).into_owned())
 }
 
-/// The configuration file in the user's Cargo home, if there is one. The
-/// path is absolute: Cargo runs in the build directory.
+/// The configuration file in the user's Cargo home, if there is one: the
+/// one Cargo reads where both names exist. The path is absolute, since
+/// Cargo runs in the build directory.
 fn user_cargo_config() -> Option<PathBuf> {
     let cargo_home = registry_auth::cargo_home::<pnpm_config::Host>()?;
     let cargo_home = std::path::absolute(cargo_home).ok()?;
-    ["config.toml", "config"]
+    ["config", "config.toml"]
         .map(|name| cargo_home.join(name))
         .into_iter()
         .find(|config| config.is_file())
