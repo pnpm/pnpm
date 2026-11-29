@@ -66,6 +66,15 @@ pub struct NoTarballsInDirectoryError {
     pub package: String,
 }
 
+/// The specifiers to add once every tarball directory is expanded.
+#[derive(Debug)]
+pub(super) struct ExpandedPackages {
+    pub(super) packages: Vec<String>,
+    /// Directory arguments that held no tarball, each a failure of its own
+    /// that does not stop the other specifiers.
+    pub(super) empty_directories: Vec<NoTarballsInDirectoryError>,
+}
+
 /// Expand any specifier in `packages` that names a directory of tarballs on
 /// disk into `file:` specifiers for the tarballs it holds. A directory with a
 /// root `package.json` is left as-is so the resolver reports it as an
@@ -78,17 +87,27 @@ pub struct NoTarballsInDirectoryError {
 pub(super) fn expand_tarball_directories(
     dir: &Path,
     packages: &[String],
-) -> miette::Result<Vec<String>> {
-    let mut expanded = Vec::with_capacity(packages.len());
+) -> miette::Result<ExpandedPackages> {
+    let mut expanded = ExpandedPackages {
+        packages: Vec::with_capacity(packages.len()),
+        empty_directories: Vec::new(),
+    };
     for package in packages {
         match tarballs_in_directory(dir, package)? {
-            Some(tarballs) => expanded.extend(tarballs),
-            None => expanded.push(package.clone()),
+            Some(tarballs) if tarballs.is_empty() => {
+                expanded.empty_directories.push(NoTarballsInDirectoryError {
+                    package: package.clone(),
+                });
+            }
+            Some(tarballs) => expanded.packages.extend(tarballs),
+            None => expanded.packages.push(package.clone()),
         }
     }
     Ok(expanded)
 }
 
+/// The `file:` specifiers of the tarballs in the directory `package` names,
+/// or `None` when it does not name a tarball directory.
 fn tarballs_in_directory(dir: &Path, package: &str) -> miette::Result<Option<Vec<String>>> {
     let Some(root) = tarball_directory_path(dir, package) else {
         return Ok(None);
@@ -96,9 +115,6 @@ fn tarballs_in_directory(dir: &Path, package: &str) -> miette::Result<Option<Vec
     let tarballs = collect_tarballs_in_dir(&root)
         .into_diagnostic()
         .wrap_err_with(|| format!("read tarball directory {}", root.display()))?;
-    if tarballs.is_empty() {
-        return Err(NoTarballsInDirectoryError { package: package.to_owned() }.into());
-    }
     Ok(Some(
         tarballs
             .into_iter()

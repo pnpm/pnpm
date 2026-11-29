@@ -300,11 +300,21 @@ struct ArchiveToAdd<'r> {
 }
 
 impl<'a> AddOne<'a> {
-    async fn add_all<Reporter: self::Reporter>(&self, packages: Vec<String>) -> AddAllOutcome {
-        futures_util::stream::iter(packages)
+    async fn add_all<Reporter: self::Reporter>(
+        &self,
+        expanded: downloaded_tarball::ExpandedPackages,
+    ) -> AddAllOutcome {
+        let initial = AddAllOutcome {
+            added: Vec::new(),
+            has_failures: !expanded.empty_directories.is_empty(),
+        };
+        for empty_directory in expanded.empty_directories {
+            report_add_failure::<Reporter>(&miette::Report::new(empty_directory), None);
+        }
+        futures_util::stream::iter(expanded.packages)
             .map(|package| async move { self.add_one::<Reporter>(&package).await })
             .buffer_unordered(self.config.network_concurrency.max(1))
-            .fold(AddAllOutcome::default(), |mut all, outcome| {
+            .fold(initial, |mut all, outcome| {
                 match outcome {
                     Some(package_id) => all.added.push(package_id),
                     None => all.has_failures = true,

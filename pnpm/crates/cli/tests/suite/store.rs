@@ -1031,6 +1031,32 @@ fn store_add_of_a_tarball_directory_warms_the_store_recursively() {
     }
 }
 
+#[test]
+fn store_add_of_a_directory_without_tarballs_fails_after_adding_the_rest() {
+    let CommandTempCwd { root, workspace, .. } =
+        CommandTempCwd::init().add_mocked_registry_with_own_storage();
+    fs::create_dir(workspace.join("empty")).expect("create the empty directory");
+    let tarball = workspace.join("foo-100.0.0.tgz");
+    fs::copy(
+        pnpr_fixtures::tarball_path(
+            &root.path().join("registry-storage"),
+            "@pnpm.e2e/foo",
+            "100.0.0",
+        ),
+        &tarball,
+    )
+    .expect("copy the tarball");
+
+    let output = pacquet_at(&workspace)
+        .with_args(["store", "add", "./empty", "./foo-100.0.0.tgz"])
+        .output()
+        .expect("run store add");
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(r#"ERR_PNPM_STORE_ADD_NO_TARBALLS: Cannot add "./empty""#), "{stderr}");
+    assert!(stderr.contains("+ file:foo-100.0.0.tgz"), "{stderr}");
+}
+
 /// A directory of symlinks to tarballs elsewhere, as Nix's `linkFarm` makes.
 #[cfg(unix)]
 #[test]

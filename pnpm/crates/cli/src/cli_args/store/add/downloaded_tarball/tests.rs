@@ -77,7 +77,8 @@ fn a_directory_of_tarballs_expands_recursively_in_sorted_order() {
         format!("file:{}", scoped_tgz.display()),
     ];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand tarball directories"),
+        expand_tarball_directories(root.path(), &packages).expect("expand tarball directories")
+            .packages,
         [
             expected_tarballs[0].clone(),
             expected_tarballs[1].clone(),
@@ -99,7 +100,8 @@ fn a_directory_named_like_an_archive_still_expands() {
 
     let packages = vec!["./cache.tar".to_owned()];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand archive-named dir"),
+        expand_tarball_directories(root.path(), &packages).expect("expand archive-named dir")
+            .packages,
         [format!("file:{}", archive_named_dir.join("pkg-1.0.0.tgz").display())],
     );
 }
@@ -117,28 +119,30 @@ fn a_directory_with_package_json_or_a_bare_package_name_stays_unexpanded() {
 
     let packages = vec!["./local-pkg".to_owned(), "lodash".to_owned()];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand directories"),
+        expand_tarball_directories(root.path(), &packages).expect("expand directories").packages,
         packages,
     );
 }
 
 #[test]
-fn a_directory_without_tarballs_is_rejected_by_name() {
+fn a_directory_without_tarballs_is_reported_by_name_without_stopping_the_rest() {
     let root = tempfile::tempdir().expect("create temp dir");
     let empty_dir = root.path().join("empty");
     fs::create_dir_all(&empty_dir).expect("create empty dir");
     fs::write(empty_dir.join("README.md"), b"ignored").expect("write non-tarball");
 
-    let packages = vec!["./empty".to_owned()];
-    let err = expand_tarball_directories(root.path(), &packages)
-        .expect_err("a directory without tarballs must fail");
+    let packages = vec!["./empty".to_owned(), "is-odd@3.0.1".to_owned()];
+    let expanded =
+        expand_tarball_directories(root.path(), &packages).expect("expand tarball directories");
+    assert_eq!(expanded.packages, ["is-odd@3.0.1"]);
+    let [empty_directory] = expanded.empty_directories.as_slice() else {
+        panic!("expected one empty directory");
+    };
     assert_eq!(
-        err.code()
-            .map(|code| code.to_string())
-            .as_deref(),
+        miette::Diagnostic::code(empty_directory).map(|code| code.to_string()).as_deref(),
         Some("ERR_PNPM_STORE_ADD_NO_TARBALLS"),
     );
-    assert!(err.to_string().contains(r#""./empty""#), "err={err}");
+    assert!(empty_directory.to_string().contains(r#""./empty""#), "{empty_directory}");
 }
 
 #[test]
@@ -152,7 +156,7 @@ fn a_symlink_cycle_in_a_tarball_directory_is_visited_once() {
 
     let packages = vec!["./tarballs".to_owned()];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand symlink cycle"),
+        expand_tarball_directories(root.path(), &packages).expect("expand symlink cycle").packages,
         [format!("file:{}", tarballs.join("pkg-1.0.0.tgz").display())],
     );
 }
@@ -170,7 +174,7 @@ fn a_symlinked_directory_outside_the_tarball_directory_is_not_searched() {
 
     let packages = vec!["./tarballs".to_owned()];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand confined dir"),
+        expand_tarball_directories(root.path(), &packages).expect("expand confined dir").packages,
         [format!("file:{}", tarballs.join("inside-1.0.0.tgz").display())],
     );
 }
@@ -190,7 +194,8 @@ fn a_symlinked_tarball_outside_the_tarball_directory_is_added() {
 
     let packages = vec!["./links".to_owned()];
     assert_eq!(
-        expand_tarball_directories(root.path(), &packages).expect("expand linked tarballs"),
+        expand_tarball_directories(root.path(), &packages).expect("expand linked tarballs")
+            .packages,
         [
             format!("file:{}", links.join("inside-1.0.0.tgz").display()),
             format!("file:{}", links.join("outside-1.0.0.tgz").display()),
