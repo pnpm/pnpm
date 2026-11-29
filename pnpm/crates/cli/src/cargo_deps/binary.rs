@@ -22,7 +22,6 @@ use super::{
         self,
         ToolchainLink,
     },
-    workspace_metadata,
 };
 use crate::{
     ecosystem_install::InstallContext,
@@ -102,12 +101,20 @@ fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver:
 
 /// Build `release` and put its executables into [`BIN_DIR`] of `out_dir`.
 /// Returns their names, without the executable suffix.
+///
+/// A build is refused under `ignoreScripts`: it runs build scripts.
 pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
     out_dir: &Path,
 ) -> Result<Vec<String>> {
+    if config.ignore_scripts {
+        return Err(miette::miette!(
+            "Building crate {} runs build scripts, which ignoreScripts forbids",
+            release.name,
+        ));
+    }
     let build_dir = out_dir.join("build");
     let built =
         build_in::<Reporter>(config, http_client, release, &build_dir, &out_dir.join(BIN_DIR))
@@ -130,23 +137,19 @@ async fn build_in<Reporter: self::Reporter + 'static>(
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;
-    let (metadata, _) = workspace_metadata(&manifest, Some(&build_dir)).await?;
-    let names = executable_names(&metadata, &manifest)?;
-    if names.is_empty() {
-        return Err(miette::miette!("crate {} has no executables", release.name));
-    }
     let cargo = toolchain::program("cargo", &build_dir, Some(&build_dir));
-    let target_dir = build_dir.join("target");
     let crate_name = release.name.clone();
-    tokio::task::spawn_blocking({
-        let build_dir = build_dir.clone();
-        let target_dir = target_dir.clone();
-        move || compile(&cargo, &build_dir, &target_dir, &crate_name)
+    let executables = tokio::task::spawn_blocking(move || {
+        let artifacts = compile(&cargo, &build_dir, &crate_name)?;
+        Ok::<_, miette::Report>(built_executables(&artifacts, &manifest))
     })
     .await
     .into_diagnostic()
     .wrap_err("join the crate build")??;
-    collect_executables(&target_dir.join("release"), bin_dir, names)
+    if executables.is_empty() {
+        return Err(miette::miette!("crate {} has no executables", release.name));
+    }
+    collect_executables(&executables, bin_dir)
 }
 
 /// Install the toolchain the build directory names and the dependencies of
@@ -234,54 +237,55 @@ fn remove_shipped(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// What Cargo reports having built, as one line of its JSON messages.
 #[derive(Deserialize)]
-struct Metadata {
-    packages: Vec<MetadataPackage>,
-}
-
-#[derive(Deserialize)]
-struct MetadataPackage {
+struct Artifact {
+    reason: String,
     manifest_path: PathBuf,
-    targets: Vec<MetadataTarget>,
+    target: ArtifactTarget,
+    executable: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
-struct MetadataTarget {
-    name: String,
+struct ArtifactTarget {
     kind: Vec<String>,
 }
 
-/// The executables the package at `manifest` declares, read from the
-/// `cargo metadata` document `metadata`.
-fn executable_names(metadata: &str, manifest: &Path) -> Result<Vec<String>> {
-    let metadata: Metadata = serde_json::from_str(metadata)
-        .into_diagnostic()
-        .wrap_err("read the targets of the crate from cargo metadata")?;
-    Ok(metadata.packages
-        .into_iter()
-        .filter(|package| package.manifest_path == manifest)
-        .flat_map(|package| package.targets)
-        .filter(|target| {
-            target.kind
+/// The executables of the package at `manifest` among `messages`, the JSON
+/// messages of a build. Cargo names where it put each one, which depends
+/// on the user's configuration, such as `build.target`.
+fn built_executables(messages: &str, manifest: &Path) -> Vec<PathBuf> {
+    messages
+        .lines()
+        .map(serde_json::from_str::<Artifact>)
+        .filter_map(Result::ok)
+        .filter(|artifact| artifact.reason == "compiler-artifact")
+        .filter(|artifact| artifact.manifest_path == manifest)
+        .filter(|artifact| {
+            artifact.target.kind
                 .iter()
                 .any(|kind| kind == "bin")
         })
-        .map(|target| target.name)
-        .collect())
+        .filter_map(|artifact| artifact.executable)
+        .collect()
 }
 
-/// Compile the executables of the crate in `build_dir`. Cargo reports its
-/// progress on stderr, which is passed through.
+/// Compile the executables of the crate in `build_dir`, and return
+/// Cargo's JSON messages. Cargo reports its progress and its diagnostics
+/// on stderr, which is passed through.
 ///
 /// Cargo's home is the build directory for the build. `cargo install`
 /// builds a crate from sources inside Cargo's home, and a build script may
 /// tell a registry build from a checkout by that, as the one of `dylint`
 /// does. The configuration in the user's Cargo home, which names such
 /// things as the linker, is passed on by path.
-fn compile(cargo: &Path, build_dir: &Path, target_dir: &Path, crate_name: &str) -> Result<()> {
+fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
     let mut command = Command::new(cargo);
-    command.args(["build", "--release", "--locked", "--offline", "--bins", "--target-dir"]);
-    command.arg(target_dir);
+    command.args(["build", "--release", "--locked", "--offline", "--bins"]);
+    command.arg("--message-format=json-render-diagnostics");
+    command
+        .arg("--target-dir")
+        .arg(build_dir.join("target"));
     if let Some(user_config) = user_cargo_config() {
         command.arg("--config").arg(user_config);
     }
@@ -289,7 +293,8 @@ fn compile(cargo: &Path, build_dir: &Path, target_dir: &Path, crate_name: &str) 
         .env("CARGO_HOME", build_dir)
         .current_dir(build_dir)
         .stdin(crate::process::Stdio::null())
-        .stdout(crate::process::Stdio::null());
+        .stdout(crate::process::Stdio::piped())
+        .stderr(crate::process::Stdio::inherit());
     // A toolchain pnpm installed is run by path, so its `cargo` is told
     // which `rustc` is its own.
     if let Some(bin_dir) = cargo.parent().filter(|_| cargo.is_absolute()) {
@@ -297,53 +302,50 @@ fn compile(cargo: &Path, build_dir: &Path, target_dir: &Path, crate_name: &str) 
             .env("RUSTC", bin_dir.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)))
             .env_remove("RUSTUP_TOOLCHAIN");
     }
-    let status = command
-        .status()
+    let output = command
+        .output()
         .into_diagnostic()
         .wrap_err("run cargo build")?;
-    if !status.success() {
+    if !output.status.success() {
+        let status = output.status;
         return Err(miette::miette!("cargo build failed for crate {crate_name} ({status})"));
     }
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The configuration file in the user's Cargo home, if there is one.
+/// The configuration file in the user's Cargo home, if there is one. The
+/// path is absolute: Cargo runs in the build directory.
 fn user_cargo_config() -> Option<PathBuf> {
     let cargo_home = registry_auth::cargo_home::<pnpm_config::Host>()?;
+    let cargo_home = std::path::absolute(cargo_home).ok()?;
     ["config.toml", "config"]
         .map(|name| cargo_home.join(name))
         .into_iter()
         .find(|config| config.is_file())
 }
 
-/// Move the executables `names` from `release_dir` into `bin_dir`. One that
-/// was not built, because the features it requires are off, is left out.
-fn collect_executables(
-    release_dir: &Path,
-    bin_dir: &Path,
-    names: Vec<String>,
-) -> Result<Vec<String>> {
+/// Move `executables` into `bin_dir`. Returns their names, without the
+/// executable suffix.
+fn collect_executables(executables: &[PathBuf], bin_dir: &Path) -> Result<Vec<String>> {
     fs::create_dir_all(bin_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("create {}", bin_dir.display()))?;
-    let mut built = Vec::new();
-    for name in names {
-        let file_name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let executable = release_dir.join(&file_name);
-        if !executable.is_file() {
-            continue;
-        }
-        fs::rename(&executable, bin_dir.join(&file_name))
+    let mut names = Vec::new();
+    for executable in executables {
+        let file_name = executable.file_name().expect("an executable has a file name");
+        fs::rename(executable, bin_dir.join(file_name))
             .into_diagnostic()
             .wrap_err_with(|| {
                 format!("move {} into {}", executable.display(), bin_dir.display())
             })?;
-        built.push(name);
+        names.extend(
+            executable
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .map(str::to_string),
+        );
     }
-    if built.is_empty() {
-        return Err(miette::miette!("the build produced no executables"));
-    }
-    Ok(built)
+    Ok(names)
 }
 
 #[cfg(test)]

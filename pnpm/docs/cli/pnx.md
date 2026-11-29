@@ -87,7 +87,7 @@ pnx --package=crate:ripgrep rg --files
 
 :::warning
 
-A build runs the build scripts and procedural macros of the crate and of everything it depends on. Naming a crate allows that, as `cargo install` does. [`--allow-build`](#--allow-build) does not apply.
+A build runs the build scripts and procedural macros of the crate and of everything it depends on. Naming a crate allows that, as `cargo install` does. [`--allow-build`](#--allow-build) does not apply. With `ignoreScripts`, pnpm refuses to build a crate.
 
 :::
 

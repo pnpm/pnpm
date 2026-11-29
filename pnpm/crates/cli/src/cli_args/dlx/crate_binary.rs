@@ -93,15 +93,16 @@ pub(super) async fn run_crate<Reporter: self::Reporter + 'static>(
         None => only_executable(&bin_dir, &release.name)?,
     };
     let executable = bin_dir.join(format!("{command}{}", std::env::consts::EXE_SUFFIX));
-    if !executable.is_file() {
+    // A shell finds the executables on `PATH`: its command is a line, not
+    // the name of one.
+    let program = if spawn.shell_mode {
+        DlxProgram::Named(&command)
+    } else if executable.is_file() {
+        DlxProgram::Provisioned { command: &command, executable: &executable }
+    } else {
         return Err(DlxError::CommandNotFound { command }.into());
-    }
-    let status = run_bin(
-        DlxProgram::Provisioned { command: &command, executable: &executable },
-        args,
-        vec![bin_dir],
-        spawn,
-    )?;
+    };
+    let status = run_bin(program, args, vec![bin_dir], spawn)?;
     exit_unless_success(status);
     Ok(())
 }
@@ -136,13 +137,14 @@ fn publish_build(
         .wrap_err_with(|| format!("link {}", link.display()))
 }
 
-/// A release is built once whatever requirement selected it. The checksum
-/// tells apart two registries that publish the same name and version.
+/// A release is built once whatever requirement selected it. The index is
+/// part of the key: another one may serve other dependencies for it.
 fn command_cache_dir(config: &Config, release: &CrateRelease) -> miette::Result<PathBuf> {
     let CrateRelease { name, version, checksum } = release;
+    let index_url = config.cargo_index_url();
     dlx_command_cache_dir(
         config,
-        &create_short_hash(&format!("crate\0{name}\0{version}\0{checksum}")),
+        &create_short_hash(&format!("crate\0{index_url}\0{name}\0{version}\0{checksum}")),
     )
 }
 

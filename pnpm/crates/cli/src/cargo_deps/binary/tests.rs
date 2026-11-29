@@ -1,19 +1,22 @@
 use super::{
-    executable_names,
+    built_executables,
     version_requirement,
 };
 use std::path::Path;
 
 #[test]
-fn the_executables_are_the_bin_targets_of_the_crate() {
-    let metadata = r#"{"packages":[
-        {"manifest_path":"/build/Cargo.toml","targets":[
-            {"name":"demo","kind":["lib"]},
-            {"name":"demo-cli","kind":["bin"]},
-            {"name":"bench","kind":["bench"]}]},
-        {"manifest_path":"/build/member/Cargo.toml","targets":[{"name":"other","kind":["bin"]}]}
-    ]}"#;
-    assert_eq!(executable_names(metadata, Path::new("/build/Cargo.toml")).unwrap(), ["demo-cli"]);
+fn the_executables_are_the_bin_artifacts_of_the_crate() {
+    let messages = [
+        r#"{"reason":"compiler-artifact","manifest_path":"/build/Cargo.toml","target":{"kind":["lib"],"name":"demo"},"executable":null}"#,
+        r#"{"reason":"compiler-artifact","manifest_path":"/build/Cargo.toml","target":{"kind":["bin"],"name":"demo-cli"},"executable":"/build/target/x86_64-unknown-linux-gnu/release/demo-cli"}"#,
+        r#"{"reason":"compiler-artifact","manifest_path":"/build/.pnpm/crates/crates-io/dep-1.0.0/Cargo.toml","target":{"kind":["bin"],"name":"dep-tool"},"executable":"/build/target/release/dep-tool"}"#,
+        r#"{"reason":"build-finished","success":true}"#,
+    ]
+    .join("\n");
+    assert_eq!(
+        built_executables(&messages, Path::new("/build/Cargo.toml")),
+        [Path::new("/build/target/x86_64-unknown-linux-gnu/release/demo-cli")],
+    );
 }
 
 #[test]

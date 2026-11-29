@@ -13,24 +13,9 @@ use std::{
 };
 use tempfile::TempDir;
 
-/// A registry that publishes `demo` 1.0.0, a crate with the executables
-/// `demo` and `demo-extra`. The archive is expected to be downloaded once.
-fn demo_registry() -> (mockito::ServerGuard, mockito::Mock) {
+/// A registry that serves crates from the `dl` path of its own URL.
+fn registry() -> mockito::ServerGuard {
     let mut registry = mockito::Server::new();
-    let archive = crate_archive_with_files(
-        "demo",
-        "1.0.0",
-        &[
-            ("Cargo.toml", "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n"),
-            (
-                "src/main.rs",
-                "fn main() { println!(\"demo {}\", std::env::args().skip(1).collect::<Vec<_>>().join(\" \")); }\n",
-            ),
-            ("src/bin/demo-extra.rs", "fn main() { println!(\"extra\"); }\n"),
-            // What the crate ships for its own repository is not read.
-            (".cargo/config.toml", "[build]\nrustc = \"/nonexistent/rustc\"\n"),
-        ],
-    );
     registry
         .mock("GET", "/config.json")
         .with_body(
@@ -42,26 +27,47 @@ fn demo_registry() -> (mockito::ServerGuard, mockito::Mock) {
         )
         .create();
     registry
-        .mock("GET", "/de/mo/demo")
-        .with_body(format!(
-            "{}\n",
-            serde_json::json!({
-                "name": "demo",
-                "vers": "1.0.0",
-                "deps": [],
-                "cksum": format!("{:x}", Sha256::digest(&archive)),
-                "features": {},
-                "yanked": false,
-                "v": 1,
-            }),
-        ))
-        .create();
-    let download = registry
-        .mock("GET", "/dl/demo/1.0.0")
-        .with_body(&archive)
-        .expect(1)
-        .create();
-    (registry, download)
+}
+
+/// One release of a crate: its line in the index, and its archive.
+struct Release {
+    index_line: String,
+    archive: Vec<u8>,
+}
+
+fn release(
+    name: &str,
+    version: &str,
+    dependencies: &serde_json::Value,
+    files: &[(&str, &str)],
+) -> Release {
+    let archive = crate_archive_with_files(name, version, files);
+    let index_line = serde_json::json!({
+        "name": name,
+        "vers": version,
+        "deps": dependencies,
+        "cksum": format!("{:x}", Sha256::digest(&archive)),
+        "features": {},
+        "yanked": false,
+        "v": 1,
+    })
+    .to_string();
+    Release { index_line, archive }
+}
+
+/// Serve the archive of `release` at most `downloads` times.
+fn serve(
+    registry: &mut mockito::ServerGuard,
+    name: &str,
+    version: &str,
+    release: &Release,
+    downloads: usize,
+) -> mockito::Mock {
+    registry
+        .mock("GET", format!("/dl/{name}/{version}").as_str())
+        .with_body(&release.archive)
+        .expect(downloads)
+        .create()
 }
 
 /// `pnpm dlx`, in a directory whose workspace names `index_url` as the
@@ -83,22 +89,124 @@ fn dlx(root: &TempDir, index_url: &str, args: &[&str]) -> Command {
         .with_args(args)
 }
 
+fn stdout_of(mut command: Command) -> String {
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
 #[test]
 fn dlx_builds_and_runs_the_executable_of_a_crate() {
-    let (registry, download) = demo_registry();
+    let mut registry = registry();
+    let demo = release(
+        "demo",
+        "1.0.0",
+        &serde_json::json!([]),
+        &[
+            ("Cargo.toml", "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nedition = \"2021\"\n"),
+            (
+                "src/main.rs",
+                "fn main() { println!(\"demo {}\", std::env::args().skip(1).collect::<Vec<_>>().join(\" \")); }\n",
+            ),
+            ("src/bin/demo-extra.rs", "fn main() { println!(\"extra\"); }\n"),
+            // What the crate ships for its own repository is not read.
+            (".cargo/config.toml", "[build]\nrustc = \"/nonexistent/rustc\"\n"),
+        ],
+    );
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{}\n", demo.index_line))
+        .create();
+    let download = serve(&mut registry, "demo", "1.0.0", &demo, 1);
     let root = TempDir::new().unwrap();
-    let stdout = |args: &[&str]| {
-        let output = dlx(&root, &registry.url(), args).output().unwrap();
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        String::from_utf8_lossy(&output.stdout).into_owned()
-    };
+    let url = registry.url();
 
-    assert!(stdout(&["crate:demo@1", "hello", "world"]).contains("demo hello world"));
+    // A build runs build scripts.
+    dlx(&root, &url, &["--ignore-scripts", "crate:demo@1"]).assert().failure();
+    let stdout = stdout_of(dlx(&root, &url, &["crate:demo@1", "hello", "world"]));
+    assert!(stdout.contains("demo hello world"), "{stdout}");
     // The executables are kept, so the crate is neither downloaded nor
     // built again.
-    assert!(stdout(&["--package=crate:demo", "demo-extra"]).contains("extra"));
+    let stdout = stdout_of(dlx(&root, &url, &["--package=crate:demo", "demo-extra"]));
+    assert!(stdout.contains("extra"), "{stdout}");
     download.assert();
+    let stdout =
+        stdout_of(dlx(&root, &url, &["--package=crate:demo", "-c", "demo-extra && demo shell"]));
+    assert!(stdout.contains("extra") && stdout.contains("demo shell"), "{stdout}");
 
-    dlx(&root, &registry.url(), &["--package=crate:demo", "missing"]).assert().failure();
-    dlx(&root, &registry.url(), &["crate:demo@2"]).assert().failure();
+    dlx(&root, &url, &["--package=crate:demo", "missing"]).assert().failure();
+    dlx(&root, &url, &["crate:demo@2"]).assert().failure();
+}
+
+/// The dependencies are the ones the crate's own `Cargo.lock` pins, not the
+/// newest the index has.
+#[test]
+fn dlx_builds_a_crate_with_the_dependencies_its_lockfile_pins() {
+    let mut registry = registry();
+    let dep = |version: &str, says: &str| {
+        release(
+            "dep",
+            version,
+            &serde_json::json!([]),
+            &[
+                (
+                    "Cargo.toml",
+                    &format!(
+                        "[package]\nname = \"dep\"\nversion = \"{version}\"\nedition = \"2021\"\n",
+                    ),
+                ),
+                ("src/lib.rs", &format!("pub const SAYS: &str = \"{says}\";\n")),
+            ],
+        )
+    };
+    let pinned = dep("1.0.0", "pinned");
+    let newer = dep("1.1.0", "newer");
+    let pinned_checksum = format!("{:x}", Sha256::digest(&pinned.archive));
+    let app = release(
+        "app",
+        "1.0.0",
+        &serde_json::json!([{
+            "name": "dep",
+            "req": "^1",
+            "features": [],
+            "optional": false,
+            "default_features": true,
+            "target": null,
+            "kind": "normal",
+        }]),
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\ndep = \"1\"\n",
+            ),
+            (
+                "Cargo.lock",
+                &format!(
+                    "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"1.0.0\"\ndependencies = [\n \"dep\",\n]\n\n[[package]]\nname = \"dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{pinned_checksum}\"\n",
+                ),
+            ),
+            ("src/main.rs", "fn main() { println!(\"app says {}\", dep::SAYS); }\n"),
+        ],
+    );
+    registry
+        .mock("GET", "/3/a/app")
+        .with_body(format!("{}\n", app.index_line))
+        .create();
+    registry
+        .mock("GET", "/3/d/dep")
+        .with_body(format!("{}\n{}\n", pinned.index_line, newer.index_line))
+        .create();
+    let downloads = [
+        serve(&mut registry, "app", "1.0.0", &app, 1),
+        serve(&mut registry, "dep", "1.0.0", &pinned, 1),
+        serve(&mut registry, "dep", "1.1.0", &newer, 0),
+    ];
+    let root = TempDir::new().unwrap();
+
+    let stdout = stdout_of(dlx(&root, &registry.url(), &["crate:app"]));
+
+    assert!(stdout.contains("app says pinned"), "{stdout}");
+    for download in &downloads {
+        download.assert();
+    }
 }
