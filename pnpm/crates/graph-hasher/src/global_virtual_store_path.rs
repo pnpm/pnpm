@@ -9,7 +9,8 @@
 //!   resolved peers. A local directory carries its checkout identity and an
 //!   external `link:` carries its resolved path through every ancestor.
 //! - Project bin paths belong in project shims and the process environment.
-//!   A shared shim can reference the target package and its store directories.
+//!   A shared shim references the physical store. Nodes that contribute bins
+//!   or bundled dependencies identify the shim format in their package ID.
 //! - Built packages and their dependents include the build decision and engine.
 //!   Builds excluded from the side-effects cache carry the project identity.
 //!   Other builds can reuse output across checkouts even when a script reads

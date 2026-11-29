@@ -87,9 +87,18 @@ fn node_id(
     lockfile_dir: Option<&Path>,
     platform: &PlatformSelector,
 ) -> String {
-    let full_pkg_id = full_pkg_id_of(snapshot_key, packages, platform);
+    let mut full_pkg_id = full_pkg_id_of(snapshot_key, packages, platform);
     let metadata_key = snapshot_key.without_peer();
     let metadata = packages.and_then(|packages| packages.get(&metadata_key));
+    // Slot shims embed paths. Give their physical-root format its own identity
+    // so a warm install cannot reuse a shim that still names an old checkout.
+    if packages.is_none()
+        || metadata.is_some_and(|meta| {
+            crate::link_bins::may_have_bin(meta) || meta.bundled_dependencies.is_some()
+        })
+    {
+        full_pkg_id = format!("physical-bin-shim:{full_pkg_id}");
+    }
     match lockfile_dir {
         Some(lockfile_dir) if is_local_directory(metadata, &metadata_key.suffix) => {
             local_directory_id(&full_pkg_id, lockfile_dir)

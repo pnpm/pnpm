@@ -132,14 +132,74 @@ assert.equal(require('node:fs').readFileSync(witness, 'utf8'), 'patched\n')
         .with_args(["exec", "node", "verify.cjs"])
         .assert()
         .success();
-    pacquet(&second)
-        .with_args(["exec", "hello-world-js-bin"])
+    let shim = second.join(BIN_PARENT).join("node_modules/.bin/hello-world-js-bin");
+    let shim = if cfg!(windows) { shim.with_extension("cmd") } else { shim };
+    let result = std::process::Command::new(shim)
+        .with_current_dir(&second)
         .assert()
         .success();
+    assert_eq!(String::from_utf8_lossy(&result.get_output().stdout).trim(), "Hello world!");
     assert!(
         second
             .join(BUILT_PACKAGE)
             .join("generated-by-postinstall.js")
             .is_file(),
     );
+}
+
+#[test]
+fn upgrade_leaves_shims_in_legacy_slots_and_links_to_fresh_slots() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let store = super::gvs_root(&npmrc_info.store_dir);
+    fs::create_dir_all(&store).unwrap();
+    pnpm_fs::symlink_dir(&store, &workspace.join("shared-links")).unwrap();
+    set_gvs_workspace_yaml(&workspace, "globalVirtualStoreDir: shared-links\n");
+    super::write_manifest(
+        &workspace,
+        &serde_json::json!({
+            "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0",
+        }),
+    );
+    pacquet(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let lock_path = workspace.join("pnpm-lock.yaml");
+    let original = fs::read(&lock_path).unwrap();
+    let mut legacy = super::read_lockfile(&lock_path);
+    // The legacy slot identities omitted the shim format on every node.
+    for package in legacy.packages
+        .as_mut()
+        .unwrap()
+        .values_mut()
+    {
+        package.has_bin = None;
+    }
+    fs::write(&lock_path, serde_saphyr::to_string(&legacy).unwrap()).unwrap();
+    pacquet(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    let package = workspace.join(BIN_PARENT);
+    let old = fs::canonicalize(&package).unwrap();
+    let bins = old.join("node_modules/.bin");
+    fs::create_dir_all(&bins).unwrap();
+    let stale = bins.join("hello-world-js-bin");
+    fs::write(&stale, "old-checkout/../shared-store").unwrap();
+
+    fs::write(&lock_path, original).unwrap();
+    let mut state = pnpm_workspace_state::load_workspace_state(&workspace).unwrap().unwrap();
+    state.settings.global_virtual_store_layout_version = Some(3);
+    pnpm_workspace_state::update_workspace_state(&workspace, &state).unwrap();
+    pacquet(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert_ne!(fs::canonicalize(&package).unwrap(), old);
+    assert_eq!(fs::read_to_string(&stale).unwrap(), "old-checkout/../shared-store");
+    let fresh = fs::read_to_string(package.join("node_modules/.bin/hello-world-js-bin")).unwrap();
+    assert!(fresh.starts_with("#!"));
+    super::assert_shim_omits_path(&fresh, &workspace);
+    drop((root, npmrc_info));
 }
