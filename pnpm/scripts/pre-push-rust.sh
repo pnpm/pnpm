@@ -28,9 +28,7 @@ if command -v cargo >/dev/null 2>&1; then
         failed=1
     fi
 
-    if ! command -v rustup >/dev/null 2>&1; then
-        yellow '! rustup not found on PATH — skipping dylint check (install rustup, then run `just init`).'
-    elif ! command -v cargo-dylint >/dev/null 2>&1; then
+    if ! command -v cargo-dylint >/dev/null 2>&1; then
         red '✗ cargo-dylint not found on PATH — run `just init` to install it.'
         failed=1
     else

@@ -3,6 +3,9 @@
 // cargo-dylint runs `rustup` itself and builds its lint library with the
 // nightly the library pins, which only rustup's `cargo` selects. pnpm runs
 // scripts with the workspace toolchain first on `PATH`, ahead of rustup.
+//
+// Without rustup on `PATH`, `cargo-dylint` runs directly. The one `just init`
+// installs brings its own rustup.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,14 +18,17 @@ const searchPath = process.env[pathKey] ?? ''
 const proxies = searchPath
   .split(path.delimiter)
   .find((dir) => path.isAbsolute(dir) && ['rustup', 'cargo'].every((name) => fs.existsSync(path.join(dir, name + exe))))
-if (proxies == null) {
-  process.stderr.write('cargo-dylint needs rustup, and no directory on PATH holds both rustup and cargo.\n')
+const args = ['dylint', ...process.argv.slice(2)]
+
+const result = proxies == null
+  ? spawnSync('cargo-dylint', args, { stdio: 'inherit' })
+  : spawnSync(path.join(proxies, 'cargo' + exe), args, {
+    stdio: 'inherit',
+    env: { ...process.env, [pathKey]: [proxies, searchPath].join(path.delimiter) },
+  })
+if (result.error?.code === 'ENOENT') {
+  process.stderr.write('cargo-dylint is not on PATH. Run `just init` to install it.\n')
   process.exit(1)
 }
-
-const result = spawnSync(path.join(proxies, 'cargo' + exe), ['dylint', ...process.argv.slice(2)], {
-  stdio: 'inherit',
-  env: { ...process.env, [pathKey]: [proxies, searchPath].join(path.delimiter) },
-})
 if (result.error != null) throw result.error
 process.exit(result.status ?? 1)
