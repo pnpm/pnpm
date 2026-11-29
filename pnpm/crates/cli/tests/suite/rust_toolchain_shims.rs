@@ -264,8 +264,6 @@ fn without_rustup_the_rustup_shim_answers_from_the_store() {
     assert!(stderr.contains("Install rustup for the others"), "{stderr}");
 }
 
-/// A toolchain name holds one toolchain, so a component added to it is
-/// there for every later use of the name.
 #[cfg(unix)]
 #[test]
 fn a_component_added_through_the_rustup_shim_stays() {
@@ -295,6 +293,11 @@ fn a_component_added_through_the_rustup_shim_stays() {
     run("rustup", &["component", "add", "rustc-dev"]);
     assert_eq!(run("cargo", &["build"]), "with-rustc-dev-cargo build");
     run("rustup", &["target", "add", "wasm32-unknown-unknown"]);
+    let refused = shim(&root, &project, "rustup", &[&global_bin])
+        .with_args(["target", "add", "./custom.json"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
 
     assert_eq!(run("cargo", &["build"]), "with-both-cargo build");
     assert_eq!(
@@ -303,7 +306,6 @@ fn a_component_added_through_the_rustup_shim_stays() {
     );
 }
 
-/// With rustup on the machine, the `rustup` shim runs it.
 #[cfg(unix)]
 #[test]
 fn with_rustup_the_rustup_shim_runs_it() {

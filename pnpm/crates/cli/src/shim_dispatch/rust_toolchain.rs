@@ -46,7 +46,9 @@ use pnpm_rust_toolchain::{
     install_toolchain,
     installed_release,
     installed_toolchain,
+    lock_toolchain_name,
     name_toolchain,
+    named_toolchain,
     parse_toolchain_name,
     read_toolchain_file,
 };
@@ -397,9 +399,13 @@ pub(super) fn prepare_named_toolchain(
     request: &ToolchainRequest,
 ) -> miette::Result<NamedToolchain> {
     let config = trusted_rust_config(state_dir)?;
-    let request = accumulated_request(&config, request);
+    if let Some(named) = named_toolchain(&config, request) {
+        return Ok(named);
+    }
+    let lock = lock_toolchain_name(&config, &request.channel).map_err(miette::Report::new)?;
+    let request = accumulated_request(&config, request, &lock);
     let toolchain = prepare_toolchain(state_dir, &request)?;
-    name_toolchain(&config, &request, toolchain).map_err(miette::Report::new)
+    name_toolchain(&config, &request, toolchain, &lock).map_err(miette::Report::new)
 }
 
 /// The toolchain `request` names, installed if it is not in the store yet.

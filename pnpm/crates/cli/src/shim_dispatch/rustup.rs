@@ -267,6 +267,12 @@ impl Invocation<'_> {
             .with_components(components.iter().map(String::as_str))
             .map_err(|reason| miette!("{reason}"))?
             .with_targets(targets.iter().map(String::as_str));
+        if let Some(target) = targets
+            .iter()
+            .find(|target| !request.targets.contains(target))
+        {
+            return Err(miette!("{target} is not a target Rust publishes a standard library for"));
+        }
         prepare_named_toolchain(self.state_dir, &request)?;
         Ok(0)
     }

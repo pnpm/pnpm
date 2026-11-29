@@ -17,8 +17,11 @@ pub use channel::{
 pub use newer_release::newer_release;
 pub use rustup_home::{
     NamedToolchain,
+    ToolchainNameLock,
     accumulated_request,
+    lock_toolchain_name,
     name_toolchain,
+    named_toolchain,
     toolchain_name,
 };
 pub use rustup_settings::rustup_settings_file;
