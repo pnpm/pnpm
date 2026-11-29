@@ -288,8 +288,8 @@ fn compile(cargo: &Path, build_dir: &Path, target_dir: &Path, crate_name: &str) 
     command
         .env("CARGO_HOME", build_dir)
         .current_dir(build_dir)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null());
+        .stdin(crate::process::Stdio::null())
+        .stdout(crate::process::Stdio::null());
     // A toolchain pnpm installed is run by path, so its `cargo` is told
     // which `rustc` is its own.
     if let Some(bin_dir) = cargo.parent().filter(|_| cargo.is_absolute()) {
