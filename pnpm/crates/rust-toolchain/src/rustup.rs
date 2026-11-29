@@ -13,6 +13,7 @@ use crate::{
     manifest,
 };
 use pnpm_config::Config;
+use pnpm_fs::DirLock;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::{
     GlobalLog,
@@ -34,6 +35,7 @@ use std::{
         PathBuf,
     },
     sync::Arc,
+    time::Duration,
 };
 
 /// The tools rustup runs from the toolchain it selects when it is started
@@ -99,7 +101,7 @@ pub async fn install_rustup<Reporter: self::Reporter>(
         dir: rustups.join(format!("{version}-{host}")),
         version: version.to_string(),
     };
-    if let Some(rustup) = version.map(&installed).filter(is_complete) {
+    if let Some(rustup) = version.map(&installed).filter(|rustup| is_complete(&rustup.dir)) {
         return Ok(rustup);
     }
     if config.offline {
@@ -111,7 +113,7 @@ pub async fn install_rustup<Reporter: self::Reporter>(
         None => stable_version(config, client, server).await?,
     };
     let rustup = installed(&version);
-    if !is_complete(&rustup) {
+    if !is_complete(&rustup.dir) {
         Reporter::emit(&LogEvent::Global(GlobalLog {
             level: LogLevel::Info,
             message: format!("Installing rustup {version} ({host})"),
@@ -130,10 +132,10 @@ pub async fn install_rustup<Reporter: self::Reporter>(
     Ok(rustup)
 }
 
-/// Whether `rustup` and every proxy are in the install. An install is moved
+/// Whether `rustup` and every proxy are in the install at `dir`. An install is moved
 /// into place whole, so one that is not complete lost files afterwards.
-fn is_complete(rustup: &InstalledRustup) -> bool {
-    let bin_dir = rustup_bin_dir(&rustup.dir);
+fn is_complete(dir: &Path) -> bool {
+    let bin_dir = rustup_bin_dir(dir);
     std::iter::once(&"rustup")
         .chain(PROXIES)
         .map(|name| bin_dir.join(format!("{name}{EXE_SUFFIX}")))
@@ -192,17 +194,18 @@ async fn download(
     }
 }
 
+/// How long an install waits for another one to publish the same rustup,
+/// which takes a moment, and after how long it takes a lock for abandoned.
+const PUBLISH_LOCK_WAIT: Duration = Duration::from_secs(30);
+
 /// Write `executable` as `rustup` and as each proxy, beside where the
 /// install belongs, and move the install there.
+///
+/// Installs of one rustup publish in turn, so that one which finds the
+/// directory incomplete does not remove what another has just completed.
 fn publish(executable: &[u8], dir: &Path) -> io::Result<()> {
     let parent = dir.parent().expect("a rustup directory has a parent directory");
     fs::create_dir_all(parent)?;
-    // What is there is an install that lost files, which the new one
-    // replaces.
-    match fs::remove_dir_all(dir) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
     let staged = tempfile::TempDir::new_in(parent)?;
     let bin_dir = rustup_bin_dir(staged.path());
     fs::create_dir(&bin_dir)?;
@@ -214,6 +217,18 @@ fn publish(executable: &[u8], dir: &Path) -> io::Result<()> {
         if fs::hard_link(&rustup, &proxy).is_err() {
             fs::copy(&rustup, &proxy)?;
         }
+    }
+    let mut lock = dir.as_os_str().to_owned();
+    lock.push(".lock");
+    let _lock = DirLock::acquire(lock.into(), PUBLISH_LOCK_WAIT, PUBLISH_LOCK_WAIT)?
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "another install holds the lock"))?;
+    if is_complete(dir) {
+        return Ok(());
+    }
+    // What is there is an install that lost files, which this one replaces.
+    match fs::remove_dir_all(dir) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
     }
     install::publish(staged, dir)
 }

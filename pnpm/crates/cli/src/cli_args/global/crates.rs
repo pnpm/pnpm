@@ -291,17 +291,21 @@ impl GlobalInstallTarget<'_> {
     /// Whether every executable of `installed` is in its install directory
     /// and has its slot in the global bin directory.
     fn is_linked(&self, installed: &InstalledCrate) -> bool {
+        let runs_with_rustup = installed.record.rustup.is_some();
         installed.record.bins
             .iter()
             .all(|bin| {
-                bin_slot_exists(self.global_bin_dir, bin)
-                    // What a command prompt runs. A crate that runs with
-                    // rustup has an executable in its slot instead.
-                    && (!cfg!(windows)
-                        || installed.record.rustup.is_some()
+                let slot_is_whole = if runs_with_rustup {
+                    native_shim_is_installed(self.global_bin_dir, bin)
+                } else {
+                    // On Windows, the script a command prompt runs.
+                    !cfg!(windows)
                         || self.global_bin_dir
                             .join(format!("{bin}.cmd"))
-                            .is_file())
+                            .is_file()
+                };
+                bin_slot_exists(self.global_bin_dir, bin)
+                    && slot_is_whole
                     && installed.link
                         .join(BIN_DIR)
                         .join(format!("{bin}{EXE_SUFFIX}"))
