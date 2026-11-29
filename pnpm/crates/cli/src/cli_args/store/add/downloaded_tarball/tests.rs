@@ -136,9 +136,9 @@ fn a_directory_without_tarballs_is_rejected_by_name() {
         err.code()
             .map(|code| code.to_string())
             .as_deref(),
-        Some("ERR_PNPM_STORE_ADD_NO_TARBALLS")
+        Some("ERR_PNPM_STORE_ADD_NO_TARBALLS"),
     );
-    assert!(err.to_string().contains("\"./empty\""), "err={err}");
+    assert!(err.to_string().contains(r#""./empty""#), "err={err}");
 }
 
 #[test]
