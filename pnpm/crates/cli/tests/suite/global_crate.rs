@@ -121,6 +121,14 @@ fn a_crate_is_added_updated_and_removed_globally() {
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo"]));
     assert_eq!(listed_version(&root, &url), "1.0.0");
 
+    // A record that cannot be read is reported, and adding the crate again
+    // repairs it.
+    let record = root.path().join("pnpm-home/global/v11/crate-demo/crate.json");
+    fs::write(&record, "{").unwrap();
+    assert!(!pnpm(&root, &url, &["ls", "-g"]).status.success());
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1"]));
+    assert_eq!(listed_version(&root, &url), "1.0.0");
+
     // An update puts back a command that is gone.
     fs::remove_file(global_bin(&root).join("demo-extra")).unwrap();
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo", "pkg:cargo/demo"]));

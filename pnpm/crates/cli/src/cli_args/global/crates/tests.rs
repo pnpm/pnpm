@@ -46,9 +46,13 @@ fn crate_selectors_are_split_from_the_other_params() {
 fn a_crate_is_found_by_any_spelling_of_its_name() {
     let dir = tempfile::tempdir().unwrap();
     install(dir.path(), &record("Cargo_Tool", &["cargo-tool"]));
-    let installed = installed_crate(dir.path(), "cargo-tool").unwrap();
+    let installed = installed_crate(dir.path(), "cargo-tool").unwrap().unwrap();
     assert_eq!(installed.record.name, "Cargo_Tool");
-    assert!(installed_crate(dir.path(), "cargo-other").is_none());
+    assert!(installed_crate(dir.path(), "cargo-other").unwrap().is_none());
+
+    // A record that cannot be read is not an absent crate.
+    fs::write(link_path(dir.path(), "cargo-tool").join(RECORD_FILE), "{").unwrap();
+    assert!(installed_crate(dir.path(), "cargo-tool").is_err());
 }
 
 #[test]
@@ -58,7 +62,7 @@ fn a_crate_takes_only_free_bin_slots_and_its_own() {
     fs::create_dir_all(&bin_dir).unwrap();
     fs::write(bin_dir.join("rg"), "").unwrap();
     install(dir.path(), &record("ripgrep", &["rg"]));
-    let previous = installed_crate(dir.path(), "ripgrep");
+    let previous = installed_crate(dir.path(), "ripgrep").unwrap();
 
     check_bins_free(&bin_dir, &record("ripgrep", &["rg", "rg-extra"]), previous.as_ref()).unwrap();
     let error = check_bins_free(&bin_dir, &record("other", &["rg"]), None).unwrap_err();

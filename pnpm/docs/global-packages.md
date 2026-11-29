@@ -143,8 +143,8 @@ pnpm remove -g crate:ripgrep
 ```
 
 * `pnpm list -g` lists the crate as `crate:<name>`.
-* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release and records that release as the new requirement.
-* A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables. So does a package that brings a bin a crate holds.
+* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release. If the crate was added with a requirement, that release becomes the new one.
+* A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables, unless the command is the crate's own from an earlier install. So does a package that brings a bin a crate holds.
 * `pnpm outdated -g` does not check crates.
 
 :::warning

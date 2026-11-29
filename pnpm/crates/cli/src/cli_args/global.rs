@@ -430,7 +430,7 @@ async fn update_crates<Reporter: self::Reporter + 'static>(
             miette::miette!("{param} is not installed globally")
         })?
     } else if params.is_empty() && selected_hashes.is_none() {
-        target.installed_crates()
+        target.installed_crates()?
     } else {
         Vec::new()
     };
@@ -506,10 +506,10 @@ fn updatable_global_packages(
 }
 
 /// The global installs `pnpm ls -g` lists beside the npm packages.
-pub(crate) fn global_tools(config: &Config) -> Vec<pnpm_global::GlobalTool> {
+pub(crate) fn global_tools(config: &Config) -> miette::Result<Vec<pnpm_global::GlobalTool>> {
     let mut tools = rust::global_tools(config);
-    tools.extend(crates::global_tools(config));
-    tools
+    tools.extend(crates::global_tools(config)?);
+    Ok(tools)
 }
 
 /// Whether `params` name the Rust toolchain, and the params left for the

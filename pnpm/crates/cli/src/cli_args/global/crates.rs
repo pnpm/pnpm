@@ -60,6 +60,7 @@ use std::{
     collections::HashSet,
     env::consts::EXE_SUFFIX,
     fs,
+    io,
     path::{
         Path,
         PathBuf,
@@ -117,19 +118,34 @@ fn link_path(global_pkg_dir: &Path, name: &str) -> PathBuf {
     global_pkg_dir.join(format!("{LINK_PREFIX}{name}"))
 }
 
-fn installed_crate(global_pkg_dir: &Path, name: &str) -> Option<InstalledCrate> {
+fn installed_crate(global_pkg_dir: &Path, name: &str) -> miette::Result<Option<InstalledCrate>> {
     read_installed(link_path(global_pkg_dir, name))
 }
 
-fn read_installed(link: PathBuf) -> Option<InstalledCrate> {
-    let record = fs::read(link.join(RECORD_FILE)).ok()?;
-    let record = serde_json::from_slice(&record).ok()?;
-    Some(InstalledCrate { record, link })
+/// The crate installed behind `link`. `None` when there is none. A record
+/// that cannot be read fails: the crate's bins are still linked.
+fn read_installed(link: PathBuf) -> miette::Result<Option<InstalledCrate>> {
+    let record_file = link.join(RECORD_FILE);
+    let record = match fs::read(&record_file) {
+        Ok(record) => record,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(error)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("read {}", record_file.display()));
+        }
+    };
+    let record = serde_json::from_slice(&record)
+        .into_diagnostic()
+        .wrap_err_with(|| {
+            format!("parse {}. Add the crate again to repair it", record_file.display())
+        })?;
+    Ok(Some(InstalledCrate { record, link }))
 }
 
-fn installed_crates(global_pkg_dir: &Path) -> Vec<InstalledCrate> {
-    let Ok(entries) = fs::read_dir(global_pkg_dir) else { return Vec::new() };
-    let mut crates: Vec<InstalledCrate> = entries
+fn installed_crates(global_pkg_dir: &Path) -> miette::Result<Vec<InstalledCrate>> {
+    let Ok(entries) = fs::read_dir(global_pkg_dir) else { return Ok(Vec::new()) };
+    let links = entries
         .flatten()
         .filter(|entry| {
             entry
@@ -137,11 +153,13 @@ fn installed_crates(global_pkg_dir: &Path) -> Vec<InstalledCrate> {
                 .to_string_lossy()
                 .starts_with(LINK_PREFIX)
         })
-        .map(|entry| entry.path())
-        .filter_map(read_installed)
-        .collect();
+        .map(|entry| entry.path());
+    let mut crates = Vec::new();
+    for link in links {
+        crates.extend(read_installed(link)?);
+    }
     crates.sort_by(|a, b| a.record.name.cmp(&b.record.name));
-    crates
+    Ok(crates)
 }
 
 /// The installed crates `names` select. Fails with what `not_installed`
@@ -153,7 +171,7 @@ pub(super) fn requested_crates(
 ) -> miette::Result<Vec<InstalledCrate>> {
     let mut crates: Vec<InstalledCrate> = Vec::new();
     for name in names {
-        let installed = installed_crate(global_pkg_dir, name)
+        let installed = installed_crate(global_pkg_dir, name)?
             .ok_or_else(|| not_installed(format!("{PROTOCOL}{name}")))?;
         // Two spellings of one name select one crate.
         if crates
@@ -235,6 +253,11 @@ impl GlobalInstallTarget<'_> {
             .iter()
             .all(|bin| {
                 bin_slot_exists(self.global_bin_dir, bin)
+                    // What a command prompt runs.
+                    && (!cfg!(windows)
+                        || self.global_bin_dir
+                            .join(format!("{bin}.cmd"))
+                            .is_file())
                     && installed.link
                         .join(BIN_DIR)
                         .join(format!("{bin}{EXE_SUFFIX}"))
@@ -259,8 +282,13 @@ impl GlobalInstallTarget<'_> {
             .into_diagnostic()
             .wrap_err("create the global packages directory")?;
         let _global_bin_lock = acquire_global_bin_lock(self.global_bin_dir)?;
+        // Adding a crate again repairs a record that cannot be read. The
+        // bins that install linked are unknown, so no slot is refused.
         let previous = installed_crate(self.global_pkg_dir, &record.name);
-        check_bins_free(self.global_bin_dir, &record, previous.as_ref())?;
+        if let Ok(previous) = &previous {
+            check_bins_free(self.global_bin_dir, &record, previous.as_ref())?;
+        }
+        let previous = previous.ok().flatten();
         let install_dir = create_install_dir(self.global_pkg_dir)
             .into_diagnostic()
             .wrap_err("create global install dir")?;
@@ -312,11 +340,8 @@ impl GlobalInstallTarget<'_> {
         let _global_bin_lock = acquire_global_bin_lock(self.global_bin_dir)?;
         // Read again under the lock: an update that ran since the selection
         // may have changed the executables.
-        let crates = crates
-            .iter()
-            .map(|selected| selected.link.clone())
-            .filter_map(read_installed);
-        for installed in crates {
+        for selected in crates {
+            let Some(installed) = read_installed(selected.link.clone())? else { continue };
             remove_bin_slots(self.global_bin_dir, &installed.record.bins)?;
             let install_dir = fs::canonicalize(&installed.link).ok();
             pnpm_fs::remove_symlink_dir(&installed.link)
@@ -330,7 +355,7 @@ impl GlobalInstallTarget<'_> {
         Ok(())
     }
 
-    pub(super) fn installed_crates(&self) -> Vec<InstalledCrate> {
+    pub(super) fn installed_crates(&self) -> miette::Result<Vec<InstalledCrate>> {
         installed_crates(self.global_pkg_dir)
     }
 }
@@ -365,7 +390,7 @@ pub(super) fn check_crate_bin_conflicts(
     if providers.is_empty() {
         return Ok(());
     }
-    for installed in installed_crates(global_pkg_dir) {
+    for installed in installed_crates(global_pkg_dir)? {
         let Some(bin) = installed.record.bins
             .iter()
             .find(|bin| providers.contains_key(*bin))
@@ -445,16 +470,17 @@ fn bin_source(link: PathBuf, record: &CrateRecord) -> PackageBinSource {
 }
 
 /// The crates `pnpm ls -g` lists beside the npm packages.
-pub(crate) fn global_tools(config: &Config) -> Vec<GlobalTool> {
-    let Some(global_pkg_dir) = config.global_pkg_dir.as_deref() else { return Vec::new() };
-    installed_crates(global_pkg_dir)
+pub(crate) fn global_tools(config: &Config) -> miette::Result<Vec<GlobalTool>> {
+    let Some(global_pkg_dir) = config.global_pkg_dir.as_deref() else { return Ok(Vec::new()) };
+    let tools = installed_crates(global_pkg_dir)?
         .into_iter()
         .map(|installed| GlobalTool {
             name: format!("{PROTOCOL}{}", installed.record.name),
             version: installed.record.version,
             location: installed.link,
         })
-        .collect()
+        .collect();
+    Ok(tools)
 }
 
 fn report<Reporter: self::Reporter>(message: String) {

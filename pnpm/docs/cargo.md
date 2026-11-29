@@ -56,7 +56,7 @@ pnpm writes the dependency into `Cargo.toml` without reformatting anything else 
 
 A crate that an earlier install unpacked into the store is linked as it is, without comparing its files with the store again. [`verifyStoreIntegrity`](./settings/store.md#verifystoreintegrity) applies when a crate is unpacked. `pnpm install --force` unpacks every crate again.
 
-`cargo build` then compiles offline against the vendored sources. An install does not compile anything. Only [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) and [`pnpm add -g crate:<name>`](./global-packages.md#crates) build a crate. Cargo 1.95 and later read the include.
+`cargo build` then compiles offline against the vendored sources. An install of a project does not compile anything. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) and [`pnpm add -g crate:<name>`](./global-packages.md#crates). Cargo 1.95 and later read the include.
 
 Without `.pnpm`, for example in a fresh clone, Cargo skips the include and fetches crates from their registry as usual.
 
