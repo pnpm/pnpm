@@ -26,7 +26,6 @@ use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,
 };
-use indexmap::IndexMap;
 use license::classify_license;
 use metadata::{
     SanitizedNamedRegistry,
@@ -104,7 +103,6 @@ use walk::{
     TransitiveEdges,
     WalkContext,
     WalkStores,
-    component_walk_context,
     walk_importer_components,
 };
 use workspace::{
