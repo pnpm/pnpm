@@ -5,7 +5,9 @@ use super::{
     LockedSystem,
     Lockfile,
     LockfileError,
+    Scope,
 };
+use crate::manifest::Group;
 use pnpz_nix_store::{
     NarHash,
     StorePath,
@@ -36,6 +38,7 @@ fn lockfile() -> Lockfile {
     let package = LockedPackage {
         specifier: "latest".to_string(),
         version: "2.12.1".to_string(),
+        group: Group::Runtime,
         systems: [("x86_64-linux".to_string(), system)].into(),
     };
     let closure = [(path(HELLO), locked(&[GLIBC, HELLO])), (path(GLIBC), locked(&[]))].into();
@@ -112,10 +115,30 @@ fn rejects_another_lockfile_version() {
 fn lists_the_environment_of_a_system() {
     let lockfile = lockfile();
     let paths: Vec<String> = lockfile
-        .environment_paths("x86_64-linux")
+        .environment_paths("x86_64-linux", Scope::Everything)
         .into_iter()
         .map(ToString::to_string)
         .collect();
     assert_eq!(paths, [HELLO]);
-    assert_eq!(lockfile.environment_paths("aarch64-darwin"), Vec::<&StorePath>::new());
+    assert_eq!(
+        lockfile.environment_paths("aarch64-darwin", Scope::Everything),
+        Vec::<&StorePath>::new(),
+    );
+}
+
+#[test]
+fn a_development_package_is_marked_and_left_out_of_the_runtime_scope() {
+    let temp = TempDir::new().unwrap();
+    let mut lockfile = lockfile();
+    lockfile.packages.get_mut("hello").unwrap().group = Group::Development;
+    lockfile.save(temp.path()).unwrap();
+
+    let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
+    assert!(text.contains("    version: 2.12.1\n    group: development\n    systems:\n"), "{text}");
+    assert_eq!(Lockfile::load(temp.path()).unwrap(), Some(lockfile.clone()));
+    assert_eq!(lockfile.environment_paths("x86_64-linux", Scope::Everything).len(), 1);
+    assert_eq!(
+        lockfile.environment_paths("x86_64-linux", Scope::Runtime),
+        Vec::<&StorePath>::new(),
+    );
 }

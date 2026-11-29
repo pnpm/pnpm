@@ -10,7 +10,10 @@ use pnpz::{
         install_closure,
     },
     lockfile::Lockfile,
-    manifest::Manifest,
+    manifest::{
+        Group,
+        Manifest,
+    },
     project::{
         LockError,
         is_up_to_date,
@@ -25,7 +28,7 @@ use std::fs;
 fn manifest(specs: &[&str]) -> Manifest {
     let mut manifest = Manifest::default();
     for spec in specs {
-        manifest.add(spec).unwrap();
+        manifest.add(spec, Group::Runtime).unwrap();
     }
     manifest
 }
@@ -135,6 +138,28 @@ async fn an_unchanged_manifest_keeps_its_locked_versions() {
         .unwrap();
 
     assert_eq!(second, first);
+    catalog_entry.expect(1).assert_async().await;
+}
+
+#[tokio::test]
+async fn moving_a_package_to_another_group_keeps_its_locked_version() {
+    let mut remote = Remote::start().await;
+    let (tool, _) = remote.add_path("tool", "ran", &[], Served::Zstd).await;
+    let catalog_entry = remote.add_package("tool", "1.0.0", &tool).await;
+    let first = locked(&remote, &manifest(&["tool"])).await.unwrap();
+    let mut moved = manifest(&[]);
+    moved.add("tool", Group::Development).unwrap();
+    assert!(!is_up_to_date(&moved, &first, &systems()));
+
+    let (catalog, cache) = remote.clients();
+    let second = lock(&moved, Some(&first), &systems(), (&catalog, &cache))
+        .await
+        .unwrap();
+
+    assert!(is_up_to_date(&moved, &second, &systems()));
+    assert_eq!(second.packages["tool"].group, Group::Development);
+    assert_eq!(second.packages["tool"].systems, first.packages["tool"].systems);
+    assert_eq!(second.closures, first.closures);
     catalog_entry.expect(1).assert_async().await;
 }
 

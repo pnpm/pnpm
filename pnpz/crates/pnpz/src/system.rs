@@ -25,3 +25,25 @@ pub fn host_system() -> Result<String, UnsupportedHostError> {
         _ => Err(UnsupportedHostError),
     }
 }
+
+/// Linux on the processor of the system `host`: what an image built on that
+/// host runs on unless told otherwise.
+#[must_use]
+pub fn image_system(host: &str) -> String {
+    let processor = host.split_once('-').map_or(host, |(processor, _)| processor);
+    format!("{processor}-linux")
+}
+
+/// The name image formats give the processor of `system`, or `None` when
+/// `system` is not a Linux that an image can be for.
+#[must_use]
+pub fn image_architecture(system: &str) -> Option<&'static str> {
+    match system {
+        "x86_64-linux" => Some("amd64"),
+        "aarch64-linux" => Some("arm64"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

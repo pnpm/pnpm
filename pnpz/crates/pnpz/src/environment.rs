@@ -1,8 +1,19 @@
 use crate::{
-    lockfile::Lockfile,
+    lockfile::{
+        Lockfile,
+        Scope,
+    },
+    manifest::Manifest,
     store::Store,
+    template::{
+        Segment,
+        segments,
+    },
 };
+use pnpz_nix_store::StorePath;
 use std::{
+    borrow::Cow,
+    collections::BTreeMap,
     env,
     ffi::OsString,
 };
@@ -14,7 +25,7 @@ use std::{
 /// only those `store` actually holds a `bin` directory for.
 pub fn search_path(lockfile: &Lockfile, system: &str, store: &Store) -> OsString {
     let package_directories = lockfile
-        .environment_paths(system)
+        .environment_paths(system, Scope::Everything)
         .into_iter()
         .filter(|path| {
             store
@@ -30,12 +41,55 @@ pub fn search_path(lockfile: &Lockfile, system: &str, store: &Store) -> OsString
     env::join_paths(directories).expect("store paths and inherited PATH entries hold no separator")
 }
 
-/// The store paths of `system`'s environment, for display.
+/// The variables `manifest` sets where the packages of `scope` are installed
+/// for `system`, with each placeholder replaced by its package's store path.
+///
+/// A variable that names a package outside that set is left out: it applies
+/// only where every package it names is installed.
 #[must_use]
-pub fn describe(lockfile: &Lockfile, system: &str) -> Vec<String> {
-    lockfile.packages
+pub fn variables(
+    manifest: &Manifest,
+    lockfile: &Lockfile,
+    system: &str,
+    scope: Scope,
+) -> Vec<(String, String)> {
+    let installed: BTreeMap<&str, &StorePath> = lockfile
+        .packages_for(system, scope)
+        .filter_map(|(name, _, locked)| Some((name, locked.primary_output()?)))
+        .collect();
+    manifest
+        .env()
         .iter()
-        .filter(|(_, package)| package.systems.contains_key(system))
-        .map(|(name, package)| format!("{name} {}", package.version))
+        .filter_map(|(variable, template)| {
+            Some((variable.clone(), rendered(template, &installed)?))
+        })
         .collect()
 }
+
+/// `template` with its placeholders replaced, or `None` when it names a
+/// package that `installed` lacks.
+fn rendered(template: &str, installed: &BTreeMap<&str, &StorePath>) -> Option<String> {
+    segments(template)
+        .expect("values are validated when the manifest loads")
+        .into_iter()
+        .map(|segment| match segment {
+            Segment::Text(text) => Some(Cow::Borrowed(text)),
+            Segment::Package(name) => installed
+                .get(name)
+                .map(ToString::to_string)
+                .map(Cow::Owned),
+        })
+        .collect()
+}
+
+/// The packages of `system` and `scope` with their versions, for display.
+#[must_use]
+pub fn describe(lockfile: &Lockfile, system: &str, scope: Scope) -> Vec<String> {
+    lockfile
+        .packages_for(system, scope)
+        .map(|(name, package, _)| format!("{name} {}", package.version))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

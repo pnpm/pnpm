@@ -16,8 +16,12 @@ use crate::{
         LockedPackage,
         LockedSystem,
         Lockfile,
+        Scope,
     },
-    manifest::Manifest,
+    manifest::{
+        Declaration,
+        Manifest,
+    },
 };
 use derive_more::{
     Display,
@@ -56,16 +60,22 @@ pub fn is_up_to_date(manifest: &Manifest, lockfile: &Lockfile, systems: &[String
     wanted.len() == lockfile.packages.len()
         && wanted
             .iter()
-            .all(|(name, specifier)| {
+            .all(|(name, declaration)| {
                 lockfile.packages
                     .get(name)
-                    .is_some_and(|locked| is_reusable(locked, specifier, systems))
+                    .is_some_and(|locked| is_current(locked, declaration, systems))
             })
         && systems
             .iter()
             .all(|system| lockfile.closures.contains_key(system))
 }
 
+fn is_current(locked: &LockedPackage, declaration: &Declaration, systems: &[String]) -> bool {
+    locked.group == declaration.group && is_reusable(locked, &declaration.specifier, systems)
+}
+
+/// Whether `locked` still resolves `specifier` on every one of `systems`,
+/// whatever group the package is in now.
 fn is_reusable(locked: &LockedPackage, specifier: &str, systems: &[String]) -> bool {
     locked.specifier == specifier
         && systems
@@ -88,16 +98,18 @@ pub async fn lock(
         manifest
             .packages()
             .into_iter()
-            .map(|(name, specifier)| async {
+            .map(|(name, declaration)| async {
                 let reusable = previous
                     .and_then(|lockfile| lockfile.packages.get(&name))
-                    .filter(|locked| is_reusable(locked, &specifier, systems));
+                    .filter(|locked| is_reusable(locked, &declaration.specifier, systems));
                 let package = if let Some(locked) = reusable {
-                    locked.clone()
+                    LockedPackage { group: declaration.group, ..locked.clone() }
                 } else {
-                    let resolved =
-                        catalog.resolve(&name, &specifier).await.map_err(LockError::Catalog)?;
-                    locked_package(&name, specifier, resolved, systems)?
+                    let resolved = catalog
+                        .resolve(&name, &declaration.specifier)
+                        .await
+                        .map_err(LockError::Catalog)?;
+                    locked_package(&name, declaration, resolved, systems)?
                 };
                 Ok::<_, LockError>((name, package))
             }),
@@ -110,7 +122,7 @@ pub async fn lock(
     };
     for system in systems {
         let roots: Vec<StorePath> = lockfile
-            .environment_paths(system)
+            .environment_paths(system, Scope::Everything)
             .into_iter()
             .cloned()
             .collect();
@@ -122,7 +134,7 @@ pub async fn lock(
 
 fn locked_package(
     name: &str,
-    specifier: String,
+    declaration: Declaration,
     resolved: CatalogPackage,
     systems: &[String],
 ) -> Result<LockedPackage, LockError> {
@@ -145,5 +157,6 @@ fn locked_package(
             }),
         })
         .collect::<Result<_, _>>()?;
-    Ok(LockedPackage { specifier, version, systems: locked_systems })
+    let Declaration { specifier, group } = declaration;
+    Ok(LockedPackage { specifier, version, group, systems: locked_systems })
 }

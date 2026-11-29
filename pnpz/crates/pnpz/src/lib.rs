@@ -6,6 +6,7 @@ pub mod binary_cache;
 pub mod catalog;
 pub mod closure;
 pub mod environment;
+pub mod image;
 pub mod install;
 pub mod lockfile;
 pub mod manifest;
@@ -14,6 +15,7 @@ pub mod project;
 pub mod sandbox;
 pub mod store;
 pub mod system;
+pub mod template;
 
 pub use cli::run;
 pub use pnpm_network::ThrottledClient;

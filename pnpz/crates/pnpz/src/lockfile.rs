@@ -1,3 +1,4 @@
+use crate::manifest::Group;
 use derive_more::{
     Display,
     Error,
@@ -48,8 +49,29 @@ pub struct LockedPackage {
     /// The version the manifest asked for when this entry was resolved.
     pub specifier: String,
     pub version: String,
+    #[serde(default, skip_serializing_if = "Group::is_runtime")]
+    pub group: Group,
     /// Keyed by system.
     pub systems: BTreeMap<String, LockedSystem>,
+}
+
+/// Which packages an environment is built from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Every package: what a command of the project runs with.
+    Everything,
+    /// The [`Group::Runtime`] packages: what an exported image holds.
+    Runtime,
+}
+
+impl Scope {
+    const fn includes(self, group: Group) -> bool {
+        match (self, group) {
+            (Self::Everything, Group::Runtime | Group::Development)
+            | (Self::Runtime, Group::Runtime) => true,
+            (Self::Runtime, Group::Development) => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +83,17 @@ pub struct LockedSystem {
     pub attr: String,
     /// The outputs an install puts in the environment, keyed by output name.
     pub outputs: BTreeMap<String, StorePath>,
+}
+
+impl LockedSystem {
+    /// The output a reference to the package as a whole means: `out`, or the
+    /// first output of a package that has none by that name.
+    #[must_use]
+    pub fn primary_output(&self) -> Option<&StorePath> {
+        self.outputs
+            .get("out")
+            .or_else(|| self.outputs.values().next())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,13 +146,27 @@ impl Lockfile {
         fs::write(&path, text).map_err(|source| LockfileError::Write { path, source })
     }
 
-    /// The store paths `system`'s environment is built from, in package order.
-    #[must_use]
-    pub fn environment_paths(&self, system: &str) -> Vec<&StorePath> {
+    /// The packages of `scope` that have a build for `system`, in name order.
+    pub fn packages_for(
+        &self,
+        system: &str,
+        scope: Scope,
+    ) -> impl Iterator<Item = (&str, &LockedPackage, &LockedSystem)> {
         self.packages
-            .values()
-            .filter_map(|package| package.systems.get(system))
-            .flat_map(|locked| locked.outputs.values())
+            .iter()
+            .filter(move |(_, package)| scope.includes(package.group))
+            .filter_map(move |(name, package)| {
+                let locked = package.systems.get(system)?;
+                Some((name.as_str(), package, locked))
+            })
+    }
+
+    /// The store paths the environment of `system` and `scope` is built
+    /// from, in package order.
+    #[must_use]
+    pub fn environment_paths(&self, system: &str, scope: Scope) -> Vec<&StorePath> {
+        self.packages_for(system, scope)
+            .flat_map(|(_, _, locked)| locked.outputs.values())
             .collect()
     }
 }

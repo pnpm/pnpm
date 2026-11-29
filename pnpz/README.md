@@ -20,12 +20,60 @@ pnpz shell
 
 | Command | Does |
 | --- | --- |
-| `pnpz add <name>[@<version>]...` | Adds packages to `pnpz.yaml`, locks them in `pnpz-lock.yaml`, and installs them. |
+| `pnpz add [--dev] <name>[@<version>]...` | Adds packages to `pnpz.yaml`, locks them in `pnpz-lock.yaml`, and installs them. |
 | `pnpz install [--frozen]` | Installs what `pnpz.yaml` lists. `--frozen` fails when the lockfile is out of date. |
 | `pnpz run <command>...` | Runs a command with the packages on `PATH`, installing them first if needed. |
 | `pnpz shell` | Starts `$SHELL` the same way. |
+| `pnpz export --tag <name> [<command>...]` | Writes a container image of the packages. See [Images](#images). |
 
 Every command uses the nearest `pnpz.yaml` at or above the current directory.
+
+## The manifest
+
+```yaml
+packages:
+  - nodejs@22
+  - cacert
+devPackages:
+  - gcc
+  - python3
+env:
+  SSL_CERT_FILE: ${cacert}/etc/ssl/certs/ca-bundle.crt
+systems:
+  - x86_64-linux
+  - aarch64-linux
+```
+
+| Key | Holds |
+| --- | --- |
+| `packages` | What the project needs wherever it runs. |
+| `devPackages` | What only development and builds need. `pnpz add --dev` adds here, and an image leaves these out. |
+| `env` | Variables for `pnpz run`, `pnpz shell`, and images. `${<package>}` is the store path of that package. A variable that names a package the environment lacks, as `devPackages` are in an image, is not set there. |
+| `systems` | The platforms to lock. Without it, the platform of the machine. |
+
+## Images
+
+```sh
+pnpz export --tag app --copy dist:/app --workdir /app node server.js | podman load
+```
+
+The image holds the store paths `packages` need, and nothing from a base
+image. It is a `docker-archive`, the format `docker load` takes.
+
+| In the image | Source |
+| --- | --- |
+| `/nix/store` | One layer for each store path, so that images share the layers of the packages they have in common. |
+| `/usr/bin`, and `/bin` as a link to it | A link to each command of `packages`, for programs that look there. `PATH` is `/usr/bin`. |
+| `/tmp`, and the users `root` and `nobody` | Always. |
+| Files of the project | `--copy <source>:<path in the image>`. |
+| Variables | `env` of the manifest, then `--env <name>=<value>`. |
+
+- `/bin/sh` and `/usr/bin/env` exist only when a package provides them. `bash`
+  and `coreutils` do.
+- `--system aarch64-linux` writes the image of another platform that `systems`
+  lists. Nothing from the image runs during an export.
+- `--output <file>` writes a file. Without it the image goes to standard output.
+- The same lockfile and files give the same image, byte for byte.
 
 ## Used in this repository
 
@@ -76,8 +124,11 @@ user namespaces.
 - Sharing a store with an installed Nix. A `/nix` that pnpz cannot write to is
   hidden inside `pnpz run` by pnpz's own store.
 - Libraries for compiling against. Only a package's default outputs are
-  installed, which leaves out the `dev` output that holds headers, and the
-  environment sets `PATH` only.
+  installed, which leaves out the `dev` output that holds headers, and no
+  variable points a compiler at them unless `env` sets it.
+- Images: pushing to a registry without `podman`, compressed layers, a user
+  other than `root`, and labels. The images were loaded with `podman` and read
+  with `skopeo` and `crane`, never with Docker.
 - Using the packages outside `pnpz run` and `pnpz shell`, for example from an
   editor, when the store is not at `/nix`.
 - Symlinks in the store keep the time they were created at. Nix dates them one

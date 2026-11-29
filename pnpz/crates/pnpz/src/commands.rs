@@ -1,3 +1,5 @@
+pub mod export;
+
 use crate::{
     binary_cache::{
         BinaryCache,
@@ -13,16 +15,20 @@ use crate::{
     environment::{
         describe,
         search_path,
+        variables,
     },
     install::{
         install_closure,
         missing_paths,
     },
     lockfile::{
+        Closure,
         LOCKFILE_NAME,
         Lockfile,
+        Scope,
     },
     manifest::{
+        Group,
         MANIFEST_FILE_NAME,
         Manifest,
     },
@@ -103,11 +109,11 @@ fn remotes() -> miette::Result<(Catalog, BinaryCache)> {
     Ok((catalog, cache))
 }
 
-pub fn add(specs: &[String]) -> miette::Result<()> {
+pub fn add(specs: &[String], group: Group) -> miette::Result<()> {
     let project = Project::open()?;
     let mut manifest = Manifest::load(&project.directory)?;
     for spec in specs {
-        manifest.add(spec)?;
+        manifest.add(spec, group)?;
     }
     block_on(synchronize(&project, &manifest, Frozen::No))?;
     manifest.save(&project.directory)?;
@@ -149,32 +155,62 @@ async fn synchronize(
 ) -> miette::Result<Lockfile> {
     let started = Instant::now();
     let (catalog, cache) = remotes()?;
+    let lockfile = locked(project, manifest, frozen, (&catalog, &cache)).await?;
+    let closure = closure_of(&lockfile, &project.system)?;
+    let packages = describe(&lockfile, &project.system, Scope::Everything);
+    eprintln!("Packages: {}", packages.join(", "));
+    fetch(&project.store, &cache, closure, started).await?;
+    Ok(lockfile)
+}
+
+/// The project's lockfile, brought up to date with `manifest` unless
+/// `frozen`.
+async fn locked(
+    project: &Project,
+    manifest: &Manifest,
+    frozen: Frozen,
+    (catalog, cache): (&Catalog, &BinaryCache),
+) -> miette::Result<Lockfile> {
     let systems = wanted_systems(manifest, &project.system);
-    let lockfile = match Lockfile::load(&project.directory)? {
-        Some(lockfile) if is_up_to_date(manifest, &lockfile, &systems) => lockfile,
-        _ if frozen == Frozen::Yes => {
-            return Err(miette!(
-                code = "ERR_PNPZ_OUTDATED_LOCKFILE",
-                "{LOCKFILE_NAME} is not up to date with {MANIFEST_FILE_NAME}",
-            ));
-        }
+    match Lockfile::load(&project.directory)? {
+        Some(lockfile) if is_up_to_date(manifest, &lockfile, &systems) => Ok(lockfile),
+        _ if frozen == Frozen::Yes => Err(miette!(
+            code = "ERR_PNPZ_OUTDATED_LOCKFILE",
+            "{LOCKFILE_NAME} is not up to date with {MANIFEST_FILE_NAME}",
+        )),
         previous => {
-            let lockfile = lock(manifest, previous.as_ref(), &systems, (&catalog, &cache)).await?;
+            let lockfile = lock(manifest, previous.as_ref(), &systems, (catalog, cache)).await?;
             lockfile.save(&project.directory)?;
-            lockfile
+            Ok(lockfile)
         }
-    };
-    let closure = lockfile.closures
-        .get(&project.system)
+    }
+}
+
+/// Every store path `lockfile` locks for `system`.
+fn closure_of<'lockfile>(
+    lockfile: &'lockfile Lockfile,
+    system: &str,
+) -> miette::Result<&'lockfile Closure> {
+    lockfile.closures
+        .get(system)
         .ok_or_else(|| {
             miette!(
                 code = "ERR_PNPZ_SYSTEM_NOT_LOCKED",
-                "{MANIFEST_FILE_NAME} does not list {}",
-                project.system
+                help = "add it to `systems` in {MANIFEST_FILE_NAME}",
+                "{MANIFEST_FILE_NAME} does not list {system}",
             )
-        })?;
-    eprintln!("Packages: {}", describe(&lockfile, &project.system).join(", "));
-    let summary = install_closure(&cache, &project.store, closure, |path, locked| {
+        })
+}
+
+/// Downloads the paths of `closure` that `store` lacks, and reports what it
+/// did.
+async fn fetch(
+    store: &Store,
+    cache: &BinaryCache,
+    closure: &Closure,
+    started: Instant,
+) -> miette::Result<()> {
+    let summary = install_closure(cache, store, closure, |path, locked| {
         eprintln!("  + {} ({})", path.name(), megabytes(locked.nar_size));
     })
     .await?;
@@ -185,7 +221,7 @@ async fn synchronize(
         summary.reused_paths,
         started.elapsed().as_secs_f64(),
     );
-    Ok(lockfile)
+    Ok(())
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -194,8 +230,10 @@ fn megabytes(bytes: u64) -> String {
 
 pub fn run(command: &[OsString]) -> miette::Result<()> {
     let project = Project::open()?;
-    let lockfile = ready_lockfile(&project)?;
-    exec_in_environment(&project, &lockfile, command)
+    let manifest = Manifest::load(&project.directory)?;
+    let lockfile = ready_lockfile(&project, &manifest)?;
+    let variables = variables(&manifest, &lockfile, &project.system, Scope::Everything);
+    exec_in_environment(&project, &lockfile, variables, command)
 }
 
 pub fn shell() -> miette::Result<()> {
@@ -207,27 +245,27 @@ pub fn shell() -> miette::Result<()> {
 ///
 /// When nothing is missing this touches neither the network nor an async
 /// runtime, which keeps `pnpz run` cheap enough to wrap every command.
-fn ready_lockfile(project: &Project) -> miette::Result<Lockfile> {
-    let manifest = Manifest::load(&project.directory)?;
-    let systems = wanted_systems(&manifest, &project.system);
+fn ready_lockfile(project: &Project, manifest: &Manifest) -> miette::Result<Lockfile> {
+    let systems = wanted_systems(manifest, &project.system);
     let installed = Lockfile::load(&project.directory)?
         .filter(|lockfile| {
-            is_up_to_date(&manifest, lockfile, &systems)
+            is_up_to_date(manifest, lockfile, &systems)
                 && lockfile.closures
                     .get(&project.system)
                     .is_some_and(|closure| missing_paths(&project.store, closure).is_empty())
         });
     match installed {
         Some(lockfile) => Ok(lockfile),
-        None => block_on(synchronize(project, &manifest, Frozen::No)),
+        None => block_on(synchronize(project, manifest, Frozen::No)),
     }
 }
 
 /// Replaces this process with `command`, run where `/nix/store` holds the
-/// project's packages and `PATH` finds them.
+/// project's packages, `PATH` finds them, and `variables` are set.
 fn exec_in_environment(
     project: &Project,
     lockfile: &Lockfile,
+    variables: Vec<(String, String)>,
     command: &[OsString],
 ) -> miette::Result<()> {
     let process = if project.store.is_native() {
@@ -240,6 +278,7 @@ fn exec_in_environment(
     };
     let process = process
         .with_args(&command[1..])
+        .with_envs(variables)
         .with_env("PATH", search_path(lockfile, &project.system, &project.store));
     exec(process, command)
 }

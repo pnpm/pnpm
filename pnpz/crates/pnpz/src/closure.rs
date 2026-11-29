@@ -8,11 +8,16 @@ use crate::{
         LockedPath,
     },
 };
+use derive_more::{
+    Display,
+    Error,
+};
 use futures_util::{
     StreamExt as _,
     TryStreamExt as _,
     stream,
 };
+use miette::Diagnostic;
 use pnpz_nix_store::StorePath;
 
 /// How many narinfo requests run at once.
@@ -54,3 +59,43 @@ pub async fn resolve_closure(
     }
     Ok(closure)
 }
+
+#[derive(Debug, Display, Error, Diagnostic, Clone, PartialEq, Eq)]
+#[display("the lockfile names {reference} as a reference of {referrer}, and does not lock it")]
+#[diagnostic(code(ERR_PNPZ_LOCKFILE_INCOMPLETE), help("delete the lockfile and install again"))]
+pub struct UnlockedReferenceError {
+    referrer: String,
+    reference: String,
+}
+
+/// The entries of `closure` that `roots` need: the roots, and every path
+/// reached by following references from them.
+pub fn reachable(
+    closure: &Closure,
+    roots: &[&StorePath],
+) -> Result<Closure, UnlockedReferenceError> {
+    let mut reached = Closure::new();
+    let mut pending: Vec<(&StorePath, &StorePath)> = roots
+        .iter()
+        .map(|root| (*root, *root))
+        .collect();
+    while let Some((referrer, path)) = pending.pop() {
+        if reached.contains_key(path) {
+            continue;
+        }
+        let Some(locked) = closure.get(path) else {
+            let (referrer, reference) = (referrer.to_string(), path.to_string());
+            return Err(UnlockedReferenceError { referrer, reference });
+        };
+        reached.insert(path.clone(), locked.clone());
+        pending.extend(
+            locked.references
+                .iter()
+                .map(|reference| (path, reference)),
+        );
+    }
+    Ok(reached)
+}
+
+#[cfg(test)]
+mod tests;

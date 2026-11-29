@@ -1,4 +1,10 @@
-use crate::commands;
+use crate::{
+    commands::{
+        self,
+        export::ExportArguments,
+    },
+    manifest::Group,
+};
 use clap::{
     Parser,
     Subcommand,
@@ -22,6 +28,9 @@ enum Command {
         /// Packages as `<name>` or `<name>@<version>`, for example `python@3.12`.
         #[arg(required = true)]
         packages: Vec<String>,
+        /// Add them as development packages, which `export` leaves out.
+        #[arg(short = 'D', long)]
+        dev: bool,
     },
     /// Install the packages `pnpz.yaml` lists.
     Install {
@@ -36,6 +45,9 @@ enum Command {
     },
     /// Start a shell with the project's packages on `PATH`.
     Shell,
+    /// Write a container image that holds the project's packages, without
+    /// the development packages, to pipe into `podman load`.
+    Export(ExportArguments),
     /// Mounts a store at `/nix` and runs a command. `run` and `shell` call
     /// this in a fresh process, because namespaces need a single thread.
     #[command(name = "__enter", hide = true)]
@@ -50,7 +62,11 @@ enum Command {
 pub fn run() -> miette::Result<()> {
     match Args::parse().command {
         Command::Enter { store_root, command } => commands::enter(&store_root, &command),
-        Command::Add { packages } => commands::add(&packages),
+        Command::Add { packages, dev } => {
+            let group = if dev { Group::Development } else { Group::Runtime };
+            commands::add(&packages, group)
+        }
+        Command::Export(arguments) => commands::export::export(&arguments),
         Command::Install { frozen } => commands::install(frozen),
         Command::Run { command } => commands::run(&command),
         Command::Shell => commands::shell(),
