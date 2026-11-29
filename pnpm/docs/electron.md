@@ -19,7 +19,7 @@ them:
 
 ```yaml title="pnpm-workspace.yaml"
 nodeLinker: hoisted
-hoistingLimits: workspaces
+hoistingLimits: projects
 ```
 
 Then delete `node_modules` and run `pnpm install`.
