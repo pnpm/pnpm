@@ -31,8 +31,9 @@ pnpm store add express@4
 
 It also takes package tarballs or directories of tarballs that were downloaded
 some other way, searching directories recursively for `.tgz`, `.tar.gz`, and
-`.tar` archives. This prepares the store for an install without network access,
-such as a sandboxed build that downloads its sources ahead of time:
+`.tar` archives. A symlink to an archive is followed wherever it points. A
+symlinked directory is searched only if it points inside the directory. This
+prepares the store for an install without network access, such as a sandboxed build that downloads its sources ahead of time:
 
 ```sh
 pnpm store add ./tarballs

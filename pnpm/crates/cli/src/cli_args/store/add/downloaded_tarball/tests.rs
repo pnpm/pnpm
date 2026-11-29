@@ -105,23 +105,40 @@ fn a_directory_named_like_an_archive_still_expands() {
 }
 
 #[test]
-fn a_directory_with_package_json_or_no_tarballs_or_a_bare_package_name_stays_unexpanded() {
+fn a_directory_with_package_json_or_a_bare_package_name_stays_unexpanded() {
     let root = tempfile::tempdir().expect("create temp dir");
     let local_pkg = root.path().join("local-pkg");
     fs::create_dir_all(&local_pkg).expect("create local package dir");
     fs::write(local_pkg.join("package.json"), "{}").expect("write package.json");
     fs::write(local_pkg.join("bundled-1.0.0.tgz"), b"").expect("write bundled tarball");
-    let empty_dir = root.path().join("empty");
-    fs::create_dir_all(&empty_dir).expect("create empty dir");
     let bare_named_dir = root.path().join("lodash");
     fs::create_dir_all(&bare_named_dir).expect("create bare-named dir");
     fs::write(bare_named_dir.join("lodash-4.17.21.tgz"), b"").expect("write tarball");
 
-    let packages = vec!["./local-pkg".to_owned(), "./empty".to_owned(), "lodash".to_owned()];
+    let packages = vec!["./local-pkg".to_owned(), "lodash".to_owned()];
     assert_eq!(
         expand_tarball_directories(root.path(), &packages).expect("expand directories"),
         packages,
     );
+}
+
+#[test]
+fn a_directory_without_tarballs_is_rejected_by_name() {
+    let root = tempfile::tempdir().expect("create temp dir");
+    let empty_dir = root.path().join("empty");
+    fs::create_dir_all(&empty_dir).expect("create empty dir");
+    fs::write(empty_dir.join("README.md"), b"ignored").expect("write non-tarball");
+
+    let packages = vec!["./empty".to_owned()];
+    let err = expand_tarball_directories(root.path(), &packages)
+        .expect_err("a directory without tarballs must fail");
+    assert_eq!(
+        err.code()
+            .map(|code| code.to_string())
+            .as_deref(),
+        Some("ERR_PNPM_STORE_ADD_NO_TARBALLS")
+    );
+    assert!(err.to_string().contains("\"./empty\""), "err={err}");
 }
 
 #[test]
@@ -141,7 +158,7 @@ fn a_symlink_cycle_in_a_tarball_directory_is_visited_once() {
 }
 
 #[test]
-fn a_symlink_outside_the_tarball_directory_is_ignored() {
+fn a_symlinked_directory_outside_the_tarball_directory_is_not_searched() {
     let root = tempfile::tempdir().expect("create temp dir");
     let tarballs = root.path().join("tarballs");
     let outside = root.path().join("outside");
@@ -155,6 +172,29 @@ fn a_symlink_outside_the_tarball_directory_is_ignored() {
     assert_eq!(
         expand_tarball_directories(root.path(), &packages).expect("expand confined dir"),
         [format!("file:{}", tarballs.join("inside-1.0.0.tgz").display())],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_tarball_outside_the_tarball_directory_is_added() {
+    let root = tempfile::tempdir().expect("create temp dir");
+    let links = root.path().join("links");
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&links).expect("create links dir");
+    fs::create_dir_all(&outside).expect("create outside dir");
+    fs::write(links.join("inside-1.0.0.tgz"), b"").expect("write inside tarball");
+    fs::write(outside.join("outside-1.0.0.tgz"), b"").expect("write outside tarball");
+    std::os::unix::fs::symlink(outside.join("outside-1.0.0.tgz"), links.join("outside-1.0.0.tgz"))
+        .expect("link outside tarball");
+
+    let packages = vec!["./links".to_owned()];
+    assert_eq!(
+        expand_tarball_directories(root.path(), &packages).expect("expand linked tarballs"),
+        [
+            format!("file:{}", links.join("inside-1.0.0.tgz").display()),
+            format!("file:{}", links.join("outside-1.0.0.tgz").display()),
+        ],
     );
 }
 

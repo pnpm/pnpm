@@ -7,7 +7,12 @@ use super::{
     Reporter,
     lockfile_entries::LockfileEntries,
 };
+use derive_more::{
+    Display,
+    Error,
+};
 use miette::{
+    Diagnostic,
     IntoDiagnostic,
     WrapErr,
 };
@@ -47,10 +52,29 @@ pub(super) fn tarball_on_disk(
     local_file_tarball_path(package_url).map(|path| lockfile_dir.join(path))
 }
 
+/// A directory argument that holds no tarball to add.
+#[derive(Debug, Display, Error, Diagnostic)]
+#[display(
+    "Cannot add \"{package}\" to the store: the directory holds no .tgz, .tar.gz, or .tar files"
+)]
+#[diagnostic(
+    code(ERR_PNPM_STORE_ADD_NO_TARBALLS),
+    help("Symlinked directories that point outside it are not searched.")
+)]
+pub struct NoTarballsInDirectoryError {
+    #[error(not(source))]
+    pub package: String,
+}
+
 /// Expand any specifier in `packages` that names a directory of tarballs on
 /// disk into `file:` specifiers for the tarballs it holds. A directory with a
-/// root `package.json` or with no tarballs is left as-is so the resolver
-/// reports it as an unsupported local package specification.
+/// root `package.json` is left as-is so the resolver reports it as an
+/// unsupported local package specification.
+///
+/// A symlink to a tarball file is followed wherever it points, as the same
+/// file passed by its own path would be. A symlinked directory is searched
+/// only if it resolves inside the directory, so a link to `/` or to an
+/// ancestor does not walk the file system.
 pub(super) fn expand_tarball_directories(
     dir: &Path,
     packages: &[String],
@@ -72,12 +96,15 @@ fn tarballs_in_directory(dir: &Path, package: &str) -> miette::Result<Option<Vec
     let tarballs = collect_tarballs_in_dir(&root)
         .into_diagnostic()
         .wrap_err_with(|| format!("read tarball directory {}", root.display()))?;
-    Ok((!tarballs.is_empty()).then(|| {
+    if tarballs.is_empty() {
+        return Err(NoTarballsInDirectoryError { package: package.to_owned() }.into());
+    }
+    Ok(Some(
         tarballs
             .into_iter()
             .map(|path| format!("file:{}", path.display()))
-            .collect()
-    }))
+            .collect(),
+    ))
 }
 
 fn tarball_directory_path(dir: &Path, package: &str) -> Option<PathBuf> {
@@ -102,14 +129,13 @@ fn collect_tarballs_in_dir(root: &Path) -> io::Result<Vec<PathBuf>> {
         if !canonical.starts_with(&canonical_root) || !visited_dirs.insert(canonical) {
             continue;
         }
-        visit_tarball_dir(&dir, &canonical_root, &mut stack, &mut tarballs)?;
+        visit_tarball_dir(&dir, &mut stack, &mut tarballs)?;
     }
     Ok(tarballs)
 }
 
 fn visit_tarball_dir(
     dir: &Path,
-    canonical_root: &Path,
     stack: &mut Vec<PathBuf>,
     tarballs: &mut Vec<PathBuf>,
 ) -> io::Result<()> {
@@ -121,10 +147,7 @@ fn visit_tarball_dir(
     for path in entries {
         if path.is_dir() {
             subdirs.push(path);
-        } else if path.is_file()
-            && is_tarball_path(&path)
-            && dunce::canonicalize(&path)?.starts_with(canonical_root)
-        {
+        } else if path.is_file() && is_tarball_path(&path) {
             tarballs.push(path);
         }
     }
