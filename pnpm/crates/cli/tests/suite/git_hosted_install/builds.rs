@@ -183,6 +183,51 @@ fn run_prepare_script_for_git_hosted_dependencies() {
 }
 
 #[test]
+fn named_rebuild_restores_a_skipped_git_prepare() {
+    for linker in ["isolated", "hoisted"] {
+        assert_rebuild_restores_git_prepare(linker);
+    }
+}
+
+fn assert_rebuild_restores_git_prepare(linker: &str) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+    let repo = GitRepoFixture::init(root.path(), "git-widget");
+    repo.write_file(
+        "package.json",
+        r#"{"name":"git-widget","version":"1.0.0","files":["out.txt"],"scripts":{"prepare":"node build.cjs"}}"#,
+    );
+    repo.write_file("build.cjs", "require('fs').writeFileSync('out.txt', 'ready')");
+    let spec = repo.git_url_at(&repo.commit("initial"));
+    write_dependencies(&workspace, &[("git-widget", &spec)]);
+    allow_builds(&workspace, &[&format!("git-widget@{spec}")]);
+
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let output = workspace.join("node_modules/git-widget/out.txt");
+    assert!(!output.exists());
+    pnpm_at(&workspace)
+        .with_args(["rebuild", "unrelated"])
+        .assert()
+        .success();
+    assert!(!output.exists());
+    pnpm_at(&workspace)
+        .with_args(["rebuild", "git-widget"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(output).unwrap(), "ready");
+    drop((root, npmrc_info));
+}
+
+#[test]
 fn prepared_git_package_in_shared_store_still_requires_project_approval() {
     let CommandTempCwd {
         pacquet,

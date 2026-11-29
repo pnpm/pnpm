@@ -257,7 +257,7 @@ pub(crate) fn package_content_changed(
 /// fields mean the same thing at the two phases.
 #[derive(Clone, Copy)]
 pub(super) struct SlotReuse<'a> {
-    pub(super) runtime_archives: &'a super::RuntimeArchives,
+    pub(super) slot_replacements: &'a super::SlotReplacements,
     pub(super) packages: &'a HashMap<PackageKey, PackageMetadata>,
     pub(super) current_packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
     /// Replace the slot even when its recorded metadata is unchanged.
@@ -270,7 +270,7 @@ impl SlotReuse<'_> {
     /// as proof that the slot is already correct.
     pub(super) fn must_replace(&self, snapshot_key: &PackageKey) -> bool {
         self.force
-            || self.runtime_archives.must_replace(snapshot_key)
+            || self.slot_replacements.must_replace(snapshot_key)
             || package_content_changed(self.current_packages, self.packages, snapshot_key)
     }
 }

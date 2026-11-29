@@ -8,6 +8,7 @@ pub(crate) use cache_keys::{
     package_content_changed,
 };
 pub use pnpm_package_manifest::requires_build_from_cas_paths;
+pub(crate) use warm::is_git_hosted_resolution;
 
 pub use output::{
     CreateVirtualStoreOutput,
@@ -35,14 +36,14 @@ mod slot_linking;
 use slot_linking::LinkSlotsParallel;
 
 mod cache_keys;
-mod runtime_archives;
+mod slot_replacements;
 use cache_keys::{
     derive_cache_keys,
     integrity_equal,
     prefetch_keys,
     snapshot_deps_equal,
 };
-use runtime_archives::RuntimeArchives;
+use slot_replacements::SlotReplacements;
 
 use crate::{
     CasPathsByPkgId,
@@ -434,7 +435,7 @@ struct WantedEntries<'a> {
 
 /// What the warm and cold link batches share beyond their slots.
 struct LinkPlan<'a> {
-    runtime_archives: RuntimeArchives,
+    slot_replacements: SlotReplacements,
     /// Per-slot obsolete child aliases. Only survivors that already
     /// existed in the current lockfile and dropped a child contribute an
     /// entry; fresh packages and addition-only changes map to the empty

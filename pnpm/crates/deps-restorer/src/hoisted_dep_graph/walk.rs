@@ -411,6 +411,9 @@ pub(super) fn package_is_reusable(
     };
     !state.opts.force
         && (!is_directory || reuse_directory)
+        && !state.opts.rebuild.is_some_and(|rebuild| {
+            rebuild.refreshes_git_package(&resolved.pkg_key, &resolved.metadata.resolution)
+        })
         && state.opts.current_hoisted_locations.is_some_and(|locations| {
             locations
                 .get(reference)
