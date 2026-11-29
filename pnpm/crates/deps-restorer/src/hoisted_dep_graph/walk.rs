@@ -411,9 +411,6 @@ pub(super) fn package_is_reusable(
     };
     !state.opts.force
         && (!is_directory || reuse_directory)
-        && !state.opts.rebuild.is_some_and(|rebuild| {
-            rebuild.refreshes_git_package(&resolved.pkg_key, &resolved.metadata.resolution)
-        })
         && state.opts.current_hoisted_locations.is_some_and(|locations| {
             locations
                 .get(reference)
@@ -423,7 +420,14 @@ pub(super) fn package_is_reusable(
                 })
         })
         && !resolution_changed_at(state.prev_graph, dir, &resolved.metadata.resolution)
-        && package_present_at(modules, dir, expected_version.as_deref())
+        && package_present_at(
+            modules,
+            dir,
+            expected_version.as_deref(),
+            state.opts.rebuild.is_some_and(|rebuild| {
+                rebuild.selects_git_package(&resolved.pkg_key, &resolved.metadata.resolution)
+            }),
+        )
 }
 /// Workspace-kind hoister children are non-root workspace importers.
 /// Recurse into their (post-hoist, often-empty) dependencies under

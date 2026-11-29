@@ -15,6 +15,8 @@
 //! to nest. Hoisting decisions are made at directory granularity,
 //! not depPath granularity.
 
+pub(crate) use presence::installed_package_manifest;
+
 mod presence;
 use presence::{
     installability_skip,

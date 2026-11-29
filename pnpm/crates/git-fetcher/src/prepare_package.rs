@@ -123,7 +123,7 @@ pub fn prepare_package<Reporter: self::Reporter>(
     };
     let scripts = manifest.get("scripts").and_then(Value::as_object);
     if scripts.is_none_or(serde_json::Map::is_empty)
-        || !package_should_be_built(&manifest, &pkg_dir)
+        || !package_requires_prepare(&manifest, &pkg_dir)
     {
         return Ok(PreparedPackage { pkg_dir, should_be_built: false, ignored_build: false });
     }
@@ -476,7 +476,7 @@ pub fn resolve_package_build_permission(
 }
 
 /// Decide whether the package needs building.
-fn package_should_be_built(manifest: &Value, pkg_dir: &Path) -> bool {
+pub fn package_requires_prepare(manifest: &Value, pkg_dir: &Path) -> bool {
     let Some(scripts) = manifest.get("scripts").and_then(Value::as_object) else {
         return false;
     };

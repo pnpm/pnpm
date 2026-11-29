@@ -20,51 +20,31 @@ use std::{
     path::Path,
 };
 
-/// Whether a previous install left this package at `dir`, reached from
-/// `modules` without traversing a link. Requires a real directory
-/// holding a regular `package.json` whose `version` matches
-/// `expected_version` when pinned in the lockfile.
-///
-/// Mirrors pnpm's `dirHasPackageJsonWithVersion`, minus its fallback
-/// that trusts a directory whose manifest cannot be read, so an
-/// interrupted import is repaired rather than skipped.
-///
-/// The link checks keep the same promise. The linker writes real
-/// directories of regular files, so a link on the way to the manifest is
-/// not what a previous install left, and what the manifest reports
-/// belongs to whatever the link points at. Importing the package writes
-/// the lockfile's contents to that path either way, though only the last
-/// component of the path is cleared first, so a linked parent survives
-/// with the right package behind it.
+/// Read an installed manifest only from a real package directory and regular file.
+pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<serde_json::Value> {
+    let parent = dir.parent()?;
+    if parent != modules && !fs::symlink_metadata(parent).is_ok_and(|entry| entry.is_dir()) {
+        return None;
+    }
+    if !fs::symlink_metadata(dir).is_ok_and(|entry| entry.is_dir()) {
+        return None;
+    }
+    let manifest_path = dir.join("package.json");
+    if !fs::symlink_metadata(&manifest_path).is_ok_and(|entry| entry.is_file()) {
+        return None;
+    }
+    serde_json::from_slice(&fs::read(manifest_path).ok()?).ok()
+}
 pub(super) fn package_present_at(
     modules: &Path,
     dir: &Path,
     expected_version: Option<&str>,
+    rebuild_git: bool,
 ) -> bool {
-    // `lstat` follows every component but the last, so the directory
-    // holding the package needs a check of its own. `dir` is
-    // `modules.join(alias)` for a valid npm package name, so that is
-    // either `modules` itself or the `@scope` directory.
-    let Some(parent) = dir.parent() else { return false };
-    if parent != modules && !fs::symlink_metadata(parent).is_ok_and(|entry| entry.is_dir()) {
-        return false;
-    }
-    if !fs::symlink_metadata(dir).is_ok_and(|entry| entry.is_dir()) {
-        return false;
-    }
-    let manifest_path = dir.join("package.json");
-    if !fs::symlink_metadata(&manifest_path).is_ok_and(|entry| entry.is_file()) {
-        return false;
-    }
-    let Ok(raw) = fs::read(&manifest_path) else {
-        return false;
-    };
-    serde_json::from_slice::<serde_json::Value>(&raw)
-        .is_ok_and(|manifest| {
-            expected_version.is_none_or(|version| {
-                manifest.get("version").and_then(serde_json::Value::as_str) == Some(version)
-            })
-        })
+    let Some(manifest) = installed_package_manifest(modules, dir) else { return false };
+    expected_version.is_none_or(|version| {
+        manifest.get("version").and_then(serde_json::Value::as_str) == Some(version)
+    }) && !(rebuild_git && pnpm_git_fetcher::package_requires_prepare(&manifest, dir))
 }
 /// Whether the current lockfile resolves the package at `dir`
 /// differently from the wanted one.

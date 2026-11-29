@@ -26,8 +26,32 @@ enum Replacement {
 }
 
 impl SlotReplacements {
-    pub(super) fn schedule_git_prepare(&mut self, key: &PackageKey) {
+    pub(super) fn schedule_git_if_needed(
+        &mut self,
+        layout: &VirtualStoreLayout,
+        key: &PackageKey,
+        policy: &crate::AllowBuildPolicy,
+    ) -> bool {
+        let modules = layout.slot_dir(key).join("node_modules");
+        let dir = modules.join(key.name.to_string());
+        let Some(manifest) = crate::hoisted_dep_graph::installed_package_manifest(&modules, &dir)
+        else {
+            return false;
+        };
+        if !pnpm_git_fetcher::package_requires_prepare(&manifest, &dir)
+            || !matches!(
+                pnpm_git_fetcher::resolve_package_build_permission(
+                    &|dep_path| policy.check(dep_path),
+                    &key.without_peer().pkg_id(),
+                    &manifest,
+                ),
+                Ok(true),
+            )
+        {
+            return false;
+        }
         self.0.insert(key.clone(), Replacement::GitPrepare);
+        true
     }
 
     pub(super) fn schedule_runtime_if_stale(

@@ -306,7 +306,7 @@ impl RebuildOptions {
         self.selected_snapshots.is_some()
     }
 
-    pub(crate) fn refreshes_git_package(
+    pub(crate) fn selects_git_package(
         &self,
         key: &PackageKey,
         resolution: &pnpm_lockfile::LockfileResolution,

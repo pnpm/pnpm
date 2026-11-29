@@ -311,6 +311,7 @@ impl<'a> CreateVirtualStore<'a> {
         snapshot_plan::plan_snapshots::<Reporter>(snapshot_plan::SnapshotPlanInputs {
             policy: crate::create_virtual_store::snapshot_plan::SnapshotReusePolicy {
                 skipped: self.selection.skipped,
+                allow_build_policy: self.ctx.allow_build_policy,
                 link_dependencies: !self.is_hoisted() && config.symlink,
                 force: config.force,
                 is_hoisted: self.is_hoisted(),

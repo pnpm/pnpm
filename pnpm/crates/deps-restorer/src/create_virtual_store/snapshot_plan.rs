@@ -238,11 +238,14 @@ fn schedule_local_replacement(
     match resolution {
         Some(resolution)
             if probe.policy.rebuild.is_some_and(|rebuild| {
-                rebuild.refreshes_git_package(snapshot_key, resolution)
+                rebuild.selects_git_package(snapshot_key, resolution)
             }) =>
         {
-            probe.slot_replacements.schedule_git_prepare(snapshot_key);
-            Ok(true)
+            Ok(probe.slot_replacements.schedule_git_if_needed(
+                probe.layout,
+                snapshot_key,
+                probe.policy.allow_build_policy,
+            ))
         }
         Some(LockfileResolution::Variations(_)) => probe.slot_replacements
             .schedule_runtime_if_stale(probe.layout, snapshot_key, cache_keys.get(snapshot_key)),
@@ -353,6 +356,7 @@ mod tests;
 pub(crate) struct SnapshotReusePolicy<'b> {
     /// Snapshots the installability pass ruled out on this host.
     pub skipped: &'b SkippedSnapshots,
+    pub allow_build_policy: &'b crate::AllowBuildPolicy,
     pub link_dependencies: bool,
     /// Disable both the current-lockfile reuse check and the global-store
     /// existence probe to re-materialize every slot.
