@@ -362,7 +362,7 @@ pub(super) fn apply_update_decision<Reporter: self::Reporter>(
     } = decision;
     // Reconcile only manifest rewrites. Existing `catalog:` references retain
     // their group, and non-manual catalog modes may promote direct versions.
-    let mut updated_catalogs = Catalogs::new();
+    let mut updated_catalogs = plan.updated_catalogs;
     let workspace_dir_for_catalogs = reconcile_catalog_rewrites::<Reporter>(
         manifest,
         update.config,

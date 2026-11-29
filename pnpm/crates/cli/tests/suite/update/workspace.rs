@@ -22,7 +22,10 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
-use std::fmt::Write as _;
+use std::{
+    fmt::Write as _,
+    path::Path,
+};
 
 /// `--latest` must not rewrite a `workspace:` dependency that points at a
 /// local path. Resolving it against the registry would either fail (the
@@ -467,6 +470,46 @@ fn update_strict_catalog_range_mismatch_errors() {
     drop((root, anchor));
 }
 
+#[test]
+fn update_version_moves_a_named_catalog_alias() {
+    let (root, workspace, anchor) = setup();
+    set_named_catalog(&workspace, "shared", &[("dep-alias", &format!("npm:{DEP}@100.0.0"))]);
+    write_manifest(&workspace, r#"{ "dep-alias": "catalog:shared" }"#);
+    pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+
+    for requested in ["101.0.0", "^100.1.0"] {
+        pacquet(&workspace, ["update", "--lockfile-only", &format!("dep-alias@{requested}")])
+            .assert()
+            .success();
+        assert_eq!(dep_spec(&workspace, "dep-alias").as_deref(), Some("catalog:shared"));
+        let yaml = read_workspace_yaml(&workspace);
+        assert!(
+            yaml.contains(&format!("npm:{DEP}@{requested}")),
+            "expected the updated catalog entry: {yaml}",
+        );
+        pacquet(&workspace, ["install", "--frozen-lockfile", "--lockfile-only"]).assert().success();
+    }
+    drop((root, anchor));
+}
+
+#[test]
+fn update_version_rejects_a_catalog_entry_that_points_to_a_directory() {
+    let (root, workspace, anchor) = setup();
+    set_named_catalog(&workspace, "local", &[(DEP, "link:./local")]);
+    write_manifest(&workspace, &format!(r#"{{ "{DEP}": "catalog:local" }}"#));
+    let before = read_workspace_yaml(&workspace);
+
+    assert_update_fails(
+        &workspace,
+        &["update", "--lockfile-only", &format!("{DEP}@101.0.0")],
+        "ERR_PNPM_CATALOG_VERSION_MISMATCH",
+    );
+
+    assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("catalog:local"));
+    assert_eq!(read_workspace_yaml(&workspace), before);
+    drop((root, anchor));
+}
+
 /// A wanted version the catalog range already covers is taken from the
 /// catalog instead of being rejected, so the dependency keeps its
 /// `catalog:` reference. This is the `Renovate` scenario from
@@ -497,8 +540,19 @@ fn update_strict_catalog_range_covering_the_wanted_version_succeeds() {
 
 #[test]
 fn update_recursive_strict_catalog_range_covering_the_wanted_version_moves_the_entry() {
+    assert_recursive_catalog_update(set_strict_catalog);
+}
+
+#[test]
+fn update_recursive_manual_catalog_range_moves_the_entry() {
+    assert_recursive_catalog_update(|workspace, entries| {
+        set_named_catalog(workspace, "default", entries);
+    });
+}
+
+fn assert_recursive_catalog_update(set_catalog: impl FnOnce(&Path, &[(&str, &str)])) {
     let (root, workspace, anchor) = setup();
-    set_strict_catalog(&workspace, &[(DEP, "^100.0.0")]);
+    set_catalog(&workspace, &[(DEP, "^100.0.0")]);
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = read_workspace_yaml(&workspace);
     yaml.push_str("packages:\n  - 'packages/*'\n");

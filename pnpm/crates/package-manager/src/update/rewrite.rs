@@ -143,8 +143,23 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
     requested: Option<String>,
 ) -> Result<MatchedRewrite, UpdateError> {
     let (name, group, previous) = declared;
-    let MatchedRewriteInputs { rewrite_ctx, latest_chain, .. } = inputs;
+    let MatchedRewriteInputs {
+        rewrite_ctx,
+        latest_chain,
+        catalog_ctx,
+        ..
+    } = inputs;
     if let Some(version) = requested.as_deref() {
+        if super::catalogs::update_versioned_catalog_entry(
+            plan,
+            catalog_ctx,
+            rewrite_ctx,
+            name,
+            previous,
+            version,
+        )? {
+            return Ok(MatchedRewrite::Target(None));
+        }
         seed_requested_version(&mut plan.preferred_versions_override, name, previous, version);
     }
     let tag = requested
