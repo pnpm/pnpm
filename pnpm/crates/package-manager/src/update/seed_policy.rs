@@ -31,6 +31,7 @@ use crate::{
     ImporterUpdateSeedPolicy,
     UpdateSeedPolicy,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_matcher::{
@@ -97,6 +98,7 @@ pub(super) struct UpdatePlan {
     pub(super) drop_targets: UpdateTargets,
     /// Manifest declarations to rewrite: `(name, group, specifier)`.
     pub(super) rewrites: Vec<(String, DependencyGroup, String)>,
+    pub(super) updated_catalogs: Catalogs,
     /// Override entries to move: `(key, new value)`, keyed by the bare
     /// package name the override pins. The move happens when an update that
     /// names the package has to change the override for the resolution to

@@ -1,8 +1,18 @@
-use super::UpdateError;
+use super::{
+    LatestRewriteCtx,
+    UpdateError,
+    rewrite::{
+        requested_version_rewrite,
+        seed_requested_version,
+    },
+    seed_policy::UpdatePlan,
+};
 use crate::{
     CatalogDecision,
     CatalogModeDep,
+    CatalogVersionMismatchError,
     decide_catalog,
+    manifest_spec_bumps::split_registry_alias,
 };
 use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
@@ -11,11 +21,13 @@ use pnpm_config::{
     CatalogMode,
     Config,
 };
+use pnpm_lockfile_preferred_versions::get_version_selector_type;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
 use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::VersionSelectorType;
 use std::path::PathBuf;
 
 /// The catalog side of an update: the entries it rewrote, the complete set
@@ -26,6 +38,45 @@ pub(super) struct CatalogUpdates {
     pub(super) updated_catalogs: Catalogs,
     pub(super) catalogs_override: Option<Catalogs>,
     pub(super) workspace_dir_for_catalogs: Option<PathBuf>,
+}
+
+/// Apply an explicit version to the entry that owns the declaration in manual mode.
+pub(super) fn update_versioned_catalog_entry(
+    plan: &mut UpdatePlan,
+    catalog_ctx: &mut Option<CatalogCtx>,
+    ctx: &LatestRewriteCtx<'_, '_>,
+    name: &str,
+    previous: &str,
+    version: &str,
+) -> Result<Option<String>, UpdateError> {
+    let Some(catalog) = parse_catalog_protocol(previous) else {
+        return Ok(None);
+    };
+    let selector = get_version_selector_type(version);
+    if ctx.config.catalog_mode != CatalogMode::Manual
+        || !matches!(selector, Some(VersionSelectorType::Version | VersionSelectorType::Range))
+    {
+        return Ok(None);
+    }
+    let effective = effective_specifier(catalog_ctx, ctx.manifest, ctx.config, previous, name)?;
+    seed_requested_version(&mut plan.preferred_versions_override, name, &effective, version);
+    let (prefix, declared) = split_registry_alias(&effective)
+        .filter(|(prefix, declared)| {
+            !prefix.is_empty() || get_version_selector_type(declared).is_some()
+        })
+        .ok_or_else(|| {
+            UpdateError::CatalogVersionMismatch(CatalogVersionMismatchError {
+                catalog_dep: format!("{name}@{effective}"),
+                wanted_dep: format!("{name}@{version}"),
+            })
+        })?;
+    let range = requested_version_rewrite(name, version, declared, ctx.range_spec_style);
+    let specifier = format!("{prefix}{range}");
+    plan.updated_catalogs
+        .entry(catalog.to_string())
+        .or_default()
+        .insert(name.to_string(), specifier);
+    Ok(Some(effective))
 }
 
 /// Route each rewrite through the catalog mode, returning the workspace
@@ -39,7 +90,8 @@ pub(super) fn reconcile_catalog_rewrites<Reporter: self::Reporter>(
     catalog_ctx: &mut Option<CatalogCtx>,
     updated_catalogs: &mut Catalogs,
 ) -> Result<Option<PathBuf>, UpdateError> {
-    if rewrites.is_empty() || (config.catalog_mode == CatalogMode::Manual && catalog_ctx.is_none())
+    if (rewrites.is_empty() && updated_catalogs.is_empty())
+        || (config.catalog_mode == CatalogMode::Manual && catalog_ctx.is_none())
     {
         return Ok(None);
     }

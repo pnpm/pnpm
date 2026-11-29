@@ -51,6 +51,8 @@ around them), because artifact revisions may declare different dependencies. See
 
 ## Updating to a specific version
 
+In manual catalog mode, `pnpm update foo@2.0.0` moves a shared catalog entry from `^1.0.0` to `^2.0.0`. If you request a range, pnpm writes that range to the catalog entry. A version or range update fails if the entry points to a local directory.
+
 `pnpm update <name>@<version>` fails with `ERR_PNPM_UPDATE_VERSION_ON_INDIRECT_DEP` when the package is not a direct dependency of any selected project. There is nowhere to record the version in that case; pin a transitive dependency through [`overrides`](../settings/dependency-resolution.md#overrides) instead. Ranges and tags are unaffected.
 
 ## Selecting dependencies with patterns

@@ -74,6 +74,7 @@ pub(super) enum MatchedRewrite {
     Skipped,
     /// The dependency is in the update, with the declaration it rewrites to.
     Target(Option<String>),
+    CatalogEntry(String),
 }
 pub(super) async fn record_matched_direct_update<Reporter: self::Reporter>(
     scope: &UpdateScope<'_>,
@@ -83,16 +84,17 @@ pub(super) async fn record_matched_direct_update<Reporter: self::Reporter>(
 ) -> Result<(), UpdateError> {
     let (name, group, previous) = declared;
     let expanded = inputs.expanded;
-    let MatchedRewrite::Target(rewrite) =
-        matched_direct_rewrite::<Reporter>(scope, plan, inputs, declared).await?
-    else {
-        return Ok(());
+    let matched = matched_direct_rewrite::<Reporter>(scope, plan, inputs, declared).await?;
+    let (effective, rewrite) = match matched {
+        MatchedRewrite::Skipped => return Ok(()),
+        MatchedRewrite::Target(rewrite) => (previous.as_str(), rewrite),
+        MatchedRewrite::CatalogEntry(ref effective) => (effective.as_str(), None),
     };
     insert_update_target(
         &mut plan.drop_targets,
         expanded,
         name,
-        &update_target_name(scope.selectors, name, previous),
+        &update_target_name(scope.selectors, name, effective),
     );
     if let Some(specifier) = rewrite {
         plan.rewrites.push((name.clone(), group, specifier));
@@ -143,8 +145,23 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
     requested: Option<String>,
 ) -> Result<MatchedRewrite, UpdateError> {
     let (name, group, previous) = declared;
-    let MatchedRewriteInputs { rewrite_ctx, latest_chain, .. } = inputs;
+    let MatchedRewriteInputs {
+        rewrite_ctx,
+        latest_chain,
+        catalog_ctx,
+        ..
+    } = inputs;
     if let Some(version) = requested.as_deref() {
+        if let Some(effective) = super::catalogs::update_versioned_catalog_entry(
+            plan,
+            catalog_ctx,
+            rewrite_ctx,
+            name,
+            previous,
+            version,
+        )? {
+            return Ok(MatchedRewrite::CatalogEntry(effective));
+        }
         seed_requested_version(&mut plan.preferred_versions_override, name, previous, version);
     }
     let tag = requested
