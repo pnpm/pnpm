@@ -68,13 +68,24 @@ struct Project {
 }
 
 impl Project {
+    /// Opens the project the current directory belongs to.
     fn open() -> miette::Result<Self> {
+        let current = env::current_dir().into_diagnostic()?;
         Ok(Self {
-            directory: env::current_dir().into_diagnostic()?,
+            directory: project_directory(&current).to_path_buf(),
             store: Store::discover()?,
             system: host_system()?,
         })
     }
+}
+
+/// The nearest directory at or above `current` that holds a manifest, or
+/// `current` when none does.
+fn project_directory(current: &Path) -> &Path {
+    current
+        .ancestors()
+        .find(|directory| directory.join(MANIFEST_FILE_NAME).is_file())
+        .unwrap_or(current)
 }
 
 fn env_or(name: &str, default: &str) -> String {

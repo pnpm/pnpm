@@ -91,6 +91,34 @@ async fn add_writes_the_manifest_and_lockfile_and_run_finds_the_package() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_nested_directory_uses_the_project_above_it() {
+    let mut remote = Remote::start().await;
+    let (tool, _) = remote.add_path("tool", "ran", &[], Served::Zstd).await;
+    remote.add_package("tool", "1.0.0", &tool).await;
+    let project = TempDir::new().unwrap();
+    pnpz(&remote, project.path())
+        .args(["add", "tool"])
+        .assert()
+        .success();
+    let nested = project.path().join("packages/app");
+    fs::create_dir_all(&nested).unwrap();
+
+    pnpz(&remote, &nested)
+        .args(["install", "--frozen"])
+        .assert()
+        .success();
+
+    assert!(!nested.join("pnpz-lock.yaml").exists());
+    if !cfg!(target_os = "linux") || !can_mount_store(&remote, project.path()) {
+        return;
+    }
+    let resolved =
+        stdout(pnpz(&remote, &nested).args(["run", "sh", "-c", "command -v tool && pwd -P"]));
+    let nested = fs::canonicalize(&nested).unwrap();
+    assert_eq!(resolved, format!("{tool}/bin/tool\n{}\n", nested.display()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn run_installs_what_the_lockfile_names_but_the_store_lacks() {
     let mut remote = Remote::start().await;
     let (tool, _) = remote.add_path("tool", "ran", &[], Served::Zstd).await;
