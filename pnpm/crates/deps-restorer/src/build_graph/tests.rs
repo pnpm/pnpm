@@ -12,7 +12,10 @@ use pnpm_lockfile::{
 };
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_patching::ExtendedPatchInfo;
-use pnpm_workspace_task_scheduler::graph_sequencer;
+use pnpm_workspace_task_scheduler::{
+    GraphSequencerResult,
+    graph_sequencer,
+};
 use pretty_assertions::assert_eq;
 use std::collections::HashMap;
 
@@ -76,7 +79,9 @@ fn root_importers(deps: &[(&str, &str)]) -> HashMap<String, ProjectSnapshot> {
     HashMap::from([(".".to_string(), importer(deps))])
 }
 
-fn order(graph: &indexmap::IndexMap<PackageKey, Vec<PackageKey>>) -> Vec<PackageKey> {
+fn sequence(
+    graph: &indexmap::IndexMap<PackageKey, Vec<PackageKey>>,
+) -> GraphSequencerResult<PackageKey> {
     let edges: HashMap<PackageKey, Vec<PackageKey>> = graph
         .iter()
         .map(|(key, dependencies)| (key.clone(), dependencies.clone()))
@@ -88,7 +93,15 @@ fn order(graph: &indexmap::IndexMap<PackageKey, Vec<PackageKey>>) -> Vec<Package
             .cloned()
             .collect::<Vec<_>>(),
     )
-    .order
+}
+
+fn order(graph: &indexmap::IndexMap<PackageKey, Vec<PackageKey>>) -> Vec<PackageKey> {
+    sequence(graph).order
+}
+
+/// The cycles the scheduler would find in `graph`. It drops an edge of each.
+fn cycles(graph: &indexmap::IndexMap<PackageKey, Vec<PackageKey>>) -> Vec<Vec<PackageKey>> {
+    sequence(graph).cycles
 }
 
 #[test]
@@ -309,8 +322,9 @@ fn a_builder_waits_for_a_builder_it_reaches_through_a_shared_non_builder() {
 
 /// `x` builds and reaches `c`, which builds, through `b` and `a`, which
 /// depend on each other and build nothing. The walk from `a` enters `b`
-/// before `c`, and `b`'s only way to `c` is the edge back to `a`. The graph
-/// keeps `b`, so `x` builds after `c` rather than alongside it.
+/// before `c`, and `b`'s only way to `c` is the edge back to `a`. The
+/// scheduler drops one edge of a cycle it is given, so the graph hands it
+/// none: `b` waits for `c` itself, and `x` builds after `c`.
 #[test]
 fn a_builder_waits_for_a_builder_it_reaches_through_a_dependency_cycle() {
     let snapshots = HashMap::from([
@@ -330,16 +344,35 @@ fn a_builder_waits_for_a_builder_it_reaches_through_a_dependency_cycle() {
         None,
         &SkippedSnapshots::default(),
     );
+    assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
     assert_eq!(graph.get(&key("x", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
-    assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("a", "1.0.0")]));
-    let order = order(&graph);
-    let position = |name: &str| {
-        order
-            .iter()
-            .position(|key| key.name.to_string() == name)
-            .expect("every node is ordered")
-    };
-    assert!(position("c") < position("x"), "{order:?}");
+    assert_eq!(graph.get(&key("b", "1.0.0")), Some(&vec![key("c", "1.0.0")]));
+    assert_eq!(graph.get(&key("a", "1.0.0")), Some(&vec![key("b", "1.0.0")]));
+}
+
+/// `a` and `b` depend on each other and both build. They build one after
+/// the other, and both after `c`, which only `a` depends on.
+#[test]
+fn builders_of_a_dependency_cycle_build_one_after_another() {
+    let snapshots = HashMap::from([
+        (key("a", "1.0.0"), snap(&[("b", "1.0.0"), ("c", "1.0.0")])),
+        (key("b", "1.0.0"), snap(&[("a", "1.0.0")])),
+        (key("c", "1.0.0"), snap(&[])),
+    ]);
+    let requires_build =
+        requires([(key("a", "1.0.0"), true), (key("b", "1.0.0"), true), (key("c", "1.0.0"), true)]);
+    let importers = root_importers(&[("a", "1.0.0")]);
+
+    let graph = build_graph(
+        &requires_build,
+        None,
+        &snapshots,
+        &importers,
+        None,
+        &SkippedSnapshots::default(),
+    );
+    assert_eq!(cycles(&graph), Vec::<Vec<PackageKey>>::new());
+    assert_eq!(order(&graph), vec![key("c", "1.0.0"), key("b", "1.0.0"), key("a", "1.0.0")]);
 }
 
 /// A chain tens of thousands of snapshots deep is walked on a test

@@ -7,6 +7,7 @@ use pnpm_lockfile::{
 };
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_patching::ExtendedPatchInfo;
+use pnpm_workspace_task_scheduler::StronglyConnectedComponents;
 use std::collections::{
     HashMap,
     HashSet,
@@ -16,6 +17,9 @@ use std::collections::{
 ///
 /// Only nodes whose subtree contains at least one build candidate appear in
 /// the output. Snapshots not reachable from any importer are excluded.
+///
+/// The graph has no cycle, so its edges order every build after each build
+/// it reaches. See [`acyclic_edges`] for what replaces a dependency cycle.
 ///
 /// `requires_build` is the per-snapshot map computed by the caller after
 /// extraction (from each package's manifest scripts and presence of
@@ -43,26 +47,66 @@ pub fn build_graph(
 
     let ctx = GetSubgraphCtx { children: &children, requires_build, patches, skipped };
     let nodes_to_build = subgraph_to_build(&root_dep_paths, &ctx);
-    if nodes_to_build.is_empty() {
-        return IndexMap::new();
-    }
-    let nodes_to_build_set: HashSet<&PackageKey> = nodes_to_build.iter().collect();
+    let index_of: HashMap<&PackageKey, usize> = nodes_to_build
+        .iter()
+        .enumerate()
+        .map(|(index, key)| (key, index))
+        .collect();
+    let adjacency: Vec<Vec<usize>> = nodes_to_build
+        .iter()
+        .map(|key| {
+            children
+                .get(key)
+                .into_iter()
+                .flatten()
+                .filter_map(|child| index_of.get(child).copied())
+                .collect()
+        })
+        .collect();
 
     nodes_to_build
         .iter()
-        .map(|key| {
-            let edges = children
-                .get(key)
-                .map(|cs| {
-                    cs.iter()
-                        .filter(|child| nodes_to_build_set.contains(child))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            (key.clone(), edges)
+        .zip(acyclic_edges(&adjacency))
+        .map(|(key, dependencies)| {
+            let dependencies = dependencies
+                .into_iter()
+                .map(|dependency| nodes_to_build[dependency].clone())
+                .collect();
+            (key.clone(), dependencies)
         })
         .collect()
+}
+
+/// `adjacency` with each dependency cycle replaced by a chain of its
+/// members in index order. The first member of the chain depends on every
+/// node outside the cycle that a member depends on, so each member waits
+/// for all of them. A node on no cycle keeps its edges.
+///
+/// The scheduler breaks a cycle by dropping edges, and a dropped edge can
+/// be a member's only path to a build it has to wait for.
+fn acyclic_edges(adjacency: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let components = StronglyConnectedComponents::compute(adjacency, &vec![false; adjacency.len()]);
+    let component_of = components.component_ids();
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); components.component_count()];
+    for (node, &component) in component_of.iter().enumerate() {
+        members[component].push(node);
+    }
+
+    let mut edges: Vec<Vec<usize>> = vec![Vec::new(); adjacency.len()];
+    for (component, members) in members.iter().enumerate() {
+        let mut seen: HashSet<usize> = HashSet::new();
+        edges[members[0]] = members
+            .iter()
+            .flat_map(|&member| &adjacency[member])
+            .copied()
+            .filter(|&dependency| component_of[dependency] != component)
+            .filter(|&dependency| seen.insert(dependency))
+            .collect();
+        for pair in members.windows(2) {
+            edges[pair[1]] = vec![pair[0]];
+        }
+    }
+    edges
 }
 
 /// Build the `node → children` adjacency map from the snapshot map.
