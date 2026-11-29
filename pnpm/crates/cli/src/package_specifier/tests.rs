@@ -395,6 +395,16 @@ fn a_comma_groups_crates_with_the_rustup_they_run_with() {
     let (groups, _) = take_crate_groups(vec!["rustup,pkg:cargo/cargo-tool".into()]).unwrap();
     assert_eq!(rustup_version(&groups[0]), Some(None));
 
+    // A comma inside a version requirement does not end the crate.
+    let bounded = vec!["crate:cargo-tool@>=1,<2,rustup,crate:other@>=3,<4".into()];
+    let (groups, _) = take_crate_groups(bounded).unwrap();
+    let requirements: Vec<_> = groups[0].crates
+        .iter()
+        .map(|specifier| specifier.version_spec.as_deref())
+        .collect();
+    assert_eq!(requirements, [Some(">=1,<2"), Some(">=3,<4")]);
+    assert_eq!(rustup_version(&groups[0]), Some(None));
+
     for selector in
         ["crate:cargo-tool,eslint", "crate:cargo-tool,rustup@", "crate:cargo-tool,rustupx"]
     {

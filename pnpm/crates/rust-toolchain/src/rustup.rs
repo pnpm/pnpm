@@ -93,12 +93,13 @@ pub async fn install_rustup<Reporter: self::Reporter>(
     version: Option<&str>,
 ) -> Result<InstalledRustup, RustToolchainError> {
     let host = host::host_triple().ok_or(RustToolchainError::UnsupportedHost)?;
+    let version = version.map(checked_version).transpose()?;
     let rustups = config.store_dir.root().join("rustup");
     let installed = |version: &str| InstalledRustup {
         dir: rustups.join(format!("{version}-{host}")),
         version: version.to_string(),
     };
-    if let Some(rustup) = version.map(&installed).filter(|rustup| rustup.dir.is_dir()) {
+    if let Some(rustup) = version.map(&installed).filter(is_complete) {
         return Ok(rustup);
     }
     if config.offline {
@@ -106,11 +107,11 @@ pub async fn install_rustup<Reporter: self::Reporter>(
     }
     let server = manifest::dist_server(config);
     let version = match version {
-        Some(version) => checked_version(version)?.to_string(),
+        Some(version) => version.to_string(),
         None => stable_version(config, client, server).await?,
     };
     let rustup = installed(&version);
-    if !rustup.dir.is_dir() {
+    if !is_complete(&rustup) {
         Reporter::emit(&LogEvent::Global(GlobalLog {
             level: LogLevel::Info,
             message: format!("Installing rustup {version} ({host})"),
@@ -127,6 +128,16 @@ pub async fn install_rustup<Reporter: self::Reporter>(
             })?;
     }
     Ok(rustup)
+}
+
+/// Whether `rustup` and every proxy are in the install. An install is moved
+/// into place whole, so one that is not complete lost files afterwards.
+fn is_complete(rustup: &InstalledRustup) -> bool {
+    let bin_dir = rustup_bin_dir(&rustup.dir);
+    std::iter::once(&"rustup")
+        .chain(PROXIES)
+        .map(|name| bin_dir.join(format!("{name}{EXE_SUFFIX}")))
+        .all(|file| file.is_file())
 }
 
 /// A version names a directory in the store and a path on the server, so it
@@ -186,6 +197,12 @@ async fn download(
 fn publish(executable: &[u8], dir: &Path) -> io::Result<()> {
     let parent = dir.parent().expect("a rustup directory has a parent directory");
     fs::create_dir_all(parent)?;
+    // What is there is an install that lost files, which the new one
+    // replaces.
+    match fs::remove_dir_all(dir) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
     let staged = tempfile::TempDir::new_in(parent)?;
     let bin_dir = rustup_bin_dir(staged.path());
     fs::create_dir(&bin_dir)?;

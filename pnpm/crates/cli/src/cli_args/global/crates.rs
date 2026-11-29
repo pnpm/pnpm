@@ -27,6 +27,7 @@ use crate::{
         RustupRequest,
         parse_crate_specifier,
     },
+    shim_dispatch::native_shim_is_installed,
 };
 use bins::{
     check_bins_free,
@@ -212,22 +213,27 @@ pub(super) enum CrateUpdate {
 }
 
 impl GlobalInstallTarget<'_> {
+    /// The rustup the crates of a group run with, installed once for the
+    /// group.
+    pub(super) async fn install_rustup<Reporter: self::Reporter>(
+        &self,
+        request: &RustupRequest,
+    ) -> miette::Result<InstalledRustup> {
+        let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
+        Ok(install_rustup::<Reporter>(self.base_config, &http_client, request.version()).await?)
+    }
+
     /// `pnpm add -g crate:<name>`: build the crate and link its executables
-    /// into the global bin directory.
+    /// into the global bin directory, to run with `rustup` when there is one.
     pub(super) async fn add_crate<Reporter: self::Reporter + 'static>(
         &self,
         specifier: &RegistryPackageSpecifier,
-        rustup: Option<&RustupRequest>,
+        rustup: Option<&InstalledRustup>,
     ) -> miette::Result<()> {
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
         let release = resolve_release(self.base_config, specifier, &http_client).await?;
         let version = release.version.to_string();
-        let rustup = match rustup {
-            Some(rustup) => Some(
-                install_rustup::<Reporter>(self.base_config, &http_client, rustup.version()).await?,
-            ),
-            None => None,
-        };
+        let rustup = rustup.cloned();
         let install = CrateInstall { requirement: specifier.version_spec.clone(), rustup };
         self.install_crate::<Reporter>(http_client, &release, install).await?;
         report::<Reporter>(format!("Installed {PROTOCOL}{} {version} globally", release.name));
@@ -252,6 +258,14 @@ impl GlobalInstallTarget<'_> {
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
         let release = resolve_release(self.base_config, &specifier, &http_client).await?;
         let newest = release.version.to_string();
+        // The rustup the crate was added with, installed again when the
+        // store no longer has all of it.
+        let rustup = match rustup {
+            Some(rustup) => Some(
+                install_rustup::<Reporter>(self.base_config, &http_client, Some(rustup)).await?,
+            ),
+            None => None,
+        };
         if newest == *version && self.is_linked(installed) {
             report::<Reporter>(format!("{PROTOCOL}{name} is up to date at {version}"));
             return Ok(());
@@ -263,14 +277,6 @@ impl GlobalInstallTarget<'_> {
                 .as_ref()
                 .map(|_| format!("^{newest}")),
             _ => requirement.clone(),
-        };
-        // The rustup the crate was added with, installed again when the
-        // store no longer has it.
-        let rustup = match rustup {
-            Some(rustup) => Some(
-                install_rustup::<Reporter>(self.base_config, &http_client, Some(rustup)).await?,
-            ),
-            None => None,
         };
         let install = CrateInstall { requirement, rustup };
         self.install_crate::<Reporter>(http_client, &release, install).await?;
@@ -343,14 +349,17 @@ impl GlobalInstallTarget<'_> {
         let link = link_path(self.global_pkg_dir, &record.name);
         let previous_dir = previous.and_then(|previous| fs::canonicalize(&previous.link).ok());
         // A bin that changes between a script and an executable is removed
-        // first: the two do not occupy the same files.
-        let keeps_its_files = previous.is_some_and(|previous| {
-            previous.record.rustup.is_some() == record.rustup.is_some()
-        });
+        // first: the two do not occupy the same files. What the slot holds
+        // says which it is, whatever the previous record says.
+        let keeps_its_files = |bin: &&String| {
+            record.bins.contains(bin)
+                && native_shim_is_installed(self.global_bin_dir, bin)
+                    == record.rustup.is_some()
+        };
         let stale_bins = previous
             .iter()
             .flat_map(|previous| &previous.record.bins)
-            .filter(|bin| !(keeps_its_files && record.bins.contains(bin)));
+            .filter(|bin| !keeps_its_files(bin));
         remove_bin_slots(self.global_bin_dir, stale_bins)?;
         pnpm_fs::force_symlink_dir(activation.install_dir, &link)
             .into_diagnostic()

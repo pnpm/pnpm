@@ -76,6 +76,15 @@ async fn the_stable_rustup_is_installed_with_its_proxies() {
     let rustups = rustup.dir.parent().unwrap();
     assert_eq!(rustup_home(&rustup.dir), rustups.join("home"));
 
+    // An install that lost a file is installed again.
+    let cargo = bin_dir.join(format!("cargo{EXE_SUFFIX}"));
+    fs::remove_file(&cargo).unwrap();
+    let again = install_rustup::<SilentReporter>(&config, &client, Some("1.29.3"))
+        .await
+        .unwrap();
+    assert_eq!(again, rustup);
+    assert!(cargo.is_file());
+
     // The version in the store needs no server.
     drop(server);
     let again = install_rustup::<SilentReporter>(&config, &client, Some("1.29.3"))
@@ -107,7 +116,15 @@ async fn a_version_that_is_not_a_release_is_refused() {
     let config = config(store.path(), "http://127.0.0.1:9");
     let client = ThrottledClient::new_for_installs();
 
-    for version in ["1.29", "../1.29.3", "latest"] {
+    // A directory an invalid version would name is not an install of it.
+    let host = host_triple().unwrap();
+    fs::create_dir_all(
+        store
+            .path()
+            .join(format!("escaped-{host}")),
+    )
+    .unwrap();
+    for version in ["1.29", "../1.29.3", "../escaped", "latest"] {
         let error = install_rustup::<SilentReporter>(&config, &client, Some(version))
             .await
             .unwrap_err();

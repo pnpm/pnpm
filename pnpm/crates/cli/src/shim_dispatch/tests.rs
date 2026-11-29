@@ -801,3 +801,22 @@ fn a_target_that_runs_with_rustup_is_read_back_from_its_shim() {
 
     assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(target));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_rustup_target_keeps_a_path_that_is_not_text() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("pnpm");
+    fs::write(&source, "").unwrap();
+    let bin_dir = dir.path().join("bin");
+    let store = std::ffi::OsStr::from_bytes(b"/store-\xff/rustup/1.29.3-host");
+    let target = ShimTarget::WithRustup {
+        rustup: store.into(),
+        target: dir.path().join("global/crate-tool/bin/tool"),
+    };
+
+    install_native_shim_from(&source, &bin_dir, "tool", &target).unwrap();
+
+    assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(target));
+}

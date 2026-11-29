@@ -79,17 +79,28 @@ impl ShimTarget {
             ShimTarget::Virtual(package) => {
                 encode_os(OsStr::new(&format!("{VIRTUAL_TARGET_PREFIX}{package}")))
             }
-            ShimTarget::WithRustup { rustup, target } => {
-                let mut encoded = OsString::from(RUSTUP_TARGET_PREFIX);
-                encoded.push(rustup);
-                encoded.push("\0");
-                encoded.push(target);
-                encode_os(&encoded)
-            }
+            ShimTarget::WithRustup { rustup, target } => [
+                encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)),
+                encode_os(rustup.as_os_str()),
+                encode_os(OsStr::new("\0")),
+                encode_os(target.as_os_str()),
+            ]
+            .concat(),
         }
     }
 
     fn decode(bytes: &[u8]) -> Option<Self> {
+        // The two paths of a rustup target are split as they were encoded,
+        // so a path that is not text is read back as it was written.
+        if let Some(paths) =
+            bytes.strip_prefix(encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)).as_slice())
+        {
+            let (rustup, target) = split_at_nul(paths)?;
+            return Some(ShimTarget::WithRustup {
+                rustup: decode_os(rustup)?.into(),
+                target: decode_os(target)?.into(),
+            });
+        }
         let raw = decode_os(bytes)?;
         if let Some(package) = raw
             .to_str()
@@ -97,16 +108,6 @@ impl ShimTarget {
         {
             return is_valid_old_npm_package_name(package)
                 .then(|| ShimTarget::Virtual(package.to_string()));
-        }
-        // An installed target is an absolute path, which no prefix here
-        // starts. The two paths are text: [`install_native_shim`] refuses
-        // a rustup target it could not read back.
-        if let Some(paths) = raw
-            .to_str()
-            .and_then(|raw| raw.strip_prefix(RUSTUP_TARGET_PREFIX))
-        {
-            let (rustup, target) = paths.split_once('\0')?;
-            return Some(ShimTarget::WithRustup { rustup: rustup.into(), target: target.into() });
         }
         Some(ShimTarget::Installed(PathBuf::from(raw)))
     }
@@ -139,12 +140,6 @@ pub(crate) fn install_native_shim_from(
     name: &str,
     target: &ShimTarget,
 ) -> io::Result<()> {
-    if ShimTarget::decode(&target.encode()).as_ref() != Some(target) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("the target of the shim {name} cannot be recorded"),
-        ));
-    }
     fs::create_dir_all(bin_dir)?;
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
@@ -478,6 +473,18 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
 #[cfg(not(windows))]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
+}
+
+fn is_nul(character: &[u8]) -> bool {
+    character.iter().all(|&byte| byte == 0)
+}
+
+/// `encoded` on either side of its first NUL, which no path holds. A
+/// character is one byte on Unix and two on Windows.
+fn split_at_nul(encoded: &[u8]) -> Option<(&[u8], &[u8])> {
+    let width = encode_os(OsStr::new("\0")).len();
+    let nul = encoded.chunks(width).position(is_nul)? * width;
+    Some((&encoded[..nul], encoded.get(nul + width..)?))
 }
 
 #[cfg(any(unix, target_os = "wasi"))]

@@ -250,11 +250,9 @@ fn a_crate_grouped_with_rustup_runs_with_the_rustup_pnpm_installs() {
     assert!(stdout.contains("toolchain=unset"), "{stdout}");
     assert!(stdout.contains("cargo_on_path=true"), "{stdout}");
 
-    // An update keeps the rustup the crate was added with.
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:envtool"]));
     assert!(run().contains("cargo_on_path=true"));
 
-    // Added again on its own, the crate runs as any other does.
     succeed(&pnpm(&root, &url, &["add", "-g", "crate:envtool"]));
     let stdout = run_global_bin(&root, "envtool", &[]);
     assert!(!stdout.contains(home), "{stdout}");

@@ -74,30 +74,51 @@ pub(crate) fn take_crate_groups(
 }
 
 /// The group `selector` names. `None` when no part of it names a crate.
+///
+/// A comma also joins the comparators of a Cargo version requirement, so a
+/// part that names neither a crate nor rustup continues the crate before it.
 fn crate_group(selector: &str) -> Option<Result<CrateGroup>> {
-    let parts = selector
-        .split(',')
-        .map(|part| (part, parse_crate_specifier(part)))
-        .collect::<Vec<_>>();
-    parts
-        .iter()
-        .any(|(_, specifier)| specifier.is_some())
-        .then(|| {
-            let mut group = CrateGroup { crates: Vec::new(), rustup: None };
-            for (part, specifier) in parts {
-                match specifier {
-                    Some(specifier) => group.crates.push(specifier?),
-                    None => group.rustup = Some(rustup_request(part, selector)?),
-                }
+    let mut members = Vec::<String>::new();
+    for part in selector.split(',') {
+        match members.last_mut() {
+            Some(member) if is_crate(member) && !is_crate(part) && !is_rustup(part) => {
+                member.push(',');
+                member.push_str(part);
             }
-            Ok(group)
-        })
+            _ => members.push(part.to_string()),
+        }
+    }
+    members
+        .iter()
+        .any(|member| is_crate(member))
+        .then(|| group_of(&members, selector))
 }
 
-/// What a part of a crate group that is not a crate asks for, which can
+fn group_of(members: &[String], selector: &str) -> Result<CrateGroup> {
+    let mut group = CrateGroup { crates: Vec::new(), rustup: None };
+    for member in members {
+        match parse_crate_specifier(member) {
+            Some(specifier) => group.crates.push(specifier?),
+            None => group.rustup = Some(rustup_request(member, selector)?),
+        }
+    }
+    Ok(group)
+}
+
+fn is_crate(member: &str) -> bool {
+    parse_crate_specifier(member).is_some()
+}
+
+fn is_rustup(member: &str) -> bool {
+    member
+        .strip_prefix(RUSTUP)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
+}
+
+/// What a member of a crate group that is not a crate asks for, which can
 /// only be rustup.
-fn rustup_request(token: &str, selector: &str) -> Result<RustupRequest> {
-    let version = match token.strip_prefix(RUSTUP) {
+fn rustup_request(member: &str, selector: &str) -> Result<RustupRequest> {
+    let version = match member.strip_prefix(RUSTUP) {
         Some("") => None,
         Some(rest) => match rest.strip_prefix('@') {
             Some(version) if !version.is_empty() => Some(version.to_string()),

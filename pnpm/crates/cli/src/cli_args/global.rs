@@ -318,8 +318,12 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
         rust::add_global_rust::<Reporter>(base_config, &global_bin_dir, channel).await?;
     }
     for group in crates {
+        let rustup = match &group.rustup {
+            Some(request) => Some(target.install_rustup::<Reporter>(request).await?),
+            None => None,
+        };
         for specifier in &group.crates {
-            target.add_crate::<Reporter>(specifier, group.rustup.as_ref()).await?;
+            target.add_crate::<Reporter>(specifier, rustup.as_ref()).await?;
         }
     }
     if groups.is_empty() {
