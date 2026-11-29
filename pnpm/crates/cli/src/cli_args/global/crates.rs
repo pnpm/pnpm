@@ -282,13 +282,8 @@ impl GlobalInstallTarget<'_> {
             .into_diagnostic()
             .wrap_err("create the global packages directory")?;
         let _global_bin_lock = acquire_global_bin_lock(self.global_bin_dir)?;
-        // Adding a crate again repairs a record that cannot be read. The
-        // bins that install linked are unknown, so no slot is refused.
-        let previous = installed_crate(self.global_pkg_dir, &record.name);
-        if let Ok(previous) = &previous {
-            check_bins_free(self.global_bin_dir, &record, previous.as_ref())?;
-        }
-        let previous = previous.ok().flatten();
+        let previous = replaced_crate(self.global_pkg_dir, &record.name)?;
+        check_bins_free(self.global_bin_dir, &record, previous.as_ref())?;
         let install_dir = create_install_dir(self.global_pkg_dir)
             .into_diagnostic()
             .wrap_err("create global install dir")?;
@@ -358,6 +353,22 @@ impl GlobalInstallTarget<'_> {
     pub(super) fn installed_crates(&self) -> miette::Result<Vec<InstalledCrate>> {
         installed_crates(self.global_pkg_dir)
     }
+}
+
+/// The install of the crate `name` that adding it again replaces.
+///
+/// Adding a crate again repairs a record that cannot be read. The bins that
+/// install linked are then the executables in its install directory.
+fn replaced_crate(global_pkg_dir: &Path, name: &str) -> miette::Result<Option<InstalledCrate>> {
+    let unreadable = match installed_crate(global_pkg_dir, name) {
+        Ok(installed) => return Ok(installed),
+        Err(unreadable) => unreadable,
+    };
+    let link = link_path(global_pkg_dir, name);
+    let Ok(bins) = executable_names(&link.join(BIN_DIR)) else { return Err(unreadable) };
+    let record =
+        CrateRecord { name: name.to_string(), version: String::new(), requirement: None, bins };
+    Ok(Some(InstalledCrate { record, link }))
 }
 
 /// A crate takes no bin slot that anything else holds: it has no name of its

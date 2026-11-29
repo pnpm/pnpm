@@ -5,6 +5,7 @@ use super::{
     check_crate_bin_conflicts,
     installed_crate,
     link_path,
+    replaced_crate,
     split_crate_params,
 };
 use pnpm_cmd_shim::PackageBinSource;
@@ -81,4 +82,25 @@ fn a_package_cannot_take_the_bin_of_a_crate() {
     check_crate_bin_conflicts(dir.path(), &package("other")).unwrap();
     let error = check_crate_bin_conflicts(dir.path(), &package("rg")).unwrap_err();
     assert!(error.to_string().contains(r#""crate:ripgrep""#), "{error}");
+}
+
+#[test]
+fn an_unreadable_record_leaves_the_bins_of_its_install_known() {
+    let dir = tempfile::tempdir().unwrap();
+    let link = link_path(dir.path(), "ripgrep");
+    let exe = std::env::consts::EXE_SUFFIX;
+    fs::create_dir_all(link.join("bin")).unwrap();
+    fs::write(
+        link.join("bin")
+            .join(format!("rg{exe}")),
+        "",
+    )
+    .unwrap();
+    fs::write(link.join(RECORD_FILE), "{").unwrap();
+
+    let replaced = replaced_crate(dir.path(), "ripgrep").unwrap().unwrap();
+    assert_eq!(replaced.record.bins, ["rg"]);
+
+    fs::remove_dir_all(link.join("bin")).unwrap();
+    assert!(replaced_crate(dir.path(), "ripgrep").is_err());
 }
