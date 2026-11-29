@@ -18,11 +18,6 @@ auditConfig:
     # extraction. No patched adm-zip release exists. It is only a devDependency of
     # @pnpm/fetching.binary-fetcher, used to build zip fixtures, and never extracts.
     - GHSA-vwc7-r8mq-g2x9
-    # GHSA-vfj7-8cjw-p6xm: braces stack exhaustion on deeply nested patterns.
-    # No patched braces release exists. pnpm expands patterns from the user's config
-    # and command line, or from scripts and manifests of dependencies already allowed
-    # to run code, so a crash gives an attacker nothing new.
-    - GHSA-vfj7-8cjw-p6xm
     # GHSA-hp3w-g68c-fv3c: sprintf-js DoS through unbounded precision specifiers.
     # No patched release exists. It is reached only through argparse 1, which
     # formats its own help text with it, never attacker-controlled formats.
