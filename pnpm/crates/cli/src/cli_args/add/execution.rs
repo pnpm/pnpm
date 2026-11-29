@@ -390,7 +390,7 @@ impl AddArgs {
     pub(crate) async fn run_global<Reporter: self::Reporter + 'static>(
         self,
         config: &'static Config,
-        crates: &[crate::package_specifier::RegistryPackageSpecifier],
+        crates: &[crate::package_specifier::CrateGroup],
         dir: &Path,
     ) -> miette::Result<()> {
         // `--config` (configurational dependency) and `--lockfile-only` have

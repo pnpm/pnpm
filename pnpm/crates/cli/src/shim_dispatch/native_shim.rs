@@ -7,7 +7,9 @@
 //! bin name reads the sidecar and dispatches; there is no shell between
 //! the caller and the target, so the target inherits the caller's
 //! environment untouched. The sidecar holds the raw target path (UTF-16 on
-//! Windows), or `pkg:<package>` for a shim with nothing installed behind it.
+//! Windows), `pkg:<package>` for a shim with nothing installed behind it, or
+//! `rustup:<rustup directory>`, a NUL, and the target path for a target that
+//! runs with rustup.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,
@@ -44,6 +46,7 @@ use std::{
 const TARGET_FILE_PREFIX: &str = ".pnpm-shim-v1-";
 const TARGET_FILE_SUFFIX: &str = "-target";
 const VIRTUAL_TARGET_PREFIX: &str = "pkg:";
+const RUSTUP_TARGET_PREFIX: &str = "rustup:";
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
 const LEGACY_TARGET_MARKER: &str = "# cmd-shim-target=";
@@ -57,13 +60,16 @@ pub(crate) enum ShimTarget {
     /// Nothing is installed globally; the shim exists for `package` so a
     /// project pinning or depending on it decides what runs.
     Virtual(String),
+    /// An executable that runs with the rustup pnpm installed in `rustup`:
+    /// its proxies first on `PATH`, and its home as the rustup home.
+    WithRustup { rustup: PathBuf, target: PathBuf },
 }
 
 impl ShimTarget {
     pub(crate) fn virtual_package(&self) -> Option<&str> {
         match self {
             ShimTarget::Virtual(package) => Some(package),
-            ShimTarget::Installed(_) => None,
+            ShimTarget::Installed(_) | ShimTarget::WithRustup { .. } => None,
         }
     }
 
@@ -73,10 +79,28 @@ impl ShimTarget {
             ShimTarget::Virtual(package) => {
                 encode_os(OsStr::new(&format!("{VIRTUAL_TARGET_PREFIX}{package}")))
             }
+            ShimTarget::WithRustup { rustup, target } => [
+                encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)),
+                encode_os(rustup.as_os_str()),
+                encode_os(OsStr::new("\0")),
+                encode_os(target.as_os_str()),
+            ]
+            .concat(),
         }
     }
 
     fn decode(bytes: &[u8]) -> Option<Self> {
+        // The two paths of a rustup target are split as they were encoded,
+        // so a path that is not text is read back as it was written.
+        if let Some(paths) =
+            bytes.strip_prefix(encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)).as_slice())
+        {
+            let (rustup, target) = split_at_nul(paths)?;
+            return Some(ShimTarget::WithRustup {
+                rustup: decode_os(rustup)?.into(),
+                target: decode_os(target)?.into(),
+            });
+        }
         let raw = decode_os(bytes)?;
         if let Some(package) = raw
             .to_str()
@@ -449,6 +473,18 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
 #[cfg(not(windows))]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
+}
+
+fn is_nul(character: &[u8]) -> bool {
+    character.iter().all(|&byte| byte == 0)
+}
+
+/// `encoded` on either side of its first NUL, which no path holds. A
+/// character is one byte on Unix and two on Windows.
+fn split_at_nul(encoded: &[u8]) -> Option<(&[u8], &[u8])> {
+    let width = encode_os(OsStr::new("\0")).len();
+    let nul = encoded.chunks(width).position(is_nul)? * width;
+    Some((&encoded[..nul], encoded.get(nul + width..)?))
 }
 
 #[cfg(any(unix, target_os = "wasi"))]

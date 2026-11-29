@@ -78,7 +78,7 @@ use crate::{
         rust_toolchain_request,
         tool_install_selector,
     },
-    package_specifier::RegistryPackageSpecifier,
+    package_specifier::CrateGroup,
     shim_dispatch::{
         ShimTarget,
         install_native_shim,
@@ -288,7 +288,7 @@ fn check_bin_dir(global_bin_dir: &Path) -> miette::Result<()> {
 pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
     params: &[AddRequest],
-    crates: &[RegistryPackageSpecifier],
+    crates: &[CrateGroup],
     range_spec_style: RangeSpecStyle,
     supported_architectures: Option<SupportedArchitectures>,
     allow_build: &[String],
@@ -317,8 +317,14 @@ pub async fn handle_global_add<Reporter: self::Reporter + 'static>(
     for channel in rust_channels {
         rust::add_global_rust::<Reporter>(base_config, &global_bin_dir, channel).await?;
     }
-    for specifier in crates {
-        target.add_crate::<Reporter>(specifier).await?;
+    for group in crates {
+        let rustup = match &group.rustup {
+            Some(request) => Some(target.install_rustup::<Reporter>(request).await?),
+            None => None,
+        };
+        for specifier in &group.crates {
+            target.add_crate::<Reporter>(specifier, rustup.as_ref()).await?;
+        }
     }
     if groups.is_empty() {
         return Ok(());

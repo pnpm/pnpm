@@ -110,6 +110,7 @@ use crate::{
     package_specifier::{
         EcosystemPackageSpecifier,
         PackageSpecifierPlan,
+        take_crate_groups,
     },
 };
 use miette::Context;
@@ -120,10 +121,10 @@ use std::path::{
 };
 
 pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {
-    let ecosystem_packages = route_package_specifiers(&mut args)?;
     if args.target.global {
-        return add_global(ctx, args, ecosystem_packages);
+        return add_global(ctx, args);
     }
+    let ecosystem_packages = route_package_specifiers(&mut args)?;
     let config_dependencies = args.parse_config_dependencies()?;
     let dir = ctx.locations.dir;
     let cli_dir = ctx.locations.cli_dir;
@@ -194,19 +195,12 @@ fn prepare_add_config(
     Ok((config_root, recursive_sort))
 }
 
-fn add_global<'a>(
-    ctx: &RunCtx<'a>,
-    args: AddArgs,
-    ecosystem_packages: Vec<EcosystemPackageSpecifier>,
-) -> miette::Result<CommandFuture<'a>> {
-    // The only ecosystem packages a global add accepts are crates.
-    let crates: Vec<_> = ecosystem_packages
-        .into_iter()
-        .filter_map(|package| match package {
-            EcosystemPackageSpecifier::Cargo(specifier) => Some(specifier),
-            _ => None,
-        })
-        .collect();
+fn add_global<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {
+    // A comma groups what a global add installs together, so the crates are
+    // taken as groups before the selectors are read one by one.
+    let (crates, others) = take_crate_groups(std::mem::take(&mut args.package_names))?;
+    args.package_names = others;
+    route_package_specifiers(&mut args)?;
     let config = (ctx.loaders.global_packages_config)()?;
     args.install.lockfile_dir.apply_to_global(config)?;
     args.apply_cli_config(config);

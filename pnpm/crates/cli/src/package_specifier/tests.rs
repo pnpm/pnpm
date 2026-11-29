@@ -1,8 +1,11 @@
 use super::{
     AddRequest,
+    CrateGroup,
     EcosystemPackageSpecifier,
     PackageSpecifierPlan,
     RegistryPackageSpecifier,
+    RustupRequest,
+    take_crate_groups,
 };
 
 /// The selectors a plan leaves for the npm add path, which is what every
@@ -358,4 +361,53 @@ fn a_rejected_selector_is_redacted_and_sanitized_before_it_is_printed() {
     // place the raw text reaches a message.
     let control_type = message("pkg:bad\u{1b}[31m/lodash");
     assert!(!control_type.contains('\u{1b}'), "{control_type:?}");
+}
+
+/// The rustup version a group asks for, inside whether it asks for rustup.
+fn rustup_version(group: &CrateGroup) -> Option<Option<&str>> {
+    group.rustup.as_ref().map(RustupRequest::version)
+}
+
+#[test]
+fn a_comma_groups_crates_with_the_rustup_they_run_with() {
+    let requests = ["crate:cargo-tool@1,rustup@1.29.3", "crate:other", "eslint,prettier", "rustup"]
+        .map(AddRequest::from)
+        .to_vec();
+    let (groups, others) = take_crate_groups(requests).unwrap();
+
+    let names = |index: usize| {
+        groups[index].crates
+            .iter()
+            .map(|specifier| specifier.name.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(0), ["cargo-tool"]);
+    assert_eq!(rustup_version(&groups[0]), Some(Some("1.29.3")));
+    assert_eq!(names(1), ["other"]);
+    assert_eq!(rustup_version(&groups[1]), None);
+    // Outside a group of crates, `rustup` is a package name.
+    let others: Vec<_> = others
+        .iter()
+        .map(AddRequest::selector)
+        .collect();
+    assert_eq!(others, ["eslint,prettier", "rustup"]);
+
+    let (groups, _) = take_crate_groups(vec!["rustup,pkg:cargo/cargo-tool".into()]).unwrap();
+    assert_eq!(rustup_version(&groups[0]), Some(None));
+
+    // A comma inside a version requirement does not end the crate.
+    let bounded = vec!["crate:cargo-tool@>=1,<2,rustup,crate:other@>=3,<4".into()];
+    let (groups, _) = take_crate_groups(bounded).unwrap();
+    let requirements: Vec<_> = groups[0].crates
+        .iter()
+        .map(|specifier| specifier.version_spec.as_deref())
+        .collect();
+    assert_eq!(requirements, [Some(">=1,<2"), Some(">=3,<4")]);
+    assert_eq!(rustup_version(&groups[0]), Some(None));
+
+    for selector in
+        ["crate:cargo-tool,eslint", "crate:cargo-tool,rustup@", "crate:cargo-tool,rustupx"]
+    {
+        assert!(take_crate_groups(vec![selector.into()]).is_err(), "{selector}");
+    }
 }

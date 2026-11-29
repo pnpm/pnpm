@@ -32,6 +32,108 @@ pub(crate) struct RegistryPackageSpecifier {
     pub(crate) version_spec: Option<String>,
 }
 
+/// `rustup[@<version>]` in a group of crates: the crates of the group run
+/// with rustup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RustupRequest {
+    version: Option<String>,
+}
+
+impl RustupRequest {
+    /// The rustup version asked for. `None` asks for the newest stable one.
+    pub(crate) fn version(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+}
+
+/// The crates one `pnpm add -g` selector installs, which a comma separates,
+/// and the rustup they run with when the selector names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CrateGroup {
+    pub(crate) crates: Vec<RegistryPackageSpecifier>,
+    pub(crate) rustup: Option<RustupRequest>,
+}
+
+/// The name that stands for rustup in a group of crates.
+const RUSTUP: &str = "rustup";
+
+/// Take the selectors that name a crate out of `requests`, each as the
+/// group its commas make.
+pub(crate) fn take_crate_groups(
+    requests: Vec<AddRequest>,
+) -> Result<(Vec<CrateGroup>, Vec<AddRequest>)> {
+    let mut groups = Vec::new();
+    let mut others = Vec::new();
+    for request in requests {
+        match crate_group(request.selector()) {
+            Some(group) => groups.push(group?),
+            None => others.push(request),
+        }
+    }
+    Ok((groups, others))
+}
+
+/// The group `selector` names. `None` when no part of it names a crate.
+///
+/// A comma also joins the comparators of a Cargo version requirement, so a
+/// part that names neither a crate nor rustup continues the crate before it.
+fn crate_group(selector: &str) -> Option<Result<CrateGroup>> {
+    let mut members = Vec::<String>::new();
+    for part in selector.split(',') {
+        match members.last_mut() {
+            Some(member) if is_crate(member) && !is_crate(part) && !is_rustup(part) => {
+                member.push(',');
+                member.push_str(part);
+            }
+            _ => members.push(part.to_string()),
+        }
+    }
+    members
+        .iter()
+        .any(|member| is_crate(member))
+        .then(|| group_of(&members, selector))
+}
+
+fn group_of(members: &[String], selector: &str) -> Result<CrateGroup> {
+    let mut group = CrateGroup { crates: Vec::new(), rustup: None };
+    for member in members {
+        match parse_crate_specifier(member) {
+            Some(specifier) => group.crates.push(specifier?),
+            None => group.rustup = Some(rustup_request(member, selector)?),
+        }
+    }
+    Ok(group)
+}
+
+fn is_crate(member: &str) -> bool {
+    parse_crate_specifier(member).is_some()
+}
+
+fn is_rustup(member: &str) -> bool {
+    member
+        .strip_prefix(RUSTUP)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('@'))
+}
+
+/// What a member of a crate group that is not a crate asks for, which can
+/// only be rustup.
+fn rustup_request(member: &str, selector: &str) -> Result<RustupRequest> {
+    let version = match member.strip_prefix(RUSTUP) {
+        Some("") => None,
+        Some(rest) => match rest.strip_prefix('@') {
+            Some(version) if !version.is_empty() => Some(version.to_string()),
+            _ => return Err(not_in_a_crate_group(selector)),
+        },
+        None => return Err(not_in_a_crate_group(selector)),
+    };
+    Ok(RustupRequest { version })
+}
+
+fn not_in_a_crate_group(selector: &str) -> miette::Report {
+    let selector = Shown(selector);
+    miette::miette!("{selector} groups a crate with something that is neither a crate nor rustup")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PackageSpecifierPlan {
     pub(crate) node_packages: Vec<AddRequest>,
