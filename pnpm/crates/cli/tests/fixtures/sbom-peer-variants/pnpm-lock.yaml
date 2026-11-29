@@ -1,0 +1,64 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  app:
+    dependencies:
+      app-kit:
+        specifier: 1.0.0
+        version: 1.0.0
+
+  tools:
+    devDependencies:
+      test-kit:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+
+  app-kit@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  host@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  host@2.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+  plugin@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+    peerDependencies:
+      host: '*'
+
+  test-kit@1.0.0:
+    resolution: {integrity: sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==}
+
+snapshots:
+
+  app-kit@1.0.0:
+    dependencies:
+      host: 1.0.0
+      plugin: 1.0.0(host@1.0.0)
+
+  host@1.0.0: {}
+
+  host@2.0.0: {}
+
+  plugin@1.0.0(host@1.0.0):
+    dependencies:
+      host: 1.0.0
+
+  plugin@1.0.0(host@2.0.0):
+    dependencies:
+      host: 2.0.0
+
+  test-kit@1.0.0:
+    dependencies:
+      host: 2.0.0
+      plugin: 1.0.0(host@2.0.0)

@@ -1044,3 +1044,56 @@ mod license;
 mod metadata;
 mod named_registries;
 mod workspace;
+
+/// A document with the fields that differ on every run removed.
+fn sbom_without_run_fields(mut sbom: serde_json::Value) -> serde_json::Value {
+    let object = sbom.as_object_mut().expect("SBOM object");
+    object.remove("serialNumber");
+    object.remove("documentNamespace");
+    object.remove("creationInfo");
+    if let Some(metadata) = object.get_mut("metadata").and_then(|value| value.as_object_mut()) {
+        metadata.remove("timestamp");
+    }
+    sbom
+}
+
+#[test]
+fn sbom_order_is_the_same_on_every_run() {
+    let tmp = copy_fixture("sbom-many-children");
+    for format in ["cyclonedx", "spdx"] {
+        let first = sbom_without_run_fields(run_sbom_json(tmp.path(), format, &[]));
+        for _ in 0..4 {
+            let next = sbom_without_run_fields(run_sbom_json(tmp.path(), format, &[]));
+            assert_eq!(next, first, "{format} SBOM changed between runs");
+        }
+    }
+
+    let cyclonedx = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+    let refs: Vec<&str> = cyclonedx["components"]
+        .as_array()
+        .expect("components array")
+        .iter()
+        .map(|component| component["bom-ref"].as_str().expect("bom-ref"))
+        .collect();
+    assert_eq!(refs.len(), 12);
+    assert!(refs.is_sorted(), "components are not in bom-ref order: {refs:?}");
+}
+
+#[test]
+fn sbom_package_with_a_production_peer_variant_is_production() {
+    let tmp = copy_fixture("sbom-peer-variants");
+    for _ in 0..5 {
+        let parsed = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+        let components = parsed["components"].as_array().expect("components array");
+        let scope_of = |purl: &str| {
+            components
+                .iter()
+                .find(|component| component["purl"] == purl)
+                .unwrap_or_else(|| panic!("find {purl}"))
+                .get("scope")
+                .cloned()
+        };
+        assert_eq!(scope_of("pkg:npm/host@2.0.0"), Some("excluded".into()));
+        assert_eq!(scope_of("pkg:npm/plugin@1.0.0"), None, "plugin is reachable as production");
+    }
+}

@@ -3,7 +3,6 @@ use super::{
     HashMap,
     HashSet,
     IncludeFilter,
-    IndexMap,
     InstallabilityOptions,
     PackageKey,
     PackageMetadata,
@@ -17,7 +16,6 @@ use super::{
     SbomComponent,
     SbomRelationship,
     SnapshotEntry,
-    State,
     build_purl,
     build_purl_with_encoded_registry,
     confined_importer_dir,
@@ -32,7 +30,13 @@ use super::{
     read_pkg_metadata_from_store,
     safe_read_project_manifest_from_dir,
 };
-use std::sync::OnceLock;
+use std::{
+    collections::{
+        BTreeMap,
+        btree_map::Entry,
+    },
+    sync::OnceLock,
+};
 
 pub(super) struct WalkContext<'a> {
     pub(super) snapshots: Option<&'a HashMap<PackageKey, SnapshotEntry>>,
@@ -94,7 +98,8 @@ impl<'a> TransitiveEdges<'a> {
 /// The collections the importer walk fills.
 #[derive(Default)]
 pub(super) struct WalkStores {
-    pub(super) components_map: IndexMap<String, SbomComponent>,
+    /// Keyed by purl, so the components come out in purl order.
+    pub(super) components_map: BTreeMap<String, SbomComponent>,
     pub(super) relationships: Vec<SbomRelationship>,
     pub(super) visited: HashSet<PackageKey>,
     pub(super) parent_purl_by_importer: HashMap<String, String>,
@@ -104,7 +109,7 @@ pub(super) struct WalkStores {
 
 /// What the importer walk accumulates.
 struct ImporterWalk<'a> {
-    components_map: &'a mut IndexMap<String, SbomComponent>,
+    components_map: &'a mut BTreeMap<String, SbomComponent>,
     relationships: &'a mut Vec<SbomRelationship>,
     visited: &'a mut HashSet<PackageKey>,
     /// The parent purl for each importer: the root for selected importers,
@@ -282,7 +287,7 @@ fn walk_snapshot(
     initial_key: &PkgNameVerPeer,
     initial_parent_purl: String,
     ctx: &WalkContext<'_>,
-    components_map: &mut IndexMap<String, SbomComponent>,
+    components_map: &mut BTreeMap<String, SbomComponent>,
     relationships: &mut Vec<SbomRelationship>,
     visited: &mut HashSet<PackageKey>,
 ) -> miette::Result<()> {
@@ -306,14 +311,37 @@ fn walk_snapshot(
         if !visited.insert(key.clone()) {
             continue;
         }
-        if !components_map.contains_key(&purl) {
-            let component =
-                snapshot_component(&key, name, version, purl.clone(), named_registry, ctx);
-            components_map.insert(purl.clone(), component);
+        match components_map.entry(purl.clone()) {
+            Entry::Occupied(mut existing) => {
+                mark_production_variant(existing.get_mut(), &key, ctx);
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(snapshot_component(
+                    &key,
+                    name,
+                    version,
+                    purl.clone(),
+                    named_registry,
+                    ctx,
+                ));
+            }
         }
         enqueue_snapshot_children(&mut queue, &key, &purl, ctx);
     }
     Ok(())
+}
+
+/// Peer variants of one package share a purl and so one component. Whichever
+/// variant the walk reaches first, one reachable as production makes the
+/// component production.
+fn mark_production_variant(
+    component: &mut SbomComponent,
+    key: &PkgNameVerPeer,
+    ctx: &WalkContext<'_>,
+) {
+    if ctx.dep_types.get(key) != Some(&DepType::DevOnly) {
+        component.dep_type = DepType::ProdOnly;
+    }
 }
 
 fn snapshot_version(key: &PkgNameVerPeer, pkg_meta: Option<&PackageMetadata>) -> String {
@@ -420,31 +448,6 @@ pub(super) fn walk_importer_components(
         collect_importer_components(inputs, &importer_id, importer, &mut walk)?;
     }
     Ok(())
-}
-
-pub(super) fn component_walk_context<'a>(
-    state: &'a State,
-    lockfile: &'a pnpm_lockfile::Lockfile,
-    dep_types: &'a HashMap<pnpm_lockfile::PackageKey, DepType>,
-    virtual_store_dirs: &'a [PathBuf],
-    transitive: TransitiveEdges<'a>,
-) -> WalkContext<'a> {
-    WalkContext {
-        snapshots: lockfile.snapshots.as_ref(),
-        packages: lockfile.packages.as_ref(),
-        dep_types,
-        registries: SanitizedRegistries::new(state.config.registry_context()),
-        virtual_store_dirs,
-        virtual_store_dir_max_length: state.config.virtual_store_dir_max_length as usize,
-        transitive,
-        installability: InstallabilityOptions {
-            supported_architectures: state.config.supported_architectures.as_ref(),
-            current_os: pnpm_detect_libc::host_platform(),
-            current_cpu: pnpm_detect_libc::host_arch(),
-            current_libc: pnpm_graph_hasher::host_libc(),
-            ..Default::default()
-        },
-    }
 }
 
 fn importer_dependency_names(

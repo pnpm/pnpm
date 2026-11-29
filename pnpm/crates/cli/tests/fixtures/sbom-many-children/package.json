@@ -1,0 +1,8 @@
+{
+  "name": "sbom-many-children",
+  "version": "1.0.0",
+  "dependencies": {
+    "forest": "1.0.0",
+    "grove": "1.0.0"
+  }
+}
