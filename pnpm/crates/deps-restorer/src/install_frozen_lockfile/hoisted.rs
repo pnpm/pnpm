@@ -106,6 +106,7 @@ pub struct HoistedLinkerInputs<'a> {
     pub prior: crate::PriorHoistedState<'a>,
     pub projects: crate::HoistedProjects<'a>,
     pub config: &'a Config,
+    pub allow_build_policy: &'a crate::AllowBuildPolicy,
     /// The Node.js version and whether it is real, from the installability host
     /// probe. `None` when no installability check ran (the fresh
     /// path, and constraint-free frozen lockfiles).

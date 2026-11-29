@@ -35,16 +35,45 @@ pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<s
     }
     serde_json::from_slice(&fs::read(manifest_path).ok()?).ok()
 }
+pub(crate) fn needs_approved_git_prepare(
+    key: &PackageKey,
+    policy: &crate::AllowBuildPolicy,
+    manifest: &serde_json::Value,
+    dir: &Path,
+) -> bool {
+    pnpm_git_fetcher::package_requires_prepare(manifest, dir)
+        && matches!(
+            pnpm_git_fetcher::resolve_package_build_permission(
+                &|dep_path| policy.check(dep_path),
+                &key.without_peer().pkg_id(),
+                manifest,
+            ),
+            Ok(true),
+        )
+}
 pub(super) fn package_present_at(
     modules: &Path,
     dir: &Path,
-    expected_version: Option<&str>,
-    rebuild_git: bool,
+    resolved: &super::walk::ResolvedReference<'_>,
+    rebuild: Option<super::HoistedRebuild<'_>>,
 ) -> bool {
     let Some(manifest) = installed_package_manifest(modules, dir) else { return false };
-    expected_version.is_none_or(|version| {
-        manifest.get("version").and_then(serde_json::Value::as_str) == Some(version)
-    }) && !(rebuild_git && pnpm_git_fetcher::package_requires_prepare(&manifest, dir))
+    let expected_version = resolved.metadata.version
+        .clone()
+        .or_else(|| {
+            (!matches!(resolved.metadata.resolution, LockfileResolution::Directory(_))).then(|| {
+                resolved.pkg_key.suffix.version().to_string()
+            })
+        });
+    expected_version
+        .as_deref()
+        .is_none_or(|version| {
+            manifest.get("version").and_then(serde_json::Value::as_str) == Some(version)
+        })
+        && !rebuild.is_some_and(|rebuild| {
+            rebuild.selection.selects_git_package(&resolved.pkg_key, &resolved.metadata.resolution)
+                && needs_approved_git_prepare(&resolved.pkg_key, rebuild.policy, &manifest, dir)
+        })
 }
 /// Whether the current lockfile resolves the package at `dir`
 /// differently from the wanted one.

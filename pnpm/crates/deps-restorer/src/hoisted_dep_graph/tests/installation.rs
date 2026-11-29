@@ -450,6 +450,8 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
         selected_names: Some(std::collections::HashSet::from(["dep1".to_string()])),
         ..Default::default()
     };
+    let policy = crate::AllowBuildPolicy::default();
+    let selected_request = crate::HoistedRebuild { selection: &selected_rebuild, policy: &policy };
     let base_opts = LockfileToHoistedDepGraphOptions {
         modules_dirs: crate::ImporterModulesDirs::node_modules(&lockfile_dir),
         current_hoisted_locations: Some(&hoisted_locations),
@@ -459,7 +461,7 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
     let selected = lockfile_to_hoisted_dep_graph(
         &lockfile,
         Some(&lockfile),
-        &LockfileToHoistedDepGraphOptions { rebuild: Some(&selected_rebuild), ..base_opts.clone() },
+        &LockfileToHoistedDepGraphOptions { rebuild: Some(selected_request), ..base_opts.clone() },
     )
     .expect("selected rebuild walk succeeds");
     assert!(!selected.graph[&modules.join("dep1")].present, "selected directory dep re-imports");
@@ -473,7 +475,7 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
         Some(&lockfile),
         &LockfileToHoistedDepGraphOptions {
             force: true,
-            rebuild: Some(&selected_rebuild),
+            rebuild: Some(selected_request),
             ..base_opts.clone()
         },
     )
@@ -485,7 +487,10 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
     let full = lockfile_to_hoisted_dep_graph(
         &lockfile,
         Some(&lockfile),
-        &LockfileToHoistedDepGraphOptions { rebuild: Some(&full_rebuild), ..base_opts.clone() },
+        &LockfileToHoistedDepGraphOptions {
+            rebuild: Some(crate::HoistedRebuild { selection: &full_rebuild, policy: &policy }),
+            ..base_opts.clone()
+        },
     )
     .expect("full rebuild walk succeeds");
     assert!(!full.graph[&modules.join("dep2")].present, "full rebuild re-imports directory deps");
@@ -501,7 +506,7 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
     let incomplete = lockfile_to_hoisted_dep_graph(
         &lockfile,
         Some(&lockfile),
-        &LockfileToHoistedDepGraphOptions { rebuild: Some(&selected_rebuild), ..base_opts },
+        &LockfileToHoistedDepGraphOptions { rebuild: Some(selected_request), ..base_opts },
     )
     .expect("incomplete dir walk succeeds");
     assert!(

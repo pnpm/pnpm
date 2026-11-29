@@ -468,6 +468,7 @@ fn link_hoisted_projects<Reporter: self::Reporter>(
                         walker_lockfile_dir: inputs.ctx.workspace_root,
                     },
                     config: inputs.ctx.config,
+                    allow_build_policy: inputs.ctx.allow_build_policy,
                     host_node: inputs.host_node,
                     supported_architectures: inputs.supported_architectures,
                     materialization: crate::HoistedMaterialization {

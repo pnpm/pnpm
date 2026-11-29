@@ -38,16 +38,7 @@ impl SlotReplacements {
         else {
             return false;
         };
-        if !pnpm_git_fetcher::package_requires_prepare(&manifest, &dir)
-            || !matches!(
-                pnpm_git_fetcher::resolve_package_build_permission(
-                    &|dep_path| policy.check(dep_path),
-                    &key.without_peer().pkg_id(),
-                    &manifest,
-                ),
-                Ok(true),
-            )
-        {
+        if !crate::hoisted_dep_graph::needs_approved_git_prepare(key, policy, &manifest, &dir) {
             return false;
         }
         self.0.insert(key.clone(), Replacement::GitPrepare);
