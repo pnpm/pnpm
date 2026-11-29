@@ -10155,6 +10155,10 @@ pnpm@12.25.0:
     - verify-aliased-file-directory
     - verify-deps-pruned-excludes
     - view-node-release-index
+pnpm@12.25.1:
+  dir: pnpm/npm/pnpm
+  intents:
+    - global-crate-rustup-default-toolchain
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:
