@@ -348,9 +348,9 @@ Global packages use the [global configuration](./configuring.md#global-configura
 
 `pnpm add -g` and `pnpm update -g` do not read the caller project's `pnpm-workspace.yaml`, even when `PNPM_CONFIG_WORKSPACE_DIR` points at that project.
 
-## Build script approval
+## Global package approval
 
-Global packages that have build scripts (e.g., `postinstall`) require approval. When you install a global package that needs to run build scripts, pnpm will prompt you to approve or deny the build interactively.
+Global packages with build scripts or agent skills require approval. During `pnpm add -g` and `pnpm update -g`, one interactive prompt lists every pending capability. Approved build scripts run before activation, and approved skills are linked after activation. Use [`pnpm approve -g`](./cli/permissions.md) to review pending approvals later.
 
 You can also pre-approve builds using the `--allow-build` flag:
 

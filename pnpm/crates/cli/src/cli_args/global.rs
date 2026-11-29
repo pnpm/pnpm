@@ -59,7 +59,6 @@ use crate::{
             exclude_disallowed_builds,
             load_global_packages_config,
             load_legacy_global_settings,
-            prompt_approve_install_builds,
         },
         global_bin_lock::acquire_global_bin_lock,
         ignored_builds::{

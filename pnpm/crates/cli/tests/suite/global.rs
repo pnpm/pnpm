@@ -379,6 +379,67 @@ fn global_build_approval_links_the_skills_the_build_creates() {
 }
 
 #[cfg(unix)]
+#[test]
+fn global_add_prompts_for_pending_skills() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    fs::create_dir_all(pnpm_home.join(".claude/skills")).expect("create agent dir");
+    let package = root.path().join("with-build-and-skills");
+    fs::create_dir_all(package.join("skills/guide")).expect("create package skill");
+    fs::write(
+        package.join("package.json"),
+        r#"{"name":"with-build-and-skills","version":"1.0.0","scripts":{"install":"node build.cjs"}}"#,
+    )
+    .expect("write package manifest");
+    fs::write(
+        package.join("build.cjs"),
+        "require('node:fs').writeFileSync('build-approved.txt', 'built')",
+    )
+    .expect("write build script");
+    fs::write(package.join("skills/guide/SKILL.md"), "# guide").expect("write package skill");
+    let config_path = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
+    )
+    .expect("write global config");
+
+    let output = run_global_prompt(
+        &workspace,
+        &pnpm_home,
+        &["add", "-g", &format!("file:{}", package.display())],
+        ("Choose which packages to approve", " j \r"),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("Choose which packages to approve"), "{stdout}");
+    assert!(stdout.contains("with-build-and-skills  skills"), "{stdout}");
+    assert!(stdout.contains("with-build-and-skills (local)  build"), "{stdout}");
+    let config = fs::read_to_string(config_path).expect("read global config");
+    assert!(config.contains("build: true"), "{config}");
+    assert!(config.contains("skills: true"), "{config}");
+    let group =
+        pnpm_global::find_global_package(&pnpm_home.join("global/v11"), "with-build-and-skills")
+            .expect("scan global packages")
+            .expect("find installed group");
+    assert!(
+        group.install_dir.join("node_modules/with-build-and-skills/build-approved.txt").is_file(),
+        "the approved build should run before activation",
+    );
+    assert!(
+        pnpm_home
+            .join(".claude/skills/guide")
+            .symlink_metadata()
+            .is_ok(),
+        "the approved skill should be linked after activation",
+    );
+    drop((root, npmrc_info));
+}
+
+#[cfg(unix)]
 fn run_global_prompt(
     workspace: &Path,
     pnpm_home: &Path,
