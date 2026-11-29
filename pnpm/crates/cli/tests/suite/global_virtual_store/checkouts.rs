@@ -27,8 +27,10 @@ fn snapshot(slot: &Path) -> SlotSnapshot {
         .into_iter()
         .map(|entry| {
             let entry = entry.expect("walk slot");
-            let modified = entry
-                .metadata()
+            // Stat the path: on Windows a walk entry carries the times its
+            // parent directory's index held when the walk listed it, and
+            // NTFS updates those lazily.
+            let modified = fs::symlink_metadata(entry.path())
                 .expect("stat entry")
                 .modified()
                 .expect("read mtime");
