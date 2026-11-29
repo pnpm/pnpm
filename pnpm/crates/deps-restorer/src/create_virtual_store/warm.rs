@@ -136,7 +136,7 @@ pub(super) fn cached_git_manifest<'a>(
     }
     read_package_json_from_cas_paths(cas_paths).map(Cow::Owned)
 }
-pub(super) fn is_git_hosted_resolution(resolution: &LockfileResolution) -> bool {
+pub(crate) fn is_git_hosted_resolution(resolution: &LockfileResolution) -> bool {
     match resolution {
         LockfileResolution::Git(_) => true,
         LockfileResolution::Tarball(tarball) => tarball.is_git_hosted(),

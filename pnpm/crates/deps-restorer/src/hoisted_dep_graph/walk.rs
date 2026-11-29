@@ -399,16 +399,9 @@ pub(super) fn package_is_reusable(
 ) -> bool {
     let is_directory = matches!(resolved.metadata.resolution, LockfileResolution::Directory(_));
     let reuse_directory = is_directory
-        && state.opts.rebuild.is_some_and(|rebuild| !rebuild.selects_snapshot(&resolved.pkg_key));
-    let expected_version = if is_directory {
-        resolved.metadata.version.clone()
-    } else {
-        Some(
-            resolved.metadata.version
-                .clone()
-                .unwrap_or_else(|| resolved.pkg_key.suffix.version().to_string()),
-        )
-    };
+        && state.opts.rebuild.is_some_and(|rebuild| {
+            !rebuild.selection.selects_snapshot(&resolved.pkg_key)
+        });
     !state.opts.force
         && (!is_directory || reuse_directory)
         && state.opts.current_hoisted_locations.is_some_and(|locations| {
@@ -420,7 +413,7 @@ pub(super) fn package_is_reusable(
                 })
         })
         && !resolution_changed_at(state.prev_graph, dir, &resolved.metadata.resolution)
-        && package_present_at(modules, dir, expected_version.as_deref())
+        && package_present_at(modules, dir, resolved, state.opts.rebuild)
 }
 /// Workspace-kind hoister children are non-root workspace importers.
 /// Recurse into their (post-hoist, often-empty) dependencies under
@@ -467,8 +460,8 @@ pub(super) fn walk_workspace_importer(
 /// for a link / external placeholder the wrapper strips, which the
 /// walker skips.
 pub(super) struct ResolvedReference<'l> {
-    pkg_key: PackageKey,
-    metadata: &'l pnpm_lockfile::PackageMetadata,
+    pub(super) pkg_key: PackageKey,
+    pub(super) metadata: &'l pnpm_lockfile::PackageMetadata,
     snapshot: Option<&'l pnpm_lockfile::SnapshotEntry>,
 }
 pub(super) fn resolve_reference<'l>(

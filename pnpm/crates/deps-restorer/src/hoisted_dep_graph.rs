@@ -15,6 +15,11 @@
 //! to nest. Hoisting decisions are made at directory granularity,
 //! not depPath granularity.
 
+pub(crate) use presence::{
+    installed_package_manifest,
+    needs_approved_git_prepare,
+};
+
 mod presence;
 use presence::{
     installability_skip,
@@ -178,6 +183,12 @@ pub struct LockfileToDepGraphResult {
     pub skipped: BTreeSet<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct HoistedRebuild<'a> {
+    pub selection: &'a crate::RebuildOptions,
+    pub policy: &'a crate::AllowBuildPolicy,
+}
+
 /// Inputs the walker reads from.
 #[derive(Debug, Clone)]
 pub struct LockfileToHoistedDepGraphOptions<'a> {
@@ -215,7 +226,7 @@ pub struct LockfileToHoistedDepGraphOptions<'a> {
     /// Forced-rebuild selection. Unselected directory dependencies are
     /// marked present when still at their recorded location, so the
     /// linker keeps their build output.
-    pub rebuild: Option<&'a crate::RebuildOptions>,
+    pub rebuild: Option<HoistedRebuild<'a>>,
 }
 
 impl Default for LockfileToHoistedDepGraphOptions<'_> {

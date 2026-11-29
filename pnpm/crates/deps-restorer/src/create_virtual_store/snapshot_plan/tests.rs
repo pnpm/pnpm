@@ -247,6 +247,7 @@ impl PlanFixture {
         plan_snapshots::<SilentReporter>(SnapshotPlanInputs {
             policy: crate::create_virtual_store::snapshot_plan::SnapshotReusePolicy {
                 skipped: &SkippedSnapshots::default(),
+                allow_build_policy: &crate::AllowBuildPolicy::default(),
                 link_dependencies: true,
                 force,
                 is_hoisted: false,

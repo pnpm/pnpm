@@ -1,6 +1,6 @@
 use super::{
     super::{
-        RuntimeArchives,
+        SlotReplacements,
         cache_keys::SlotReuse,
     },
     metadata_with_integrity,
@@ -32,7 +32,7 @@ fn an_unchanged_integrity_keeps_the_slot() {
     let wanted = packages(OLD);
     let current = packages(OLD);
     let reuse = SlotReuse {
-        runtime_archives: &RuntimeArchives::default(),
+        slot_replacements: &SlotReplacements::default(),
         packages: &wanted,
         current_packages: Some(&current),
         force: false,
@@ -45,7 +45,7 @@ fn a_changed_integrity_replaces_the_slot() {
     let wanted = packages(NEW);
     let current = packages(OLD);
     let reuse = SlotReuse {
-        runtime_archives: &RuntimeArchives::default(),
+        slot_replacements: &SlotReplacements::default(),
         packages: &wanted,
         current_packages: Some(&current),
         force: false,
@@ -59,7 +59,7 @@ fn force_replaces_the_slot_with_or_without_previous_records() {
     let current = packages(OLD);
     for current_packages in [None, Some(&current)] {
         let reuse = SlotReuse {
-            runtime_archives: &RuntimeArchives::default(),
+            slot_replacements: &SlotReplacements::default(),
             packages: &wanted,
             current_packages,
             force: true,
@@ -74,7 +74,7 @@ fn force_replaces_the_slot_with_or_without_previous_records() {
 fn a_first_install_without_force_leaves_the_verdict_to_the_import() {
     let wanted = packages(NEW);
     let reuse = SlotReuse {
-        runtime_archives: &RuntimeArchives::default(),
+        slot_replacements: &SlotReplacements::default(),
         packages: &wanted,
         current_packages: None,
         force: false,

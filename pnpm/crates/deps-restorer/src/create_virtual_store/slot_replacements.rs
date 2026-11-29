@@ -16,12 +16,36 @@ use std::{
 
 const RECORD: &str = ".pnpm-runtime-archive";
 
-/// Local runtime slots to replace, keyed by snapshot with the selected archive's store index key.
+/// Local slots whose installed files can change without a lockfile change.
 #[derive(Default)]
-pub(super) struct RuntimeArchives(HashMap<PackageKey, String>);
+pub(super) struct SlotReplacements(HashMap<PackageKey, Replacement>);
 
-impl RuntimeArchives {
-    pub(super) fn schedule_if_stale(
+enum Replacement {
+    GitPrepare,
+    RuntimeArchive(String),
+}
+
+impl SlotReplacements {
+    pub(super) fn schedule_git_if_needed(
+        &mut self,
+        layout: &VirtualStoreLayout,
+        key: &PackageKey,
+        policy: &crate::AllowBuildPolicy,
+    ) -> bool {
+        let modules = layout.slot_dir(key).join("node_modules");
+        let dir = modules.join(key.name.to_string());
+        let Some(manifest) = crate::hoisted_dep_graph::installed_package_manifest(&modules, &dir)
+        else {
+            return false;
+        };
+        if !crate::hoisted_dep_graph::needs_approved_git_prepare(key, policy, &manifest, &dir) {
+            return false;
+        }
+        self.0.insert(key.clone(), Replacement::GitPrepare);
+        true
+    }
+
+    pub(super) fn schedule_runtime_if_stale(
         &mut self,
         layout: &VirtualStoreLayout,
         key: &PackageKey,
@@ -41,7 +65,7 @@ impl RuntimeArchives {
         {
             return Ok(false);
         }
-        self.0.insert(key.clone(), archive.clone());
+        self.0.insert(key.clone(), Replacement::RuntimeArchive(archive.clone()));
         Ok(true)
     }
 
@@ -54,7 +78,8 @@ impl RuntimeArchives {
         layout: &VirtualStoreLayout,
         failed: &HashSet<PackageKey>,
     ) -> Result<(), CreateVirtualStoreError> {
-        for (key, archive) in &self.0 {
+        for (key, replacement) in &self.0 {
+            let Replacement::RuntimeArchive(archive) = replacement else { continue };
             if failed.contains(key) {
                 continue;
             }

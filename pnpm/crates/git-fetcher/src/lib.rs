@@ -57,6 +57,7 @@ pub use preferred_pm::{
 pub use prepare_package::{
     PreparePackageOptions,
     PreparedPackage,
+    package_requires_prepare,
     prepare_package,
     resolve_package_build_permission,
 };
