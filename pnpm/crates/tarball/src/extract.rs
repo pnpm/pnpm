@@ -180,11 +180,9 @@ pub(crate) fn write_cas_entry(
     store_dir: &StoreDir,
     file: &PendingFile<'_>,
 ) -> Result<(String, pnpm_fs::StoreFile, CafsFileInfo), TarballError> {
-    let gate = cas_write_gate();
-    let write = || store_dir.write_cas_file(&file.data, file.executable);
-    let written = if gate.should_limit() { gate.with_permit(write) } else { write() }.map_err(
-        TarballError::WriteCasFile,
-    )?;
+    let written = store_dir
+        .write_cas_file(&file.data, file.executable)
+        .map_err(TarballError::WriteCasFile)?;
     let info = written.index_entry(file.mode, checked_now());
     Ok((file.cleaned_path.clone(), written.file, info))
 }
@@ -393,7 +391,7 @@ fn write_pending_files_alongside<Side>(
             .map(|file| write_cas_entry(store_dir, file))
             .collect()
     };
-    if pending.len() < PARALLEL_EXTRACT_THRESHOLD {
+    if pending.len() < PARALLEL_EXTRACT_THRESHOLD || cas_write_gate().should_run_sequentially() {
         let written = pending
             .iter()
             .map(|file| write_cas_entry(store_dir, file))

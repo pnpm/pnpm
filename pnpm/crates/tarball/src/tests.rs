@@ -91,14 +91,7 @@ use std::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::{
-            AtomicUsize,
-            Ordering,
-        },
-    },
-    thread,
+    sync::Arc,
     time::Duration,
 };
 use tempfile::{
@@ -579,45 +572,18 @@ mod tar_resources;
 mod tar_integrity;
 
 #[test]
-fn cas_write_permit_caps_concurrent_writers() {
-    let gate = CasWriteGate::new(2);
-    let active = Arc::new(AtomicUsize::new(0));
-    let maximum = Arc::new(AtomicUsize::new(0));
-
-    thread::scope(|scope| {
-        for _ in 0..8 {
-            let gate = &gate;
-            let active = Arc::clone(&active);
-            let maximum = Arc::clone(&maximum);
-            scope.spawn(move || run_cas_writer(gate, &active, &maximum));
-        }
-    });
-
-    assert_eq!(maximum.load(Ordering::SeqCst), 2);
-}
-
-fn run_cas_writer(gate: &CasWriteGate, active: &AtomicUsize, maximum: &AtomicUsize) {
-    gate.with_permit(|| {
-        let active_count = active.fetch_add(1, Ordering::SeqCst) + 1;
-        maximum.fetch_max(active_count, Ordering::SeqCst);
-        thread::sleep(Duration::from_millis(10));
-        active.fetch_sub(1, Ordering::SeqCst);
-    });
-}
-
-#[test]
-fn cas_write_gate_only_limits_concurrent_extractions() {
-    let gate = CasWriteGate::new(2);
+fn cas_write_gate_detects_concurrent_extractions() {
+    let gate = CasWriteGate::new();
     let first = gate.enter_extraction();
     let second = gate.enter_extraction();
 
-    assert!(!gate.should_limit());
+    assert!(!gate.should_run_sequentially());
 
     let third = gate.enter_extraction();
-    assert!(gate.should_limit());
+    assert!(gate.should_run_sequentially());
 
     drop(third);
-    assert!(!gate.should_limit());
+    assert!(!gate.should_run_sequentially());
     drop(second);
     drop(first);
 }
