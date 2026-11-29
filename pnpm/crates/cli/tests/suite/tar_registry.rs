@@ -1,3 +1,4 @@
+use crate::_utils::http_get;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
@@ -38,14 +39,6 @@ fn use_tar_registry(workspace: &Path, tar_registry: &str, server_type: Option<&s
     fs::write(&workspace_yaml, settings).unwrap();
 }
 
-fn get(url: &str) -> Vec<u8> {
-    tokio::runtime::Runtime::new()
-        .unwrap()
-        .block_on(async { reqwest::get(url).await?.error_for_status()?.bytes().await })
-        .unwrap()
-        .to_vec()
-}
-
 fn read_lockfile(workspace: &Path) -> serde_json::Value {
     serde_saphyr::from_str(&fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap()).unwrap()
 }
@@ -70,7 +63,7 @@ fn assert_pins_tar_hashes(workspace: &Path, tar_registry: &str) {
         let integrity = package["resolution"]["integrity"]
             .as_str()
             .unwrap_or_else(|| panic!("{key} has an integrity"));
-        let tar = get(&format!("{tar_registry}{key}"));
+        let tar = http_get(&format!("{tar_registry}{key}"));
         assert_eq!(integrity, sha512(&tar), "{key} pins the hash of its tar");
     }
 }
@@ -87,7 +80,8 @@ fn installs_from_a_tar_registry_and_pins_the_tar_hashes() {
     } = env;
     use_tar_registry(&workspace, &tar_registry, Some("pnpr"));
     let packument: serde_json::Value =
-        serde_json::from_slice(&get(&format!("{tar_registry}@pnpm.e2e%2Fpkg-with-1-dep"))).unwrap();
+        serde_json::from_slice(&http_get(&format!("{tar_registry}@pnpm.e2e%2Fpkg-with-1-dep")))
+            .unwrap();
     assert!(
         packument["versions"]["100.0.0"]["dist"].get("integrity").is_none(),
         "the registry has not derived the tar hash yet, so the install has to: {packument}",

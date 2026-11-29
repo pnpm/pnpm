@@ -241,6 +241,7 @@
         "git-worktrees",
         "docker",
         "podman",
+        "nix",
         "production",
         "only-allow-pnpm"
       ]

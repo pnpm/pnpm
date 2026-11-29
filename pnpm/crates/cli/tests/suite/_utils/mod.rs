@@ -1337,3 +1337,12 @@ pub fn is_summary_change_line(line: &str) -> bool {
         .iter()
         .any(|sign| line.starts_with(sign))
 }
+
+/// The body of a successful GET of `url`.
+pub fn http_get(url: &str) -> Vec<u8> {
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(async { reqwest::get(url).await?.error_for_status()?.bytes().await })
+        .unwrap()
+        .to_vec()
+}
