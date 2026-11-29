@@ -1,5 +1,19 @@
 //! Global-virtual-store directory naming, the GVS hash computation
 //! and path formatting.
+//!
+//! Inputs to a package slot:
+//!
+//! - Package files come from the resolved source, selected platform variant
+//!   and patch. Their identities belong in the graph node's full package ID.
+//! - Dependency links and bin targets come from alias-to-child edges, including
+//!   resolved peers. A local directory carries its checkout identity and an
+//!   external `link:` carries its resolved path through every ancestor.
+//! - Project bin paths belong in project shims and the process environment.
+//!   A shared shim can reference the target package and its store directories.
+//! - Built packages and their dependents include the build decision and engine.
+//!   Builds excluded from the side-effects cache carry the project identity.
+//!   Other builds can reuse output across checkouts even when a script reads
+//!   workspace files or tools outside its declared dependency graph.
 
 use crate::{
     HashEncoding,

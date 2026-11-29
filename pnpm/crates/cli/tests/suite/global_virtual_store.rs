@@ -1104,5 +1104,6 @@ fn adding_a_dependency_over_a_warm_layout_cache_still_hashes_its_slot() {
 }
 
 mod builds;
+mod checkouts;
 
 mod layout;
