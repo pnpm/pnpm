@@ -17,6 +17,7 @@ else if (process.argv[2] === '--find-hash') assertFindHash(process.argv[3])
 else if (process.argv[2] === '--network-cert-fixtures') writeNetworkCertificateFixtures()
 else if (process.argv[2] === '--client-identity-config') writeClientIdentityConfig()
 else if (process.argv[2] === '--install-test-fixture') createInstallTestFixture()
+else if (process.argv[2] === '--patch-fixture') createPatchFixture()
 else if (process.argv[2] === '--link-fixture') createLinkFixture()
 else if (process.argv[2] === '--doctor') inspectDoctor(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
@@ -635,6 +636,15 @@ function createInstallTestFixture () {
     name: 'install-test-audit',
     dependencies: { semver: '7.6.3' },
     scripts: { test: `node -e "require('semver').valid('1.2.3'); require('node:fs').writeFileSync('install-test-ok', 'yes')"` },
+  }))
+}
+
+function createPatchFixture () {
+  writeFileSync('package.json', JSON.stringify({
+    name: 'webcontainer-patch-audit',
+    version: '1.0.0',
+    private: true,
+    dependencies: { semver: '7.6.3' },
   }))
 }
 

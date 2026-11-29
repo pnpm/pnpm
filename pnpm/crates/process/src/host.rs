@@ -7,6 +7,10 @@ pub(crate) fn request(message: &Value) -> io::Result<Value> {
     block_on(pnpm_wasm_host::request(message).map_err(error)?).map_err(error)
 }
 
+pub(crate) fn request_with_payload(message: &Value, payload: &[u8]) -> io::Result<Value> {
+    block_on(pnpm_wasm_host::request_with_payload(message, payload).map_err(error)?).map_err(error)
+}
+
 pub(crate) async fn request_async(message: &Value) -> io::Result<Value> {
     pnpm_wasm_host::request(message).map_err(error)?.await.map_err(error)
 }

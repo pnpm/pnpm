@@ -36,9 +36,9 @@ pack	partial	available
 publish	partial	available
 stage	partial	available
 remove	partial	available
-patch	routed	available
-patch-commit	routed	available
-patch-remove	routed	available
+patch	partial	available
+patch-commit	partial	host-limited
+patch-remove	partial	available
 peers	partial	available
 set-script	partial	available
 test	partial	available
@@ -175,3 +175,5 @@ mode:publish-registry	partial	available
 mode:redirect-authentication	partial	available
 mode:store-linkers	partial	available
 mode:watch-and-cancellation	partial	host-limited
+mode:patch-commit-text-files	partial	available
+mode:patch-commit-binary-files	partial	host-limited

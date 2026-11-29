@@ -75,7 +75,7 @@ test('process preserves arguments, environment, working directory, binary pipes 
     operation: 'process.spawn', program: process.execPath, args: ['-e', script, 'a b; $HOME'],
     env: { PNPM_WASM_TEST: 'exact' }, cwd: process.cwd(),
   })
-  await host.dispatch({ operation: 'process.write', handle: child.handle, bytes: Uint8Array.from([0, 255, 13]) })
+  await host.dispatch({ operation: 'process.write', handle: child.handle, binary: Uint8Array.from([0, 255, 13]) })
   await host.dispatch({ operation: 'process.end', handle: child.handle })
   const [stdout, stderr, exit] = await Promise.all([
     readAll(host, child.stdout), readAll(host, child.stderr),
@@ -230,19 +230,39 @@ test('HTTP uploads stream binary bodies larger than the guest transfer limit', a
   const url = await serve(t, async (request, response) => {
     const chunks = []
     for await (const chunk of request) chunks.push(chunk)
-    assert.deepEqual(Buffer.concat(chunks), expected)
+    assert.deepEqual(Buffer.concat(chunks), Buffer.from(expected))
     response.end(String(expected.length))
   })
   const upload = await host.dispatch({ operation: 'upload.create' })
   const response = host.dispatch({ operation: 'network.request', url, method: 'POST', bodyHandle: upload.handle })
   for (let offset = 0; offset < expected.length; offset += 65536) {
     // eslint-disable-next-line no-await-in-loop -- Each upload write waits for transport backpressure before the next chunk.
-    await host.dispatch({ operation: 'upload.write', handle: upload.handle, bytes: expected.subarray(offset, offset + 65536) })
+    await host.dispatch({ operation: 'upload.write', handle: upload.handle, binary: expected.subarray(offset, offset + 65536) })
   }
   await host.dispatch({ operation: 'upload.end', handle: upload.handle })
   const result = await response
   assert.equal((await readAll(host, result.handle)).toString(), String(expected.length))
   await host.dispatch({ operation: 'resource.close', handle: upload.handle })
+})
+
+test('HTTP sends small binary request bodies outside the JSON control message', async t => {
+  const host = createHostServices()
+  t.after(() => host.close())
+  const expected = Uint8Array.from([0, 255, 128, 13, 10])
+  const url = await serve(t, async (request, response) => {
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    assert.deepEqual(Buffer.concat(chunks), Buffer.from(expected))
+    response.end('ok')
+  })
+  const result = await host.dispatch({
+    operation: 'network.request',
+    url,
+    method: 'POST',
+    binaryBody: true,
+    binary: expected,
+  })
+  assert.equal((await readAll(host, result.handle)).toString(), 'ok')
 })
 
 test('process wait reports parent exit while a descendant still holds its output pipe', { timeout: 2000 }, async t => {
@@ -271,8 +291,8 @@ child.unref();
 test('host shutdown rejects an upload writer blocked by unread backpressure', { timeout: 2000 }, async () => {
   const host = createHostServices()
   const upload = await host.dispatch({ operation: 'upload.create' })
-  await host.dispatch({ operation: 'upload.write', handle: upload.handle, bytes: Uint8Array.of(1) })
-  const pending = host.dispatch({ operation: 'upload.write', handle: upload.handle, bytes: Uint8Array.of(2) })
+  await host.dispatch({ operation: 'upload.write', handle: upload.handle, binary: Uint8Array.of(1) })
+  const pending = host.dispatch({ operation: 'upload.write', handle: upload.handle, binary: Uint8Array.of(2) })
   const rejected = assert.rejects(pending)
   await host.close()
   await rejected

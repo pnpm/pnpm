@@ -116,6 +116,13 @@ async fn host(message: Value) -> Value {
         .expect("complete host operation")
 }
 
+async fn host_with_payload(message: Value, payload: &[u8]) -> Value {
+    pnpm_wasm_host::request_with_payload(&message, payload)
+        .expect("start host operation")
+        .await
+        .expect("complete host operation")
+}
+
 async fn host_binary(message: Value) -> (Value, Option<Vec<u8>>) {
     pnpm_wasm_host::request_binary(&message)
         .expect("start binary host operation")
@@ -151,7 +158,8 @@ async fn check_host_process() {
     }))
     .await;
     let handle = &child["handle"];
-    host(json!({ "operation": "process.write", "handle": handle, "bytes": [0, 255, 13] })).await;
+    host_with_payload(json!({ "operation": "process.write", "handle": handle }), &[0, 255, 13])
+        .await;
     host(json!({ "operation": "process.end", "handle": handle })).await;
     let mut output_bytes = Vec::new();
     loop {

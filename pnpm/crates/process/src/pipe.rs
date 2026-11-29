@@ -162,8 +162,9 @@ impl Write for WritePipe {
         self.check_open()?;
         self.flush_pending()?;
         let count = buffer.len().min(64 * 1024);
-        host::request(
-            &json!({"operation": "process.write", "handle": self.process.handle, "bytes": &buffer[..count]}),
+        host::request_with_payload(
+            &json!({"operation": "process.write", "handle": self.process.handle}),
+            &buffer[..count],
         )?;
         Ok(count)
     }
@@ -186,9 +187,15 @@ impl AsyncWrite for WritePipe {
         if count == 0 {
             return Poll::Ready(Ok(0));
         }
-        pipe.pending = Some(pnpm_wasm_host::request(&json!({
-            "operation": "process.write", "handle": pipe.process.handle, "bytes": &buffer[..count],
-        })).map_err(host::error)?);
+        pipe.pending = Some(
+            pnpm_wasm_host::request_with_payload(
+                &json!({
+                    "operation": "process.write", "handle": pipe.process.handle,
+                }),
+                &buffer[..count],
+            )
+            .map_err(host::error)?,
+        );
         Poll::Ready(Ok(count))
     }
 

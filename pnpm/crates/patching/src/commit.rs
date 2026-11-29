@@ -1,3 +1,4 @@
+#[cfg(not(target_family = "wasm"))]
 use crate::process::Command;
 use derive_more::{
     Display,
@@ -24,7 +25,15 @@ use std::{
     },
 };
 
+mod diff_common;
+use diff_common::remove_ds_store_diff_blocks;
+#[cfg(any(target_family = "wasm", test))]
+mod diff_wasm;
+#[cfg(any(target_family = "wasm", test))]
+use diff_wasm::diff_folders_with_diffy;
+#[cfg(not(target_family = "wasm"))]
 mod diff_output;
+#[cfg(not(target_family = "wasm"))]
 use diff_output::DiffTempFile;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,6 +118,11 @@ pub enum PatchCommitError {
     #[display("git diff {stream} output exceeded {limit} bytes")]
     #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_PATCH_COMMIT_DIFF_OUTPUT_TOO_LARGE))]
     DiffOutputTooLarge { stream: &'static str, limit: u64 },
+
+    #[cfg(any(target_family = "wasm", test))]
+    #[display("Cannot create a WebContainer patch for {path}: {reason}")]
+    #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_PATCH_COMMIT_UNSUPPORTED_FILE))]
+    UnsupportedFile { path: String, reason: &'static str },
 }
 
 pub fn prepare_pkg_files_for_diff(src: &Path) -> Result<PkgFilesForDiff, PatchCommitError> {
@@ -156,32 +170,39 @@ fn prepare_pkg_files_for_diff_with_fs(
 }
 
 pub fn diff_folders(folder_a: &Path, folder_b: &Path) -> Result<String, PatchCommitError> {
-    let (folder_a_slash, folder_b_slash) = (slash_path(folder_a), slash_path(folder_b));
-    let (stdout, stderr) = (DiffTempFile::new("stdout")?, DiffTempFile::new("stderr")?);
-    let status = git_diff_command()
-        .arg(&folder_a_slash)
-        .arg(&folder_b_slash)
-        .stdout(
-            stdout.writer
-                .try_clone()
-                .map_err(|source| PatchCommitError::DiffSpawn { source })?,
-        )
-        .stderr(
-            stderr.writer
-                .try_clone()
-                .map_err(|source| PatchCommitError::DiffSpawn { source })?,
-        )
-        .status()
-        .map_err(|source| PatchCommitError::DiffSpawn { source })?;
+    #[cfg(target_family = "wasm")]
+    return diff_folders_with_diffy(folder_a, folder_b);
 
-    let stderr = stderr.read_to_string("stderr")?;
-    if !stderr.is_empty() || !matches!(status.code(), Some(0 | 1)) {
-        return Err(PatchCommitError::DiffFailed { stderr });
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let (folder_a_slash, folder_b_slash) = (slash_path(folder_a), slash_path(folder_b));
+        let (stdout, stderr) = (DiffTempFile::new("stdout")?, DiffTempFile::new("stderr")?);
+        let status = git_diff_command()
+            .arg(&folder_a_slash)
+            .arg(&folder_b_slash)
+            .stdout(
+                stdout.writer
+                    .try_clone()
+                    .map_err(|source| PatchCommitError::DiffSpawn { source })?,
+            )
+            .stderr(
+                stderr.writer
+                    .try_clone()
+                    .map_err(|source| PatchCommitError::DiffSpawn { source })?,
+            )
+            .status()
+            .map_err(|source| PatchCommitError::DiffSpawn { source })?;
+
+        let stderr = stderr.read_to_string("stderr")?;
+        if !stderr.is_empty() || !matches!(status.code(), Some(0 | 1)) {
+            return Err(PatchCommitError::DiffFailed { stderr });
+        }
+        let stdout = stdout.read_to_string("stdout")?;
+        Ok(normalize_diff_output(&stdout, &folder_a_slash, &folder_b_slash))
     }
-    let stdout = stdout.read_to_string("stdout")?;
-    Ok(normalize_diff_output(&stdout, &folder_a_slash, &folder_b_slash))
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn git_diff_command() -> Command {
     let mut command = Command::new("git");
     command
@@ -280,6 +301,7 @@ fn temporary_filtered_dir(src: &Path) -> PathBuf {
     parent.join(format!("{name}_tmp_{}", crate::process::id()))
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn slash_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
@@ -316,6 +338,7 @@ fn copies_instead_of_linking(error: &io::Error) -> bool {
     LinkFailure::of(error).fallback(LinkFallbackPolicy::NextMethod) != LinkFallback::Fail
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn normalize_diff_output(diff: &str, folder_a: &str, folder_b: &str) -> String {
     let mut out = String::with_capacity(diff.len());
     let mut in_hunk = false;
@@ -340,6 +363,7 @@ fn normalize_diff_output(diff: &str, folder_a: &str, folder_b: &str) -> String {
     remove_ds_store_diff_blocks(&out)
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn is_diff_path_line(line: &str) -> bool {
     line.starts_with("diff --git ")
         || line.starts_with("--- ")
@@ -348,6 +372,7 @@ fn is_diff_path_line(line: &str) -> bool {
         || line.starts_with("rename to ")
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn normalize_diff_path_line(line: String, folder_a: &str, folder_b: &str) -> String {
     let mut out = line;
     // `git diff --no-index` names both sides of an added or a deleted file after the single
@@ -363,36 +388,6 @@ fn normalize_diff_path_line(line: String, folder_a: &str, folder_b: &str) -> Str
         out = out.replace(&format!("{folder}/"), "");
     }
     out
-}
-
-fn remove_ds_store_diff_blocks(diff: &str) -> String {
-    let mut kept = String::new();
-    let mut current = String::new();
-    for line in diff.split_inclusive('\n') {
-        if line.starts_with("diff --git ") {
-            push_non_ds_store_block(&mut kept, &current);
-            current.clear();
-        }
-        current.push_str(line);
-    }
-    push_non_ds_store_block(&mut kept, &current);
-    kept
-}
-
-fn push_non_ds_store_block(output: &mut String, block: &str) {
-    let header = block.lines().next().unwrap_or_default();
-    if !block.is_empty() && !is_ds_store_diff_header(header) {
-        output.push_str(block);
-    }
-}
-
-fn is_ds_store_diff_header(header: &str) -> bool {
-    let mut parts = header.split_whitespace();
-    matches!(parts.next(), Some("diff"))
-        && matches!(parts.next(), Some("--git"))
-        && parts
-            .take(2)
-            .all(|path| path.rsplit('/').next() == Some(".DS_Store"))
 }
 
 #[cfg(test)]

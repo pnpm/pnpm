@@ -151,6 +151,32 @@ export function cleanCapabilitySteps (entry) {
   ]
 }
 
+export function patchWorkflowSteps (entry) {
+  const editDir = 'node_modules/.pnpm_patches/semver@7.6.3'
+  const patchFile = 'patches/semver@7.6.3.patch'
+  return [
+    { name: 'create patch project fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--patch-fixture'] },
+    { name: 'install the patch target', command: 'node', args: [entry, 'install'] },
+    { name: 'prepare semver for patching', command: 'node', args: [entry, 'patch', 'semver@7.6.3'], expectOutput: 'You can now edit the package at:' },
+    { name: 'edit the patch copy', command: 'node', args: ['-e', `require('node:fs').appendFileSync('${editDir}/index.js', '\\n// webcontainer-patch')`] },
+    { name: 'commit the package patch', command: 'node', args: [entry, 'patch-commit', editDir] },
+    { name: 'verify the patch was applied', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.match(fs.readFileSync('node_modules/semver/index.js', 'utf8'), /webcontainer-patch/); assert.equal(fs.existsSync('${patchFile}'), true)`] },
+    { name: 'remove the package patch', command: 'node', args: [entry, 'patch-remove', 'semver@7.6.3'] },
+    { name: 'verify patch removal cleared its config and files', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('${patchFile}'), false); assert.equal(fs.existsSync('${editDir}'), false); assert.doesNotMatch(fs.readFileSync('package.json', 'utf8'), /patchedDependencies/)`] },
+    { name: 'reject removing a missing package patch', command: 'node', args: [entry, 'patch-remove', 'semver@7.6.3'], expectExitCode: 1, expectOutput: 'ERR_PNPM_PATCH_NOT_FOUND' },
+    { name: 'prepare semver for a mode-only patch', command: 'node', args: [entry, 'patch', 'semver@7.6.3'] },
+    { name: 'add the executable bit to the patch copy', command: 'node', args: ['-e', `require('node:fs').chmodSync('${editDir}/index.js', 0o755)`] },
+    { name: 'commit a mode-only package patch', command: 'node', args: [entry, 'patch-commit', editDir] },
+    { name: 'verify the mode-only patch records the permission change', command: 'node', args: ['-e', `const fs = require('node:fs'); const patch = fs.readFileSync('${patchFile}', 'utf8'); if (!patch.includes('old mode 100644') || !patch.includes('new mode 100755')) throw new Error(patch)`] },
+    { name: 'verify the mode-only patch was applied', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.notEqual(fs.statSync('node_modules/semver/index.js').mode & 0o111, 0); assert.equal(fs.existsSync('${patchFile}'), true)`] },
+    { name: 'remove the mode-only package patch', command: 'node', args: [entry, 'patch-remove', 'semver@7.6.3'] },
+    { name: 'prepare semver for a binary patch', command: 'node', args: [entry, 'patch', 'semver@7.6.3'] },
+    { name: 'add a binary file to the patch copy', command: 'node', args: ['-e', `require('node:fs').writeFileSync('${editDir}/index.js', Buffer.from([0, 255]))`] },
+    { name: 'reject binary patch generation before recording a patch', command: 'node', args: [entry, 'patch-commit', editDir], expectExitCode: 1, expectOutput: 'ERR_PNPM_PACKAGE_MANAGER_PATCH_COMMIT_UNSUPPORTED_FILE' },
+    { name: 'verify binary patch rejection left project state unchanged', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('${patchFile}'), false); assert.doesNotMatch(fs.readFileSync('package.json', 'utf8'), /patchedDependencies/); fs.rmSync('${editDir}', { recursive: true, force: true })`] },
+  ]
+}
+
 export function networkCapabilitySteps (entry) {
   return [
     { name: 'prepare TLS capability fixtures', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--network-cert-fixtures'] },
