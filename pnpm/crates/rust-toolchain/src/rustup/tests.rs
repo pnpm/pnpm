@@ -75,6 +75,20 @@ async fn the_stable_rustup_is_installed_with_its_proxies() {
     }
     let rustups = rustup.dir.parent().unwrap();
     assert_eq!(rustup_home(&rustup.dir), rustups.join("home"));
+    let settings = rustup_home(&rustup.dir).join("settings.toml");
+    let has_default =
+        || fs::read_to_string(&settings).unwrap().contains(r#"default_toolchain = "stable""#);
+    assert!(has_default());
+
+    // A home that lost its settings gets them back from the rustup in the store.
+    fs::remove_file(&settings).unwrap();
+    let again = install_rustup::<SilentReporter>(&config, &client, Some("1.29.3"))
+        .await
+        .unwrap();
+    assert_eq!(again, rustup);
+    assert!(has_default());
+    // rustup owns the settings from here on.
+    fs::write(&settings, "version = \"12\"\n").unwrap();
 
     // An install that lost a file is installed again.
     let cargo = bin_dir.join(format!("cargo{EXE_SUFFIX}"));
@@ -91,6 +105,7 @@ async fn the_stable_rustup_is_installed_with_its_proxies() {
         .await
         .unwrap();
     assert_eq!(again, rustup);
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "version = \"12\"\n");
 }
 
 #[tokio::test]
