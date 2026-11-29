@@ -156,6 +156,7 @@ impl TarballWorkloadOptions<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
 struct TarballWorkload {
     tarball_count: usize,
     file_count: usize,
