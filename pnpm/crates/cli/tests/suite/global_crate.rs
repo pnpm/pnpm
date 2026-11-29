@@ -248,7 +248,7 @@ fn a_crate_grouped_with_rustup_runs_with_the_rustup_pnpm_installs() {
         .unwrap();
     assert!(Path::new(home).ends_with("rustup/home"), "{stdout}");
     let settings = fs::read_to_string(Path::new(home).join("settings.toml")).unwrap();
-    assert!(settings.contains(r#"default_toolchain = "stable-"#), "{settings}");
+    assert!(settings.contains(r#"default_toolchain = "stable""#), "{settings}");
     assert!(stdout.contains("toolchain=unset"), "{stdout}");
     assert!(stdout.contains("cargo_on_path=true"), "{stdout}");
 

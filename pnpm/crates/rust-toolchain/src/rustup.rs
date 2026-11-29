@@ -101,7 +101,7 @@ pub async fn install_rustup<Reporter: self::Reporter>(
     let host = host::host_triple().ok_or(RustToolchainError::UnsupportedHost)?;
     let rustup = find_or_download::<Reporter>(config, client, version, &host).await?;
     let home = rustup_home(&rustup.dir);
-    set_default_toolchain(&home, &host)
+    set_default_toolchain(&home)
         .map_err(|error| RustToolchainError::Install { dir: home, error: Arc::new(error) })?;
     Ok(rustup)
 }
@@ -154,12 +154,17 @@ async fn find_or_download<Reporter: self::Reporter>(
 ///
 /// rustup runs `cargo` and `rustc` with the default toolchain in a directory
 /// that no `rust-toolchain.toml` covers, and fails there without one. It
-/// downloads the toolchain the first time it is run.
-fn set_default_toolchain(home: &Path, host: &str) -> io::Result<()> {
+/// downloads the toolchain the first time it is run. The name carries no
+/// host, so each host that shares the store gets the toolchain built for it.
+fn set_default_toolchain(home: &Path) -> io::Result<()> {
+    let file = home.join("settings.toml");
+    if file.exists() {
+        return Ok(());
+    }
     fs::create_dir_all(home)?;
     let mut settings = pnpm_fs::umask_named_tempfile_in(home)?;
-    writeln!(settings, "version = \"12\"\ndefault_toolchain = \"stable-{host}\"")?;
-    match settings.persist_noclobber(home.join("settings.toml")) {
+    writeln!(settings, "version = \"12\"\ndefault_toolchain = \"stable\"")?;
+    match settings.persist_noclobber(file) {
         Err(error) if error.error.kind() != io::ErrorKind::AlreadyExists => Err(error.error),
         _ => Ok(()),
     }
