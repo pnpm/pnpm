@@ -142,8 +142,6 @@ fn dlx_builds_and_runs_the_executable_of_a_crate() {
     dlx(&root, &url, &["crate:demo@2"]).assert().failure();
 }
 
-/// The dependencies are the ones the crate's own `Cargo.lock` pins, not the
-/// newest the index has.
 #[test]
 fn dlx_builds_a_crate_with_the_dependencies_its_lockfile_pins() {
     let mut registry = registry();
