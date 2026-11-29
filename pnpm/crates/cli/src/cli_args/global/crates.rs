@@ -144,22 +144,28 @@ fn read_installed(link: PathBuf) -> miette::Result<Option<InstalledCrate>> {
 }
 
 fn installed_crates(global_pkg_dir: &Path) -> miette::Result<Vec<InstalledCrate>> {
-    let Ok(entries) = fs::read_dir(global_pkg_dir) else { return Ok(Vec::new()) };
-    let links = entries
-        .flatten()
-        .filter(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with(LINK_PREFIX)
-        })
-        .map(|entry| entry.path());
+    let entries = match fs::read_dir(global_pkg_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(unreadable_dir(global_pkg_dir, error)),
+    };
     let mut crates = Vec::new();
-    for link in links {
-        crates.extend(read_installed(link)?);
+    for entry in entries {
+        let entry = entry.map_err(|error| unreadable_dir(global_pkg_dir, error))?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(LINK_PREFIX)
+        {
+            crates.extend(read_installed(entry.path())?);
+        }
     }
     crates.sort_by(|a, b| a.record.name.cmp(&b.record.name));
     Ok(crates)
+}
+
+fn unreadable_dir(dir: &Path, error: io::Error) -> miette::Report {
+    miette::Report::from_err(error).wrap_err(format!("read {}", dir.display()))
 }
 
 /// The installed crates `names` select. Fails with what `not_installed`
@@ -434,19 +440,17 @@ fn remove_bin_slots<'a>(
 
 /// The names of the executables in `bin_dir`, without the executable suffix.
 fn executable_names(bin_dir: &Path) -> miette::Result<Vec<String>> {
-    let mut names: Vec<String> = fs::read_dir(bin_dir)
-        .into_diagnostic()
-        .wrap_err_with(|| format!("read {}", bin_dir.display()))?
-        .flatten()
-        .map(|entry| entry.file_name())
-        .map(std::ffi::OsString::into_string)
-        .filter_map(Result::ok)
-        .map(|name| {
+    let entries = fs::read_dir(bin_dir).map_err(|error| unreadable_dir(bin_dir, error))?;
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| unreadable_dir(bin_dir, error))?;
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        names.push(
             name.strip_suffix(EXE_SUFFIX)
                 .unwrap_or(&name)
-                .to_string()
-        })
-        .collect();
+                .to_string(),
+        );
+    }
     names.sort();
     Ok(names)
 }
