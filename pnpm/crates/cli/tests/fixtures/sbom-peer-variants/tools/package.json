@@ -1,0 +1,7 @@
+{
+  "name": "tools",
+  "version": "1.0.0",
+  "devDependencies": {
+    "test-kit": "1.0.0"
+  }
+}

@@ -1078,3 +1078,22 @@ fn sbom_order_is_the_same_on_every_run() {
     assert_eq!(refs.len(), 12);
     assert!(refs.is_sorted(), "components are not in bom-ref order: {refs:?}");
 }
+
+#[test]
+fn sbom_package_with_a_production_peer_variant_is_production() {
+    let tmp = copy_fixture("sbom-peer-variants");
+    for _ in 0..5 {
+        let parsed = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+        let components = parsed["components"].as_array().expect("components array");
+        let scope_of = |purl: &str| {
+            components
+                .iter()
+                .find(|component| component["purl"] == purl)
+                .unwrap_or_else(|| panic!("find {purl}"))
+                .get("scope")
+                .cloned()
+        };
+        assert_eq!(scope_of("pkg:npm/host@2.0.0"), Some("excluded".into()));
+        assert_eq!(scope_of("pkg:npm/plugin@1.0.0"), None, "plugin is reachable as production");
+    }
+}
