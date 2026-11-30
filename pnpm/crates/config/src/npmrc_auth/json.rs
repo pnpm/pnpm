@@ -15,6 +15,7 @@ use pnpm_network::{
     canonicalize_npm_registry_url,
     normalize_registry_url,
 };
+use std::borrow::Cow;
 
 /// What the config files (the `.npmrc` files as much as the yamls)
 /// declared about registry routing, as opposed to what the cascade merely
@@ -445,7 +446,10 @@ impl InferredFileRoutes {
     ) -> BTreeMap<String, Vec<String>> {
         let mut scopes_by_url: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (scope, url) in self.routes {
-            if declared.covers(&scope) || normalize_registry_url(&url) == baseline_normalized {
+            if declared.covers(&scope)
+                || normalize_registry_url(&url)
+                    == baseline_route_for_scope(&scope, baseline_normalized)
+            {
                 continue;
             }
             let scope_label =
@@ -456,6 +460,14 @@ impl InferredFileRoutes {
                 .push(scope_label);
         }
         scopes_by_url
+    }
+}
+
+fn baseline_route_for_scope<'a>(scope: &str, baseline_default: &'a str) -> Cow<'a, str> {
+    if scope == "@jsr" {
+        normalize_registry_url(crate::DEFAULT_JSR_REGISTRY)
+    } else {
+        Cow::Borrowed(baseline_default)
     }
 }
 
