@@ -21,8 +21,7 @@ pub(crate) enum ShimTarget {
     /// Nothing is installed globally; the shim exists for `package` so a
     /// project pinning or depending on it decides what runs.
     Virtual(String),
-    /// An executable that belongs to no package, so no project provides
-    /// another version of it.
+    /// An executable that belongs to no package.
     Executable(PathBuf),
     /// An executable that runs with the rustup pnpm installed in `rustup`:
     /// its proxies first on `PATH`, and its home as the rustup home.
@@ -37,6 +36,12 @@ impl ShimTarget {
             | ShimTarget::Executable(_)
             | ShimTarget::WithRustup { .. } => None,
         }
+    }
+
+    /// Whether the target belongs to no package, so no project provides
+    /// another version of it and the shim runs it whatever the settings say.
+    pub(crate) fn belongs_to_no_package(&self) -> bool {
+        matches!(self, ShimTarget::Executable(_) | ShimTarget::WithRustup { .. })
     }
 
     pub(super) fn encode(&self) -> Vec<u8> {
