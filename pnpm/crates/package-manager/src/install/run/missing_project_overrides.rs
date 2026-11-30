@@ -5,10 +5,7 @@ use super::{
     Lockfile,
     RunExecution,
 };
-use crate::{
-    OverriddenDependencyMatcher,
-    VersionsOverrider,
-};
+use crate::VersionsOverrider;
 use indexmap::IndexMap;
 use pnpm_config_parse_overrides::{
     create_overrides_map_from_parsed,
@@ -23,43 +20,71 @@ impl RunExecution<'_> {
         wanted: Option<&Lockfile>,
     ) -> Result<(), InstallError> {
         self.retain_missing_mutation_importers(scope, wanted);
-        if scope.importers.requested_importer_ids.is_none() {
-            return Ok(());
-        }
-        let Some(wanted) = wanted else { return Ok(()) };
-        let Some(previous) = wanted.overrides.as_ref() else { return Ok(()) };
-        let current = self.install.context.config.overrides.as_ref();
-        if previous
-            .iter()
-            .all(|(key, value)| current.and_then(|map| map.get(key)) == Some(value))
+        if scope.importers.requested_importer_ids.is_none()
+            || wanted.is_none_or(|lockfile| {
+                lockfile.overrides == self.install.context.config.overrides
+            })
         {
             return Ok(());
         }
-        let mut missing = pnpm_deps_restorer::missing_project_importers(
-            wanted,
-            &scope.importers.real_importer_ids,
-        )
-        .peekable();
-        if missing.peek().is_none() {
-            return Ok(());
+        MissingProjectOverrides {
+            config: self.install.context.config,
+            catalogs: &self.workspace.catalogs,
+            lockfile_dir: &self.workspace.dirs.workspace_root,
         }
-        self.validate_missing_importer_overrides(missing, previous, current)
+        .validated_rules(wanted, &scope.importers.real_importer_ids)
+        .map(|_| ())
+    }
+}
+
+/// Override inputs used to validate lockfile entries without the project's manifest.
+pub struct MissingProjectOverrides<'a> {
+    pub config: &'a pnpm_config::Config,
+    pub catalogs: &'a pnpm_catalogs_types::Catalogs,
+    pub lockfile_dir: &'a std::path::Path,
+}
+
+impl MissingProjectOverrides<'_> {
+    /// Return the current rules after verifying that missing projects can be merged with them.
+    pub fn validated_rules(
+        &self,
+        wanted: Option<&Lockfile>,
+        real_importer_ids: &std::collections::HashSet<String>,
+    ) -> Result<Option<VersionsOverrider>, InstallError> {
+        let Some(wanted) = wanted else { return Ok(None) };
+        let mut missing =
+            pnpm_deps_restorer::missing_project_importers(wanted, real_importer_ids).peekable();
+        if missing.peek().is_none() {
+            return Ok(None);
+        }
+        let current = parse_overrides_iter(self.config.overrides.iter().flatten(), self.catalogs)
+            .map_err(InstallError::InvalidOverrides)?;
+        let effective = create_overrides_map_from_parsed(&current);
+        let root = self.config.root_project_manifest_dir(self.lockfile_dir);
+        let new_rules = VersionsOverrider::new(&current, root).with_catalogs(self.catalogs);
+        if !same_rules(wanted.overrides.as_ref(), &effective) {
+            let changed = wanted.overrides
+                .iter()
+                .flatten()
+                .filter(|(key, value)| effective.get(*key) != Some(*value));
+            let parsed = parse_overrides_iter(changed, self.catalogs)
+                .map_err(InstallError::InvalidOverrides)?;
+            let old_rules = VersionsOverrider::new(&parsed, root);
+            self.validate_importers(missing, &old_rules, &new_rules)?;
+        }
+        Ok(Some(new_rules))
     }
 
-    fn validate_missing_importer_overrides<'a>(
+    fn validate_importers<'a>(
         &self,
         missing: impl Iterator<Item = (&'a String, &'a ProjectSnapshot)>,
-        previous: &IndexMap<String, String>,
-        current: Option<&IndexMap<String, String>>,
+        old: &VersionsOverrider,
+        new: &VersionsOverrider,
     ) -> Result<(), InstallError> {
-        let (old_rules, new_rules) = self.changed_override_rules(previous, current)?;
-        let new = new_rules.dependency_matcher(&serde_json::Value::Null);
         for (id, importer) in missing {
-            if let Some(dependency) = unrecoverable_dependency(
-                importer,
-                (&old_rules, &new),
-                &self.workspace.dirs.workspace_root.join(id),
-            ) {
+            if let Some(dependency) =
+                unrecoverable_dependency(importer, (old, new), &self.lockfile_dir.join(id))
+            {
                 return Err(InstallError::MissingProjectOverride {
                     project: id.clone(),
                     dependency,
@@ -68,33 +93,22 @@ impl RunExecution<'_> {
         }
         Ok(())
     }
+}
 
-    fn changed_override_rules(
-        &self,
-        previous: &IndexMap<String, String>,
-        current: Option<&IndexMap<String, String>>,
-    ) -> Result<(VersionsOverrider, VersionsOverrider), InstallError> {
-        let current = parse_overrides_iter(current.into_iter().flatten(), &self.workspace.catalogs)
-            .map_err(InstallError::InvalidOverrides)?;
-        let effective = create_overrides_map_from_parsed(&current);
-        let changed = previous
-            .iter()
-            .filter(|(key, value)| effective.get(*key) != Some(*value));
-        let parsed = parse_overrides_iter(changed, &self.workspace.catalogs)
-            .map_err(InstallError::InvalidOverrides)?;
-        let root = self.install.context.config.root_project_manifest_dir(
-            &self.workspace.dirs.workspace_root,
-        );
-        let old_rules = VersionsOverrider::new(&parsed, root);
-        let new_rules =
-            VersionsOverrider::new(&current, root).with_catalogs(&self.workspace.catalogs);
-        Ok((old_rules, new_rules))
-    }
+fn same_rules(
+    previous: Option<&IndexMap<String, String>>,
+    current: &std::collections::HashMap<String, String>,
+) -> bool {
+    previous.map_or(0, IndexMap::len) == current.len()
+        && previous
+            .into_iter()
+            .flatten()
+            .all(|(key, value)| current.get(key) == Some(value))
 }
 
 fn unrecoverable_dependency(
     importer: &ProjectSnapshot,
-    (removed, new): (&VersionsOverrider, &OverriddenDependencyMatcher<'_>),
+    (removed, current): (&VersionsOverrider, &VersionsOverrider),
     project_dir: &std::path::Path,
 ) -> Option<String> {
     for group in [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional] {
@@ -104,11 +118,16 @@ fn unrecoverable_dependency(
             .flatten();
         if let Some(name) = dependencies.find_map(|(alias, dep)| {
             let name = alias.to_string();
-            (removed.could_have_written(group, &name, &dep.specifier, project_dir)
-                && new
-                    .governing_override(group, &name, &dep.specifier)
-                    .is_none_or(|rule| rule.target_pkg.bare_specifier.is_some()))
-            .then_some(name)
+            let rewritten = removed.could_have_written(group, &name, &dep.specifier, project_dir);
+            current
+                .missing_dependency_requires_manifest(
+                    group,
+                    &name,
+                    &dep.specifier,
+                    project_dir,
+                    rewritten,
+                )
+                .then_some(name)
         }) {
             return Some(name);
         }

@@ -181,14 +181,16 @@ fn merge_selected_importers(
     else {
         return Ok(resolved);
     };
-    let overrides = if resolved.overrides
-        .iter()
-        .flat_map(indexmap::IndexMap::values)
-        .any(|value| value == "-")
+    let overrides = if state.config.overrides.is_some()
+        || merge_wanted.is_some_and(|lockfile| lockfile.overrides.is_some())
     {
         let catalogs = crate::cli_args::catalogs::configured_catalogs(state.config)?;
-        pnpm_package_manager::overrides_dependency_rewriter(state.config, &catalogs, workspace_root)
-            .map_err(miette::Report::new)?
+        pnpm_package_manager::MissingProjectOverrides {
+            config: state.config,
+            catalogs: &catalogs,
+            lockfile_dir: workspace_root,
+        }
+        .validated_rules(merge_wanted, real_importer_ids)?
     } else {
         None
     };

@@ -82,7 +82,7 @@ pub enum InstallError {
     NoLockfile,
 
     #[display(
-        "Cannot update {dependency} for missing project {project}. Its original version range is not recorded in the lockfile. Check out {project} or run the install in a full checkout."
+        "Cannot update {dependency} for missing project {project}. The lockfile does not record the project's name and version or the dependency's original range before overrides. Check out {project} or run the install in a full checkout."
     )]
     #[diagnostic(code(ERR_PNPM_MISSING_PROJECT_OVERRIDE))]
     MissingProjectOverride { project: String, dependency: String },

@@ -46,6 +46,46 @@ impl VersionsOverrider {
                 .is_some_and(|rule| rule.new_bare_specifier == specifier)
     }
 
+    pub(crate) fn missing_dependency_requires_manifest(
+        &self,
+        group: DependencyGroup,
+        name: &str,
+        specifier: &str,
+        project_dir: &std::path::Path,
+        rewritten: bool,
+    ) -> bool {
+        if !rewritten && self.parent_scoped.is_empty() {
+            return false;
+        }
+        let effective = resolve_catalog_spec(&self.catalogs, name, specifier);
+        let generic = self.pick_most_specific_generic(Some(group), name, &effective);
+        if rewritten
+            && generic.is_none_or(|rule| rule.inner.target_pkg.bare_specifier.is_some())
+        {
+            return true;
+        }
+        let expected = generic
+            .map(|rule| rule.render(Some(project_dir)))
+            .or_else(|| {
+                self.converge_applies(name, specifier)
+                    .then(|| self.converge[name].new_bare_specifier.clone())
+            });
+        self.parent_scoped
+            .iter()
+            .any(|rule| {
+                if !matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
+                    || !rule.target_name_matcher.matches(name)
+                {
+                    return false;
+                }
+                let output = rule.render(Some(project_dir));
+                output != expected.as_deref().unwrap_or(specifier)
+                    && (rewritten
+                        || output == specifier
+                        || matches_resolved_target(rule, Some(group), name, &effective))
+            })
+    }
+
     pub(super) fn applicable_parent_scoped<'b>(
         &'b self,
         manifest: &Value,

@@ -235,6 +235,56 @@ fn filtered_workspace_pnpr_lockfile_only_merges_the_root_and_selected_importers(
 }
 
 #[test]
+fn filtered_pnpr_install_refuses_lost_missing_project_override() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    configure_workspace(&workspace);
+    write_workspace_project(&workspace, "selected", "selected", (WORKSPACE_HELLO, "0.0.0"));
+    write_workspace_project(&workspace, "unselected", "consumer", (WORKSPACE_PARENT, "^100"));
+    let config = workspace.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    fs::write(&config, format!("{base}\noverrides:\n  '{WORKSPACE_PARENT}': 100.0.0\n")).unwrap();
+    pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let path = workspace.join("pnpm-lock.yaml");
+    let mut fresh = selected_only_pnpr_lockfile(read_workspace_lockfile(&workspace));
+    fresh.overrides = None;
+    let mut broken: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    broken["time"] = serde_json::json!("invalid");
+    let before = serde_saphyr::to_string(&broken).unwrap();
+    fs::write(&path, &before).unwrap();
+    fs::remove_dir_all(workspace.join("packages/unselected")).unwrap();
+    fs::write(config, base).unwrap();
+    let mut server = mockito::Server::new();
+    let (handshake, resolve) = mock_filtered_repair_response(&mut server, &fresh, &[]);
+    let output = pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args([
+            "--filter",
+            "selected",
+            "install",
+            "--lockfile-only",
+            "--fix-lockfile",
+            "--pnpr-server",
+            &server.url(),
+        ])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success());
+    assert!(stderr.contains("ERR_PNPM_MISSING_PROJECT_OVERRIDE"), "{stderr}");
+    assert_eq!(fs::read_to_string(path).unwrap(), before);
+    handshake.assert();
+    resolve.assert();
+    drop((root, mock_instance));
+}
+
+#[test]
 fn filtered_pnpr_repair_preserves_unselected_metadata() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();

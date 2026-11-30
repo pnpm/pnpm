@@ -350,6 +350,50 @@ fn missing_project_updates_local_override_to_registry() {
 }
 
 #[test]
+fn sparse_install_requires_manifest_when_parent_changes_the_override_result() {
+    for existing_parent in [true, false] {
+        let fixture = WorkspaceFixture::new();
+        fixture.project("active", "active", ManifestDeps::default());
+        let project = fixture.project(
+            "consumer",
+            "consumer",
+            ManifestDeps { prod: &[(FOO, "1.0.0")], ..Default::default() },
+        );
+        let config = fixture.workspace.join("pnpm-workspace.yaml");
+        let base = fs::read_to_string(&config).unwrap();
+        let parent = format!("  'consumer>{FOO}': link:packages/active\n");
+        if existing_parent {
+            fs::write(&config, format!("{base}\noverrides:\n{parent}")).unwrap();
+        }
+        fixture.run(["install", "--lockfile-only"]);
+        let lockfile = fixture.workspace.join("pnpm-lock.yaml");
+        let before = fs::read(&lockfile).unwrap();
+        let hidden = fixture.workspace.join("hidden");
+        fs::rename(&project, &hidden).unwrap();
+        let rules = if existing_parent {
+            format!("{parent}  '{FOO}': '-'\n")
+        } else {
+            format!("  'consumer>{FOO}': '-'\n")
+        };
+        fs::write(config, format!("{base}\noverrides:\n{rules}")).unwrap();
+        let install = ["--filter", "active", "install", "--lockfile-only"];
+        let result = fixture.command_at(&fixture.workspace, install);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success());
+        assert!(stderr.contains("ERR_PNPM_MISSING_PROJECT_OVERRIDE"), "{stderr}");
+        assert_eq!(fs::read(lockfile).unwrap(), before);
+        fs::rename(hidden, project).unwrap();
+        fixture.run(install);
+        let wanted = fixture.wanted();
+        if existing_parent {
+            assert!(importer_version(&wanted, "packages/consumer", FOO).starts_with("link:"));
+        } else {
+            assert!(wanted.importers["packages/consumer"].dependencies.is_none());
+        }
+    }
+}
+
+#[test]
 fn missing_project_drops_a_local_dependency_removed_by_override() {
     let fixture = WorkspaceFixture::new();
     fixture.project("active", "active", ManifestDeps::default());
