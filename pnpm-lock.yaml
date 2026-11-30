@@ -256,7 +256,7 @@ snapshots:
 			"adm-zip@<0.6.0": "^0.6.0",
 			"brace-expansion@<5.0.5": ">=5.0.5",
 			"clipanion": "3.2.0-rc.6",
-			"cross-spawn@<7.0.5": ">=7.0.5",
+			"cross-spawn@<7.0.5": "^7.0.5",
 			"diff@<8.0.3": "^8.0.3",
 			"glob@>=10.3.7 <=11.0.3": "^11.1.0",
 			"handlebars@>=4.0.0 <4.7.9": ">=4.7.9",
@@ -3947,7 +3947,7 @@ snapshots:
 				"@yarnpkg/parsers": "3.1.0",
 				"chalk": "3.0.0",
 				"clipanion": "3.2.0-rc.6",
-				"cross-spawn": "7.1.0",
+				"cross-spawn": "7.1.2",
 				"fast-glob": "3.3.3",
 				"micromatch": "4.0.8",
 				"tslib": "2.9.1",
@@ -3970,7 +3970,7 @@ snapshots:
 				"@yarnpkg/parsers": "3.1.0",
 				"chalk": "4.1.2",
 				"clipanion": "3.2.0-rc.6",
-				"cross-spawn": "7.1.0",
+				"cross-spawn": "7.1.2",
 				"fast-glob": "3.3.3",
 				"micromatch": "4.0.8",
 				"tslib": "2.9.1",
@@ -4497,8 +4497,8 @@ snapshots:
 			"engines": {"node": ">=18"},
 		},
 
-		"cross-spawn@7.1.0": {
-			"integrity": "sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==",
+		"cross-spawn@7.1.2": {
+			"integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
 			"engines": {"node": ">= 8"},
 			"dependencies": {
 				"path-key": "3.1.1",
@@ -5102,7 +5102,7 @@ snapshots:
 				"@humanwhocodes/retry": "0.4.3",
 				"@types/estree": "1.0.11",
 				"ajv": "6.15.0",
-				"cross-spawn": "7.1.0",
+				"cross-spawn": "7.1.2",
 				"debug": "4.4.3",
 				"escape-string-regexp": "4.0.0",
 				"eslint-scope": "9.1.2",
@@ -5174,7 +5174,7 @@ snapshots:
 			"integrity": "sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg==",
 			"engines": {"node": ">=10"},
 			"dependencies": {
-				"cross-spawn": "7.1.0",
+				"cross-spawn": "7.1.2",
 				"get-stream": "6.0.1",
 				"human-signals": "2.1.0",
 				"is-stream": "2.0.1",
@@ -5324,7 +5324,7 @@ snapshots:
 			"integrity": "sha512-gIXjKqtFuWEgzFRJA9WCQeSJLZDjgJUOMCMzxtvFq/37KojM1BFGufqsCy0r4qSQmYLsZYMeyRqzIWOMup03sw==",
 			"engines": {"node": ">=14"},
 			"dependencies": {
-				"cross-spawn": "7.1.0",
+				"cross-spawn": "7.1.2",
 				"signal-exit": "4.1.0",
 			},
 		},
@@ -6007,8 +6007,8 @@ snapshots:
 			"integrity": "sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==",
 		},
 
-		"lru-cache@11.5.3": {
-			"integrity": "sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==",
+		"lru-cache@11.5.4": {
+			"integrity": "sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==",
 			"engines": {"node": "20 || >=22"},
 		},
 
@@ -6955,7 +6955,7 @@ snapshots:
 			"integrity": "sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==",
 			"engines": {"node": "18 || 20 || >=22"},
 			"dependencies": {
-				"lru-cache": "11.5.3",
+				"lru-cache": "11.5.4",
 				"minipass": "7.1.3",
 			},
 		},
