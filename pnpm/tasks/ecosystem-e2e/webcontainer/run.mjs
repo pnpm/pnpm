@@ -62,7 +62,7 @@ const { values: opts } = parseArgs({
     'wasm-cli': { type: 'string' },
     'wasm-catalog': { type: 'string' },
     'wasm-inspection': { type: 'string' },
-    'wasm-list-validation': { type: 'string' },
+    'wasm-argument-validation': { type: 'string' },
     'wasm-hoisted': { type: 'string' },
     'wasm-registry': { type: 'string' },
     'wasm-network': { type: 'string' },
@@ -75,8 +75,8 @@ const { values: opts } = parseArgs({
   },
 })
 if (Object.values(opts).some(value => value === '')) throw new Error('Probe artifact paths cannot be empty')
-if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-list-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
-const wasmCliArtifact = opts['wasm-catalog'] ?? opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-list-validation'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
+if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-argument-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
+const wasmCliArtifact = opts['wasm-catalog'] ?? opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-argument-validation'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
 const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend']
 const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(packageArtifact)]]) : wasmCliArtifact ? runtimeFiles().set('runtime/pnpm.wasm', path.resolve(wasmCliArtifact)) : opts['host-probe'] ? runtimeFiles().set('probe.mjs', path.resolve(opts['host-probe'])) : opts['wasm-runtime'] ? runtimeFiles(opts['wasm-runtime']) : opts['wasm-probe']
   ? new Map([
@@ -84,7 +84,7 @@ const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(pa
     ['probe.mjs', fileURLToPath(new URL('wasm-probe.mjs', import.meta.url))],
   ])
   : pnpmPackageFiles(opts['pnpm-dir'])
-if (opts['wasm-registry'] || opts['wasm-network'] || opts['wasm-cli'] || opts['wasm-catalog'] || opts['wasm-inspection'] || opts['wasm-list-validation'] || opts['wasm-hoisted'] || opts['wasm-patch'] || packageArtifact) servedFiles.set('cli-fixture.mjs', fileURLToPath(new URL('./cli-fixture.mjs', import.meta.url)))
+if (opts['wasm-registry'] || opts['wasm-network'] || opts['wasm-cli'] || opts['wasm-catalog'] || opts['wasm-inspection'] || opts['wasm-argument-validation'] || opts['wasm-hoisted'] || opts['wasm-patch'] || packageArtifact) servedFiles.set('cli-fixture.mjs', fileURLToPath(new URL('./cli-fixture.mjs', import.meta.url)))
 if (opts['wasm-network'] || opts['wasm-cli'] || packageArtifact) {
   const fixtures = fileURLToPath(new URL('../../../../pnpm/crates/network/tests/fixtures/', import.meta.url))
   servedFiles.set('network-ca.pem', path.join(fixtures, 'test-ca.pem'))
@@ -123,9 +123,13 @@ const steps = opts['wasm-package'] ? [
     { name: 'inspect hoisted dependency graph', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'why', 'semver'], expectOutput: '@fixture/local' },
     { name: 'check hoisted peer dependencies', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'peers', '--json'], expectOutput: 'missing' },
     { name: 'repeat hoisted install offline and frozen', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'install', '--offline', '--frozen-lockfile'] },
-  ] : opts['wasm-list-validation'] ? [
+  ] : opts['wasm-argument-validation'] ? [
     { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
+    { name: 'resolve project root', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'root'], expectOutput: '/home/project/app/node_modules' },
+    { name: 'resolve project prefix', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'prefix'], expectOutput: '/home/project/app' },
+    { name: 'resolve project binary directory', command: 'node', args: ['../pnpm/runtime/pnpm.mjs', 'bin'], expectOutput: '/home/project/app/node_modules/.bin' },
     { name: 'reject invalid list arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-list-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'list commands rejected invalid options without changing project files' },
+    { name: 'reject invalid project path arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-path-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'project path commands rejected invalid options without changing project files' },
   ] : opts['wasm-inspection'] ? [
     { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
     { name: 'create inspection workspace fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs'] },
@@ -239,6 +243,7 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'resolve project root', command: 'node', args: [entry, 'root'], expectOutput: '/home/project/app/node_modules' },
     { name: 'resolve project prefix', command: 'node', args: [entry, 'prefix'], expectOutput: '/home/project/app' },
     { name: 'resolve project binary directory', command: 'node', args: [entry, 'bin'], expectOutput: '/home/project/app/node_modules/.bin' },
+    { name: 'reject invalid project path arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-path-arguments', entry], expectOutput: 'project path commands rejected invalid options without changing project files' },
     { name: 'verify store package integrity', command: 'node', args: [entry, 'store', 'status'], expectOutput: 'Packages in the store are untouched' },
     { name: 'execute workspace bin', command: 'node', args: [entry, 'exec', 'fixture-bin', 'a b', '$(false)', "'quoted'"], expectOutput: 'wasm-bin-ok' },
     { name: 'run project script', command: 'node', args: [entry, 'run', 'verify'], expectOutput: 'wasm-script-ok' },

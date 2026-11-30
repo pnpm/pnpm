@@ -58,12 +58,12 @@ find-hash	complete	available
 runtime	routed	host-limited
 env	routed	host-limited
 shim	routed	available
-bin	partial	available
+bin	complete	available
 clean	partial	available
 purge	partial	available
 ci	complete	available
-root	partial	available
-prefix	partial	available
+root	complete	available
+prefix	complete	available
 config	complete	available
 config set	complete	available
 config get	complete	available
