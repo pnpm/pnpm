@@ -273,6 +273,48 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
 }
 
 #[test]
+fn package_manager_engine_config_preserves_resolved_minimum_release_age_strict() {
+    let root = tempfile::TempDir::new().expect("tmp dir");
+    let global_pkg_dir = root
+        .path()
+        .join("pnpm-home")
+        .join("global")
+        .join("v11");
+
+    let mut implicit_strict_source = Config {
+        global_pkg_dir: Some(global_pkg_dir.clone()),
+        minimum_release_age: Some(42),
+        minimum_release_age_strict: None,
+        ..Config::default()
+    };
+    implicit_strict_source.explicit_settings.insert(
+        "minimumReleaseAge".to_string(),
+        serde_json::Value::from(42),
+    );
+    assert!(implicit_strict_source.resolved_minimum_release_age_strict());
+
+    let engine_config =
+        package_manager_engine_config(&implicit_strict_source).expect("engine config");
+    assert_eq!(engine_config.minimum_release_age_strict, Some(true));
+    assert!(engine_config.resolved_minimum_release_age_strict());
+
+    let mut explicit_false_source = implicit_strict_source;
+    explicit_false_source.minimum_release_age_strict = Some(false);
+    assert!(!explicit_false_source.resolved_minimum_release_age_strict());
+
+    let loose_engine_config =
+        package_manager_engine_config(&explicit_false_source).expect("loose engine config");
+    assert_eq!(loose_engine_config.minimum_release_age_strict, Some(false));
+    assert!(!loose_engine_config.resolved_minimum_release_age_strict());
+
+    let default_source = Config { global_pkg_dir: Some(global_pkg_dir), ..Config::default() };
+    let default_engine_config =
+        package_manager_engine_config(&default_source).expect("default engine config");
+    assert_eq!(default_engine_config.minimum_release_age_strict, Some(false));
+    assert!(!default_engine_config.resolved_minimum_release_age_strict());
+}
+
+#[test]
 fn compute_engine_slot_ignores_project_build_and_cache_settings() {
     let root = tempfile::TempDir::new().expect("tmp dir");
     let store_dir = StoreDir::new(root.path().join("package-manager-store"));

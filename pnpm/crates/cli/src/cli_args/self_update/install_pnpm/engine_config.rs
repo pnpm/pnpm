@@ -32,8 +32,8 @@ pub(crate) fn build_engine_base_config(source: &Config, store_dir: StoreDir) -> 
 /// Build the [`Config`] that installs a package-manager engine into
 /// `install_dir`.
 ///
-/// When `shared_engine_packages` is `Some`, configures the shared
-/// global-virtual-store layout through [`configure_shared_engine_store`] so
+/// When `shared_engine_packages` is `Some`, enables the shared
+/// global-virtual-store layout used by [`shared_engine_slot_config`] so
 /// install and cache lookup compute identical slot paths.
 pub(crate) fn build_engine_install_config(
     base_config: &Config,
@@ -61,8 +61,8 @@ pub(crate) fn build_engine_install_config(
 }
 
 /// Build the [`Config`] used to compute an engine's global-virtual-store slot
-/// path, sharing [`build_engine_base_config`] and
-/// [`configure_shared_engine_store`] with [`build_engine_install_config`].
+/// path with the same baseline and shared-store settings as
+/// [`build_engine_install_config`].
 pub(crate) fn shared_engine_slot_config(base_config: &Config, packages: &[&str]) -> Config {
     let mut cfg = build_engine_base_config(base_config, base_config.store_dir.clone());
     configure_shared_engine_store(&mut cfg, packages);
@@ -128,7 +128,7 @@ fn apply_supply_chain_settings(cfg: &mut Config, source: &Config) {
     cfg.minimum_release_age = source.minimum_release_age;
     cfg.minimum_release_age_exclude.clone_from(&source.minimum_release_age_exclude);
     cfg.minimum_release_age_ignore_missing_time = source.minimum_release_age_ignore_missing_time;
-    cfg.minimum_release_age_strict = source.minimum_release_age_strict;
+    cfg.minimum_release_age_strict = Some(source.resolved_minimum_release_age_strict());
     cfg.reference_time = source.reference_time;
     cfg.trust_policy = source.trust_policy;
     cfg.trust_policy_exclude.clone_from(&source.trust_policy_exclude);
