@@ -845,6 +845,15 @@ pub fn assert_success(output: &Output) {
     );
 }
 
+pub fn assert_failure(output: &Output) {
+    assert!(
+        !output.status.success(),
+        "command succeeded\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}
+
 #[must_use]
 pub fn ndjson_records(output: &Output) -> Vec<Value> {
     [&output.stderr[..], &output.stdout[..]]

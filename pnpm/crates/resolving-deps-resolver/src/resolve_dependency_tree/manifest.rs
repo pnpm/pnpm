@@ -52,6 +52,7 @@ use super::{
 /// configured.
 pub(super) async fn build_pkg_id_with_patch_hash(
     ctx: &TreeCtx,
+    wanted: &pnpm_resolving_resolver_base::WantedDependency,
     result: &pnpm_resolving_resolver_base::ResolveResult,
 ) -> Result<String, ResolveDependencyTreeError> {
     let raw_id = result.id.as_str();
@@ -63,7 +64,7 @@ pub(super) async fn build_pkg_id_with_patch_hash(
         }
         return Ok(link_pkg_id(ctx, target));
     }
-    let Some((name, mut version)) = pkg_name_and_version(result)? else {
+    let Some((name, mut version)) = pkg_name_and_version(wanted, result)? else {
         return Ok(raw_id.to_string());
     };
     let name_prefix = format!("{name}@");
@@ -91,8 +92,9 @@ pub(super) async fn build_pkg_id_with_patch_hash(
     Ok(format!("{prefixed}(patch_hash={})", patch.hash))
 }
 
-/// The name and version a package id is built from, or `None` when neither
-/// the resolver nor the manifest names the package.
+/// The name and version a package id is built from, or `None` when the
+/// resolver returned neither a name nor a manifest. A manifest without a
+/// `name` fails with `ERR_PNPM_MISSING_PACKAGE_NAME`.
 ///
 /// Resolvers that learn the name from the fetched manifest (git, tarball,
 /// directory) leave `name_ver` unset. The `name` is read from the manifest
@@ -102,19 +104,21 @@ pub(super) async fn build_pkg_id_with_patch_hash(
 /// `PkgNameVerPeer`'s `@`-split parser can't recover from (it finds the `@`
 /// inside the peer suffix first).
 fn pkg_name_and_version(
+    wanted: &pnpm_resolving_resolver_base::WantedDependency,
     result: &pnpm_resolving_resolver_base::ResolveResult,
 ) -> Result<Option<(String, String)>, ResolveDependencyTreeError> {
     if let Some(name_ver) = result.package.name_ver.as_ref() {
         return Ok(Some((name_ver.name.to_string(), name_ver.suffix.to_string())));
     }
-    let manifest_field = |field: &str| {
-        result.package.manifest
-            .as_deref()
-            .and_then(|manifest| manifest.get(field))
-            .and_then(serde_json::Value::as_str)
-    };
-    let Some(name) = manifest_field("name") else {
+    let Some(manifest) = result.package.manifest.as_deref() else {
         return Ok(None);
+    };
+    let manifest_field = |field: &str| manifest.get(field).and_then(serde_json::Value::as_str);
+    let Some(name) = manifest_field("name").filter(|name| !name.is_empty()) else {
+        let specifier = wanted.bare_specifier.as_deref().unwrap_or(result.id.as_str());
+        return Err(ResolveDependencyTreeError::MissingPackageName {
+            specifier: display_specifier(specifier),
+        });
     };
     if !is_valid_fetched_manifest_name(name) {
         return Err(ResolveDependencyTreeError::InvalidManifestName {
@@ -480,6 +484,16 @@ const NON_EXOTIC_RESOLVED_VIA: &[&str] = &[
 
 pub(super) fn is_exotic_resolved_via(resolved_via: &str) -> bool {
     !NON_EXOTIC_RESOLVED_VIA.contains(&resolved_via)
+}
+
+/// A specifier for an error message. An HTTP URL also loses its fragment,
+/// which a git specifier needs to name its commit.
+fn display_specifier(specifier: &str) -> String {
+    if pnpm_network::has_http_scheme(specifier) {
+        pnpm_network::redact_url_for_display(specifier)
+    } else {
+        display_pkg_id(specifier)
+    }
 }
 
 /// A resolver id for an error message. A URL id of any scheme, such as

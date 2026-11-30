@@ -149,6 +149,7 @@ fn invalid_data(message: impl Into<Box<dyn std::error::Error + Send + Sync>>) ->
 mod tests;
 
 /// Preserve the hook's manifest so installation does not fetch the tarball just to read it.
+/// A `null` manifest is no manifest.
 fn resolved_hook_result(
     result: &Value,
     wanted_dependency: &WantedDependency,
@@ -167,7 +168,10 @@ fn resolved_hook_result(
             invalid_data(format!("Custom resolver returned invalid resolution: {err}"))
         })?;
 
-    let manifest = match result.get("manifest") {
+    let manifest = match result
+        .get("manifest")
+        .filter(|manifest_val| !manifest_val.is_null())
+    {
         Some(manifest_val) => Some(Arc::new(
             serde_json::from_value(manifest_val.clone())
                 .map_err(|err| {
