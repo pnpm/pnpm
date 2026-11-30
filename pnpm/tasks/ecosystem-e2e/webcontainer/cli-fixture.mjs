@@ -27,7 +27,7 @@ else if (process.argv[2] === '--invalid-pkg-arguments') assertInvalidPkgArgument
 else if (process.argv[2] === '--invalid-list-arguments') assertInvalidListArguments(process.argv[3])
 else if (process.argv[2] === '--invalid-path-arguments') assertInvalidPathArguments(process.argv[3])
 else if (process.argv[2] === '--invalid-build-permission-arguments') assertInvalidBuildPermissionArguments(process.argv[3])
-else if (process.argv[2] === '--invalid-install-alias-arguments') assertInvalidInstallAliasArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-alias-arguments') assertInvalidAliasArguments(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
@@ -886,8 +886,8 @@ function assertInvalidBuildPermissionArguments (entry) {
   ], 'build permission')
 }
 
-function assertInvalidInstallAliasArguments (entry) {
-  assertCommandsRejectInvalidOptions(entry, [['i']], 'install alias')
+function assertInvalidAliasArguments (entry) {
+  assertCommandsRejectInvalidOptions(entry, [['i'], ['licences', 'list']], 'alias')
 }
 
 function assertCommandsRejectInvalidOptions (entry, commands, description) {

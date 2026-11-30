@@ -37,7 +37,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'approve when no package permissions are pending', command: 'node', args: [entry, 'permissions', 'approve'], expectOutput: 'There are no packages awaiting approval' },
     { name: 'list ignored build scripts', command: 'node', args: [entry, 'ignored-builds'] },
     { name: 'reject invalid build and permission arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-build-permission-arguments', entry], expectOutput: 'build permission commands rejected invalid options without changing project files' },
-    { name: 'reject invalid install alias arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-install-alias-arguments', entry], expectOutput: 'install alias commands rejected invalid options without changing project files' },
+    { name: 'reject invalid alias arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-alias-arguments', entry], expectOutput: 'alias commands rejected invalid options without changing project files' },
     { name: 'list installed package licenses', command: 'node', args: [entry, 'licenses', '--json', 'list'], expectOutput: 'MIT' },
     { name: 'licenses alias licences', command: 'node', args: [entry, 'licences', '--json', 'list'], expectOutput: 'MIT' },
     { name: 'report package funding', command: 'node', args: [entry, 'fund'] },
