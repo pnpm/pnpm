@@ -324,7 +324,6 @@ fn config_set(
     value: Option<String>,
 ) -> miette::Result<()> {
     let global = resolve_global(flags);
-    let deleting = value.is_none();
     let segments = config_key_path(key)?;
 
     // The cast/parsed value. `None` (delete) and JSON `null` both delete.
@@ -339,8 +338,7 @@ fn config_set(
     let mut key = match segments.as_slice() {
         [] => return Err(ConfigError::SetEmptyKey.into()),
         [single] => segment_to_string(single),
-        path if !deleting => return nested::set(config, dir, flags, path, input),
-        _ => return Err(ConfigError::SetDeepKey.into()),
+        path => return nested::set(config, dir, flags, path, input),
     };
     let value = Value::from(input);
     if config_types::is_ini_config_key(&key) {
