@@ -57,7 +57,7 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
 }
 
 #[test]
-fn diff_generation_rejects_unchanged_files_with_too_many_lines() {
+fn diff_generation_skips_unchanged_files_with_too_many_lines() {
     let lines = "line\n"
         .repeat(MAX_DIFF_LINES + 1)
         .into_bytes();
@@ -65,17 +65,10 @@ fn diff_generation_rejects_unchanged_files_with_too_many_lines() {
     let after = DiffFile { contents: lines, is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
-    let error =
-        append_changed_file_diff(&mut output, Path::new("large.txt"), Some(&before), Some(&after))
-            .expect_err("unchanged files still validate the line count");
+    append_changed_file_diff(&mut output, Path::new("large.txt"), Some(&before), Some(&after))
+        .expect("unchanged files are not included in the diff");
 
-    assert!(matches!(
-        error,
-        PatchCommitError::UnsupportedFile {
-            path,
-            reason: "files with more than 100000 lines cannot be patched in WebContainers",
-        } if path == "large.txt"
-    ));
+    assert!(output.is_empty());
 }
 
 #[test]
