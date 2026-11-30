@@ -462,6 +462,7 @@ async function runRegistryWorkflow (entry) {
       ['dist-tag', 'rm', 'webcontainer-publish-probe', 'beta', '--registry', registry],
       ['deprecate', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
       ['undeprecate', 'webcontainer-publish-probe@1.0.0', '--registry', registry],
+      ['unstar', 'webcontainer-publish-probe', '--registry', registry],
       ['owner', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
       ['owners', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
       ['access', 'set', 'status=public', '@fixture/webcontainer-publish-probe', '--registry', registry],

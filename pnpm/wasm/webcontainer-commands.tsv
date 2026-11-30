@@ -19,13 +19,13 @@ fund	partial	available
 why	complete	available
 view	complete	available
 sbom	partial	available
-whoami	partial	available
+whoami	complete	available
 deprecate	complete	available
 undeprecate	complete	available
 unpublish	complete	available
-star	partial	available
-unstar	partial	available
-stars	partial	available
+star	complete	available
+unstar	complete	available
+stars	complete	available
 dist-tag	complete	available
 ping	complete	available
 doctor	partial	available
@@ -116,8 +116,8 @@ with	routed	implementation-gap
 edit	routed	available
 catalog	routed	available
 catalog migrate	complete	available
-profile	partial	available
-token	partial	available
+profile	complete	available
+token	complete	available
 mode:external-script-dispatch	partial	available
 mode:pnpm-pm-dispatch	partial	available
 mode:recursive-execution	partial	available
