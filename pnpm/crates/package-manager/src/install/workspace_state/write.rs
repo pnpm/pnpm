@@ -136,8 +136,24 @@ impl StateWrite<'_> {
         if let Some(kept) = carried.kept_settings {
             carry_run_ignored_settings(&mut settings, kept);
         }
+        if let crate::install_state::validation::Vouched::Projects { previous, .. } = self.vouched {
+            carry_side_effects_cache_key(&mut settings, previous.map(|state| &state.settings));
+        }
         settings
     }
+}
+
+/// A filtered install replaces only the builds of the projects it installs,
+/// so it keeps the `sideEffectsCache.key` the other projects were built
+/// under. The next install of every project then sees the change.
+fn carry_side_effects_cache_key(
+    settings: &mut WorkspaceStateSettings,
+    previous: Option<&WorkspaceStateSettings>,
+) {
+    settings.side_effects_cache_exclude_node_version =
+        previous.and_then(|previous| previous.side_effects_cache_exclude_node_version);
+    settings.side_effects_cache_env_hash =
+        previous.and_then(|previous| previous.side_effects_cache_env_hash.clone());
 }
 
 fn carry_run_ignored_settings(

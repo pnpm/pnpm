@@ -537,18 +537,31 @@ fn key_for_inputs_with_selection(
     lockfile_dir: &Path,
     lockfile_selection: &WantedLockfileSelection,
 ) -> miette::Result<String> {
-    let storage = tempfile::tempdir().unwrap();
-    let cache = TaskCache::open(storage.path(), workspace_root)?;
-    let node = task_node_at(project);
     let mut settings = TaskSettings::default();
     settings.inputs = inputs;
     settings.outputs = Some(vec!["dist/**".to_string()]);
-    let environment = HashMap::new();
+    key_for_settings(
+        (workspace_root, project),
+        &settings,
+        (lockfile_dir, lockfile_selection),
+        &HashMap::new(),
+    )
+}
+
+fn key_for_settings(
+    (workspace_root, project): (&Path, &Path),
+    settings: &TaskSettings,
+    (lockfile_dir, lockfile_selection): (&Path, &WantedLockfileSelection),
+    environment: &HashMap<String, String>,
+) -> miette::Result<String> {
+    let storage = tempfile::tempdir().unwrap();
+    let cache = TaskCache::open(storage.path(), workspace_root)?;
+    let node = task_node_at(project);
     let script_bodies = vec![("build".to_string(), "echo build".to_string())];
     Ok(cache
         .compute_task_key(&TaskKeyInputs {
             node: &node,
-            settings: Some(&settings),
+            settings: Some(settings),
             lockfile_dir,
             lockfile_selection,
             dependency_keys: &[],
@@ -556,11 +569,38 @@ fn key_for_inputs_with_selection(
             environment: TaskKeyEnvironment {
                 shell_emulator: false,
                 script_shell: None,
-                variables: &environment,
+                variables: environment,
             },
             script_bodies: &script_bodies,
         })?
         .expect("cache key is available"))
+}
+
+/// A listed `env` name takes its value from `extraEnv`, spelled in any case
+/// on Windows, as a script's environment does.
+#[test]
+fn a_listed_env_name_reads_extra_env_as_a_script_does() {
+    let (root, _repo, _cache) = setup_input_cache();
+    let project = root.path().join("inputs-src");
+    let mut settings = TaskSettings::default();
+    settings.inputs = Some(Vec::new());
+    settings.env = Some(vec!["PNPM_TEST_TASK_TARGET".to_string()]);
+    let key_with = |name: &str, value: &str| {
+        key_for_settings(
+            (&project, &project),
+            &settings,
+            (&project, &WantedLockfileSelection::default()),
+            &HashMap::from([(name.to_string(), value.to_string())]),
+        )
+        .unwrap()
+    };
+    assert_ne!(
+        key_with("PNPM_TEST_TASK_TARGET", "electron"),
+        key_with("PNPM_TEST_TASK_TARGET", "node"),
+    );
+    let other_case_counts = key_with("pnpm_test_task_target", "electron")
+        == key_with("PNPM_TEST_TASK_TARGET", "electron");
+    assert_eq!(other_case_counts, cfg!(windows));
 }
 
 #[test]

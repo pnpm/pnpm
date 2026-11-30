@@ -6,10 +6,10 @@ mod scope;
 use scope::{
     anchored_project_manifests,
     announce_headless_install,
-    builds_changed_since,
     frozen_project_anchor_ids,
     importer_manifests_by_id,
     lockfile_specifier_manifests_by_id,
+    present_builds_since,
     previously_skipped,
     prior_unbuilt_builds,
     record_auto_dedupe_baseline,
@@ -234,7 +234,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             hoisted_locations: self.modules.prior_hoisted_locations,
             unbuilt_builds: prior_unbuilt_builds,
             previously_skipped,
-            builds_changed: builds_changed_since(&self.modules, self.install.context.config),
+            present_builds: present_builds_since(&self.modules, self.install.context.config),
             prune: self.modules.prune,
             relink_every_slot_bin: self.modules.prior_changes.moved,
         }

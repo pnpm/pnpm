@@ -100,7 +100,11 @@ fn build_env_for_platform(
     //    cased spelling already present, such as the stamped
     //    `npm_config_node_gyp` default, which would otherwise race it at
     //    spawn time.
-    for (k, v) in opts.environment.extra_env {
+    // Sorted, so that on Windows the spelling of a name that sorts last
+    // wins, as in [`configured_env_value`].
+    let mut extra_env: Vec<_> = opts.environment.extra_env.iter().collect();
+    extra_env.sort_unstable_by_key(|(name, _)| *name);
+    for (k, v) in extra_env {
         if is_delegation_marker(k, is_windows) {
             continue;
         }
@@ -232,7 +236,8 @@ fn is_script_reserved_env_name_for_platform(name: &str, is_windows: bool) -> boo
 /// The value of the variable `name` in pnpm's environment with `extra_env`
 /// applied over it, the value a lifecycle script inherits before pnpm's own
 /// stamps. On Windows a name matches an `extra_env` key in any case, as it
-/// matches the process environment.
+/// matches the process environment, and of two spellings in `extra_env` the
+/// one that sorts last wins, as in [`build_env`].
 #[must_use]
 pub fn configured_env_value(extra_env: &HashMap<String, String>, name: &str) -> Option<String> {
     configured_env_value_for_platform(extra_env, name, cfg!(windows), |name| {
@@ -249,7 +254,9 @@ fn configured_env_value_for_platform(
     let from_extra_env = if is_windows {
         extra_env
             .iter()
-            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.clone()))
+            .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+            .max_by_key(|(key, _)| *key)
+            .map(|(_, value)| value.clone())
     } else {
         extra_env.get(name).cloned()
     };

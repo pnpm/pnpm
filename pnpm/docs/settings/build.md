@@ -245,9 +245,10 @@ the packages that depend on them get their own copies as well.
   does not change the key.
 - pnpm stores only the hash, never the values.
 - On Windows, a name matches in any case.
-- A variable pnpm sets or removes for every install script fails with an
-  error, such as `NODE`, `TMPDIR`, `INIT_CWD`, an `npm_package_*` variable or
-  a registry credential. `PATH` and `npm_config_node_gyp` can be listed.
+- A variable pnpm sets, extends or removes for install scripts fails with an
+  error, such as `NODE`, `NODE_OPTIONS`, `NODE_PATH`, `TMPDIR`, `INIT_CWD`, an
+  `npm_package_*` variable or a registry credential. `PATH` and
+  `npm_config_node_gyp` can be listed.
 
 A variable that misses a build input leaves builds that differ in it under one
 key, so pnpm can restore the wrong one. A variable the builds do not use costs

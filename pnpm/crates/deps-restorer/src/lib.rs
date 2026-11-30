@@ -127,6 +127,7 @@ pub use phase_options::{
     LinkLockfiles,
     LinkPackageData,
     LinkProjects,
+    PresentBuilds,
     PriorHoistedState,
     PriorLinkState,
     PruneTreeOptions,

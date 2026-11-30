@@ -613,3 +613,24 @@ fn configured_env_value_matches_extra_env_in_any_case_on_windows() {
     );
     assert_eq!(configured_env_value_for_platform(&extra_env, "PATH", false, |_| None), None);
 }
+
+#[test]
+fn of_two_spellings_the_one_that_sorts_last_wins_on_windows() {
+    let extra_env = HashMap::from([
+        ("CC".to_string(), "upper".to_string()),
+        ("cc".to_string(), "lower".to_string()),
+    ]);
+    assert_eq!(
+        configured_env_value_for_platform(&extra_env, "Cc", true, |_| None),
+        Some("lower".to_string()),
+    );
+    let pkg_root = Path::new("/pkg");
+    let opts = base_opts(pkg_root, pkg_root, &extra_env);
+    let built = build_env_for_platform(&opts, &json!({}), HashMap::new(), true);
+    let values: Vec<_> = built.env
+        .iter()
+        .filter(|(key, _)| key.eq_ignore_ascii_case("cc"))
+        .map(|(_, value)| value.as_str())
+        .collect();
+    assert_eq!(values, ["lower"]);
+}

@@ -89,6 +89,9 @@ fn a_variable_pnpm_sets_for_a_script_is_rejected() {
     let error = SideEffectsCacheKey::check(&config_listing(&["CC", "NODE"], &[])).unwrap_err();
     let SideEffectsCacheKeyError::ReservedEnvName { name } = error;
     assert_eq!(name, "NODE");
+    let error = SideEffectsCacheKey::check(&config_listing(&["NODE_OPTIONS"], &[])).unwrap_err();
+    let SideEffectsCacheKeyError::ReservedEnvName { name } = error;
+    assert_eq!(name, "NODE_OPTIONS");
     SideEffectsCacheKey::check(&config_listing(&["CC", "PATH", "npm_config_node_gyp"], &[]))
         .unwrap();
 }

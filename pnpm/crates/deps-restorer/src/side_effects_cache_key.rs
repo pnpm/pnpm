@@ -54,12 +54,13 @@ impl SideEffectsCacheKey {
     }
 
     /// Reject a `sideEffectsCache.key.env` entry whose value in a script
-    /// comes from pnpm, see [`pnpm_executor::is_script_reserved_env_name`].
+    /// comes from pnpm: a name [`pnpm_executor::is_script_reserved_env_name`]
+    /// names, or one the install rewrites for its build scripts.
     pub fn check(config: &Config) -> Result<(), SideEffectsCacheKeyError> {
         match config
             .side_effects_cache_key_env()
             .iter()
-            .find(|name| pnpm_executor::is_script_reserved_env_name(name))
+            .find(|name| pnpm_executor::is_script_reserved_env_name(name) || install_rewrites(name))
         {
             Some(name) => Err(SideEffectsCacheKeyError::ReservedEnvName { name: name.clone() }),
             None => Ok(()),
@@ -80,6 +81,23 @@ impl SideEffectsCacheKey {
     pub fn env_hash(&self) -> Option<&str> {
         self.env_hash.as_deref()
     }
+}
+
+/// `NODE_OPTIONS` takes the `nodeOptions` setting and the loaders of the
+/// node linker, and `NODE_PATH` takes the `extendNodePath` directories,
+/// which hold paths of the workspace.
+fn install_rewrites(name: &str) -> bool {
+    ["NODE_OPTIONS", "NODE_PATH"]
+        .iter()
+        .any(
+            |rewritten| {
+                if cfg!(windows) {
+                    name.eq_ignore_ascii_case(rewritten)
+                } else {
+                    name == *rewritten
+                }
+            },
+        )
 }
 
 #[derive(Debug, Display, Error, Diagnostic)]

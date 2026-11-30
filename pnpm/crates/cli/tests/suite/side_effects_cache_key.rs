@@ -97,10 +97,51 @@ fn a_changed_listed_variable_replaces_the_linked_build_under_the_hoisted_linker(
     let layout = Layout { hoisted: true, ..Layout::listing("BUILD_FLAVOR") };
     let projects = Projects::new(&layout);
     projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    // Output only the first build wrote, which the second must not inherit.
+    let leftover = package_dir(&projects.first).join("first-target-output");
+    fs::write(&leftover, "").expect("write the first build's output");
     projects.install_first(&[("BUILD_FLAVOR", "second")]);
     assert_eq!(build_flavor(&projects.first), "second");
+    assert!(!leftover.exists(), "the package was built over the first target's output");
     projects.install_first(&[("BUILD_FLAVOR", "first")]);
     assert_eq!(build_flavor(&projects.first), "first");
+}
+
+/// A filtered install after a change rebuilds only what the selected project
+/// installs, so the next install of every project still sees the change.
+#[test]
+fn a_filtered_install_leaves_the_change_to_the_next_full_install() {
+    let projects = Projects::new(&Layout::listing("BUILD_FLAVOR"));
+    let workspace = &projects.first;
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let mut yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    yaml.push_str("packages:\n  - packages/*\n");
+    fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
+    fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#)
+        .expect("write the root manifest");
+    for (name, dependencies) in
+        [("a", serde_json::json!({})), ("b", serde_json::json!({ ENV_WRITER: "1.0.0" }))]
+    {
+        let dir = workspace.join("packages").join(name);
+        fs::create_dir_all(&dir).expect("create the project");
+        fs::write(
+            dir.join("package.json"),
+            serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies })
+                .to_string(),
+        )
+        .expect("write the project manifest");
+    }
+    let project_b = workspace.join("packages").join("b");
+
+    projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    assert_eq!(build_flavor(&project_b), "first");
+    assert_success(&run_pnpm(
+        workspace,
+        &[("BUILD_FLAVOR", "second")],
+        &["install", "--filter", "a"],
+    ));
+    projects.install_first(&[("BUILD_FLAVOR", "second")]);
+    assert_eq!(build_flavor(&project_b), "second");
 }
 
 #[test]
@@ -224,11 +265,12 @@ fn assert_success(output: &Output) {
     );
 }
 
+fn package_dir(project: &Path) -> PathBuf {
+    project.join("node_modules").join(ENV_WRITER)
+}
+
 fn build_flavor(project: &Path) -> String {
-    let env_json = project
-        .join("node_modules")
-        .join(ENV_WRITER)
-        .join("env.json");
+    let env_json = package_dir(project).join("env.json");
     let env: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&env_json).expect("read env.json"))
             .expect("parse env.json");

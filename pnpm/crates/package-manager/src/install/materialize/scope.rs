@@ -19,18 +19,24 @@ use super::super::{
     verify_lockfile_eagerly,
 };
 
-/// See [`pnpm_deps_restorer::PriorMaterialization::builds_changed`]. The
-/// `allowBuilds` half is read from the previous `.modules.yaml`, `false` on
-/// a first install.
-pub(super) fn builds_changed_since(
+/// See [`pnpm_deps_restorer::PriorMaterialization::present_builds`]. A
+/// moved `allowBuilds` is read from the previous `.modules.yaml`, and is
+/// never one on a first install.
+pub(super) fn present_builds_since(
     modules: &super::MaterializationModules<'_>,
     config: &pnpm_config::Config,
-) -> bool {
-    modules.prior_changes.side_effects_cache_key_changed
-        || modules.modules_manifest.is_some_and(|manifest| {
-            super::super::has_newly_allowed_ignored_builds(manifest, config)
-                || super::super::recorded_allow_builds_differ(manifest, config)
-        })
+) -> pnpm_deps_restorer::PresentBuilds {
+    let allow_builds_moved = modules.modules_manifest.is_some_and(|manifest| {
+        super::super::has_newly_allowed_ignored_builds(manifest, config)
+            || super::super::recorded_allow_builds_differ(manifest, config)
+    });
+    if modules.prior_changes.side_effects_cache_key_changed {
+        pnpm_deps_restorer::PresentBuilds::Replaced
+    } else if allow_builds_moved {
+        pnpm_deps_restorer::PresentBuilds::Rebuilt
+    } else {
+        pnpm_deps_restorer::PresentBuilds::Kept
+    }
 }
 /// The snapshots the previous install's `.modules.yaml` recorded as
 /// skipped, an optional dependency this host cannot use among them. Empty

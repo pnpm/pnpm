@@ -442,7 +442,7 @@ impl<'a> super::FreshPriorInstall<'a> {
             hoisted_locations: self.hoisted_locations,
             rebuild: None,
             // Rebuilds take the frozen path; changed builds rebuild present packages here.
-            build_present_packages: self.builds_changed,
+            present_builds: self.present_builds,
             unbuilt_builds: self.unbuilt_builds,
             previously_skipped: self.previously_skipped,
         }
