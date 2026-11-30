@@ -589,6 +589,15 @@ fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank() {
 }
 
 #[test]
+fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank_with_crlf() {
+    let original = "notes: |+\r\n  foo\r\n\r\nvirtualStoreDir: .pnpm\r\n";
+    let out = run_update_field(Some(original), "virtualStoreDir", &serde_json::Value::Null)
+        .expect("file kept");
+    eprintln!("{out}");
+    assert_eq!(out, "notes: |+\r\n  foo\r\n\r\n");
+}
+
+#[test]
 fn delete_last_field_keeps_the_blank_below_a_deeper_indented_scalar_line() {
     let out = run_update_field(
         Some("notes: |+\n  foo\n    bar\n\nvirtualStoreDir: .pnpm\n"),

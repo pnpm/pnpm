@@ -3,7 +3,6 @@ use std::ops::Range;
 use super::{
     flow,
     spacing::{
-        BlockScalarHeader,
         Chomping,
         parse_block_scalar_header,
     },
@@ -406,6 +405,12 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
     entries
 }
 
+enum ScalarLine {
+    Owned,
+    BlankUnowned,
+    Ended,
+}
+
 struct ActiveBlockScalar {
     header_indent: usize,
     body_indent: Option<usize>,
@@ -413,11 +418,30 @@ struct ActiveBlockScalar {
 }
 
 impl ActiveBlockScalar {
-    fn from_header(header_indent: usize, header: BlockScalarHeader) -> Self {
+    fn open(header_indent: usize, content: &str) -> Option<Self> {
+        let header = parse_block_scalar_header(content)?;
         let body_indent = header
             .explicit_indent
             .map(|offset| header_indent + offset);
-        Self { header_indent, body_indent, chomping: header.chomping }
+        Some(Self { header_indent, body_indent, chomping: header.chomping })
+    }
+
+    fn classify(&mut self, content: &str) -> ScalarLine {
+        let trimmed = content.trim_start();
+        if trimmed.is_empty() {
+            return match self.chomping {
+                Chomping::Keep => ScalarLine::Owned,
+                Chomping::Other => ScalarLine::BlankUnowned,
+            };
+        }
+        let indent = content.len() - trimmed.len();
+        if self.body_indent.is_none() && indent > self.header_indent {
+            self.body_indent = Some(indent);
+        }
+        match self.body_indent {
+            Some(min) if indent >= min => ScalarLine::Owned,
+            _ => ScalarLine::Ended,
+        }
     }
 }
 
@@ -433,41 +457,26 @@ fn last_owned_line(
     entry_indent: usize,
 ) -> usize {
     let mut last_owned = key_idx;
-    let mut scalar = parse_block_scalar_header(all[key_idx].content)
-        .map(|header| ActiveBlockScalar::from_header(entry_indent, header));
+    let mut scalar = ActiveBlockScalar::open(entry_indent, all[key_idx].content);
 
-    for (offset, line) in all[(key_idx + 1)..block_end_idx].iter().enumerate() {
-        let line_idx = key_idx + 1 + offset;
-        let content = line.content;
-        let trimmed = content.trim_start();
-        let indent = content.len() - trimmed.len();
-
+    for (line_idx, line) in all[..block_end_idx]
+        .iter()
+        .enumerate()
+        .skip(key_idx + 1)
+    {
         if let Some(active) = scalar.as_mut() {
-            if trimmed.is_empty() {
-                if active.chomping == Chomping::Keep {
+            match active.classify(line.content) {
+                ScalarLine::Owned => {
                     last_owned = line_idx;
+                    continue;
                 }
-                continue;
+                ScalarLine::BlankUnowned => continue,
+                ScalarLine::Ended => scalar = None,
             }
-            let min_indent = match active.body_indent {
-                Some(min) => Some(min),
-                None if indent > active.header_indent => {
-                    active.body_indent = Some(indent);
-                    Some(indent)
-                }
-                None => None,
-            };
-            if min_indent.is_some_and(|min| indent >= min) {
-                last_owned = line_idx;
-                continue;
-            }
-            scalar = None;
         }
-
-        if let Some(s_indent) = structural_indent(content) {
+        if let Some(s_indent) = structural_indent(line.content) {
             last_owned = line_idx;
-            scalar = parse_block_scalar_header(content)
-                .map(|header| ActiveBlockScalar::from_header(s_indent, header));
+            scalar = ActiveBlockScalar::open(s_indent, line.content);
         }
     }
     last_owned

@@ -138,7 +138,7 @@ fn scan_outside_scalar(line: &str, index: usize, char: char) -> Scan<'_> {
 /// trailing `#` comment. Any anchor and tag properties in front of the header
 /// (`&notes |+`, `!!str >+`) are skipped.
 fn parse_block_scalar_value(value: &str) -> Option<BlockScalarHeader> {
-    let mut value = value.trim_start();
+    let mut value = value.trim();
     while value.starts_with(['&', '!']) {
         let (_, rest) = value.split_once([' ', '\t'])?;
         value = rest.trim_start();
