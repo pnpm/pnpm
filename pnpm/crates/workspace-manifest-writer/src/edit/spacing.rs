@@ -17,17 +17,18 @@ use super::{
 pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> bool {
     let all = lines(&text[..line_start]);
     let mut enclosing_indent = usize::MAX;
-    for line in all
+    for (idx, line) in all
         .iter()
+        .enumerate()
         .rev()
-        .filter(|line| !line.content.trim().is_empty())
+        .filter(|(_, line)| !line.content.trim().is_empty())
     {
         let indent = indent_width(line.content);
         if indent >= enclosing_indent {
             continue;
         }
         if is_kept_chomping_header(line.content) {
-            return true;
+            return scalar_active_through(&all[idx..], indent);
         }
         if indent == 0 {
             return false;
@@ -35,6 +36,17 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
         enclosing_indent = indent;
     }
     false
+}
+
+/// Whether the block scalar opened on `slice[0]` at `header_indent` is still
+/// active after walking every remaining line in `slice`.
+fn scalar_active_through(slice: &[Line<'_>], header_indent: usize) -> bool {
+    let Some(mut active) = ActiveBlockScalar::open(header_indent, slice[0].content) else {
+        return false;
+    };
+    slice[1..]
+        .iter()
+        .all(|line| !matches!(active.classify(line.content), ScalarLine::Ended))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

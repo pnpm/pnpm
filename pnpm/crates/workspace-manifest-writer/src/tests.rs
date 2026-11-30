@@ -615,6 +615,30 @@ mod remove_unused_catalogs {
         assert_eq!(blank_overrides["keep"], "link:../keep\n");
         assert_eq!(blank_overrides["stay"], "2.0.0");
         assert!(blank_overrides.get("drop").is_none());
+
+        let with_comment = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "   # Section note.\n",
+            "  drop: 1.0.0\n",
+            "\n",
+            "  stay: 2.0.0\n",
+        );
+        let comment_out =
+            super::run_remove_overrides(Some(with_comment), &["drop"]).expect("file kept");
+        eprintln!("{comment_out}");
+        assert_eq!(
+            comment_out,
+            concat!(
+                "overrides:\n",
+                "  keep: |+\n",
+                "    link:../keep\n",
+                "   # Section note.\n",
+                "\n",
+                "  stay: 2.0.0\n",
+            ),
+        );
     }
 
     #[test]
