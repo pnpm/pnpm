@@ -331,7 +331,7 @@ async fn is_version_published(
 ) -> miette::Result<bool> {
     let registry = registry_for(config, name);
     let url = package_endpoint_url(&registry, name).unwrap_or_else(|_| format!("{registry}{name}"));
-    let guard = client.acquire_for_url(&url).await;
+    let guard = client.acquire_for_url(&url).await.into_diagnostic()?;
     let request = guard
         .get(&url)
         .header(
@@ -378,7 +378,7 @@ async fn fetch_changelog(config: &Config, name: &str, pick: VersionPick<'_>) -> 
     };
     let tarball_url =
         tarball_url_of(config, &registry, name, &version, &*package.versions.get(&version)?);
-    let guard = client.acquire_for_url(&tarball_url).await;
+    let guard = client.acquire_for_url(&tarball_url).await.ok()?;
     let request = guard.get(&tarball_url);
     let auth_header = auth_header_for_package(config, &tarball_url, name);
     let response = apply_auth_and_otp(request, auth_header.as_deref(), None).send().await.ok()?;

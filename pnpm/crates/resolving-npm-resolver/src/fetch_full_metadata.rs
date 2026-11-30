@@ -353,8 +353,13 @@ async fn send_once<'a>(
     if let Some(response) =
         opts.http.auth_headers.fetch_local(opts.url, Some(opts.pkg_name), headers)
     {
-        let guard =
-            opts.http.http_client.acquire_for_url_with_priority(opts.url, opts.priority).await;
+        let guard = opts.http.http_client
+            .acquire_for_url_with_priority(opts.url, opts.priority)
+            .await
+            .map_err(|error| FetchMetadataError::Network {
+                url: redact_url_credentials(opts.url),
+                error: error.without_url(),
+            })?;
         return Ok((guard, response.await));
     }
     send_remote_once(opts, validators, bypass_cache).await

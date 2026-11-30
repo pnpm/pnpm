@@ -5,15 +5,15 @@ use super::{
     Client,
     ClientBuildInputs,
     ClientVariant,
-    ForInstallsError,
     NetworkSettings,
     NoProxyMatcher,
     RedirectGuard,
     Resolve,
     TlsConfig,
+    TlsError,
     build_client_with_root_fallback,
 };
-use std::sync::OnceLock;
+use tokio::sync::OnceCell;
 
 #[derive(Debug, Clone)]
 pub(super) struct ClientPair {
@@ -27,55 +27,62 @@ impl ClientPair {
     }
 }
 
-/// The clients one TLS configuration is served by, alike in everything but the
-/// two choices [`ClientSet::select`] makes.
+/// The redirect and content-decoding variants of one TLS configuration.
 #[derive(Debug)]
 pub(super) struct ClientSet {
-    pub(super) decoding: ClientPair,
-    /// Leave `Content-Encoding` on the response, for a caller that decodes the
-    /// body itself. Built on the first archive request, so a command that
-    /// downloads no archive does not pay for it.
-    archive: OnceLock<ClientPair>,
+    decoding: OnceCell<ClientPair>,
+    archive: OnceCell<ClientPair>,
     client_build: Option<ClientSetBuild>,
 }
 
 impl ClientSet {
-    /// Build the decoding clients for `tls` now and the archive clients on
-    /// first use.
+    pub(super) fn lazy(inputs: &Arc<OwnedClientInputs>, tls: Arc<TlsConfig>) -> Self {
+        Self {
+            decoding: OnceCell::new(),
+            archive: OnceCell::new(),
+            client_build: Some(ClientSetBuild { inputs: Arc::clone(inputs), tls }),
+        }
+    }
+
     pub(super) fn build(
         inputs: &Arc<OwnedClientInputs>,
-        tls: &TlsConfig,
-    ) -> Result<Self, ForInstallsError> {
-        let client_build = ClientSetBuild { inputs: Arc::clone(inputs), tls: tls.clone() };
-        let decoding = client_build.build_pair(true)?;
-        Ok(Self { decoding, archive: OnceLock::new(), client_build: Some(client_build) })
+        tls: Arc<TlsConfig>,
+    ) -> Result<Self, TlsError> {
+        let set = Self::lazy(inputs, tls);
+        let decoding = set.build_pair(true)?;
+        Ok(Self { decoding: OnceCell::from(decoding), ..set })
     }
 
-    /// A set whose archive requests use `pair` as it is.
     pub(super) fn with_archive(decoding: ClientPair, archive: ClientPair) -> Self {
-        Self { decoding, archive: OnceLock::from(archive), client_build: None }
+        Self {
+            decoding: OnceCell::from(decoding),
+            archive: OnceCell::from(archive),
+            client_build: None,
+        }
     }
 
-    pub(super) fn select(&self, follow_redirects: bool, decode_content: bool) -> &Client {
-        let pair = if decode_content {
-            &self.decoding
-        } else {
-            self.archive.get_or_init(|| self.build_archive())
-        };
-        pair.select(follow_redirects)
+    pub(super) fn default_client(&self) -> &Client {
+        &self.decoding
+            .get()
+            .expect("the default decoding clients are built at initialization")
+            .follow_redirects
     }
 
-    /// The archive clients. They differ from the decoding clients, which were
-    /// built from the same inputs, only in content decoding, so a failure is a
-    /// broken invariant. Falling back to the decoding clients would let
-    /// reqwest decode zstd without the window bound.
-    fn build_archive(&self) -> ClientPair {
-        let Some(build) = &self.client_build else {
-            unreachable!("a set without a client build is created with its archive clients")
-        };
-        build
-            .build()
-            .expect("the archive clients build from the inputs the decoding clients built from")
+    pub(super) async fn select(
+        &self,
+        follow_redirects: bool,
+        decode_content: bool,
+    ) -> Result<&Client, TlsError> {
+        let cell = if decode_content { &self.decoding } else { &self.archive };
+        let pair = cell.get_or_try_init(|| async { self.build_pair(decode_content) }).await?;
+        Ok(pair.select(follow_redirects))
+    }
+
+    fn build_pair(&self, decode_content: bool) -> Result<ClientPair, TlsError> {
+        self.client_build
+            .as_ref()
+            .expect("prebuilt client sets contain both pairs")
+            .build_pair(decode_content)
     }
 }
 
@@ -83,7 +90,7 @@ impl ClientSet {
 /// construction of the [`super::ThrottledClient`].
 pub(super) struct ClientSetBuild {
     pub(super) inputs: Arc<OwnedClientInputs>,
-    pub(super) tls: TlsConfig,
+    pub(super) tls: Arc<TlsConfig>,
 }
 
 impl std::fmt::Debug for ClientSetBuild {
@@ -93,12 +100,8 @@ impl std::fmt::Debug for ClientSetBuild {
 }
 
 impl ClientSetBuild {
-    fn build(&self) -> Result<ClientPair, ForInstallsError> {
-        self.build_pair(false)
-    }
-
-    fn build_pair(&self, decode_content: bool) -> Result<ClientPair, ForInstallsError> {
-        let inputs = self.inputs.borrowed();
+    fn build_pair(&self, decode_content: bool) -> Result<ClientPair, TlsError> {
+        let inputs = self.inputs.borrowed(&self.tls);
         let build = |forbid_redirects| {
             build_client_with_root_fallback(
                 &inputs,
@@ -118,11 +121,12 @@ pub(super) struct OwnedClientInputs {
     pub(super) no_proxy: Arc<NoProxyMatcher>,
     pub(super) extra_ca_certs: Vec<reqwest::Certificate>,
     pub(super) redirect_guard: Option<RedirectGuard>,
+    pub(super) redirect_tls: Option<Arc<crate::redirect_guard::RedirectTls>>,
     pub(super) dns_resolver: Arc<dyn Resolve>,
 }
 
 impl OwnedClientInputs {
-    pub(super) fn borrowed(&self) -> ClientBuildInputs<'_> {
+    pub(super) fn borrowed(&self, tls: &Arc<TlsConfig>) -> ClientBuildInputs<'_> {
         ClientBuildInputs {
             settings: &self.settings,
             https: self.https.clone(),
@@ -130,6 +134,9 @@ impl OwnedClientInputs {
             no_proxy: Arc::clone(&self.no_proxy),
             extra_ca_certs: self.extra_ca_certs.clone(),
             redirect_guard: self.redirect_guard.as_ref(),
+            redirect_tls: self.redirect_tls
+                .as_ref()
+                .map(|routes| routes.guard_for(tls)),
             dns_resolver: Arc::clone(&self.dns_resolver),
         }
     }

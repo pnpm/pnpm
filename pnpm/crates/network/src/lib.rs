@@ -535,7 +535,7 @@ impl ThrottledClient {
             permit,
             host_permit: None,
             origin_permit: None,
-            client: self.default_clients.select(true, true),
+            client: self.default_clients.default_client(),
             acquired_at: Instant::now(),
         }
     }
@@ -561,7 +561,7 @@ impl ThrottledClient {
     /// `format!("{registry}{name}")` strings through `Url::parse`
     /// just to satisfy the type signature, the lookup itself works
     /// on the raw string form.
-    pub async fn acquire_for_url(&self, url: &str) -> ThrottledClientGuard<'_> {
+    pub async fn acquire_for_url(&self, url: &str) -> reqwest::Result<ThrottledClientGuard<'_>> {
         self.acquire_for_url_with_priority(url, UNPRIORITIZED).await
     }
 
@@ -573,7 +573,7 @@ impl ThrottledClient {
         &self,
         url: &str,
         priority: u64,
-    ) -> ThrottledClientGuard<'_> {
+    ) -> reqwest::Result<ThrottledClientGuard<'_>> {
         self.acquire_for_url_with_priority_and_redirects(url, priority, true).await
     }
 
@@ -583,7 +583,7 @@ impl ThrottledClient {
         &self,
         url: &str,
         priority: u64,
-    ) -> ThrottledClientGuard<'_> {
+    ) -> reqwest::Result<ThrottledClientGuard<'_>> {
         self.acquire_for_url_with_priority_and_redirects(url, priority, false).await
     }
 
@@ -596,9 +596,8 @@ impl ThrottledClient {
         url: &str,
         priority: u64,
         follow_redirects: bool,
-    ) -> ThrottledClientGuard<'_> {
-        self.acquire_with_client(url, priority, |clients| clients.select(follow_redirects, false))
-            .await
+    ) -> reqwest::Result<ThrottledClientGuard<'_>> {
+        self.acquire_with_client(url, priority, follow_redirects, false).await
     }
 }
 
@@ -657,18 +656,6 @@ pub enum ForInstallsError {
     /// fails fast rather than deadlock.
     #[display("networkConcurrency must be at least 1")]
     ZeroNetworkConcurrency,
-
-    /// reqwest rejected the assembled client configuration, with both
-    /// the platform trust store and the bundled Mozilla roots. The
-    /// platform attempt is the source (it is the one that describes
-    /// the environment); the retry's own failure is spelled out too,
-    /// since the two can differ.
-    #[display("Failed to build the HTTP client (retry with bundled CA roots: {bundled})")]
-    ClientBuild {
-        #[error(source)]
-        platform: reqwest::Error,
-        bundled: reqwest::Error,
-    },
 }
 
 impl From<ProxyError> for ForInstallsError {

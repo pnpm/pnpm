@@ -52,9 +52,11 @@ fn tls_config_clone_round_trip() {
 
 #[test]
 fn tls_error_invalid_client_identity_includes_reason_in_display() {
-    let err = TlsError::InvalidClientIdentity { reason: "garbage key".into() };
+    let reason = reqwest::Identity::from_pem(b"invalid").unwrap_err();
+    let message = reason.to_string();
+    let err = TlsError::InvalidClientIdentity { reason };
     let rendered = err.to_string();
-    assert!(rendered.contains("garbage key"), "expected reason in {rendered}");
+    assert!(rendered.contains(&message), "expected reason in {rendered}");
 }
 
 // --- PerRegistryTls / pick_for_url tests ---

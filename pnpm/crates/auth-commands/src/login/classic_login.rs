@@ -142,8 +142,10 @@ async fn add_user(
     )
     .map_err(|error| AddUserError::Transport { reason: error.to_string() })?;
 
-    let guard =
-        http_client.acquire_for_url_without_redirects_with_priority(&url, UNPRIORITIZED).await;
+    let guard = http_client
+        .acquire_for_url_without_redirects_with_priority(&url, UNPRIORITIZED)
+        .await
+        .map_err(|error| AddUserError::Transport { reason: error.to_string() })?;
     let mut request = guard
         .put(&url)
         .header("content-type", "application/json")

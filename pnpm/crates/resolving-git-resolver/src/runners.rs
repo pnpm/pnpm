@@ -70,7 +70,7 @@ impl RealGitProbe {
     async fn head_status(&self, url: &str) -> Option<StatusCode> {
         // Scoped so the throttle permit is released before any backoff sleep
         // the caller does.
-        let guard = self.http_client.acquire_for_url(url).await;
+        let guard = self.http_client.acquire_for_url(url).await.ok()?;
         guard
             .head(url)
             .timeout(self.head_timeout)

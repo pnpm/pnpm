@@ -62,9 +62,10 @@ impl ProfileRegistry<'_> {
         let body_bytes = serde_json::to_vec(body)
             .into_diagnostic()
             .wrap_err("serializing profile request body")?;
-        let client =
-            self.client.acquire_for_url_without_redirects_with_priority(&endpoint, UNPRIORITIZED)
-                .await;
+        let client = self.client
+            .acquire_for_url_without_redirects_with_priority(&endpoint, UNPRIORITIZED)
+            .await
+            .into_diagnostic()?;
         let request = client
             .post(&endpoint)
             .header("content-type", "application/json")

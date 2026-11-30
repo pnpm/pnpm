@@ -129,7 +129,10 @@ pub(super) async fn put_publish(
     otp: Option<&str>,
     is_stage: bool,
 ) -> Result<PublishResponse, PublishHttpError> {
-    let guard = client.acquire_for_url(put_url).await;
+    let guard = client
+        .acquire_for_url(put_url)
+        .await
+        .map_err(|error| PublishHttpError::Transport { reason: error.to_string() })?;
     // A staged publish POSTs to `-/stage/package/:pkg` (libnpmpublish's stage
     // route); a regular publish PUTs to `/:pkg`.
     let builder = if is_stage { guard.post(put_url) } else { guard.put(put_url) };

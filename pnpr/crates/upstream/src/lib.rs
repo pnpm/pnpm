@@ -587,7 +587,10 @@ impl Upstream {
         self.ensure_available()?;
         let url =
             format!("{}/{}@{version}+r{revision}", self.base.trim_end_matches('/'), pkg.as_str());
-        let client = self.http.client.acquire_archive_for_url_with_priority(&url, 0, false).await;
+        let client = self.http.client
+            .acquire_archive_for_url_with_priority(&url, 0, false)
+            .await
+            .map_err(|source| self.client_build_error(source))?;
         let started = Instant::now();
         let request = client
             .get(&url)
@@ -602,13 +605,6 @@ impl Upstream {
         let response = self.checked(response, &url).await?;
         self.breaker.record_success();
         Ok(FetchOutcome::Ok(client.retain_for_body(response, self.http.timeout)))
-    }
-
-    pub(crate) fn request_headers(&self, url: &str) -> HeaderMap {
-        if same_origin(&self.base, url) && is_url_secure_for_credentials(url) {
-            return self.http.headers.clone();
-        }
-        HeaderMap::new()
     }
 
     /// Refuse a request to the origin for a [`Self::cached_only`] caller.

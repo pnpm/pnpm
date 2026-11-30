@@ -205,7 +205,7 @@ pub(super) fn apply_tls(
         // doesn't need to handle it either.
         let combined = format!("{cert}\n{key}");
         let identity = Identity::from_pem(combined.as_bytes())
-            .map_err(|source| TlsError::InvalidClientIdentity { reason: source.to_string() })?;
+            .map_err(|source| TlsError::InvalidClientIdentity { reason: source })?;
         builder = builder.identity(identity);
     }
     if !tls.strict_ssl.unwrap_or(true) {

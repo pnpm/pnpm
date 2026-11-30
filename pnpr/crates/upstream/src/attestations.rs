@@ -10,7 +10,6 @@ use super::{
     FetchOutcome,
     RegistryError,
     Result,
-    UNPRIORITIZED,
     UPSTREAM_DISCOVERY_BODY_LIMIT,
     Upstream,
     read_limited_body,
@@ -35,9 +34,7 @@ impl Upstream {
             self.base.trim_end_matches('/'),
             endpoint_path.trim_start_matches('/'),
         );
-        let client =
-            self.http.client.acquire_for_url_without_redirects_with_priority(&url, UNPRIORITIZED)
-                .await;
+        let client = self.acquire_without_redirects(&url).await?;
         let mut headers = self.request_headers(&url);
         headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
         let request = client

@@ -94,7 +94,10 @@ async fn web_login_post(
     http_client: &ThrottledClient,
     login_url: &str,
 ) -> Result<HttpResponse, WebLoginFlowError> {
-    let guard = http_client.acquire_for_url(login_url).await;
+    let guard = http_client
+        .acquire_for_url(login_url)
+        .await
+        .map_err(|error| WebLoginFlowError::Transport { reason: error.to_string() })?;
     let response = guard
         .post(login_url)
         .header("content-type", "application/json")

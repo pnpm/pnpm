@@ -389,6 +389,7 @@ async fn fetch_node_shasums_bytes(
         let response = http_client
             .acquire_for_url(url)
             .await
+            .map_err(|error| node_shasums_network_error(what, url.to_owned(), error))?
             .get(url)
             .send()
             .await

@@ -155,7 +155,7 @@ pub async fn send_with_retry_at_priority<'client>(
 ) -> Result<(ThrottledClientGuard<'client>, Response), reqwest::Error> {
     let mut retry = RequestRetry::new(url, retry_opts);
     loop {
-        let client = http_client.acquire_for_url_with_priority(url, priority).await;
+        let client = http_client.acquire_for_url_with_priority(url, priority).await?;
         let result = build_request(&client)
             .send()
             .await

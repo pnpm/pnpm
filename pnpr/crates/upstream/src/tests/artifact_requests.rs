@@ -201,7 +201,7 @@ async fn tarball_head_deadline_starts_after_waiting_for_a_permit() {
     upstream.http.client = std::sync::Arc::new(
         pnpm_network::ThrottledClient::new_for_installs().with_max_sockets_per_host(Some(1)),
     );
-    let held = upstream.http.client.acquire_for_url(&url).await;
+    let held = upstream.http.client.acquire_for_url(&url).await.expect("registry client");
     let name = CanonicalPackageName::parse("foo", pnpr_package_name::Ecosystem::Npm).unwrap();
     let release_permit = async {
         tokio::time::sleep(Duration::from_millis(400)).await;
@@ -239,7 +239,7 @@ async fn a_redirect_hops_permit_wait_does_not_count_toward_the_head_deadline() {
     upstream.http.client = std::sync::Arc::new(
         pnpm_network::ThrottledClient::new_for_installs().with_max_sockets_per_host(Some(1)),
     );
-    let held = upstream.http.client.acquire_for_url(&target_url).await;
+    let held = upstream.http.client.acquire_for_url(&target_url).await.expect("registry client");
     let release_permit = async {
         tokio::time::sleep(Duration::from_millis(400)).await;
         drop(held);
@@ -332,7 +332,8 @@ async fn artifact_and_npm_downloads_hold_permits_after_returning_headers() {
             upstream.http.client.acquire_for_url(&server.url()),
         )
         .await
-        .unwrap();
+        .unwrap()
+        .expect("registry client");
         drop(guard);
     }
     mock.assert_async().await;
@@ -358,7 +359,7 @@ async fn revision_download_budget_starts_after_waiting_for_a_permit() {
     upstream.http.client = std::sync::Arc::new(
         pnpm_network::ThrottledClient::new_for_installs().with_max_sockets_per_host(Some(1)),
     );
-    let held = upstream.http.client.acquire_for_url(&url).await;
+    let held = upstream.http.client.acquire_for_url(&url).await.expect("registry client");
     let name = CanonicalPackageName::parse("foo", pnpr_package_name::Ecosystem::Npm).unwrap();
     let fetch = upstream.fetch_revision_tarball_response(
         &name,
