@@ -79,14 +79,14 @@ async fn a_fetched_manifest_without_a_name_is_rejected() {
         ),
         pnpm_resolving_resolver_base::ResolveOptions::default(),
     );
-    let wanted = wanted("git+https://fake-user:fake-secret@example.test/repo.git?token=fake-token");
+    let wanted = wanted("file:../nameless");
     for manifest in [
         serde_json::json!({ "version": "1.0.0" }),
         serde_json::json!({ "name": "", "version": "1.0.0" }),
         serde_json::json!({ "name": 1 }),
     ] {
         let mut result = manifest_result(manifest.clone());
-        result.id = PkgResolutionId::from("git+https://example.test/repo.git#0123456");
+        result.id = PkgResolutionId::from("file:../nameless");
         let error = super::build_pkg_id_with_patch_hash(&ctx, &wanted, &result)
             .await
             .expect_err("a manifest without a name");
@@ -97,9 +97,42 @@ async fn a_fetched_manifest_without_a_name_is_rejected() {
         );
         assert_eq!(
             error.to_string(),
-            "Can't install git+https://example.test/repo.git: Missing package name",
+            "Can't install file:../nameless: Missing package name",
             "{manifest}",
         );
+    }
+}
+
+#[tokio::test]
+async fn missing_package_name_error_hides_url_secrets() {
+    let ctx = crate::resolve_dependency_tree::TreeCtx::with_workspace(
+        std::sync::Arc::new(
+            crate::resolve_dependency_tree::workspace_ctx::WorkspaceTreeCtx::default(),
+        ),
+        pnpm_resolving_resolver_base::ResolveOptions::default(),
+    );
+    let authority = "fake-user:fake-secret@example.test";
+    for (specifier, shown) in [
+        (
+            format!("https://{authority}/pkg.tgz?token=fake-token#fake-fragment"),
+            "https://example.test/pkg.tgz",
+        ),
+        (
+            format!("git+https://{authority}/repo.git?token=fake-token#main"),
+            "git+https://example.test/repo.git",
+        ),
+        (
+            format!("git+https://{authority}/repo.git#main"),
+            "git+https://example.test/repo.git#main",
+        ),
+    ] {
+        let mut result = manifest_result(serde_json::json!({ "version": "1.0.0" }));
+        result.id = PkgResolutionId::from("https://example.test/resolved");
+        let message = super::build_pkg_id_with_patch_hash(&ctx, &wanted(&specifier), &result)
+            .await
+            .expect_err("a manifest without a name")
+            .to_string();
+        assert_eq!(message, format!("Can't install {shown}: Missing package name"));
     }
 }
 

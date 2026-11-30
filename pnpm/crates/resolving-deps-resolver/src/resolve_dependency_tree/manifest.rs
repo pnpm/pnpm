@@ -117,7 +117,7 @@ fn pkg_name_and_version(
     let Some(name) = manifest_field("name").filter(|name| !name.is_empty()) else {
         let specifier = wanted.bare_specifier.as_deref().unwrap_or(result.id.as_str());
         return Err(ResolveDependencyTreeError::MissingPackageName {
-            specifier: display_pkg_id(specifier),
+            specifier: display_specifier(specifier),
         });
     };
     if !is_valid_fetched_manifest_name(name) {
@@ -486,9 +486,18 @@ pub(super) fn is_exotic_resolved_via(resolved_via: &str) -> bool {
     !NON_EXOTIC_RESOLVED_VIA.contains(&resolved_via)
 }
 
-/// A resolver id or a specifier for an error message. A URL of any scheme,
-/// such as `git+https:`, loses its credentials and its query, which can carry
-/// a token.
+/// A specifier for an error message. An HTTP URL also loses its fragment,
+/// which a git specifier needs to name its commit.
+fn display_specifier(specifier: &str) -> String {
+    if pnpm_network::has_http_scheme(specifier) {
+        pnpm_network::redact_url_for_display(specifier)
+    } else {
+        display_pkg_id(specifier)
+    }
+}
+
+/// A resolver id for an error message. A URL id of any scheme, such as
+/// `git+https:`, loses its credentials and its query, which can carry a token.
 fn display_pkg_id(id: &str) -> String {
     let redacted = pnpm_network::redact_and_sanitize(id);
     match redacted.split_once('?') {

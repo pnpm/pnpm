@@ -43,6 +43,7 @@ use serde_json::{
 
 use _utils::{
     append_workspace_yaml_key,
+    assert_failure,
     assert_success,
     importer_specifier,
     importer_version,
@@ -194,7 +195,7 @@ fn install_from_a_git_repo_whose_manifest_has_no_name_fails() {
         .output()
         .expect("run pnpm install");
 
-    assert!(!output.status.success(), "the install must fail");
+    assert_failure(&output);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_diagnostic_contains(&stderr, "ERR_PNPM_MISSING_PACKAGE_NAME");
     assert_diagnostic_contains(

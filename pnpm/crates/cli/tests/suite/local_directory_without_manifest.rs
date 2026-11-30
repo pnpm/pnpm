@@ -3,6 +3,7 @@
 
 use crate::_utils::{
     append_workspace_yaml_key,
+    assert_failure,
     pacquet_in,
 };
 use assert_cmd::prelude::*;
@@ -21,7 +22,7 @@ use std::{
 
 /// Makes the project at `workspace` depend on its directory `pkg` through
 /// `specifier`. The manifest of `pkg` has no `name`.
-fn depend_on_a_nameless_directory(workspace: &Path, specifier: &str, injected: bool) {
+fn depend_on_a_nameless_directory(workspace: &Path, specifier: &str) {
     fs::create_dir_all(workspace.join("pkg")).expect("create the dependency directory");
     fs::write(workspace.join("pkg/package.json"), r#"{"version":"1.0.0"}"#)
         .expect("write the manifest without a name");
@@ -32,7 +33,6 @@ fn depend_on_a_nameless_directory(workspace: &Path, specifier: &str, injected: b
             "name": "root",
             "version": "1.0.0",
             "dependencies": { "pkg": specifier },
-            "dependenciesMeta": { "pkg": { "injected": injected } },
         })
         .to_string(),
     )
@@ -139,14 +139,14 @@ fn a_copied_directory_whose_manifest_has_no_name_fails_the_install() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    depend_on_a_nameless_directory(&workspace, "file:./pkg", false);
+    depend_on_a_nameless_directory(&workspace, "file:./pkg");
 
     let output = pacquet
         .with_arg("install")
         .output()
         .expect("run pnpm install");
 
-    assert!(!output.status.success(), "the install must fail");
+    assert_failure(&output);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_diagnostic_contains(&stderr, "ERR_PNPM_MISSING_PACKAGE_NAME");
     assert_diagnostic_contains(&stderr, "Can't install file:./pkg: Missing package name");
@@ -168,8 +168,9 @@ fn an_injected_workspace_project_whose_manifest_has_no_name_fails_the_install() 
             ..
         } = CommandTempCwd::init().add_mocked_registry();
         let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-        depend_on_a_nameless_directory(&workspace, "workspace:./pkg", true);
+        depend_on_a_nameless_directory(&workspace, "workspace:./pkg");
         append_workspace_yaml_key(&workspace, "packages", "\n  - pkg");
+        append_workspace_yaml_key(&workspace, "injectWorkspacePackages", true);
         append_workspace_yaml_key(&workspace, "dedupeInjectedDeps", dedupe_injected_deps);
 
         let output = pacquet
@@ -177,10 +178,8 @@ fn an_injected_workspace_project_whose_manifest_has_no_name_fails_the_install() 
             .output()
             .expect("run pnpm install");
 
-        assert!(
-            !output.status.success(),
-            "dedupeInjectedDeps: {dedupe_injected_deps}: the install must fail",
-        );
+        eprintln!("dedupeInjectedDeps: {dedupe_injected_deps}");
+        assert_failure(&output);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_diagnostic_contains(&stderr, "ERR_PNPM_MISSING_PACKAGE_NAME");
         assert_diagnostic_contains(&stderr, "Can't install workspace:./pkg: Missing package name");
@@ -200,7 +199,7 @@ fn a_linked_directory_whose_manifest_has_no_name_is_installed() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    depend_on_a_nameless_directory(&workspace, "link:./pkg", false);
+    depend_on_a_nameless_directory(&workspace, "link:./pkg");
 
     pacquet
         .with_arg("install")
