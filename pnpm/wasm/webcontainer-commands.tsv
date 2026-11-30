@@ -1,7 +1,7 @@
 command-path	coverage	capability
 access	complete	available
 init	complete	available
-recursive	partial	available
+recursive	complete	available
 add	complete	available
 install	partial	available
 install-test	complete	available
@@ -46,7 +46,7 @@ run	complete	available
 tasks	complete	available
 tasks status	partial	available
 pipeline	complete	available
-exec	partial	available
+exec	complete	available
 dlx	partial	available
 create	partial	available
 completion	complete	available
@@ -120,7 +120,7 @@ profile	complete	available
 token	complete	available
 mode:external-script-dispatch	partial	available
 mode:pnpm-pm-dispatch	partial	available
-mode:recursive-execution	partial	available
+mode:recursive-execution	complete	available
 mode:filter-selection	partial	available
 mode:global-install	partial	available
 mode:command-overriding-script	partial	available
@@ -142,8 +142,8 @@ alias:ll=la	complete	available
 alias:login=adduser	partial	host-limited
 alias:owner=owners	complete	available
 alias:permissions list=ls	complete	available
-alias:recursive=m	partial	available
-alias:recursive=multi	partial	available
+alias:recursive=m	complete	available
+alias:recursive=multi	complete	available
 alias:remove=rm	complete	available
 alias:remove=un	complete	available
 alias:remove=uni	complete	available

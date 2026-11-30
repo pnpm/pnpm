@@ -73,6 +73,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'reject tasks without a subcommand', command: 'node', args: [entry, 'tasks'], expectExitCode: 1, expectOutput: 'a tasks subcommand is required' },
     { name: 'diagnose the WebContainer offline', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--doctor', entry], expectOutput: 'offline checks' },
     { name: 'run scripts with the recursive command', command: 'node', args: [entry, 'recursive', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
+    { name: 'report a missing script from recursive execution', command: 'node', args: [entry, 'recursive', 'run', 'missing-script'], expectExitCode: 1, expectOutput: 'ERR_PNPM_NO_SCRIPT' },
     { name: 'list dependencies in long format with ll', command: 'node', args: [entry, 'll'], expectOutput: '@fixture/local@1.0.0' },
     { name: 'long list alias la', command: 'node', args: [entry, 'la'], expectOutput: '@fixture/local@1.0.0' },
     { name: 'reject invalid list arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-list-arguments', entry], expectOutput: 'list commands rejected invalid options without changing project files' },
