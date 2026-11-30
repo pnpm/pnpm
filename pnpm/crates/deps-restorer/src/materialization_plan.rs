@@ -478,7 +478,10 @@ fn spawn_node_probe<Output: Send + 'static>(
     receiver
 }
 
-fn probe_engine_name() -> Option<String> {
+/// The host's Node.js engine name for keying global-virtual-store slots and
+/// side-effects caches when no `node@runtime:` pin overrides it.
+#[must_use]
+pub fn probe_engine_name() -> Option<String> {
     pnpm_graph_hasher::detect_node_major()
         .map(|major| pnpm_graph_hasher::engine_name(major, None, None))
 }

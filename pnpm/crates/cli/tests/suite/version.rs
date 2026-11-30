@@ -421,6 +421,108 @@ fn version_flag_installs_the_pinned_engine_for_the_host_when_supported_architect
     drop((root, mock_instance));
 }
 
+fn assert_pinned_engine_installs_and_reuses_with_workspace_yaml(workspace_yaml: &str) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_dev_engine_pin(&workspace, "9.3.0");
+    fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml)
+        .expect("write pnpm-workspace.yaml");
+
+    let output = test_command(pacquet_in(&workspace), root.path())
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["--version"])
+        .output()
+        .expect("run pacquet --version");
+    dbg!(&output);
+    assert!(
+        output.status.success(),
+        "the first pacquet --version should install the engine for:\n{workspace_yaml}",
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "9.3.0\n");
+
+    let output = test_command(pacquet_in(&workspace), root.path())
+        .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
+        .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
+        .with_args(["--version"])
+        .output()
+        .expect("run pacquet --version against an unreachable registry");
+    dbg!(&output);
+    assert!(
+        output.status.success(),
+        "the second pacquet --version should reuse the installed engine for:\n{workspace_yaml}",
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "9.3.0\n");
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn version_flag_reuses_the_pinned_engine_when_side_effects_cache_excludes_all() {
+    assert_pinned_engine_installs_and_reuses_with_workspace_yaml(
+        "sideEffectsCache:\n  exclude:\n    - '*'\n",
+    );
+}
+
+#[test]
+fn version_flag_reuses_the_pinned_engine_when_optional_deps_are_disabled() {
+    assert_pinned_engine_installs_and_reuses_with_workspace_yaml(
+        "optional: false\nignoredOptionalDependencies:\n  - '@pnpm/*'\n",
+    );
+}
+
+#[test]
+fn version_flag_reuses_the_pinned_engine_when_project_disables_modules_dir_symlinks() {
+    assert_pinned_engine_installs_and_reuses_with_workspace_yaml(
+        "virtualStoreOnly: true\nenableModulesDir: false\nsymlink: false\n",
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn version_flag_reuses_the_pinned_engine_when_engine_strict_is_enabled() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let registry = start_registry_with_synthetic_pnpm_and_engines(
+        root.path(),
+        "99.0.0",
+        synthetic_99_script().as_bytes(),
+        Some(serde_json::json!({ "node": "<0.0.1" })),
+    );
+    write_dev_engine_pin(&workspace, "99.0.0");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "engineStrict: true\n")
+        .expect("write pnpm-workspace.yaml");
+
+    let output = version_command(root.path(), &workspace, registry.url())
+        .with_env("PNPM_CONFIG_HTTPS_PROXY", "http://127.0.0.1:9/")
+        .with_env("HTTPS_PROXY", "http://127.0.0.1:9/")
+        .with_env("PNPM_CONFIG_NO_PROXY", "127.0.0.1,localhost")
+        .with_env("NO_PROXY", "127.0.0.1,localhost")
+        .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
+        .output()
+        .expect("run pacquet --version");
+    dbg!(&output);
+    assert!(
+        output.status.success(),
+        "the first pacquet --version should install the engine despite engineStrict",
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "99.0.0\n");
+
+    let output = test_command(pacquet_in(&workspace), root.path())
+        .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
+        .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
+        .with_args(["--version"])
+        .output()
+        .expect("run pacquet --version against an unreachable registry");
+    dbg!(&output);
+    assert!(
+        output.status.success(),
+        "the second pacquet --version should reuse the installed engine despite engineStrict",
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "99.0.0\n");
+
+    drop((root, registry));
+}
+
 /// An install that applied the project's `supportedArchitectures` left the
 /// shared `@pnpm/exe` slot without the host's platform package and bins.
 #[test]
@@ -1143,6 +1245,15 @@ fn start_registry_with_synthetic_pnpm(
     version: &str,
     binary_bytes: &[u8],
 ) -> pnpm_testing_utils_registry::registry::TestRegistry {
+    start_registry_with_synthetic_pnpm_and_engines(root, version, binary_bytes, None)
+}
+
+fn start_registry_with_synthetic_pnpm_and_engines(
+    root: &Path,
+    version: &str,
+    binary_bytes: &[u8],
+    engines: Option<serde_json::Value>,
+) -> pnpm_testing_utils_registry::registry::TestRegistry {
     let platform = pnpm_graph_hasher::host_platform();
     let arch = pnpm_graph_hasher::host_arch();
     let libc = pnpm_graph_hasher::host_libc();
@@ -1161,24 +1272,24 @@ fn start_registry_with_synthetic_pnpm(
     fs::create_dir_all(&pnpm_dir).expect("create synthetic pnpm package dir");
     fs::create_dir_all(&exe_dir).expect("create synthetic @pnpm/exe.<target> package dir");
 
-    fs::write(
-        pnpm_dir.join("package.json"),
-        serde_json::json!({
-            "name": "pnpm",
-            "version": version,
-            "bin": {
-                "pnpm": "pnpm",
-                "pn": "pn",
-                "pnpx": "pnpx",
-                "pnx": "pnx",
-            },
-            "optionalDependencies": {
-                platform_pkg: version,
-            },
-        })
-        .to_string(),
-    )
-    .expect("write synthetic pnpm package.json");
+    let mut pnpm_manifest = serde_json::json!({
+        "name": "pnpm",
+        "version": version,
+        "bin": {
+            "pnpm": "pnpm",
+            "pn": "pn",
+            "pnpx": "pnpx",
+            "pnx": "pnx",
+        },
+        "optionalDependencies": {
+            platform_pkg: version,
+        },
+    });
+    if let Some(engines) = engines {
+        pnpm_manifest["engines"] = engines;
+    }
+    fs::write(pnpm_dir.join("package.json"), pnpm_manifest.to_string())
+        .expect("write synthetic pnpm package.json");
     for bin_name in ["pnpm", "pn", "pnpx", "pnx"] {
         fs::write(pnpm_dir.join(bin_name), "#!/bin/sh\necho placeholder\nexit 1\n")
             .expect("write placeholder bin");

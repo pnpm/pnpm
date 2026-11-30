@@ -3,6 +3,7 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
+    compute_engine_slot,
     install_then_link,
     link_engine_bins,
     linked_bins,
@@ -10,15 +11,37 @@ use super::{
     package_manager_engine_config,
     resolve_slot,
 };
-use crate::cli_args::reporter::{
-    CliReporter,
-    EventFilter,
+use crate::{
+    cli_args::reporter::{
+        CliReporter,
+        EventFilter,
+    },
+    engine_pm::channel::EnginePackages,
 };
-use pnpm_config::Config;
+use indexmap::IndexMap;
+use pnpm_config::{
+    CatalogMode,
+    Config,
+    NodeLinker,
+    PackageImportMethod,
+    SideEffectsCacheKeySettings,
+    TrustPolicy,
+};
 use pnpm_graph_hasher::{
     host_arch,
     host_libc,
     host_platform,
+};
+use pnpm_lockfile::{
+    EnvLockfile,
+    PackageKey,
+    PkgName,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pnpm_package_is_installable::{
+    ArchitectureAxes,
+    SupportedArchitectures,
 };
 use pnpm_reporter::{
     LogEvent,
@@ -30,8 +53,12 @@ use pnpm_reporter::{
 };
 use pnpm_store_dir::StoreDir;
 use std::{
+    collections::HashMap,
     fs,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[test]
@@ -127,6 +154,166 @@ fn package_manager_engine_config_uses_global_store() {
         "engine store must not use project store at {}",
         project_store_root.display(),
     );
+}
+
+#[test]
+fn package_manager_engine_config_builds_from_scratch_without_project_install_settings() {
+    let root = tempfile::TempDir::new().expect("tmp dir");
+    let global_pkg_dir = root
+        .path()
+        .join("pnpm-home")
+        .join("global")
+        .join("v11");
+    let cache_dir = root.path().join("cache");
+    let target_workspace = root.path().join("workspace");
+    let allowed_symlink_dir = root.path().join("allowed-lockfile");
+
+    let mut config = Config {
+        global_pkg_dir: Some(global_pkg_dir),
+        cache_dir: cache_dir.clone(),
+        target_workspace_dir: Some(target_workspace.clone()),
+        symlinked_lockfile_target_dirs: vec![allowed_symlink_dir.clone()],
+        offline: true,
+        prefer_offline: true,
+        fetch_retries: 7,
+        package_import_method: PackageImportMethod::Copy,
+        minimum_release_age: Some(42),
+        minimum_release_age_exclude: Some(vec!["pnpm@9.3.0".to_string()]),
+        minimum_release_age_exclude_prune: true,
+        trust_policy: TrustPolicy::NoDowngrade,
+        trust_policy_exclude_prune: true,
+        node_version: Some("18.0.0".to_string()),
+        supported_architectures: Some(SupportedArchitectures::Axes(ArchitectureAxes {
+            os: Some(vec!["this-os-does-not-exist".to_string()]),
+            cpu: None,
+            libc: None,
+        })),
+        engine_strict: true,
+        optional: false,
+        ignored_optional_dependencies: Some(vec!["@pnpm/*".to_string()]),
+        virtual_store_only: true,
+        enable_modules_dir: false,
+        symlink: false,
+        lockfile_dir: Some(root.path().join("custom-lockfile")),
+        configured_lockfile_dir: Some(root.path().join("custom-lockfile")),
+        frozen_lockfile: Some(true),
+        use_git_branch_lockfile: true,
+        git_branch_lockfile_name: Some("pnpm-lock.feature.yaml".to_string()),
+        dangerously_allow_all_builds: true,
+        side_effects_cache_exclude: Some(vec!["*".to_string()]),
+        side_effects_cache_key: Some(SideEffectsCacheKeySettings::default()),
+        catalog_mode: CatalogMode::Strict,
+        save_catalog_name: Some("default".to_string()),
+        pnpr_server: Some("https://pnpr.example.invalid/".to_string()),
+        node_linker: NodeLinker::Hoisted,
+        overrides: Some(IndexMap::from([("pnpm".to_string(), "1.0.0".to_string())])),
+        patched_dependencies: Some(IndexMap::from([("pnpm".to_string(), "p.patch".to_string())])),
+        pnpmfile: Some(vec![PathBuf::from("custom.pnpmfile.cjs")]),
+        global_pnpmfile: Some(PathBuf::from("global.pnpmfile.cjs")),
+        ignore_pnpmfile: false,
+        force: true,
+        force_ignores_platform: true,
+        virtual_store_dir_max_length: 40,
+        ..Config::default()
+    };
+    config.registry = "https://untrusted-project.example/".to_string();
+    config.package_manager_bootstrap.registry = "https://trusted-bootstrap.example/".to_string();
+
+    let engine_config = package_manager_engine_config(&config).expect("engine config");
+
+    // Trusted bootstrap, store, network, and supply-chain settings survive.
+    assert_eq!(engine_config.registry, "https://trusted-bootstrap.example/");
+    assert_eq!(
+        engine_config.package_manager_bootstrap.registry,
+        "https://trusted-bootstrap.example/",
+    );
+    assert_eq!(engine_config.cache_dir, cache_dir);
+    assert_eq!(engine_config.target_workspace_dir, Some(target_workspace));
+    assert_eq!(engine_config.symlinked_lockfile_target_dirs, vec![allowed_symlink_dir]);
+    assert!(engine_config.offline);
+    assert!(engine_config.prefer_offline);
+    assert_eq!(engine_config.fetch_retries, 7);
+    assert_eq!(engine_config.package_import_method, PackageImportMethod::Copy);
+    assert_eq!(engine_config.minimum_release_age, Some(42));
+    assert_eq!(engine_config.minimum_release_age_exclude, Some(vec!["pnpm@9.3.0".to_string()]));
+    assert_eq!(engine_config.trust_policy, TrustPolicy::NoDowngrade);
+
+    // Project-scoped settings do not leak into the engine install.
+    let defaults = Config::default();
+    assert_eq!(engine_config.node_version, None);
+    assert_eq!(engine_config.side_effects_cache_key, None);
+    assert_eq!(engine_config.supported_architectures, None);
+    assert!(!engine_config.engine_strict);
+    assert!(engine_config.optional);
+    assert_eq!(engine_config.ignored_optional_dependencies, None);
+    assert!(!engine_config.virtual_store_only);
+    assert!(engine_config.enable_modules_dir);
+    assert!(engine_config.symlink);
+    assert_eq!(engine_config.lockfile_dir, None);
+    assert_eq!(engine_config.configured_lockfile_dir, None);
+    assert_eq!(engine_config.frozen_lockfile, None);
+    assert!(!engine_config.use_git_branch_lockfile);
+    assert_eq!(engine_config.git_branch_lockfile_name, None);
+    assert!(!engine_config.dangerously_allow_all_builds);
+    assert_eq!(engine_config.side_effects_cache_exclude, None);
+    assert_eq!(engine_config.catalog_mode, CatalogMode::Manual);
+    assert_eq!(engine_config.save_catalog_name, None);
+    assert_eq!(engine_config.pnpr_server, None);
+    assert_eq!(engine_config.node_linker, NodeLinker::Isolated);
+    assert_eq!(engine_config.overrides, None);
+    assert_eq!(engine_config.patched_dependencies, None);
+    assert_eq!(engine_config.pnpmfile, None);
+    assert_eq!(engine_config.global_pnpmfile, None);
+    assert!(engine_config.ignore_pnpmfile);
+    assert!(!engine_config.minimum_release_age_exclude_prune);
+    assert!(!engine_config.trust_policy_exclude_prune);
+    assert!(!engine_config.force);
+    assert!(!engine_config.force_ignores_platform);
+    assert_eq!(engine_config.virtual_store_dir_max_length, defaults.virtual_store_dir_max_length);
+}
+
+#[test]
+fn compute_engine_slot_ignores_project_build_and_cache_settings() {
+    let root = tempfile::TempDir::new().expect("tmp dir");
+    let store_dir = StoreDir::new(root.path().join("package-manager-store"));
+    let wrapper_key: PackageKey = "@pnpm/exe@9.3.0".parse().expect("wrapper key");
+    let platform_key: PackageKey = "@pnpm/macos-arm64@9.3.0".parse().expect("platform key");
+    let mut optional_dependencies = HashMap::new();
+    optional_dependencies.insert(
+        "@pnpm/macos-arm64".parse::<PkgName>().expect("platform pkg name"),
+        "9.3.0".parse::<SnapshotDepRef>().expect("dep ref"),
+    );
+    let mut env = EnvLockfile::create();
+    env.snapshots.insert(
+        wrapper_key,
+        SnapshotEntry {
+            optional_dependencies: Some(optional_dependencies),
+            ..SnapshotEntry::default()
+        },
+    );
+    env.snapshots.insert(platform_key, SnapshotEntry::default());
+    let engine_packages =
+        EnginePackages { wrapper: "@pnpm/exe", pinned: &["@pnpm/exe"], links_native_binary: true };
+
+    let clean_config = Config { store_dir: store_dir.clone(), ..Config::default() };
+    let clean_slot = compute_engine_slot(&clean_config, &env, engine_packages, "9.3.0")
+        .expect("clean engine slot");
+
+    let dirty_config = Config {
+        store_dir,
+        dangerously_allow_all_builds: true,
+        side_effects_cache_exclude: Some(vec!["*".to_string()]),
+        supported_architectures: Some(SupportedArchitectures::Axes(ArchitectureAxes {
+            os: Some(vec!["this-os-does-not-exist".to_string()]),
+            cpu: None,
+            libc: None,
+        })),
+        ..Config::default()
+    };
+    let dirty_slot = compute_engine_slot(&dirty_config, &env, engine_packages, "9.3.0")
+        .expect("dirty engine slot");
+
+    assert_eq!(dirty_slot, clean_slot);
 }
 
 #[cfg(unix)]
