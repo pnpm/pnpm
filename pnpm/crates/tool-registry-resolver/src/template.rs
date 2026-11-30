@@ -130,8 +130,8 @@ impl Parser<'_> {
         }
     }
 
-    /// `(semver .Version).Major` reads a number of the version in the
-    /// parentheses.
+    /// `(semver .Version).Major` reads the major, minor, or patch number of
+    /// the version in the parentheses.
     fn member(&mut self, value: Value) -> Option<Value> {
         let Some(Token::Field(name)) = self.peek().cloned() else {
             return Some(value);
