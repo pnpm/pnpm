@@ -37,15 +37,33 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
     false
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Chomping {
+    Keep,
+    Other,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct BlockScalarHeader {
+    pub(super) explicit_indent: Option<usize>,
+    pub(super) chomping: Chomping,
+}
+
 /// Whether `content` declares a block scalar that keeps its trailing line
 /// breaks. Only the value position counts, a `|+` inside an ordinary
 /// scalar, inside a comment, or inside a quoted key is text.
 fn is_kept_chomping_header(content: &str) -> bool {
+    parse_block_scalar_header(content).is_some_and(|header| header.chomping == Chomping::Keep)
+}
+
+/// Parse a YAML block-scalar header (`|`, `>`, with optional chomping `-`/`+`
+/// and explicit indentation digit `1..=9`) in value position on `content`.
+pub(super) fn parse_block_scalar_header(content: &str) -> Option<BlockScalarHeader> {
     let mut line = content.trim_start();
     while let Some(item) = line.strip_prefix("- ") {
         line = item.trim_start();
     }
-    opens_kept_chomping_scalar(line) || line_value(line).is_some_and(opens_kept_chomping_scalar)
+    parse_block_scalar_value(line).or_else(|| line_value(line).and_then(parse_block_scalar_value))
 }
 
 /// The value of a `key: value` line, or `None` when the line declares none.
@@ -115,29 +133,38 @@ fn scan_outside_scalar(line: &str, index: usize, char: char) -> Scan<'_> {
     }
 }
 
-/// Whether `value` is a block scalar header carrying a `+`, in either order
-/// relative to an explicit indentation digit (`|+`, `>+2`, `|2+`), with or
-/// without a trailing comment. Any anchor and tag properties in front of the
-/// header (`&notes |+`, `!!str >+`) are skipped.
-fn opens_kept_chomping_scalar(value: &str) -> bool {
+/// Parse a block scalar header (`|` or `>`) with optional chomping (`+`/`-`)
+/// and explicit indentation digit (`1..=9`), in either order, with or without a
+/// trailing `#` comment. Any anchor and tag properties in front of the header
+/// (`&notes |+`, `!!str >+`) are skipped.
+fn parse_block_scalar_value(value: &str) -> Option<BlockScalarHeader> {
     let mut value = value.trim_start();
     while value.starts_with(['&', '!']) {
-        let Some((_, rest)) = value.split_once([' ', '\t']) else {
-            return false;
-        };
+        let (_, rest) = value.split_once([' ', '\t'])?;
         value = rest.trim_start();
     }
-    let Some(indicators) = value.strip_prefix(['|', '>']) else {
-        return false;
+    let after_style = value.strip_prefix(['|', '>'])?;
+    let (indicators, trailing) = match after_style.find([' ', '\t']) {
+        Some(pos) => (&after_style[..pos], after_style[pos..].trim_start()),
+        None => (after_style, ""),
     };
-    let indicators = indicators
-        .split_whitespace()
-        .next()
-        .unwrap_or_default();
-    indicators.contains('+')
-        && indicators
-            .chars()
-            .all(|char| char == '+' || char.is_ascii_digit())
+    if !trailing.is_empty() && !trailing.starts_with('#') {
+        return None;
+    }
+    let mut explicit_indent = None;
+    let mut chomping = None;
+    for ch in indicators.chars() {
+        match ch {
+            '+' if chomping.is_none() => chomping = Some(Chomping::Keep),
+            '-' if chomping.is_none() => chomping = Some(Chomping::Other),
+            '1'..='9' if explicit_indent.is_none() => {
+                explicit_indent = Some((ch as u8 - b'0') as usize);
+            }
+            _ => return None,
+        }
+    }
+    let chomping = chomping.unwrap_or(Chomping::Other);
+    Some(BlockScalarHeader { explicit_indent, chomping })
 }
 
 /// Leading-space count of `content`, whatever the line holds, unlike

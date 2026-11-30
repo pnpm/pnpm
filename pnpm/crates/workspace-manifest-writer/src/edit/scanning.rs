@@ -1,6 +1,13 @@
 use std::ops::Range;
 
-use super::flow;
+use super::{
+    flow,
+    spacing::{
+        BlockScalarHeader,
+        Chomping,
+        parse_block_scalar_header,
+    },
+};
 
 /// How the value a key path names is written.
 pub(crate) enum Inline {
@@ -384,10 +391,7 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
             .get(block_end_idx)
             .map(|line| line.start)
             .unwrap_or(all[to - 1].end);
-        let last_owned_idx = ((idx + 1)..block_end_idx)
-            .rev()
-            .find(|&line_idx| structural_indent(all[line_idx].content).is_some())
-            .unwrap_or(idx);
+        let last_owned_idx = last_owned_line(all, idx, block_end_idx, entry_indent);
         let removal_start = all[leading_comment_start(all, from, idx, Some(entry_indent))].start;
         let removal_end = all[last_owned_idx].end;
         entries.push(EntryPos {
@@ -400,6 +404,73 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
         idx = block_end_idx;
     }
     entries
+}
+
+struct ActiveBlockScalar {
+    header_indent: usize,
+    body_indent: Option<usize>,
+    chomping: Chomping,
+}
+
+impl ActiveBlockScalar {
+    fn from_header(header_indent: usize, header: BlockScalarHeader) -> Self {
+        let body_indent = header
+            .explicit_indent
+            .map(|offset| header_indent + offset);
+        Self { header_indent, body_indent, chomping: header.chomping }
+    }
+}
+
+/// Last line within `[key_idx, block_end_idx)` owned by the entry at `key_idx`.
+///
+/// Tracks block scalar bodies so `#`-leading content lines inside a literal or
+/// folded scalar stay part of the entry's removal span instead of being left
+/// behind as comments, while trailing comments outside the scalar stay intact.
+fn last_owned_line(
+    all: &[Line<'_>],
+    key_idx: usize,
+    block_end_idx: usize,
+    entry_indent: usize,
+) -> usize {
+    let mut last_owned = key_idx;
+    let mut scalar = parse_block_scalar_header(all[key_idx].content)
+        .map(|header| ActiveBlockScalar::from_header(entry_indent, header));
+
+    for (offset, line) in all[(key_idx + 1)..block_end_idx].iter().enumerate() {
+        let line_idx = key_idx + 1 + offset;
+        let content = line.content;
+        let trimmed = content.trim_start();
+        let indent = content.len() - trimmed.len();
+
+        if let Some(active) = scalar.as_mut() {
+            if trimmed.is_empty() {
+                if active.chomping == Chomping::Keep {
+                    last_owned = line_idx;
+                }
+                continue;
+            }
+            let min_indent = match active.body_indent {
+                Some(min) => Some(min),
+                None if indent > active.header_indent => {
+                    active.body_indent = Some(indent);
+                    Some(indent)
+                }
+                None => None,
+            };
+            if min_indent.is_some_and(|min| indent >= min) {
+                last_owned = line_idx;
+                continue;
+            }
+            scalar = None;
+        }
+
+        if let Some(s_indent) = structural_indent(content) {
+            last_owned = line_idx;
+            scalar = parse_block_scalar_header(content)
+                .map(|header| ActiveBlockScalar::from_header(s_indent, header));
+        }
+    }
+    last_owned
 }
 
 /// The starting offset of a top-level key's line.

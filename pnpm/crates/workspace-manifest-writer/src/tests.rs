@@ -476,6 +476,7 @@ mod remove_unused_catalogs {
             "    named: 1.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(out.as_deref(), Some(expected));
     }
 
@@ -495,6 +496,7 @@ mod remove_unused_catalogs {
         );
         let expected = original.replace("    unused: 2.0.0\n", "");
         let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(out.as_deref(), Some(expected.as_str()));
     }
 
@@ -524,7 +526,57 @@ mod remove_unused_catalogs {
             "  third: 4.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn removing_block_scalar_entry_drops_hash_lines_inside_scalar_and_preserves_sibling_comment() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../old\n",
+            "    #suffix\n",
+            "  # Keep this comment with stay.\n",
+            "  stay: 1.0.0\n",
+        );
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "1.0.0");
+        assert!(overrides.get("drop").is_none());
+        assert_eq!(
+            out,
+            concat!(
+                "overrides:\n",
+                "  keep: |-\n",
+                "    link:../keep\n",
+                "  # Keep this comment with stay.\n",
+                "  stay: 1.0.0\n",
+            ),
+        );
+
+        let trailing_original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../old\n",
+            "    #suffix\n",
+        );
+        let trailing_out =
+            super::run_remove_overrides(Some(trailing_original), &["drop"]).expect("file kept");
+        eprintln!("{trailing_out}");
+        let trailing_parsed: serde_json::Value =
+            serde_saphyr::from_str(&trailing_out).expect("valid yaml");
+        let trailing_overrides = &trailing_parsed["overrides"];
+        assert_eq!(trailing_overrides["keep"], "link:../keep");
+        assert!(trailing_overrides.get("drop").is_none());
+        assert_eq!(trailing_out, "overrides:\n  keep: |-\n    link:../keep\n");
     }
 
     #[test]
