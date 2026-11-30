@@ -131,6 +131,7 @@ const steps = opts['wasm-package'] ? [
     { name: 'reject invalid list arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-list-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'list commands rejected invalid options without changing project files' },
     { name: 'reject invalid project path arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-path-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'project path commands rejected invalid options without changing project files' },
     { name: 'reject invalid build and permission arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-build-permission-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'build permission commands rejected invalid options without changing project files' },
+    { name: 'reject invalid install alias arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-install-alias-arguments', '../pnpm/runtime/pnpm.mjs'], expectOutput: 'install alias commands rejected invalid options without changing project files' },
   ] : opts['wasm-inspection'] ? [
     { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
     { name: 'create inspection workspace fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs'] },

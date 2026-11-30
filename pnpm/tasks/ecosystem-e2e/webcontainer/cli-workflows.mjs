@@ -37,6 +37,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'approve when no package permissions are pending', command: 'node', args: [entry, 'permissions', 'approve'], expectOutput: 'There are no packages awaiting approval' },
     { name: 'list ignored build scripts', command: 'node', args: [entry, 'ignored-builds'] },
     { name: 'reject invalid build and permission arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-build-permission-arguments', entry], expectOutput: 'build permission commands rejected invalid options without changing project files' },
+    { name: 'reject invalid install alias arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-install-alias-arguments', entry], expectOutput: 'install alias commands rejected invalid options without changing project files' },
     { name: 'list installed package licenses', command: 'node', args: [entry, 'licenses', '--json', 'list'], expectOutput: 'MIT' },
     { name: 'licenses alias licences', command: 'node', args: [entry, 'licences', '--json', 'list'], expectOutput: 'MIT' },
     { name: 'report package funding', command: 'node', args: [entry, 'fund'] },
@@ -108,6 +109,9 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'create an install-test project', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--install-test-fixture'] },
     { name: 'install dependencies and run tests', command: 'node', args: [entry, '--dir', 'install-test-audit', 'install-test', '--offline'] },
     { name: 'verify install-test ran the test script', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('node:fs').readFileSync('install-test-audit/install-test-ok', 'utf8'), 'yes')"] },
+    { name: 'remove a dependency before the install alias', command: 'rm', args: ['-rf', 'install-test-audit/node_modules/semver'] },
+    { name: 'restore dependencies with the install alias', command: 'node', args: [entry, '--dir', 'install-test-audit', 'i', '--offline'] },
+    { name: 'verify install alias restored the locked dependency', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.6.3')"] },
     { name: 'run the clean-install alias ic', command: 'node', args: [entry, '--dir', 'install-test-audit', 'ic', '--offline'] },
     { name: 'verify ic restored the locked dependency', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.6.3')"] },
     { name: 'update a dependency with the upgrade alias', command: 'node', args: [entry, '--dir', 'install-test-audit', 'upgrade', 'semver@7.7.2'] },
@@ -126,8 +130,8 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'remove install-clean dependency before alias', command: 'rm', args: ['-f', 'install-test-audit/node_modules/semver'] },
     { name: 'run ci alias install-clean', command: 'node', args: [entry, '--dir', 'install-test-audit', 'install-clean', '--offline'] },
     { name: 'verify install-clean removed old files and restored dependencies', command: 'node', args: ['-e', "const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('install-test-audit/node_modules/install-clean-sentinel'), false); assert.equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.7.2'); assert.equal(require('./install-test-audit/node_modules/semver').valid('1.2.3'), '1.2.3')"] },
-    { name: 'create projects without lockfiles for clean install failures', command: 'node', args: ['-e', "const fs = require('node:fs'); for (const name of ['ci', 'clean-install', 'ic', 'install-clean']) { fs.mkdirSync(name, { recursive: true }); fs.writeFileSync(`${name}/package.json`, JSON.stringify({ name, version: '1.0.0', dependencies: { semver: '7.6.3' } })) }"] },
-    ...['ci', 'clean-install', 'ic', 'install-clean'].map(command => ({
+    { name: 'create projects without lockfiles for clean install failures', command: 'node', args: ['-e', "const fs = require('node:fs'); for (const name of ['ci', 'clean-install', 'ic', 'install-clean', 'i']) { fs.mkdirSync(name, { recursive: true }); fs.writeFileSync(`${name}/package.json`, JSON.stringify({ name, version: '1.0.0', dependencies: { semver: '7.6.3' } })) }"] },
+    ...['ci', 'clean-install', 'ic', 'install-clean', 'i'].map(command => ({
       name: `reject ${command} without a lockfile and without side effects`,
       command: 'node',
       args: ['../pnpm/cli-fixture.mjs', '--assert-no-effects', entry, '--dir', command, command, '--offline', '--expect', 'ERR_PNPM_NO_LOCKFILE'],
