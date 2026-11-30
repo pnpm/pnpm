@@ -629,6 +629,60 @@ fn assert_single_project_mutations_keep_missing_importers(
     }
 }
 
+#[test]
+fn remove_on_a_stale_lockfile_preserves_missing_projects() {
+    for hook in [false, true] {
+        let fixture = WorkspaceFixture::new();
+        let active = fixture.project(
+            "active",
+            "active",
+            ManifestDeps { prod: &[(FOO, "1.0.0")], ..Default::default() },
+        );
+        let missing = fixture.project(
+            "missing",
+            "missing",
+            ManifestDeps { prod: &[(QAR, "100.0.0")], ..Default::default() },
+        );
+        fixture.run(["install", "--lockfile-only"]);
+        let before = fixture.wanted();
+        fs::remove_dir_all(missing).unwrap();
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps { prod: &[(NO_DEPS, "1.0.0")], ..Default::default() },
+        );
+        if hook {
+            fs::write(fixture.workspace.join(".pnpmfile.mjs"), "export const hooks = { updateConfig: config => ({ ...config, filter: ['active'] }) }").unwrap();
+            fixture.run(["remove", FOO, "--lockfile-only"]);
+        } else {
+            fixture.run_at(&active, ["remove", FOO, "--lockfile-only"]);
+        }
+        let wanted = fixture.wanted();
+        assert!(wanted.importers["packages/active"].dependencies.is_none());
+        assert_eq!(wanted.importers["packages/missing"], before.importers["packages/missing"]);
+        assert!(has_snapshot(&wanted, QAR, "100.0.0"));
+    }
+}
+
+#[test]
+fn link_preserves_missing_projects() {
+    let fixture = WorkspaceFixture::new();
+    let active = fixture.project("active", "active", ManifestDeps::default());
+    let missing = fixture.project(
+        "missing",
+        "missing",
+        ManifestDeps { prod: &[(QAR, "100.0.0")], ..Default::default() },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+    let before = fixture.wanted();
+    fs::remove_dir_all(missing).unwrap();
+    write_project_manifest(&fixture.workspace.join("local"), "local", ManifestDeps::default());
+    fixture.run_at(&active, ["--filter", ".", "link", "../../local"]);
+    let wanted = fixture.wanted();
+    assert_eq!(wanted.importers["packages/missing"], before.importers["packages/missing"]);
+    assert!(has_snapshot(&wanted, QAR, "100.0.0"));
+    assert!(has_link(&active, "local"));
+}
+
 /// The dependencies of a project missing from disk still take part in the
 /// resolution of a filtered install, so it writes the lockfile a full
 /// checkout writes. Here the missing project supplies the optional peer a
