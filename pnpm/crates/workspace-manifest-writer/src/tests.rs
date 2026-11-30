@@ -531,6 +531,39 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn prune_keeps_one_blank_line_between_blank_separated_entries() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "kept": "catalog:", "named": "catalog:shared" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  first: 1.0.0\n",
+            "\n",
+            "  kept: 2.0.0\n",
+            "\n",
+            "  middle: 3.0.0\n",
+            "\n",
+            "  last: 4.0.0\n",
+            "\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    named: 1.0.0\n",
+            "\n",
+            "    unused: 2.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  kept: 2.0.0\n",
+            "\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    named: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
     fn removing_block_scalar_entry_drops_hash_lines_inside_scalar_and_preserves_sibling_comment() {
         let original = concat!(
             "overrides:\n",

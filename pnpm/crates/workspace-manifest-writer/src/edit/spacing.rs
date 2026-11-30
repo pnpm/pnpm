@@ -1,6 +1,9 @@
+use std::ops::Range;
+
 use super::{
     Line,
     lines,
+    structural_indent,
     top_level_key_line,
 };
 
@@ -270,8 +273,39 @@ pub(super) fn ends_with_blank_line(text: &str) -> bool {
         .is_some_and(|line| line.content.trim().is_empty())
 }
 
+/// Blank lines left without a role once a mapping entry indented by
+/// `entry_indent` is cut out at `start`:
+///
+/// - the blanks below the cut, when the line above it is blank or the
+///   mapping's own key, so the neighbours keep a single separator and the
+///   mapping does not open with a blank;
+/// - the blanks below the cut, when a keep-chomped scalar above would absorb
+///   them into its value;
+/// - the blanks above the cut, when it ends the document and those blanks are
+///   not a keep-chomped scalar's tail.
+pub(super) fn orphaned_separator(text: &str, start: usize, entry_indent: usize) -> Range<usize> {
+    let blank_end = leading_blank_end(text, start);
+    if blank_end == start {
+        if start == text.len() && !blanks_belong_to_kept_scalar(text, start) {
+            return blank_run_start(text, start)..start;
+        }
+        return start..start;
+    }
+    let opens_gap = lines(&text[..start])
+        .last()
+        .is_none_or(|line| {
+            line.content.trim().is_empty()
+                || structural_indent(line.content).is_some_and(|indent| indent < entry_indent)
+        });
+    if opens_gap || blanks_belong_to_kept_scalar(text, start) {
+        start..blank_end
+    } else {
+        start..start
+    }
+}
+
 /// Byte offset after any blank lines starting at `start`.
-pub(super) fn leading_blank_end(text: &str, start: usize) -> usize {
+fn leading_blank_end(text: &str, start: usize) -> usize {
     let mut offset = start;
     for line in text[start..].split_inclusive('\n') {
         if !line.trim().is_empty() {
