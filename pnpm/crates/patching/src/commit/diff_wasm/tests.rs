@@ -128,3 +128,39 @@ fn diff_generation_rejects_replacing_empty_or_ds_store_only_directories_with_fil
         ));
     }
 }
+
+#[test]
+fn diff_generation_ignores_cr_at_end_of_line() {
+    let before = DiffFile { contents: b"one\r\ntwo\r".to_vec(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: b"one\ntwo".to_vec(), is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    append_changed_file_diff(&mut output, Path::new("crlf.txt"), Some(&before), Some(&after))
+        .expect("diff line-ending change");
+
+    assert_eq!(output, "");
+}
+
+#[test]
+fn diff_generation_keeps_mode_change_without_line_ending_hunk() {
+    let before = DiffFile { contents: b"one\r\n".to_vec(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: b"one\n".to_vec(), is_symlink: false, mode: "100755" };
+    let mut output = String::new();
+
+    append_changed_file_diff(&mut output, Path::new("bin.js"), Some(&before), Some(&after))
+        .expect("diff mode change");
+
+    assert_eq!(output, "diff --git a/bin.js b/bin.js\nold mode 100644\nnew mode 100755\n");
+}
+
+#[test]
+fn diff_generation_keeps_a_missing_final_newline_change() {
+    let before = DiffFile { contents: b"one\r\n".to_vec(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: b"one".to_vec(), is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    append_changed_file_diff(&mut output, Path::new("eol.txt"), Some(&before), Some(&after))
+        .expect("diff final newline change");
+
+    assert!(output.contains("\\ No newline at end of file"), "{output}");
+}

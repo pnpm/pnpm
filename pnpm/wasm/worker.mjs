@@ -10,9 +10,7 @@ import { createAtomicWaits } from './host/atomic-waits.mjs'
 import { createWasiImports, GuestExit } from './host/wasi-imports.mjs'
 
 const checkCancelled = createCancellationCheck(workerData.atomicControl)
-const postMessage = (message, transfer) => transfer
-  ? parentPort.postMessage(message, transfer)
-  : parentPort.postMessage(message)
+const postMessage = message => parentPort.postMessage(message)
 let originalInstance
 
 // Guest failures reach the supervisor through reportError. The default handler also posts a

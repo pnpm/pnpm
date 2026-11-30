@@ -69,14 +69,22 @@ fn append_changed_file_diff(
     before: Option<&DiffFile>,
     after: Option<&DiffFile>,
 ) -> Result<(), PatchCommitError> {
-    if before == after {
-        return Ok(());
-    }
     let contents_changed = match (before, after) {
-        (Some(before), Some(after)) => before.contents != after.contents,
+        (Some(before), Some(after)) => {
+            !same_text_ignoring_cr_at_eol(&before.contents, &after.contents)
+        }
         (Some(_), None) | (None, Some(_)) => true,
         (None, None) => false,
     };
+    let same_kind_and_mode = match (before, after) {
+        (Some(before), Some(after)) => {
+            before.is_symlink == after.is_symlink && before.mode == after.mode
+        }
+        _ => false,
+    };
+    if !contents_changed && same_kind_and_mode {
+        return Ok(());
+    }
     if contents_changed {
         for file in [before, after].into_iter().flatten() {
             if let Ok(text) = std::str::from_utf8(&file.contents)
@@ -97,7 +105,29 @@ fn append_changed_file_diff(
     let mut modes = String::new();
     append_file_modes(&mut modes, before, after);
     append_diff_within_limit(output, &modes)?;
+    if !contents_changed {
+        return Ok(());
+    }
     file_patch(output, before, after, &path)
+}
+
+/// Matches the `--ignore-cr-at-eol` comparison of the native `git diff`.
+#[cfg(any(target_family = "wasm", test))]
+fn same_text_ignoring_cr_at_eol(before: &[u8], after: &[u8]) -> bool {
+    before
+        .split_inclusive(|byte| *byte == b'\n')
+        .map(line_without_cr_at_eol)
+        .eq(after
+            .split_inclusive(|byte| *byte == b'\n')
+            .map(line_without_cr_at_eol))
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn line_without_cr_at_eol(line: &[u8]) -> (&[u8], bool) {
+    let (line, has_newline) = line
+        .strip_suffix(b"\n")
+        .map_or((line, false), |line| (line, true));
+    (line.strip_suffix(b"\r").unwrap_or(line), has_newline)
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -151,9 +181,6 @@ fn file_patch(
     after: Option<&DiffFile>,
     path: &str,
 ) -> Result<(), PatchCommitError> {
-    if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents) {
-        return Ok(());
-    }
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
     let mut options = diffy::DiffOptions::default();
@@ -229,43 +256,32 @@ fn read_diff_files(root: &Path) -> Result<DiffSnapshot, PatchCommitError> {
     let mut snapshot = DiffSnapshot::default();
     let mut total_bytes = 0_u64;
     let mut total_entries = 0;
-    read_diff_files_from(root, root, &mut snapshot, &mut total_bytes, &mut total_entries)?;
-    Ok(snapshot)
-}
-
-#[cfg(any(target_family = "wasm", test))]
-fn read_diff_files_from(
-    root: &Path,
-    dir: &Path,
-    snapshot: &mut DiffSnapshot,
-    total_bytes: &mut u64,
-    total_entries: &mut usize,
-) -> Result<(), PatchCommitError> {
-    let entries = fs::read_dir(dir)
-        .map_err(|source| PatchCommitError::ReadDir { dir: dir.to_path_buf(), source })?;
-    for entry in entries {
-        let entry =
-            entry.map_err(|source| PatchCommitError::ReadDir { dir: dir.to_path_buf(), source })?;
-        let path = entry.path();
-        enforce_entry_limit(&path, total_entries)?;
-        let metadata = entry_metadata(&path)?;
-        if metadata.is_dir() {
-            snapshot.directories.insert(
-                path.strip_prefix(root)
-                    .expect("diff directory is below its root")
-                    .to_path_buf(),
-            );
-            read_diff_files_from(root, &path, snapshot, total_bytes, total_entries)?;
-        } else if path
-            .file_name()
-            .is_some_and(|name| name == ".DS_Store")
-        {
-            continue;
-        } else {
-            read_diff_file(root, &path, &metadata, &mut snapshot.files, total_bytes)?;
+    let mut pending_dirs = vec![root.to_path_buf()];
+    while let Some(dir) = pending_dirs.pop() {
+        let entries = fs::read_dir(&dir)
+            .map_err(|source| PatchCommitError::ReadDir { dir: dir.clone(), source })?;
+        for entry in entries {
+            let entry =
+                entry.map_err(|source| PatchCommitError::ReadDir { dir: dir.clone(), source })?;
+            let path = entry.path();
+            enforce_entry_limit(&path, &mut total_entries)?;
+            let metadata = entry_metadata(&path)?;
+            if metadata.is_dir() {
+                snapshot.directories.insert(
+                    path.strip_prefix(root)
+                        .expect("diff directory is below its root")
+                        .to_path_buf(),
+                );
+                pending_dirs.push(path);
+            } else if path
+                .file_name()
+                .is_some_and(|name| name != ".DS_Store")
+            {
+                read_diff_file(root, &path, &metadata, &mut snapshot.files, &mut total_bytes)?;
+            }
         }
     }
-    Ok(())
+    Ok(snapshot)
 }
 
 #[cfg(any(target_family = "wasm", test))]

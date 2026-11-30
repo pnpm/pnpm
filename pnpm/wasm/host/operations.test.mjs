@@ -259,7 +259,6 @@ test('HTTP sends small binary request bodies outside the JSON control message', 
     operation: 'network.request',
     url,
     method: 'POST',
-    binaryBody: true,
     binary: expected,
   })
   assert.equal((await readAll(host, result.handle)).toString(), 'ok')

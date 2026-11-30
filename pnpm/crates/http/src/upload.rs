@@ -16,18 +16,11 @@ const CHUNK_SIZE: usize = 65_536;
 
 pub(crate) async fn send(mut message: Value, body: Option<&[u8]>) -> Result<Value> {
     let Some(body) = body.filter(|body| body.len() > CHUNK_SIZE) else {
-        let Some(body) = body.filter(|body| !body.is_empty()) else {
-            message["body"] = json!(body);
-            return pnpm_wasm_host::request(&message)
-                .map_err(Error::host)?
-                .await
-                .map_err(Error::host);
+        let response = match body.filter(|body| !body.is_empty()) {
+            Some(body) => pnpm_wasm_host::request_with_payload(&message, body),
+            None => pnpm_wasm_host::request(&message),
         };
-        message["binaryBody"] = json!(true);
-        return pnpm_wasm_host::request_with_payload(&message, body)
-            .map_err(Error::host)?
-            .await
-            .map_err(Error::host);
+        return response.map_err(Error::host)?.await.map_err(Error::host);
     };
     let upload = Upload::create().await?;
     message["bodyHandle"] = json!(upload.handle);
