@@ -36,9 +36,9 @@ pack	partial	available
 publish	partial	available
 stage	partial	available
 remove	partial	available
-patch	partial	available
-patch-commit	partial	host-limited
-patch-remove	partial	available
+patch	complete	available
+patch-commit	complete	host-limited
+patch-remove	complete	available
 peers	partial	available
 set-script	partial	available
 test	partial	available

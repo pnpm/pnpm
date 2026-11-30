@@ -159,6 +159,7 @@ export function patchWorkflowSteps (entry) {
   return [
     { name: 'create patch project fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--patch-fixture'] },
     { name: 'install the patch target', command: 'node', args: [entry, 'install'] },
+    { name: 'reject patching a missing version without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--assert-no-effects', entry, 'patch', 'missing-webcontainer-audit@1.0.0', '--expect', 'ERR_PNPM_PATCH_VERSION_NOT_FOUND'], expectOutput: 'failed without changing project files' },
     { name: 'prepare semver for patching', command: 'node', args: [entry, 'patch', 'semver@7.6.3'], expectOutput: 'You can now edit the package at:' },
     { name: 'edit the patch copy', command: 'node', args: ['-e', `require('node:fs').appendFileSync('${editDir}/index.js', '\\n// webcontainer-patch')`] },
     { name: 'commit the package patch', command: 'node', args: [entry, 'patch-commit', editDir] },
@@ -166,6 +167,7 @@ export function patchWorkflowSteps (entry) {
     { name: 'remove the package patch', command: 'node', args: [entry, 'patch-remove', 'semver@7.6.3'] },
     { name: 'verify patch removal cleared its config and files', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('${patchFile}'), false); assert.equal(fs.existsSync('${editDir}'), false); assert.doesNotMatch(fs.readFileSync('package.json', 'utf8'), /patchedDependencies/)`] },
     { name: 'reject removing a missing package patch', command: 'node', args: [entry, 'patch-remove', 'semver@7.6.3'], expectExitCode: 1, expectOutput: 'ERR_PNPM_PATCH_NOT_FOUND' },
+    { name: 'verify missing patch removal left project unchanged', command: 'node', args: ['-e', `const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('${patchFile}'), false); assert.doesNotMatch(fs.readFileSync('package.json', 'utf8'), /patchedDependencies/)`] },
     { name: 'prepare semver for a mode-only patch', command: 'node', args: [entry, 'patch', 'semver@7.6.3'] },
     { name: 'add the executable bit to the patch copy', command: 'node', args: ['-e', `require('node:fs').chmodSync('${editDir}/index.js', 0o755)`] },
     { name: 'commit a mode-only package patch', command: 'node', args: [entry, 'patch-commit', editDir] },
