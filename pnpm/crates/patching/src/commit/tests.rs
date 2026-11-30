@@ -262,6 +262,21 @@ fn patch_commit_diff_dirs_filters_ds_store_diffs() {
 }
 
 #[test]
+fn patch_commit_diff_dirs_ignores_binary_ds_store_files() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::write(before.path().join(".DS_Store"), [0, 1]).unwrap();
+    fs::write(after.path().join(".DS_Store"), [0, 2]).unwrap();
+    fs::write(before.path().join("index.js"), "before\n").unwrap();
+    fs::write(after.path().join("index.js"), "after\n").unwrap();
+
+    let diff = diff_folders(before.path(), after.path()).expect("diff dirs");
+
+    assert!(diff.contains("index.js"), "diff: {diff}");
+    assert!(!diff.contains(".DS_Store"), "diff: {diff}");
+}
+
+#[test]
 fn patch_commit_diff_dirs_keeps_files_whose_names_contain_ds_store() {
     let before = tempdir().expect("before dir");
     let after = tempdir().expect("after dir");

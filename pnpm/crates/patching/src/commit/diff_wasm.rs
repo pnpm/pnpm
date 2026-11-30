@@ -8,6 +8,7 @@ use std::{
     collections::BTreeMap,
     fmt,
     fs,
+    io::Read as _,
     path::{
         Path,
         PathBuf,
@@ -216,6 +217,11 @@ fn read_diff_files_from(
         let metadata = entry_metadata(&path)?;
         if metadata.is_dir() {
             read_diff_files_from(root, &path, files, total_bytes, total_entries)?;
+        } else if path
+            .file_name()
+            .is_some_and(|name| name == ".DS_Store")
+        {
+            continue;
         } else {
             read_diff_file(root, &path, &metadata, files, total_bytes)?;
         }
@@ -253,8 +259,9 @@ fn read_diff_file(
     if !metadata.is_file() && !is_symlink {
         return Ok(());
     }
-    enforce_snapshot_limit(path, metadata.len(), total_bytes)?;
-    let contents = diff_file_contents(path, is_symlink)?;
+    let remaining_bytes = (MAX_DIFF_OUTPUT_BYTES as u64).saturating_sub(*total_bytes);
+    let contents = diff_file_contents(path, is_symlink, remaining_bytes)?;
+    enforce_snapshot_limit(path, contents.len() as u64, total_bytes)?;
     let mode = diff_file_mode(path, metadata, is_symlink)?;
     files.insert(
         path.strip_prefix(root)
@@ -282,7 +289,11 @@ fn enforce_snapshot_limit(
 }
 
 #[cfg(any(target_family = "wasm", test))]
-fn diff_file_contents(path: &Path, is_symlink: bool) -> Result<Vec<u8>, PatchCommitError> {
+fn diff_file_contents(
+    path: &Path,
+    is_symlink: bool,
+    remaining_bytes: u64,
+) -> Result<Vec<u8>, PatchCommitError> {
     if is_symlink {
         return fs::read_link(path)
             .map(|target| {
@@ -293,7 +304,19 @@ fn diff_file_contents(path: &Path, is_symlink: bool) -> Result<Vec<u8>, PatchCom
             })
             .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source });
     }
-    fs::read(path).map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })
+    let file = fs::File::open(path)
+        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    let mut contents = Vec::new();
+    file.take(remaining_bytes + 1)
+        .read_to_end(&mut contents)
+        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    if contents.len() as u64 > remaining_bytes {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_string_lossy().into_owned(),
+            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+        });
+    }
+    Ok(contents)
 }
 
 #[cfg(any(target_family = "wasm", test))]

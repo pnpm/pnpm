@@ -1,6 +1,7 @@
 use super::{
     DiffOutputWriter,
     MAX_DIFF_ENTRIES,
+    diff_file_contents,
     enforce_entry_limit,
 };
 use crate::commit::PatchCommitError;
@@ -31,5 +32,23 @@ fn diff_entry_limit_stops_before_inserting_an_extra_entry() {
             path,
             reason: "packages with more than 100000 files and directories cannot be patched in WebContainers",
         } if path == "extra"
+    ));
+}
+
+#[test]
+fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("large.txt");
+    std::fs::write(&path, "12345").expect("file contents");
+
+    let error = diff_file_contents(&path, false, 4)
+        .expect_err("reads must stop when a file exceeds the remaining budget");
+
+    assert!(matches!(
+        error,
+        PatchCommitError::UnsupportedFile {
+            path: error_path,
+            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+        } if error_path == path.to_string_lossy()
     ));
 }

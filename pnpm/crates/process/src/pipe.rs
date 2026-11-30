@@ -162,6 +162,9 @@ impl Write for WritePipe {
         self.check_open()?;
         self.flush_pending()?;
         let count = buffer.len().min(64 * 1024);
+        if count == 0 {
+            return Ok(0);
+        }
         host::request_with_payload(
             &json!({"operation": "process.write", "handle": self.process.handle}),
             &buffer[..count],
