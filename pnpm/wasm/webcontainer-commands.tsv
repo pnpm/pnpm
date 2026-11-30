@@ -4,7 +4,7 @@ init	complete	available
 recursive	partial	available
 add	partial	available
 install	partial	available
-install-test	partial	available
+install-test	complete	available
 update	partial	available
 outdated	partial	available
 audit	complete	available
@@ -61,7 +61,7 @@ shim	routed	available
 bin	partial	available
 clean	partial	available
 purge	partial	available
-ci	partial	available
+ci	complete	available
 root	partial	available
 prefix	partial	available
 config	partial	available
@@ -127,13 +127,13 @@ mode:command-overriding-script	partial	available
 mode:interactive-terminal	partial	host-limited
 mode:package-manager-version-switch	partial	implementation-gap
 alias:bugs=issues	complete	host-limited
-alias:ci=clean-install	partial	available
-alias:ci=ic	partial	available
-alias:ci=install-clean	partial	available
+alias:ci=clean-install	complete	available
+alias:ci=ic	complete	available
+alias:ci=install-clean	complete	available
 alias:config=c	partial	available
 alias:dist-tag=dist-tags	partial	available
 alias:docs=home	complete	host-limited
-alias:install-test=it	partial	available
+alias:install-test=it	complete	available
 alias:install=i	partial	available
 alias:licenses=licences	partial	available
 alias:link=ln	partial	available
