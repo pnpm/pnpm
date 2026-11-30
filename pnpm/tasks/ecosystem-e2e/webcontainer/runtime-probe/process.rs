@@ -1,6 +1,16 @@
-use pnpm_process::{Command, Stdio, asynchronous};
-use std::{fs::File, path::Path};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use pnpm_process::{
+    Command,
+    Stdio,
+    asynchronous,
+};
+use std::{
+    fs::File,
+    path::Path,
+};
+use tokio::io::{
+    AsyncReadExt,
+    AsyncWriteExt,
+};
 
 pub async fn check(directory: &Path) {
     check_blocking(directory);
@@ -46,6 +56,17 @@ fn check_blocking(directory: &Path) {
     assert_eq!(output.stdout, b"stdout", "{output:?}");
     assert_eq!(output.stderr, b"stderr");
     assert_eq!(output.status.code(), Some(17));
+    let mut child = Command::new("node")
+        .args(["-e", "process.stdin.pipe(process.stdout)"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn child with piped stdin");
+    let mut stdin = child.stdin.take().expect("piped child stdin");
+    assert_eq!(std::io::Write::write(&mut stdin, &[]).expect("write empty input"), 0);
+    std::io::Write::write_all(&mut stdin, b"synchronous-input").expect("write child input");
+    drop(stdin);
+    assert_eq!(child.wait_with_output().expect("read child output").stdout, b"synchronous-input");
     let redirected = directory.join("process-redirect");
     let status = Command::new("node")
         .args(["-e", "process.stdout.write('redirected')"])

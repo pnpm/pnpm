@@ -193,7 +193,17 @@ pub(super) fn needs_mode_change(target: &Path, new_mode: Option<&FileMode>) -> b
         .unwrap_or(true)
 }
 
-#[cfg(not(unix))]
+#[cfg(target_os = "wasi")]
+pub(super) fn needs_mode_change(target: &Path, new_mode: Option<&FileMode>) -> bool {
+    let Some(bits) = new_mode.copied().and_then(file_mode_bits) else {
+        return false;
+    };
+    pnpm_fs::copy_permissions(target)
+        .map(|permissions| permissions.mode() & 0o777 != bits)
+        .unwrap_or(true)
+}
+
+#[cfg(not(any(unix, target_os = "wasi")))]
 pub(super) fn needs_mode_change(_target: &Path, _new_mode: Option<&FileMode>) -> bool {
     false
 }

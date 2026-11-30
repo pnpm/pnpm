@@ -15,8 +15,6 @@ export function createGuestOperations (services = createHostServices()) {
     const id = nextId++
     const entry = { controller: new AbortController(), response: null, operation: request.operation, result: null }
     pending.set(id, entry)
-    if (request.operation === 'process.write') request.bytes = Uint8Array.from(request.bytes)
-    if (request.operation === 'network.request' && Array.isArray(request.body)) request.body = Uint8Array.from(request.body)
     const task = Promise.resolve().then(() => services.dispatch(request, { signal: entry.controller.signal })).then(
       value => settle(id, entry, { ok: true, value }),
       error => settle(id, entry, { ok: false, error: { message: error.message, code: errorCode(error) } }),

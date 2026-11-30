@@ -46,6 +46,207 @@ fn patch_commit_diff_dirs_strips_absolute_temp_paths() {
 }
 
 #[test]
+fn patch_commit_diffy_creates_and_applies_text_file_patches() {
+    use crate::apply_patch_to_dir;
+
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::create_dir_all(before.path().join("nested")).unwrap();
+    fs::create_dir_all(after.path().join("nested")).unwrap();
+    fs::write(before.path().join("index.js"), "module.exports = false\n").unwrap();
+    fs::write(after.path().join("index.js"), "module.exports = true\n").unwrap();
+    fs::write(before.path().join("removed.js"), "remove me\n").unwrap();
+    fs::write(
+        after
+            .path()
+            .join("nested")
+            .join("added.js"),
+        "add me\n",
+    )
+    .unwrap();
+
+    let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
+    let target = tempdir().expect("target dir");
+    fs::create_dir_all(target.path().join("nested")).unwrap();
+    fs::write(target.path().join("index.js"), "module.exports = false\n").unwrap();
+    fs::write(target.path().join("removed.js"), "remove me\n").unwrap();
+    let patch_file = target.path().join("patch.patch");
+    fs::write(&patch_file, diff).unwrap();
+
+    apply_patch_to_dir(target.path(), &patch_file).expect("apply generated patch");
+
+    assert_eq!(
+        fs::read_to_string(target.path().join("index.js")).unwrap(),
+        "module.exports = true\n",
+    );
+    assert!(
+        !target
+            .path()
+            .join("removed.js")
+            .exists(),
+    );
+    assert_eq!(
+        fs::read_to_string(
+            target
+                .path()
+                .join("nested")
+                .join("added.js")
+        )
+        .unwrap(),
+        "add me\n",
+    );
+}
+
+#[test]
+fn patch_commit_diffy_rejects_binary_file_patches() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::write(before.path().join("asset.bin"), b"before\0").unwrap();
+    fs::write(after.path().join("asset.bin"), b"after\0").unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("binary patches need the git binary diff format");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "binary files cannot be patched in WebContainers",
+        } if path == "asset.bin"
+    ));
+}
+
+#[test]
+fn patch_commit_diffy_rejects_files_with_too_many_lines() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    let lines = "line\n".repeat(super::diff_wasm::MAX_DIFF_LINES + 1);
+    fs::write(before.path().join("large.txt"), "original\n").unwrap();
+    fs::write(after.path().join("large.txt"), lines).unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("large line counts exceed the WebContainer diff limit");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "files with more than 100000 lines cannot be patched in WebContainers",
+        } if path == "large.txt"
+    ));
+}
+
+#[test]
+fn patch_commit_diffy_allows_small_changes_beside_unchanged_large_files() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    let lines = "line\n".repeat(super::diff_wasm::MAX_DIFF_LINES + 1);
+    fs::write(before.path().join("large.txt"), &lines).unwrap();
+    fs::write(after.path().join("large.txt"), lines).unwrap();
+    fs::write(before.path().join("small.txt"), "before\n").unwrap();
+    fs::write(after.path().join("small.txt"), "after\n").unwrap();
+
+    let diff = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect("unchanged large files do not count toward the line limit");
+
+    assert!(diff.contains("diff --git a/small.txt b/small.txt"), "diff: {diff}");
+    assert!(!diff.contains("large.txt"), "diff: {diff}");
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_commit_diffy_rejects_control_characters_in_file_names() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::write(after.path().join("tab\tname.js"), "text\n").unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("control characters make patch paths ambiguous");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "file names containing control characters or backslashes cannot be patched in WebContainers",
+        } if path == "tab\tname.js"
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_commit_diffy_rejects_backslashes_in_file_names() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::write(after.path().join(r"back\slash.js"), "text\n").unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("backslashes must not become path separators");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "file names containing control characters or backslashes cannot be patched in WebContainers",
+        } if path == r"back\slash.js"
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_commit_diffy_rejects_changed_symlinks() {
+    use std::os::unix::fs::symlink;
+
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    symlink("before.js", before.path().join("link.js")).unwrap();
+    symlink("after.js", after.path().join("link.js")).unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("changed symlinks are unsupported in WebContainers");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "symbolic links cannot be patched in WebContainers",
+        } if path == "link.js"
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_commit_diffy_applies_binary_file_mode_only_changes() {
+    use crate::apply_patch_to_dir;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    let binary = b"\0\xffbinary";
+    fs::write(before.path().join("asset.bin"), binary).unwrap();
+    fs::write(after.path().join("asset.bin"), binary).unwrap();
+    fs::set_permissions(after.path().join("asset.bin"), fs::Permissions::from_mode(0o755)).unwrap();
+
+    let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
+    let target = tempdir().expect("target dir");
+    let target_file = target.path().join("asset.bin");
+    fs::write(&target_file, binary).unwrap();
+    let patch_file = target.path().join("patch.patch");
+    fs::write(&patch_file, diff).unwrap();
+
+    apply_patch_to_dir(target.path(), &patch_file).expect("apply mode-only patch");
+
+    assert_eq!(fs::read(&target_file).unwrap(), binary);
+    assert_eq!(
+        fs::metadata(target_file)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755,
+    );
+}
+
+#[test]
 fn patch_commit_diff_dirs_supports_non_ascii_paths() {
     let root = tempdir().expect("root dir");
     let before = root.path().join("이전");
@@ -75,6 +276,21 @@ fn patch_commit_diff_dirs_filters_ds_store_diffs() {
 
     let diff = diff_folders(before.path(), after.path()).expect("diff dirs");
 
+    assert!(!diff.contains(".DS_Store"), "diff: {diff}");
+}
+
+#[test]
+fn patch_commit_diff_dirs_ignores_binary_ds_store_files() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    fs::write(before.path().join(".DS_Store"), [0, 1]).unwrap();
+    fs::write(after.path().join(".DS_Store"), [0, 2]).unwrap();
+    fs::write(before.path().join("index.js"), "before\n").unwrap();
+    fs::write(after.path().join("index.js"), "after\n").unwrap();
+
+    let diff = diff_folders(before.path(), after.path()).expect("diff dirs");
+
+    assert!(diff.contains("index.js"), "diff: {diff}");
     assert!(!diff.contains(".DS_Store"), "diff: {diff}");
 }
 

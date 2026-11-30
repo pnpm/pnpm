@@ -83,24 +83,37 @@ pub struct Request {
 /// The WASI guest must run in a worker separate from the Node supervisor.
 /// The build must support threads; one completion thread wakes all requests.
 pub fn request(message: &Value) -> Result<Request, HostError> {
-    start_request(message)
+    start_request(message, None)
 }
 
 /// Starts a host operation whose response may include an out-of-band byte payload.
 pub fn request_binary(message: &Value) -> Result<BinaryRequest, HostError> {
-    start_request(message).map(BinaryRequest)
+    start_request(message, None).map(BinaryRequest)
 }
 
-fn start_request(message: &Value) -> Result<Request, HostError> {
+/// Starts a host operation with a byte payload outside its JSON control message.
+pub fn request_with_payload(message: &Value, payload: &[u8]) -> Result<Request, HostError> {
+    start_request(message, Some(payload))
+}
+
+fn start_request(message: &Value, binary_payload: Option<&[u8]>) -> Result<Request, HostError> {
     ensure_completion_pump()?;
     if HOST_CLOSED.load(Ordering::Acquire) {
         return Err(HostError::closed());
     }
     let payload = serde_json::to_vec(message).map_err(|error| HostError::new(error.to_string()))?;
-    // SAFETY: `payload` is a live `Vec` borrowed for the whole call, which
-    // copies the bytes synchronously and retains no pointer, so the
-    // operation left pending holds nothing of the guest's memory.
-    let identifier = unsafe { sys::operation_start(payload.as_ptr(), payload.len()) };
+    // SAFETY: both slices stay live for this synchronous call. The import
+    // copies them before returning and retains neither pointer; a missing
+    // payload passes a null pointer with a zero length, which the host treats
+    // as no binary data.
+    let identifier = unsafe {
+        sys::operation_start(
+            payload.as_ptr(),
+            payload.len(),
+            binary_payload.map_or(std::ptr::null(), <[u8]>::as_ptr),
+            binary_payload.map_or(0, <[u8]>::len),
+        )
+    };
     if identifier <= 0 {
         return Err(HostError::new("Failed to start WASM host operation"));
     }
