@@ -33,13 +33,13 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
                 "devDependencies": {
                     "tool": {
                         "specifier": "tool:acme/tool@^1.2.0",
-                        "version": "@acme/tool@runtime:1.2.3",
+                        "version": "acme~tool@runtime:1.2.3",
                     },
                 },
             },
         },
         "packages": {
-            "@acme/tool@runtime:1.2.3": {
+            "acme~tool@runtime:1.2.3": {
                 "hasBin": true,
                 "version": "1.2.3",
                 "resolution": {
@@ -57,7 +57,7 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
                 },
             },
         },
-        "snapshots": { "@acme/tool@runtime:1.2.3": {} },
+        "snapshots": { "acme~tool@runtime:1.2.3": {} },
     });
     fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
         .unwrap();
@@ -100,7 +100,7 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
         &fs::read_to_string(workspace.join("node_modules/tool/package.json")).unwrap(),
     )
     .unwrap();
-    assert_eq!(manifest["name"], "@acme/tool");
+    assert_eq!(manifest["name"], "acme~tool");
     assert_eq!(manifest["version"], "1.2.3");
     #[cfg(unix)]
     {

@@ -36,13 +36,6 @@ fn any_other_specifier_names_no_registry_tool() {
 }
 
 #[test]
-fn the_package_name_is_a_scoped_name() {
-    let name = |specifier| RegistryToolRequest::parse(specifier).unwrap().package_name();
-    assert_eq!(name("tool:jqlang/jq@1"), "@jqlang/jq");
-    assert_eq!(name("tool:kubernetes/kubernetes/kubectl"), "@kubernetes/kubernetes~kubectl");
-}
-
-#[test]
 fn a_selector_is_written_after_the_name() {
     let spec = RegistryToolRequest::parse("tool:jqlang/jq@1").unwrap();
     assert_eq!(spec.with_selector("^1.8.2"), "tool:jqlang/jq@^1.8.2");
@@ -85,4 +78,11 @@ fn a_dependency_named_after_a_built_in_tool_is_never_a_registry_tool() {
         RegistryToolRequest::of_dependency("rc", "tool:rc/24.1.0"),
         Some(RegistryToolRequest { name: "rc/24.1.0", selector: "" }),
     );
+}
+
+#[test]
+fn the_package_name_has_no_slash_and_no_scope() {
+    let name = |specifier| RegistryToolRequest::parse(specifier).unwrap().package_name();
+    assert_eq!(name("tool:jqlang/jq@1"), "jqlang~jq");
+    assert_eq!(name("tool:kubernetes/kubernetes/kubectl"), "kubernetes~kubernetes~kubectl");
 }

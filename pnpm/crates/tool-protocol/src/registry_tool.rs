@@ -69,16 +69,14 @@ impl<'a> RegistryToolRequest<'a> {
             })
     }
 
-    /// The name the lockfile and the store know the tool by. A registry
-    /// name is not a package name, because of its slashes, so the first
-    /// segment becomes a scope: `jqlang/jq` is `@jqlang/jq`. Further
-    /// segments are joined by `~`, which no segment holds.
+    /// The name the lockfile and the store know the tool by. A package name
+    /// becomes a directory name, so it cannot hold the slashes of a registry
+    /// name: `jqlang/jq` is `jqlang~jq`. No segment of a registry name holds
+    /// a `~`, and no npm package is published under such a name's owner, the
+    /// way one could be under a scope.
     #[must_use]
     pub fn package_name(&self) -> String {
-        let (owner, rest) = self.name
-            .split_once('/')
-            .unwrap_or((self.name, ""));
-        format!("@{owner}/{}", rest.replace('/', "~"))
+        self.name.replace('/', "~")
     }
 
     /// The last segment of the name, which is the tool's command unless the
