@@ -17,9 +17,6 @@ use std::{
 #[path = "diff_wasm/windows_test.rs"]
 mod windows_test;
 
-#[cfg(all(test, not(unix), not(target_family = "wasm")))]
-use windows_test::is_executable;
-
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 
 #[cfg(any(target_family = "wasm", test))]
@@ -267,7 +264,11 @@ fn diff_file_mode(
     if is_symlink {
         return Ok("120000");
     }
-    let executable = is_executable(path, metadata)
+    #[cfg(all(test, not(unix), not(target_family = "wasm")))]
+    let executable = windows_test::is_executable(path, metadata);
+    #[cfg(not(all(test, not(unix), not(target_family = "wasm"))))]
+    let executable = is_executable(path, metadata);
+    let executable = executable
         .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
     Ok(if executable { "100755" } else { "100644" })
 }
