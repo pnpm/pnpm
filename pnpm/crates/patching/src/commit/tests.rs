@@ -93,7 +93,7 @@ fn patch_commit_diffy_creates_and_applies_text_file_patches() {
                 .join("added.js")
         )
         .unwrap(),
-        "add me\n"
+        "add me\n",
     );
 }
 
