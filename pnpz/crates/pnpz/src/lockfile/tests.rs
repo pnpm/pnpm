@@ -20,6 +20,7 @@ use pnpz_nix_store::{
 use pretty_assertions::assert_eq;
 use std::fs;
 use tempfile::TempDir;
+use text_block_macros::text_block_fnl;
 
 const HELLO: &str = "/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1";
 const GLIBC: &str = "/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25";
@@ -61,32 +62,65 @@ fn writes_the_documented_format() {
     let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
     assert_eq!(
         text,
-        "\
-lockfileVersion: 1
-packages:
-  hello:
-    specifier: latest
-    version: 2.12.1
-    systems:
-      x86_64-linux:
-        nixpkgs: 55ba7f49ef2962b42cbd126522b7df5f95037679
-        attr: hello
-        outputs:
-          out: /nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1
-closures:
-  x86_64-linux:
-    /nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1:
-      narHash: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=
-      narSize: 120
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1
-    /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25:
-      narHash: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=
-      narSize: 120
-",
+        text_block_fnl! {
+            "{"
+            r#"	"lockfileVersion": 1,"#
+            ""
+            r#"	"packages": {"#
+            r#"		"hello": {"#
+            r#"			"specifier": "latest","#
+            r#"			"version": "2.12.1","#
+            r#"			"systems": {"#
+            r#"				"x86_64-linux": {"#
+            r#"					"nixpkgs": "55ba7f49ef2962b42cbd126522b7df5f95037679","#
+            r#"					"attr": "hello","#
+            r#"					"outputs": {"#
+            r#"						"out": "/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1","#
+            "					},"
+            "				},"
+            "			},"
+            "		},"
+            "	},"
+            ""
+            r#"	"closures": {"#
+            r#"		"x86_64-linux": {"#
+            r#"			"/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1": {"#
+            r#"				"narHash": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=","#
+            r#"				"narSize": 120,"#
+            r#"				"references": ["#
+            r#"					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25","#
+            r#"					"/nix/store/1q8w6gl1ll0mwfkqc3c2yx005s6wwfrl-hello-2.12.1","#
+            "				],"
+            "			},"
+            r#"			"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25": {"#
+            r#"				"narHash": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=","#
+            r#"				"narSize": 120,"#
+            "			},"
+            "		},"
+            "	},"
+            "}"
+        },
     );
     assert_eq!(Lockfile::load(temp.path()).unwrap(), Some(lockfile()));
+}
+
+/// The file keeps its `.yaml` name because a YAML reader parses it as the
+/// same document.
+#[test]
+fn a_yaml_reader_parses_the_file_as_the_same_document() {
+    let temp = TempDir::new().unwrap();
+    lockfile().save(temp.path()).unwrap();
+    let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
+    assert_eq!(yaml_serde::from_str::<Lockfile>(&text).unwrap(), lockfile());
+}
+
+#[test]
+fn rejects_a_block_style_yaml_document() {
+    let temp = TempDir::new().unwrap();
+    fs::write(temp.path().join(LOCKFILE_NAME), "lockfileVersion: 1\npackages: {}\nclosures: {}\n")
+        .unwrap();
+    let error = Lockfile::load(temp.path()).unwrap_err();
+    assert!(matches!(error, LockfileError::Invalid { .. }), "{error}");
 }
 
 #[test]
@@ -100,7 +134,8 @@ fn rejects_a_store_path_outside_the_store() {
     let temp = TempDir::new().unwrap();
     lockfile().save(temp.path()).unwrap();
     let path = temp.path().join(LOCKFILE_NAME);
-    let text = fs::read_to_string(&path).unwrap().replace("out: /nix/store/", "out: /usr/");
+    let text =
+        fs::read_to_string(&path).unwrap().replace(r#""out": "/nix/store/"#, r#""out": "/usr/"#);
     fs::write(&path, text).unwrap();
     let error = Lockfile::load(temp.path()).unwrap_err();
     assert!(matches!(error, LockfileError::Invalid { .. }), "{error}");
@@ -139,7 +174,9 @@ fn a_development_package_is_marked_and_left_out_of_the_runtime_scope() {
     lockfile.save(temp.path()).unwrap();
 
     let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
-    assert!(text.contains("    version: 2.12.1\n    group: development\n    systems:\n"), "{text}");
+    let marked =
+        "\t\t\t\"version\": \"2.12.1\",\n\t\t\t\"group\": \"development\",\n\t\t\t\"systems\": {\n";
+    assert!(text.contains(marked), "{text}");
     assert_eq!(Lockfile::load(temp.path()).unwrap(), Some(lockfile.clone()));
     assert_eq!(lockfile.environment_paths("x86_64-linux", Scope::Everything).len(), 1);
     assert_eq!(
@@ -173,20 +210,21 @@ fn records_the_archive_a_build_was_unpacked_from() {
     lockfile.save(temp.path()).unwrap();
 
     let text = fs::read_to_string(temp.path().join(LOCKFILE_NAME)).unwrap();
-    let expected = format!(
-        "  tool:
-    specifier: 1.2.3
-    version: 1.2.3
-    systems:
-      x86_64-linux:
-        archive:
-          url: https://example.com/tool-1.2.3.tar.gz
-          sha256: {}
-        outputs:
-          out: {TOOL}
-",
-        "ab".repeat(32),
-    );
+    let expected = [
+        r#"		"tool": {"#.to_string(),
+        r#"			"specifier": "1.2.3","#.to_string(),
+        r#"			"version": "1.2.3","#.to_string(),
+        r#"			"systems": {"#.to_string(),
+        r#"				"x86_64-linux": {"#.to_string(),
+        r#"					"archive": {"#.to_string(),
+        r#"						"url": "https://example.com/tool-1.2.3.tar.gz","#.to_string(),
+        format!(r#"						"sha256": "{}","#, "ab".repeat(32)),
+        "					},".to_string(),
+        r#"					"outputs": {"#.to_string(),
+        format!(r#"						"out": "{TOOL}","#),
+        "					},".to_string(),
+    ]
+    .join("\n");
     assert!(text.contains(&expected), "{text}");
     assert_eq!(Lockfile::load(temp.path()).unwrap(), Some(lockfile.clone()));
     assert_eq!(lockfile.archives("x86_64-linux"), [(&tool, &archive)].into());

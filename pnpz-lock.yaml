@@ -1,1289 +1,1649 @@
-lockfileVersion: 1
-packages:
-  mysql84:
-    specifier: latest
-    version: 8.4.11
-    systems:
-      aarch64-linux:
-        nixpkgs: 55ba7f49ef2962b42cbd126522b7df5f95037679
-        attr: mysql84
-        outputs:
-          man: /nix/store/x1xv5n687djplmb6a3bhvwmx8fqn8igd-mysql-8.4.11-man
-          out: /nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11
-      x86_64-linux:
-        nixpkgs: 55ba7f49ef2962b42cbd126522b7df5f95037679
-        attr: mysql84
-        outputs:
-          man: /nix/store/g0im5p5jcjh1qcaw7v10fi5aa992lffb-mysql-8.4.11-man
-          out: /nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11
-  postgresql:
-    specifier: '17'
-    version: '17.10'
-    systems:
-      aarch64-linux:
-        nixpkgs: 05988b07fb05cbcb50be6bce197b4b5f75b5e61b
-        attr: postgresql
-        outputs:
-          man: /nix/store/w9nl213mjgfrv4na04k5bjbhabc4pl4w-postgresql-17.10-man
-          out: /nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10
-      x86_64-linux:
-        nixpkgs: 05988b07fb05cbcb50be6bce197b4b5f75b5e61b
-        attr: postgresql
-        outputs:
-          man: /nix/store/iqr4qfr28ks77m8hlzm8d8wgkf7rr5hg-postgresql-17.10-man
-          out: /nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10
-closures:
-  aarch64-linux:
-    /nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2:
-      narHash: sha256-NlD2e7wDVL0wrpbfbDrSq/QP7AJoCPgqX22/D7+ATrU=
-      narSize: 2128280
-      references:
-      - /nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2
-    /nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3:
-      narHash: sha256-pMIQRQWrgLIIeV+DscevXVPY5zybD566XLwWS3f46MY=
-      narSize: 1509848
-      references:
-      - /nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2:
-      narHash: sha256-f4lckHloAM2scg3JEFb5KK/z9ZF2QDxqOG5I3rrEnLc=
-      narSize: 750968
-      references:
-      - /nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0
-    /nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib:
-      narHash: sha256-2RaEB92qBhtDwT/cIREzP+PM0ykXLi/zf76DSoP6VeM=
-      narSize: 3976928
-      references:
-      - /nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2:
-      narHash: sha256-ep+209SnW2cmIPEuAB6x1ApRwhQtKW1R/b16fFx2ZnE=
-      narSize: 4502456
-      references:
-      - /nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/x2qn8g3yb44jh8rznsqk5qbmdw1al0mq-util-linux-minimal-2.42-login
-    /nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2:
-      narHash: sha256-JHVBu71cbF7JT1ArlJWnusVawfWUnYCb5LO6DYpp+rM=
-      narSize: 159224
-      references:
-      - /nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/2hxg5a4f6rpgg66qfnbbir0wrcmkhk1m-linux-headers-7.2:
-      narHash: sha256-PZYtv7V4mjb6cV+ftlFky1kRkgW+PAk0m6Z9VN13tiU=
-      narSize: 7419680
-    /nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20:
-      narHash: sha256-X76VK5EYiRK2uQ9kOyAlQflMxD3hqgvnLDFFMSkcEX8=
-      narSize: 2685944
-      references:
-      - /nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0
-    /nix/store/2yvsxc147p0zgmb0fz701svp4ss7m3am-nghttp3-1.17.0:
-      narHash: sha256-lrt1LxHo56LZKdj163vtadEhxdvQ8JwRflsCpj0CUKc=
-      narSize: 237928
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev:
-      narHash: sha256-lYPMpBkF6a4SbUUBdzZCv8A5Dds5XRsyOL4noDRyzzU=
-      narSize: 118216
-      references:
-      - /nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev
-      - /nix/store/8fwphi2lfya3vild2mh26vv44nvkdck5-lz4-1.10.0
-      - /nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib
-    /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7:
-      narHash: sha256-2BH0cbv4wI8ko/syrsdYO5/D6YLwlf7/U0+ZSFH80aw=
-      narSize: 1253624
-      references:
-      - /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib:
-      narHash: sha256-pB4lgcyuCWJLRgVzo0V1RmLpvQg80oKG8H1nN5Lc6Yk=
-      narSize: 8343752
-      references:
-      - /nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1:
-      narHash: sha256-EZQnZp7BXH6EpJ+0VgBIX1pLtP2fPKNQ8h/LsxyAEbo=
-      narSize: 4482832
-      references:
-      - /nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2
-      - /nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2
-      - /nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1
-      - /nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30
-    /nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6:
-      narHash: sha256-1O07fHQzwNR7Ce4x/LS55aQrFnB9VzxLLKKWgPEPfL0=
-      narSize: 4254432
-      references:
-      - /nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/5scis26lfzmcsbgbs3b1i4wraxg28pbp-gcc-15.2.0-libgcc:
-      narHash: sha256-z3Nmq/KDaTzRYGUrJHx3qv4BXMebj4WF9DJkEtbEfVs=
-      narSize: 153832
-    /nix/store/63jxlxv20h53xl531yrqcznhvkm8na52-readline-8.3p3:
-      narHash: sha256-KobYs95nQtKVeWgRmPOXHLQK41ieBW1EkvFGfR8rYTE=
-      narSize: 553632
-      references:
-      - /nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/6bl951wf1sykz4ldf34v3mqykc7dw5db-keyutils-1.6.3-lib:
-      narHash: sha256-vtPVks3y2eq6FoLTahdNTRHKMu60Mctiq7uv3E1yX7k=
-      narSize: 91320
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6:
-      narHash: sha256-ONepMZShYKHKyETuF2mpKdn0s/uX70GkyQoRiXsDGlo=
-      narSize: 4254504
-      references:
-      - /nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib:
-      narHash: sha256-xFK9cNO44ULKmh1g7gRX9DINi1iujpGrJZOsAsIIfcI=
-      narSize: 234672
-      references:
-      - /nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0:
-      narHash: sha256-svqxxtW2Z4mNgT/+riYu8GuIM6pCq8Qd0F+57q6rZo0=
-      narSize: 280251520
-      references:
-      - /nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2
-      - /nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20
-      - /nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0
-      - /nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-      - /nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1
-      - /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0
-    /nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0:
-      narHash: sha256-/5ozSPMBV1oSO2JffkJ1OYLUO4FyDFlXg/HRDvVz8SA=
-      narSize: 133240
-      references:
-      - /nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1:
-      narHash: sha256-3j7wQeEvlYMJPw6w5OZRUSYM9y5vRNK99ekVQdIWAeE=
-      narSize: 40162632
-      references:
-      - /nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib
-    /nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev:
-      narHash: sha256-EejnVmFA8DTugwg1fTDfdPw4W+bqB0aqrCzvOex4FX8=
-      narSize: 2454584
-      references:
-      - /nix/store/2hxg5a4f6rpgg66qfnbbir0wrcmkhk1m-linux-headers-7.2
-      - /nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2:
-      narHash: sha256-hz7m6hM5VdneFcdFLgA3vF5EIwXt4wiOQDUVdo09U1I=
-      narSize: 147040
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin:
-      narHash: sha256-5ej1lMcLNHuptTHVRioKVLGkXdyEJmg+6EJk+GCtI3c=
-      narSize: 3213112
-      references:
-      - /nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin
-      - /nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12:
-      narHash: sha256-0NGa8Jc06mucE3A9BFZNGio81ED6KG8Pn+C6ju3dg6o=
-      narSize: 978872
-      references:
-      - /nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48
-    /nix/store/867c6kiankzp972mfq0iaki3m4gdj8gr-ncurses-6.6-man:
-      narHash: sha256-PQ0JwVW9A8FvtFVDM1QnvvC/v3oAuPyOOuQP+olb6cs=
-      narSize: 668416
-    /nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh:
-      narHash: sha256-5nG7mrcZOwiVb9seAS0lL5nXfgnzanvMdorTGSWR6rw=
-      narSize: 4616
-    /nix/store/8fwphi2lfya3vild2mh26vv44nvkdck5-lz4-1.10.0:
-      narHash: sha256-Ljr43AhHPxrOJ5VH7kH5E54INS2lLZS0syyPQqRATNw=
-      narSize: 418504
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0:
-      narHash: sha256-A8TCD3hgPTK3GucV2RqOwxMgPRSHU538iXLpVkgvIrQ=
-      narSize: 71768
-      references:
-      - /nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0
-      - /nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev
-      - /nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin
-      - /nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12
-      - /nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0
-      - /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46
-      - /nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev:
-      narHash: sha256-T0hpg/L6TavPp+HZoxfioUAHURr4NKBc7lNnc4Kj6Kc=
-      narSize: 21792
-      references:
-      - /nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev
-      - /nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev
-      - /nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1
-    /nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10:
-      narHash: sha256-JcpuUJjCCuEmAGJPdNiol5DF2gwQhWQd77Pl8dDQRZM=
-      narSize: 25613416
-      references:
-      - /nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3
-      - /nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2
-      - /nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1
-      - /nix/store/63jxlxv20h53xl531yrqcznhvkm8na52-readline-8.3p3
-      - /nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1
-      - /nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10
-      - /nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib
-      - /nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2
-      - /nix/store/dxiaz7djzlgkqi9bzd95x25lhvixvdph-zlib-1.3.2
-      - /nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7
-      - /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib
-      - /nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin
-      - /nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib
-      - /nix/store/wp4794mqisac3ak8x2vz0jqkdbhcyvsp-tzdata-2026b
-      - /nix/store/y992ckw6r1fwprgj1m3rslj9f46g6by6-lz4-1.10.0-lib
-    /nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2:
-      narHash: sha256-CAUlmqzvEYoHthRQxvD46sxKSbrSubLmTWJF9sfqYlE=
-      narSize: 755160
-      references:
-      - /nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/ag5rqywsrxpcr3dnpjrm40k0za1g5n6g-expand-response-params:
-      narHash: sha256-qTVAxLL6qPLlg4vNkNSEuFepIxDrcWNCVl+VgzNjTPs=
-      narSize: 71536
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7:
-      narHash: sha256-gHh8lQccLdKySox9zfpf54SbTrbqDpdTKeXCc8KLDkE=
-      narSize: 379944
-      references:
-      - /nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib
-    /nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib:
-      narHash: sha256-NYpu9T4MEe7VEtTi0JwqEbXFqMd605Zo1oaCX7l8Xtk=
-      narSize: 517352
-      references:
-      - /nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3
-    /nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib:
-      narHash: sha256-Hab63KKlbmIbVHxEG2pfWh/L9SRDEriInC8Yx4NHyzQ=
-      narSize: 3403264
-      references:
-      - /nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib
-      - /nix/store/d9ix6ni7kjml9c1rllw0vc6f89pikz4b-keyutils-1.6.3-lib
-      - /nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/bylbi6s4mq0gxrw4fwawbhw3ffzhpllf-gcc-16.2.0-libgcc:
-      narHash: sha256-+5LqpCQaYgg/rVOk1Xos8D8Obkha1xqVSeAw9vNLJK4=
-      narSize: 153960
-    /nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0:
-      narHash: sha256-RiJzQEZ1d3QWx53HqfZshpeVGPI0NLQw+V0NUJtBrNs=
-      narSize: 532648
-      references:
-      - /nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0:
-      narHash: sha256-9/dZTPSGXoqb5sDdryqtHfWQhbTId4LEDbIY3lkETng=
-      narSize: 1329192
-      references:
-      - /nix/store/2yvsxc147p0zgmb0fz701svp4ss7m3am-nghttp3-1.17.0
-      - /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7
-      - /nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib
-      - /nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0
-      - /nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0
-      - /nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib
-      - /nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5
-      - /nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib
-    /nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2:
-      narHash: sha256-YO/vC+LFRDW58cdBpkNDO0uQBxJXgDpQx7OB8y14Gx8=
-      narSize: 2128288
-      references:
-      - /nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2
-    /nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18:
-      narHash: sha256-k1tZQcZQztOSFHuWUYEqA+QBQPAeK1MEfE7incnXcfw=
-      narSize: 532960
-      references:
-      - /nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1:
-      narHash: sha256-8FAT42dzc7Cfk22OXQy9flOXBIOdbPZT6gPx2TY8QHc=
-      narSize: 369904
-      references:
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/d9ix6ni7kjml9c1rllw0vc6f89pikz4b-keyutils-1.6.3-lib:
-      narHash: sha256-S3IVUlj+uH6qTPT1o2H4sS48Y6hh+pSYe8VW/rrG25Q=
-      narSize: 91080
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8:
-      narHash: sha256-LZ/T/e3RTo7fhmRTxP4depqUODMaf4TeErPKGVDfryo=
-      narSize: 9176088
-      references:
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0:
-      narHash: sha256-apvUuoMZZTrvN2ez0DA6xV7c8WCQEkuRme1Mtq41gjM=
-      narSize: 158496
-      references:
-      - /nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev:
-      narHash: sha256-71T9m7mlAJp7wKP4/TkAHzkYlsqpGfD8EHwXZ4XflAU=
-      narSize: 6766160
-      references:
-      - /nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev
-      - /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11
-      - /nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11:
-      narHash: sha256-0NuJzuDc1NsxGVCALiZSO0EC8RzyZLIMC0k6PQfnCBE=
-      narSize: 1779072
-      references:
-      - /nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0
-      - /nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0
-      - /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0
-    /nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2:
-      narHash: sha256-lDccxKmyaHNZ5M016xigztKE8jU4IISzq9Z+pjWyk9A=
-      narSize: 9390896
-      references:
-      - /nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/dxiaz7djzlgkqi9bzd95x25lhvixvdph-zlib-1.3.2:
-      narHash: sha256-9NxG8r5vh+sCbyF4yqjckZpfUNPJJOr6wX98ASstM9g=
-      narSize: 147264
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc:
-      narHash: sha256-pE5Wc6x6MaNxN1IcNDn3/KIt0MIZgpqCKh2SyA3qZEY=
-      narSize: 153824
-    /nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8:
-      narHash: sha256-oZi9D3gLI+EAqeTqEctgnsonNUY+gJwmqDria8g1XZY=
-      narSize: 374880
-      references:
-      - /nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2
-      - /nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8
-    /nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3:
-      narHash: sha256-rLFQf4oWmPAMJHmEhAMyzQDi1IViQBK1pH+mMc4Fmt8=
-      narSize: 41566832
-      references:
-      - /nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib:
-      narHash: sha256-vlg+yNDAFbvJ+YaryPag+EmnV52C/i6hF8gCBWkd6B0=
-      narSize: 1145312
-      references:
-      - /nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib:
-      narHash: sha256-4edHsBNbQrYgIjkaVcQo5H6OC1lrGhbFJUD6W2GzJAQ=
-      narSize: 598208
-      references:
-      - /nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib
-      - /nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2
-      - /nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin:
-      narHash: sha256-CtRiLqefHknh19plt/w7Nu6CGPsjeXoEnTNSMB4r530=
-      narSize: 387976
-      references:
-      - /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7
-      - /nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12
-      - /nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8:
-      narHash: sha256-4CFcNONuRmNkUPl98VEcxAALQM9hNBU2F5UDDjhLqaA=
-      narSize: 374928
-      references:
-      - /nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2
-      - /nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8
-    /nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2:
-      narHash: sha256-Hb9A0Rn+6rWZ7F0n8LAni1kHhk6RBXywLegK/RkbMEI=
-      narSize: 11888
-      references:
-      - /nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh
-      - /nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2
-      - /nix/store/ag5rqywsrxpcr3dnpjrm40k0za1g5n6g-expand-response-params
-      - /nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-    /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25:
-      narHash: sha256-wJfXW6/q75Q6A7jPHtVWoC0xFAVurOrUGWlHVOYFvco=
-      narSize: 46943424
-      references:
-      - /nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc
-      - /nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev:
-      narHash: sha256-JgntF1hnYswidGo1fJ8JLWtFgQNLQY3bhJajDLld+3U=
-      narSize: 438512
-      references:
-      - /nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6
-      - /nix/store/867c6kiankzp972mfq0iaki3m4gdj8gr-ncurses-6.6-man
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-    /nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5:
-      narHash: sha256-qN3+y+8rQY7JCDH8z6sX5/jsR25VwxjwFoRG/z/0gto=
-      narSize: 214224
-      references:
-      - /nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2
-      - /nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5
-      - /nix/store/nw0d09yavkym519xh5cyizds4wihanvm-publicsuffix-list-0-unstable-2026-09-02
-    /nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46:
-      narHash: sha256-BpTxA234y+UZEFKvHioQPcvlYddcAOCkr8lRHomokZA=
-      narSize: 38352832
-      references:
-      - /nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46:
-      narHash: sha256-eFVnmaiJsFwhk9Ji1yN99TpxYx9Smnted+1rzgBvK/s=
-      narSize: 56744
-      references:
-      - /nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev
-      - /nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin
-      - /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46
-      - /nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46
-      - /nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-    /nix/store/j895a8pzpmfybkc7ciahyvbb7hwrjg5d-patchelf-0.15.2:
-      narHash: sha256-Xb88GT1TCxB3cbHGCKfPedb5lCwQhWA5Dgb8iPpkx3s=
-      narSize: 254848
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params:
-      narHash: sha256-h8Je4b5d1IPFYyc+tPLflOg72lhuji/j6Btzh1JXz9Q=
-      narSize: 71672
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-    /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67:
-      narHash: sha256-TQKkC/8OkfRThiFFf1pYqpu9NqKfTv0hhmYuyhGEMlk=
-      narSize: 46605320
-      references:
-      - /nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc
-    /nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib:
-      narHash: sha256-4ldvguIhg5mo//Nf5LApQa5mw153BVhoSZkcvUKfBCQ=
-      narSize: 3402792
-      references:
-      - /nix/store/6bl951wf1sykz4ldf34v3mqykc7dw5db-keyutils-1.6.3-lib
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib
-    /nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7:
-      narHash: sha256-3fb9CeF/vBmfMhAkIytpMpEofIRdmWS+a9g9KHyryKE=
-      narSize: 1255648
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7
-      - /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib
-    /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib:
-      narHash: sha256-SjGzZvuI8eQOJn8MuWcX1RAfnx8+QycsIKsESx/dD5s=
-      narSize: 9840880
-      references:
-      - /nix/store/5scis26lfzmcsbgbs3b1i4wraxg28pbp-gcc-15.2.0-libgcc
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib
-    /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15:
-      narHash: sha256-fQCkbM0VsGLzKgtrhoy6OmfUkeHEoO9+EdKMgx0R9NE=
-      narSize: 4019816
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-    /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib:
-      narHash: sha256-9TaSKxtIcCu/+89NGo8dTz+U/CaTuRlTUYM4vnnzrOc=
-      narSize: 10156496
-      references:
-      - /nix/store/bylbi6s4mq0gxrw4fwawbhw3ffzhpllf-gcc-16.2.0-libgcc
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-    /nix/store/nw0d09yavkym519xh5cyizds4wihanvm-publicsuffix-list-0-unstable-2026-09-02:
-      narHash: sha256-YKXVrvZDN96RuVZ0U0g9uxbjHcpnM1TZyxRgGkQbGwE=
-      narSize: 338304
-    /nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1:
-      narHash: sha256-UY790EcxQIo7OjPbhN3KTUMS4dN6LEVAW/83ufezEOs=
-      narSize: 299944
-      references:
-      - /nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1
-    /nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0:
-      narHash: sha256-bqqYk7HYMKqNYEacFKpVWco7qo9LhM9bmbAm06d8ONA=
-      narSize: 670136
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-      - /nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0
-    /nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48:
-      narHash: sha256-COb/+ArLeRYl6oZUM3SghMIU9KRmgEcP9coK3GSUM68=
-      narSize: 1984808
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48
-    /nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin:
-      narHash: sha256-52b8dzWPiPC/bJU1KAr9Nt6n4XgIMEvRWfHsY1yiF8w=
-      narSize: 3076432
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin
-      - /nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc
-    /nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11:
-      narHash: sha256-RlazMCVmJpQHN0Zq8KiVvFRwy7amjKNVwTAc6siefcw=
-      narSize: 323552936
-      references:
-      - /nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev
-      - /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7
-      - /nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib
-      - /nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2
-      - /nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0
-      - /nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev
-      - /nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7
-      - /nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0
-      - /nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18
-      - /nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8
-      - /nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev
-      - /nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11
-      - /nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3
-      - /nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/j895a8pzpmfybkc7ciahyvbb7hwrjg5d-patchelf-0.15.2
-      - /nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15
-      - /nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib
-      - /nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1
-      - /nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11
-      - /nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev
-      - /nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib
-    /nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev:
-      narHash: sha256-2SyTyy2gHuGPDMzFJkTpzRUZ6BzWLJkioQPsK8clz3g=
-      narSize: 225136
-      references:
-      - /nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7
-      - /nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin
-      - /nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev
-    /nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3:
-      narHash: sha256-RWxYkOiKP2wRZaA9dDoFH2KPYUlZm7i0n/n7NE/5nVE=
-      narSize: 370144
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3
-    /nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1:
-      narHash: sha256-6gBQsFzfwHjkthNLl0OpvsrqF2zndx5uq3ILr7a+xiw=
-      narSize: 363776
-      references:
-      - /nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1
-      - /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0
-    /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0:
-      narHash: sha256-lC8FX6bRCv0QYCKbFSr2wSfBuJiUYUyqbyPfSkww1dU=
-      narSize: 588648
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-      - /nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0
-    /nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib:
-      narHash: sha256-sH27vV98OQk3Yw6axwL7TzLIKYcPftGPP1QEYIKW7Bs=
-      narSize: 2390504
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib
-    /nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30:
-      narHash: sha256-CsCxuw72nYBCGWdhEY5kM2DqX8Gj9OTqRkN1M0yivMI=
-      narSize: 3655008
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-      - /nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib
-      - /nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30
-    /nix/store/w9nl213mjgfrv4na04k5bjbhabc4pl4w-postgresql-17.10-man:
-      narHash: sha256-PxEtrYCzQoTidd9zrTyt1DdOWJVOXmsns/C5srckn54=
-      narSize: 810416
-    /nix/store/wp4794mqisac3ak8x2vz0jqkdbhcyvsp-tzdata-2026b:
-      narHash: sha256-mIyYkCsLfgQUtXWdcURVn22OotobpS2WCGCpAEsN5OA=
-      narSize: 2148320
-    /nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc:
-      narHash: sha256-C7duYx1WpoQ6Js2urXjOR+PF3rh5vFbvvu7FYKkXxTk=
-      narSize: 153696
-    /nix/store/x1xv5n687djplmb6a3bhvwmx8fqn8igd-mysql-8.4.11-man:
-      narHash: sha256-VL6wR+c72Cxxw2ehxagwxLStVSGY6dT0SC0SsIsy7GI=
-      narSize: 195176
-    /nix/store/x2qn8g3yb44jh8rznsqk5qbmdw1al0mq-util-linux-minimal-2.42-login:
-      narHash: sha256-hZR0lIiPkRAzkGP2sbbghq+WTcafJ9a3JSp5RJzZiYM=
-      narSize: 154728
-      references:
-      - /nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/y992ckw6r1fwprgj1m3rslj9f46g6by6-lz4-1.10.0-lib:
-      narHash: sha256-euloicESRFBII9RT3z7bkrMaqeNhvWbcunYivnljEus=
-      narSize: 341496
-      references:
-      - /nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67
-    /nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib:
-      narHash: sha256-YjM1lFCC+PQzSS9Xv227tXKK88nL9sEbmNPCZp832SY=
-      narSize: 341376
-      references:
-      - /nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25
-  x86_64-linux:
-    /nix/store/0qdnzsvkajxygnx9i70dbg6bfn1mf23f-util-linux-minimal-2.42-login:
-      narHash: sha256-Id9fjeItfyRvQ4fLjWVDigXTweX72RBqVe20e0i1Ypo=
-      narSize: 98248
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2
-    /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15:
-      narHash: sha256-ChAcSlF7NMy4Xm3j/sWnNtjSp5BjPh6oCHXBdIZ9oF0=
-      narSize: 1885600
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3:
-      narHash: sha256-znzPptHgUzVx4kbqEqTSJakooSnXLOd9rgPjC+uuFww=
-      narSize: 170712
-      references:
-      - /nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-    /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11:
-      narHash: sha256-NatNUFE1X7+ARS1kVojZI9gQ0NIQYjAaKXoLoqfh+6s=
-      narSize: 1754128
-      references:
-      - /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11
-      - /nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0
-      - /nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0
-    /nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30:
-      narHash: sha256-XzZ5p00OXFmwXQAck5SBRvt6qsr78/ozQr90bNYgmZs=
-      narSize: 3702312
-      references:
-      - /nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib
-    /nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1:
-      narHash: sha256-ozxCJ119E0kdjxav12UGUZa/crhMB64mhUCkh8b4CvE=
-      narSize: 280208
-      references:
-      - /nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6
-    /nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12:
-      narHash: sha256-l5+Z+UQ79j+z0Kn0oh/ymXJcjeEz2q7Ujc9qAXJDNCM=
-      narSize: 954920
-      references:
-      - /nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12
-      - /nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0:
-      narHash: sha256-ym8FuxfIbDAZYuPHKFe/TeJXoP+qm4Ys/tdnXT3dDxI=
-      narSize: 1323264
-      references:
-      - /nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0
-      - /nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1
-      - /nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib
-      - /nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib
-      - /nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5
-      - /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7
-      - /nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8
-      - /nix/store/r9n1wja9zhj3w4r71pggxal3c6xqak2a-nghttp3-1.17.0
-      - /nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib
-    /nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7:
-      narHash: sha256-cQ9uueIUbdwSDVU55kpVr4YivGPHjzN6RGmaCPsMoMs=
-      narSize: 318072
-      references:
-      - /nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7
-      - /nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin:
-      narHash: sha256-Hp2TKy4u+a3yICV3dD7Fp+BG4RCwhiiBAH22nqcw+KE=
-      narSize: 2890576
-      references:
-      - /nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc
-    /nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev:
-      narHash: sha256-Nimgcw5cQOsN8ElFu6sKPb/x714gIq8A79S/BkU143A=
-      narSize: 118216
-      references:
-      - /nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev
-      - /nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib
-      - /nix/store/dk9wf8nnmmwmy5wvp4n7kgr7r8y0ad3k-lz4-1.10.0
-    /nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0:
-      narHash: sha256-ujaCDsSzREb+PRA8/NIILyMN1gsWZOU/YiyASctfgnw=
-      narSize: 293826720
-      references:
-      - /nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0
-      - /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0
-      - /nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev
-      - /nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2
-      - /nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-    /nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1:
-      narHash: sha256-wEnTIqs3P5mPH0SHpfasu31XVDzkaMwp/q92sii02XA=
-      narSize: 40073000
-      references:
-      - /nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib
-    /nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1:
-      narHash: sha256-qQozu94bzuYvevvk1fTqS03jtn1kff+S+pb7Y/d40nY=
-      narSize: 346704
-      references:
-      - /nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-    /nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib:
-      narHash: sha256-xg3iEARF63XConGU62/AAAd9Q60cJlcn/GLbeGQkS/g=
-      narSize: 997256
-      references:
-      - /nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/7nww4d4yl7jzf66qllvyn61xb21vp7ry-gcc-15.2.0-libgcc:
-      narHash: sha256-GkJzVhEtaWEUg0P9+A9Qq5nZe001soxylzRNlSUO76M=
-      narSize: 197752
-    /nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib:
-      narHash: sha256-JE2j16WvLHgYWQFFZrgim3KvXsW7kcFd4MLAXcUZ4oU=
-      narSize: 430184
-      references:
-      - /nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3
-      - /nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-    /nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48:
-      narHash: sha256-RmdPKRKreAtyTj6aSSl91hqgNHeJ7SAMhhIHC0Q37b4=
-      narSize: 2117896
-      references:
-      - /nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib:
-      narHash: sha256-OPy8zmecFGvCuTKVEpK/TlKvXqRc64GG6d3reiOOSyU=
-      narSize: 2937440
-      references:
-      - /nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/gqd8w84mhr0h24fnc2p4m3hkicsnxsfm-keyutils-1.6.3-lib
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib:
-      narHash: sha256-xuVei6FhdJfi8uGDeQF9xp8BDj1qnXtQdIy6ExhayWw=
-      narSize: 266248
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0:
-      narHash: sha256-9GfaqXQcnMEUt9LyTCE3/dBnc5Q4CiWyikS9/QThtmA=
-      narSize: 743968
-      references:
-      - /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh:
-      narHash: sha256-5nG7mrcZOwiVb9seAS0lL5nXfgnzanvMdorTGSWR6rw=
-      narSize: 4616
-    /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67:
-      narHash: sha256-vrx361ekR/NERV157twubU521ThWHCJ9ad8O7sVEDD4=
-      narSize: 35089528
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc
-      - /nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8
-    /nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0:
-      narHash: sha256-wD6VAs0rFa/8YZhxUsV+bFe1G2+FzqWKXhZuZJJ9xcA=
-      narSize: 548448
-      references:
-      - /nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib:
-      narHash: sha256-sZUJEE7i4PgnuZvyfbLfAibLPr3Bc5tPg6Jx5DCYwtM=
-      narSize: 3088552
-      references:
-      - /nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-    /nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0:
-      narHash: sha256-8BNm0xMEGff+AKkaKztIPfi3xFck4tfnpBCM/L8rnqI=
-      narSize: 137568
-      references:
-      - /nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/9bgw49f2lk2wc3gxizmg987xmgpqplqx-lz4-1.10.0-lib:
-      narHash: sha256-2cq3eFCWliHZcLBsfWliMVXONROEC4v7w97JM0zfxyQ=
-      narSize: 262160
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-    /nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc:
-      narHash: sha256-u2gDQqzCTqFkyG5vv4lk/1NJNN5KX080ISYzHSVaviY=
-      narSize: 197672
-    /nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18:
-      narHash: sha256-8oJR2enKXcOgEZ2d3+4HcapEpcetuROarOZer2OShSs=
-      narSize: 276432
-      references:
-      - /nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20:
-      narHash: sha256-2JwqXkxTeCeE8zYiKXI34xaXPRDpTcmviyya4PMXHjs=
-      narSize: 2736608
-      references:
-      - /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0
-      - /nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2:
-      narHash: sha256-bKWUsucNI2kT3pEO6bOybRQ8BxD/uWKuIpfoLLeUcJo=
-      narSize: 11872
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh
-      - /nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2
-      - /nix/store/i4a125l0m5bv4xg1zm6rv9mnqggycwq7-expand-response-params
-      - /nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2
-    /nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2:
-      narHash: sha256-KsHcs9INerCrnbN2O9Nuf7zkTHNB/jOJuPDh7CB4dJg=
-      narSize: 4232856
-      references:
-      - /nix/store/0qdnzsvkajxygnx9i70dbg6bfn1mf23f-util-linux-minimal-2.42-login
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2
-    /nix/store/c985nba7m9vjl11i39wwhdpxnkxhlz1f-keyutils-1.6.3-lib:
-      narHash: sha256-sLocC1qjfwvq+lDWLfEMeP7MxzTWKHTx/Omna+Tmczo=
-      narSize: 42848
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-    /nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0:
-      narHash: sha256-tc3qwMmP/38LUl9fhPjTzOtp36GV/dURtOJ4HsW3k5k=
-      narSize: 787528
-      references:
-      - /nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-    /nix/store/ck6vw204rkhgay9bvbn9bmv19lrqyqhc-ncurses-6.6-man:
-      narHash: sha256-f7DvJMfxvfXb40Bc2dWEOWyP2GghV5lffneR5OUy1gg=
-      narSize: 668376
-    /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8:
-      narHash: sha256-gYPPTXfLmt76yUBpjih1SJhzvTE1Rqtns+M+r/10N9Y=
-      narSize: 9439480
-      references:
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/dbz6pb9g67kpgpl95k8d85kzpxm1c32p-zlib-1.3.2:
-      narHash: sha256-fTu97PSB5pYVPQiLN155VnFiTQPBg46Ox90ictiJwOs=
-      narSize: 132608
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-    /nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev:
-      narHash: sha256-ob8TNzILUlD/C3yvDTHE+4X9pSGZU6i2r7oUObth5h0=
-      narSize: 392264
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/ck6vw204rkhgay9bvbn9bmv19lrqyqhc-ncurses-6.6-man
-      - /nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6
-    /nix/store/dk9wf8nnmmwmy5wvp4n7kgr7r8y0ad3k-lz4-1.10.0:
-      narHash: sha256-qH8Bw1PujXoP/+LJPNvF/89TCrgakQ6uFYjlBQXjD8E=
-      narSize: 366760
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10:
-      narHash: sha256-tnuvmE8nJwXFKmkYl2jPwlxzcSFOqqlXrx8MKkl7yRM=
-      narSize: 24598440
-      references:
-      - /nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin
-      - /nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/9bgw49f2lk2wc3gxizmg987xmgpqplqx-lz4-1.10.0-lib
-      - /nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2
-      - /nix/store/dbz6pb9g67kpgpl95k8d85kzpxm1c32p-zlib-1.3.2
-      - /nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10
-      - /nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7
-      - /nix/store/ga3b95jkyvknam1nxl25r95nyk87ix25-tzdata-2026b
-      - /nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3
-      - /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib
-      - /nix/store/im7mcigg1x2bq9rg7z3h3i26pjmss0c7-readline-8.3p3
-      - /nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib
-      - /nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2
-      - /nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib
-      - /nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1
-      - /nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib
-    /nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11:
-      narHash: sha256-icSwZLaBgljrw3ob0ejRjyhWf/RSuB9uDoCPMZf1uAc=
-      narSize: 319108288
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11
-      - /nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1
-      - /nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0
-      - /nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7
-      - /nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev
-      - /nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib
-      - /nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18
-      - /nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2
-      - /nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8
-      - /nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev
-      - /nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib
-      - /nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev
-      - /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7
-      - /nix/store/qcwnw71iksl68k7fipizi6wn0s1xms9v-patchelf-0.15.2
-      - /nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-      - /nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3
-    /nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7:
-      narHash: sha256-vj/IyBb6zX8JvbEM4CRKCAuYj46apjQZeAzpcOjcOR0=
-      narSize: 1202224
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7
-      - /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib
-    /nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46:
-      narHash: sha256-hE20CJv/HE8mDy+LPlMAmhZbtubhKQ0S/Rko7XkSNdY=
-      narSize: 56672
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11
-      - /nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev
-      - /nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params
-      - /nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin
-      - /nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46
-    /nix/store/g0im5p5jcjh1qcaw7v10fi5aa992lffb-mysql-8.4.11-man:
-      narHash: sha256-VL6wR+c72Cxxw2ehxagwxLStVSGY6dT0SC0SsIsy7GI=
-      narSize: 195176
-    /nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc:
-      narHash: sha256-L5spLmHxo4zwWB8LQ5ZMgJqzfnjpt/GDVZ0nnobVmQk=
-      narSize: 202272
-    /nix/store/ga3b95jkyvknam1nxl25r95nyk87ix25-tzdata-2026b:
-      narHash: sha256-mIyYkCsLfgQUtXWdcURVn22OotobpS2WCGCpAEsN5OA=
-      narSize: 2148320
-    /nix/store/ggggdaqvaxkimbzx5p6knxr2nlqlqqnl-linux-headers-7.2:
-      narHash: sha256-R5lMTUxEBw6UreD9PjmYiu2PbbP4aLr4LqawIAHwCUU=
-      narSize: 7546056
-    /nix/store/gqd8w84mhr0h24fnc2p4m3hkicsnxsfm-keyutils-1.6.3-lib:
-      narHash: sha256-YbNKUuK2kwj6c3NcYZ2t7ve9aoUYjZe5BwhjQxj+QNs=
-      narSize: 43280
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25:
-      narHash: sha256-wyyjzZQH/RKpweLGX8DETYHMUX2QulCtgs428Ze2Ijs=
-      narSize: 35578272
-      references:
-      - /nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8
-    /nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3:
-      narHash: sha256-uZG6pRlkDFky6TpQ+FKEgXM8u+BolRJt/apy2+NdF2A=
-      narSize: 1460416
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3
-    /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib:
-      narHash: sha256-THkOEr75AXa84TEativVZmpdfP1XOVPzKBnTiNdjbGk=
-      narSize: 10313656
-      references:
-      - /nix/store/7nww4d4yl7jzf66qllvyn61xb21vp7ry-gcc-15.2.0-libgcc
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib
-    /nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6:
-      narHash: sha256-XtHVUrFyBkAKvLOpHn2RbaYyEItWpGhfJLuFuZTmVBg=
-      narSize: 3882816
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6
-    /nix/store/i4a125l0m5bv4xg1zm6rv9mnqggycwq7-expand-response-params:
-      narHash: sha256-K7Ben7ole5cHt8V1Pkx9C1kPSpEBRkQSXLcyoYk3A/E=
-      narSize: 16976
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev:
-      narHash: sha256-vJ5eEZ3JeevGuVTX+ApwVJ0bAFibVkY7XkXSEc0n71g=
-      narSize: 225136
-      references:
-      - /nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev
-      - /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7
-      - /nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin
-    /nix/store/im7mcigg1x2bq9rg7z3h3i26pjmss0c7-readline-8.3p3:
-      narHash: sha256-6PsBfO3Wir3iU9DqzbQGhCU1U1WJPyh+0WAGBw0lw90=
-      narSize: 506392
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6
-    /nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2:
-      narHash: sha256-19n1XBnOuF3ZgFqJpieuuvLtVjypB7f2N7BZH7SToVI=
-      narSize: 2078944
-      references:
-      - /nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2
-    /nix/store/iqr4qfr28ks77m8hlzm8d8wgkf7rr5hg-postgresql-17.10-man:
-      narHash: sha256-PxEtrYCzQoTidd9zrTyt1DdOWJVOXmsns/C5srckn54=
-      narSize: 810416
-    /nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0:
-      narHash: sha256-B6WQkEJ5mO7ESs2nZbfBbiiLcaHm4R9sgueZD+WiApY=
-      narSize: 71680
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11
-      - /nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12
-      - /nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0
-      - /nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev
-      - /nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params
-      - /nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin
-    /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib:
-      narHash: sha256-ROdZ03ItBM0WQdUBODaVVNRW92L1SjelkwkUF55mYNY=
-      narSize: 10813624
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/q2mkz6ca1alqfqf750dygvakmq8kjrwz-gcc-16.2.0-libgcc
-    /nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2:
-      narHash: sha256-ms1D7tKq21a7x0QXcipLHqCQSljA+qz9s1ahcndQlt0=
-      narSize: 2083096
-      references:
-      - /nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2
-    /nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib:
-      narHash: sha256-cSKFUYeIwr/RRvOGolhs5eMPvffNFEzujx2iAH0htgI=
-      narSize: 2879776
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/c985nba7m9vjl11i39wwhdpxnkxhlz1f-keyutils-1.6.3-lib
-      - /nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib
-      - /nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2
-    /nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2:
-      narHash: sha256-yNfWY7bpMZpGTzOSoARmtgXGv4qPmrsXvj5xeOoRQsY=
-      narSize: 9303968
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2
-    /nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5:
-      narHash: sha256-orflw4gMjqq43gUE9aveqK80DEh8qM+2zbYtM42E0bs=
-      narSize: 117616
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2
-      - /nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5
-      - /nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8
-      - /nix/store/vc5lcyxg999ix0wvm7wdhk8dkj625kdc-publicsuffix-list-0-unstable-2026-09-02
-    /nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev:
-      narHash: sha256-1Usb5mrWxPB3mh/rJOqvk58NUGIDNlv8LpauiEdqvds=
-      narSize: 2489016
-      references:
-      - /nix/store/ggggdaqvaxkimbzx5p6knxr2nlqlqqnl-linux-headers-7.2
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin
-    /nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2:
-      narHash: sha256-a98cOlvg+glJwHC4Hm1Qq1x98InQJH0eh4ex+RyTPEs=
-      narSize: 144384
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2
-    /nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6:
-      narHash: sha256-JMM52mmtQHpKakFMDv4Z8sFRUuYJTwRoouCFT+PdAsE=
-      narSize: 3870560
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6
-    /nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib:
-      narHash: sha256-wHQrMURx+Ak3w9q9iCczitRw1I9hpE8FJzj9HzC1QtI=
-      narSize: 8995616
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-    /nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib:
-      narHash: sha256-fNZZaYT0bdap1aSj6gfTDfofngHF6QWgPfcuklOnOv8=
-      narSize: 2100616
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib
-    /nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0:
-      narHash: sha256-wzCFqscqbXI7SvMj85D3JGPJFQQaUyrOzzyrUraNDZw=
-      narSize: 90936
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0
-    /nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev:
-      narHash: sha256-9nZjAEsqP2cVu/r1uPZ8EbkgB8bWJMoPL+IqReoYqfY=
-      narSize: 6152944
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev
-      - /nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3
-    /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7:
-      narHash: sha256-1X96L5HtjzCgoCefq8AJRUpFSa17v+t4ifbKD1OIKX0=
-      narSize: 1209248
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7
-    /nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1:
-      narHash: sha256-y64CKTIiLd9BPkDmxfJiSct4h7V3P/8SouFhTeOjkLc=
-      narSize: 1928616
-      references:
-      - /nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30
-      - /nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2
-      - /nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2
-      - /nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1
-    /nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8:
-      narHash: sha256-Hx+aldOWuM129EXR69PagIF7rCjWto4cdk5yrviqLUU=
-      narSize: 372320
-      references:
-      - /nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2
-      - /nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8
-    /nix/store/q2mkz6ca1alqfqf750dygvakmq8kjrwz-gcc-16.2.0-libgcc:
-      narHash: sha256-xB1g+UeyanBZ3S05VeEvG92IAdkdo3pqjTY7aZsS5uI=
-      narSize: 202344
-    /nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2:
-      narHash: sha256-Eeb1efZr3blgXpU+VOZu9w1v+UZxyn63gE+Ls0qIr+o=
-      narSize: 830992
-      references:
-      - /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2
-    /nix/store/qcwnw71iksl68k7fipizi6wn0s1xms9v-patchelf-0.15.2:
-      narHash: sha256-ZI2rHQggQEd/AtL215a8GQhthrA6Zkz2+xlnhBOjyoQ=
-      narSize: 250064
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-    /nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params:
-      narHash: sha256-Y58llqT61bP56ye3QMAH8tVrrdpNOhox7/dMyTTTNCY=
-      narSize: 16856
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/r9n1wja9zhj3w4r71pggxal3c6xqak2a-nghttp3-1.17.0:
-      narHash: sha256-h6MYOYRIfLayAn7G3cKhZg3aVyhhZa/3xb/78SWtYTo=
-      narSize: 238008
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1:
-      narHash: sha256-ZprfP/kpPB9JwMs161CWvYz+B9pp4qSMI1/uhBFzsn4=
-      narSize: 308776
-      references:
-      - /nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2
-      - /nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1
-    /nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib:
-      narHash: sha256-8ukcxxHUvS4Ry22wSIPYtf5IcsIr7iT7pjlj4eoMDJU=
-      narSize: 235392
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib
-    /nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin:
-      narHash: sha256-9g9imCHMvK+GOE0HuQ8OBmMCoNRwUcvzDDHKEflxw2U=
-      narSize: 3073648
-      references:
-      - /nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin
-    /nix/store/vc5lcyxg999ix0wvm7wdhk8dkj625kdc-publicsuffix-list-0-unstable-2026-09-02:
-      narHash: sha256-YKXVrvZDN96RuVZ0U0g9uxbjHcpnM1TZyxRgGkQbGwE=
-      narSize: 338304
-    /nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev:
-      narHash: sha256-xp3TMSNrckW54gptO2Ybm0lK+0h2uaUBnh7NBH8o6qo=
-      narSize: 21792
-      references:
-      - /nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1
-      - /nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev
-      - /nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev
-    /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2:
-      narHash: sha256-gKSfI2tFALIM1lozPmFgGWYxsfncR5vbkwl8IfYFFWI=
-      narSize: 136672
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-    /nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2:
-      narHash: sha256-3EJmln7hpnK4XKih0LicRfi1hp2DaaDZBSdUm4xWf8g=
-      narSize: 706328
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2
-    /nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46:
-      narHash: sha256-doCQ9jHc5JAZlk6qi8EcZZ0/boZ/LzQ33ngbQaGhFsY=
-      narSize: 34834384
-      references:
-      - /nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2
-      - /nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46
-    /nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin:
-      narHash: sha256-JYFBWDDcYG+r++QWAJCbq6GEpDZL5S46WOeGxdIFnwU=
-      narSize: 388760
-      references:
-      - /nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15
-      - /nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7
-      - /nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin
-    /nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8:
-      narHash: sha256-jEPtbQ+C2ovjxm6nnAnDDzLwPrZp6haTcQjG3R6NkJU=
-      narSize: 368176
-      references:
-      - /nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2
-      - /nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8
-    /nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3:
-      narHash: sha256-HoC50SDUbhrvVxcX/gwdYmmOuk9e6Fbj9sCVIVW5lgE=
-      narSize: 41620296
-      references:
-      - /nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25
-      - /nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib
-      - /nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3
-    /nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib:
-      narHash: sha256-4/nMObcilTiAeaLBG4iY4dDHVzp61DzOtHOQ+xwO3Rg=
-      narSize: 590536
-      references:
-      - /nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67
-      - /nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib
-      - /nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2
-      - /nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib
+{
+	"lockfileVersion": 1,
+
+	"packages": {
+		"mysql84": {
+			"specifier": "latest",
+			"version": "8.4.11",
+			"systems": {
+				"aarch64-linux": {
+					"nixpkgs": "55ba7f49ef2962b42cbd126522b7df5f95037679",
+					"attr": "mysql84",
+					"outputs": {
+						"man": "/nix/store/x1xv5n687djplmb6a3bhvwmx8fqn8igd-mysql-8.4.11-man",
+						"out": "/nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11",
+					},
+				},
+				"x86_64-linux": {
+					"nixpkgs": "55ba7f49ef2962b42cbd126522b7df5f95037679",
+					"attr": "mysql84",
+					"outputs": {
+						"man": "/nix/store/g0im5p5jcjh1qcaw7v10fi5aa992lffb-mysql-8.4.11-man",
+						"out": "/nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11",
+					},
+				},
+			},
+		},
+
+		"postgresql": {
+			"specifier": "17",
+			"version": "17.10",
+			"systems": {
+				"aarch64-linux": {
+					"nixpkgs": "05988b07fb05cbcb50be6bce197b4b5f75b5e61b",
+					"attr": "postgresql",
+					"outputs": {
+						"man": "/nix/store/w9nl213mjgfrv4na04k5bjbhabc4pl4w-postgresql-17.10-man",
+						"out": "/nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10",
+					},
+				},
+				"x86_64-linux": {
+					"nixpkgs": "05988b07fb05cbcb50be6bce197b4b5f75b5e61b",
+					"attr": "postgresql",
+					"outputs": {
+						"man": "/nix/store/iqr4qfr28ks77m8hlzm8d8wgkf7rr5hg-postgresql-17.10-man",
+						"out": "/nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10",
+					},
+				},
+			},
+		},
+	},
+
+	"closures": {
+		"aarch64-linux": {
+			"/nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2": {
+				"narHash": "sha256-NlD2e7wDVL0wrpbfbDrSq/QP7AJoCPgqX22/D7+ATrU=",
+				"narSize": 2128280,
+				"references": [
+					"/nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2",
+				],
+			},
+			"/nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3": {
+				"narHash": "sha256-pMIQRQWrgLIIeV+DscevXVPY5zybD566XLwWS3f46MY=",
+				"narSize": 1509848,
+				"references": [
+					"/nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2": {
+				"narHash": "sha256-f4lckHloAM2scg3JEFb5KK/z9ZF2QDxqOG5I3rrEnLc=",
+				"narSize": 750968,
+				"references": [
+					"/nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0",
+				],
+			},
+			"/nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib": {
+				"narHash": "sha256-2RaEB92qBhtDwT/cIREzP+PM0ykXLi/zf76DSoP6VeM=",
+				"narSize": 3976928,
+				"references": [
+					"/nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib",
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2": {
+				"narHash": "sha256-ep+209SnW2cmIPEuAB6x1ApRwhQtKW1R/b16fFx2ZnE=",
+				"narSize": 4502456,
+				"references": [
+					"/nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/x2qn8g3yb44jh8rznsqk5qbmdw1al0mq-util-linux-minimal-2.42-login",
+				],
+			},
+			"/nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2": {
+				"narHash": "sha256-JHVBu71cbF7JT1ArlJWnusVawfWUnYCb5LO6DYpp+rM=",
+				"narSize": 159224,
+				"references": [
+					"/nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/2hxg5a4f6rpgg66qfnbbir0wrcmkhk1m-linux-headers-7.2": {
+				"narHash": "sha256-PZYtv7V4mjb6cV+ftlFky1kRkgW+PAk0m6Z9VN13tiU=",
+				"narSize": 7419680,
+			},
+			"/nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20": {
+				"narHash": "sha256-X76VK5EYiRK2uQ9kOyAlQflMxD3hqgvnLDFFMSkcEX8=",
+				"narSize": 2685944,
+				"references": [
+					"/nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0",
+				],
+			},
+			"/nix/store/2yvsxc147p0zgmb0fz701svp4ss7m3am-nghttp3-1.17.0": {
+				"narHash": "sha256-lrt1LxHo56LZKdj163vtadEhxdvQ8JwRflsCpj0CUKc=",
+				"narSize": 237928,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev": {
+				"narHash": "sha256-lYPMpBkF6a4SbUUBdzZCv8A5Dds5XRsyOL4noDRyzzU=",
+				"narSize": 118216,
+				"references": [
+					"/nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev",
+					"/nix/store/8fwphi2lfya3vild2mh26vv44nvkdck5-lz4-1.10.0",
+					"/nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib",
+				],
+			},
+			"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7": {
+				"narHash": "sha256-2BH0cbv4wI8ko/syrsdYO5/D6YLwlf7/U0+ZSFH80aw=",
+				"narSize": 1253624,
+				"references": [
+					"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib": {
+				"narHash": "sha256-pB4lgcyuCWJLRgVzo0V1RmLpvQg80oKG8H1nN5Lc6Yk=",
+				"narSize": 8343752,
+				"references": [
+					"/nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib",
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1": {
+				"narHash": "sha256-EZQnZp7BXH6EpJ+0VgBIX1pLtP2fPKNQ8h/LsxyAEbo=",
+				"narSize": 4482832,
+				"references": [
+					"/nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2",
+					"/nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2",
+					"/nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1",
+					"/nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30",
+				],
+			},
+			"/nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6": {
+				"narHash": "sha256-1O07fHQzwNR7Ce4x/LS55aQrFnB9VzxLLKKWgPEPfL0=",
+				"narSize": 4254432,
+				"references": [
+					"/nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/5scis26lfzmcsbgbs3b1i4wraxg28pbp-gcc-15.2.0-libgcc": {
+				"narHash": "sha256-z3Nmq/KDaTzRYGUrJHx3qv4BXMebj4WF9DJkEtbEfVs=",
+				"narSize": 153832,
+			},
+			"/nix/store/63jxlxv20h53xl531yrqcznhvkm8na52-readline-8.3p3": {
+				"narHash": "sha256-KobYs95nQtKVeWgRmPOXHLQK41ieBW1EkvFGfR8rYTE=",
+				"narSize": 553632,
+				"references": [
+					"/nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/6bl951wf1sykz4ldf34v3mqykc7dw5db-keyutils-1.6.3-lib": {
+				"narHash": "sha256-vtPVks3y2eq6FoLTahdNTRHKMu60Mctiq7uv3E1yX7k=",
+				"narSize": 91320,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6": {
+				"narHash": "sha256-ONepMZShYKHKyETuF2mpKdn0s/uX70GkyQoRiXsDGlo=",
+				"narSize": 4254504,
+				"references": [
+					"/nix/store/6g9cfr3q8qkkwgj3b3s29cj9bvcrkz96-ncurses-6.6",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib": {
+				"narHash": "sha256-xFK9cNO44ULKmh1g7gRX9DINi1iujpGrJZOsAsIIfcI=",
+				"narSize": 234672,
+				"references": [
+					"/nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0": {
+				"narHash": "sha256-svqxxtW2Z4mNgT/+riYu8GuIM6pCq8Qd0F+57q6rZo0=",
+				"narSize": 280251520,
+				"references": [
+					"/nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2",
+					"/nix/store/2qamc02bi7rvgfwrmbngkiab38xkaqp3-isl-0.20",
+					"/nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0",
+					"/nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev",
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+					"/nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1",
+					"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0",
+				],
+			},
+			"/nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0": {
+				"narHash": "sha256-/5ozSPMBV1oSO2JffkJ1OYLUO4FyDFlXg/HRDvVz8SA=",
+				"narSize": 133240,
+				"references": [
+					"/nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1": {
+				"narHash": "sha256-3j7wQeEvlYMJPw6w5OZRUSYM9y5vRNK99ekVQdIWAeE=",
+				"narSize": 40162632,
+				"references": [
+					"/nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev": {
+				"narHash": "sha256-EejnVmFA8DTugwg1fTDfdPw4W+bqB0aqrCzvOex4FX8=",
+				"narSize": 2454584,
+				"references": [
+					"/nix/store/2hxg5a4f6rpgg66qfnbbir0wrcmkhk1m-linux-headers-7.2",
+					"/nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2": {
+				"narHash": "sha256-hz7m6hM5VdneFcdFLgA3vF5EIwXt4wiOQDUVdo09U1I=",
+				"narSize": 147040,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin": {
+				"narHash": "sha256-5ej1lMcLNHuptTHVRioKVLGkXdyEJmg+6EJk+GCtI3c=",
+				"narSize": 3213112,
+				"references": [
+					"/nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin",
+					"/nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12": {
+				"narHash": "sha256-0NGa8Jc06mucE3A9BFZNGio81ED6KG8Pn+C6ju3dg6o=",
+				"narSize": 978872,
+				"references": [
+					"/nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48",
+				],
+			},
+			"/nix/store/867c6kiankzp972mfq0iaki3m4gdj8gr-ncurses-6.6-man": {
+				"narHash": "sha256-PQ0JwVW9A8FvtFVDM1QnvvC/v3oAuPyOOuQP+olb6cs=",
+				"narSize": 668416,
+			},
+			"/nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh": {
+				"narHash": "sha256-5nG7mrcZOwiVb9seAS0lL5nXfgnzanvMdorTGSWR6rw=",
+				"narSize": 4616,
+			},
+			"/nix/store/8fwphi2lfya3vild2mh26vv44nvkdck5-lz4-1.10.0": {
+				"narHash": "sha256-Ljr43AhHPxrOJ5VH7kH5E54INS2lLZS0syyPQqRATNw=",
+				"narSize": 418504,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0": {
+				"narHash": "sha256-A8TCD3hgPTK3GucV2RqOwxMgPRSHU538iXLpVkgvIrQ=",
+				"narSize": 71768,
+				"references": [
+					"/nix/store/70xc727xbli0162ggrmpsysmdw90qcsa-gcc-16.2.0",
+					"/nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev",
+					"/nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin",
+					"/nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12",
+					"/nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0",
+					"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46",
+					"/nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev": {
+				"narHash": "sha256-T0hpg/L6TavPp+HZoxfioUAHURr4NKBc7lNnc4Kj6Kc=",
+				"narSize": 21792,
+				"references": [
+					"/nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev",
+					"/nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev",
+					"/nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1",
+				],
+			},
+			"/nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10": {
+				"narHash": "sha256-JcpuUJjCCuEmAGJPdNiol5DF2gwQhWQd77Pl8dDQRZM=",
+				"narSize": 25613416,
+				"references": [
+					"/nix/store/084b0v13mvf6pvm5cr69xfka755ri8jl-libxml2-2.15.3",
+					"/nix/store/1mjkbksijx54rdh8qmij657661d89syp-systemd-minimal-libs-260.2",
+					"/nix/store/4msc9lqvawkcc0lhpcwvyln3naiwl1k7-linux-pam-1.7.1",
+					"/nix/store/63jxlxv20h53xl531yrqcznhvkm8na52-readline-8.3p3",
+					"/nix/store/7c57qqpqyrz1jy2hjp5m0gslgfqh5xdh-icu4c-76.1",
+					"/nix/store/9ncchkya5z6s60bdxfn4w36gq10d02li-postgresql-17.10",
+					"/nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib",
+					"/nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2",
+					"/nix/store/dxiaz7djzlgkqi9bzd95x25lhvixvdph-zlib-1.3.2",
+					"/nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7",
+					"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib",
+					"/nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin",
+					"/nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib",
+					"/nix/store/wp4794mqisac3ak8x2vz0jqkdbhcyvsp-tzdata-2026b",
+					"/nix/store/y992ckw6r1fwprgj1m3rslj9f46g6by6-lz4-1.10.0-lib",
+				],
+			},
+			"/nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2": {
+				"narHash": "sha256-CAUlmqzvEYoHthRQxvD46sxKSbrSubLmTWJF9sfqYlE=",
+				"narSize": 755160,
+				"references": [
+					"/nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/ag5rqywsrxpcr3dnpjrm40k0za1g5n6g-expand-response-params": {
+				"narHash": "sha256-qTVAxLL6qPLlg4vNkNSEuFepIxDrcWNCVl+VgzNjTPs=",
+				"narSize": 71536,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7": {
+				"narHash": "sha256-gHh8lQccLdKySox9zfpf54SbTrbqDpdTKeXCc8KLDkE=",
+				"narSize": 379944,
+				"references": [
+					"/nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib",
+				],
+			},
+			"/nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib": {
+				"narHash": "sha256-NYpu9T4MEe7VEtTi0JwqEbXFqMd605Zo1oaCX7l8Xtk=",
+				"narSize": 517352,
+				"references": [
+					"/nix/store/apfp3pfnqb00h8ygv246arlzvbayjw95-audit-4.1.4-lib",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3",
+				],
+			},
+			"/nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib": {
+				"narHash": "sha256-Hab63KKlbmIbVHxEG2pfWh/L9SRDEriInC8Yx4NHyzQ=",
+				"narSize": 3403264,
+				"references": [
+					"/nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib",
+					"/nix/store/d9ix6ni7kjml9c1rllw0vc6f89pikz4b-keyutils-1.6.3-lib",
+					"/nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/bylbi6s4mq0gxrw4fwawbhw3ffzhpllf-gcc-16.2.0-libgcc": {
+				"narHash": "sha256-+5LqpCQaYgg/rVOk1Xos8D8Obkha1xqVSeAw9vNLJK4=",
+				"narSize": 153960,
+			},
+			"/nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0": {
+				"narHash": "sha256-RiJzQEZ1d3QWx53HqfZshpeVGPI0NLQw+V0NUJtBrNs=",
+				"narSize": 532648,
+				"references": [
+					"/nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0",
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0": {
+				"narHash": "sha256-9/dZTPSGXoqb5sDdryqtHfWQhbTId4LEDbIY3lkETng=",
+				"narSize": 1329192,
+				"references": [
+					"/nix/store/2yvsxc147p0zgmb0fz701svp4ss7m3am-nghttp3-1.17.0",
+					"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7",
+					"/nix/store/6pv315yv0ccxd5h26zhj0i6mgn7q3brj-nghttp2-1.70.0-lib",
+					"/nix/store/cj6f94005924dcq8says7xgrmydfwzif-ngtcp2-1.23.0",
+					"/nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0",
+					"/nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1",
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib",
+					"/nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5",
+					"/nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib",
+				],
+			},
+			"/nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2": {
+				"narHash": "sha256-YO/vC+LFRDW58cdBpkNDO0uQBxJXgDpQx7OB8y14Gx8=",
+				"narSize": 2128288,
+				"references": [
+					"/nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2",
+				],
+			},
+			"/nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18": {
+				"narHash": "sha256-k1tZQcZQztOSFHuWUYEqA+QBQPAeK1MEfE7incnXcfw=",
+				"narSize": 532960,
+				"references": [
+					"/nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1": {
+				"narHash": "sha256-8FAT42dzc7Cfk22OXQy9flOXBIOdbPZT6gPx2TY8QHc=",
+				"narSize": 369904,
+				"references": [
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/d5ysi0fjqfajxn4frhsrhannm5p93kjj-libssh2-1.11.1",
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/d9ix6ni7kjml9c1rllw0vc6f89pikz4b-keyutils-1.6.3-lib": {
+				"narHash": "sha256-S3IVUlj+uH6qTPT1o2H4sS48Y6hh+pSYe8VW/rrG25Q=",
+				"narSize": 91080,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8": {
+				"narHash": "sha256-LZ/T/e3RTo7fhmRTxP4depqUODMaf4TeErPKGVDfryo=",
+				"narSize": 9176088,
+				"references": [
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0": {
+				"narHash": "sha256-apvUuoMZZTrvN2ez0DA6xV7c8WCQEkuRme1Mtq41gjM=",
+				"narSize": 158496,
+				"references": [
+					"/nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev": {
+				"narHash": "sha256-71T9m7mlAJp7wKP4/TkAHzkYlsqpGfD8EHwXZ4XflAU=",
+				"narSize": 6766160,
+				"references": [
+					"/nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev",
+					"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11",
+					"/nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11": {
+				"narHash": "sha256-0NuJzuDc1NsxGVCALiZSO0EC8RzyZLIMC0k6PQfnCBE=",
+				"narSize": 1779072,
+				"references": [
+					"/nix/store/75w7w1lclaylyr85sg8865hwsanvhz2h-attr-2.6.0",
+					"/nix/store/dbg80gl4h1ykn150lnslbs2jf8nb6sip-acl-2.4.0",
+					"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0",
+				],
+			},
+			"/nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2": {
+				"narHash": "sha256-lDccxKmyaHNZ5M016xigztKE8jU4IISzq9Z+pjWyk9A=",
+				"narSize": 9390896,
+				"references": [
+					"/nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/dxiaz7djzlgkqi9bzd95x25lhvixvdph-zlib-1.3.2": {
+				"narHash": "sha256-9NxG8r5vh+sCbyF4yqjckZpfUNPJJOr6wX98ASstM9g=",
+				"narSize": 147264,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc": {
+				"narHash": "sha256-pE5Wc6x6MaNxN1IcNDn3/KIt0MIZgpqCKh2SyA3qZEY=",
+				"narSize": 153824,
+			},
+			"/nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8": {
+				"narHash": "sha256-oZi9D3gLI+EAqeTqEctgnsonNUY+gJwmqDria8g1XZY=",
+				"narSize": 374880,
+				"references": [
+					"/nix/store/020cvdgp5va6j1mdz75s2nzfz25k37v2-libunistring-1.4.2",
+					"/nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3": {
+				"narHash": "sha256-rLFQf4oWmPAMJHmEhAMyzQDi1IViQBK1pH+mMc4Fmt8=",
+				"narSize": 41566832,
+				"references": [
+					"/nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib": {
+				"narHash": "sha256-vlg+yNDAFbvJ+YaryPag+EmnV52C/i6hF8gCBWkd6B0=",
+				"narSize": 1145312,
+				"references": [
+					"/nix/store/gg00qwxck8ddxr98x2yizdsw8m540p42-brotli-1.2.0-lib",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib": {
+				"narHash": "sha256-4edHsBNbQrYgIjkaVcQo5H6OC1lrGhbFJUD6W2GzJAQ=",
+				"narSize": 598208,
+				"references": [
+					"/nix/store/b0hcjn5bwcsd9758li136yaxahd9q8hv-krb5-1.22.2-lib",
+					"/nix/store/dqg64dq39jl4n7wy1n7schdv8lrllbry-openssl-3.6.2",
+					"/nix/store/gk31jp47f78n8ahp3hi92rdg1dx07ygp-postgresql-17.10-lib",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin": {
+				"narHash": "sha256-CtRiLqefHknh19plt/w7Nu6CGPsjeXoEnTNSMB4r530=",
+				"narSize": 387976,
+				"references": [
+					"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7",
+					"/nix/store/82643wb56lminz3a4b6gk92d2g4ydwks-gnugrep-3.12",
+					"/nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8": {
+				"narHash": "sha256-4CFcNONuRmNkUPl98VEcxAALQM9hNBU2F5UDDjhLqaA=",
+				"narSize": 374928,
+				"references": [
+					"/nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2",
+					"/nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2": {
+				"narHash": "sha256-Hb9A0Rn+6rWZ7F0n8LAni1kHhk6RBXywLegK/RkbMEI=",
+				"narSize": 11888,
+				"references": [
+					"/nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh",
+					"/nix/store/a8lx7rdphjf8zigkzrb3xkxph3hzxl9r-pkg-config-0.29.2",
+					"/nix/store/ag5rqywsrxpcr3dnpjrm40k0za1g5n6g-expand-response-params",
+					"/nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+				],
+			},
+			"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25": {
+				"narHash": "sha256-wJfXW6/q75Q6A7jPHtVWoC0xFAVurOrUGWlHVOYFvco=",
+				"narSize": 46943424,
+				"references": [
+					"/nix/store/ficwc08a9q1rigvr4jv9l3xsvmx3yfqn-xgcc-16.2.0-libgcc",
+					"/nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev": {
+				"narHash": "sha256-JgntF1hnYswidGo1fJ8JLWtFgQNLQY3bhJajDLld+3U=",
+				"narSize": 438512,
+				"references": [
+					"/nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6",
+					"/nix/store/867c6kiankzp972mfq0iaki3m4gdj8gr-ncurses-6.6-man",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/hxid1pk9siyw29ixibihqdhy8rg8k1s0-ncurses-6.6-dev",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+				],
+			},
+			"/nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5": {
+				"narHash": "sha256-qN3+y+8rQY7JCDH8z6sX5/jsR25VwxjwFoRG/z/0gto=",
+				"narSize": 214224,
+				"references": [
+					"/nix/store/d3xvwgga6f7mchrbvc77g3gap2yw1pd4-libunistring-1.4.2",
+					"/nix/store/gxljc46qyjqzvhrnf5wk5ypyg73qv84n-libidn2-2.3.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/ibj9znh6k4nz4641yrfcgz9h1b27i7xr-libpsl-0.21.5",
+					"/nix/store/nw0d09yavkym519xh5cyizds4wihanvm-publicsuffix-list-0-unstable-2026-09-02",
+				],
+			},
+			"/nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46": {
+				"narHash": "sha256-BpTxA234y+UZEFKvHioQPcvlYddcAOCkr8lRHomokZA=",
+				"narSize": 38352832,
+				"references": [
+					"/nix/store/0p6lqr7m6qr4q5wbyvwmmsng6fzrabvi-binutils-2.46-lib",
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46": {
+				"narHash": "sha256-eFVnmaiJsFwhk9Ji1yN99TpxYx9Smnted+1rzgBvK/s=",
+				"narSize": 56744,
+				"references": [
+					"/nix/store/7cymsp67cnp84xwa7nigdd1hrnqmh0cy-glibc-2.44-25-dev",
+					"/nix/store/7ds55fbsssa9ybbmp9i5z87ssalf27y6-glibc-2.44-25-bin",
+					"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/j2f02jl7pb3wcljmqh602j0pa6rkxd31-binutils-2.46",
+					"/nix/store/j7hs7iam6fi7d9mk9iq8cc9sk0875hgg-binutils-wrapper-2.46",
+					"/nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+				],
+			},
+			"/nix/store/j895a8pzpmfybkc7ciahyvbb7hwrjg5d-patchelf-0.15.2": {
+				"narHash": "sha256-Xb88GT1TCxB3cbHGCKfPedb5lCwQhWA5Dgb8iPpkx3s=",
+				"narSize": 254848,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/j9sj521rxkzg95k0lcijlddw99sf115x-expand-response-params": {
+				"narHash": "sha256-h8Je4b5d1IPFYyc+tPLflOg72lhuji/j6Btzh1JXz9Q=",
+				"narSize": 71672,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+			"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67": {
+				"narHash": "sha256-TQKkC/8OkfRThiFFf1pYqpu9NqKfTv0hhmYuyhGEMlk=",
+				"narSize": 46605320,
+				"references": [
+					"/nix/store/fqhxni8jcvyf5id4rvg9x2y00qx1963d-libidn2-2.3.8",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc",
+				],
+			},
+			"/nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib": {
+				"narHash": "sha256-4ldvguIhg5mo//Nf5LApQa5mw153BVhoSZkcvUKfBCQ=",
+				"narSize": 3402792,
+				"references": [
+					"/nix/store/6bl951wf1sykz4ldf34v3mqykc7dw5db-keyutils-1.6.3-lib",
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/kivcwv9nzmjpjq5qdaq7xd836cq34p22-krb5-1.22.2-lib",
+				],
+			},
+			"/nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7": {
+				"narHash": "sha256-3fb9CeF/vBmfMhAkIytpMpEofIRdmWS+a9g9KHyryKE=",
+				"narSize": 1255648,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/l728ckj8njj6h1crd01rxriy033ny6h2-zstd-1.5.7",
+					"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib": {
+				"narHash": "sha256-SjGzZvuI8eQOJn8MuWcX1RAfnx8+QycsIKsESx/dD5s=",
+				"narSize": 9840880,
+				"references": [
+					"/nix/store/5scis26lfzmcsbgbs3b1i4wraxg28pbp-gcc-15.2.0-libgcc",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15": {
+				"narHash": "sha256-fQCkbM0VsGLzKgtrhoy6OmfUkeHEoO9+EdKMgx0R9NE=",
+				"narSize": 4019816,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+				],
+			},
+			"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib": {
+				"narHash": "sha256-9TaSKxtIcCu/+89NGo8dTz+U/CaTuRlTUYM4vnnzrOc=",
+				"narSize": 10156496,
+				"references": [
+					"/nix/store/bylbi6s4mq0gxrw4fwawbhw3ffzhpllf-gcc-16.2.0-libgcc",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/nw0d09yavkym519xh5cyizds4wihanvm-publicsuffix-list-0-unstable-2026-09-02": {
+				"narHash": "sha256-YKXVrvZDN96RuVZ0U0g9uxbjHcpnM1TZyxRgGkQbGwE=",
+				"narSize": 338304,
+			},
+			"/nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1": {
+				"narHash": "sha256-UY790EcxQIo7OjPbhN3KTUMS4dN6LEVAW/83ufezEOs=",
+				"narSize": 299944,
+				"references": [
+					"/nix/store/5l2pjvrbxby6yrl2k3g07sp28j2bxrzv-ncurses-6.6",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1",
+				],
+			},
+			"/nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0": {
+				"narHash": "sha256-bqqYk7HYMKqNYEacFKpVWco7qo9LhM9bmbAm06d8ONA=",
+				"narSize": 670136,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+					"/nix/store/qn78wss6bq6rhdwba0j8dsgzi64prnwj-gmp-with-cxx-6.3.0",
+				],
+			},
+			"/nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48": {
+				"narHash": "sha256-COb/+ArLeRYl6oZUM3SghMIU9KRmgEcP9coK3GSUM68=",
+				"narSize": 1984808,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/rcdkdkync4pgcdk38sxd6q7mkahp2861-pcre2-10.48",
+				],
+			},
+			"/nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin": {
+				"narHash": "sha256-52b8dzWPiPC/bJU1KAr9Nt6n4XgIMEvRWfHsY1yiF8w=",
+				"narSize": 3076432,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/rpam9gvq8452lxla82mnk2867x68f40a-glibc-2.42-67-bin",
+					"/nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc",
+				],
+			},
+			"/nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11": {
+				"narHash": "sha256-RlazMCVmJpQHN0Zq8KiVvFRwy7amjKNVwTAc6siefcw=",
+				"narSize": 323552936,
+				"references": [
+					"/nix/store/372vkl1r4w6c1knaw5s8xj53qplw4ra4-lz4-1.10.0-dev",
+					"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7",
+					"/nix/store/4ln9qagd01vlxbwvwh9f3lp57g6qnp5y-protobuf-21.12-lib",
+					"/nix/store/7d907izyink96xhqazkbw4wicvgkm76c-zlib-1.3.2",
+					"/nix/store/99zij8qfs8wzbb2njrj18ys8hpnrcj3p-gcc-wrapper-16.2.0",
+					"/nix/store/9kjvfp5xvh014yxgndfp4w6k0jqlgfr6-libedit-20260508-3.1-dev",
+					"/nix/store/aj6f60pqbbiavmmcif6xy694494wp3sg-libtirpc-1.3.7",
+					"/nix/store/d05khq8gbpqw7ykgnjg8qixqyfa1idj5-curl-8.22.0",
+					"/nix/store/d4kq7l6jk9anahksf8lk8n431p1rf5pw-numactl-2.0.18",
+					"/nix/store/db07pw9avlwysb3v68cfp9cijg2mmfns-openssl-3.5.8",
+					"/nix/store/dl0wapybzl0vijnliafw4h6j6xanxwkw-icu4c-78.3-dev",
+					"/nix/store/dq1apsyiah48nmc4n45dpwc33k887hdn-coreutils-9.11",
+					"/nix/store/gdhx6ypka8fq50kf479qpiqgqlsiq7wq-icu4c-78.3",
+					"/nix/store/h82n3d0wdrgskdc3yvmz5l3c50h2snvp-pkg-config-wrapper-0.29.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/j895a8pzpmfybkc7ciahyvbb7hwrjg5d-patchelf-0.15.2",
+					"/nix/store/mwhkh9l5j5z6mkk83k22rjhx6lxgqh85-bash-5.3p15",
+					"/nix/store/na9inwswsrgxxqpqrz3ms78qn7pyxg44-gcc-16.2.0-lib",
+					"/nix/store/qfrrkcizgy7z7y89lzg9jhly4v50avaa-libedit-20260508-3.1",
+					"/nix/store/s5wmx762zwwh6x7lbzm58g1rj9qb3x7m-mysql-8.4.11",
+					"/nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev",
+					"/nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib",
+				],
+			},
+			"/nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev": {
+				"narHash": "sha256-2SyTyy2gHuGPDMzFJkTpzRUZ6BzWLJkioQPsK8clz3g=",
+				"narSize": 225136,
+				"references": [
+					"/nix/store/37pj113a0sm14a3c8mymvfrm6msfcy82-zstd-1.5.7",
+					"/nix/store/gpa1zjqqs5p7bb5hwlrpkzy9fgvqhrpw-zstd-1.5.7-bin",
+					"/nix/store/scbwh60gnm0k1hi6cmj61arzzi3qi3lh-zstd-1.5.7-dev",
+				],
+			},
+			"/nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3": {
+				"narHash": "sha256-RWxYkOiKP2wRZaA9dDoFH2KPYUlZm7i0n/n7NE/5nVE=",
+				"narSize": 370144,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/v6znlmrjj4hsara55i59m3avxd8bkh9x-libcap-ng-0.9.3",
+				],
+			},
+			"/nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1": {
+				"narHash": "sha256-6gBQsFzfwHjkthNLl0OpvsrqF2zndx5uq3ILr7a+xiw=",
+				"narSize": 363776,
+				"references": [
+					"/nix/store/097c8a2c875pvjr5q3f38bwnmsmi3xzg-mpfr-4.2.2",
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/vayjj33h8smgsg99dsyws9lkiaqyqwgb-libmpc-1.4.1",
+					"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0",
+				],
+			},
+			"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0": {
+				"narHash": "sha256-lC8FX6bRCv0QYCKbFSr2wSfBuJiUYUyqbyPfSkww1dU=",
+				"narSize": 588648,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+					"/nix/store/vbx1vp1sba7j8xyrjgc39dcmfmhl825q-gmp-6.3.0",
+				],
+			},
+			"/nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib": {
+				"narHash": "sha256-sH27vV98OQk3Yw6axwL7TzLIKYcPftGPP1QEYIKW7Bs=",
+				"narSize": 2390504,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/vcazl7j9m4ri8ppgn8j1llfj7yysx7mn-util-linux-minimal-2.42-lib",
+				],
+			},
+			"/nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30": {
+				"narHash": "sha256-CsCxuw72nYBCGWdhEY5kM2DqX8Gj9OTqRkN1M0yivMI=",
+				"narSize": 3655008,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+					"/nix/store/m3v5jbl1y7hxb1yimlyp0067acslkxf2-gcc-15.2.0-lib",
+					"/nix/store/vn68f7i9xypwnpg3dg8ncl3ampkndnp2-db-4.8.30",
+				],
+			},
+			"/nix/store/w9nl213mjgfrv4na04k5bjbhabc4pl4w-postgresql-17.10-man": {
+				"narHash": "sha256-PxEtrYCzQoTidd9zrTyt1DdOWJVOXmsns/C5srckn54=",
+				"narSize": 810416,
+			},
+			"/nix/store/wp4794mqisac3ak8x2vz0jqkdbhcyvsp-tzdata-2026b": {
+				"narHash": "sha256-mIyYkCsLfgQUtXWdcURVn22OotobpS2WCGCpAEsN5OA=",
+				"narSize": 2148320,
+			},
+			"/nix/store/wp59zwnmv6h2glrrb9rd7siprz1mxn6r-xgcc-15.2.0-libgcc": {
+				"narHash": "sha256-C7duYx1WpoQ6Js2urXjOR+PF3rh5vFbvvu7FYKkXxTk=",
+				"narSize": 153696,
+			},
+			"/nix/store/x1xv5n687djplmb6a3bhvwmx8fqn8igd-mysql-8.4.11-man": {
+				"narHash": "sha256-VL6wR+c72Cxxw2ehxagwxLStVSGY6dT0SC0SsIsy7GI=",
+				"narSize": 195176,
+			},
+			"/nix/store/x2qn8g3yb44jh8rznsqk5qbmdw1al0mq-util-linux-minimal-2.42-login": {
+				"narHash": "sha256-hZR0lIiPkRAzkGP2sbbghq+WTcafJ9a3JSp5RJzZiYM=",
+				"narSize": 154728,
+				"references": [
+					"/nix/store/274wqniqa2lywlja3y47wnygvczcyafh-libxcrypt-4.5.2",
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/y992ckw6r1fwprgj1m3rslj9f46g6by6-lz4-1.10.0-lib": {
+				"narHash": "sha256-euloicESRFBII9RT3z7bkrMaqeNhvWbcunYivnljEus=",
+				"narSize": 341496,
+				"references": [
+					"/nix/store/jp8avbmpfcdnm0axwrzyk072nmq9cr0d-glibc-2.42-67",
+				],
+			},
+			"/nix/store/zn3isxdyymr2zbh2y5xn5ir1zhn7hi1k-lz4-1.10.0-lib": {
+				"narHash": "sha256-YjM1lFCC+PQzSS9Xv227tXKK88nL9sEbmNPCZp832SY=",
+				"narSize": 341376,
+				"references": [
+					"/nix/store/hx9wvdx2l59iahwf9nmrx7rwkm6cymgs-glibc-2.44-25",
+				],
+			},
+		},
+
+		"x86_64-linux": {
+			"/nix/store/0qdnzsvkajxygnx9i70dbg6bfn1mf23f-util-linux-minimal-2.42-login": {
+				"narHash": "sha256-Id9fjeItfyRvQ4fLjWVDigXTweX72RBqVe20e0i1Ypo=",
+				"narSize": 98248,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2",
+				],
+			},
+			"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15": {
+				"narHash": "sha256-ChAcSlF7NMy4Xm3j/sWnNtjSp5BjPh6oCHXBdIZ9oF0=",
+				"narSize": 1885600,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3": {
+				"narHash": "sha256-znzPptHgUzVx4kbqEqTSJakooSnXLOd9rgPjC+uuFww=",
+				"narSize": 170712,
+				"references": [
+					"/nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+				],
+			},
+			"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11": {
+				"narHash": "sha256-NatNUFE1X7+ARS1kVojZI9gQ0NIQYjAaKXoLoqfh+6s=",
+				"narSize": 1754128,
+				"references": [
+					"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11",
+					"/nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0",
+					"/nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0",
+				],
+			},
+			"/nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30": {
+				"narHash": "sha256-XzZ5p00OXFmwXQAck5SBRvt6qsr78/ozQr90bNYgmZs=",
+				"narSize": 3702312,
+				"references": [
+					"/nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1": {
+				"narHash": "sha256-ozxCJ119E0kdjxav12UGUZa/crhMB64mhUCkh8b4CvE=",
+				"narSize": 280208,
+				"references": [
+					"/nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6",
+				],
+			},
+			"/nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12": {
+				"narHash": "sha256-l5+Z+UQ79j+z0Kn0oh/ymXJcjeEz2q7Ujc9qAXJDNCM=",
+				"narSize": 954920,
+				"references": [
+					"/nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12",
+					"/nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0": {
+				"narHash": "sha256-ym8FuxfIbDAZYuPHKFe/TeJXoP+qm4Ys/tdnXT3dDxI=",
+				"narSize": 1323264,
+				"references": [
+					"/nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0",
+					"/nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1",
+					"/nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib",
+					"/nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib",
+					"/nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0",
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5",
+					"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7",
+					"/nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8",
+					"/nix/store/r9n1wja9zhj3w4r71pggxal3c6xqak2a-nghttp3-1.17.0",
+					"/nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib",
+				],
+			},
+			"/nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7": {
+				"narHash": "sha256-cQ9uueIUbdwSDVU55kpVr4YivGPHjzN6RGmaCPsMoMs=",
+				"narSize": 318072,
+				"references": [
+					"/nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7",
+					"/nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin": {
+				"narHash": "sha256-Hp2TKy4u+a3yICV3dD7Fp+BG4RCwhiiBAH22nqcw+KE=",
+				"narSize": 2890576,
+				"references": [
+					"/nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc",
+				],
+			},
+			"/nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev": {
+				"narHash": "sha256-Nimgcw5cQOsN8ElFu6sKPb/x714gIq8A79S/BkU143A=",
+				"narSize": 118216,
+				"references": [
+					"/nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev",
+					"/nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib",
+					"/nix/store/dk9wf8nnmmwmy5wvp4n7kgr7r8y0ad3k-lz4-1.10.0",
+				],
+			},
+			"/nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0": {
+				"narHash": "sha256-ujaCDsSzREb+PRA8/NIILyMN1gsWZOU/YiyASctfgnw=",
+				"narSize": 293826720,
+				"references": [
+					"/nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0",
+					"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0",
+					"/nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev",
+					"/nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2",
+					"/nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+				],
+			},
+			"/nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1": {
+				"narHash": "sha256-wEnTIqs3P5mPH0SHpfasu31XVDzkaMwp/q92sii02XA=",
+				"narSize": 40073000,
+				"references": [
+					"/nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1": {
+				"narHash": "sha256-qQozu94bzuYvevvk1fTqS03jtn1kff+S+pb7Y/d40nY=",
+				"narSize": 346704,
+				"references": [
+					"/nix/store/6vqggv3cdqkh098nm8brbs2mwhn6bciy-libssh2-1.11.1",
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+				],
+			},
+			"/nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib": {
+				"narHash": "sha256-xg3iEARF63XConGU62/AAAd9Q60cJlcn/GLbeGQkS/g=",
+				"narSize": 997256,
+				"references": [
+					"/nix/store/7fjvn38n3dnv092jbmb4m87ik5qvmj7g-brotli-1.2.0-lib",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/7nww4d4yl7jzf66qllvyn61xb21vp7ry-gcc-15.2.0-libgcc": {
+				"narHash": "sha256-GkJzVhEtaWEUg0P9+A9Qq5nZe001soxylzRNlSUO76M=",
+				"narSize": 197752,
+			},
+			"/nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib": {
+				"narHash": "sha256-JE2j16WvLHgYWQFFZrgim3KvXsW7kcFd4MLAXcUZ4oU=",
+				"narSize": 430184,
+				"references": [
+					"/nix/store/28pf35ppgz019c1d2q709pnkkcqdqlxp-libcap-ng-0.9.3",
+					"/nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+				],
+			},
+			"/nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48": {
+				"narHash": "sha256-RmdPKRKreAtyTj6aSSl91hqgNHeJ7SAMhhIHC0Q37b4=",
+				"narSize": 2117896,
+				"references": [
+					"/nix/store/7v8b5idfzwfl06hx6n0cvd5ikd5p0sbg-pcre2-10.48",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib": {
+				"narHash": "sha256-OPy8zmecFGvCuTKVEpK/TlKvXqRc64GG6d3reiOOSyU=",
+				"narSize": 2937440,
+				"references": [
+					"/nix/store/80z9njiswl9xm6qk93zsjr5bj8v0z2lm-krb5-1.22.2-lib",
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/gqd8w84mhr0h24fnc2p4m3hkicsnxsfm-keyutils-1.6.3-lib",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib": {
+				"narHash": "sha256-xuVei6FhdJfi8uGDeQF9xp8BDj1qnXtQdIy6ExhayWw=",
+				"narSize": 266248,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0": {
+				"narHash": "sha256-9GfaqXQcnMEUt9LyTCE3/dBnc5Q4CiWyikS9/QThtmA=",
+				"narSize": 743968,
+				"references": [
+					"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh": {
+				"narHash": "sha256-5nG7mrcZOwiVb9seAS0lL5nXfgnzanvMdorTGSWR6rw=",
+				"narSize": 4616,
+			},
+			"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67": {
+				"narHash": "sha256-vrx361ekR/NERV157twubU521ThWHCJ9ad8O7sVEDD4=",
+				"narSize": 35089528,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc",
+					"/nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0": {
+				"narHash": "sha256-wD6VAs0rFa/8YZhxUsV+bFe1G2+FzqWKXhZuZJJ9xcA=",
+				"narSize": 548448,
+				"references": [
+					"/nix/store/8vq8ivlhfqkbhs7r9mmirsdp8gh8hmrm-ngtcp2-1.23.0",
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib": {
+				"narHash": "sha256-sZUJEE7i4PgnuZvyfbLfAibLPr3Bc5tPg6Jx5DCYwtM=",
+				"narSize": 3088552,
+				"references": [
+					"/nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+				],
+			},
+			"/nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0": {
+				"narHash": "sha256-8BNm0xMEGff+AKkaKztIPfi3xFck4tfnpBCM/L8rnqI=",
+				"narSize": 137568,
+				"references": [
+					"/nix/store/9074l1whzhvk68kj5va99ipj412rk5q2-acl-2.4.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/9bgw49f2lk2wc3gxizmg987xmgpqplqx-lz4-1.10.0-lib": {
+				"narHash": "sha256-2cq3eFCWliHZcLBsfWliMVXONROEC4v7w97JM0zfxyQ=",
+				"narSize": 262160,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+				],
+			},
+			"/nix/store/aasbksznz37vw5pb26wq86209q5cmza8-xgcc-15.2.0-libgcc": {
+				"narHash": "sha256-u2gDQqzCTqFkyG5vv4lk/1NJNN5KX080ISYzHSVaviY=",
+				"narSize": 197672,
+			},
+			"/nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18": {
+				"narHash": "sha256-8oJR2enKXcOgEZ2d3+4HcapEpcetuROarOZer2OShSs=",
+				"narSize": 276432,
+				"references": [
+					"/nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20": {
+				"narHash": "sha256-2JwqXkxTeCeE8zYiKXI34xaXPRDpTcmviyya4PMXHjs=",
+				"narSize": 2736608,
+				"references": [
+					"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0",
+					"/nix/store/afhh51h1qz7f7jqhs4qs3ggxjipvn0i3-isl-0.20",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2": {
+				"narHash": "sha256-bKWUsucNI2kT3pEO6bOybRQ8BxD/uWKuIpfoLLeUcJo=",
+				"narSize": 11872,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/89igyzp72y4ky0qyj4x5r52z84w203ki-strip.sh",
+					"/nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2",
+					"/nix/store/i4a125l0m5bv4xg1zm6rv9mnqggycwq7-expand-response-params",
+					"/nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2",
+				],
+			},
+			"/nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2": {
+				"narHash": "sha256-KsHcs9INerCrnbN2O9Nuf7zkTHNB/jOJuPDh7CB4dJg=",
+				"narSize": 4232856,
+				"references": [
+					"/nix/store/0qdnzsvkajxygnx9i70dbg6bfn1mf23f-util-linux-minimal-2.42-login",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2",
+				],
+			},
+			"/nix/store/c985nba7m9vjl11i39wwhdpxnkxhlz1f-keyutils-1.6.3-lib": {
+				"narHash": "sha256-sLocC1qjfwvq+lDWLfEMeP7MxzTWKHTx/Omna+Tmczo=",
+				"narSize": 42848,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+				],
+			},
+			"/nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0": {
+				"narHash": "sha256-tc3qwMmP/38LUl9fhPjTzOtp36GV/dURtOJ4HsW3k5k=",
+				"narSize": 787528,
+				"references": [
+					"/nix/store/chwiiz63ngbsgr2qi82c4g40vn756ky2-gmp-with-cxx-6.3.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/ck6vw204rkhgay9bvbn9bmv19lrqyqhc-ncurses-6.6-man": {
+				"narHash": "sha256-f7DvJMfxvfXb40Bc2dWEOWyP2GghV5lffneR5OUy1gg=",
+				"narSize": 668376,
+			},
+			"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8": {
+				"narHash": "sha256-gYPPTXfLmt76yUBpjih1SJhzvTE1Rqtns+M+r/10N9Y=",
+				"narSize": 9439480,
+				"references": [
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/dbz6pb9g67kpgpl95k8d85kzpxm1c32p-zlib-1.3.2": {
+				"narHash": "sha256-fTu97PSB5pYVPQiLN155VnFiTQPBg46Ox90ictiJwOs=",
+				"narSize": 132608,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+				],
+			},
+			"/nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev": {
+				"narHash": "sha256-ob8TNzILUlD/C3yvDTHE+4X9pSGZU6i2r7oUObth5h0=",
+				"narSize": 392264,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/ck6vw204rkhgay9bvbn9bmv19lrqyqhc-ncurses-6.6-man",
+					"/nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6",
+				],
+			},
+			"/nix/store/dk9wf8nnmmwmy5wvp4n7kgr7r8y0ad3k-lz4-1.10.0": {
+				"narHash": "sha256-qH8Bw1PujXoP/+LJPNvF/89TCrgakQ6uFYjlBQXjD8E=",
+				"narSize": 366760,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10": {
+				"narHash": "sha256-tnuvmE8nJwXFKmkYl2jPwlxzcSFOqqlXrx8MKkl7yRM=",
+				"narSize": 24598440,
+				"references": [
+					"/nix/store/521dd0054ifhzmjfmpx9mz0hr7wh7sig-glibc-2.42-67-bin",
+					"/nix/store/657nyvrdribi7if64nhykz0vji7ljn1p-icu4c-76.1",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/9bgw49f2lk2wc3gxizmg987xmgpqplqx-lz4-1.10.0-lib",
+					"/nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2",
+					"/nix/store/dbz6pb9g67kpgpl95k8d85kzpxm1c32p-zlib-1.3.2",
+					"/nix/store/fdh93xn8lhlkdslwrgxzr8kd1qc8akga-postgresql-17.10",
+					"/nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7",
+					"/nix/store/ga3b95jkyvknam1nxl25r95nyk87ix25-tzdata-2026b",
+					"/nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3",
+					"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib",
+					"/nix/store/im7mcigg1x2bq9rg7z3h3i26pjmss0c7-readline-8.3p3",
+					"/nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib",
+					"/nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2",
+					"/nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib",
+					"/nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1",
+					"/nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib",
+				],
+			},
+			"/nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11": {
+				"narHash": "sha256-icSwZLaBgljrw3ob0ejRjyhWf/RSuB9uDoCPMZf1uAc=",
+				"narSize": 319108288,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11",
+					"/nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1",
+					"/nix/store/36alc2mwna4nzf6djdj2hvh4w4r3cai5-curl-8.22.0",
+					"/nix/store/3h6nnk7d87w9j1w3n7dgdfp1cbpb9jb9-libtirpc-1.3.7",
+					"/nix/store/5mzhn4ckld94vqq8pkadqq8rf0fbi3r7-lz4-1.10.0-dev",
+					"/nix/store/8327b5r0l5k48fpcqiaias8p2m7h52n5-lz4-1.10.0-lib",
+					"/nix/store/admwq91a8y32wmfw5hkilkmlwhnsr8yp-numactl-2.0.18",
+					"/nix/store/b9izmrfjp0qnnyahdwwrzdwi87s1h179-pkg-config-wrapper-0.29.2",
+					"/nix/store/cxd8d2vg70c3pa31v2473hphaa1v0j44-openssl-3.5.8",
+					"/nix/store/fhx1akr809cy1c9lg0z9m7zn5ksilf39-mysql-8.4.11",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev",
+					"/nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib",
+					"/nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev",
+					"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7",
+					"/nix/store/qcwnw71iksl68k7fipizi6wn0s1xms9v-patchelf-0.15.2",
+					"/nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+					"/nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3",
+				],
+			},
+			"/nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7": {
+				"narHash": "sha256-vj/IyBb6zX8JvbEM4CRKCAuYj46apjQZeAzpcOjcOR0=",
+				"narSize": 1202224,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/fsvb5zrsm1n7m5wshm570imspffi7i8f-zstd-1.5.7",
+					"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46": {
+				"narHash": "sha256-hE20CJv/HE8mDy+LPlMAmhZbtubhKQ0S/Rko7XkSNdY=",
+				"narSize": 56672,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11",
+					"/nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev",
+					"/nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params",
+					"/nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin",
+					"/nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46",
+				],
+			},
+			"/nix/store/g0im5p5jcjh1qcaw7v10fi5aa992lffb-mysql-8.4.11-man": {
+				"narHash": "sha256-VL6wR+c72Cxxw2ehxagwxLStVSGY6dT0SC0SsIsy7GI=",
+				"narSize": 195176,
+			},
+			"/nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc": {
+				"narHash": "sha256-L5spLmHxo4zwWB8LQ5ZMgJqzfnjpt/GDVZ0nnobVmQk=",
+				"narSize": 202272,
+			},
+			"/nix/store/ga3b95jkyvknam1nxl25r95nyk87ix25-tzdata-2026b": {
+				"narHash": "sha256-mIyYkCsLfgQUtXWdcURVn22OotobpS2WCGCpAEsN5OA=",
+				"narSize": 2148320,
+			},
+			"/nix/store/ggggdaqvaxkimbzx5p6knxr2nlqlqqnl-linux-headers-7.2": {
+				"narHash": "sha256-R5lMTUxEBw6UreD9PjmYiu2PbbP4aLr4LqawIAHwCUU=",
+				"narSize": 7546056,
+			},
+			"/nix/store/gqd8w84mhr0h24fnc2p4m3hkicsnxsfm-keyutils-1.6.3-lib": {
+				"narHash": "sha256-YbNKUuK2kwj6c3NcYZ2t7ve9aoUYjZe5BwhjQxj+QNs=",
+				"narSize": 43280,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25": {
+				"narHash": "sha256-wyyjzZQH/RKpweLGX8DETYHMUX2QulCtgs428Ze2Ijs=",
+				"narSize": 35578272,
+				"references": [
+					"/nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3": {
+				"narHash": "sha256-uZG6pRlkDFky6TpQ+FKEgXM8u+BolRJt/apy2+NdF2A=",
+				"narSize": 1460416,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/hm2ixz0mgyx22sxzihs8ix1rsj2g36y6-libxml2-2.15.3",
+				],
+			},
+			"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib": {
+				"narHash": "sha256-THkOEr75AXa84TEativVZmpdfP1XOVPzKBnTiNdjbGk=",
+				"narSize": 10313656,
+				"references": [
+					"/nix/store/7nww4d4yl7jzf66qllvyn61xb21vp7ry-gcc-15.2.0-libgcc",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/hngmi01i8wgi25a0byrxcn4ysz5j79mw-gcc-15.2.0-lib",
+				],
+			},
+			"/nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6": {
+				"narHash": "sha256-XtHVUrFyBkAKvLOpHn2RbaYyEItWpGhfJLuFuZTmVBg=",
+				"narSize": 3882816,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/hzqwc6pv8sb9qrwivc4h42cr811gs1mk-ncurses-6.6",
+				],
+			},
+			"/nix/store/i4a125l0m5bv4xg1zm6rv9mnqggycwq7-expand-response-params": {
+				"narHash": "sha256-K7Ben7ole5cHt8V1Pkx9C1kPSpEBRkQSXLcyoYk3A/E=",
+				"narSize": 16976,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev": {
+				"narHash": "sha256-vJ5eEZ3JeevGuVTX+ApwVJ0bAFibVkY7XkXSEc0n71g=",
+				"narSize": 225136,
+				"references": [
+					"/nix/store/ihpqfjr2ay1bwnig3yf6ggsiwc7hz5hg-zstd-1.5.7-dev",
+					"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7",
+					"/nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin",
+				],
+			},
+			"/nix/store/im7mcigg1x2bq9rg7z3h3i26pjmss0c7-readline-8.3p3": {
+				"narHash": "sha256-6PsBfO3Wir3iU9DqzbQGhCU1U1WJPyh+0WAGBw0lw90=",
+				"narSize": 506392,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6",
+				],
+			},
+			"/nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2": {
+				"narHash": "sha256-19n1XBnOuF3ZgFqJpieuuvLtVjypB7f2N7BZH7SToVI=",
+				"narSize": 2078944,
+				"references": [
+					"/nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2",
+				],
+			},
+			"/nix/store/iqr4qfr28ks77m8hlzm8d8wgkf7rr5hg-postgresql-17.10-man": {
+				"narHash": "sha256-PxEtrYCzQoTidd9zrTyt1DdOWJVOXmsns/C5srckn54=",
+				"narSize": 810416,
+			},
+			"/nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0": {
+				"narHash": "sha256-B6WQkEJ5mO7ESs2nZbfBbiiLcaHm4R9sgueZD+WiApY=",
+				"narSize": 71680,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11",
+					"/nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12",
+					"/nix/store/5q6bdxkp7lc70gn9mnf4yiybrx8ry5xq-gcc-16.2.0",
+					"/nix/store/fy8mxgdjvjvmagv2igmj428a9j17hpcf-binutils-wrapper-2.46",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j1938gsbvbhkyz4kbmvjk56r479mkw3s-gcc-wrapper-16.2.0",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev",
+					"/nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params",
+					"/nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin",
+				],
+			},
+			"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib": {
+				"narHash": "sha256-ROdZ03ItBM0WQdUBODaVVNRW92L1SjelkwkUF55mYNY=",
+				"narSize": 10813624,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/q2mkz6ca1alqfqf750dygvakmq8kjrwz-gcc-16.2.0-libgcc",
+				],
+			},
+			"/nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2": {
+				"narHash": "sha256-ms1D7tKq21a7x0QXcipLHqCQSljA+qz9s1ahcndQlt0=",
+				"narSize": 2083096,
+				"references": [
+					"/nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2",
+				],
+			},
+			"/nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib": {
+				"narHash": "sha256-cSKFUYeIwr/RRvOGolhs5eMPvffNFEzujx2iAH0htgI=",
+				"narSize": 2879776,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/c985nba7m9vjl11i39wwhdpxnkxhlz1f-keyutils-1.6.3-lib",
+					"/nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib",
+					"/nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2",
+				],
+			},
+			"/nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2": {
+				"narHash": "sha256-yNfWY7bpMZpGTzOSoARmtgXGv4qPmrsXvj5xeOoRQsY=",
+				"narSize": 9303968,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2",
+				],
+			},
+			"/nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5": {
+				"narHash": "sha256-orflw4gMjqq43gUE9aveqK80DEh8qM+2zbYtM42E0bs=",
+				"narSize": 117616,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2",
+					"/nix/store/lhk23vackrdgmxya733h3wp01xz622gn-libpsl-0.21.5",
+					"/nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8",
+					"/nix/store/vc5lcyxg999ix0wvm7wdhk8dkj625kdc-publicsuffix-list-0-unstable-2026-09-02",
+				],
+			},
+			"/nix/store/m38wglsqnh1mrmj2cmqa3pjb6w4yjxdi-glibc-2.44-25-dev": {
+				"narHash": "sha256-1Usb5mrWxPB3mh/rJOqvk58NUGIDNlv8LpauiEdqvds=",
+				"narSize": 2489016,
+				"references": [
+					"/nix/store/ggggdaqvaxkimbzx5p6knxr2nlqlqqnl-linux-headers-7.2",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin",
+				],
+			},
+			"/nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2": {
+				"narHash": "sha256-a98cOlvg+glJwHC4Hm1Qq1x98InQJH0eh4ex+RyTPEs=",
+				"narSize": 144384,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2",
+				],
+			},
+			"/nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6": {
+				"narHash": "sha256-JMM52mmtQHpKakFMDv4Z8sFRUuYJTwRoouCFT+PdAsE=",
+				"narSize": 3870560,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/mxq1r9w2w2y9lsqb5fkcyb5xbbki1n57-ncurses-6.6",
+				],
+			},
+			"/nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib": {
+				"narHash": "sha256-wHQrMURx+Ak3w9q9iCczitRw1I9hpE8FJzj9HzC1QtI=",
+				"narSize": 8995616,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/n77lglqvib7p3sx4yqg51lrpz4cj11h3-protobuf-21.12-lib",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+				],
+			},
+			"/nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib": {
+				"narHash": "sha256-fNZZaYT0bdap1aSj6gfTDfofngHF6QWgPfcuklOnOv8=",
+				"narSize": 2100616,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/nvzf6a62pyd9fsddawhl2dwhm7sjcby4-util-linux-minimal-2.42-lib",
+				],
+			},
+			"/nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0": {
+				"narHash": "sha256-wzCFqscqbXI7SvMj85D3JGPJFQQaUyrOzzyrUraNDZw=",
+				"narSize": 90936,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/p6cir20v12fjj5390b8xr9kdynm8bd9h-attr-2.6.0",
+				],
+			},
+			"/nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev": {
+				"narHash": "sha256-9nZjAEsqP2cVu/r1uPZ8EbkgB8bWJMoPL+IqReoYqfY=",
+				"narSize": 6152944,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/2gfxiwls9hbgwdwcy43mprchwsq36mg6-coreutils-9.11",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/p70kabql97yf5325qm4jlmbvsamnk439-icu4c-78.3-dev",
+					"/nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3",
+				],
+			},
+			"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7": {
+				"narHash": "sha256-1X96L5HtjzCgoCefq8AJRUpFSa17v+t4ifbKD1OIKX0=",
+				"narSize": 1209248,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7",
+				],
+			},
+			"/nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1": {
+				"narHash": "sha256-y64CKTIiLd9BPkDmxfJiSct4h7V3P/8SouFhTeOjkLc=",
+				"narSize": 1928616,
+				"references": [
+					"/nix/store/2yzrnybmshv43hh22bbfcn0nhj34yghp-db-4.8.30",
+					"/nix/store/7sw4rf00p0161r5bs930givq75aikw6x-audit-4.1.4-lib",
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/bv90l7ic5p0alcjqlcwmgxf76zx3zg20-systemd-minimal-libs-260.2",
+					"/nix/store/mlcv28rh7faq6iqmm9vkny11hbbicgir-libxcrypt-4.5.2",
+					"/nix/store/pv8aczqkk94gzxhx0gk168gpxcll0svi-linux-pam-1.7.1",
+				],
+			},
+			"/nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8": {
+				"narHash": "sha256-Hx+aldOWuM129EXR69PagIF7rCjWto4cdk5yrviqLUU=",
+				"narSize": 372320,
+				"references": [
+					"/nix/store/jp8ql2fnd61xhvb4vsfp0bqwrzf16qrp-libunistring-1.4.2",
+					"/nix/store/q0lbdx5yv93a3md74kjhm0v2kljjii89-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/q2mkz6ca1alqfqf750dygvakmq8kjrwz-gcc-16.2.0-libgcc": {
+				"narHash": "sha256-xB1g+UeyanBZ3S05VeEvG92IAdkdo3pqjTY7aZsS5uI=",
+				"narSize": 202344,
+			},
+			"/nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2": {
+				"narHash": "sha256-Eeb1efZr3blgXpU+VOZu9w1v+UZxyn63gE+Ls0qIr+o=",
+				"narSize": 830992,
+				"references": [
+					"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2",
+				],
+			},
+			"/nix/store/qcwnw71iksl68k7fipizi6wn0s1xms9v-patchelf-0.15.2": {
+				"narHash": "sha256-ZI2rHQggQEd/AtL215a8GQhthrA6Zkz2+xlnhBOjyoQ=",
+				"narSize": 250064,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+				],
+			},
+			"/nix/store/qppfiapixbahy4nfvqky1dv5b2xgkdx5-expand-response-params": {
+				"narHash": "sha256-Y58llqT61bP56ye3QMAH8tVrrdpNOhox7/dMyTTTNCY=",
+				"narSize": 16856,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/r9n1wja9zhj3w4r71pggxal3c6xqak2a-nghttp3-1.17.0": {
+				"narHash": "sha256-h6MYOYRIfLayAn7G3cKhZg3aVyhhZa/3xb/78SWtYTo=",
+				"narSize": 238008,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1": {
+				"narHash": "sha256-ZprfP/kpPB9JwMs161CWvYz+B9pp4qSMI1/uhBFzsn4=",
+				"narSize": 308776,
+				"references": [
+					"/nix/store/85lj8x78s9z5v8z8b5ik5phdcwri22ac-gmp-6.3.0",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/qa8pjnpxm0nkpci88dbig628hc7xxf67-mpfr-4.2.2",
+					"/nix/store/s4mrmq9aciz9r5kb37jzfc7cvgk3lnxb-libmpc-1.4.1",
+				],
+			},
+			"/nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib": {
+				"narHash": "sha256-8ukcxxHUvS4Ry22wSIPYtf5IcsIr7iT7pjlj4eoMDJU=",
+				"narSize": 235392,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/sky8mslz50n51np0z4vhdq61jba12fh2-nghttp2-1.70.0-lib",
+				],
+			},
+			"/nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin": {
+				"narHash": "sha256-9g9imCHMvK+GOE0HuQ8OBmMCoNRwUcvzDDHKEflxw2U=",
+				"narSize": 3073648,
+				"references": [
+					"/nix/store/g60m3aky9f59wgy1gi0y06xwmbw19d6m-xgcc-16.2.0-libgcc",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/srvyqaf88njyqsrs1ajz3hznvdqq8hlw-glibc-2.44-25-bin",
+				],
+			},
+			"/nix/store/vc5lcyxg999ix0wvm7wdhk8dkj625kdc-publicsuffix-list-0-unstable-2026-09-02": {
+				"narHash": "sha256-YKXVrvZDN96RuVZ0U0g9uxbjHcpnM1TZyxRgGkQbGwE=",
+				"narSize": 338304,
+			},
+			"/nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev": {
+				"narHash": "sha256-xp3TMSNrckW54gptO2Ybm0lK+0h2uaUBnh7NBH8o6qo=",
+				"narSize": 21792,
+				"references": [
+					"/nix/store/32cf1rhlcgg98cfsm3ls6y6d387i4g16-libedit-20260508-3.1",
+					"/nix/store/dgvn2c174c1fy0lcfyx0hzq76qn6jmnn-ncurses-6.6-dev",
+					"/nix/store/vx11qa5kb9zr187a7r1iw9i7828bnblk-libedit-20260508-3.1-dev",
+				],
+			},
+			"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2": {
+				"narHash": "sha256-gKSfI2tFALIM1lozPmFgGWYxsfncR5vbkwl8IfYFFWI=",
+				"narSize": 136672,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+				],
+			},
+			"/nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2": {
+				"narHash": "sha256-3EJmln7hpnK4XKih0LicRfi1hp2DaaDZBSdUm4xWf8g=",
+				"narSize": 706328,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/wpw9kk7qfndblw2017byjydbqq32sj01-pkg-config-0.29.2",
+				],
+			},
+			"/nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46": {
+				"narHash": "sha256-doCQ9jHc5JAZlk6qi8EcZZ0/boZ/LzQ33ngbQaGhFsY=",
+				"narSize": 34834384,
+				"references": [
+					"/nix/store/8wb7zk48s2iq3kix06vflp4dl5rpfsfs-binutils-2.46-lib",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/wgw25d181h0qks7qsfp1bh7c5nd3f0s7-zlib-1.3.2",
+					"/nix/store/y5sgl0vvrpbcwgjwpjs60r1hg0gi7i0n-binutils-2.46",
+				],
+			},
+			"/nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin": {
+				"narHash": "sha256-JYFBWDDcYG+r++QWAJCbq6GEpDZL5S46WOeGxdIFnwU=",
+				"narSize": 388760,
+				"references": [
+					"/nix/store/10dxp0qxqxxsyiljrh2kp0xqhz6arhcx-bash-5.3p15",
+					"/nix/store/3668q0d9zhc5n9l2pnyvpd44kz9bjsjm-gnugrep-3.12",
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/ph4ib8mxy5yrw40k7a1l03bfd58hq6wj-zstd-1.5.7",
+					"/nix/store/yfqdq38iw1k9n0a0w1ncsxpl2fs5gy94-zstd-1.5.7-bin",
+				],
+			},
+			"/nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8": {
+				"narHash": "sha256-jEPtbQ+C2ovjxm6nnAnDDzLwPrZp6haTcQjG3R6NkJU=",
+				"narSize": 368176,
+				"references": [
+					"/nix/store/ipz4lbivx3q7gr79130d6g5ix35vibnw-libunistring-1.4.2",
+					"/nix/store/zlvydh6q1rv1jza79b21yhi07ic0dkkg-libidn2-2.3.8",
+				],
+			},
+			"/nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3": {
+				"narHash": "sha256-HoC50SDUbhrvVxcX/gwdYmmOuk9e6Fbj9sCVIVW5lgE=",
+				"narSize": 41620296,
+				"references": [
+					"/nix/store/h4wfwic161kxrr74jlzla5lsm28hgary-glibc-2.44-25",
+					"/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib",
+					"/nix/store/zmcwdg75vlrrr65n28lb279xrm319712-icu4c-78.3",
+				],
+			},
+			"/nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib": {
+				"narHash": "sha256-4/nMObcilTiAeaLBG4iY4dDHVzp61DzOtHOQ+xwO3Rg=",
+				"narSize": 590536,
+				"references": [
+					"/nix/store/8kvxvr3pmsypxiypq4g8zy13glnfr7nx-glibc-2.42-67",
+					"/nix/store/kj73fnsp8vd3pr54j1i2acw94nzi63vw-krb5-1.22.2-lib",
+					"/nix/store/l0vl4dali2mvbpi30a8da1f71jl85myg-openssl-3.6.2",
+					"/nix/store/zyhz4k8gwfdha8q9bcrfy82l5vczd8xl-postgresql-17.10-lib",
+				],
+			},
+		},
+	},
+}

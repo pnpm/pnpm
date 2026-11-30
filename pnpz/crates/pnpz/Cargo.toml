@@ -25,6 +25,7 @@ path = "tests/suite.rs"
 
 [target.'cfg(unix)'.dependencies]
 pnpm-diagnostics = { workspace = true }
+pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }
 pnpz-nix-store = { workspace = true }
 
@@ -56,6 +57,7 @@ ed25519-dalek = { workspace = true }
 mockito = { workspace = true }
 pretty_assertions = { workspace = true }
 tempfile = { workspace = true }
+text-block-macros = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 
 [lints]

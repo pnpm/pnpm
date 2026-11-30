@@ -154,8 +154,8 @@ async fn add_writes_the_manifest_and_lockfile_and_run_finds_the_package() {
         "packages:\n- tool@1\n",
     );
     let lockfile = fs::read_to_string(project.path().join("pnpz-lock.yaml")).unwrap();
-    assert!(lockfile.contains(&format!("out: {tool}")), "{lockfile}");
-    assert!(lockfile.contains(&format!("{library}:")), "{lockfile}");
+    assert!(lockfile.contains(&format!(r#""out": "{tool}""#)), "{lockfile}");
+    assert!(lockfile.contains(&format!(r#""{library}": {{"#)), "{lockfile}");
 
     if !cfg!(target_os = "linux") || !can_mount_store(&remote, project.path()) {
         return;
@@ -296,7 +296,7 @@ async fn run_finds_a_package_that_comes_from_an_archive() {
         .success();
 
     let lockfile = fs::read_to_string(project.path().join("pnpz-lock.yaml")).unwrap();
-    assert!(lockfile.contains(&format!("out: {RELEASE_STORE_PATH}")), "{lockfile}");
+    assert!(lockfile.contains(&format!(r#""out": "{RELEASE_STORE_PATH}""#)), "{lockfile}");
     pnpz(&remote, project.path())
         .args(["install", "--frozen"])
         .assert()

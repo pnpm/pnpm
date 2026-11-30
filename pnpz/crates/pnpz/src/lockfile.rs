@@ -7,6 +7,11 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_lockfile::json_document::{
+    self,
+    Layout,
+    from_json_str,
+};
 use pnpz_nix_store::{
     NarHash,
     StorePath,
@@ -14,6 +19,10 @@ use pnpz_nix_store::{
 use serde::{
     Deserialize,
     Serialize,
+};
+use serde_json::{
+    Map,
+    Value,
 };
 use std::{
     collections::BTreeMap,
@@ -41,6 +50,9 @@ pub type Archives<'lockfile> = BTreeMap<&'lockfile StorePath, &'lockfile Archive
 /// It holds everything a frozen install trusts. A binary cache is then only
 /// asked where an archive is, and what is unpacked is checked against
 /// `nar_hash`, wherever it was downloaded from.
+///
+/// The file is written in the [syntax](json_document) of pnpm's JSON
+/// lockfile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Lockfile {
@@ -158,10 +170,28 @@ pub enum LockfileError {
     Write { path: PathBuf, source: io::Error },
     #[display("{} is not a valid lockfile: {source}", path.display())]
     #[diagnostic(code(ERR_PNPZ_LOCKFILE_INVALID))]
-    Invalid { path: PathBuf, source: yaml_serde::Error },
+    Invalid { path: PathBuf, source: serde_json::Error },
     #[display("{} has lockfile version {found}, and this pnpz reads version {LOCKFILE_VERSION}", path.display())]
     #[diagnostic(code(ERR_PNPZ_LOCKFILE_VERSION))]
     UnsupportedVersion { path: PathBuf, found: u32 },
+}
+
+/// A blank line between the sections of the document and between the
+/// entries of each section. Every collection spans lines.
+struct Sections;
+
+impl Layout for Sections {
+    fn separates_with_blank_lines(&self, level: usize, _: Option<&str>) -> bool {
+        level <= 1
+    }
+
+    fn is_one_line_map(&self, _: usize, _: Option<&str>, _: &Map<String, Value>) -> bool {
+        false
+    }
+
+    fn is_one_line_list(&self, _: usize, _: Option<&str>) -> bool {
+        false
+    }
 }
 
 impl Lockfile {
@@ -172,7 +202,7 @@ impl Lockfile {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(source) => return Err(LockfileError::Read { path, source }),
         };
-        let lockfile: Self = match yaml_serde::from_str(&text) {
+        let lockfile: Self = match from_json_str(&text) {
             Ok(lockfile) => lockfile,
             Err(source) => return Err(LockfileError::Invalid { path, source }),
         };
@@ -185,7 +215,8 @@ impl Lockfile {
 
     pub fn save(&self, directory: &Path) -> Result<(), LockfileError> {
         let path = directory.join(LOCKFILE_NAME);
-        let text = yaml_serde::to_string(self).expect("a lockfile serializes to YAML");
+        let document = serde_json::to_value(self).expect("a lockfile serializes to JSON");
+        let text = json_document::to_string(&document, &Sections);
         fs::write(&path, text).map_err(|source| LockfileError::Write { path, source })
     }
 

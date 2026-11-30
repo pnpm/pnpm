@@ -136,6 +136,7 @@ database tests against them. It needs Linux, and no Docker.
 | Name and version to store paths | The catalog, [`src/catalog.rs`](./crates/pnpz/src/catalog.rs). The proof of concept reads the public Nixhub index, and [picks the version](#versions) itself. |
 | Store path to its dependencies | The `.narinfo` documents of the binary cache, followed until the closure is complete. |
 | Trust | Each `.narinfo` must carry an ed25519 signature by a trusted key, by default the key of `cache.nixos.org`. The lockfile records each archive's hash. |
+| Lockfile | `pnpz-lock.yaml` is JSON with a trailing comma after every entry, the syntax of pnpm's lockfile version 13, read and written by [pnpm's code](../pnpm/crates/lockfile/src/json_document.rs). It is also valid YAML, though PyYAML's default loader rejects its tabs. |
 | Download | Archives are decompressed (zstd or xz), unpacked, and hashed in one pass, then moved into the store. |
 | Running | Binaries from nixpkgs refer to `/nix/store` by absolute path. See [Where the store lives](#where-the-store-lives). |
 

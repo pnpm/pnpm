@@ -399,7 +399,7 @@ pnpr-shared-artifacts = 3
 pnpr-sql = 3
 pnpr-storage = 11
 pnpr-upstream = 7
-pnpz = 3
+pnpz = 4
 
 # The accepted number of workspace crates whose items each crate names in its
 # public signatures without re-exporting them. A caller that uses such an item
