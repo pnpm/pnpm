@@ -103,3 +103,28 @@ fn diff_generation_rejects_replacing_a_directory_with_a_file() {
         } if path == "lib"
     ));
 }
+
+#[test]
+fn diff_generation_rejects_replacing_empty_or_ds_store_only_directories_with_files() {
+    for include_ds_store in [false, true] {
+        let before = tempfile::tempdir().expect("before dir");
+        let after = tempfile::tempdir().expect("after dir");
+        std::fs::create_dir(before.path().join("lib")).expect("create prior directory");
+        if include_ds_store {
+            std::fs::write(before.path().join("lib/.DS_Store"), "metadata")
+                .expect("prior metadata file");
+        }
+        std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
+
+        let error = super::diff_folders_with_diffy(before.path(), after.path())
+            .expect_err("a file cannot replace a directory");
+
+        assert!(matches!(
+            error,
+            PatchCommitError::UnsupportedFile {
+                path,
+                reason: "files cannot replace directories in WebContainers",
+            } if path == "lib"
+        ));
+    }
+}

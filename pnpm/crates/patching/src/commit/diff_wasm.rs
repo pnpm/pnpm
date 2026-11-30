@@ -2,7 +2,10 @@ use super::PatchCommitError;
 #[cfg(any(unix, target_family = "wasm"))]
 use std::io;
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     fmt,
     fs,
     io::Read as _,
@@ -28,36 +31,28 @@ pub(super) fn diff_folders_with_diffy(
     folder_a: &Path,
     folder_b: &Path,
 ) -> Result<String, PatchCommitError> {
-    let files_a = read_diff_files(folder_a)?;
-    let files_b = read_diff_files(folder_b)?;
-    reject_directory_to_file_replacements(&files_a, &files_b)?;
-    let names: std::collections::BTreeSet<_> = files_a
+    let before = read_diff_files(folder_a)?;
+    let after = read_diff_files(folder_b)?;
+    reject_directory_to_file_replacements(&before, &after)?;
+    let names: BTreeSet<_> = before.files
         .keys()
-        .chain(files_b.keys())
+        .chain(after.files.keys())
         .collect();
     let mut output = String::new();
     for name in names {
-        append_changed_file_diff(&mut output, name, files_a.get(name), files_b.get(name))?;
+        append_changed_file_diff(&mut output, name, before.files.get(name), after.files.get(name))?;
     }
     Ok(output)
 }
 
 #[cfg(any(target_family = "wasm", test))]
 fn reject_directory_to_file_replacements(
-    before: &BTreeMap<PathBuf, DiffFile>,
-    after: &BTreeMap<PathBuf, DiffFile>,
+    before: &DiffSnapshot,
+    after: &DiffSnapshot,
 ) -> Result<(), PatchCommitError> {
-    let before_directories: std::collections::BTreeSet<_> = before
-        .keys()
-        .flat_map(|path| {
-            path.ancestors()
-                .skip(1)
-                .map(Path::to_path_buf)
-        })
-        .collect();
-    if let Some((path, _)) = after
+    if let Some((path, _)) = after.files
         .iter()
-        .find(|(path, file)| !file.is_symlink && before_directories.contains(*path))
+        .find(|(path, file)| !file.is_symlink && before.directories.contains(*path))
     {
         return Err(PatchCommitError::UnsupportedFile {
             path: path.to_string_lossy().into_owned(),
@@ -222,20 +217,27 @@ struct DiffFile {
     mode: &'static str,
 }
 
+#[derive(Default)]
 #[cfg(any(target_family = "wasm", test))]
-fn read_diff_files(root: &Path) -> Result<BTreeMap<PathBuf, DiffFile>, PatchCommitError> {
-    let mut files = BTreeMap::new();
+struct DiffSnapshot {
+    files: BTreeMap<PathBuf, DiffFile>,
+    directories: BTreeSet<PathBuf>,
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn read_diff_files(root: &Path) -> Result<DiffSnapshot, PatchCommitError> {
+    let mut snapshot = DiffSnapshot::default();
     let mut total_bytes = 0_u64;
     let mut total_entries = 0;
-    read_diff_files_from(root, root, &mut files, &mut total_bytes, &mut total_entries)?;
-    Ok(files)
+    read_diff_files_from(root, root, &mut snapshot, &mut total_bytes, &mut total_entries)?;
+    Ok(snapshot)
 }
 
 #[cfg(any(target_family = "wasm", test))]
 fn read_diff_files_from(
     root: &Path,
     dir: &Path,
-    files: &mut BTreeMap<PathBuf, DiffFile>,
+    snapshot: &mut DiffSnapshot,
     total_bytes: &mut u64,
     total_entries: &mut usize,
 ) -> Result<(), PatchCommitError> {
@@ -248,14 +250,19 @@ fn read_diff_files_from(
         enforce_entry_limit(&path, total_entries)?;
         let metadata = entry_metadata(&path)?;
         if metadata.is_dir() {
-            read_diff_files_from(root, &path, files, total_bytes, total_entries)?;
+            snapshot.directories.insert(
+                path.strip_prefix(root)
+                    .expect("diff directory is below its root")
+                    .to_path_buf(),
+            );
+            read_diff_files_from(root, &path, snapshot, total_bytes, total_entries)?;
         } else if path
             .file_name()
             .is_some_and(|name| name == ".DS_Store")
         {
             continue;
         } else {
-            read_diff_file(root, &path, &metadata, files, total_bytes)?;
+            read_diff_file(root, &path, &metadata, &mut snapshot.files, total_bytes)?;
         }
     }
     Ok(())
