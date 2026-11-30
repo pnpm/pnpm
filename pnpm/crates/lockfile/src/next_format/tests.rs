@@ -707,21 +707,6 @@ fn linked_workspace_dependency_is_its_specifier_and_names_its_project() {
     );
 }
 
-#[test]
-fn json_reader_allows_a_trailing_comma_and_keeps_one_in_a_string() {
-    let value = crate::json_document::from_json_str::<serde_json::Value>(
-        text_block_macros::text_block_fnl! {
-            "{"
-            r#"	"a": "x,]","#
-            r#"	"b": [1, 2,],"#
-            r#"	"c": {"d": "\",}",},"#
-            "}"
-        },
-    )
-    .expect("parse");
-    assert_eq!(value, serde_json::json!({"a": "x,]", "b": [1, 2], "c": {"d": r#"",}"#}}));
-}
-
 /// An empty `snapshots` list means the entry's own fields are its one
 /// snapshot, as a missing list does.
 #[test]

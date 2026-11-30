@@ -1,6 +1,8 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
+pub mod json_document;
+
 pub use catalog_snapshots::*;
 pub use comver::*;
 pub use env_lockfile::*;
@@ -55,7 +57,6 @@ mod git_merge_file;
 mod implied_version;
 mod injected_deps;
 mod integrity_target;
-mod json_document;
 mod lazy_lockfile;
 mod load_lockfile;
 mod lockfile_version;

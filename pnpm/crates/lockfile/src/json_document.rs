@@ -1,17 +1,39 @@
-//! A lockfile document written as JSON, the next format's syntax: reading
-//! it with a trailing comma allowed after the last entry of a collection,
-//! and finding its `lockfileVersion` without parsing it.
+//! The syntax of a lockfile that is written as JSON, as the next format is:
+//! indented with one tab per level, with a trailing comma after every entry
+//! of a multi-line collection.
+//!
+//! - That is YAML flow style with every scalar double-quoted, so a YAML
+//!   reader parses the file as the same document, and a lockfile keeps its
+//!   `.yaml` name and its readers.
+//! - A JSON reader that allows the trailing comma parses it several times
+//!   faster than a YAML reader.
+//! - A tab is a tenth of the file's bytes smaller than two spaces and is
+//!   separation whitespace inside a flow collection, where YAML allows it.
+//! - A map that spans lines has one entry per line and closes with its own
+//!   `},` line, so two branches that change adjacent entries, or different
+//!   fields of the same entry, merge without a conflict.
+//!
+//! A [`Layout`] says which collections sit on one line and which maps
+//! separate their entries with a blank line.
+
+pub use write::{
+    Layout,
+    to_string,
+};
 
 use serde::de::DeserializeOwned;
 
+mod write;
+
 /// Whether the document is written as JSON rather than YAML block style.
-pub(crate) fn is_json_document(document: &str) -> bool {
+#[must_use]
+pub fn is_json_document(document: &str) -> bool {
     document.trim_start().starts_with('{')
 }
 
 /// The document parsed as JSON, with a trailing comma allowed after the last
-/// entry of a collection, as the next format writes.
-pub(crate) fn from_json_str<Document: DeserializeOwned>(
+/// entry of a collection.
+pub fn from_json_str<Document: DeserializeOwned>(
     document: &str,
 ) -> Result<Document, serde_json::Error> {
     let mut bytes = document.as_bytes().to_vec();
