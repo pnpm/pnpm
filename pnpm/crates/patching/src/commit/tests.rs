@@ -121,6 +121,7 @@ fn patch_commit_diffy_rejects_files_with_too_many_lines() {
     let before = tempdir().expect("before dir");
     let after = tempdir().expect("after dir");
     let lines = "line\n".repeat(super::diff_wasm::MAX_DIFF_LINES + 1);
+    fs::write(before.path().join("large.txt"), "original\n").unwrap();
     fs::write(after.path().join("large.txt"), lines).unwrap();
 
     let error = super::diff_folders_with_diffy(before.path(), after.path())
