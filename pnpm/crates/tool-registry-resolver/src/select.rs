@@ -1,0 +1,132 @@
+//! Choosing the release a selector names.
+
+use jiff::Timestamp;
+use node_semver::{
+    Range,
+    Version,
+};
+
+use crate::{
+    entry::Entry,
+    expression::{
+        ExpressionError,
+        evaluate,
+    },
+    release::Release,
+};
+
+/// A release a tool can be installed from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate<'a> {
+    pub release: &'a Release,
+    /// The version the lockfile records: the tag without the entry's
+    /// `version_prefix` and without a leading `v`.
+    pub version: String,
+    semver: Option<Version>,
+}
+
+/// The releases of `entry`'s tool among `releases`: those whose tag has the
+/// entry's `version_prefix` and passes its `version_filter`.
+pub fn candidates<'a>(
+    entry: &Entry,
+    releases: &'a [Release],
+) -> Result<Vec<Candidate<'a>>, ExpressionError> {
+    let prefix = entry.text("version_prefix").unwrap_or_default();
+    let mut found = Vec::new();
+    for release in releases.iter().filter(|release| !release.draft) {
+        let Some(version) = release.tag.strip_prefix(prefix) else {
+            continue;
+        };
+        let context = entry.version_context(&release.tag);
+        let passes = entry.text("version_filter").map(|filter| evaluate(filter, context));
+        if !passes.transpose()?.unwrap_or(true) || !is_recordable(version) {
+            continue;
+        }
+        let version = version
+            .strip_prefix('v')
+            .unwrap_or(version)
+            .to_string();
+        let semver = Version::parse(&version).ok();
+        found.push(Candidate { release, version, semver });
+    }
+    Ok(found)
+}
+
+/// A version becomes part of a lockfile key, which gives these characters a
+/// meaning of their own.
+fn is_recordable(version: &str) -> bool {
+    let is_reserved = |character: char| {
+        character.is_whitespace() || matches!(character, '@' | '/' | '\\' | ':' | '(' | ')')
+    };
+    !version.is_empty() && !version.contains(is_reserved)
+}
+
+impl Candidate<'_> {
+    fn is_stable(&self) -> bool {
+        let has_prerelease = self.semver
+            .as_ref()
+            .is_some_and(|semver| !semver.pre_release.is_empty());
+        !self.release.prerelease && !has_prerelease
+    }
+
+    /// Whether the release was published by `cutoff`. A release without a
+    /// publication time counts as published.
+    #[must_use]
+    pub fn is_published_by(&self, cutoff: Option<Timestamp>) -> bool {
+        match (self.release.published_time(), cutoff) {
+            (Some(published_at), Some(cutoff)) => published_at <= cutoff,
+            _ => true,
+        }
+    }
+
+    fn has_name(&self, selector: &str) -> bool {
+        let tag = self.release.tag.as_str();
+        tag == selector || self.version == selector || tag.ends_with(&format!("v{selector}"))
+    }
+}
+
+/// The candidate `selector` names: the newest version in a semver range, the
+/// newest stable version for no selector or `latest`, or the release whose
+/// tag or version is the selector.
+#[must_use]
+pub fn select<'c, 'a>(
+    candidates: &'c [Candidate<'a>],
+    selector: &str,
+) -> Option<&'c Candidate<'a>> {
+    let selector = selector.trim();
+    if selector.is_empty() || selector == "latest" {
+        return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
+    }
+    let in_range = Range::parse(selector)
+        .ok()
+        .and_then(|range| {
+            let satisfies = |candidate: &&Candidate<'_>| {
+                candidate.semver
+                    .as_ref()
+                    .is_some_and(|semver| semver.satisfies(&range))
+            };
+            newest(candidates.iter().filter(satisfies))
+        });
+    in_range.or_else(|| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.has_name(selector))
+    })
+}
+
+/// The highest version, or the first candidate when none is a semver
+/// version: releases are listed newest first.
+fn newest<'c, 'a>(
+    mut candidates: impl Iterator<Item = &'c Candidate<'a>>,
+) -> Option<&'c Candidate<'a>>
+where
+    'a: 'c,
+{
+    let first = candidates.next()?;
+    Some(candidates.fold(first, |best, candidate| {
+        if candidate.semver.is_some() && candidate.semver > best.semver { candidate } else { best }
+    }))
+}
+
+#[cfg(test)]
+mod tests;

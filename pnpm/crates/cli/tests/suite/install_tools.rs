@@ -1,0 +1,193 @@
+//! Installing a tool of the tool registry from a lockfile, and the rules
+//! about where a manifest may list one.
+
+use assert_cmd::prelude::*;
+use command_extra::CommandExtra;
+use pnpm_graph_hasher::{
+    host_arch,
+    host_platform,
+};
+use serde_json::json;
+use std::{
+    fs,
+    path::Path,
+    process::Command,
+};
+
+use crate::install_runtimes::prepare_workspace;
+
+const SCRIPT: &str = "#!/bin/sh\necho tool-ran\n";
+
+fn command(workspace: &Path) -> Command {
+    Command::cargo_bin("pnpm").unwrap().with_current_dir(workspace)
+}
+
+/// A lockfile that pins `tool:acme/tool@^1.2.0` to a program served at
+/// `url`, for the host only.
+fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
+    let command_path = if host_platform() == "win32" { "tool.exe" } else { "tool" };
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            ".": {
+                "devDependencies": {
+                    "tool": {
+                        "specifier": "tool:acme/tool@^1.2.0",
+                        "version": "@acme/tool@runtime:1.2.3",
+                    },
+                },
+            },
+        },
+        "packages": {
+            "@acme/tool@runtime:1.2.3": {
+                "hasBin": true,
+                "version": "1.2.3",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
+                        "resolution": {
+                            "type": "binary",
+                            "archive": "file",
+                            "url": url,
+                            "integrity": integrity,
+                            "bin": { "tool": command_path },
+                        },
+                    }],
+                },
+            },
+        },
+        "snapshots": { "@acme/tool@runtime:1.2.3": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+}
+
+fn integrity_of(bytes: &[u8]) -> String {
+    ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(bytes)
+        .result()
+        .to_string()
+}
+
+#[test]
+fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let download = server
+        .mock("GET", "/tool-download")
+        .with_body(SCRIPT)
+        .expect(1)
+        .create();
+    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let url = format!("{}/tool-download", server.url());
+    write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    download.assert();
+    let program = workspace
+        .join("node_modules/tool")
+        .join(if host_platform() == "win32" { "tool.exe" } else { "tool" });
+    assert_eq!(fs::read_to_string(&program).unwrap(), SCRIPT);
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(workspace.join("node_modules/tool/package.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["name"], "@acme/tool");
+    assert_eq!(manifest["version"], "1.2.3");
+    #[cfg(unix)]
+    {
+        let output = Command::new(workspace.join("node_modules/.bin/tool")).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+    }
+
+    // A second install needs neither the lockfile's URL nor the network.
+    fs::remove_dir_all(workspace.join("node_modules")).unwrap();
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+    assert!(program.exists());
+}
+
+#[test]
+fn a_download_that_does_not_match_its_hash_is_not_installed() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "fetchRetryMintimeout: 1\nfetchRetryMaxtimeout: 1\n");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/tool-download")
+        .with_body("something else")
+        .create();
+    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let url = format!("{}/tool-download", server.url());
+    write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
+
+    let output = command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Integrity check failed"), "stderr was:\n{stderr}");
+    assert!(!workspace.join("node_modules/tool").exists());
+}
+
+#[test]
+fn a_tool_outside_dev_dependencies_fails_the_install() {
+    for field in ["dependencies", "optionalDependencies"] {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = prepare_workspace(&root, "");
+        let manifest = json!({ "name": "app", field: { "tool": "tool:acme/tool@^1.2.0" } });
+        fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+
+        let output = command(&workspace)
+            .with_args(["install"])
+            .output()
+            .unwrap();
+
+        assert!(!output.status.success(), "{field}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let expected =
+            format!("The {field} field named 'tool' of package 'app' asks for a registry tool");
+        assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
+        assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
+    }
+}
+
+#[test]
+fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let dependency = workspace.join("vendored");
+    fs::create_dir(&dependency).unwrap();
+    let dependency_manifest = json!({
+        "name": "vendored",
+        "version": "1.0.0",
+        "dependencies": { "tool": "tool:acme/tool@^1.2.0" },
+    });
+    fs::write(dependency.join("package.json"), dependency_manifest.to_string()).unwrap();
+    let manifest = json!({ "name": "app", "dependencies": { "vendored": "file:./vendored" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+
+    let output = command(&workspace)
+        .with_args(["install"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("depends on a registry tool: 'tool@tool:acme/tool@^1.2.0'"),
+        "stderr was:\n{stderr}",
+    );
+}

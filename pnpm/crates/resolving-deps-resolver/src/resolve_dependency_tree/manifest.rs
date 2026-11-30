@@ -9,6 +9,7 @@ use pnpm_package_manifest::{
     is_truthy,
 };
 use pnpm_patching::get_patch_info;
+use pnpm_tool_protocol::RegistryToolRequest;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -307,6 +308,13 @@ fn collect_deps(
         }
         if bundled.contains(name.as_str()) {
             continue;
+        }
+        if RegistryToolRequest::of_dependency(name, range_str).is_some() {
+            return Err(ResolveDependencyTreeError::RegistryToolInDependency {
+                parent: parent.to_string(),
+                alias: name.clone(),
+                specifier: range_str.to_string(),
+            });
         }
         out.push(DependencySpec {
             alias: name.clone(),

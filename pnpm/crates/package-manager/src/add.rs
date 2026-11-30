@@ -43,6 +43,8 @@ use manifest::{
 
 mod source;
 
+mod tool;
+
 use crate::{
     CatalogVersionMismatchError,
     CommandLockfile,
@@ -222,6 +224,25 @@ pub enum AddError {
     /// specifier does.
     #[diagnostic(transparent)]
     ParseJsrSpecifier(#[error(source)] ParseJsrSpecifierError),
+
+    /// Resolving a registry tool selector, to name the version `add` saves,
+    /// failed.
+    #[cfg(feature = "runtime-provisioning")]
+    #[display("{_0}")]
+    #[diagnostic(code(ERR_PNPM_TOOL_RESOLUTION_FAILURE))]
+    ResolveTool(#[error(source)] pnpm_resolving_resolver_base::ResolveError),
+
+    #[display("{name} is a registry tool, which can only be a development dependency")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
+        help(
+            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the tool: protocol."
+        )
+    )]
+    ToolOutsideDevDependencies {
+        #[error(not(source))]
+        name: String,
+    },
 
     /// `minimumReleaseAgeExclude` contained an invalid rule.
     #[display("Invalid value in minimumReleaseAgeExclude: {_0}")]

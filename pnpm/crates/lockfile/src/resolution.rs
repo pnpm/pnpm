@@ -203,6 +203,9 @@ pub enum BinarySpec {
 pub enum BinaryArchive {
     Tarball,
     Zip,
+    /// The download is the program itself, not an archive. It is stored as
+    /// one executable file, under the path [`BinaryResolution::bin`] names.
+    File,
 }
 
 /// For a downloaded binary archive (a JavaScript runtime: Node, Deno,

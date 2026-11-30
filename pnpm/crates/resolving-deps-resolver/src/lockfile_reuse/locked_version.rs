@@ -80,6 +80,14 @@ fn runtime_range(range: &str) -> Option<IncludePrereleaseRange> {
 }
 
 fn split_release_channel(selector: &str) -> (Option<&str>, &str) {
+    // The name of a registry tool takes the place of a channel:
+    // `jqlang/jq@^1.8.2` keeps only a pin of `jqlang/jq`.
+    if let Some(named) = selector
+        .split_once('@')
+        .filter(|(name, _)| name.contains('/'))
+    {
+        return (Some(named.0), named.1);
+    }
     match selector.split_once('/') {
         Some((channel, range)) => (Some(channel), range),
         None => (None, selector),

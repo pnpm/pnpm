@@ -12,6 +12,7 @@ use pnpm_package_manifest::{
     PackageManifest,
 };
 use pnpm_resolving_resolver_base::is_acceptable_peer_spec;
+use pnpm_tool_protocol::RegistryToolRequest;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -106,6 +107,7 @@ where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
     validate_peer_dependencies(manifest)?;
+    validate_registry_tools(manifest)?;
     let included: Vec<DependencyGroup> = dependency_groups.into_iter().collect();
     let mut groups: Vec<DependencyGroup> = Vec::new();
     if auto_install_peers || included.contains(&DependencyGroup::Peer) {
@@ -155,6 +157,27 @@ fn validate_peer_dependencies(
             return Err(ResolveDependencyTreeError::InvalidPeerDependencySpecification {
                 dep_name: dep_name.to_string(),
                 project_id: manifest_project_id(manifest),
+                specifier: specifier.to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Reject a registry tool that a project lists outside `devDependencies`.
+/// Any other field of a published package is installed by its consumers.
+fn validate_registry_tools(manifest: &PackageManifest) -> Result<(), ResolveDependencyTreeError> {
+    for group in [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Peer] {
+        let listed = manifest
+            .dependencies([group])
+            .find(|(alias, specifier)| {
+                RegistryToolRequest::of_dependency(alias, specifier).is_some()
+            });
+        if let Some((dep_name, specifier)) = listed {
+            return Err(ResolveDependencyTreeError::RegistryToolOutsideDevDependencies {
+                dep_name: dep_name.to_string(),
+                project_id: manifest_project_id(manifest),
+                field: group.into(),
                 specifier: specifier.to_string(),
             });
         }

@@ -3,6 +3,7 @@ use pnpm_engine_pm_yarn_resolver::YarnResolver;
 use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
 use pnpm_resolving_resolver_base::Resolver;
+use pnpm_tool_registry_resolver::ToolRegistryResolver;
 use std::sync::Arc;
 
 pub(super) fn runtime_resolvers(
@@ -20,6 +21,11 @@ pub(super) fn runtime_resolvers(
                 .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun)),
         ),
         Box::new(YarnResolver::new(
+            Arc::clone(inputs.fetching.http_client),
+            inputs.config.tls.strict_ssl.unwrap_or(true),
+        )),
+        // Last, so that a built-in tool's own resolver answers for its name.
+        Box::new(ToolRegistryResolver::new(
             Arc::clone(inputs.fetching.http_client),
             inputs.config.tls.strict_ssl.unwrap_or(true),
         )),

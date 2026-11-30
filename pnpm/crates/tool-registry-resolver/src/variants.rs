@@ -1,0 +1,141 @@
+//! The lockfile variants of one version of a tool: one download per
+//! platform, each with its hash.
+
+use pnpm_crypto_shasums_file::sha256_hex_to_sri;
+use pnpm_lockfile::{
+    BinaryArchive,
+    BinaryResolution,
+    BinarySpec,
+    LockfileResolution,
+    PlatformAssetResolution,
+    PlatformAssetTarget,
+};
+use ssri::Integrity;
+
+use crate::{
+    asset::{
+        Asset,
+        AssetError,
+        Format,
+        Source,
+        asset_for,
+    },
+    entry::Entry,
+    platform::{
+        Libc,
+        Target,
+        targets,
+    },
+    release::Release,
+};
+
+/// One platform's download, before its hash is known.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Download {
+    pub target: Target,
+    pub url: String,
+    pub asset: Asset,
+    /// The hash GitHub reports for the asset. `None` leaves the download to
+    /// be hashed.
+    pub integrity: Option<Integrity>,
+}
+
+/// The downloads of `release` for every platform `entry` lists, where
+/// `entry` holds the fields of the release's version.
+///
+/// A platform whose asset the release lacks is left out, as is one pnpm
+/// cannot unpack. The first error is returned when no platform is left.
+pub fn downloads(entry: &Entry, release: &Release) -> Result<Vec<Download>, AssetError> {
+    let context = entry.version_context(&release.tag);
+    let mut found = Vec::new();
+    let mut first_error = None;
+    for target in targets(entry) {
+        match asset_for(&target.fields_of(entry), &target, context) {
+            Ok(Some(asset)) => found.extend(download(target, asset, release)),
+            Ok(None) => {}
+            Err(error @ (AssetError::UnsupportedType(_) | AssetError::NotInstallable(_))) => {
+                return Err(error);
+            }
+            Err(error) => first_error = first_error.or(Some(error)),
+        }
+    }
+    match (found.is_empty(), first_error) {
+        (true, Some(error)) => Err(error),
+        _ => Ok(found),
+    }
+}
+
+fn download(target: Target, asset: Asset, release: &Release) -> Option<Download> {
+    let (url, integrity) = match &asset.source {
+        Source::Url(url) => (url.clone(), None),
+        Source::ReleaseAsset(name) => {
+            let file = release.assets
+                .iter()
+                .find(|file| &file.name == name)?;
+            let digest = file.digest
+                .as_deref()
+                .and_then(|digest| digest.strip_prefix("sha256:"));
+            let integrity = digest
+                .and_then(sha256_hex_to_sri)
+                .map(|sri| sri.parse())
+                .and_then(Result::ok);
+            (file.url.clone(), integrity)
+        }
+    };
+    Some(Download { target, url, asset, integrity })
+}
+
+/// The lockfile variants of `downloads`. Platforms that share a download
+/// share a variant. A download without a hash is left out.
+#[must_use]
+pub fn variants(downloads: &[Download]) -> Vec<PlatformAssetResolution> {
+    let mut variants: Vec<PlatformAssetResolution> = Vec::new();
+    for download in downloads {
+        let Some(integrity) = download.integrity.clone() else {
+            continue;
+        };
+        let resolution = LockfileResolution::Binary(BinaryResolution {
+            url: download.url.clone(),
+            integrity,
+            bin: BinarySpec::Map(download.asset.commands.clone()),
+            archive: archive_of(download.asset.format),
+            prefix: None,
+        });
+        let targets = lockfile_targets(&download.target);
+        match variants
+            .iter_mut()
+            .find(|variant| variant.resolution == resolution)
+        {
+            Some(variant) => variant.targets.extend(targets),
+            None => variants.push(PlatformAssetResolution { resolution, targets }),
+        }
+    }
+    variants
+}
+
+fn archive_of(format: Format) -> BinaryArchive {
+    match format {
+        Format::TarGz => BinaryArchive::Tarball,
+        Format::Zip => BinaryArchive::Zip,
+        Format::File => BinaryArchive::File,
+    }
+}
+
+/// The lockfile marks only a musl build. A Linux download of an entry that
+/// does not tell the C libraries apart is offered to both, since most such
+/// programs are linked statically.
+fn lockfile_targets(target: &Target) -> Vec<PlatformAssetTarget> {
+    let with_libc = |libc: Option<&str>| PlatformAssetTarget {
+        os: target.os().to_string(),
+        cpu: target.cpu().to_string(),
+        libc: libc.map(str::to_string),
+    };
+    match (target.goos, target.libc) {
+        ("linux", None) => vec![with_libc(None), with_libc(Some(Libc::Musl.as_str()))],
+        (_, Some(Libc::Musl)) => vec![with_libc(Some(Libc::Musl.as_str()))],
+        _ => vec![with_libc(None)],
+    }
+}
+
+#[cfg(test)]
+mod tests;

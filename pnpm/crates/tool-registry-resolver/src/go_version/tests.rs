@@ -1,0 +1,65 @@
+use super::{
+    ConstraintError,
+    GoVersion,
+    satisfies,
+};
+use pretty_assertions::assert_eq;
+
+fn version(text: &str) -> GoVersion {
+    GoVersion::parse(text).unwrap_or_else(|| panic!("{text} should parse"))
+}
+
+#[test]
+fn a_version_has_any_number_of_segments_and_an_optional_v() {
+    assert_eq!(version("v1.2"), version("1.2.0"));
+    assert_eq!(version("1.2.3.4").cmp(&version("1.2.3")), std::cmp::Ordering::Greater);
+    assert_eq!(version("1.2.3+build.5"), version("1.2.3"));
+}
+
+#[test]
+fn a_tag_that_is_not_a_version_does_not_parse() {
+    for text in ["", "latest", "nightly-2024", "1.2.x", "1.2.3-", "jq-1.7"] {
+        assert_eq!(GoVersion::parse(text), None, "{text}");
+    }
+}
+
+#[test]
+fn a_prerelease_is_older_than_its_release() {
+    assert!(version("1.0.0-rc.1") < version("1.0.0"));
+    assert!(version("1.0.0-rc.1") < version("1.0.0-rc.2"));
+    assert!(version("1.0.0-rc.2") < version("1.0.0-rc.10"));
+    assert!(version("1.0.0-alpha") < version("1.0.0-beta"));
+    assert!(version("1.0.0-1") < version("1.0.0-alpha"));
+    assert!(version("1.0.0beta1") < version("1.0.0"));
+}
+
+#[test]
+fn an_ordering_constraint_never_matches_a_prerelease_it_does_not_name() {
+    assert_eq!(satisfies(&version("1.0.0-rc.1"), "<= 2.0.0"), Ok(false));
+    assert_eq!(satisfies(&version("1.0.0-rc.1"), ">= 0.5.0"), Ok(false));
+    assert_eq!(satisfies(&version("1.0.0-beta"), "<= 1.0.0-beta"), Ok(true));
+    assert_eq!(satisfies(&version("1.0.0-alpha"), "<= 1.0.0-beta"), Ok(true));
+    assert_eq!(satisfies(&version("1.1.0-alpha"), "<= 1.0.0-beta"), Ok(false));
+}
+
+#[test]
+fn every_part_of_a_constraint_has_to_hold() {
+    assert_eq!(satisfies(&version("1.5.0"), ">= 1.0.0, < 2.0.0"), Ok(true));
+    assert_eq!(satisfies(&version("2.0.0"), ">= 1.0.0, < 2.0.0"), Ok(false));
+    assert_eq!(satisfies(&version("1.5.0"), ">=1.0.0,<=1.5"), Ok(true));
+    assert_eq!(satisfies(&version("1.5.0"), "= 1.5.0"), Ok(true));
+    assert_eq!(satisfies(&version("1.5.0"), "1.5"), Ok(true));
+    assert_eq!(satisfies(&version("1.5.0"), "!= 1.5.0"), Ok(false));
+}
+
+#[test]
+fn an_operator_the_registry_does_not_use_is_an_error() {
+    assert_eq!(
+        satisfies(&version("1.5.0"), "~> 1.0"),
+        Err(ConstraintError::UnknownOperator("~>".to_string())),
+    );
+    assert_eq!(
+        satisfies(&version("1.5.0"), "<= next"),
+        Err(ConstraintError::InvalidVersion("next".to_string())),
+    );
+}

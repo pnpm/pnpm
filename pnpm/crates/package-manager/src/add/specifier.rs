@@ -38,6 +38,7 @@ use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
+use pnpm_tool_protocol::RegistryToolRequest;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
@@ -216,6 +217,13 @@ pub(super) async fn bare_save_specifier(
     if let Some(ProtocolSelector::Npm { name, spec }) = npm_alias_target(package_selector)? {
         return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
             .await;
+    }
+    // `AddSelector::parse` already resolved a registry tool to the specifier
+    // it saves.
+    if let Some(spec) = explicit_spec.filter(|spec| {
+        RegistryToolRequest::of_dependency(package_name, spec).is_some()
+    }) {
+        return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(
         package_name,

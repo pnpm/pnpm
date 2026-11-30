@@ -263,6 +263,37 @@ pub enum ResolveDependencyTreeError {
         specifier: String,
     },
 
+    /// An importer lists a registry tool outside `devDependencies`.
+    #[display(
+        "The {field} field named '{dep_name}' of package '{project_id}' asks for a registry tool: '{specifier}'"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
+        help(
+            "A registry tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know the tool: protocol."
+        )
+    )]
+    RegistryToolOutsideDevDependencies {
+        #[error(not(source))]
+        dep_name: String,
+        project_id: String,
+        field: &'static str,
+        specifier: String,
+    },
+
+    /// A dependency's manifest asks for a registry tool.
+    #[display("{parent} depends on a registry tool: '{alias}@{specifier}'")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_IN_DEPENDENCY),
+        help("Only a project of the workspace can list a registry tool, in its devDependencies.")
+    )]
+    RegistryToolInDependency {
+        #[error(not(source))]
+        parent: String,
+        alias: String,
+        specifier: String,
+    },
+
     #[display("dependency graph exceeds maximum of {max_snapshots} package snapshots")]
     #[diagnostic(code(ERR_PNPR_GRAPH_TOO_LARGE))]
     SnapshotLimitExceeded {

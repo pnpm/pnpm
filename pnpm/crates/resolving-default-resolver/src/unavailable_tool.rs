@@ -12,7 +12,11 @@ use pnpm_resolving_resolver_base::{
     Resolver,
     WantedDependency,
 };
-use pnpm_tool_protocol::is_tool_specifier;
+use pnpm_tool_protocol::{
+    BUILT_IN_TOOLS,
+    RegistryToolRequest,
+    is_tool_specifier,
+};
 
 /// Raised by [`UnavailableToolResolver`] for a `runtime:` or `tool:` request.
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -23,7 +27,7 @@ pub struct RuntimeProvisioningUnavailableError {
     pub specifier: String,
 }
 
-/// Stands in for the node, deno, bun, and yarn resolvers in a chain built
+/// Stands in for the node, deno, bun, yarn, and registry tool resolvers in a chain built
 /// without the `runtime-provisioning` feature. It must come before the
 /// named-registry and local-path resolvers, which would otherwise claim or
 /// misreport the request.
@@ -40,7 +44,9 @@ impl Resolver for UnavailableToolResolver {
             let Some(specifier) = wanted_dependency.bare_specifier.as_deref() else {
                 return Ok(None);
             };
-            if !matches!(alias, "node" | "deno" | "bun" | "yarn") || !is_tool_specifier(specifier) {
+            let is_built_in = BUILT_IN_TOOLS.contains(&alias);
+            let is_registry_tool = RegistryToolRequest::of_dependency(alias, specifier).is_some();
+            if !is_tool_specifier(specifier) || !(is_built_in || is_registry_tool) {
                 return Ok(None);
             }
             Err(Box::new(RuntimeProvisioningUnavailableError {
