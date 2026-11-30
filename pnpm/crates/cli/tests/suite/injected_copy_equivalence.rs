@@ -306,48 +306,86 @@ macro_rules! matrix {
                     check,
                 };
 
-                fn layout(shared_lockfile: bool, hoisted: bool, deploy_all_files: bool) -> Layout {
-                    Layout { shared_lockfile, hoisted, deploy_all_files, source: $source_value }
-                }
+                const SOURCE: Source = $source_value;
 
                 #[test]
                 fn shared_isolated() {
-                    check(layout(true, false, false));
+                    check(Layout {
+                        shared_lockfile: true,
+                        hoisted: false,
+                        deploy_all_files: false,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn shared_hoisted() {
-                    check(layout(true, true, false));
+                    check(Layout {
+                        shared_lockfile: true,
+                        hoisted: true,
+                        deploy_all_files: false,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn dedicated_isolated() {
-                    check(layout(false, false, false));
+                    check(Layout {
+                        shared_lockfile: false,
+                        hoisted: false,
+                        deploy_all_files: false,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn dedicated_hoisted() {
-                    check(layout(false, true, false));
+                    check(Layout {
+                        shared_lockfile: false,
+                        hoisted: true,
+                        deploy_all_files: false,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn shared_isolated_all_files() {
-                    check(layout(true, false, true));
+                    check(Layout {
+                        shared_lockfile: true,
+                        hoisted: false,
+                        deploy_all_files: true,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn shared_hoisted_all_files() {
-                    check(layout(true, true, true));
+                    check(Layout {
+                        shared_lockfile: true,
+                        hoisted: true,
+                        deploy_all_files: true,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn dedicated_isolated_all_files() {
-                    check(layout(false, false, true));
+                    check(Layout {
+                        shared_lockfile: false,
+                        hoisted: false,
+                        deploy_all_files: true,
+                        source: SOURCE,
+                    });
                 }
 
                 #[test]
                 fn dedicated_hoisted_all_files() {
-                    check(layout(false, true, true));
+                    check(Layout {
+                        shared_lockfile: false,
+                        hoisted: true,
+                        deploy_all_files: true,
+                        source: SOURCE,
+                    });
                 }
             }
         )*

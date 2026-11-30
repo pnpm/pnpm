@@ -89,8 +89,6 @@ fn dependencies_by_groups() {
     ]);
 }
 
-/// What an importer records of a manifest's `publishConfig` links the
-/// directory the manifest itself links.
 #[test]
 fn the_recorded_publish_config_links_what_the_manifest_links() {
     let cases = [
