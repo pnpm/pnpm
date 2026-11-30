@@ -397,6 +397,10 @@ fn remove_mapping_entries(text: &str, path: &[&str], keys: &[String]) -> String 
         .filter(|entry| keys.contains(&entry.key))
     {
         out.replace_range(entry.removal.clone(), "");
+        if blanks_belong_to_kept_scalar(&out, entry.removal.start) {
+            let blank_end = leading_blank_end(&out, entry.removal.start);
+            out.replace_range(entry.removal.start..blank_end, "");
+        }
     }
     out
 }
@@ -537,4 +541,5 @@ use spacing::{
     blank_run_start,
     blanks_belong_to_kept_scalar,
     ends_with_blank_line,
+    leading_blank_end,
 };

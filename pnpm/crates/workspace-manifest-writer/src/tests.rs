@@ -580,6 +580,44 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn removing_entry_after_block_scalar_preserves_kept_scalar_value() {
+        let with_nested_comment = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: 1.0.0\n",
+            "    # nested note\n",
+            "  stay: 2.0.0\n",
+        );
+        let out =
+            super::run_remove_overrides(Some(with_nested_comment), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "2.0.0");
+        assert!(overrides.get("drop").is_none());
+
+        let with_kept_blank = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "  drop: 1.0.0\n",
+            "\n",
+            "  stay: 2.0.0\n",
+        );
+        let blank_out =
+            super::run_remove_overrides(Some(with_kept_blank), &["drop"]).expect("file kept");
+        eprintln!("{blank_out}");
+        let blank_parsed: serde_json::Value =
+            serde_saphyr::from_str(&blank_out).expect("valid yaml");
+        let blank_overrides = &blank_parsed["overrides"];
+        assert_eq!(blank_overrides["keep"], "link:../keep\n");
+        assert_eq!(blank_overrides["stay"], "2.0.0");
+        assert!(blank_overrides.get("drop").is_none());
+    }
+
+    #[test]
     fn keeps_unreferenced_entries_listed_in_kept_catalogs() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:foo" } }));
         let kept = catalogs(&[("default", &[("bar", "3.2.1")]), ("foo", &[("ghi", "7.8.9")])]);

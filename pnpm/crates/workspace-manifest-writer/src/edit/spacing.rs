@@ -218,6 +218,18 @@ pub(super) fn ends_with_blank_line(text: &str) -> bool {
         .is_some_and(|line| line.content.trim().is_empty())
 }
 
+/// Byte offset after any blank lines starting at `start`.
+pub(super) fn leading_blank_end(text: &str, start: usize) -> usize {
+    let mut offset = start;
+    for line in text[start..].split_inclusive('\n') {
+        if !line.trim().is_empty() {
+            break;
+        }
+        offset += line.len();
+    }
+    offset
+}
+
 /// Whether a blank line precedes the key at `idx`, looking past the key's own
 /// leading comment lines.
 fn has_blank_before(all: &[Line<'_>], idx: usize) -> bool {

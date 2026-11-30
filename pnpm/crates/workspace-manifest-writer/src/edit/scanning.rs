@@ -420,9 +420,7 @@ struct ActiveBlockScalar {
 impl ActiveBlockScalar {
     fn open(header_indent: usize, content: &str) -> Option<Self> {
         let header = parse_block_scalar_header(content)?;
-        let body_indent = header
-            .explicit_indent
-            .map(|offset| header_indent + offset);
+        let body_indent = header.explicit_indent.map(|offset| header_indent + offset);
         Some(Self { header_indent, body_indent, chomping: header.chomping })
     }
 
@@ -445,41 +443,77 @@ impl ActiveBlockScalar {
     }
 }
 
+struct EntryScan {
+    entry_indent: usize,
+    last_owned: usize,
+    scalar: Option<ActiveBlockScalar>,
+    saw_outer_comment: bool,
+}
+
+impl EntryScan {
+    fn new(key_idx: usize, key_content: &str, entry_indent: usize) -> Self {
+        Self {
+            entry_indent,
+            last_owned: key_idx,
+            scalar: ActiveBlockScalar::open(entry_indent, key_content),
+            saw_outer_comment: false,
+        }
+    }
+
+    fn visit(&mut self, line_idx: usize, content: &str) {
+        if let Some(active) = self.scalar.as_mut() {
+            match active.classify(content) {
+                ScalarLine::Owned => {
+                    self.last_owned = line_idx;
+                    return;
+                }
+                ScalarLine::BlankUnowned => return,
+                ScalarLine::Ended => self.scalar = None,
+            }
+        }
+        if let Some(s_indent) = structural_indent(content) {
+            self.last_owned = line_idx;
+            self.scalar = ActiveBlockScalar::open(s_indent, content);
+            self.saw_outer_comment = false;
+            return;
+        }
+        self.visit_comment(line_idx, content);
+    }
+
+    fn visit_comment(&mut self, line_idx: usize, content: &str) {
+        let trimmed = content.trim_start();
+        if !trimmed.starts_with('#') {
+            return;
+        }
+        if content.len() - trimmed.len() <= self.entry_indent {
+            self.saw_outer_comment = true;
+        } else if !self.saw_outer_comment {
+            self.last_owned = line_idx;
+        }
+    }
+}
+
 /// Last line within `[key_idx, block_end_idx)` owned by the entry at `key_idx`.
 ///
-/// Tracks block scalar bodies so `#`-leading content lines inside a literal or
-/// folded scalar stay part of the entry's removal span instead of being left
-/// behind as comments, while trailing comments outside the scalar stay intact.
+/// Tracks block scalar bodies and comments nested deeper than `entry_indent` so
+/// `#`-leading content lines inside a removed block scalar or nested under the
+/// entry stay in its removal span instead of being absorbed by an earlier block
+/// scalar, while sibling and outer comments stay intact.
 fn last_owned_line(
     all: &[Line<'_>],
     key_idx: usize,
     block_end_idx: usize,
     entry_indent: usize,
 ) -> usize {
-    let mut last_owned = key_idx;
-    let mut scalar = ActiveBlockScalar::open(entry_indent, all[key_idx].content);
-
+    let mut scan = EntryScan::new(key_idx, all[key_idx].content, entry_indent);
     for (line_idx, line) in all[..block_end_idx]
         .iter()
         .enumerate()
         .skip(key_idx + 1)
     {
-        if let Some(active) = scalar.as_mut() {
-            match active.classify(line.content) {
-                ScalarLine::Owned => {
-                    last_owned = line_idx;
-                    continue;
-                }
-                ScalarLine::BlankUnowned => continue,
-                ScalarLine::Ended => scalar = None,
-            }
-        }
-        if let Some(s_indent) = structural_indent(line.content) {
-            last_owned = line_idx;
-            scalar = ActiveBlockScalar::open(s_indent, line.content);
-        }
+        scan.visit(line_idx, line.content);
     }
-    last_owned
+    scan.last_owned
 }
 
 /// The starting offset of a top-level key's line.
