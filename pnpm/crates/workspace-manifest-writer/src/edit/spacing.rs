@@ -223,7 +223,7 @@ fn parse_block_scalar_value(value: &str) -> Option<BlockScalarHeader> {
 }
 
 /// Leading-space count of `content`, whatever the line holds, unlike
-/// [`structural_indent`](crate::edit::scanning::structural_indent), which reads a comment or a blank as unindented.
+/// [`structural_indent`], which reads a comment or a blank as unindented.
 /// Block scalar bodies can hold both.
 fn indent_width(content: &str) -> usize {
     content.len() - content.trim_start_matches(' ').len()
