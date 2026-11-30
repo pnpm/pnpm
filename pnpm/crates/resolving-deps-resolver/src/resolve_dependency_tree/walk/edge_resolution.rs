@@ -126,7 +126,7 @@ where
     reject_non_local_filesystem_subdep(ctx, &wanted, &result, &edge)?;
     reject_exotic_subdep(ctx, &wanted, &result, edge.depth, edge.parent_origin.is_workspace())?;
 
-    let id = build_pkg_id_with_patch_hash(ctx, &result).await?;
+    let id = build_pkg_id_with_patch_hash(ctx, &wanted, &result).await?;
 
     record_workspace_manifest_identity(ctx, &wanted, &result, &id);
 

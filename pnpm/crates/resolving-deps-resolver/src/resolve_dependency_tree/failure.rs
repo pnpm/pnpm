@@ -229,6 +229,15 @@ pub enum ResolveDependencyTreeError {
         name: String,
     },
 
+    /// The manifest of a fetched package has no `name` once the manifest
+    /// hooks have run.
+    #[display("Can't install {specifier}: Missing package name")]
+    #[diagnostic(code(ERR_PNPM_MISSING_PACKAGE_NAME))]
+    MissingPackageName {
+        #[error(not(source))]
+        specifier: String,
+    },
+
     #[diagnostic(code(ERR_PNPM_PNPMFILE_FAIL))]
     PnpmfileHook(#[error(not(source))] pnpm_hooks::HookError),
 

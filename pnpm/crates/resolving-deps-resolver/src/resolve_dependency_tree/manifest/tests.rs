@@ -5,6 +5,7 @@ use pnpm_lockfile::{
 use pnpm_resolving_resolver_base::{
     PkgResolutionId,
     ResolveResult,
+    WantedDependency,
 };
 
 use super::{
@@ -18,6 +19,13 @@ use pnpm_catalogs_types::Catalogs;
 use rustc_hash::FxHashSet as HashSet;
 use std::path::Path;
 
+fn wanted(bare_specifier: &str) -> WantedDependency {
+    WantedDependency {
+        bare_specifier: Some(bare_specifier.to_string()),
+        ..WantedDependency::default()
+    }
+}
+
 #[tokio::test]
 async fn fetched_manifest_names_that_forge_a_package_id_are_rejected() {
     let ctx = crate::resolve_dependency_tree::TreeCtx::with_workspace(
@@ -29,7 +37,8 @@ async fn fetched_manifest_names_that_forge_a_package_id_are_rejected() {
     for name in ["fake-pkg@1.0.0", "fake-pkg@1.0.0(", "fake-pkg(", "fake-pkg)", "../fake-pkg"] {
         let mut result = manifest_result(serde_json::json!({ "name": name, "version": "1.0.0" }));
         result.id = PkgResolutionId::from("https://example.test/fake-pkg.tgz?x=)");
-        let error = super::build_pkg_id_with_patch_hash(&ctx, &result).await
+        let error = super::build_pkg_id_with_patch_hash(&ctx, &wanted("fake-pkg.tgz"), &result)
+            .await
             .expect_err("invalid fetched manifest name");
         assert_eq!(
             miette::Diagnostic::code(&error).map(|code| code.to_string()),
@@ -52,13 +61,62 @@ async fn invalid_fetched_manifest_name_error_hides_url_secrets() {
         result.id = PkgResolutionId::from(format!(
             "{scheme}://fake-user:fake-secret@example.test/fake-pkg.tgz?token=fake-token",
         ));
-        let message = super::build_pkg_id_with_patch_hash(&ctx, &result).await
+        let message = super::build_pkg_id_with_patch_hash(&ctx, &wanted("fake-pkg.tgz"), &result)
+            .await
             .expect_err("invalid fetched manifest name")
             .to_string();
         assert!(message.contains("example.test/fake-pkg.tgz"), "{message}");
         assert!(!message.contains("fake-secret"), "{message}");
         assert!(!message.contains("fake-token"), "{message}");
     }
+}
+
+#[tokio::test]
+async fn a_fetched_manifest_without_a_name_is_rejected() {
+    let ctx = crate::resolve_dependency_tree::TreeCtx::with_workspace(
+        std::sync::Arc::new(
+            crate::resolve_dependency_tree::workspace_ctx::WorkspaceTreeCtx::default(),
+        ),
+        pnpm_resolving_resolver_base::ResolveOptions::default(),
+    );
+    let wanted = wanted("git+https://fake-user:fake-secret@example.test/repo.git?token=fake-token");
+    for manifest in [
+        serde_json::json!({ "version": "1.0.0" }),
+        serde_json::json!({ "name": "", "version": "1.0.0" }),
+        serde_json::json!({ "name": 1 }),
+    ] {
+        let mut result = manifest_result(manifest.clone());
+        result.id = PkgResolutionId::from("git+https://example.test/repo.git#0123456");
+        let error = super::build_pkg_id_with_patch_hash(&ctx, &wanted, &result)
+            .await
+            .expect_err("a manifest without a name");
+        assert_eq!(
+            miette::Diagnostic::code(&error).map(|code| code.to_string()),
+            Some("ERR_PNPM_MISSING_PACKAGE_NAME".to_string()),
+            "{manifest}",
+        );
+        assert_eq!(
+            error.to_string(),
+            "Can't install git+https://example.test/repo.git: Missing package name",
+            "{manifest}",
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_linked_directory_needs_no_name() {
+    let ctx = crate::resolve_dependency_tree::TreeCtx::with_workspace(
+        std::sync::Arc::new(
+            crate::resolve_dependency_tree::workspace_ctx::WorkspaceTreeCtx::default(),
+        ),
+        pnpm_resolving_resolver_base::ResolveOptions::default(),
+    );
+    let mut result = manifest_result(serde_json::json!({ "version": "1.0.0" }));
+    result.id = PkgResolutionId::from("link:../../outside");
+    let id = super::build_pkg_id_with_patch_hash(&ctx, &wanted("link:../../outside"), &result)
+        .await
+        .expect("a link: id");
+    assert!(id.starts_with("link:"), "{id}");
 }
 
 #[tokio::test]
@@ -73,7 +131,9 @@ async fn legacy_fetched_manifest_names_still_prefix_the_package_id() {
         manifest_result(serde_json::json!({ "name": "@Scope/Fake.Pkg", "version": "1.0.0" }));
     result.id = PkgResolutionId::from("https://example.test/fake-pkg.tgz");
     assert_eq!(
-        super::build_pkg_id_with_patch_hash(&ctx, &result).await.unwrap(),
+        super::build_pkg_id_with_patch_hash(&ctx, &wanted("fake-pkg.tgz"), &result)
+            .await
+            .unwrap(),
         "@Scope/Fake.Pkg@https://example.test/fake-pkg.tgz",
     );
 }

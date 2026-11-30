@@ -32,6 +32,7 @@ use pnpm_lockfile::{
 };
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,
+    diagnostics::assert_diagnostic_contains,
     git_repo::GitRepoFixture,
 };
 use pretty_assertions::assert_eq;
@@ -167,6 +168,40 @@ fn install_from_a_git_repo() {
     // ref in the importer, not `is-negative@git+...`, byte-for-byte what
     // pnpm 11 writes.
     assert_eq!(importer_version(&lockfile, ".", "is-negative"), repo.git_url_at(&commit));
+
+    drop((root, npmrc_info));
+}
+
+/// The name keys the lockfile entry of a git-hosted package, so a
+/// repository whose manifest has none cannot be installed.
+#[test]
+fn install_from_a_git_repo_whose_manifest_has_no_name_fails() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "nameless");
+    repo.write_file("package.json", r#"{"version":"1.0.0"}"#);
+    let commit = repo.commit("init");
+    let specifier = repo.git_url_at(&commit);
+    write_dependencies(&workspace, &[("nameless", &specifier)]);
+
+    let output = pacquet
+        .with_args(["install"])
+        .output()
+        .expect("run pnpm install");
+
+    assert!(!output.status.success(), "the install must fail");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_MISSING_PACKAGE_NAME");
+    assert_diagnostic_contains(
+        &stderr,
+        &format!("Can't install {specifier}: Missing package name"),
+    );
+    assert!(!workspace.join("pnpm-lock.yaml").exists(), "no lockfile may be written");
 
     drop((root, npmrc_info));
 }
