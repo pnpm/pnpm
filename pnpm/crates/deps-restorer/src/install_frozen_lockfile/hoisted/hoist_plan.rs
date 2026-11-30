@@ -11,6 +11,7 @@ use super::super::{
     PackageMetadata,
     Path,
     PathBuf,
+    Prefix,
     SkippedSnapshots,
     SnapshotEntry,
     build_direct_deps_by_importer,
@@ -272,7 +273,7 @@ pub fn find_own_runtime_node_major(snapshot: &SnapshotEntry) -> Option<u32> {
         let Some(ver_peer) = dep_ref.ver_peer() else {
             continue;
         };
-        if !ver_peer.prefix().is_tool() {
+        if ver_peer.prefix() != Prefix::Runtime {
             continue;
         }
         // Same cast as `find_runtime_node_major` above; see the

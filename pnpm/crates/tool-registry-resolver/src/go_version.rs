@@ -19,7 +19,14 @@ impl GoVersion {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.strip_prefix('v').unwrap_or(text);
-        let text = text.split('+').next().unwrap_or(text);
+        // Build metadata is checked, then left out of every comparison.
+        let (text, metadata) = text
+            .split_once('+')
+            .unwrap_or((text, "x"));
+        let is_metadata = |part: &str| !part.is_empty() && part.chars().all(is_metadata_character);
+        if !metadata.split('.').all(is_metadata) {
+            return None;
+        }
         let numeric_end = text
             .find(|character: char| !character.is_ascii_digit() && character != '.')
             .unwrap_or(text.len());
@@ -69,6 +76,10 @@ impl GoVersion {
     }
 }
 
+fn is_metadata_character(character: char) -> bool {
+    character.is_ascii_alphanumeric() || matches!(character, '-' | '~')
+}
+
 fn is_prerelease_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '-' | '~' | '.')
 }
@@ -106,7 +117,7 @@ fn compare_prereleases(left: &str, right: &str) -> Ordering {
 }
 
 /// A numeric part is older than a word, and a missing part is older than a
-/// word and newer than a number.
+/// number and newer than a word.
 fn compare_prerelease_parts(left: &str, right: &str) -> Ordering {
     if left == right {
         return Ordering::Equal;

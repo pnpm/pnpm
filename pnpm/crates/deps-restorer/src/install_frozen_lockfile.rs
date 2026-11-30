@@ -87,6 +87,7 @@ use pnpm_lockfile::{
     LockfileEntries,
     PackageKey,
     PackageMetadata,
+    Prefix,
     SnapshotEntry,
 };
 use pnpm_lockfile_verification::VerifyError;

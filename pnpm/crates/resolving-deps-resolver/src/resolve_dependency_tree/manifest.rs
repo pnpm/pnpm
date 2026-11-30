@@ -353,10 +353,11 @@ pub(super) fn extract_peer_dependencies(
                 .map(|(_, range)| range)
         })?;
     }
+    // A peer the package's own dependency shadows is never installed, and
+    // that dependency is checked with the package's other children.
     let peers = peer_set
-        .declared()
+        .taken()
         .iter()
-        .chain(peer_set.taken())
         .map(|(name, peer)| (name.as_str(), peer.version.as_str()));
     reject_registry_tools(result, peers)?;
     Ok(peer_set)

@@ -80,3 +80,11 @@ fn a_constraint_is_read_whole_before_any_part_is_checked() {
         Err(ConstraintError::UnknownOperator("~>".to_string())),
     );
 }
+
+#[test]
+fn build_metadata_is_checked_and_then_ignored() {
+    assert_eq!(version("1.2.3+build.5"), version("1.2.3"));
+    for text in ["1.2.3+", "1.2.3+bad metadata", "1.2.3+a..b", "1.2.3+a+b"] {
+        assert_eq!(GoVersion::parse(text), None, "{text}");
+    }
+}

@@ -152,6 +152,7 @@ impl Parser<'_> {
         self.expect(&Token::OpenBrace)?;
         let start = self.position;
         let probes = if items.is_empty() { vec![String::new()] } else { items.clone() };
+        let enclosing = self.item.take();
         let mut holds = false;
         for item in probes {
             self.position = start;
@@ -159,7 +160,7 @@ impl Parser<'_> {
             let value = self.disjunction()?;
             holds |= self.bool(&value)?;
         }
-        self.item = None;
+        self.item = enclosing;
         self.expect(&Token::CloseBrace)?;
         self.expect(&Token::CloseParen)?;
         Ok(Value::Bool(holds && !items.is_empty()))

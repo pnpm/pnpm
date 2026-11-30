@@ -53,6 +53,7 @@ use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
     PkgVerPeer,
+    Prefix,
     ProjectSnapshot,
     SnapshotEntry,
 };
@@ -429,7 +430,7 @@ fn add_runtime_skips_from(
         // is `(alias, version)`; for aliased deps it's the alias's own
         // (name, suffix). `link:` deps are skipped.
         let Some(key) = spec.version.resolved_key(alias) else { continue };
-        if !key.suffix.prefix().is_tool() {
+        if key.suffix.prefix() != Prefix::Runtime {
             continue;
         }
         if let Some(meta) = packages.get(&key)
@@ -478,7 +479,7 @@ pub fn find_project_runtime_node_version_for_specifier(
             alias.scope.is_none() && alias.bare == "node" && spec.specifier == expected_specifier
         })
         .filter_map(|(_, spec)| spec.version.ver_peer())
-        .find(|ver_peer| ver_peer.prefix().is_tool())?
+        .find(|ver_peer| ver_peer.prefix() == Prefix::Runtime)?
         .version_semver()
         .map(ToString::to_string)
 }
@@ -517,7 +518,7 @@ fn project_runtime_node_ver_peer<'a>(
         .dependencies_by_groups(dependency_groups.iter().copied())
         .filter(|(alias, _)| alias.scope.is_none() && alias.bare == "node")
         .filter_map(|(_, spec)| spec.version.ver_peer())
-        .find(|ver_peer| ver_peer.prefix().is_tool())
+        .find(|ver_peer| ver_peer.prefix() == Prefix::Runtime)
 }
 
 /// `None` = compatible. `Some(err)` = incompatible, with the

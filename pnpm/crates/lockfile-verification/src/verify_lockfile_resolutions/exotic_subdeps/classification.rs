@@ -146,7 +146,7 @@ fn is_file_key(bare_key: &PackageKey) -> bool {
 }
 
 fn locked_runtime_version(edge: &RuntimeEdgeRef<'_>) -> Option<String> {
-    if !edge.bare_key.suffix.prefix().is_tool()
+    if edge.bare_key.suffix.prefix() != Prefix::Runtime
         || edge.alias != &edge.bare_key.name
         || edge.bare_key.name.scope.is_some()
         || !matches!(edge.bare_key.name.bare.as_str(), "node" | "deno" | "bun")

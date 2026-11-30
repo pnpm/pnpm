@@ -112,3 +112,10 @@ fn a_constraint_that_cannot_be_read_fails_whatever_the_version_is() {
     assert!(check(r#"semver("~> 1.0")"#, "nightly").is_err());
     assert!(check(r#"semver("< 1.0.0, ~> 2")"#, "v2.0.0").is_err());
 }
+
+#[test]
+fn a_nested_any_leaves_the_item_of_the_enclosing_one() {
+    let nested = r#"any(["v1"], {any(["x"], {# == "x"}) and Version == #})"#;
+    assert_eq!(check(nested, "v1"), Ok(true));
+    assert_eq!(check(nested, "v2"), Ok(false));
+}

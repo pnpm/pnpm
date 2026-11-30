@@ -13,6 +13,7 @@ use pnpm_lockfile::{
     LockfileResolution,
     PackageKey,
     PlatformSelector,
+    Prefix,
     select_platform_variant,
 };
 use pnpm_package_is_installable::{
@@ -371,7 +372,9 @@ pub(super) fn synthesize_runtime_manifest_bytes(
         "version": version,
         "bin": binary.bin,
     });
-    if stripped.suffix.prefix().is_tool() && matches!(name.as_str(), "node" | "deno" | "bun") {
+    if stripped.suffix.prefix() == Prefix::Runtime
+        && matches!(name.as_str(), "node" | "deno" | "bun")
+    {
         manifest["license"] = serde_json::json!("MIT");
     }
     serde_json::to_vec(&manifest)

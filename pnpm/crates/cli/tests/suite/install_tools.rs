@@ -117,6 +117,32 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
     assert!(program.exists());
 }
 
+/// `--no-runtime` leaves out the Node.js, Bun, or Deno a project pins.
+/// A tool of the registry is not one of those.
+#[test]
+fn no_runtime_still_installs_a_tool() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let download = server
+        .mock("GET", "/tool-download")
+        .with_body(SCRIPT)
+        .expect(1)
+        .create();
+    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let url = format!("{}/tool-download", server.url());
+    write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--no-runtime"])
+        .assert()
+        .success();
+
+    download.assert();
+    assert!(workspace.join("node_modules/.bin/tool").exists());
+}
+
 #[test]
 fn a_download_that_does_not_match_its_hash_is_not_installed() {
     let root = tempfile::tempdir().unwrap();
