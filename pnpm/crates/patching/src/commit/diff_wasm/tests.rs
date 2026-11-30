@@ -12,7 +12,10 @@ use super::{
 };
 use crate::commit::PatchCommitError;
 use std::{
-    fmt,
+    fmt::{
+        self,
+        Write as _,
+    },
     path::Path,
 };
 
@@ -246,9 +249,10 @@ fn diff_generation_keeps_a_missing_final_newline_change() {
 
 #[test]
 fn diff_generation_accepts_two_small_edits_far_apart() {
-    let before: String = (0..3_000)
-        .map(|index| format!("line {index}\n"))
-        .collect();
+    let before = (0..3_000).fold(String::new(), |mut text, index| {
+        writeln!(text, "line {index}").expect("write to a string");
+        text
+    });
     let after = before
         .replacen("line 0\n", "edited first\n", 1)
         .replacen("line 2999\n", "edited last\n", 1);
