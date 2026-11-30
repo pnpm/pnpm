@@ -117,10 +117,7 @@ fn file_patch(
     }
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
-    if before_text
-        .split_inclusive('\n')
-        .count()
-        > MAX_DIFF_LINES
+    if before_text.split_inclusive('\n').count() > MAX_DIFF_LINES
         || after_text.split_inclusive('\n').count() > MAX_DIFF_LINES
     {
         return Err(PatchCommitError::UnsupportedFile {
@@ -174,10 +171,11 @@ fn diff_file_text<'a>(file: Option<&'a DiffFile>, path: &str) -> Result<&'a str,
             reason: "binary files cannot be patched in WebContainers",
         });
     }
-    std::str::from_utf8(&file.contents).map_err(|_| PatchCommitError::UnsupportedFile {
-        path: path.to_owned(),
-        reason: "binary files cannot be patched in WebContainers",
-    })
+    std::str::from_utf8(&file.contents)
+        .map_err(|_| PatchCommitError::UnsupportedFile {
+            path: path.to_owned(),
+            reason: "binary files cannot be patched in WebContainers",
+        })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -308,8 +306,8 @@ fn diff_file_mode(
     let executable = windows_test::is_executable(path, metadata);
     #[cfg(not(all(test, not(unix), not(target_family = "wasm"))))]
     let executable = is_executable(path, metadata);
-    let executable = executable
-        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    let executable =
+        executable.map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
     Ok(if executable { "100755" } else { "100644" })
 }
 
@@ -333,14 +331,12 @@ struct DiffOutputWriter<'a> {
 #[cfg(any(target_family = "wasm", test))]
 impl fmt::Write for DiffOutputWriter<'_> {
     fn write_str(&mut self, value: &str) -> fmt::Result {
-        let next_len = self
-            .output
+        let next_len = self.output
             .len()
             .checked_add(value.len())
             .filter(|length| *length <= self.limit)
             .ok_or(fmt::Error)?;
-        self.output
-            .reserve(next_len - self.output.len());
+        self.output.reserve(next_len - self.output.len());
         self.output.push_str(value);
         Ok(())
     }
