@@ -33,9 +33,8 @@ pub(super) async fn hash_host_download(
         let url = download.url.clone();
         let failed =
             |error| ToolResolverError::Download { url: url.clone(), error: Arc::new(error) };
-        let response = http_client
-            .acquire_for_url(&url)
-            .await
+        let client = http_client.acquire_for_url(&url).await.map_err(failed)?;
+        let response = client
             .get(&url)
             .send()
             .await

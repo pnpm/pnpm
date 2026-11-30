@@ -127,7 +127,8 @@ impl GithubApi {
     ) -> Result<String, ReleaseError> {
         let network =
             |error| ReleaseError::Network { url: url.to_string(), error: Arc::new(error) };
-        let mut request = http_client.acquire_for_url(url).await.get(url);
+        let client = http_client.acquire_for_url(url).await.map_err(network)?;
+        let mut request = client.get(url);
         if url.starts_with(&self.url) {
             request = request.header("accept", "application/vnd.github+json");
             if let Some(token) = &self.token {
