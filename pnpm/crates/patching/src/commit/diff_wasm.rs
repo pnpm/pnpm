@@ -268,8 +268,8 @@ fn diff_file_mode(
     let executable = windows_test::is_executable(path, metadata);
     #[cfg(not(all(test, not(unix), not(target_family = "wasm"))))]
     let executable = is_executable(path, metadata);
-    let executable = executable
-        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    let executable =
+        executable.map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
     Ok(if executable { "100755" } else { "100644" })
 }
 
