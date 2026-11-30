@@ -57,17 +57,17 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
 }
 
 #[test]
-fn diff_generation_rejects_mode_changes_to_files_with_too_many_lines() {
+fn diff_generation_rejects_unchanged_files_with_too_many_lines() {
     let lines = "line\n"
         .repeat(MAX_DIFF_LINES + 1)
         .into_bytes();
     let before = DiffFile { contents: lines.clone(), is_symlink: false, mode: "100644" };
-    let after = DiffFile { contents: lines, is_symlink: false, mode: "100755" };
+    let after = DiffFile { contents: lines, is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
     let error =
         append_changed_file_diff(&mut output, Path::new("large.txt"), Some(&before), Some(&after))
-            .expect_err("mode changes still validate the file line count");
+            .expect_err("unchanged files still validate the line count");
 
     assert!(matches!(
         error,

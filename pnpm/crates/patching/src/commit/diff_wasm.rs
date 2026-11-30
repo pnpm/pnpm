@@ -48,6 +48,16 @@ fn append_changed_file_diff(
     before: Option<&DiffFile>,
     after: Option<&DiffFile>,
 ) -> Result<(), PatchCommitError> {
+    for file in [before, after].into_iter().flatten() {
+        if let Ok(text) = std::str::from_utf8(&file.contents)
+            && text.split_inclusive('\n').count() > MAX_DIFF_LINES
+        {
+            return Err(PatchCommitError::UnsupportedFile {
+                path: name.to_string_lossy().into_owned(),
+                reason: "files with more than 100000 lines cannot be patched in WebContainers",
+            });
+        }
+    }
     if before == after {
         return Ok(());
     }
@@ -113,16 +123,6 @@ fn file_patch(
     after: Option<&DiffFile>,
     path: &str,
 ) -> Result<(), PatchCommitError> {
-    for file in [before, after].into_iter().flatten() {
-        if let Ok(text) = std::str::from_utf8(&file.contents)
-            && text.split_inclusive('\n').count() > MAX_DIFF_LINES
-        {
-            return Err(PatchCommitError::UnsupportedFile {
-                path: path.to_owned(),
-                reason: "files with more than 100000 lines cannot be patched in WebContainers",
-            });
-        }
-    }
     if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents) {
         return Ok(());
     }
