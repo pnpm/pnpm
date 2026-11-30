@@ -11,15 +11,40 @@ use super::{
 /// keep-chomped block scalar rather than a separator. Such a scalar keeps
 /// the blank lines that follow it *as its value*, so dropping them would
 /// rewrite a setting the caller never asked to touch.
-///
-/// The blanks belong to the scalar when the content above them climbs out to
-/// a keep-chomping header: walking up, each line that is less indented than
-/// everything seen so far either is that header or becomes the new bar to
-/// clear. A top-level line that is not a header ends the search, a scalar's
-/// body is always indented past its own key.
 pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> bool {
     let all = lines(&text[..line_start]);
+    enclosing_block_scalar(&all).is_some_and(|idx| is_kept_chomping_header(all[idx].content))
+}
+
+/// Start of the separator run of blank lines that ends at `line_start`: the
+/// blank run minus any line an enclosing block scalar holds as content, such
+/// as a whitespace line indented past the scalar's body.
+fn separator_run_start(text: &str, line_start: usize) -> usize {
+    let run_start = blank_run_start(text, line_start);
+    let all = lines(&text[..line_start]);
+    let Some(header_idx) = enclosing_block_scalar(&all) else {
+        return run_start;
+    };
+    let header = all[header_idx].content;
+    let Some(mut active) = ActiveBlockScalar::open(indent_width(header), header) else {
+        return run_start;
+    };
+    all[header_idx + 1..]
+        .iter()
+        .filter(|line| matches!(active.classify(line.content), ScalarLine::Owned))
+        .fold(run_start, |owned_end, line| owned_end.max(line.end))
+}
+
+/// Index of the header of the block scalar still open at the end of `all`.
+///
+/// Walking up, each line that is less indented than everything seen so far
+/// either is a header whose scalar stays open through the end, or becomes the
+/// new bar to clear. The outermost such header wins: an open scalar turns
+/// every header-like line inside it into text. A top-level line ends the
+/// search, a scalar's body is always indented past its own key.
+fn enclosing_block_scalar(all: &[Line<'_>]) -> Option<usize> {
     let mut enclosing_indent = usize::MAX;
+    let mut found = None;
     for (idx, line) in all
         .iter()
         .enumerate()
@@ -30,15 +55,15 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
         if indent >= enclosing_indent {
             continue;
         }
-        if is_kept_chomping_header(line.content) && scalar_active_through(&all[idx..], indent) {
-            return true;
+        if scalar_active_through(&all[idx..], indent) {
+            found = Some(idx);
         }
         if indent == 0 {
-            return false;
+            break;
         }
         enclosing_indent = indent;
     }
-    false
+    found
 }
 
 /// Whether the block scalar opened on `slice[0]` at `header_indent` is still
@@ -281,14 +306,14 @@ pub(super) fn ends_with_blank_line(text: &str) -> bool {
 ///   mapping does not open with a blank;
 /// - the blanks below the cut, when a keep-chomped scalar above would absorb
 ///   them into its value;
-/// - the blanks above the cut, when it ends the document and those blanks are
-///   not a keep-chomped scalar's tail.
+/// - every blank around the cut, when nothing but blanks follows it, except
+///   the lines a block scalar above holds as content.
 pub(super) fn orphaned_separator(text: &str, start: usize, entry_indent: usize) -> Range<usize> {
     let blank_end = leading_blank_end(text, start);
+    if blank_end == text.len() {
+        return separator_run_start(text, start)..blank_end;
+    }
     if blank_end == start {
-        if start == text.len() && !blanks_belong_to_kept_scalar(text, start) {
-            return blank_run_start(text, start)..start;
-        }
         return start..start;
     }
     let opens_gap = lines(&text[..start])
