@@ -80,7 +80,7 @@ overrides:
     adm-zip@<0.6.0: ^0.6.0
     brace-expansion@<5.0.5: '>=5.0.5'
     clipanion: 3.2.0-rc.6
-    cross-spawn@<7.0.5: '>=7.0.5'
+    cross-spawn@<7.0.5: ^7.0.5
     diff@<8.0.3: '^8.0.3'
     glob@>=10.3.7 <=11.0.3: '^11.1.0'
     handlebars@>=4.0.0 <4.7.9: '>=4.7.9'

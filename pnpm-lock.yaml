@@ -256,7 +256,7 @@ snapshots:
 			"adm-zip@<0.6.0": "^0.6.0",
 			"brace-expansion@<5.0.5": ">=5.0.5",
 			"clipanion": "3.2.0-rc.6",
-			"cross-spawn@<7.0.5": ">=7.0.5",
+			"cross-spawn@<7.0.5": "^7.0.5",
 			"diff@<8.0.3": "^8.0.3",
 			"glob@>=10.3.7 <=11.0.3": "^11.1.0",
 			"handlebars@>=4.0.0 <4.7.9": ">=4.7.9",
@@ -3947,7 +3947,7 @@ snapshots:
 				"@yarnpkg/parsers": "3.1.0",
 				"chalk": "3.0.0",
 				"clipanion": "3.2.0-rc.6",
-				"cross-spawn": "8.0.0",
+				"cross-spawn": "7.1.2",
 				"fast-glob": "3.3.3",
 				"micromatch": "4.0.8",
 				"tslib": "2.9.1",
@@ -3970,7 +3970,7 @@ snapshots:
 				"@yarnpkg/parsers": "3.1.0",
 				"chalk": "4.1.2",
 				"clipanion": "3.2.0-rc.6",
-				"cross-spawn": "8.0.0",
+				"cross-spawn": "7.1.2",
 				"fast-glob": "3.3.3",
 				"micromatch": "4.0.8",
 				"tslib": "2.9.1",
@@ -4504,15 +4504,6 @@ snapshots:
 				"path-key": "3.1.1",
 				"shebang-command": "2.0.0",
 				"which": "2.0.2",
-			},
-		},
-
-		"cross-spawn@8.0.0": {
-			"integrity": "sha512-2/KkEzBTPqb9q9+cS43hbAmkAeD9WDSNAwXbwJz4bRbntJnMpFamzCCDfhzgGIp8HnZ8dkSmhPpcHGWTGlqd3g==",
-			"engines": {"node": ">=22.13.0"},
-			"dependencies": {
-				"path-key": "4.0.0",
-				"shebang-command": "2.0.0",
 			},
 		},
 
@@ -5183,7 +5174,7 @@ snapshots:
 			"integrity": "sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg==",
 			"engines": {"node": ">=10"},
 			"dependencies": {
-				"cross-spawn": "8.0.0",
+				"cross-spawn": "7.1.2",
 				"get-stream": "6.0.1",
 				"human-signals": "2.1.0",
 				"is-stream": "2.0.1",
@@ -6950,11 +6941,6 @@ snapshots:
 		"path-key@3.1.1": {
 			"integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
 			"engines": {"node": ">=8"},
-		},
-
-		"path-key@4.0.0": {
-			"integrity": "sha512-haREypq7xkM7ErfgIyA0z+Bj4AGKlMSdlQE2jvJo6huWD1EdkKYV+G/T4nq0YEF2vgTT8kqMFKo1uHn950r4SQ==",
-			"engines": {"node": ">=12"},
 		},
 
 		"path-name@1.0.0": {
