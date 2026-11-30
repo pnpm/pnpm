@@ -1,6 +1,9 @@
 use super::{
+    DiffFile,
     DiffOutputWriter,
     MAX_DIFF_ENTRIES,
+    MAX_DIFF_LINES,
+    append_changed_file_diff,
     diff_file_contents,
     enforce_entry_limit,
 };
@@ -50,6 +53,28 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
             path: error_path,
             reason: "packages larger than 128 MiB cannot be patched in WebContainers",
         } if error_path == path.to_string_lossy()
+    ));
+}
+
+#[test]
+fn diff_generation_rejects_mode_changes_to_files_with_too_many_lines() {
+    let lines = "line\n"
+        .repeat(MAX_DIFF_LINES + 1)
+        .into_bytes();
+    let before = DiffFile { contents: lines.clone(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: lines, is_symlink: false, mode: "100755" };
+    let mut output = String::new();
+
+    let error =
+        append_changed_file_diff(&mut output, Path::new("large.txt"), Some(&before), Some(&after))
+            .expect_err("mode changes still validate the file line count");
+
+    assert!(matches!(
+        error,
+        PatchCommitError::UnsupportedFile {
+            path,
+            reason: "files with more than 100000 lines cannot be patched in WebContainers",
+        } if path == "large.txt"
     ));
 }
 

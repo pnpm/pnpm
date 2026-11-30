@@ -113,19 +113,21 @@ fn file_patch(
     after: Option<&DiffFile>,
     path: &str,
 ) -> Result<(), PatchCommitError> {
+    for file in [before, after].into_iter().flatten() {
+        if let Ok(text) = std::str::from_utf8(&file.contents)
+            && text.split_inclusive('\n').count() > MAX_DIFF_LINES
+        {
+            return Err(PatchCommitError::UnsupportedFile {
+                path: path.to_owned(),
+                reason: "files with more than 100000 lines cannot be patched in WebContainers",
+            });
+        }
+    }
     if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents) {
         return Ok(());
     }
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
-    if before_text.split_inclusive('\n').count() > MAX_DIFF_LINES
-        || after_text.split_inclusive('\n').count() > MAX_DIFF_LINES
-    {
-        return Err(PatchCommitError::UnsupportedFile {
-            path: path.to_owned(),
-            reason: "files with more than 100000 lines cannot be patched in WebContainers",
-        });
-    }
     let mut options = diffy::DiffOptions::default();
     options
         .set_original_filename(diff_filename("a", before, path))
