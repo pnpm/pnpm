@@ -116,7 +116,7 @@ impl NotesHttp<'_> {
         package: &str,
         limit: usize,
     ) -> miette::Result<Option<(HeaderMap, Vec<u8>)>> {
-        let guard = self.client.acquire_for_url(url).await;
+        let guard = self.client.acquire_for_url(url).await.into_diagnostic()?;
         let auth_header = self.auth_header(url, package);
         let response = apply_auth_and_otp(guard.get(url), auth_header.as_deref(), None)
             .send()

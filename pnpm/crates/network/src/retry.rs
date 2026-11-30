@@ -155,7 +155,7 @@ pub async fn send_with_retry_at_priority<'client>(
 ) -> Result<(ThrottledClientGuard<'client>, Response), reqwest::Error> {
     let mut retry = RequestRetry::new(url, retry_opts);
     loop {
-        let client = http_client.acquire_for_url_with_priority(url, priority).await;
+        let client = http_client.acquire_for_url_with_priority(url, priority).await?;
         let result = build_request(&client)
             .send()
             .await
@@ -326,12 +326,12 @@ where
         |error| match error {
             SecureAttemptError::Response(_) => true,
             SecureAttemptError::Request(error) => {
-                !error.is_builder() && !error.is_redirect() && !is_permanent_error(error)
+                !error.is_redirect() && !is_permanent_error(error)
             }
         },
         || async {
             let response = fetch().await
-                .map_err(reqwest::Error::without_url)
+                .map_err(crate::redact_request_error)
                 .map_err(SecureAttemptError::Request)?;
             if !response.body_truncated && should_retry_status(response.status) {
                 Err(SecureAttemptError::Response(response))

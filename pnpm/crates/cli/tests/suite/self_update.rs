@@ -221,6 +221,20 @@ fn self_update_rewrites_the_project_pin_and_reports_the_declined_global_switch()
 }
 
 #[test]
+fn self_update_accepts_an_unusable_client_identity_for_an_unused_registry() {
+    let mut project = PinnedProject::pinned_to("0.1.0", OLDER_PNPM);
+    let auth_file = project.root.path().join("unused-registry.npmrc");
+    fs::write(
+        &auth_file,
+        "//unused.example/:cert=invalid certificate\n//unused.example/:key=invalid key\n",
+    )
+    .expect("write registry configuration");
+    project.pacquet = project.pacquet.with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", auth_file);
+
+    assert_pin_updated_and_global_switch_declined(&project.self_update());
+}
+
+#[test]
 fn self_update_rewrites_a_dev_engines_pin_and_reports_the_declined_global_switch() {
     let mut project = PinnedProject::pinned_through_dev_engines("0.1.0", OLDER_PNPM);
 

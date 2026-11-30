@@ -109,6 +109,10 @@ pub async fn fetch_yarn_releases(
     let mut request = http_client
         .acquire_for_url(RELEASES_URL)
         .await
+        .map_err(|error| ReadYarnReleasesError::Network {
+            url: RELEASES_URL.to_string(),
+            error: Arc::new(error),
+        })?
         .get(RELEASES_URL)
         .header("accept", "application/vnd.github+json");
     // The API's anonymous rate limit is counted per IP, which CI runners
