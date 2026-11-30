@@ -285,7 +285,7 @@ the workspace. This also means that all dependencies of workspace packages will
 be in a single `node_modules` (and get symlinked to their package `node_modules`
 folder for Node's module resolution).
 
-In a sparse checkout, running `pnpm add` or `pnpm update` on a single project
+In a sparse checkout, running `pnpm add`, `pnpm update`, `pnpm remove`, or `pnpm link` on a single project
 preserves the shared lockfile entries for projects missing from disk.
 A filtered install preserves projects missing from disk and updates their registry dependencies when catalogs or overrides change.
 Check out the missing project and rerun the install if pnpm needs its original dependency range or its package name and version to apply an override.

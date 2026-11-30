@@ -29,6 +29,8 @@ impl RemovePipeline {
     pub(crate) async fn run<Reporter: self::Reporter + 'static>(mut self) -> miette::Result<()> {
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
         prepare_root_config::<Reporter>(root_config, (false, RuntimePolicy::Config(false))).await?;
+        self.cfg.recursive |=
+            !self.cfg.filter.is_empty() || !self.cfg.filter_prod.is_empty();
         let packages = self.args.take_ecosystem_packages(self.cfg)?;
         let family = select_install_family::<Reporter>(
             self.cfg,
