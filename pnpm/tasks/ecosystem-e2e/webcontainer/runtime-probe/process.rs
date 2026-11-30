@@ -5,7 +5,6 @@ use pnpm_process::{
 };
 use std::{
     fs::File,
-    io::Write as _,
     path::Path,
 };
 use tokio::io::{
@@ -64,13 +63,8 @@ fn check_blocking(directory: &Path) {
         .spawn()
         .expect("spawn child with piped stdin");
     let mut stdin = child.stdin.take().expect("piped child stdin");
-    assert_eq!(
-        stdin
-            .write(&[])
-            .expect("write empty input"),
-        0
-    );
-    stdin.write_all(b"synchronous-input").expect("write child input");
+    assert_eq!(std::io::Write::write(&mut stdin, &[]).expect("write empty input"), 0);
+    std::io::Write::write_all(&mut stdin, b"synchronous-input").expect("write child input");
     drop(stdin);
     assert_eq!(child.wait_with_output().expect("read child output").stdout, b"synchronous-input");
     let redirected = directory.join("process-redirect");
