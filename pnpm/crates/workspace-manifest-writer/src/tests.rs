@@ -450,6 +450,251 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn prune_preserves_leading_comments_of_kept_catalog_entries() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "is-number": "catalog:", "named": "catalog:shared" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  # Drop this comment with is-odd.\n",
+            "  is-odd: 3.0.1\n",
+            "  # Keep this comment with is-number.\n",
+            "  is-number: 7.0.0\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    unused: 1.0.0\n",
+            "    # Keep this comment with named.\n",
+            "    named: 1.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  # Keep this comment with is-number.\n",
+            "  is-number: 7.0.0\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    # Keep this comment with named.\n",
+            "    named: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn prune_preserves_comments_on_the_next_catalog() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "foo": "catalog:first", "bar": "catalog:second" }
+        }));
+        let original = concat!(
+            "catalogs:\n",
+            "  first:\n",
+            "    foo: 1.0.0\n",
+            "    unused: 2.0.0\n",
+            "  # Keep this comment with second.\n",
+            "  second:\n",
+            "    bar: 3.0.0\n",
+        );
+        let expected = original.replace("    unused: 2.0.0\n", "");
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
+        assert_eq!(out.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn prune_preserves_detached_and_mixed_indent_comments_after_removed_entry() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "second": "catalog:", "third": "catalog:" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  first: 1.0.0\n",
+            "  # Keep comment separated by a blank line.\n",
+            "\n",
+            "  second: 2.0.0\n",
+            "  unused: 3.0.0\n",
+            "# Top-level section note.\n",
+            "  # Keep comment below mixed indent.\n",
+            "  third: 4.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  # Keep comment separated by a blank line.\n",
+            "\n",
+            "  second: 2.0.0\n",
+            "# Top-level section note.\n",
+            "  # Keep comment below mixed indent.\n",
+            "  third: 4.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn prune_keeps_one_blank_line_between_blank_separated_entries() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "kept": "catalog:", "named": "catalog:shared" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  first: 1.0.0\n",
+            "\n",
+            "  kept: 2.0.0\n",
+            "\n",
+            "  middle: 3.0.0\n",
+            "\n",
+            "  last: 4.0.0\n",
+            "\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    named: 1.0.0\n",
+            "\n",
+            "    unused: 2.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  kept: 2.0.0\n",
+            "\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    named: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn removing_block_scalar_entry_drops_hash_lines_inside_scalar_and_preserves_sibling_comment() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../old\n",
+            "    #suffix\n",
+            "  # Keep this comment with stay.\n",
+            "  stay: 1.0.0\n",
+        );
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "1.0.0");
+        assert!(overrides.get("drop").is_none());
+        assert_eq!(
+            out,
+            concat!(
+                "overrides:\n",
+                "  keep: |-\n",
+                "    link:../keep\n",
+                "  # Keep this comment with stay.\n",
+                "  stay: 1.0.0\n",
+            ),
+        );
+
+        let trailing_original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../old\n",
+            "    #suffix\n",
+        );
+        let trailing_out =
+            super::run_remove_overrides(Some(trailing_original), &["drop"]).expect("file kept");
+        eprintln!("{trailing_out}");
+        let trailing_parsed: serde_json::Value =
+            serde_saphyr::from_str(&trailing_out).expect("valid yaml");
+        let trailing_overrides = &trailing_parsed["overrides"];
+        assert_eq!(trailing_overrides["keep"], "link:../keep");
+        assert!(trailing_overrides.get("drop").is_none());
+        assert_eq!(trailing_out, "overrides:\n  keep: |-\n    link:../keep\n");
+    }
+
+    #[test]
+    fn removing_entry_after_block_scalar_preserves_kept_scalar_value() {
+        let with_nested_comment = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: 1.0.0\n",
+            "    # nested note\n",
+            "  stay: 2.0.0\n",
+        );
+        let out =
+            super::run_remove_overrides(Some(with_nested_comment), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "2.0.0");
+        assert!(overrides.get("drop").is_none());
+
+        let with_kept_blank = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "  drop: 1.0.0\n",
+            "\n",
+            "  stay: 2.0.0\n",
+        );
+        let blank_out =
+            super::run_remove_overrides(Some(with_kept_blank), &["drop"]).expect("file kept");
+        eprintln!("{blank_out}");
+        let blank_parsed: serde_json::Value =
+            serde_saphyr::from_str(&blank_out).expect("valid yaml");
+        let blank_overrides = &blank_parsed["overrides"];
+        assert_eq!(blank_overrides["keep"], "link:../keep\n");
+        assert_eq!(blank_overrides["stay"], "2.0.0");
+        assert!(blank_overrides.get("drop").is_none());
+
+        let with_comment = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "   # Section note.\n",
+            "  drop: 1.0.0\n",
+            "\n",
+            "  stay: 2.0.0\n",
+        );
+        let comment_out =
+            super::run_remove_overrides(Some(with_comment), &["drop"]).expect("file kept");
+        eprintln!("{comment_out}");
+        assert_eq!(
+            comment_out,
+            concat!(
+                "overrides:\n",
+                "  keep: |+\n",
+                "    link:../keep\n",
+                "   # Section note.\n",
+                "\n",
+                "  stay: 2.0.0\n",
+            ),
+        );
+    }
+
+    #[test]
+    fn removing_block_scalar_entry_drops_over_indented_whitespace_content_line() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../drop\n",
+            "      \n",
+            "  stay: 2.0.0\n",
+        );
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "2.0.0");
+        assert!(overrides.get("drop").is_none());
+    }
+
+    #[test]
     fn keeps_unreferenced_entries_listed_in_kept_catalogs() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:foo" } }));
         let kept = catalogs(&[("default", &[("bar", "3.2.1")]), ("foo", &[("ghi", "7.8.9")])]);

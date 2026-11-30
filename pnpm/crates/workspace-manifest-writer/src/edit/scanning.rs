@@ -1,4 +1,12 @@
-use super::flow;
+use std::ops::Range;
+
+use super::{
+    flow,
+    spacing::{
+        ActiveBlockScalar,
+        ScalarLine,
+    },
+};
 
 /// How the value a key path names is written.
 pub(crate) enum Inline {
@@ -145,6 +153,8 @@ pub(super) struct EntryPos {
     pub(super) line_end: usize,
     /// Byte offset where this entry's whole sub-block ends (for nested maps).
     pub(super) block_end: usize,
+    /// The entry and its leading comments, up to the next key's leading comments.
+    pub(super) removal: Range<usize>,
 }
 
 /// Span of a top-level block keyed by `key`.
@@ -380,15 +390,92 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
             .get(block_end_idx)
             .map(|line| line.start)
             .unwrap_or(all[to - 1].end);
+        let last_owned_idx = last_owned_line(all, idx, block_end_idx, entry_indent);
+        let removal_start = all[leading_comment_start(all, from, idx, Some(entry_indent))].start;
+        let removal_end = all[last_owned_idx].end;
         entries.push(EntryPos {
             key,
             line_start: all[idx].start,
             line_end: all[idx].end,
             block_end,
+            removal: removal_start..removal_end,
         });
         idx = block_end_idx;
     }
     entries
+}
+
+struct EntryScan {
+    entry_indent: usize,
+    last_owned: usize,
+    scalar: Option<ActiveBlockScalar>,
+    saw_outer_comment: bool,
+}
+
+impl EntryScan {
+    fn new(key_idx: usize, key_content: &str, entry_indent: usize) -> Self {
+        Self {
+            entry_indent,
+            last_owned: key_idx,
+            scalar: ActiveBlockScalar::open(entry_indent, key_content),
+            saw_outer_comment: false,
+        }
+    }
+
+    fn visit(&mut self, line_idx: usize, content: &str) {
+        if let Some(active) = self.scalar.as_mut() {
+            match active.classify(content) {
+                ScalarLine::Owned => {
+                    self.last_owned = line_idx;
+                    return;
+                }
+                ScalarLine::BlankUnowned => return,
+                ScalarLine::Ended => self.scalar = None,
+            }
+        }
+        if let Some(s_indent) = structural_indent(content) {
+            self.last_owned = line_idx;
+            self.scalar = ActiveBlockScalar::open(s_indent, content);
+            self.saw_outer_comment = false;
+            return;
+        }
+        self.visit_comment(line_idx, content);
+    }
+
+    fn visit_comment(&mut self, line_idx: usize, content: &str) {
+        let trimmed = content.trim_start();
+        if !trimmed.starts_with('#') {
+            return;
+        }
+        if content.len() - trimmed.len() <= self.entry_indent {
+            self.saw_outer_comment = true;
+        } else if !self.saw_outer_comment {
+            self.last_owned = line_idx;
+        }
+    }
+}
+
+/// Last line within `[key_idx, block_end_idx)` owned by the entry at `key_idx`.
+///
+/// Tracks block scalar bodies and comments nested deeper than `entry_indent` so
+/// `#`-leading content lines inside a removed block scalar or nested under the
+/// entry stay in its removal span instead of being absorbed by an earlier block
+/// scalar, while sibling and outer comments stay intact.
+fn last_owned_line(
+    all: &[Line<'_>],
+    key_idx: usize,
+    block_end_idx: usize,
+    entry_indent: usize,
+) -> usize {
+    let mut scan = EntryScan::new(key_idx, all[key_idx].content, entry_indent);
+    for (line_idx, line) in all[..block_end_idx]
+        .iter()
+        .enumerate()
+        .skip(key_idx + 1)
+    {
+        scan.visit(line_idx, line.content);
+    }
+    scan.last_owned
 }
 
 /// The starting offset of a top-level key's line.
@@ -402,7 +489,7 @@ pub(super) fn top_level_span(text: &str, key: &str) -> Option<TopLevelSpan> {
     let next_key_idx = (body_start..all.len())
         .find(|&idx| is_top_level_block_boundary(all[idx].content))
         .unwrap_or(all.len());
-    let block_end_idx = leading_comment_start(&all, body_start, next_key_idx);
+    let block_end_idx = leading_comment_start(&all, body_start, next_key_idx, None);
     let block_end = all
         .get(block_end_idx)
         .map(|line| line.start)
@@ -435,18 +522,21 @@ pub(super) fn leading_comment_start(
     all: &[Line<'_>],
     block_start: usize,
     next_key_idx: usize,
+    indent: Option<usize>,
 ) -> usize {
     if next_key_idx == all.len() {
         return next_key_idx;
     }
     let mut idx = next_key_idx;
-    while idx > block_start && is_comment_line(all[idx - 1].content) {
+    while idx > block_start {
+        let content = all[idx - 1].content;
+        let trimmed = content.trim_start();
+        if !trimmed.starts_with('#')
+            || indent.is_some_and(|indent| indent != content.len() - trimmed.len())
+        {
+            break;
+        }
         idx -= 1;
     }
     idx
-}
-
-fn is_comment_line(content: &str) -> bool {
-    let trimmed = content.trim_start();
-    !trimmed.is_empty() && trimmed.starts_with('#')
 }
