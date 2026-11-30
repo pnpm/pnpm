@@ -97,7 +97,9 @@ async fn web_login_post(
     let guard = http_client
         .acquire_for_url(login_url)
         .await
-        .map_err(|error| WebLoginFlowError::Transport { reason: error.to_string() })?;
+        .map_err(|error| WebLoginFlowError::Transport {
+            reason: pnpm_network::walk_reqwest_chain(&pnpm_network::redact_request_error(error)),
+        })?;
     let response = guard
         .post(login_url)
         .header("content-type", "application/json")
@@ -106,7 +108,9 @@ async fn web_login_post(
         .body("{}")
         .send()
         .await
-        .map_err(|error| WebLoginFlowError::Transport { reason: error.to_string() })?;
+        .map_err(|error| WebLoginFlowError::Transport {
+            reason: pnpm_network::walk_reqwest_chain(&pnpm_network::redact_request_error(error)),
+        })?;
     let ok = response.status().is_success();
     let status = response.status().as_u16();
     // The headers must be read before `text()` consumes the response.

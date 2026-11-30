@@ -29,6 +29,19 @@ pub fn walk_reqwest_chain(error: &reqwest::Error) -> String {
     out
 }
 
+/// Keep the display-safe URL of a client configuration failure and remove request URLs.
+#[must_use]
+pub fn redact_request_error(mut error: reqwest::Error) -> reqwest::Error {
+    if error.is_builder()
+        && let Some(url) = error.url_mut()
+        && let Some(safe_url) = crate::auth::url_without_secrets(url.clone())
+    {
+        *url = safe_url;
+        return error;
+    }
+    error.without_url()
+}
+
 /// Whether retrying `error` cannot change its outcome, so the retry loops
 /// fail the request at once: the server's TLS certificate failed
 /// verification (<https://github.com/pnpm/pnpm/issues/9134>), or a

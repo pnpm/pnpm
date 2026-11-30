@@ -115,7 +115,10 @@ impl TlsError {
     pub(crate) fn for_registry(self, registry: &str, request_url: &str) -> reqwest::Error {
         let error = match self {
             Self::InvalidClientIdentity { reason } => reason,
-            Self::ClientBuild { platform, .. } => platform,
+            Self::ClientBuild { platform, bundled } => {
+                tracing::warn!(error = ?bundled, "Registry TLS client also failed with bundled CA roots");
+                platform
+            }
         };
         let url = reqwest::Url::parse(request_url)
             .and_then(|base| base.join(registry))

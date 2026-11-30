@@ -383,28 +383,26 @@ async fn fetch_node_shasums_bytes(
         let response = http_client
             .get_bytes_with_secure_auth_headers(url, auth_headers)
             .await
-            .map_err(|error| node_shasums_network_error(what, url.to_owned(), error))?;
+            .map_err(|error| node_shasums_network_error(what, url, error))?;
         (response.status, response.body)
     } else {
         let response = http_client
             .acquire_for_url(url)
             .await
-            .map_err(|error| node_shasums_network_error(what, url.to_owned(), error))?
+            .map_err(|error| node_shasums_network_error(what, url, error))?
             .get(url)
             .send()
             .await
-            .map_err(|error| node_shasums_network_error(what, url.to_owned(), error))?;
+            .map_err(|error| node_shasums_network_error(what, url, error))?;
         let status = response.status();
-        let body = response
-            .bytes()
-            .await
-            .map_err(|error| node_shasums_network_error(what, url.to_owned(), error))?;
+        let body =
+            response.bytes().await.map_err(|error| node_shasums_network_error(what, url, error))?;
         (status, body.to_vec())
     };
     if !status.is_success() {
         return Err(FetchVerifiedNodeShasumsError::StatusNotOk {
             what,
-            url: url.to_string(),
+            url: pnpm_network::redact_url_for_display(url),
             status: status.as_u16(),
         });
     }
@@ -413,10 +411,14 @@ async fn fetch_node_shasums_bytes(
 
 fn node_shasums_network_error(
     what: &'static str,
-    url: String,
+    url: &str,
     error: reqwest::Error,
 ) -> FetchVerifiedNodeShasumsError {
-    FetchVerifiedNodeShasumsError::Network { what, url, error: Arc::new(error) }
+    FetchVerifiedNodeShasumsError::Network {
+        what,
+        url: pnpm_network::redact_url_for_display(url),
+        error: Arc::new(pnpm_network::redact_request_error(error)),
+    }
 }
 
 /// Parse a `SHASUMS256.txt` body into rows.

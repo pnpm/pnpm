@@ -606,19 +606,39 @@ async fn invalid_registry_identity_only_fails_requests_for_its_route() {
         &ProxyConfig::default(),
         &TlsConfig::default(),
         &routes,
-        &NetworkSettings::default(),
+        &NetworkSettings { network_concurrency: 1, ..NetworkSettings::default() },
     )
     .expect("unused invalid registry identity must not block initialization");
 
     let url = "https://registry.example/private/pkg?token=secret";
+    let occupied = client.acquire_for_url("https://other.example/").await.expect("default client");
     for decode_content in [true, false] {
-        let result = client.acquire_with_client(url, 0, false, decode_content).await;
+        let acquisition = client.acquire_with_client(
+            url,
+            0,
+            crate::ClientVariant { forbid_redirects: true, decode_content },
+        );
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), acquisition)
+            .await
+            .expect("TLS validation precedes waiting for a request slot");
         let error = result.err().expect("selected registry identity must fail");
         assert_eq!(
             error.url().map(reqwest::Url::as_str),
             Some("https://registry.example/private/"),
         );
     }
+    drop(occupied);
+    let error = client
+        .get_bytes_with_secure_auth_and_retry(
+            url,
+            &crate::AuthHeaders::default(),
+            None,
+            crate::RetryOpts::default(),
+        )
+        .await
+        .err()
+        .expect("retrying GET preserves the matched registry");
+    assert_eq!(error.url().map(reqwest::Url::as_str), Some("https://registry.example/private/"));
     let mut server = mockito::Server::new_async().await;
     let start = format!("{}/start", server.url());
     let redirect = server

@@ -39,6 +39,7 @@ pub use client_builder::{
 };
 pub use error_chain::{
     is_permanent_error,
+    redact_request_error,
     walk_reqwest_chain,
 };
 pub use limited_body::{
@@ -574,7 +575,12 @@ impl ThrottledClient {
         url: &str,
         priority: u64,
     ) -> reqwest::Result<ThrottledClientGuard<'_>> {
-        self.acquire_for_url_with_priority_and_redirects(url, priority, true).await
+        self.acquire_with_client(
+            url,
+            priority,
+            ClientVariant { forbid_redirects: false, decode_content: true },
+        )
+        .await
     }
 
     /// [`Self::acquire_for_url_with_priority`] using a client that returns the
@@ -584,7 +590,12 @@ impl ThrottledClient {
         url: &str,
         priority: u64,
     ) -> reqwest::Result<ThrottledClientGuard<'_>> {
-        self.acquire_for_url_with_priority_and_redirects(url, priority, false).await
+        self.acquire_with_client(
+            url,
+            priority,
+            ClientVariant { forbid_redirects: true, decode_content: true },
+        )
+        .await
     }
 
     /// [`Self::acquire_for_url_with_priority`] for an archive download. The
@@ -597,7 +608,12 @@ impl ThrottledClient {
         priority: u64,
         follow_redirects: bool,
     ) -> reqwest::Result<ThrottledClientGuard<'_>> {
-        self.acquire_with_client(url, priority, follow_redirects, false).await
+        self.acquire_with_client(
+            url,
+            priority,
+            ClientVariant { forbid_redirects: !follow_redirects, decode_content: false },
+        )
+        .await
     }
 }
 

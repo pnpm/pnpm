@@ -331,7 +331,7 @@ where
         },
         || async {
             let response = fetch().await
-                .map_err(reqwest::Error::without_url)
+                .map_err(crate::redact_request_error)
                 .map_err(SecureAttemptError::Request)?;
             if !response.body_truncated && should_retry_status(response.status) {
                 Err(SecureAttemptError::Response(response))

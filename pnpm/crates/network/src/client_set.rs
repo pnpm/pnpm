@@ -68,14 +68,11 @@ impl ClientSet {
             .follow_redirects
     }
 
-    pub(super) async fn select(
-        &self,
-        follow_redirects: bool,
-        decode_content: bool,
-    ) -> Result<&Client, TlsError> {
-        let cell = if decode_content { &self.decoding } else { &self.archive };
-        let pair = cell.get_or_try_init(|| async { self.build_pair(decode_content) }).await?;
-        Ok(pair.select(follow_redirects))
+    pub(super) async fn select(&self, variant: ClientVariant) -> Result<&Client, TlsError> {
+        let cell = if variant.decode_content { &self.decoding } else { &self.archive };
+        let pair =
+            cell.get_or_try_init(|| async { self.build_pair(variant.decode_content) }).await?;
+        Ok(pair.select(!variant.forbid_redirects))
     }
 
     fn build_pair(&self, decode_content: bool) -> Result<ClientPair, TlsError> {

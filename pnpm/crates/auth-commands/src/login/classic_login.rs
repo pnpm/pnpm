@@ -145,7 +145,9 @@ async fn add_user(
     let guard = http_client
         .acquire_for_url_without_redirects_with_priority(&url, UNPRIORITIZED)
         .await
-        .map_err(|error| AddUserError::Transport { reason: error.to_string() })?;
+        .map_err(|error| AddUserError::Transport {
+            reason: pnpm_network::walk_reqwest_chain(&pnpm_network::redact_request_error(error)),
+        })?;
     let mut request = guard
         .put(&url)
         .header("content-type", "application/json")
@@ -160,7 +162,9 @@ async fn add_user(
     let response = request
         .send()
         .await
-        .map_err(|error| AddUserError::Transport { reason: error.to_string() })?;
+        .map_err(|error| AddUserError::Transport {
+            reason: pnpm_network::walk_reqwest_chain(&pnpm_network::redact_request_error(error)),
+        })?;
     let ok = response.status().is_success();
     let status = response.status().as_u16();
     let www_authenticate = joined_www_authenticate(&response);

@@ -357,8 +357,8 @@ async fn send_once<'a>(
             .acquire_for_url_with_priority(opts.url, opts.priority)
             .await
             .map_err(|error| FetchMetadataError::Network {
-                url: redact_url_credentials(opts.url),
-                error: error.without_url(),
+                url: redact_url_for_display(opts.url),
+                error: pnpm_network::redact_request_error(error),
             })?;
         return Ok((guard, response.await));
     }
@@ -381,8 +381,8 @@ async fn send_remote_once<'a>(
     .send(opts.http.http_client, opts.http.retry_opts)
     .await
     .map_err(|error| FetchMetadataError::Network {
-        url: redact_url_credentials(opts.url),
-        error: error.without_url(),
+        url: redact_url_for_display(opts.url),
+        error: pnpm_network::redact_request_error(error),
     })
 }
 

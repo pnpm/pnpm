@@ -1,5 +1,6 @@
 use super::{
     AuthHeaders,
+    ClientVariant,
     Duration,
     Instant,
     MAX_REDIRECT_HOPS,
@@ -276,7 +277,14 @@ impl ThrottledClient {
             crate::strip_insecure_url_credentials(&mut current_url);
             ensure_hop_url_allowed(&current_url, guard)?;
             let client = self
-                .acquire_with_client(&current_url, options.priority, false, options.decode_content)
+                .acquire_with_client(
+                    &current_url,
+                    options.priority,
+                    ClientVariant {
+                        forbid_redirects: true,
+                        decode_content: options.decode_content,
+                    },
+                )
                 .await
                 .map_err(HeadError::Request)?;
             let hop_started = client.acquired_at();
@@ -304,22 +312,19 @@ impl ThrottledClient {
         unreachable!()
     }
 
-    pub(super) async fn acquire_for_url_with_priority_and_redirects(
-        &self,
-        url: &str,
-        priority: u64,
-        follow_redirects: bool,
-    ) -> reqwest::Result<ThrottledClientGuard<'_>> {
-        self.acquire_with_client(url, priority, follow_redirects, true).await
-    }
-
     pub(super) async fn acquire_with_client(
         &self,
         url: &str,
         priority: u64,
-        follow_redirects: bool,
-        decode_content: bool,
+        variant: ClientVariant,
     ) -> reqwest::Result<ThrottledClientGuard<'_>> {
+        let (registry, clients) = self.per_registry
+            .pick_for_url(url)
+            .unwrap_or((url, &self.default_clients));
+        let client = clients
+            .select(variant)
+            .await
+            .map_err(|error| error.for_registry(registry, url))?;
         // Acquire the per-origin permits *before* the global
         // concurrency permit: a request queued behind a saturated origin must
         // not hold a global slot while it waits, or a burst to one origin would
@@ -337,13 +342,6 @@ impl ThrottledClient {
         if let Some(origin_permit) = &mut origin_permit {
             origin_permit.mark_active();
         }
-        let (registry, clients) = self.per_registry
-            .pick_for_url(url)
-            .unwrap_or((url, &self.default_clients));
-        let client = clients
-            .select(follow_redirects, decode_content)
-            .await
-            .map_err(|error| error.for_registry(registry, url))?;
         Ok(ThrottledClientGuard {
             permit,
             host_permit,
