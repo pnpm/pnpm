@@ -270,12 +270,7 @@ fn is_executable(_path: &Path, metadata: &fs::Metadata) -> io::Result<bool> {
     Ok(metadata.permissions().mode() & 0o111 != 0)
 }
 
-#[cfg(all(target_family = "wasm", not(unix)))]
+#[cfg(all(any(target_family = "wasm", test), not(unix)))]
 fn is_executable(path: &Path, _metadata: &fs::Metadata) -> io::Result<bool> {
     pnpm_fs::copy_permissions(path).map(|permissions| permissions.mode() & 0o111 != 0)
-}
-
-#[cfg(all(test, not(unix), not(target_family = "wasm")))]
-fn is_executable(_path: &Path, _metadata: &fs::Metadata) -> io::Result<bool> {
-    Ok(false)
 }
