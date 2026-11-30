@@ -18,6 +18,9 @@ use std::{
 #[path = "diff_wasm/windows_test.rs"]
 mod windows_test;
 
+#[cfg(test)]
+mod tests;
+
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_DIFF_ENTRIES: usize = 100_000;
 pub(super) const MAX_DIFF_LINES: usize = 100_000;
@@ -339,35 +342,5 @@ impl fmt::Write for DiffOutputWriter<'_> {
         self.output.reserve(next_len - self.output.len());
         self.output.push_str(value);
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn diff_output_writer_stops_at_its_limit() {
-        let mut output = String::new();
-        let mut writer = DiffOutputWriter { output: &mut output, limit: 2 };
-
-        assert!(fmt::write(&mut writer, format_args!("larger than the limit")).is_err());
-        assert!(output.len() <= 2);
-    }
-
-    #[test]
-    fn diff_entry_limit_stops_before_inserting_an_extra_entry() {
-        let mut entries = MAX_DIFF_ENTRIES;
-
-        let error = enforce_entry_limit(Path::new("extra"), &mut entries)
-            .expect_err("the entry limit should be enforced");
-
-        assert!(matches!(
-            error,
-            PatchCommitError::UnsupportedFile {
-                path,
-                reason: "packages with more than 100000 files and directories cannot be patched in WebContainers",
-            } if path == "extra"
-        ));
     }
 }
