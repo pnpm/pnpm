@@ -20,14 +20,55 @@ pub(super) fn retain_importers(
     real_importer_ids: &HashSet<String>,
     workspace_root: &std::path::Path,
     lockfile: &mut Lockfile,
+    removes_dependency: impl Fn(DependencyGroup, &str, &str) -> bool,
 ) -> HashMap<String, ProjectSnapshot> {
-    let importers = previous_wanted
-        .into_iter()
-        .flat_map(|previous| missing_project_importers(previous, real_importer_ids))
-        .map(|(importer_id, importer)| (importer_id.clone(), importer.clone()))
-        .collect();
-    retain_catalog_entries(lockfile, previous_wanted, &importers, workspace_root);
+    let Some(previous) = previous_wanted else { return HashMap::new() };
+    let mut importers = HashMap::new();
+    for (id, importer) in missing_project_importers(previous, real_importer_ids) {
+        let mut retained = importer.clone();
+        if previous.overrides != lockfile.overrides
+            || pnpm_lockfile::inconsistent_catalog_dependency(importer, lockfile.catalogs.as_ref())
+                .is_some()
+        {
+            apply_resolved_dependencies(
+                &mut retained,
+                lockfile.importers.remove(id),
+                &removes_dependency,
+            );
+        }
+        importers.insert(id.clone(), retained);
+    }
+    retain_catalog_entries(lockfile, previous, &importers, workspace_root);
     importers
+}
+
+/// Stand-in manifests omit local dependencies and importer metadata.
+fn apply_resolved_dependencies(
+    retained: &mut ProjectSnapshot,
+    fresh: Option<ProjectSnapshot>,
+    removes_dependency: &impl Fn(DependencyGroup, &str, &str) -> bool,
+) {
+    let has_resolution = fresh.is_some();
+    let fresh = fresh.unwrap_or_default();
+    for (kind, group, entries) in [
+        (DependencyGroup::Prod, &mut retained.dependencies, fresh.dependencies),
+        (DependencyGroup::Dev, &mut retained.dev_dependencies, fresh.dev_dependencies),
+        (
+            DependencyGroup::Optional,
+            &mut retained.optional_dependencies,
+            fresh.optional_dependencies,
+        ),
+    ] {
+        let mut entries = entries.unwrap_or_default();
+        for (alias, dep) in group.take().into_iter().flatten() {
+            if (!has_resolution || dep.version.is_local_to_importer())
+                && !removes_dependency(kind, &alias.to_string(), &dep.specifier)
+            {
+                entries.entry(alias).or_insert(dep);
+            }
+        }
+        *group = (!entries.is_empty()).then_some(entries);
+    }
 }
 
 /// The importers `lockfile` records outside `real_importer_ids`.
@@ -44,14 +85,13 @@ pub fn missing_project_importers<'a>(
 /// `lockfile`, where the fresh resolution recorded none.
 fn retain_catalog_entries(
     lockfile: &mut Lockfile,
-    previous_wanted: Option<&Lockfile>,
+    previous: &Lockfile,
     importers: &HashMap<String, ProjectSnapshot>,
     workspace_root: &std::path::Path,
 ) {
     if importers.is_empty() {
         return;
     }
-    let Some(previous) = previous_wanted else { return };
     let Some(previous_catalogs) = &previous.catalogs else { return };
     let reachable = super::collect_reachable(
         previous,

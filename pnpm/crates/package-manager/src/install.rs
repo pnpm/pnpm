@@ -54,6 +54,7 @@ pub use run::{
     FrozenVirtualStoreClean,
     InstallExecution,
     InstallLockfilePolicy,
+    MissingProjectOverrides,
     PreparedFrozenInstall,
     ResolutionInputs,
 };

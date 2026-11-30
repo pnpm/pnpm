@@ -81,6 +81,12 @@ pub enum InstallError {
     #[diagnostic(code(ERR_PNPM_NO_LOCKFILE))]
     NoLockfile,
 
+    #[display(
+        "Cannot update {dependency} for missing project {project}. The lockfile does not record the project's name and version or the dependency's original range before overrides. Check out {project} or run the install in a full checkout."
+    )]
+    #[diagnostic(code(ERR_PNPM_MISSING_PROJECT_OVERRIDE))]
+    MissingProjectOverride { project: String, dependency: String },
+
     /// The command stops at the first failure, and the install of another
     /// workspace project, such as one this project depends on, failed before
     /// this one linked. The command reports that failure, which is recorded

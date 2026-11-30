@@ -171,6 +171,7 @@ fn merge_filtered_wanted_lockfile_refreshes_all_importers_when_global_inputs_cha
         &HashSet::from([selected_id.clone(), retained_id.clone(), new_id.clone()]),
         &HashSet::from([selected_id.clone()]),
         Path::new("/workspace"),
+        |_, _, _| false,
     )
     .expect("the fresh lockfile contains every required importer");
 
@@ -253,6 +254,7 @@ fn merge_filtered_wanted_lockfile_preserves_unselected_importers_when_global_inp
         &HashSet::from([selected_id.clone(), retained_id.clone()]),
         &HashSet::from([selected_id.clone()]),
         Path::new("/workspace"),
+        |_, _, _| false,
     )
     .expect("fresh lockfile contains every real importer");
 
@@ -272,6 +274,7 @@ fn merge_filtered_wanted_lockfile_rejects_a_missing_selected_importer() {
         &HashSet::from(["packages/selected".to_string()]),
         &HashSet::from(["packages/selected".to_string()]),
         Path::new("/workspace"),
+        |_, _, _| false,
     )
     .expect_err("a selected importer missing from the fresh lockfile must be rejected");
 
@@ -307,6 +310,7 @@ fn merge_filtered_wanted_lockfile_keeps_a_dependency_free_importer() {
         &all,
         &all,
         Path::new("/workspace"),
+        |_, _, _| false,
     )
     .expect("a dependency-free importer present as an empty snapshot must not error");
 

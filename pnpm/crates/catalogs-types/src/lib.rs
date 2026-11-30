@@ -14,3 +14,13 @@ pub type Catalog = BTreeMap<String, String>;
 /// default catalog lives at the [`DEFAULT_CATALOG_NAME`] key; any other
 /// key is a user-defined named catalog.
 pub type Catalogs = BTreeMap<String, Catalog>;
+
+const CATALOG_PROTOCOL: &str = "catalog:";
+
+/// Parse a package.json dependency specifier using the `catalog:`
+/// protocol.
+#[must_use]
+pub fn parse_catalog_protocol(bare_specifier: &str) -> Option<&str> {
+    let raw = bare_specifier.strip_prefix(CATALOG_PROTOCOL)?.trim();
+    Some(if raw.is_empty() { DEFAULT_CATALOG_NAME } else { raw })
+}

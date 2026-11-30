@@ -111,6 +111,16 @@ pub enum StalenessReason {
     #[display("`catalogs` in the lockfile don't match the current config")]
     CatalogsChanged { lockfile: Option<crate::CatalogSnapshots>, config: Catalogs },
 
+    #[display(
+        "importer {importer:?} records {alias}@{version}, but its catalog records {expected}"
+    )]
+    InconsistentCatalogVersion {
+        importer: String,
+        alias: String,
+        version: String,
+        expected: String,
+    },
+
     /// The lockfile has no `importers["."]` (or whatever id) entry,
     /// so we can't even start the comparison.
     #[display(r#"the lockfile has no `importers["{importer_id}"]` entry"#)]
@@ -387,6 +397,7 @@ impl StalenessReason {
             // with any configured value, so it gets its own error rather
             // than the config-mismatch one.
             StalenessReason::InconsistentPatchHashes
+            | StalenessReason::InconsistentCatalogVersion { .. }
             | StalenessReason::UncheckablePatchHashes
             | StalenessReason::NoImporter { .. }
             | StalenessReason::RemovedImporter { .. }
@@ -427,11 +438,21 @@ pub fn check_lockfile_settings(
     check_recorded_settings(lockfile, &check.resolution)?;
     check_integrity_target(lockfile, check.integrity_target)?;
     check_project_scoped_optional_peers(lockfile, check.project_scoped_optional_peers)?;
-    // Last, because every gate above reports a cause this one cannot: each
-    // compares the lockfile against a configured value the user can act on,
-    // while this compares the lockfile against itself. A lockfile that drifted
-    // from the config is re-resolved either way, so running this first would
-    // only risk naming the wrong reason.
+    if let Some(catalogs) = &lockfile.catalogs {
+        for (importer, snapshot) in &lockfile.importers {
+            if let Some((alias, version, entry)) =
+                crate::catalog_snapshots::inconsistent_catalog_dependency(snapshot, Some(catalogs))
+            {
+                return Err(StalenessReason::InconsistentCatalogVersion {
+                    importer: importer.clone(),
+                    alias: alias.to_string(),
+                    version,
+                    expected: entry.version.clone(),
+                });
+            }
+        }
+    }
+
     check_patched_dep_paths(lockfile)
 }
 
