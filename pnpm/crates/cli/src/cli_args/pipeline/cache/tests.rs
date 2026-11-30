@@ -586,7 +586,12 @@ fn a_listed_env_name_reads_extra_env_as_a_script_does() {
     let node = task_node_at(project.path());
     let mut settings = TaskSettings::default();
     settings.env = Some(vec!["PNPM_TEST_TASK_TARGET".to_string()]);
-    let variables = HashMap::from([("pnpm_test_task_target".to_string(), "electron".to_string())]);
+    // Both spellings, so the lookup never falls back to the process
+    // environment. On Windows the spelling that sorts last wins.
+    let variables = HashMap::from([
+        ("PNPM_TEST_TASK_TARGET".to_string(), "node".to_string()),
+        ("pnpm_test_task_target".to_string(), "electron".to_string()),
+    ]);
     let script_bodies = Vec::new();
     let components = super::inputs::environment_components(&TaskKeyInputs {
         node: &node,
@@ -606,8 +611,8 @@ fn a_listed_env_name_reads_extra_env_as_a_script_does() {
         .iter()
         .find(|component| component.starts_with("env:"))
         .expect("the listed name has a component");
-    let expected = if cfg!(windows) { r#"Some("electron")"# } else { "None" };
-    assert_eq!(listed, &format!("env:PNPM_TEST_TASK_TARGET={expected}"));
+    let expected = if cfg!(windows) { "electron" } else { "node" };
+    assert_eq!(listed, &format!("env:PNPM_TEST_TASK_TARGET=Some({expected:?})"));
 }
 
 #[test]
