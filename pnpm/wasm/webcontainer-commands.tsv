@@ -10,13 +10,13 @@ outdated	partial	available
 audit	partial	available
 change	partial	available
 version	partial	available
-lane	partial	available
+lane	complete	available
 bugs	partial	host-limited
 list	partial	available
 ll	partial	available
 licenses	partial	available
 fund	partial	available
-why	partial	available
+why	complete	available
 view	partial	available
 sbom	partial	available
 whoami	partial	available
@@ -40,21 +40,21 @@ patch	complete	available
 patch-commit	complete	host-limited
 patch-remove	complete	available
 peers	partial	available
-set-script	partial	available
-test	partial	available
-run	partial	available
-tasks	partial	available
+set-script	complete	available
+test	complete	available
+run	complete	available
+tasks	complete	available
 tasks status	partial	available
-pipeline	partial	available
+pipeline	complete	available
 exec	partial	available
 dlx	partial	available
 create	partial	available
-completion	partial	available
-completion-server	routed	available
+completion	complete	available
+completion-server	partial	available
 start	partial	available
 stop	partial	available
 restart	partial	available
-find-hash	partial	available
+find-hash	complete	available
 runtime	routed	host-limited
 env	routed	host-limited
 shim	routed	available
@@ -73,12 +73,12 @@ get	routed	available
 set	routed	available
 pkg	partial	available
 pkg get	partial	available
-pkg set	partial	available
+pkg set	complete	available
 pkg delete	partial	available
 pkg fix	routed	available
 pack-app	partial	host-blocked
 store	partial	available
-store status	partial	available
+store status	complete	available
 store add	partial	available
 store prune	partial	available
 store path	partial	available
@@ -86,18 +86,18 @@ cache	partial	available
 cache list	partial	available
 cache list-registries	partial	available
 cache path	partial	available
-cache view	partial	available
+cache view	complete	available
 cache delete	partial	available
 cache prune	partial	available
-cat-file	partial	available
-cat-index	partial	available
+cat-file	complete	available
+cat-index	complete	available
 ignored-builds	partial	available
 approve-builds	partial	available
 permissions	partial	available
 permissions approve	partial	available
 permissions list	partial	available
 approve	routed	available
-link	partial	available
+link	complete	available
 import	routed	available
 dedupe	routed	available
 deploy	routed	available

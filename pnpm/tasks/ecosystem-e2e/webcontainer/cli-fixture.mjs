@@ -494,6 +494,8 @@ function assertStoreStatusDetectsMutation (entry) {
   const packageManifest = path.resolve('node_modules/.pnpm/chalk@4.1.2/node_modules/chalk/package.json')
   const original = readFileSync(packageManifest)
   try {
+    const unchanged = spawnSync(process.execPath, [entry, 'store', 'status'], { encoding: 'utf8' })
+    assert.equal(unchanged.status, 0, `${unchanged.stdout ?? ''}${unchanged.stderr ?? ''}`)
     writeFileSync(packageManifest, Buffer.concat([original, Buffer.from('\n')]))
     const result = spawnSync(process.execPath, [entry, 'store', 'status'], { encoding: 'utf8' })
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`

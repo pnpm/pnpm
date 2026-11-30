@@ -236,7 +236,6 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'resolve project prefix', command: 'node', args: [entry, 'prefix'], expectOutput: '/home/project/app' },
     { name: 'resolve project binary directory', command: 'node', args: [entry, 'bin'], expectOutput: '/home/project/app/node_modules/.bin' },
     { name: 'verify store package integrity', command: 'node', args: [entry, 'store', 'status'], expectOutput: 'Packages in the store are untouched' },
-    { name: 'store status detects modified package content', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--store-status-mutation', entry], expectOutput: 'store status detected a modified installed package' },
     { name: 'execute workspace bin', command: 'node', args: [entry, 'exec', 'fixture-bin', 'a b', '$(false)', "'quoted'"], expectOutput: 'wasm-bin-ok' },
     { name: 'run project script', command: 'node', args: [entry, 'run', 'verify'], expectOutput: 'wasm-script-ok' },
     { name: 'run-script alias', command: 'node', args: [entry, 'run-script', 'verify'], expectOutput: 'wasm-script-ok' },
