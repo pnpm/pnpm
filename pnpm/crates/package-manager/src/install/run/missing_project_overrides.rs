@@ -54,25 +54,46 @@ impl MissingProjectOverrides<'_> {
         let Some(wanted) = wanted else { return Ok(None) };
         let mut missing =
             pnpm_deps_restorer::missing_project_importers(wanted, real_importer_ids).peekable();
-        if missing.peek().is_none() {
-            return Ok(None);
-        }
+        let Some(&(first_missing, _)) = missing.peek() else { return Ok(None) };
         let current = parse_overrides_iter(self.config.overrides.iter().flatten(), self.catalogs)
             .map_err(InstallError::InvalidOverrides)?;
         let effective = create_overrides_map_from_parsed(&current);
         let root = self.config.root_project_manifest_dir(self.lockfile_dir);
         let new_rules = VersionsOverrider::new(&current, root).with_catalogs(self.catalogs);
         if !same_rules(wanted.overrides.as_ref(), &effective) {
-            let changed = wanted.overrides
-                .iter()
-                .flatten()
-                .filter(|(key, value)| effective.get(*key) != Some(*value));
-            let parsed = parse_overrides_iter(changed, self.catalogs)
-                .map_err(InstallError::InvalidOverrides)?;
-            let old_rules = VersionsOverrider::new(&parsed, root);
+            let old_rules =
+                self.changed_rules(wanted.overrides.as_ref(), &effective, first_missing)?;
             self.validate_importers(missing, &old_rules, &new_rules)?;
         }
         Ok(Some(new_rules))
+    }
+
+    fn changed_rules(
+        &self,
+        previous: Option<&IndexMap<String, String>>,
+        effective: &std::collections::HashMap<String, String>,
+        first_missing: &str,
+    ) -> Result<VersionsOverrider, InstallError> {
+        let changed = previous
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| effective.get(*key) != Some(*value));
+        let parsed =
+            parse_overrides_iter(changed, self.catalogs).map_err(InstallError::InvalidOverrides)?;
+        if let Some(rule) = parsed
+            .iter()
+            .find(|rule| rule.new_bare_specifier == "-")
+        {
+            // A deleted declaration leaves no entry to check in the missing project's snapshot.
+            return Err(InstallError::MissingProjectOverride {
+                project: first_missing.to_owned(),
+                dependency: rule.target_pkg.name.clone(),
+            });
+        }
+        Ok(VersionsOverrider::new(
+            &parsed,
+            self.config.root_project_manifest_dir(self.lockfile_dir),
+        ))
     }
 
     fn validate_importers<'a>(

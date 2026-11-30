@@ -287,7 +287,10 @@ folder for Node's module resolution).
 
 In a sparse checkout, running `pnpm add` or `pnpm update` on a single project
 preserves the shared lockfile entries for projects missing from disk.
-A filtered install preserves projects missing from disk and updates their registry dependencies when catalogs or overrides change. Check out the missing project and rerun the install if pnpm needs its original dependency range or its package name and version to apply an override. An unfiltered install in a full checkout prunes deleted projects.
+A filtered install preserves projects missing from disk and updates their registry dependencies when catalogs or overrides change.
+Check out the missing project and rerun the install if pnpm needs its original dependency range or its package name and version to apply an override.
+When you remove or replace a `"-"` override, check out all workspace projects. The lockfile does not record which manifests originally declared the deleted dependency.
+An unfiltered install in a full checkout prunes deleted projects.
 
 Advantages of this option:
 * every dependency is a singleton
