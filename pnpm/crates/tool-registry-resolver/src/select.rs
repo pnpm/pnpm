@@ -24,8 +24,7 @@ use crate::{
 pub struct Candidate<'a> {
     pub release: &'a Release,
     /// The version the lockfile records: the tag without the
-    /// `version_prefix` of its [`TagRule`](crate::entry::TagRule) and
-    /// without a leading `v`.
+    /// `version_prefix` of its [`TagRule`] and without a leading `v`.
     pub version: String,
     semver: Option<Version>,
 }
