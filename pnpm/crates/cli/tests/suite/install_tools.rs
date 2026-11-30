@@ -33,13 +33,13 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
                 "devDependencies": {
                     "tool": {
                         "specifier": "tool:acme/tool@^1.2.0",
-                        "version": "runtime:acme/tool@1.2.3",
+                        "version": "tool:acme/tool@1.2.3",
                     },
                 },
             },
         },
         "packages": {
-            "tool@runtime:acme/tool@1.2.3": {
+            "tool@tool:acme/tool@1.2.3": {
                 "hasBin": true,
                 "version": "1.2.3",
                 "resolution": {
@@ -57,7 +57,7 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
                 },
             },
         },
-        "snapshots": { "tool@runtime:acme/tool@1.2.3": {} },
+        "snapshots": { "tool@tool:acme/tool@1.2.3": {} },
     });
     fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
         .unwrap();

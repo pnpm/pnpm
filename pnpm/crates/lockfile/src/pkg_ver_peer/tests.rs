@@ -152,14 +152,15 @@ fn parse_runtime_prefix_round_trips() {
 /// a registry name has slashes a package name cannot have.
 #[test]
 fn a_registry_tool_names_itself_in_the_version_part() {
-    let parsed: PkgVerPeer = "runtime:jqlang/jq@1.8.2".parse().expect("parse tool version");
-    assert_eq!(parsed.prefix(), Prefix::Runtime);
+    let parsed: PkgVerPeer = "tool:jqlang/jq@1.8.2".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Tool);
+    assert!(parsed.prefix().is_tool());
     assert_eq!(parsed.registry_tool(), Some(("jqlang/jq", "1.8.2")));
     assert_eq!(parsed.version_semver(), None);
-    assert_eq!(parsed.to_string(), "runtime:jqlang/jq@1.8.2");
-    let nested: PkgVerPeer = "runtime:kubernetes/kubernetes/kubectl@1.31.14".parse().unwrap();
+    assert_eq!(parsed.to_string(), "tool:jqlang/jq@1.8.2");
+    let nested: PkgVerPeer = "tool:kubernetes/kubernetes/kubectl@1.31.14".parse().unwrap();
     assert_eq!(nested.registry_tool(), Some(("kubernetes/kubernetes/kubectl", "1.31.14")));
-    for other in ["runtime:22.0.0", "runtime:rc", "jqlang/jq@1.8.2", "1.8.2"] {
+    for other in ["runtime:22.0.0", "runtime:rc", "runtime:jqlang/jq@1.8.2", "jqlang/jq@1.8.2"] {
         let parsed: PkgVerPeer = other.parse().expect("parse version");
         assert_eq!(parsed.registry_tool(), None, "{other}");
     }

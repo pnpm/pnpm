@@ -323,7 +323,7 @@ pub(crate) fn package_semver(
     key: &PackageKey,
     packages: Option<&HashMap<PackageKey, PackageMetadata>>,
 ) -> Option<Version> {
-    if key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime {
+    if key.suffix.prefix().is_tool() {
         return None;
     }
     let metadata = packages.and_then(|packages| packages.get(&key.without_peer()));

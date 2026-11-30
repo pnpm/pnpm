@@ -6,7 +6,6 @@ use node_semver::{
 use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
-    Prefix,
     RegistryContext,
     ResolvedDependencySpec,
 };
@@ -23,7 +22,7 @@ pub(super) fn admits_locked_version(
     registries: &RegistryContext,
 ) -> Option<bool> {
     let ver_peer = spec.version.ver_peer()?;
-    if ver_peer.prefix() == Prefix::Runtime {
+    if ver_peer.prefix().is_tool() {
         // A registry tool's version part names the tool before its version.
         let tool_version = ver_peer
             .registry_tool()
@@ -46,7 +45,7 @@ pub(super) fn admits_locked_version(
 /// a selector against, so a selector without a range admits nothing. `None`
 /// when `key` is not a runtime.
 pub(super) fn runtime_child_admits(key: &PkgNameVerPeer, bare_specifier: &str) -> Option<bool> {
-    if key.suffix.prefix() != Prefix::Runtime {
+    if !key.suffix.prefix().is_tool() {
         return None;
     }
     let locked_version = key.suffix.version_semver()?;

@@ -45,7 +45,6 @@ use miette::Diagnostic;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,
-    Prefix,
     ProjectSnapshot,
     ResolvedDependencyMap,
 };
@@ -501,7 +500,7 @@ fn retain_reachable(
         if retain_non_runtime
             && spec.version
                 .ver_peer()
-                .is_none_or(|version| version.prefix() != Prefix::Runtime)
+                .is_none_or(|version| !version.prefix().is_tool())
         {
             return true;
         }

@@ -137,7 +137,7 @@ async fn a_range_resolves_to_the_newest_release_with_a_hash_for_every_platform()
     let releases = two_releases(&server);
     serve(&mut server, ENTRY, releases).await;
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.3.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.3.0");
     assert_eq!(result.alias.as_deref(), Some("tool"));
     assert_eq!(result.normalized_bare_specifier.as_deref(), Some("tool:acme/tool@^1.0.0"));
     assert_eq!(result.package.published_at.as_deref(), Some("2026-02-15T00:00:00Z"));
@@ -167,7 +167,7 @@ async fn a_release_newer_than_the_cutoff_is_passed_over() {
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
     let message = failure(&server, "tool:acme/tool@^1.3.0", &opts).await;
     assert!(
         message.contains("acme/tool 1.3.0 matches ^1.3.0 but was released too recently"),
@@ -274,7 +274,7 @@ async fn a_locked_tool_is_kept_without_a_request() {
     });
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
-        id: "tool@runtime:acme/tool@1.2.0".to_string().into(),
+        id: "tool@tool:acme/tool@1.2.0".to_string().into(),
         name: Some("tool".to_string()),
         version: Some("1.2.0".to_string()),
         resolution,
@@ -282,7 +282,7 @@ async fn a_locked_tool_is_kept_without_a_request() {
         manifest: None,
     });
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
 }
 
 #[tokio::test]
@@ -350,7 +350,7 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.3.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.3.0");
     assert_eq!(result.alias.as_deref(), Some("anything"));
     assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }
@@ -399,7 +399,7 @@ async fn a_registry_revision_the_cutoff_allows_is_looked_for_on_older_pages() {
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
     let result = resolve(&server, "tool:acme/tool", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
 }
 
 #[tokio::test]
@@ -469,7 +469,7 @@ async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
         .create_async()
         .await;
     let result = resolve(&server, "tool:acme/tool@1.0.0", &ResolveOptions::default()).await;
-    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.0.0");
+    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.0.0");
     let message = failure(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
     assert_eq!(message, "No release of acme/tool matches ^1.0.0");
 }

@@ -105,6 +105,8 @@ pub enum Prefix {
     /// `runtime:`: runtime dependency specifier (`node@runtime:`,
     /// `deno@runtime:`, `bun@runtime:`).
     Runtime,
+    /// `tool:`: a tool of the tool registry (`jq@tool:jqlang/jq@1.8.2`).
+    Tool,
 }
 
 impl Prefix {
@@ -115,7 +117,15 @@ impl Prefix {
         match self {
             Prefix::None => "",
             Prefix::Runtime => "runtime:",
+            Prefix::Tool => "tool:",
         }
+    }
+
+    /// Whether pnpm downloads the package from its publisher's releases and
+    /// not from a package registry.
+    #[must_use]
+    pub const fn is_tool(self) -> bool {
+        matches!(self, Prefix::Runtime | Prefix::Tool)
     }
 }
 
@@ -135,16 +145,15 @@ impl PkgVerPeer {
     }
 
     /// The registry name and the version of a registry tool. A tool's
-    /// version part names the tool before its version, under the `runtime:`
-    /// prefix: `runtime:jqlang/jq@1.8.2`. A registry name has a slash, which
-    /// no other `runtime:` version has before an `@`.
+    /// version part names the tool before its version, under the `tool:`
+    /// prefix: `tool:jqlang/jq@1.8.2`.
     #[must_use]
     pub fn registry_tool(&self) -> Option<(&'_ str, &'_ str)> {
         let VersionPart::NonSemver(text) = &self.version else {
             return None;
         };
         let (name, version) = text.rsplit_once('@')?;
-        (self.prefix == Prefix::Runtime && name.contains('/')).then_some((name, version))
+        (self.prefix == Prefix::Tool).then_some((name, version))
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -299,16 +308,15 @@ impl FromStr for PkgVerPeer {
         // scheme prefix flush against the semver, e.g.
         // `runtime:22.0.0`, splitting it off here keeps the
         // parenthesis-based peer-suffix detection below unchanged.
-        let (prefix, body) = if let Some(rest) = value.strip_prefix(Prefix::Runtime.as_str()) {
-            (Prefix::Runtime, rest)
-        } else {
-            (Prefix::None, value)
-        };
+        let scheme = [Prefix::Runtime, Prefix::Tool]
+            .into_iter()
+            .find_map(|prefix| Some((prefix, value.strip_prefix(prefix.as_str())?)));
+        let (prefix, body) = scheme.unwrap_or((Prefix::None, value));
 
         // Pnpm never writes `runtime:file:...`; rejecting it here keeps
         // [`PkgVerPeer::to_string`] byte-stable (a silent acceptance would
         // round-trip back as `file:...` with the prefix dropped).
-        if prefix == Prefix::Runtime && body.starts_with("file:") {
+        if prefix.is_tool() && body.starts_with("file:") {
             return Err(ParsePkgVerPeerError::ConflictingSchemes);
         }
 

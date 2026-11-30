@@ -104,7 +104,7 @@ A tool can only be a development dependency:
 * `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
 * A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
 
-`pnpm-lock.yaml` records the download URL and the checksum of the tool for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
+`pnpm-lock.yaml` records the tool as `<name>@tool:<registry name>@<version>`, such as `jq@tool:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads the file for the platform it runs on and computes it. Other platforms then have no entry in the lockfile.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
