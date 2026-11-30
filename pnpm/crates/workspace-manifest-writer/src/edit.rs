@@ -396,7 +396,7 @@ fn remove_mapping_entries(text: &str, path: &[&str], keys: &[String]) -> String 
         .rev()
         .filter(|entry| keys.contains(&entry.key))
     {
-        out.replace_range(entry.line_start..entry.block_end, "");
+        out.replace_range(entry.removal.clone(), "");
     }
     out
 }

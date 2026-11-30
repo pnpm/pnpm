@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use super::flow;
 
 /// How the value a key path names is written.
@@ -145,6 +147,8 @@ pub(super) struct EntryPos {
     pub(super) line_end: usize,
     /// Byte offset where this entry's whole sub-block ends (for nested maps).
     pub(super) block_end: usize,
+    /// The entry and its leading comments, up to the next key's leading comments.
+    pub(super) removal: Range<usize>,
 }
 
 /// Span of a top-level block keyed by `key`.
@@ -380,11 +384,18 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
             .get(block_end_idx)
             .map(|line| line.start)
             .unwrap_or(all[to - 1].end);
+        let last_owned_idx = ((idx + 1)..block_end_idx)
+            .rev()
+            .find(|&line_idx| structural_indent(all[line_idx].content).is_some())
+            .unwrap_or(idx);
+        let removal_start = all[leading_comment_start(all, from, idx, Some(entry_indent))].start;
+        let removal_end = all[last_owned_idx].end;
         entries.push(EntryPos {
             key,
             line_start: all[idx].start,
             line_end: all[idx].end,
             block_end,
+            removal: removal_start..removal_end,
         });
         idx = block_end_idx;
     }
@@ -402,7 +413,7 @@ pub(super) fn top_level_span(text: &str, key: &str) -> Option<TopLevelSpan> {
     let next_key_idx = (body_start..all.len())
         .find(|&idx| is_top_level_block_boundary(all[idx].content))
         .unwrap_or(all.len());
-    let block_end_idx = leading_comment_start(&all, body_start, next_key_idx);
+    let block_end_idx = leading_comment_start(&all, body_start, next_key_idx, None);
     let block_end = all
         .get(block_end_idx)
         .map(|line| line.start)
@@ -435,18 +446,21 @@ pub(super) fn leading_comment_start(
     all: &[Line<'_>],
     block_start: usize,
     next_key_idx: usize,
+    indent: Option<usize>,
 ) -> usize {
     if next_key_idx == all.len() {
         return next_key_idx;
     }
     let mut idx = next_key_idx;
-    while idx > block_start && is_comment_line(all[idx - 1].content) {
+    while idx > block_start {
+        let content = all[idx - 1].content;
+        let trimmed = content.trim_start();
+        if !trimmed.starts_with('#')
+            || indent.is_some_and(|indent| indent != content.len() - trimmed.len())
+        {
+            break;
+        }
         idx -= 1;
     }
     idx
-}
-
-fn is_comment_line(content: &str) -> bool {
-    let trimmed = content.trim_start();
-    !trimmed.is_empty() && trimmed.starts_with('#')
 }

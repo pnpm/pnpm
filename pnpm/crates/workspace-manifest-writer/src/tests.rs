@@ -450,6 +450,84 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn prune_preserves_leading_comments_of_kept_catalog_entries() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "is-number": "catalog:", "named": "catalog:shared" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  # Drop this comment with is-odd.\n",
+            "  is-odd: 3.0.1\n",
+            "  # Keep this comment with is-number.\n",
+            "  is-number: 7.0.0\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    unused: 1.0.0\n",
+            "    # Keep this comment with named.\n",
+            "    named: 1.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  # Keep this comment with is-number.\n",
+            "  is-number: 7.0.0\n",
+            "catalogs:\n",
+            "  shared:\n",
+            "    # Keep this comment with named.\n",
+            "    named: 1.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn prune_preserves_comments_on_the_next_catalog() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "foo": "catalog:first", "bar": "catalog:second" }
+        }));
+        let original = concat!(
+            "catalogs:\n",
+            "  first:\n",
+            "    foo: 1.0.0\n",
+            "    unused: 2.0.0\n",
+            "  # Keep this comment with second.\n",
+            "  second:\n",
+            "    bar: 3.0.0\n",
+        );
+        let expected = original.replace("    unused: 2.0.0\n", "");
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(expected.as_str()));
+    }
+
+    #[test]
+    fn prune_preserves_detached_and_mixed_indent_comments_after_removed_entry() {
+        let consumer = project(serde_json::json!({
+            "dependencies": { "second": "catalog:", "third": "catalog:" }
+        }));
+        let original = concat!(
+            "catalog:\n",
+            "  first: 1.0.0\n",
+            "  # Keep comment separated by a blank line.\n",
+            "\n",
+            "  second: 2.0.0\n",
+            "  unused: 3.0.0\n",
+            "# Top-level section note.\n",
+            "  # Keep comment below mixed indent.\n",
+            "  third: 4.0.0\n",
+        );
+        let expected = concat!(
+            "catalog:\n",
+            "  # Keep comment separated by a blank line.\n",
+            "\n",
+            "  second: 2.0.0\n",
+            "# Top-level section note.\n",
+            "  # Keep comment below mixed indent.\n",
+            "  third: 4.0.0\n",
+        );
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
     fn keeps_unreferenced_entries_listed_in_kept_catalogs() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:foo" } }));
         let kept = catalogs(&[("default", &[("bar", "3.2.1")]), ("foo", &[("ghi", "7.8.9")])]);
