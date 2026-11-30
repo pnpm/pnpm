@@ -51,6 +51,8 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'verify failed init left the existing project unchanged', command: 'node', args: ['-e', "const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.deepEqual(fs.readdirSync('init-audit'), ['package.json']); assert.deepEqual(fs.readFileSync('init-audit/package.json'), fs.readFileSync('.init-audit-before.json')); fs.unlinkSync('.init-audit-before.json')"] },
     { name: 'set a project script', command: 'node', args: [entry, 'set-script', 'audit-script', `node -e "console.log('wasm-set-script-ok')"`] },
     { name: 'run the new project script', command: 'node', args: [entry, 'run', 'audit-script'], expectOutput: 'wasm-set-script-ok' },
+    { name: 'run a project script with run-script', command: 'node', args: [entry, 'run-script', 'audit-script'], expectOutput: 'wasm-set-script-ok' },
+    { name: 'report a missing script with run-script', command: 'node', args: [entry, 'run-script', 'missing-script'], expectExitCode: 1, expectOutput: 'ERR_PNPM_NO_SCRIPT' },
     { name: 'reject test when the project has no test script', command: 'node', args: [entry, 'test'], expectExitCode: 1, expectOutput: 'ERR_PNPM_NO_SCRIPT' },
     { name: 'set a test script', command: 'node', args: [entry, 'set-script', 'test', `node -e "console.log('wasm-test-shortcut-ok')"`] },
     { name: 'run the test shortcut', command: 'node', args: [entry, 'test'], expectOutput: 'wasm-test-shortcut-ok' },
