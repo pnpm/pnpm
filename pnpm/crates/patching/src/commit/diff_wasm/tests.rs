@@ -80,8 +80,8 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
 
 #[test]
 fn diff_generation_rejects_rewrites_that_exceed_the_work_limit() {
-    let before = "before\n".repeat(2300);
-    let after = "after\n".repeat(2300);
+    let before = "before\n".repeat(25_000);
+    let after = "after\n".repeat(25_000);
     let before_file = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
     let after_file = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
     let mut output = String::new();
@@ -242,4 +242,23 @@ fn diff_generation_keeps_a_missing_final_newline_change() {
         .expect("diff final newline change");
 
     assert!(output.contains(r"\ No newline at end of file"), "{output}");
+}
+
+#[test]
+fn diff_generation_accepts_two_small_edits_far_apart() {
+    let before: String = (0..3_000)
+        .map(|index| format!("line {index}\n"))
+        .collect();
+    let after = before
+        .replacen("line 0\n", "edited first\n", 1)
+        .replacen("line 2999\n", "edited last\n", 1);
+    let before = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    append_changed_file_diff(&mut output, Path::new("bundle.js"), Some(&before), Some(&after))
+        .expect("two small edits are cheap to diff");
+
+    assert!(output.contains("+edited first"), "{output}");
+    assert!(output.contains("+edited last"), "{output}");
 }

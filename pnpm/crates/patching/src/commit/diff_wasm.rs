@@ -5,7 +5,10 @@ use snapshot::{
     read_diff_files,
 };
 use std::{
-    collections::BTreeSet,
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
     fmt,
     path::Path,
 };
@@ -17,7 +20,8 @@ mod tests;
 
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_DIFF_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_DIFF_WORK_CELLS: usize = 5_000_000;
+/// About one second of diffy work on a native build.
+const MAX_DIFF_WORK_CELLS: usize = 2_000_000_000;
 pub(super) const MAX_DIFF_LINES: usize = 100_000;
 
 #[cfg(any(target_family = "wasm", test))]
@@ -181,43 +185,28 @@ fn line_without_cr_at_eol(line: &[u8]) -> (&[u8], bool) {
     (line.strip_suffix(b"\r").unwrap_or(line), has_newline)
 }
 
+/// Estimates the Myers cost of diffy, `(N + M) * D`. `D` is the number of lines
+/// found on only one side, a lower bound on the edit distance, so a few
+/// scattered edits in a large file stay cheap and a full rewrite does not.
 #[cfg(any(target_family = "wasm", test))]
 fn diff_work_exceeds_limit(before: &str, after: &str) -> bool {
-    let before_lines: Vec<_> = before
-        .as_bytes()
-        .split_inclusive(|byte| *byte == b'\n')
-        .map(line_without_cr_at_eol)
-        .collect();
-    let after_lines: Vec<_> = after
-        .as_bytes()
-        .split_inclusive(|byte| *byte == b'\n')
-        .map(line_without_cr_at_eol)
-        .collect();
-    let mut common_prefix = 0;
-    for (before_line, after_line) in before_lines.iter().zip(&after_lines) {
-        if before_line != after_line {
-            break;
+    let mut unmatched_lines = HashMap::<_, isize>::new();
+    let mut total_lines = 0_usize;
+    for (text, count) in [(before, 1), (after, -1)] {
+        for line in text
+            .as_bytes()
+            .split_inclusive(|byte| *byte == b'\n')
+            .map(line_without_cr_at_eol)
+        {
+            *unmatched_lines.entry(line).or_default() += count;
+            total_lines += 1;
         }
-        common_prefix += 1;
     }
-    let max_common_suffix = before_lines
-        .len()
-        .min(after_lines.len())
-        .saturating_sub(common_prefix);
-    let common_suffix = before_lines
-        .iter()
-        .rev()
-        .zip(after_lines.iter().rev())
-        .take(max_common_suffix)
-        .take_while(|(before_line, after_line)| before_line == after_line)
-        .count();
-    let before_middle = before_lines.len() - common_prefix - common_suffix;
-    let after_middle = after_lines.len() - common_prefix - common_suffix;
-    if before_middle == 0 || after_middle == 0 {
-        return false;
-    }
-    let middle_lines = before_middle.saturating_add(after_middle);
-    middle_lines.saturating_mul(middle_lines) > MAX_DIFF_WORK_CELLS
+    let edit_distance: usize = unmatched_lines
+        .values()
+        .map(|count| count.unsigned_abs())
+        .sum();
+    total_lines.saturating_mul(edit_distance) > MAX_DIFF_WORK_CELLS
 }
 
 #[cfg(any(target_family = "wasm", test))]
