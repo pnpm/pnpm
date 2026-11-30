@@ -43,6 +43,9 @@ use pnpm_tool_protocol::RegistryToolRequest;
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
     pub(super) manifest_specifier: String,
+    /// Whether the dependency is an `aqua:` tool. The manifest specifier
+    /// does not tell when catalog mode saves it as `catalog:`.
+    pub(super) is_tool: bool,
     pub(super) updated_catalogs: Catalogs,
     pub(super) warnings: Vec<LogEvent>,
     pub(super) types_selector: Option<String>,
@@ -73,6 +76,7 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
+    let is_tool = RegistryToolRequest::parse(&bare_specifier).is_some();
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
@@ -93,6 +97,7 @@ pub(super) async fn resolve_added_dependency(
     Ok(ResolvedAddedDependency {
         package_name: package_name.to_string(),
         manifest_specifier,
+        is_tool,
         updated_catalogs,
         warnings,
         types_selector,

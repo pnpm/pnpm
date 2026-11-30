@@ -16,6 +16,12 @@ pub(super) async fn resolve_added_tool(
     request: RegistryToolRequest<'_>,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<AliaslessDependency, AddError> {
+    // Without an alias, the dependency takes the name the tool is locked
+    // under: the last segment of its registry name.
+    let package_name = alias.unwrap_or_else(|| request.short_name()).to_string();
+    // Checked before anything is looked up or written, such as the catalog
+    // entry that catalog mode adds.
+    tool_dependency_groups(inputs.owned.dependency_groups.as_deref(), &package_name)?;
     let config = inputs.add.config;
     let resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
         std::sync::Arc::clone(&inputs.owned.http_client_arc),
@@ -35,9 +41,6 @@ pub(super) async fn resolve_added_tool(
         // A tag that is not a version is selected by name.
         Err(_) => version,
     };
-    // Without an alias, the dependency takes the name the tool is locked
-    // under: the last segment of its registry name.
-    let package_name = alias.unwrap_or_else(|| request.short_name()).to_string();
     Ok(AliaslessDependency {
         package_name,
         manifest_specifier: request.with_selector(&selector),

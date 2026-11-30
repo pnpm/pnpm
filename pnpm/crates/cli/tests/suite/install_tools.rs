@@ -190,6 +190,30 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
     }
 }
 
+/// The group is checked before the tool is looked up, so the catalog entry
+/// that catalog mode writes is never saved for a tool `add` rejects.
+#[test]
+fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "catalogMode: strict\n");
+    let manifest = json!({ "name": "app" }).to_string();
+    fs::write(workspace.join("package.json"), &manifest).unwrap();
+    let workspace_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+
+    let output = command(&workspace)
+        .with_args(["add", "aqua:acme/tool", "--save-prod"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let expected = "tool is an aqua tool, which can only be a development dependency";
+    assert!(stderr.contains(expected), "stderr was:\n{stderr}");
+    assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
+    let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert_eq!(unchanged, workspace_yaml);
+}
+
 #[test]
 fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
     let root = tempfile::tempdir().unwrap();

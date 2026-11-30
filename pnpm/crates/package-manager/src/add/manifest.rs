@@ -38,7 +38,6 @@ use pnpm_package_manifest::{
 };
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::PreferredVersions;
-use pnpm_tool_protocol::RegistryToolRequest;
 use std::{
     collections::{
         BTreeSet,
@@ -309,8 +308,7 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     emit_initial_package_manifest::<Reporter>(manifest);
 
     for dependency in &resolved_dependencies {
-        let is_tool = RegistryToolRequest::parse(&dependency.manifest_specifier).is_some();
-        let groups = if is_tool {
+        let groups = if dependency.is_tool {
             super::tool::tool_dependency_groups(dependency_groups, &dependency.package_name)?
         } else {
             target_dependency_groups(dependency_groups, manifest, &dependency.package_name)
