@@ -460,7 +460,7 @@ fn platform_cache_component() -> String {
     }
 }
 
-fn environment_components(inputs: &TaskKeyInputs<'_>) -> Vec<String> {
+pub(super) fn environment_components(inputs: &TaskKeyInputs<'_>) -> Vec<String> {
     let mut components = Vec::new();
     let mut environment: Vec<_> = inputs.environment.variables.iter().collect();
     environment.sort_unstable_by_key(|(name, _)| *name);

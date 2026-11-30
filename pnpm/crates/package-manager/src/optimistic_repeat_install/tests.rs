@@ -453,6 +453,7 @@ fn record_test_workspace_state(
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
             kept_settings: None,
+            side_effects_cache_key: None,
         },
         vouched: &super::validation::Vouched::All,
     });

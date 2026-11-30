@@ -113,15 +113,65 @@ fn a_changed_listed_variable_replaces_the_linked_build_under_the_hoisted_linker(
 fn a_filtered_install_leaves_the_change_to_the_next_full_install() {
     let projects = Projects::new(&Layout::listing("BUILD_FLAVOR"));
     let workspace = &projects.first;
+    make_workspace(workspace, &[("a", false), ("b", true)]);
+    let project_b = workspace.join("packages").join("b");
+
+    projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    assert_eq!(build_flavor(&project_b), "first");
+    install_filtered(workspace, "a", "second");
+    projects.install_first(&[("BUILD_FLAVOR", "second")]);
+    assert_eq!(build_flavor(&project_b), "second");
+}
+
+/// A filtered install that rebuilds a package under another key leaves a
+/// tree of two keys behind, so a full install back under the first key
+/// replaces that build too.
+#[test]
+fn a_filtered_install_under_another_key_is_undone_by_the_next_full_install() {
+    let projects = Projects::new(&Layout::listing("BUILD_FLAVOR"));
+    let workspace = &projects.first;
+    make_workspace(workspace, &[("a", true), ("b", true)]);
+    let project_a = workspace.join("packages").join("a");
+
+    projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    install_filtered(workspace, "a", "second");
+    assert_eq!(build_flavor(&project_a), "second");
+    projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    assert_eq!(build_flavor(&project_a), "first");
+}
+
+/// An install that runs no builds keeps the linked build, and leaves the
+/// change to the next install that runs them.
+#[test]
+fn an_install_without_scripts_keeps_the_build_until_one_with_scripts() {
+    let layout = Layout { hoisted: true, ..Layout::listing("BUILD_FLAVOR") };
+    let projects = Projects::new(&layout);
+    projects.install_first(&[("BUILD_FLAVOR", "first")]);
+    assert_success(&run_pnpm(
+        &projects.first,
+        &[("BUILD_FLAVOR", "second")],
+        &["install", "--ignore-scripts"],
+    ));
+    assert_eq!(build_flavor(&projects.first), "first");
+    projects.install_first(&[("BUILD_FLAVOR", "second")]);
+    assert_eq!(build_flavor(&projects.first), "second");
+}
+
+/// Turn `workspace` into a workspace of `projects`, each named and depending
+/// on [`ENV_WRITER`] when its flag is set.
+fn make_workspace(workspace: &Path, projects: &[(&str, bool)]) {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
     yaml.push_str("packages:\n  - packages/*\n");
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
     fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#)
         .expect("write the root manifest");
-    for (name, dependencies) in
-        [("a", serde_json::json!({})), ("b", serde_json::json!({ ENV_WRITER: "1.0.0" }))]
-    {
+    for (name, builds) in projects {
+        let dependencies = if *builds {
+            serde_json::json!({ ENV_WRITER: "1.0.0" })
+        } else {
+            serde_json::json!({})
+        };
         let dir = workspace.join("packages").join(name);
         fs::create_dir_all(&dir).expect("create the project");
         fs::write(
@@ -131,17 +181,14 @@ fn a_filtered_install_leaves_the_change_to_the_next_full_install() {
         )
         .expect("write the project manifest");
     }
-    let project_b = workspace.join("packages").join("b");
+}
 
-    projects.install_first(&[("BUILD_FLAVOR", "first")]);
-    assert_eq!(build_flavor(&project_b), "first");
+fn install_filtered(workspace: &Path, project: &str, flavor: &str) {
     assert_success(&run_pnpm(
         workspace,
-        &[("BUILD_FLAVOR", "second")],
-        &["install", "--filter", "a"],
+        &[("BUILD_FLAVOR", flavor)],
+        &["install", "--filter", project],
     ));
-    projects.install_first(&[("BUILD_FLAVOR", "second")]);
-    assert_eq!(build_flavor(&project_b), "second");
 }
 
 #[test]

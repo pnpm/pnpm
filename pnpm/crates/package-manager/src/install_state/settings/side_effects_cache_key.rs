@@ -22,6 +22,53 @@ pub(super) fn side_effects_cache_key_settings(
     }
 }
 
+/// The env hash recorded for a tree whose builds were made under different
+/// keys. No env hash equals it, so the next install that runs builds sees a
+/// change and replaces them all.
+const MIXED_ENV_HASH: &str = "mixed";
+
+/// The `sideEffectsCache.key` to record after an install that did not
+/// rebuild every project under today's key: a filtered install, or one that
+/// runs no builds. `None` when today's key holds for the whole tree.
+///
+/// An install that runs no builds left every build as `previous` recorded
+/// it. A filtered one rebuilt some of them, so the tree holds builds of two
+/// keys.
+pub(crate) fn partly_applied_side_effects_cache_key(
+    config: &Config,
+    previous: Option<&WorkspaceStateSettings>,
+    builds_run: bool,
+) -> Option<WorkspaceStateSettings> {
+    let live = side_effects_cache_key_settings(config, WorkspaceStateSettings::default());
+    let previous = previous.map(|previous| {
+        side_effects_cache_key_settings_of(previous, WorkspaceStateSettings::default())
+    });
+    if previous.as_ref() == Some(&live)
+        || (previous.is_none() && live == WorkspaceStateSettings::default())
+    {
+        return None;
+    }
+    if !builds_run {
+        return Some(previous.unwrap_or_default());
+    }
+    Some(WorkspaceStateSettings {
+        side_effects_cache_env_hash: Some(MIXED_ENV_HASH.to_string()),
+        ..live
+    })
+}
+
+/// The `sideEffectsCache.key` fields of `recorded`, over `rest`.
+pub(crate) fn side_effects_cache_key_settings_of(
+    recorded: &WorkspaceStateSettings,
+    rest: WorkspaceStateSettings,
+) -> WorkspaceStateSettings {
+    WorkspaceStateSettings {
+        side_effects_cache_exclude_node_version: recorded.side_effects_cache_exclude_node_version,
+        side_effects_cache_env_hash: recorded.side_effects_cache_env_hash.clone(),
+        ..rest
+    }
+}
+
 /// Whether the `sideEffectsCache.key` the last install recorded is today's.
 /// A missing state matches only while neither field is set.
 pub(crate) fn recorded_side_effects_cache_key_matches(

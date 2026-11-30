@@ -577,30 +577,37 @@ fn key_for_settings(
 }
 
 /// A listed `env` name takes its value from `extraEnv`, spelled in any case
-/// on Windows, as a script's environment does.
+/// on Windows, as a script's environment does. The whole key also hashes
+/// each `extraEnv` entry under its own spelling, so this reads the `env:`
+/// component alone.
 #[test]
 fn a_listed_env_name_reads_extra_env_as_a_script_does() {
-    let (root, _repo, _cache) = setup_input_cache();
-    let project = root.path().join("inputs-src");
+    let project = tempfile::tempdir().unwrap();
+    let node = task_node_at(project.path());
     let mut settings = TaskSettings::default();
-    settings.inputs = Some(Vec::new());
     settings.env = Some(vec!["PNPM_TEST_TASK_TARGET".to_string()]);
-    let key_with = |name: &str, value: &str| {
-        key_for_settings(
-            (&project, &project),
-            &settings,
-            (&project, &WantedLockfileSelection::default()),
-            &HashMap::from([(name.to_string(), value.to_string())]),
-        )
-        .unwrap()
-    };
-    assert_ne!(
-        key_with("PNPM_TEST_TASK_TARGET", "electron"),
-        key_with("PNPM_TEST_TASK_TARGET", "node"),
-    );
-    let other_case_counts = key_with("pnpm_test_task_target", "electron")
-        == key_with("PNPM_TEST_TASK_TARGET", "electron");
-    assert_eq!(other_case_counts, cfg!(windows));
+    let variables = HashMap::from([("pnpm_test_task_target".to_string(), "electron".to_string())]);
+    let script_bodies = Vec::new();
+    let components = super::inputs::environment_components(&TaskKeyInputs {
+        node: &node,
+        settings: Some(&settings),
+        lockfile_dir: project.path(),
+        lockfile_selection: &WantedLockfileSelection::default(),
+        dependency_keys: &[],
+        sibling_outputs: &[],
+        environment: TaskKeyEnvironment {
+            shell_emulator: false,
+            script_shell: None,
+            variables: &variables,
+        },
+        script_bodies: &script_bodies,
+    });
+    let listed = components
+        .iter()
+        .find(|component| component.starts_with("env:"))
+        .expect("the listed name has a component");
+    let expected = if cfg!(windows) { r#"Some("electron")"# } else { "None" };
+    assert_eq!(listed, &format!("env:PNPM_TEST_TASK_TARGET={expected}"));
 }
 
 #[test]

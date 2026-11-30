@@ -30,7 +30,9 @@ pub(super) fn present_builds_since(
         super::super::has_newly_allowed_ignored_builds(manifest, config)
             || super::super::recorded_allow_builds_differ(manifest, config)
     });
-    if modules.prior_changes.side_effects_cache_key_changed {
+    // An install that runs no builds keeps a build it could not replace;
+    // the state it records leaves the change to the next one.
+    if modules.prior_changes.side_effects_cache_key_changed && !config.ignore_scripts {
         pnpm_deps_restorer::PresentBuilds::Replaced
     } else if allow_builds_moved {
         pnpm_deps_restorer::PresentBuilds::Rebuilt

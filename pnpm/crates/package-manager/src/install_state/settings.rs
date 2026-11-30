@@ -17,7 +17,11 @@ pub(crate) use registry_prefixes::{
     records_registry_keys_of,
     registry_key_settings_differ,
 };
-pub(crate) use side_effects_cache_key::recorded_side_effects_cache_key_matches;
+pub(crate) use side_effects_cache_key::{
+    partly_applied_side_effects_cache_key,
+    recorded_side_effects_cache_key_matches,
+    side_effects_cache_key_settings_of,
+};
 
 mod agent_skills;
 mod equivalence;
