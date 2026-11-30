@@ -1,5 +1,5 @@
 command-path	coverage	capability
-access	partial	available
+access	complete	available
 init	complete	available
 recursive	partial	available
 add	partial	available
@@ -20,13 +20,13 @@ why	complete	available
 view	complete	available
 sbom	partial	available
 whoami	partial	available
-deprecate	partial	available
-undeprecate	partial	available
-unpublish	partial	available
+deprecate	complete	available
+undeprecate	complete	available
+unpublish	complete	available
 star	partial	available
 unstar	partial	available
 stars	partial	available
-dist-tag	partial	available
+dist-tag	complete	available
 ping	complete	available
 doctor	partial	available
 search	complete	available
@@ -110,7 +110,7 @@ self-update	partial	implementation-gap
 setup	partial	implementation-gap
 login	partial	host-limited
 team	partial	available
-owner	partial	available
+owner	complete	available
 logout	partial	available
 with	routed	implementation-gap
 edit	routed	available
@@ -131,7 +131,7 @@ alias:ci=clean-install	complete	available
 alias:ci=ic	complete	available
 alias:ci=install-clean	complete	available
 alias:config=c	partial	available
-alias:dist-tag=dist-tags	partial	available
+alias:dist-tag=dist-tags	complete	available
 alias:docs=home	complete	host-limited
 alias:install-test=it	complete	available
 alias:install=i	partial	available
@@ -140,7 +140,7 @@ alias:link=ln	partial	available
 alias:list=ls	partial	available
 alias:ll=la	partial	available
 alias:login=adduser	partial	host-limited
-alias:owner=owners	partial	available
+alias:owner=owners	complete	available
 alias:permissions list=ls	partial	available
 alias:recursive=m	partial	available
 alias:recursive=multi	partial	available

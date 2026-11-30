@@ -124,7 +124,9 @@ async function runRegistryWorkflow (entry) {
     for await (const chunk of request) chunks.push(chunk)
     const body = Buffer.concat(chunks).toString()
     const pathname = request.url.split('?')[0]
-    requests.push({ method: request.method, url: request.url, authorization: request.headers.authorization, body })
+    const requestRecord = { method: request.method, url: request.url, authorization: request.headers.authorization, body }
+    requests.push(requestRecord)
+    response.once('finish', () => { requestRecord.statusCode = response.statusCode })
     if (request.method === 'GET' && pathname === '/redirect/-/ping') {
       response.writeHead(302, { location: `${redirectTarget}/-/ping` }).end()
     } else if (request.method === 'GET' && pathname === '/-/stage') {
@@ -216,20 +218,29 @@ async function runRegistryWorkflow (entry) {
       response.setHeader('content-type', 'application/json')
       response.end(JSON.stringify({ latest: '1.0.0', beta: '1.0.0' }))
     } else if (request.method === 'PUT' && pathname.startsWith('/-/package/webcontainer-publish-probe/dist-tags/')) {
-      response.writeHead(201).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(201).end()
     } else if (request.method === 'DELETE' && pathname.startsWith('/-/package/webcontainer-publish-probe/dist-tags/')) {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'PUT' && pathname === '/-/package/webcontainer-publish-probe/owners') {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'POST' && pathname === '/-/package/@fixture%2fwebcontainer-publish-probe/access') {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'PUT' && pathname === '/-/org/myscope/team') {
-      response.writeHead(201).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(201).end()
     } else if (request.method === 'PUT' && pathname === '/webcontainer-publish-probe') {
-      publishDocument = JSON.parse(body)
-      response.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else {
+        publishDocument = JSON.parse(body)
+        response.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      }
     } else if (request.method === 'DELETE' && pathname.startsWith('/webcontainer-publish-probe/-rev/')) {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'DELETE' && request.url === '/-/user/token/fixture-token') {
       if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
       else response.writeHead(204).end()
@@ -432,6 +443,9 @@ async function runRegistryWorkflow (entry) {
       if (args[0] === 'undeprecate') assert.equal(publishDocument?.versions?.['1.0.0']?.deprecated, '')
     }
 
+    const redeprecate = await runPackageManager(entry, ['deprecate', 'webcontainer-publish-probe@1.0.0', 'fixture retirement', '--registry', registry], project, env)
+    assert.equal(redeprecate.exitCode, 0, redeprecate.output)
+
     const unpublish = await runPackageManager(entry, ['unpublish', 'webcontainer-publish-probe', '--force', '--registry', registry], project, env)
     assert.equal(unpublish.exitCode, 0, unpublish.output)
     assert.ok(requests.some(request => request.method === 'DELETE' && request.url.startsWith('/webcontainer-publish-probe/-rev/')))
@@ -439,6 +453,30 @@ async function runRegistryWorkflow (entry) {
     const logout = await runPackageManager(entry, ['logout', '--registry', registry], project, env)
     assert.equal(logout.exitCode, 0, logout.output)
     assert.ok(requests.some(request => request.method === 'DELETE' && request.url === '/-/user/token/fixture-token' && request.authorization === 'Bearer fixture-token'))
+
+    const projectBeforeUnauthorizedMutations = snapshot(project)
+    const publishDocumentBeforeUnauthorizedMutations = structuredClone(publishDocument)
+    for (const args of [
+      ['dist-tag', 'add', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['dist-tags', 'add', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['dist-tag', 'rm', 'webcontainer-publish-probe', 'beta', '--registry', registry],
+      ['deprecate', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['undeprecate', 'webcontainer-publish-probe@1.0.0', '--registry', registry],
+      ['owner', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
+      ['owners', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
+      ['access', 'set', 'status=public', '@fixture/webcontainer-publish-probe', '--registry', registry],
+      ['unpublish', 'webcontainer-publish-probe', '--force', '--registry', registry],
+    ]) {
+      const requestCount = requests.length
+      const result = await runPackageManager(entry, args, project, env)
+      assert.notEqual(result.exitCode, 0, `${args.join(' ')} unexpectedly succeeded without credentials`)
+      assert.match(result.output, /(401|unauthorized|logged in|ERR_PNPM_.*AUTH)/i, `${args.join(' ')} failed for a reason other than missing credentials`)
+      const receivedUnauthorizedResponse = requests.slice(requestCount).some(request => request.authorization == null && request.statusCode === 401)
+      const rejectedBeforeRequest = /you must be logged in|not logged in/i.test(result.output)
+      assert.ok(receivedUnauthorizedResponse || rejectedBeforeRequest, `${args.join(' ')} was not rejected for missing credentials`)
+      assert.deepEqual(snapshot(project), projectBeforeUnauthorizedMutations, `${args.join(' ')} changed project files without credentials`)
+      assert.deepEqual(publishDocument, publishDocumentBeforeUnauthorizedMutations, `${args.join(' ')} changed published metadata without credentials`)
+    }
 
     const unauthorized = await runPackageManager(entry, ['whoami', '--registry', registry], project, env)
     assert.equal(unauthorized.exitCode, 1)
