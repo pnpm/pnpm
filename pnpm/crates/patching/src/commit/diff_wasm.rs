@@ -12,6 +12,13 @@ use std::{
     },
 };
 
+#[cfg(all(test, not(unix), not(target_family = "wasm")))]
+#[path = "diff_wasm/windows_test.rs"]
+mod windows_test;
+
+#[cfg(all(test, not(unix), not(target_family = "wasm")))]
+use windows_test::is_executable;
+
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 
 #[cfg(any(target_family = "wasm", test))]
@@ -270,7 +277,7 @@ fn is_executable(_path: &Path, metadata: &fs::Metadata) -> io::Result<bool> {
     Ok(metadata.permissions().mode() & 0o111 != 0)
 }
 
-#[cfg(all(any(target_family = "wasm", test), not(unix)))]
+#[cfg(all(target_family = "wasm", not(unix)))]
 fn is_executable(path: &Path, _metadata: &fs::Metadata) -> io::Result<bool> {
     pnpm_fs::copy_permissions(path).map(|permissions| permissions.mode() & 0o111 != 0)
 }
