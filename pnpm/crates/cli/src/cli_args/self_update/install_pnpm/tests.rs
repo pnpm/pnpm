@@ -8,6 +8,7 @@ use super::{
     PNPM_PACKAGE_NAME,
     PnpmPackageToInstall,
     assert_release_is_installable,
+    engine_config::build_engine_install_config,
     exe_platform_pkg_dir_name,
     exe_platform_pkg_dir_name_next,
     finalize_engine_install,
@@ -111,6 +112,32 @@ async fn run_install_leaves_the_caller_workspace_alone_without_a_target() {
     let install_manifest = fs::read_to_string(temp.path().join("engine-slot/pnpm-workspace.yaml"))
         .expect("read the install dir's workspace yaml");
     assert!(install_manifest.contains("@pnpm.e2e/hello-world-js-bin@1.0.0"), "{install_manifest}");
+}
+
+#[test]
+fn build_engine_install_config_preserves_resolved_minimum_release_age_strict() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let install_dir = temp.path().join("engine-slot");
+
+    let mut implicit_strict = Config {
+        minimum_release_age: Some(42),
+        minimum_release_age_strict: None,
+        ..Config::default()
+    };
+    implicit_strict.explicit_settings.insert(
+        "minimumReleaseAge".to_string(),
+        serde_json::Value::from(42),
+    );
+    let built = build_engine_install_config(&implicit_strict, &install_dir, None, Some(&["pnpm"]));
+    assert_eq!(built.minimum_release_age_strict, Some(true));
+    assert!(built.resolved_minimum_release_age_strict());
+
+    let mut explicit_false = implicit_strict;
+    explicit_false.minimum_release_age_strict = Some(false);
+    let built_loose =
+        build_engine_install_config(&explicit_false, &install_dir, None, Some(&["pnpm"]));
+    assert_eq!(built_loose.minimum_release_age_strict, Some(false));
+    assert!(!built_loose.resolved_minimum_release_age_strict());
 }
 
 /// Install an immature engine package, with `minimumReleaseAgeStrict` off,
