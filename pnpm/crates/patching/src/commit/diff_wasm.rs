@@ -2,10 +2,11 @@ use super::{
     PatchCommitError,
     diff_common::remove_ds_store_diff_blocks,
 };
+#[cfg(any(unix, target_family = "wasm"))]
+use std::io;
 use std::{
     collections::BTreeMap,
     fs,
-    io,
     path::{
         Path,
         PathBuf,
