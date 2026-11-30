@@ -115,7 +115,7 @@ logout	partial	available
 with	routed	implementation-gap
 edit	routed	available
 catalog	routed	available
-catalog migrate	routed	available
+catalog migrate	complete	available
 profile	partial	available
 token	partial	available
 mode:external-script-dispatch	partial	available

@@ -47,7 +47,9 @@ fn append_changed_file_diff(
     if before == after {
         return Ok(());
     }
-    let path = name.to_string_lossy().into_owned();
+    let path = name.to_string_lossy();
+    #[cfg(windows)]
+    let path = path.replace('\\', "/");
     validate_diff_path(&path, before, after)?;
     let mut file_diff = format!("diff --git a/{path} b/{path}\n");
     append_file_modes(&mut file_diff, before, after);

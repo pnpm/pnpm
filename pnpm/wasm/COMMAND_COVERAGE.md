@@ -6,10 +6,12 @@ paths and aliases are checked against the Clap tree in
 execution modes that Clap does not model as subcommands.
 
 `coverage` records behavioral evidence from the packaged WebContainer CLI.
-`partial` means some command behavior is tested in the real runtime, but the
-success and failure cases are incomplete. `routed` means the packaged browser
-runtime accepts each command's help path and rejects one unknown global option;
-it does not claim the command's behavior works. `none` means neither is tested.
+`complete` means the real runtime tests a successful operation and a meaningful
+failure case for the command. `partial` means some command behavior is tested,
+but its success and failure cases are incomplete. `routed` means the packaged
+browser runtime accepts each command's help path and rejects one unknown global
+option; it does not claim the command's behavior works. `none` means neither is
+tested.
 
 `capability` records the current host assessment:
 
@@ -24,7 +26,7 @@ it does not claim the command's behavior works. `none` means neither is tested.
 
 Update the ledger when the Clap tree or audited capability changes. Add
 behavioral runtime coverage before changing a command from `routed` to
-`partial`.
+`partial` or `complete`.
 
 The installed-workspace `clean` and `purge` probes report `Directory not empty`;
 the validation record distinguishes these failures from the successful isolated

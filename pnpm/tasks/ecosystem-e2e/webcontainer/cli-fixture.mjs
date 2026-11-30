@@ -10,6 +10,7 @@ if (process.argv[2] === '--matching-pin') await installWithMatchingPin(process.a
 else if (process.argv[2] === '--approval') createApprovalFixture()
 else if (process.argv[2] === '--frontend') createFrontendFixture()
 else if (process.argv[2] === '--assert-no-effects') assertUnsupportedCommandHasNoEffects(process.argv[3])
+else if (process.argv[2] === '--catalog-workflow') await runCatalogWorkflow(process.argv[3])
 else if (process.argv[2] === '--registry-workflow') await runRegistryWorkflow(process.argv[3])
 else if (process.argv[2] === '--store-status-mutation') assertStoreStatusDetectsMutation(process.argv[3])
 else if (process.argv[2] === '--cat-file') assertCatFileContents(process.argv[3])
@@ -24,6 +25,75 @@ else if (process.argv[2] === '--command-routing') assertCommandRouting(process.a
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
 else createWorkspaceFixture()
+
+async function runCatalogWorkflow (entry) {
+  const workspace = path.resolve('.catalog-audit')
+  const noWorkspace = path.resolve('.catalog-no-workspace')
+  const home = path.resolve('.catalog-audit-home')
+  mkdirSync(path.join(workspace, 'packages', 'app-a'), { recursive: true })
+  mkdirSync(path.join(workspace, 'packages', 'app-b'), { recursive: true })
+  mkdirSync(noWorkspace, { recursive: true })
+  mkdirSync(home, { recursive: true })
+  writeFileSync(path.join(workspace, 'pnpm-workspace.yaml'), '# catalog audit\npackages:\n  - packages/*\ncatalog:\n  retained: ^1.0.0\n')
+  writeFileSync(path.join(workspace, 'package.json'), JSON.stringify({
+    name: 'catalog-audit-root',
+    private: true,
+    devDependencies: { lodash: '^4.17.21' },
+  }))
+  for (const name of ['app-a', 'app-b']) {
+    writeFileSync(path.join(workspace, 'packages', name, 'package.json'), JSON.stringify({
+      name,
+      version: '1.0.0',
+      dependencies: { lodash: '^4.17.21', react: name === 'app-a' ? '^18.0.0' : '^19.0.0' },
+    }))
+  }
+  writeFileSync(path.join(noWorkspace, 'package.json'), JSON.stringify({ name: 'no-workspace', version: '1.0.0' }))
+
+  const env = {
+    ...process.env,
+    HOME: home,
+    PNPM_HOME: path.join(home, 'pnpm'),
+    XDG_CACHE_HOME: path.join(home, 'cache'),
+    XDG_CONFIG_HOME: path.join(home, 'config'),
+    XDG_DATA_HOME: path.join(home, 'data'),
+    npm_config_userconfig: '/dev/null',
+  }
+
+  try {
+    const migrate = await runPackageManager(entry, ['catalog', 'migrate'], workspace, env)
+    assert.equal(migrate.exitCode, 0, migrate.output)
+    assert.match(migrate.output, /react: \^18\.0\.0, \^19\.0\.0/)
+    assert.match(migrate.output, /Moved 1 dependency to the default catalog/)
+    const workspaceManifest = readFileSync(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')
+    assert.match(workspaceManifest, /^  retained: \^1\.0\.0$/m)
+    assert.match(workspaceManifest, /^  lodash: \^4\.17\.21$/m)
+    assert.equal(JSON.parse(readFileSync(path.join(workspace, 'package.json'), 'utf8')).devDependencies.lodash, 'catalog:')
+    for (const name of ['app-a', 'app-b']) {
+      const manifest = JSON.parse(readFileSync(path.join(workspace, 'packages', name, 'package.json'), 'utf8'))
+      assert.equal(manifest.dependencies.lodash, 'catalog:')
+      assert.equal(manifest.dependencies.react, name === 'app-a' ? '^18.0.0' : '^19.0.0')
+    }
+
+    const workspaceBeforeRepeat = snapshot(workspace)
+    const repeat = await runPackageManager(entry, ['catalog', 'migrate'], workspace, env)
+    assert.equal(repeat.exitCode, 0, repeat.output)
+    assert.deepEqual(snapshot(workspace), workspaceBeforeRepeat, 'a repeated migration changed the workspace')
+
+    mkdirSync(env.PNPM_HOME, { recursive: true })
+    const noWorkspaceBefore = snapshot(noWorkspace)
+    const pnpmHomeBefore = snapshot(env.PNPM_HOME)
+    const missingWorkspace = await runPackageManager(entry, ['catalog', 'migrate'], noWorkspace, env)
+    assert.equal(missingWorkspace.exitCode, 1, missingWorkspace.output)
+    assert.match(missingWorkspace.output, /ERR_PNPM_CATALOG_NO_WORKSPACE/)
+    assert.deepEqual(snapshot(noWorkspace), noWorkspaceBefore, 'a failed migration changed a non-workspace project')
+    assert.deepEqual(snapshot(env.PNPM_HOME), pnpmHomeBefore, 'a failed migration changed PNPM_HOME')
+    console.log('WebContainer catalog migrate success, conflict, idempotency and no-workspace cases passed')
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
+    rmSync(noWorkspace, { recursive: true, force: true })
+    rmSync(home, { recursive: true, force: true })
+  }
+}
 
 async function runRegistryWorkflow (entry) {
   const requests = []

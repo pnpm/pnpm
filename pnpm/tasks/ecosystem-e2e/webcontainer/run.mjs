@@ -60,6 +60,7 @@ const { values: opts } = parseArgs({
     'wasm-probe': { type: 'string' },
     'wasm-runtime': { type: 'string' },
     'wasm-cli': { type: 'string' },
+    'wasm-catalog': { type: 'string' },
     'wasm-inspection': { type: 'string' },
     'wasm-hoisted': { type: 'string' },
     'wasm-registry': { type: 'string' },
@@ -73,8 +74,8 @@ const { values: opts } = parseArgs({
   },
 })
 if (Object.values(opts).some(value => value === '')) throw new Error('Probe artifact paths cannot be empty')
-if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-inspection'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
-const wasmCliArtifact = opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
+if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
+const wasmCliArtifact = opts['wasm-catalog'] ?? opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
 const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend']
 const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(packageArtifact)]]) : wasmCliArtifact ? runtimeFiles().set('runtime/pnpm.wasm', path.resolve(wasmCliArtifact)) : opts['host-probe'] ? runtimeFiles().set('probe.mjs', path.resolve(opts['host-probe'])) : opts['wasm-runtime'] ? runtimeFiles(opts['wasm-runtime']) : opts['wasm-probe']
   ? new Map([
@@ -82,7 +83,7 @@ const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(pa
     ['probe.mjs', fileURLToPath(new URL('wasm-probe.mjs', import.meta.url))],
   ])
   : pnpmPackageFiles(opts['pnpm-dir'])
-if (opts['wasm-registry'] || opts['wasm-network'] || opts['wasm-cli'] || opts['wasm-inspection'] || opts['wasm-hoisted'] || opts['wasm-patch'] || packageArtifact) servedFiles.set('cli-fixture.mjs', fileURLToPath(new URL('./cli-fixture.mjs', import.meta.url)))
+if (opts['wasm-registry'] || opts['wasm-network'] || opts['wasm-cli'] || opts['wasm-catalog'] || opts['wasm-inspection'] || opts['wasm-hoisted'] || opts['wasm-patch'] || packageArtifact) servedFiles.set('cli-fixture.mjs', fileURLToPath(new URL('./cli-fixture.mjs', import.meta.url)))
 if (opts['wasm-network'] || opts['wasm-cli'] || packageArtifact) {
   const fixtures = fileURLToPath(new URL('../../../../pnpm/crates/network/tests/fixtures/', import.meta.url))
   servedFiles.set('network-ca.pem', path.join(fixtures, 'test-ca.pem'))
@@ -102,6 +103,9 @@ const steps = opts['wasm-package'] ? [
 ] : opts['wasm-package-frontend'] ? [
   ...packageInstallSteps().slice(0, 1),
   ...runInstalledEntry(frontendBuildSteps('../installed/node_modules/.bin/pnpm'), '../installed/node_modules/.bin/pnpm'),
+] : opts['wasm-catalog'] ? [
+  { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
+  ...catalogWorkflowSteps('../pnpm/runtime/pnpm.mjs'),
 ] : opts['wasm-patch'] ? [
   { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
   ...patchWorkflowSteps('../pnpm/runtime/pnpm.mjs'),
@@ -207,6 +211,7 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'Rust WASM CLI help', command: 'node', args: [entry, '--help'], expectOutput: 'Usage:' },
     { name: 'prepare command routing directory', command: 'node', args: ['-e', "require('node:fs').mkdirSync('command-routing', { recursive: true })"] },
     { name: 'route every classified command and alias', command: 'node', args: ['../../pnpm/cli-fixture.mjs', '--command-routing', opts['wasm-package'] ? '../../installed/node_modules/.bin/pnpm' : '../../pnpm/runtime/pnpm.mjs', '../../pnpm/webcontainer-commands.tsv'], cwd: 'app/command-routing', expectOutput: 'WebContainer command routing passed' },
+    ...catalogWorkflowSteps(entry),
     { name: 'isolated WASM store namespace', command: 'node', args: [entry, 'store', 'path'], expectOutput: 'v11-wasm' },
     { name: 'resolve metadata cache path', command: 'node', args: [entry, 'cache', 'path'], expectOutput: '/home/.cache/pnpm' },
     { name: 'setup fails without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--assert-no-effects', entry, 'setup', '--expect', 'This WebContainer runtime cannot install itself globally'], expectOutput: 'failed without changing project files' },
@@ -275,6 +280,12 @@ function frontendBuildSteps (entry) {
 
 function installedCliSteps (entry) {
   return runInstalledEntry(wasmCliSteps(entry), entry)
+}
+
+function catalogWorkflowSteps (entry) {
+  return [
+    { name: 'catalog migration behavior', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--catalog-workflow', entry], expectOutput: 'WebContainer catalog migrate success, conflict, idempotency and no-workspace cases passed' },
+  ]
 }
 
 function runInstalledEntry (steps, entry) {
