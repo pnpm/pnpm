@@ -265,12 +265,11 @@ fn global_auth_file_inferred_routes_emit_deprecation_warning() {
     );
     assert_eq!(
         config.npmrc_warnings,
-        vec![
-            "Inferring registry routes from _auth in the global config.yaml is deprecated \
-             and will be removed in a future major release. Add a registries entry to keep \
-             routing to https://private.example/: \
-             registries: { \"https://private.example/\": { scopes: [\"@\", \"@org\"] } }",
-        ],
+        vec![concat!(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated ",
+            "and will be removed in a future major release. Add a registries entry to keep ",
+            r#"routing to https://private.example/: registries: { "https://private.example/": { scopes: ["@", "@org"] } }"#,
+        )],
     );
 }
 
@@ -285,12 +284,11 @@ fn global_auth_file_warns_only_for_undeclared_inferred_scope() {
     );
     assert_eq!(
         config.npmrc_warnings,
-        vec![
-            "Inferring registry routes from _auth in the global config.yaml is deprecated \
-             and will be removed in a future major release. Add a registries entry to keep \
-             routing to https://private.example/: \
-             registries: { \"https://private.example/\": { scopes: [\"@org\"] } }",
-        ],
+        vec![concat!(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated ",
+            "and will be removed in a future major release. Add a registries entry to keep ",
+            r#"routing to https://private.example/: registries: { "https://private.example/": { scopes: ["@org"] } }"#,
+        )],
     );
 }
 
@@ -368,7 +366,12 @@ fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
 
 #[test]
 fn global_auth_file_does_not_warn_when_default_matches_declared_scope_registry() {
-    let auth = "_auth:\n  \"https://hosted.example\":\n    \"@\":\n      authToken: stored-token\n";
+    let auth = r#"
+_auth:
+  "https://hosted.example":
+    "@":
+      authToken: stored-token
+"#;
     let config = load_with_auth_file(
         auth,
         Some("registries:\n  'https://hosted.example/':\n    scopes: ['@abc']\n"),

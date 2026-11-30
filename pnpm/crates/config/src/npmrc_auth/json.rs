@@ -417,13 +417,32 @@ impl InferredFileRoutes {
         if self.routes.is_empty() {
             return;
         }
-        let baseline_default = if self.default_overridden_by_env || declared.registry {
+        let baseline_normalized =
+            normalize_registry_url(self.baseline_default(config, declared)).into_owned();
+        for (url, mut scopes) in self.effective_scopes_by_url(&baseline_normalized, declared) {
+            let message = format_inferred_route_warning(&url, &mut scopes);
+            tracing::warn!(target: "pacquet::npmrc", "{message}");
+            config.npmrc_warnings.push(message);
+        }
+    }
+
+    fn baseline_default<'a>(
+        &'a self,
+        config: &'a Config,
+        declared: &DeclaredRegistries,
+    ) -> &'a str {
+        if self.default_overridden_by_env || declared.registry {
             config.registry.as_str()
         } else {
             self.prior_default.as_str()
-        };
-        let baseline_normalized = normalize_registry_url(baseline_default);
+        }
+    }
 
+    fn effective_scopes_by_url(
+        self,
+        baseline_normalized: &str,
+        declared: &DeclaredRegistries,
+    ) -> BTreeMap<String, Vec<String>> {
         let mut scopes_by_url: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (scope, url) in self.routes {
             if declared.covers(&scope) || normalize_registry_url(&url) == baseline_normalized {
@@ -436,23 +455,23 @@ impl InferredFileRoutes {
                 .or_default()
                 .push(scope_label);
         }
-
-        for (url, mut scopes) in scopes_by_url {
-            scopes.sort();
-            let scopes_list = scopes
-                .iter()
-                .map(|scope| format!("\"{scope}\""))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let message = format!(
-                "Inferring registry routes from _auth in the global config.yaml is deprecated \
-                 and will be removed in a future major release. Add a registries entry to keep \
-                 routing to {url}: registries: {{ \"{url}\": {{ scopes: [{scopes_list}] }} }}",
-            );
-            tracing::warn!(target: "pacquet::npmrc", "{message}");
-            config.npmrc_warnings.push(message);
-        }
+        scopes_by_url
     }
+}
+
+fn format_inferred_route_warning(url: &str, scopes: &mut [String]) -> String {
+    scopes.sort();
+    let scopes_list = scopes
+        .iter()
+        .map(|scope| format!(r#""{scope}""#))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let entry = format!(r#"registries: {{ "{url}": {{ scopes: [{scopes_list}] }} }}"#);
+    format!(
+        "Inferring registry routes from _auth in the global config.yaml is deprecated \
+         and will be removed in a future major release. Add a registries entry to keep \
+         routing to {url}: {entry}",
+    )
 }
 
 /// The URLs of the scope registries a config file declared and the `_auth`

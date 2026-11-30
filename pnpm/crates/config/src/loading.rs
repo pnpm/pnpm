@@ -191,17 +191,7 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
-        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
-        self.state_dir.clone_from(&default_state_dir);
-
-        self.anchor_default_module_dirs(start_dir);
-
-        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
-        // participates in the user-level path resolution below, and its
-        // directory is where `auth.ini` lives.
-        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
-        self.config_dir.clone_from(&global_config_dir);
+        let (default_state_dir, global_config_dir) = self.prepare_default_dirs::<Sys>(start_dir)?;
         let global_settings = self.load_global_settings::<Sys>()?;
 
         // Captured here, before any later layer can flip the boolean:
@@ -243,33 +233,69 @@ impl Config {
             for_self_update,
         )?;
 
+        self.apply_override_and_derived_layers::<Sys>(
+            &mut npmrc_auth,
+            explicit,
+            declared_registries,
+            &default_state_dir,
+            start_dir,
+        )
+    }
+
+    fn prepare_default_dirs<Sys>(
+        &mut self,
+        start_dir: &Path,
+    ) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + GetHomeDir,
+    {
+        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
+        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
+        self.state_dir.clone_from(&default_state_dir);
+        self.anchor_default_module_dirs(start_dir);
+
+        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
+        // participates in the user-level path resolution below, and its
+        // directory is where `auth.ini` lives.
+        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
+        self.config_dir.clone_from(&global_config_dir);
+        Ok((default_state_dir, global_config_dir))
+    }
+
+    fn apply_override_and_derived_layers<Sys>(
+        &mut self,
+        npmrc_auth: &mut NpmrcAuth,
+        mut explicit: ExplicitPaths,
+        mut declared_registries: crate::npmrc_auth::DeclaredRegistries,
+        default_state_dir: &Path,
+        start_dir: &Path,
+    ) -> Result<(), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
+    {
         // Apply `_auth` routes after workspace yaml (so they win over
         // repo-controlled registries) but before `PNPM_CONFIG_*` (so an
         // explicit `pnpm_config_registry` / `--registry` still wins),
         // pnpm's "CLI > _auth > yaml" precedence.
         let inferred_file_routes =
             npmrc_auth.apply_json_env_registries_tracking(self, &declared_registries);
-
         self.apply_env_settings::<Sys>(
             &mut explicit,
             &mut declared_registries,
-            &default_state_dir,
+            default_state_dir,
             start_dir,
         );
         self.apply_cli_setting_values(
             &mut explicit,
             &mut declared_registries,
-            &default_state_dir,
+            default_state_dir,
             start_dir,
         );
         self.apply_cli_registries();
         self.note_cli_declared_registries(&mut declared_registries);
         inferred_file_routes.warn_effective(self, &declared_registries);
-
-        self.apply_store_derivations::<Sys>(explicit, &mut npmrc_auth, start_dir)?;
-
+        self.apply_store_derivations::<Sys>(explicit, npmrc_auth, start_dir)?;
         self.apply_layout_derivations::<Sys>();
-
         Ok(())
     }
 
