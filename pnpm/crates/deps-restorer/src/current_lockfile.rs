@@ -138,8 +138,9 @@ fn retained_snapshots(
 /// narrow the filter is, so `pnpm install --filter` never truncates the
 /// entries of the projects it did not touch. An importer `previous_wanted`
 /// records for a project outside `real_importer_ids`, such as one a sparse
-/// checkout leaves off disk, keeps its local dependencies and receives updated
-/// registry resolutions when catalogs or overrides change.
+/// checkout leaves off disk, receives updated registry resolutions when catalogs
+/// or overrides change. Its local dependencies survive unless an override
+/// removes them according to `removes_dependency`.
 ///
 /// `freshly_resolved` must contain an entry for every id in
 /// `real_importer_ids`, not just the selected ones: when a global
@@ -154,12 +155,14 @@ pub fn merge_filtered_wanted_lockfile(
     real_importer_ids: &HashSet<String>,
     selected_importer_ids: &HashSet<String>,
     workspace_root: &Path,
+    removes_dependency: impl Fn(pnpm_package_manifest::DependencyGroup, &str, &str) -> bool,
 ) -> Result<Lockfile, MergeFilteredWantedLockfileError> {
     let missing_project_importers = missing_projects::retain_importers(
         previous_wanted,
         real_importer_ids,
         workspace_root,
         &mut freshly_resolved,
+        removes_dependency,
     );
     freshly_resolved.importers = merge_on_disk_importers(
         previous_wanted,

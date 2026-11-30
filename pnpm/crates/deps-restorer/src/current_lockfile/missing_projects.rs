@@ -20,17 +20,21 @@ pub(super) fn retain_importers(
     real_importer_ids: &HashSet<String>,
     workspace_root: &std::path::Path,
     lockfile: &mut Lockfile,
+    removes_dependency: impl Fn(DependencyGroup, &str, &str) -> bool,
 ) -> HashMap<String, ProjectSnapshot> {
     let Some(previous) = previous_wanted else { return HashMap::new() };
     let mut importers = HashMap::new();
     for (id, importer) in missing_project_importers(previous, real_importer_ids) {
         let mut retained = importer.clone();
-        if (previous.overrides != lockfile.overrides
+        if previous.overrides != lockfile.overrides
             || pnpm_lockfile::inconsistent_catalog_dependency(importer, lockfile.catalogs.as_ref())
-                .is_some())
-            && let Some(fresh) = lockfile.importers.remove(id)
+                .is_some()
         {
-            apply_resolved_dependencies(&mut retained, fresh);
+            apply_resolved_dependencies(
+                &mut retained,
+                lockfile.importers.remove(id),
+                &removes_dependency,
+            );
         }
         importers.insert(id.clone(), retained);
     }
@@ -39,15 +43,27 @@ pub(super) fn retain_importers(
 }
 
 /// Stand-in manifests omit local dependencies and importer metadata.
-fn apply_resolved_dependencies(retained: &mut ProjectSnapshot, fresh: ProjectSnapshot) {
-    for (group, entries) in [
-        (&mut retained.dependencies, fresh.dependencies),
-        (&mut retained.dev_dependencies, fresh.dev_dependencies),
-        (&mut retained.optional_dependencies, fresh.optional_dependencies),
+fn apply_resolved_dependencies(
+    retained: &mut ProjectSnapshot,
+    fresh: Option<ProjectSnapshot>,
+    removes_dependency: &impl Fn(DependencyGroup, &str, &str) -> bool,
+) {
+    let has_resolution = fresh.is_some();
+    let fresh = fresh.unwrap_or_default();
+    for (kind, group, entries) in [
+        (DependencyGroup::Prod, &mut retained.dependencies, fresh.dependencies),
+        (DependencyGroup::Dev, &mut retained.dev_dependencies, fresh.dev_dependencies),
+        (
+            DependencyGroup::Optional,
+            &mut retained.optional_dependencies,
+            fresh.optional_dependencies,
+        ),
     ] {
         let mut entries = entries.unwrap_or_default();
         for (alias, dep) in group.take().into_iter().flatten() {
-            if dep.version.is_local_to_importer() {
+            if (!has_resolution || dep.version.is_local_to_importer())
+                && !removes_dependency(kind, &alias.to_string(), &dep.specifier)
+            {
                 entries.entry(alias).or_insert(dep);
             }
         }

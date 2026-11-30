@@ -350,6 +350,32 @@ fn missing_project_updates_local_override_to_registry() {
 }
 
 #[test]
+fn missing_project_drops_a_local_dependency_removed_by_override() {
+    let fixture = WorkspaceFixture::new();
+    fixture.project("active", "active", ManifestDeps::default());
+    let consumer = fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps { prod: &[(FOO, "1.0.0"), ("active", "workspace:*")], ..Default::default() },
+    );
+    let config = fixture.workspace.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    fixture.append_workspace_yaml(&format!("overrides:\n  '{FOO}': link:packages/active\n"));
+    fixture.run(["install", "--lockfile-only"]);
+    assert!(importer_version(&fixture.wanted(), "packages/consumer", FOO).starts_with("link:"));
+    let hidden = fixture.workspace.join("hidden");
+    fs::rename(&consumer, &hidden).unwrap();
+    fs::write(config, format!("{base}\noverrides:\n  '{FOO}': '-'\n")).unwrap();
+    fixture.run(["--filter", "active", "install", "--lockfile-only"]);
+    let wanted = fixture.wanted();
+    let deps = wanted.importers["packages/consumer"].dependencies.as_ref().unwrap();
+    assert!(!deps.contains_key(&FOO.parse().unwrap()));
+    assert_eq!(importer_version(&wanted, "packages/consumer", "active"), "link:../active");
+    fs::rename(hidden, consumer).unwrap();
+    fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+}
+
+#[test]
 fn frozen_install_accepts_shared_catalog_with_parent_override() {
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml(&format!(
@@ -368,6 +394,29 @@ fn frozen_install_accepts_shared_catalog_with_parent_override() {
     assert_eq!(importer_version(&wanted, "packages/second", FOO), "1.0.0");
     assert_eq!(importer_specifier(&wanted, "packages/first", FOO), "2.0.0");
     assert_eq!(importer_specifier(&wanted, "packages/second", FOO), "catalog:");
+    fixture.run(["install", "--lockfile-only", "--frozen-lockfile"]);
+}
+
+#[test]
+fn frozen_install_accepts_shared_catalog_with_distinct_peer_contexts() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml(&format!("catalog:\n  '{HAS_OPTIONAL_PEER}': 1.0.0\n"));
+    for (name, version) in [("first", "1.0.0"), ("second", "1.0.1")] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps {
+                prod: &[(HAS_OPTIONAL_PEER, "catalog:"), (PEER_C, version)],
+                ..Default::default()
+            },
+        );
+    }
+    fixture.run(["install", "--lockfile-only"]);
+    let wanted = fixture.wanted();
+    assert_ne!(
+        importer_version(&wanted, "packages/first", HAS_OPTIONAL_PEER),
+        importer_version(&wanted, "packages/second", HAS_OPTIONAL_PEER),
+    );
     fixture.run(["install", "--lockfile-only", "--frozen-lockfile"]);
 }
 
