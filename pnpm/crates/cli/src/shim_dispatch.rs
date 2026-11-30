@@ -338,7 +338,7 @@ fn shim_package(target: &ShimTarget) -> Option<String> {
         ShimTarget::Virtual(package) => Some(package.clone()),
         ShimTarget::Installed(path) => provider_of_target(path).map(|provider| provider.name),
         // Not a package, so no project provides another version of it.
-        ShimTarget::WithRustup { .. } => None,
+        ShimTarget::Executable(_) | ShimTarget::WithRustup { .. } => None,
     }
 }
 
