@@ -1,6 +1,6 @@
 command-path	coverage	capability
 access	partial	available
-init	partial	available
+init	complete	available
 recursive	partial	available
 add	partial	available
 install	partial	available
