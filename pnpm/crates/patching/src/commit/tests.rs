@@ -56,7 +56,14 @@ fn patch_commit_diffy_creates_and_applies_text_file_patches() {
     fs::write(before.path().join("index.js"), "module.exports = false\n").unwrap();
     fs::write(after.path().join("index.js"), "module.exports = true\n").unwrap();
     fs::write(before.path().join("removed.js"), "remove me\n").unwrap();
-    fs::write(after.path().join("nested").join("added.js"), "add me\n").unwrap();
+    fs::write(
+        after
+            .path()
+            .join("nested")
+            .join("added.js"),
+        "add me\n",
+    )
+    .unwrap();
 
     let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
     let target = tempdir().expect("target dir");
@@ -78,7 +85,16 @@ fn patch_commit_diffy_creates_and_applies_text_file_patches() {
             .join("removed.js")
             .exists(),
     );
-    assert_eq!(fs::read_to_string(target.path().join("nested").join("added.js")).unwrap(), "add me\n");
+    assert_eq!(
+        fs::read_to_string(
+            target
+                .path()
+                .join("nested")
+                .join("added.js")
+        )
+        .unwrap(),
+        "add me\n"
+    );
 }
 
 #[test]
