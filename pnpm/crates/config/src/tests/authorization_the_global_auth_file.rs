@@ -253,3 +253,127 @@ fn both_user_auth_files_can_declare_http_registries() {
         );
     }
 }
+
+#[test]
+fn global_auth_file_inferred_routes_emit_deprecation_warning() {
+    let config = load_with_auth_file(STORED_LOGIN, None);
+
+    assert_eq!(config.registry, "https://private.example/");
+    assert_eq!(
+        config.registries_by_scope.get("@org").map(String::as_str),
+        Some("https://private.example/"),
+    );
+    assert_eq!(
+        config.npmrc_warnings,
+        vec![
+            "Inferring registry routes from _auth in the global config.yaml is deprecated \
+             and will be removed in a future major release. Add a registries entry to keep \
+             routing to https://private.example/: \
+             registries: { \"https://private.example/\": { scopes: [\"@\", \"@org\"] } }",
+        ],
+    );
+}
+
+#[test]
+fn global_auth_file_warns_only_for_undeclared_inferred_scope() {
+    let config = load_with_auth_file(STORED_LOGIN, Some("registry: https://declared.example/\n"));
+
+    assert_eq!(config.registry, "https://declared.example/");
+    assert_eq!(
+        config.registries_by_scope.get("@org").map(String::as_str),
+        Some("https://private.example/"),
+    );
+    assert_eq!(
+        config.npmrc_warnings,
+        vec![
+            "Inferring registry routes from _auth in the global config.yaml is deprecated \
+             and will be removed in a future major release. Add a registries entry to keep \
+             routing to https://private.example/: \
+             registries: { \"https://private.example/\": { scopes: [\"@org\"] } }",
+        ],
+    );
+}
+
+#[test]
+fn global_auth_file_does_not_warn_when_routes_are_declared() {
+    let with_registries = load_with_auth_file(
+        STORED_LOGIN,
+        Some("registries:\n  https://private.example/:\n    scopes: ['@', '@org']\n"),
+    );
+    assert_eq!(with_registries.npmrc_warnings, Vec::<String>::new());
+
+    let with_matching_default =
+        load_with_auth_file(STORED_LOGIN, Some("registry: https://private.example/\n"));
+    assert_eq!(with_matching_default.npmrc_warnings, Vec::<String>::new());
+}
+
+#[test]
+fn global_auth_file_does_not_warn_for_builtin_default_registry() {
+    let auth = "\
+_auth:
+  https://registry.npmjs.org/:
+    '@': { authToken: npm-token }
+    '@org': { authToken: org-token }
+";
+    let config = load_with_auth_file(auth, None);
+
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
+    assert_eq!(config.npmrc_warnings, Vec::<String>::new());
+}
+
+#[test]
+fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
+    fake_env!(load_with_fake_env);
+    let xdg = tempdir().expect("xdg tempdir");
+    let config_dir = xdg.path().join("pnpm");
+    fs::create_dir_all(&config_dir).expect("create config dir");
+    fs::write(config_dir.join("config.yaml"), STORED_LOGIN).expect("write global config.yaml");
+    let project = tempdir().expect("project tempdir");
+
+    // `pnpm_config__auth` env var overrides both `@` and `@org`.
+    set_fake_env(&[
+        ("XDG_CONFIG_HOME", xdg.path().to_str().unwrap()),
+        (
+            "pnpm_config__auth",
+            r#"{"https://env.example/":{"@":{"authToken":"t1"},"@org":{"authToken":"t2"}}}"#,
+        ),
+    ]);
+    let from_env_auth = load_with_fake_env(project.path());
+    assert_eq!(from_env_auth.registry, "https://env.example/");
+    assert_eq!(from_env_auth.npmrc_warnings, Vec::<String>::new());
+
+    // CLI `--registry` and `--@org:registry` override both routes.
+    set_fake_env(&[("XDG_CONFIG_HOME", xdg.path().to_str().unwrap())]);
+    let mut from_cli = Config::default();
+    from_cli.cli.registry = Some("https://cli.example/".to_string());
+    from_cli.cli.scoped_registries.insert(
+        "@org".to_string(),
+        "https://cli-org.example/".to_string(),
+    );
+    let from_cli = from_cli.current::<FakeEnv>(project.path()).expect("load config");
+    assert_eq!(from_cli.registry, "https://cli.example/");
+    assert_eq!(from_cli.npmrc_warnings, Vec::<String>::new());
+
+    // `PNPM_CONFIG_REGISTRY` overrides default; only `@org` remains file-inferred.
+    set_fake_env(&[
+        ("XDG_CONFIG_HOME", xdg.path().to_str().unwrap()),
+        ("PNPM_CONFIG_REGISTRY", "https://env-default.example/"),
+    ]);
+    let from_env_reg = load_with_fake_env(project.path());
+    assert_eq!(from_env_reg.registry, "https://env-default.example/");
+    assert_eq!(from_env_reg.npmrc_warnings.len(), 1);
+    assert!(from_env_reg.npmrc_warnings[0].contains(r#"scopes: ["@org"]"#));
+    assert!(!from_env_reg.npmrc_warnings[0].contains(r#""@""#));
+}
+
+#[test]
+fn global_auth_file_does_not_warn_when_default_matches_declared_scope_registry() {
+    let auth = "_auth:\n  \"https://hosted.example\":\n    \"@\":\n      authToken: stored-token\n";
+    let config = load_with_auth_file(
+        auth,
+        Some("registries:\n  'https://hosted.example/':\n    scopes: ['@abc']\n"),
+    );
+
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
+    assert_eq!(config.npmrc_warnings, Vec::<String>::new());
+}
