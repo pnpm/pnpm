@@ -192,6 +192,25 @@ fn reuses_a_locked_runtime_the_widened_range_still_admits() {
 }
 
 #[test]
+fn reuses_a_locked_registry_tool_the_edited_range_still_admits() {
+    let lockfile = single_dep_lockfile("jq", "tool:jqlang/jq@^1.8.0", "runtime:jqlang/jq@1.8.2");
+    let reusable = |bare_specifier: &str| {
+        reusable_importer_dep(
+            &lockfile,
+            ".",
+            "jq",
+            bare_specifier,
+            &registry_context(default_registry()),
+        )
+        .map(|key| key.to_string())
+    };
+    assert_eq!(reusable("tool:jqlang/jq@^1.7.0").as_deref(), Some("jq@runtime:jqlang/jq@1.8.2"));
+    assert_eq!(reusable("tool:jqlang/jq@^2.0.0"), None);
+    // Another tool is never satisfied by this one's version.
+    assert_eq!(reusable("tool:other/jq@^1.7.0"), None);
+}
+
+#[test]
 fn fresh_resolves_a_runtime_range_that_excludes_the_locked_version() {
     let lockfile = single_dep_lockfile("node", "runtime:^26", "runtime:26.10.0");
     assert!(

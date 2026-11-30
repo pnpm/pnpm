@@ -9,7 +9,6 @@ pub use error::ToolResolverError;
 pub use resolver::{
     RESOLVED_VIA,
     ToolRegistryResolver,
-    ToolSummary,
 };
 
 mod asset;

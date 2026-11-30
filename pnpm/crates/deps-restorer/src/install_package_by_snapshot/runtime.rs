@@ -362,9 +362,14 @@ pub(super) fn synthesize_runtime_manifest_bytes(
 ) -> Result<Vec<u8>, InstallPackageBySnapshotError> {
     let stripped = package_key.without_peer();
     let name = stripped.name.to_string();
+    // A registry tool's version part names the tool before its version.
+    let version = match stripped.suffix.registry_tool() {
+        Some((_, version)) => version.to_string(),
+        None => stripped.suffix.version().to_string(),
+    };
     let mut manifest = serde_json::json!({
         "name": name,
-        "version": stripped.suffix.version().to_string(),
+        "version": version,
         "bin": binary.bin,
     });
     if stripped.suffix.prefix() == Prefix::Runtime

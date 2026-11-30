@@ -24,10 +24,18 @@ pub(super) fn admits_locked_version(
 ) -> Option<bool> {
     let ver_peer = spec.version.ver_peer()?;
     if ver_peer.prefix() == Prefix::Runtime {
+        // A registry tool's version part names the tool before its version.
+        let tool_version = ver_peer
+            .registry_tool()
+            .and_then(|(_, version)| version.parse().ok());
+        let locked_version = match &tool_version {
+            Some(version) => version,
+            None => ver_peer.version_semver()?,
+        };
         return Some(runtime_selector_keeps_locked_version(
             &spec.specifier,
             bare_specifier,
-            ver_peer.version_semver()?,
+            locked_version,
         ));
     }
     locked_child_admits(alias, key, bare_specifier, registries)

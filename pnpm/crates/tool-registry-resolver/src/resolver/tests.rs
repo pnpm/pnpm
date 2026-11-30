@@ -137,12 +137,12 @@ async fn a_range_resolves_to_the_newest_release_with_a_hash_for_every_platform()
     let releases = two_releases(&server);
     serve(&mut server, ENTRY, releases).await;
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
-    assert_eq!(result.id.to_string(), "acme~tool@runtime:1.3.0");
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.3.0");
     assert_eq!(result.alias.as_deref(), Some("tool"));
     assert_eq!(result.normalized_bare_specifier.as_deref(), Some("tool:acme/tool@^1.0.0"));
     assert_eq!(result.package.published_at.as_deref(), Some("2026-02-15T00:00:00Z"));
     let manifest = result.package.manifest.unwrap();
-    assert_eq!(manifest["name"], "acme~tool");
+    assert_eq!(manifest["name"], "tool");
     assert_eq!(manifest["version"], "1.3.0");
     assert!(manifest["bin"]["tool"].is_string(), "{manifest}");
     let LockfileResolution::Variations(variations) = result.resolution else {
@@ -167,7 +167,7 @@ async fn a_release_newer_than_the_cutoff_is_passed_over() {
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "acme~tool@runtime:1.2.0");
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
     let message = failure(&server, "tool:acme/tool@^1.3.0", &opts).await;
     assert!(
         message.contains("acme/tool 1.3.0 matches ^1.3.0 but was released too recently"),
@@ -274,15 +274,15 @@ async fn a_locked_tool_is_kept_without_a_request() {
     });
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
-        id: "acme~tool@runtime:1.2.0".to_string().into(),
-        name: Some("acme~tool".to_string()),
+        id: "tool@runtime:acme/tool@1.2.0".to_string().into(),
+        name: Some("tool".to_string()),
         version: Some("1.2.0".to_string()),
         resolution,
         published_at: None,
         manifest: None,
     });
     let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "acme~tool@runtime:1.2.0");
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
 }
 
 #[tokio::test]
@@ -326,13 +326,31 @@ async fn the_latest_version_ignores_the_range_unless_asked_to_keep_it() {
 }
 
 #[tokio::test]
-async fn a_summary_names_the_version_and_the_commands_without_a_download() {
+async fn the_selected_version_is_found_without_a_download() {
     let mut server = Server::new_async().await;
     let releases =
         serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
     serve(&mut server, ENTRY, releases).await;
     let spec = pnpm_tool_protocol::RegistryToolRequest::parse("tool:acme/tool").unwrap();
-    let summary = resolver(&server).summary(&spec, None).await.unwrap();
-    assert_eq!(summary.version, "1.0.0");
-    assert_eq!(summary.commands, ["tool"]);
+    assert_eq!(resolver(&server).selected_version(&spec, None).await.unwrap(), "1.0.0");
+}
+
+#[tokio::test]
+async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_for_it() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    serve(&mut server, ENTRY, releases).await;
+    let aliased = WantedDependency {
+        alias: Some("anything".to_string()),
+        bare_specifier: Some("tool:acme/tool@^1.0.0".to_string()),
+        ..WantedDependency::default()
+    };
+    let result = resolver(&server)
+        .resolve(&aliased, &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.3.0");
+    assert_eq!(result.alias.as_deref(), Some("anything"));
+    assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }

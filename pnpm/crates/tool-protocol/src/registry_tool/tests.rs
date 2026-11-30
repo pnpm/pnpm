@@ -81,8 +81,7 @@ fn a_dependency_named_after_a_built_in_tool_is_never_a_registry_tool() {
 }
 
 #[test]
-fn the_package_name_has_no_slash_and_no_scope() {
-    let name = |specifier| RegistryToolRequest::parse(specifier).unwrap().package_name();
-    assert_eq!(name("tool:jqlang/jq@1"), "jqlang~jq");
-    assert_eq!(name("tool:kubernetes/kubernetes/kubectl"), "kubernetes~kubernetes~kubectl");
+fn the_locked_version_names_the_tool_before_its_version() {
+    let request = RegistryToolRequest::parse("tool:jqlang/jq@^1").unwrap();
+    assert_eq!(request.locked_version("1.8.2"), "jqlang/jq@1.8.2");
 }

@@ -95,9 +95,9 @@ The entry has the form `"<alias>": "tool:<name>@<selector>"`:
 
 * `<name>` is the tool's name in the registry, which is usually `<owner>/<repository>`.
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
-* `<alias>` is the name of the dependency. Without one, `pnpm add` uses the tool's command when it has one command, and the last part of its name otherwise.
+* `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
-`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as.
+`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add tool:cli/cli` lists it as `cli`, and `pnpm add gh@tool:cli/cli` as `gh`.
 
 A tool can only be a development dependency:
 

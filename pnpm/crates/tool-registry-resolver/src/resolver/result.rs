@@ -33,14 +33,18 @@ impl Resolved<'_> {
         spec: &ToolSpec<'_>,
         published_at: Option<String>,
     ) -> ResolveResult {
-        let name = spec.package_name();
+        let name = spec.short_name();
+        let version = self.version
+            .rsplit('@')
+            .next()
+            .unwrap_or(self.version);
         let manifest = serde_json::json!({
             "name": name,
-            "version": self.version,
+            "version": version,
             "bin": host_commands(&self.resolution),
         });
         ResolveResult {
-            id: format!("{name}@{RUNTIME_PROTOCOL}{}", self.version).into(),
+            id: format!("{name}@{RUNTIME_PROTOCOL}{}", spec.locked_version(version)).into(),
             resolution: self.resolution,
             resolved_via: RESOLVED_VIA.to_string(),
             normalized_bare_specifier: Some(spec.with_selector(spec.selector)),

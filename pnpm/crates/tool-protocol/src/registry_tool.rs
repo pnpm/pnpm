@@ -69,14 +69,14 @@ impl<'a> RegistryToolRequest<'a> {
             })
     }
 
-    /// The name the lockfile and the store know the tool by. A package name
-    /// becomes a directory name, so it cannot hold the slashes of a registry
-    /// name: `jqlang/jq` is `jqlang~jq`. No segment of a registry name holds
-    /// a `~`, and no npm package is published under such a name's owner, the
-    /// way one could be under a scope.
+    /// The version part of the tool's lockfile key for `version`, without
+    /// the protocol: `jqlang/jq@1.8.2`. A registry name is not a package
+    /// name, because of its slashes, so it qualifies the version the way a
+    /// URL does for a git dependency. The package's own name is the alias
+    /// it is installed under.
     #[must_use]
-    pub fn package_name(&self) -> String {
-        self.name.replace('/', "~")
+    pub fn locked_version(&self, version: &str) -> String {
+        format!("{}@{version}", self.name)
     }
 
     /// The last segment of the name, which is the tool's command unless the

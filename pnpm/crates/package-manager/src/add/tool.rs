@@ -22,9 +22,10 @@ pub(super) async fn resolve_added_tool(
         config.tls.strict_ssl.unwrap_or(true),
     );
     let cutoff = super::registry::add_pick_policy(inputs, request.name)?.published_by;
-    let summary = resolver.summary(&request, cutoff).await.map_err(AddError::ResolveTool)?;
+    let version =
+        resolver.selected_version(&request, cutoff).await.map_err(AddError::ResolveTool)?;
     let requested = Some(request.selector).filter(|selector| !matches!(*selector, "" | "latest"));
-    let selector = match summary.version.parse::<node_semver::Version>() {
+    let selector = match version.parse::<node_semver::Version>() {
         Ok(version) => pnpm_resolving_npm_resolver::calc_version_range(
             &version,
             None,
@@ -32,15 +33,11 @@ pub(super) async fn resolve_added_tool(
             inputs.add.range_spec_style,
         ),
         // A tag that is not a version is selected by name.
-        Err(_) => summary.version.clone(),
+        Err(_) => version,
     };
-    let package_name = match (alias, summary.commands.as_slice()) {
-        (Some(alias), _) => alias.to_string(),
-        (None, [command]) if pnpm_package_name::is_valid_dependency_alias(command) => {
-            command.clone()
-        }
-        (None, _) => request.short_name().to_string(),
-    };
+    // Without an alias, the dependency takes the name the tool is locked
+    // under: the last segment of its registry name.
+    let package_name = alias.unwrap_or_else(|| request.short_name()).to_string();
     Ok(AliaslessDependency {
         package_name,
         manifest_specifier: request.with_selector(&selector),

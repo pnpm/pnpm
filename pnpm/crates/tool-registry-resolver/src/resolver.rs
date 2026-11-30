@@ -126,6 +126,7 @@ impl ToolRegistryResolver {
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
         let (release, version) = self.release(&spec, &entry, cutoff).await?;
+        let entry = versioned(&entry, &spec, &release)?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
@@ -154,7 +155,7 @@ impl ToolRegistryResolver {
         let latest = self.release(&spec, &entry, cutoff).await.ok();
         Ok(Some(LatestInfo {
             latest_manifest: latest.map(|(_, version)| {
-                Arc::new(serde_json::json!({"name": spec.package_name(), "version": version}))
+                Arc::new(serde_json::json!({"name": spec.short_name(), "version": version}))
             }),
         }))
     }
@@ -246,7 +247,8 @@ impl ToolRegistryResolver {
         }))
     }
 
-    /// The lockfile variants of `release`, with a hash for each.
+    /// The lockfile variants of `release`, with a hash for each. `entry` holds
+    /// the fields of the release's version.
     async fn variants(
         &self,
         spec: &ToolSpec<'_>,
@@ -254,10 +256,7 @@ impl ToolRegistryResolver {
         (release, version): (&Release, &str),
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
         let name = spec.name.to_string();
-        let entry = entry
-            .for_version(&release.tag)
-            .map_err(|reason| boxed(ToolResolverError::Entry { name: name.clone(), reason }))?;
-        let mut downloads = downloads(&entry, release)
+        let mut downloads = downloads(entry, release)
             .map_err(|reason| {
                 let version = version.to_string();
                 boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
@@ -272,42 +271,35 @@ impl ToolRegistryResolver {
     }
 }
 
-/// What `pnpm add` needs to know about the version a request selects.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToolSummary {
-    pub version: String,
-    /// The tool's commands on the first platform it has a download for.
-    pub commands: Vec<String>,
-}
-
 impl ToolRegistryResolver {
-    /// The version `spec` selects and its commands, without hashing any
-    /// download. Fails for a tool pnpm cannot install.
-    pub async fn summary(
+    /// The version `spec` selects, without hashing any download. Fails for
+    /// a tool pnpm cannot install.
+    pub async fn selected_version(
         &self,
         spec: &ToolSpec<'_>,
         cutoff: Option<Timestamp>,
-    ) -> Result<ToolSummary, ResolveError> {
-        let name = spec.name.to_string();
+    ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await?;
-        let entry = entry
-            .for_version(&release.tag)
-            .map_err(|reason| boxed(ToolResolverError::Entry { name: name.clone(), reason }))?;
+        let entry = versioned(&entry, spec, &release)?;
         let downloads = downloads(&entry, &release)
             .map_err(|reason| {
-                let version = version.clone();
-                boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
+                let (name, version) = (spec.name.to_string(), version.clone());
+                boxed(ToolResolverError::NotInstallable { name, version, reason })
             })?;
-        let Some(first) = downloads.first() else {
+        if downloads.is_empty() {
+            let name = spec.name.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
-        };
-        let commands = first.asset.commands
-            .keys()
-            .cloned()
-            .collect();
-        Ok(ToolSummary { version, commands })
+        }
+        Ok(version)
     }
+}
+
+/// The fields of `entry` that apply to the version of `release`.
+fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<Entry, ResolveError> {
+    entry
+        .for_version(&release.tag)
+        .map_err(|reason| boxed(ToolResolverError::Entry { name: spec.name.to_string(), reason }))
 }
 
 /// The registry tool `wanted_dependency` asks for. A dependency named after

@@ -134,6 +134,19 @@ impl PkgVerPeer {
         &self.version
     }
 
+    /// The registry name and the version of a registry tool. A tool's
+    /// version part names the tool before its version, under the `runtime:`
+    /// prefix: `runtime:jqlang/jq@1.8.2`. A registry name has a slash, which
+    /// no other `runtime:` version has before an `@`.
+    #[must_use]
+    pub fn registry_tool(&self) -> Option<(&'_ str, &'_ str)> {
+        let VersionPart::NonSemver(text) = &self.version else {
+            return None;
+        };
+        let (name, version) = text.rsplit_once('@')?;
+        (self.prefix == Prefix::Runtime && name.contains('/')).then_some((name, version))
+    }
+
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
     /// `None`. Use from call sites that need `major` / `minor` /
     /// `patch`. Display via [`PkgVerPeer::version`] covers the rest.
