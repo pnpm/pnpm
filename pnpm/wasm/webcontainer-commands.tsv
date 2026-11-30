@@ -30,8 +30,8 @@ dist-tag	complete	available
 ping	complete	available
 doctor	partial	available
 search	complete	available
-rebuild	partial	available
-rb	partial	available
+rebuild	complete	available
+rb	complete	available
 pack	partial	available
 publish	partial	available
 stage	complete	available
@@ -91,11 +91,11 @@ cache delete	partial	available
 cache prune	partial	available
 cat-file	complete	available
 cat-index	complete	available
-ignored-builds	partial	available
-approve-builds	partial	available
-permissions	partial	available
-permissions approve	partial	available
-permissions list	partial	available
+ignored-builds	complete	available
+approve-builds	complete	available
+permissions	complete	available
+permissions approve	complete	available
+permissions list	complete	available
 approve	routed	available
 link	complete	available
 import	routed	available
@@ -141,7 +141,7 @@ alias:list=ls	complete	available
 alias:ll=la	complete	available
 alias:login=adduser	partial	host-limited
 alias:owner=owners	complete	available
-alias:permissions list=ls	partial	available
+alias:permissions list=ls	complete	available
 alias:recursive=m	partial	available
 alias:recursive=multi	partial	available
 alias:remove=rm	partial	available
