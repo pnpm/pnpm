@@ -153,11 +153,7 @@ fn write_package_version(
     let Some(name) = package_name(manifest) else { return Ok(None) };
     set_manifest_version(manifest, new_version.to_owned());
     save_manifest(manifest)?;
-    let publish_dir = manifest
-        .value()
-        .get("publishConfig")
-        .and_then(|config| config.get("directory"))
-        .and_then(Value::as_str)
+    let publish_dir = pnpm_package_manifest::publish_directory(manifest.value())
         .filter(|directory| !directory.is_empty())
         .zip(manifest.path().parent())
         .map(|(directory, project_dir)| project_dir.join(directory));

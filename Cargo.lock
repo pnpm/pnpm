@@ -6874,6 +6874,7 @@ dependencies = [
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",
+ "pnpm-package-manifest",
  "pnpm-package-name",
  "pnpm-registry",
  "pnpm-resolving-default-resolver",

@@ -1,6 +1,7 @@
 //! Every writer of an injected copy leaves the files the install selects:
 //! the package's packlist, or every file under `deployAllFiles`
-//! (pnpm/tasks#145).
+//! (pnpm/tasks#145). The package is the directory the install injects, which
+//! [`Source`] varies (pnpm/tasks#220).
 //!
 //! The writers, in the order a scenario runs them:
 //!
@@ -36,15 +37,34 @@ struct Layout {
     shared_lockfile: bool,
     hoisted: bool,
     deploy_all_files: bool,
+    source: Source,
+}
+
+/// The directory of `lib` that the install injects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Root,
+    /// `publishConfig.directory`, which `lib`'s scripts build.
+    PublishDirectory,
+    /// The root, because `publishConfig.linkDirectory` is `false`.
+    UnlinkedPublishDirectory,
 }
 
 /// `writer.cjs` writes `dist/<name>.js`, which `files` lists, and
-/// `<name>.log`, which it leaves out.
+/// `<name>.log`, which it leaves out. For a `lib` that sets `publishConfig`
+/// it also writes the manifest of `dist`, whose `files` leaves out the
+/// `dist/<name>.map` written beside it.
 const WRITER: &str = "const fs = require('fs')\n\
 const name = process.argv[2]\n\
-fs.mkdirSync(__dirname + '/dist', { recursive: true })\n\
-fs.writeFileSync(__dirname + '/dist/' + name + '.js', fs.readFileSync(__dirname + '/index.js'))\n\
-fs.writeFileSync(__dirname + '/' + name + '.log', name)\n";
+const dist = __dirname + '/dist'\n\
+fs.mkdirSync(dist, { recursive: true })\n\
+fs.writeFileSync(dist + '/' + name + '.js', fs.readFileSync(__dirname + '/index.js'))\n\
+fs.writeFileSync(__dirname + '/' + name + '.log', name)\n\
+if (require('./package.json').publishConfig) {\n\
+  const manifest = { name: 'lib', version: '1.0.0', files: ['*.js'] }\n\
+  fs.writeFileSync(dist + '/package.json', JSON.stringify(manifest))\n\
+  fs.writeFileSync(dist + '/' + name + '.map', name)\n\
+}\n";
 
 struct Scenario {
     fixture: WorkspaceFixture,
@@ -74,17 +94,24 @@ impl Scenario {
                 "dependenciesMeta": { "lib": { "injected": true } },
             }),
         );
-        scenario.write_manifest(
-            "lib",
-            "packages/lib",
-            json!({
-                "files": ["dist", "index.js"],
-                "scripts": {
-                    "prepare": "node writer.cjs prepared",
-                    "build": "node writer.cjs built",
-                },
-            }),
-        );
+        let mut lib_fields = json!({
+            "files": ["dist", "index.js"],
+            "scripts": {
+                "prepare": "node writer.cjs prepared",
+                "build": "node writer.cjs built",
+            },
+        });
+        match layout.source {
+            Source::Root => {}
+            Source::PublishDirectory => {
+                lib_fields["publishConfig"] = json!({ "directory": "dist" });
+            }
+            Source::UnlinkedPublishDirectory => {
+                lib_fields["publishConfig"] =
+                    json!({ "directory": "dist", "linkDirectory": false });
+            }
+        }
+        scenario.write_manifest("lib", "packages/lib", lib_fields);
         let lib = scenario.lib();
         for (file, contents) in [
             ("writer.cjs", WRITER),
@@ -124,29 +151,48 @@ impl Scenario {
         assert_success(&self.fixture.command_at(cwd, args));
     }
 
+    /// The directory of `lib` in `workspace` that the install injects.
+    fn source_dir(&self, workspace: &Path) -> PathBuf {
+        let lib = workspace.join("packages/lib");
+        match self.layout.source {
+            Source::Root | Source::UnlinkedPublishDirectory => lib,
+            Source::PublishDirectory => lib.join("dist"),
+        }
+    }
+
     /// The files the install selects from `lib` in `workspace`, by path,
     /// with their contents.
     fn expected_files(&self, workspace: &Path) -> BTreeMap<String, Vec<u8>> {
-        let lib = workspace.join("packages/lib");
+        let source = self.source_dir(workspace);
         let paths: Vec<String> = if self.layout.deploy_all_files {
-            files_under(&lib).into_keys().collect()
+            files_under(&source).into_keys().collect()
         } else {
-            self.packlist(&lib)
+            self.packlist(&source)
         };
         paths
             .into_iter()
             .map(|path| {
-                let contents = fs::read(lib.join(&path)).expect("read a packed file");
+                let contents = fs::read(source.join(&path)).expect("read a packed file");
                 (path, contents)
             })
             .collect()
     }
 
-    /// `pnpm pack --dry-run` of a copy of `lib`, so no script touches it.
-    fn packlist(&self, lib: &Path) -> Vec<String> {
+    /// `pnpm pack --dry-run` of a copy of `source`, so no script touches it.
+    /// The copy has no `publishConfig`, so the pack reads `source` itself.
+    fn packlist(&self, source: &Path) -> Vec<String> {
         let copy = self.workspace().with_file_name("packlist-source");
         let _ = fs::remove_dir_all(&copy);
-        copy_sources(lib, &copy);
+        copy_sources(source, &copy);
+        let manifest_path = copy.join("package.json");
+        let mut manifest: Value =
+            serde_json::from_slice(&fs::read(&manifest_path).expect("read the copy's manifest"))
+                .expect("parse the copy's manifest");
+        manifest
+            .as_object_mut()
+            .expect("a manifest object")
+            .remove("publishConfig");
+        fs::write(manifest_path, manifest.to_string()).expect("write the copy's manifest");
         let output = self.fixture.command_at(
             &copy,
             ["pack", "--dry-run", "--json", "--ignore-scripts", "--reporter=silent"],
@@ -175,7 +221,7 @@ impl Scenario {
             .find(|candidate| candidate.join("package.json").is_file())
             .unwrap_or_else(|| panic!("{:?}: app does not resolve lib", self.layout));
         let copy = fs::canonicalize(found).expect("canonicalize the copy");
-        let source = fs::canonicalize(workspace.join("packages/lib")).expect("canonicalize lib");
+        let source = fs::canonicalize(self.source_dir(workspace)).expect("canonicalize the source");
         assert_ne!(copy, source, "{:?}: lib is linked, not injected", self.layout);
         copy
     }
@@ -251,31 +297,65 @@ fn check(layout: Layout) {
 }
 
 macro_rules! matrix {
-    ($($name:ident: $layout:expr,)*) => {
+    ($($source:ident: $source_value:expr,)*) => {
         $(
-            #[test]
-            fn $name() {
-                check($layout);
+            mod $source {
+                use super::{
+                    Layout,
+                    Source,
+                    check,
+                };
+
+                fn layout(shared_lockfile: bool, hoisted: bool, deploy_all_files: bool) -> Layout {
+                    Layout { shared_lockfile, hoisted, deploy_all_files, source: $source_value }
+                }
+
+                #[test]
+                fn shared_isolated() {
+                    check(layout(true, false, false));
+                }
+
+                #[test]
+                fn shared_hoisted() {
+                    check(layout(true, true, false));
+                }
+
+                #[test]
+                fn dedicated_isolated() {
+                    check(layout(false, false, false));
+                }
+
+                #[test]
+                fn dedicated_hoisted() {
+                    check(layout(false, true, false));
+                }
+
+                #[test]
+                fn shared_isolated_all_files() {
+                    check(layout(true, false, true));
+                }
+
+                #[test]
+                fn shared_hoisted_all_files() {
+                    check(layout(true, true, true));
+                }
+
+                #[test]
+                fn dedicated_isolated_all_files() {
+                    check(layout(false, false, true));
+                }
+
+                #[test]
+                fn dedicated_hoisted_all_files() {
+                    check(layout(false, true, true));
+                }
             }
         )*
     };
 }
 
 matrix! {
-    shared_isolated: Layout { shared_lockfile: true, hoisted: false, deploy_all_files: false },
-    shared_hoisted: Layout { shared_lockfile: true, hoisted: true, deploy_all_files: false },
-    dedicated_isolated: Layout { shared_lockfile: false, hoisted: false, deploy_all_files: false },
-    dedicated_hoisted: Layout { shared_lockfile: false, hoisted: true, deploy_all_files: false },
-    shared_isolated_all_files: Layout { shared_lockfile: true, hoisted: false, deploy_all_files: true },
-    shared_hoisted_all_files: Layout { shared_lockfile: true, hoisted: true, deploy_all_files: true },
-    dedicated_isolated_all_files: Layout {
-        shared_lockfile: false,
-        hoisted: false,
-        deploy_all_files: true,
-    },
-    dedicated_hoisted_all_files: Layout {
-        shared_lockfile: false,
-        hoisted: true,
-        deploy_all_files: true,
-    },
+    root: Source::Root,
+    publish_directory: Source::PublishDirectory,
+    unlinked_publish_directory: Source::UnlinkedPublishDirectory,
 }
