@@ -24,6 +24,7 @@ else if (process.argv[2] === '--link-fixture') createLinkFixture()
 else if (process.argv[2] === '--doctor') inspectDoctor(process.argv[3])
 else if (process.argv[2] === '--invalid-config-location') assertInvalidConfigLocation(process.argv[3])
 else if (process.argv[2] === '--invalid-pkg-arguments') assertInvalidPkgArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-list-arguments') assertInvalidListArguments(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
@@ -859,6 +860,18 @@ function assertInvalidPkgArguments (entry) {
     assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting its arguments`)
   }
   console.log('pkg commands rejected missing and invalid arguments without changing project files')
+}
+
+function assertInvalidListArguments (entry) {
+  const before = snapshot('.')
+  for (const command of ['list', 'ls', 'll', 'la']) {
+    const result = spawnSync(process.execPath, [entry, command, '--webcontainer-invalid-option'], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, 2, `${command} exited with ${result.status}: ${output}`)
+    assert.match(output, /unexpected argument/, `${command} did not report the invalid option`)
+    assert.deepEqual(snapshot('.'), before, `${command} changed project files after rejecting its arguments`)
+  }
+  console.log('list commands rejected invalid options without changing project files')
 }
 
 function assertCommandRouting (entry, inventoryPath) {

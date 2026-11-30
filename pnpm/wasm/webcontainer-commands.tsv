@@ -12,8 +12,8 @@ change	partial	available
 version	partial	available
 lane	complete	available
 bugs	complete	host-limited
-list	partial	available
-ll	partial	available
+list	complete	available
+ll	complete	available
 licenses	partial	available
 fund	partial	available
 why	complete	available
@@ -137,8 +137,8 @@ alias:install-test=it	complete	available
 alias:install=i	partial	available
 alias:licenses=licences	partial	available
 alias:link=ln	partial	available
-alias:list=ls	partial	available
-alias:ll=la	partial	available
+alias:list=ls	complete	available
+alias:ll=la	complete	available
 alias:login=adduser	partial	host-limited
 alias:owner=owners	complete	available
 alias:permissions list=ls	partial	available

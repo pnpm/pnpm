@@ -70,6 +70,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'run scripts with the recursive command', command: 'node', args: [entry, 'recursive', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
     { name: 'list dependencies in long format with ll', command: 'node', args: [entry, 'll'], expectOutput: '@fixture/local@1.0.0' },
     { name: 'long list alias la', command: 'node', args: [entry, 'la'], expectOutput: '@fixture/local@1.0.0' },
+    { name: 'reject invalid list arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-list-arguments', entry], expectOutput: 'list commands rejected invalid options without changing project files' },
     { name: 'run the start script', command: 'node', args: [entry, 'start'], expectOutput: 'wasm-start-script-ok' },
     { name: 'run the stop script', command: 'node', args: [entry, 'stop'], expectOutput: 'wasm-stop-script-ok' },
     { name: 'restart runs stop, restart and start scripts in order', command: 'node', args: [entry, 'restart'], expectOutputSequence: ['wasm-stop-script-ok', 'wasm-restart-script-ok', 'wasm-start-script-ok'] },
