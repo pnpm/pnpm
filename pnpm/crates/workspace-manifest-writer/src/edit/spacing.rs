@@ -27,8 +27,8 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
         if indent >= enclosing_indent {
             continue;
         }
-        if is_kept_chomping_header(line.content) {
-            return scalar_active_through(&all[idx..], indent);
+        if is_kept_chomping_header(line.content) && scalar_active_through(&all[idx..], indent) {
+            return true;
         }
         if indent == 0 {
             return false;
