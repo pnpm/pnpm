@@ -134,13 +134,16 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'remove install-clean dependency before alias', command: 'rm', args: ['-f', 'install-test-audit/node_modules/semver'] },
     { name: 'run ci alias install-clean', command: 'node', args: [entry, '--dir', 'install-test-audit', 'install-clean', '--offline'] },
     { name: 'verify install-clean removed old files and restored dependencies', command: 'node', args: ['-e', "const fs = require('node:fs'); const assert = require('node:assert/strict'); assert.equal(fs.existsSync('install-test-audit/node_modules/install-clean-sentinel'), false); assert.equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.7.2'); assert.equal(require('./install-test-audit/node_modules/semver').valid('1.2.3'), '1.2.3')"] },
-    { name: 'create projects without lockfiles for clean install failures', command: 'node', args: ['-e', "const fs = require('node:fs'); for (const name of ['ci', 'clean-install', 'ic', 'install-clean', 'i']) { fs.mkdirSync(name, { recursive: true }); fs.writeFileSync(`${name}/package.json`, JSON.stringify({ name, version: '1.0.0', dependencies: { semver: '7.6.3' } })) }"] },
-    ...['ci', 'clean-install', 'ic', 'install-clean', 'i'].map(command => ({
+    { name: 'create projects without lockfiles for clean install failures', command: 'node', args: ['-e', "const fs = require('node:fs'); for (const name of ['ci', 'clean-install', 'ic', 'install-clean']) { fs.mkdirSync(name, { recursive: true }); fs.writeFileSync(`${name}/package.json`, JSON.stringify({ name, version: '1.0.0', dependencies: { semver: '7.6.3' } })) }"] },
+    ...['ci', 'clean-install', 'ic', 'install-clean'].map(command => ({
       name: `reject ${command} without a lockfile and without side effects`,
       command: 'node',
       args: ['../pnpm/cli-fixture.mjs', '--assert-no-effects', entry, '--dir', command, command, '--offline', '--expect', 'ERR_PNPM_NO_LOCKFILE'],
       expectOutput: 'failed without changing project files',
     })),
+    { name: 'create project without a lockfile for install alias', command: 'node', args: ['-e', "const fs = require('node:fs'); fs.mkdirSync('i', { recursive: true }); fs.writeFileSync('i/package.json', JSON.stringify({ name: 'i', version: '1.0.0' }))"] },
+    { name: 'run install alias without a lockfile', command: 'node', args: [entry, '--dir', 'i', 'i', '--offline'] },
+    { name: 'verify install alias created a lockfile', command: 'node', args: ['-e', "require('node:assert/strict').ok(require('node:fs').existsSync('i/pnpm-lock.yaml'))"] },
     { name: 'create install-test projects without test scripts', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--install-test-no-script-fixtures'] },
     { name: 'install dependencies for install-test failure fixtures', command: 'node', args: [entry, '--dir', 'install-test', 'install', '--offline'] },
     { name: 'install dependencies for it failure fixture', command: 'node', args: [entry, '--dir', 'it', 'install', '--offline'] },
