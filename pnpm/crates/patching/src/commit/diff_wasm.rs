@@ -30,6 +30,7 @@ pub(super) fn diff_folders_with_diffy(
 ) -> Result<String, PatchCommitError> {
     let files_a = read_diff_files(folder_a)?;
     let files_b = read_diff_files(folder_b)?;
+    reject_directory_to_file_replacements(&files_a, &files_b)?;
     let names: std::collections::BTreeSet<_> = files_a
         .keys()
         .chain(files_b.keys())
@@ -39,6 +40,31 @@ pub(super) fn diff_folders_with_diffy(
         append_changed_file_diff(&mut output, name, files_a.get(name), files_b.get(name))?;
     }
     Ok(output)
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn reject_directory_to_file_replacements(
+    before: &BTreeMap<PathBuf, DiffFile>,
+    after: &BTreeMap<PathBuf, DiffFile>,
+) -> Result<(), PatchCommitError> {
+    let before_directories: std::collections::BTreeSet<_> = before
+        .keys()
+        .flat_map(|path| {
+            path.ancestors()
+                .skip(1)
+                .map(Path::to_path_buf)
+        })
+        .collect();
+    if let Some((path, _)) = after
+        .iter()
+        .find(|(path, file)| !file.is_symlink && before_directories.contains(*path))
+    {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_string_lossy().into_owned(),
+            reason: "files cannot replace directories in WebContainers",
+        });
+    }
+    Ok(())
 }
 
 #[cfg(any(target_family = "wasm", test))]

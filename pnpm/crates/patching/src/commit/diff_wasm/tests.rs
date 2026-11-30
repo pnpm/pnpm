@@ -83,3 +83,23 @@ fn diff_generation_keeps_supported_paths_with_spaces() {
 
     assert!(diff.contains(&format!("diff --git a/{name} b/{name}")), "diff: {diff}");
 }
+
+#[test]
+fn diff_generation_rejects_replacing_a_directory_with_a_file() {
+    let before = tempfile::tempdir().expect("before dir");
+    let after = tempfile::tempdir().expect("after dir");
+    std::fs::create_dir(before.path().join("lib")).expect("create prior directory");
+    std::fs::write(before.path().join("lib/index.js"), "contents\n").expect("prior file");
+    std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("a file cannot replace a directory in a patch");
+
+    assert!(matches!(
+        error,
+        PatchCommitError::UnsupportedFile {
+            path,
+            reason: "files cannot replace directories in WebContainers",
+        } if path == "lib"
+    ));
+}
