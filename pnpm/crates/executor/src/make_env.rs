@@ -199,8 +199,8 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
 
 /// Whether pnpm sets, replaces, or removes the variable `name` for every
 /// lifecycle script, so the value a script receives is not the one in
-/// pnpm's own environment: every name [`is_stamping_key`] drops, the
-/// per-call stamps of [`build_env`], and `TMPDIR`, which pnpm replaces unless
+/// pnpm's own environment: every name [`build_env`] drops from the parent
+/// environment or stamps per call, and `TMPDIR`, which pnpm replaces unless
 /// `unsafePerm` is set. `PATH` is not one: pnpm only prepends directories
 /// to it. Neither is `npm_config_node_gyp`, which pnpm fills in only when the
 /// environment leaves it unset.
