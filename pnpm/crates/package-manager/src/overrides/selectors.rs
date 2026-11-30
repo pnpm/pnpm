@@ -25,6 +25,23 @@ use serde_json::Value;
 use std::borrow::Cow;
 
 impl VersionsOverrider {
+    /// A missing manifest cannot distinguish an override's output from an identical declaration.
+    pub(crate) fn could_have_written(
+        &self,
+        group: DependencyGroup,
+        name: &str,
+        specifier: &str,
+        project_dir: &std::path::Path,
+    ) -> bool {
+        self.generic
+            .iter()
+            .any(|rule| {
+                matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
+                    && rule.target_name_matcher.matches(name)
+                    && rule.render(Some(project_dir)) == specifier
+            })
+    }
+
     pub(super) fn applicable_parent_scoped<'b>(
         &'b self,
         manifest: &Value,

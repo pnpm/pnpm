@@ -49,17 +49,18 @@ impl RunExecution<'_> {
         previous: &IndexMap<String, String>,
         current: Option<&IndexMap<String, String>>,
     ) -> Result<(), InstallError> {
-        let parse_rules = |map: Option<&IndexMap<String, String>>| {
-            parse_overrides_iter(map.into_iter().flatten(), &self.workspace.catalogs)
-                .map(|parsed| VersionsOverrider::new(&parsed, &self.workspace.dirs.workspace_root))
-                .map_err(InstallError::InvalidOverrides)
-        };
-        let old_rules = parse_rules(Some(previous))?;
-        let new_rules = parse_rules(current)?;
-        let old = old_rules.dependency_matcher(&serde_json::Value::Null);
+        let removed = previous
+            .iter()
+            .filter(|(key, _)| !current.is_some_and(|map| map.contains_key(*key)));
+        let old_rules = self.parse_missing_project_overrides(removed)?;
+        let new_rules = self.parse_missing_project_overrides(current.into_iter().flatten())?;
         let new = new_rules.dependency_matcher(&serde_json::Value::Null);
         for (id, importer) in missing {
-            if let Some(dependency) = unrecoverable_dependency(importer, (&old, &new), current) {
+            if let Some(dependency) = unrecoverable_dependency(
+                importer,
+                (&old_rules, &new),
+                &self.workspace.dirs.workspace_root.join(id),
+            ) {
                 return Err(InstallError::MissingProjectOverride {
                     project: id.clone(),
                     dependency,
@@ -68,14 +69,21 @@ impl RunExecution<'_> {
         }
         Ok(())
     }
+
+    fn parse_missing_project_overrides<'a>(
+        &self,
+        rules: impl Iterator<Item = (&'a String, &'a String)>,
+    ) -> Result<VersionsOverrider, InstallError> {
+        let parsed = parse_overrides_iter(rules, &self.workspace.catalogs)
+            .map_err(InstallError::InvalidOverrides)?;
+        Ok(VersionsOverrider::new(&parsed, &self.workspace.dirs.workspace_root))
+    }
 }
 
-/// A stand-in can establish that a name-wide override governed an edge even
-/// after the override replaced its declared range.
 fn unrecoverable_dependency(
     importer: &ProjectSnapshot,
-    (old, new): (&OverriddenDependencyMatcher<'_>, &OverriddenDependencyMatcher<'_>),
-    current: Option<&IndexMap<String, String>>,
+    (removed, new): (&VersionsOverrider, &OverriddenDependencyMatcher<'_>),
+    project_dir: &std::path::Path,
 ) -> Option<String> {
     for group in [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional] {
         let mut dependencies = importer
@@ -84,10 +92,7 @@ fn unrecoverable_dependency(
             .flatten();
         if let Some(name) = dependencies.find_map(|(alias, dep)| {
             let name = alias.to_string();
-            let rule = old.governing_override(group, &name, &dep.specifier)?;
-            let removed = rule.target_pkg.bare_specifier.is_none()
-                && !current.is_some_and(|map| map.contains_key(&rule.selector));
-            (removed
+            (removed.could_have_written(group, &name, &dep.specifier, project_dir)
                 && new
                     .governing_override(group, &name, &dep.specifier)
                     .is_none_or(|rule| rule.target_pkg.bare_specifier.is_some()))

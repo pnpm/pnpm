@@ -261,6 +261,39 @@ fn missing_project_override_removal_preserves_lockfile_until_manifest_is_restore
 }
 
 #[test]
+fn removed_range_override_requires_the_missing_manifest_when_its_output_matches() {
+    let mut lockfiles = Vec::new();
+    for declared in ["100.1.0", "101.0.0"] {
+        let fixture = WorkspaceFixture::new();
+        let config = fixture.workspace.join("pnpm-workspace.yaml");
+        let base = fs::read_to_string(&config).unwrap();
+        fixture.project("active", "active", ManifestDeps::default());
+        let missing = fixture.project(
+            "consumer",
+            "consumer",
+            ManifestDeps { prod: &[(PARENT, "100.0.0"), (DEP, declared)], ..Default::default() },
+        );
+        fixture.append_workspace_yaml(&format!("overrides:\n  '{DEP}@100.1.0': 101.0.0\n"));
+        fixture.run(["install", "--lockfile-only"]);
+        let path = fixture.workspace.join("pnpm-lock.yaml");
+        let before = fs::read(&path).unwrap();
+        fs::remove_dir_all(missing).unwrap();
+        fs::write(config, base).unwrap();
+        let result = fixture.command_at(
+            &fixture.workspace,
+            ["--filter", "active", "install", "--lockfile-only"],
+        );
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("ERR_PNPM_MISSING_PROJECT_OVERRIDE"),
+        );
+        assert_eq!(fs::read(path).unwrap(), before);
+        lockfiles.push(before);
+    }
+    assert_eq!(lockfiles[0], lockfiles[1]);
+}
+
+#[test]
 fn missing_project_can_remove_transitive_only_override() {
     let fixture = WorkspaceFixture::new();
     let config = fixture.workspace.join("pnpm-workspace.yaml");
