@@ -244,3 +244,25 @@ fn registry_package_names_only_registry_versions() {
     assert_eq!(registry_package("link:../foo"), None);
     assert_eq!(registry_package("file:../foo"), None);
 }
+
+#[test]
+fn identifies_dependencies_omitted_from_stand_in_manifests() {
+    for version in ["link:../project", "file:local", "alias@file:local", "alias@link:../project"] {
+        assert!(
+            version
+                .parse::<ImporterDepVersion>()
+                .unwrap()
+                .is_local_to_importer(),
+            "{version}",
+        );
+    }
+    for version in ["1.0.0", "alias@1.0.0"] {
+        assert!(
+            !version
+                .parse::<ImporterDepVersion>()
+                .unwrap()
+                .is_local_to_importer(),
+            "{version}",
+        );
+    }
+}

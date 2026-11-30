@@ -89,13 +89,7 @@ pub(super) fn catalog_snapshot_version(
             .into_iter()
             .flatten()
             .find_map(|map| map.get(&key))?;
-    Some(
-        resolved.version
-            .ver_peer()
-            .map(PkgVerPeer::version)
-            .map(std::string::ToString::to_string)
-            .unwrap_or_else(|| entry_specifier.to_string()),
-    )
+    Some(resolved.version.catalog_version(entry_specifier))
 }
 /// Build an importer's [`ProjectSnapshot`] from its on-disk manifest
 /// plus the per-alias `DepPath` map the resolver produced for that

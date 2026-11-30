@@ -54,6 +54,7 @@ mod custom_fetcher_reuse;
 mod execution;
 mod manifest_validation;
 mod materialization_inputs;
+mod missing_project_overrides;
 mod mode;
 mod store_fetch;
 use mode::{

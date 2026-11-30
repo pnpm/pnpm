@@ -97,6 +97,26 @@ pub enum ImporterDepVersion {
 }
 
 impl ImporterDepVersion {
+    /// Whether this dependency is recorded as a local path, including an aliased
+    /// `<name>@file:` reference. The recorded reference decides it: a specifier
+    /// such as `repo.tgz` can also be a dist-tag.
+    #[must_use]
+    pub fn is_local_to_importer(&self) -> bool {
+        self.is_file() || self.as_link_target().is_some() || self.as_alias().is_some_and(|alias| {
+            matches!(alias.suffix.version(), VersionPart::NonSemver(reference) if reference.starts_with("link:"))
+        })
+    }
+
+    /// Version stored in a catalog snapshot, independent of importer-relative
+    /// link paths and peer suffixes.
+    #[must_use]
+    pub fn catalog_version(&self, specifier: &str) -> String {
+        self.ver_peer()
+            .map(PkgVerPeer::version)
+            .map(ToString::to_string)
+            .unwrap_or_else(|| specifier.to_string())
+    }
+
     /// `Some(ver)` when this dependency resolves through the virtual
     /// store under the importer-map key (no alias rename); `None`
     /// otherwise. Mirrors upstream's `if (depPath.startsWith('link:'))`

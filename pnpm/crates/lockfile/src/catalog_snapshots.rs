@@ -27,3 +27,28 @@ pub struct ResolvedCatalogEntry {
     /// `link:` entry has no version, so it repeats the specifier.
     pub version: String,
 }
+
+/// The first dependency whose resolution disagrees with its recorded catalog entry.
+#[must_use]
+pub fn inconsistent_catalog_dependency<'a>(
+    importer: &'a crate::ProjectSnapshot,
+    catalogs: Option<&'a CatalogSnapshots>,
+) -> Option<(&'a crate::PkgName, String, &'a ResolvedCatalogEntry)> {
+    use pnpm_package_manifest::DependencyGroup::{
+        Dev,
+        Optional,
+        Prod,
+    };
+
+    let catalogs = catalogs?;
+    importer
+        .dependencies_by_groups([Prod, Dev, Optional])
+        .find_map(|(alias, dep)| {
+            let catalog = pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dep.specifier)?;
+            let entry = catalogs
+                .get(catalog)?
+                .get(&alias.to_string())?;
+            let version = dep.version.catalog_version(&entry.specifier);
+            (entry.version != version).then_some((alias, version, entry))
+        })
+}

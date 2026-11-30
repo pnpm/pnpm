@@ -8,12 +8,7 @@ use super::super::{
     PackageManifest,
     Path,
 };
-use pnpm_lockfile::{
-    ImporterDepVersion,
-    ProjectSnapshot,
-    ResolvedDependencySpec,
-    VersionPart,
-};
+use pnpm_lockfile::ProjectSnapshot;
 use serde_json::{
     Map,
     Value,
@@ -43,21 +38,6 @@ pub(super) fn missing_project_manifests(
         .collect()
 }
 
-/// Whether `dependency` is recorded as a local path, including an aliased
-/// `<name>@file:` reference. The recorded reference decides it: a specifier
-/// such as `repo.tgz` can also be a dist-tag.
-fn is_local_dependency(dependency: &ResolvedDependencySpec) -> bool {
-    match &dependency.version {
-        ImporterDepVersion::Link(_) | ImporterDepVersion::File(_) => true,
-        ImporterDepVersion::Alias(alias) => match alias.suffix.version() {
-            VersionPart::File(_) => true,
-            VersionPart::NonSemver(reference) => reference.starts_with("link:"),
-            VersionPart::Semver(_) | VersionPart::RegistryQualified { .. } => false,
-        },
-        ImporterDepVersion::Regular(_) => false,
-    }
-}
-
 fn declared_dependencies(importer: &ProjectSnapshot) -> Map<String, Value> {
     [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional]
         .into_iter()
@@ -65,7 +45,7 @@ fn declared_dependencies(importer: &ProjectSnapshot) -> Map<String, Value> {
             let specifiers: Map<String, Value> = importer
                 .get_map_by_group(group)?
                 .iter()
-                .filter(|(_, dependency)| !is_local_dependency(dependency))
+                .filter(|(_, dependency)| !dependency.version.is_local_to_importer())
                 .map(|(alias, dependency)| {
                     (alias.to_string(), Value::String(dependency.specifier.clone()))
                 })
@@ -75,6 +55,3 @@ fn declared_dependencies(importer: &ProjectSnapshot) -> Map<String, Value> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

@@ -183,6 +183,143 @@ fn assert_filtered_install_keeps_missing_project(filters: &[&str]) {
 }
 
 #[test]
+fn filtered_install_refreshes_missing_project_catalogs_and_overrides() {
+    for change_override in [false, true] {
+        let fixture = WorkspaceFixture::new();
+        fixture.append_workspace_yaml(&format!("catalog:\n  '{FOO}': 1.0.0\n"));
+        fixture.project("active", "active", ManifestDeps::default());
+        let missing = fixture.project(
+            "missing",
+            "missing",
+            ManifestDeps {
+                prod: &[(FOO, "catalog:"), ("active", "workspace:*")],
+                ..Default::default()
+            },
+        );
+        fs::write(
+            fixture.workspace.join(".pnpmfile.mjs"),
+            "export const hooks = { updateConfig: config => ({ ...config, filter: ['active'] }) }",
+        )
+        .unwrap();
+        fixture.run(["install", "--lockfile-only"]);
+        let hidden = fixture.workspace.join("hidden");
+        fs::rename(&missing, &hidden).unwrap();
+        if change_override {
+            fixture.append_workspace_yaml(&format!("overrides:\n  '{FOO}': 2.0.0\n"));
+        } else {
+            let path = fixture.workspace.join("pnpm-workspace.yaml");
+            let yaml = fs::read_to_string(&path).unwrap();
+            fs::write(path, yaml.replace("1.0.0", "2.0.0")).unwrap();
+        }
+        fixture.run(["install", "--lockfile-only"]);
+        let updated = fixture.wanted();
+        assert_eq!(importer_version(&updated, "packages/missing", FOO), "2.0.0");
+        assert_eq!(importer_version(&updated, "packages/missing", "active"), "link:../active");
+        assert!(has_snapshot(&updated, FOO, "2.0.0"));
+        fs::rename(hidden, missing).unwrap();
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
+}
+
+#[test]
+fn missing_project_override_removal_preserves_lockfile_until_manifest_is_restored() {
+    let fixture = WorkspaceFixture::new();
+    let config = fixture.workspace.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    fixture.project("active", "active", ManifestDeps::default());
+    let consumer = fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps { prod: &[(FOO, "^1.0.0")], ..Default::default() },
+    );
+    fs::write(&config, format!("{base}\noverrides:\n  '{FOO}': 2.0.0\n")).unwrap();
+    let install = ["--filter", "active", "install", "--lockfile-only"];
+    fixture.run(install);
+    let hidden = fixture.workspace.join("hidden");
+    fs::rename(&consumer, &hidden).unwrap();
+    fs::write(&config, format!("{base}\noverrides:\n  '{FOO}': 1.0.0\n")).unwrap();
+    fixture.run(install);
+    assert_eq!(importer_version(&fixture.wanted(), "packages/consumer", FOO), "1.0.0");
+    let lockfile = fixture.workspace.join("pnpm-lock.yaml");
+    let before = fs::read(&lockfile).unwrap();
+    for settings in [base.clone(), format!("{base}\noverrides:\n  '{FOO}@2': 2.0.0\n")] {
+        fs::write(&config, settings).unwrap();
+        let result = fixture.command_at(&fixture.workspace, install);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success());
+        for detail in
+            ["ERR_PNPM_MISSING_PROJECT_OVERRIDE", "packages/consumer", FOO, "full checkout"]
+        {
+            assert!(stderr.contains(detail), "{stderr}");
+        }
+        assert_eq!(fs::read(&lockfile).unwrap(), before);
+    }
+    fs::rename(hidden, consumer).unwrap();
+    fs::write(config, base).unwrap();
+    fixture.run(install);
+    assert_eq!(importer_specifier(&fixture.wanted(), "packages/consumer", FOO), "^1.0.0");
+}
+
+#[test]
+fn missing_project_can_remove_transitive_only_override() {
+    let fixture = WorkspaceFixture::new();
+    let config = fixture.workspace.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    fixture.project("active", "active", ManifestDeps::default());
+    let missing = fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps { prod: &[(PARENT, "100.0.0")], ..Default::default() },
+    );
+    fixture.append_workspace_yaml(&format!("overrides:\n  '{DEP}': 101.0.0\n"));
+    fixture.run(["install", "--lockfile-only"]);
+    assert!(has_snapshot(&fixture.wanted(), DEP, "101.0.0"));
+    fs::remove_dir_all(missing).unwrap();
+    fs::write(config, base).unwrap();
+    fixture.run(["--filter", "active", "install", "--lockfile-only"]);
+    assert!(has_snapshot(&fixture.wanted(), DEP, "100.1.0"));
+}
+
+#[test]
+fn frozen_install_rejects_stale_importer_catalog_version() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml(&format!("catalog:\n  '{FOO}': 2.0.0\n"));
+    fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps { prod: &[(FOO, "catalog:")], ..Default::default() },
+    );
+    fixture.project(
+        "sibling",
+        "sibling",
+        ManifestDeps { prod: &[(FOO, "1.0.0")], ..Default::default() },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+    let mut stale = fixture.wanted();
+    stale.importers
+        .get_mut("packages/consumer")
+        .unwrap()
+        .dependencies
+        .as_mut()
+        .unwrap()
+        .get_mut(&FOO.parse().unwrap())
+        .unwrap()
+        .version = "1.0.0".parse().unwrap();
+    stale
+        .save_to_path(
+            &fixture.workspace.join("pnpm-lock.yaml"),
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .unwrap();
+    let frozen =
+        fixture.command_at(&fixture.workspace, ["install", "--lockfile-only", "--frozen-lockfile"]);
+    assert!(!frozen.status.success());
+    assert!(String::from_utf8_lossy(&frozen.stderr).contains("ERR_PNPM_OUTDATED_LOCKFILE"));
+    fixture.run(["install", "--lockfile-only"]);
+    assert_eq!(importer_version(&fixture.wanted(), "packages/consumer", FOO), "2.0.0");
+}
+
+#[test]
 fn single_project_mutations_keep_missing_importers() {
     assert_single_project_mutations_keep_missing_importers(&WorkspaceFixture::new(), None);
 }
