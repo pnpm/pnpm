@@ -701,3 +701,51 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
 
     drop(root);
 }
+
+#[test]
+fn global_auth_inferred_route_warns_until_declared_in_registries() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_dir = config_home.join("pnpm");
+    fs::create_dir_all(&config_dir).expect("create global config dir");
+    fs::write(
+        config_dir.join("config.yaml"),
+        "_auth:\n  https://private.example/:\n    '@': { authToken: stored-token }\n    '@org': { authToken: stored-org-token }\n",
+    )
+    .expect("write global config.yaml");
+
+    let inferred = pacquet_in(&workspace)
+        .with_env("XDG_CONFIG_HOME", &config_home)
+        .with_args(["config", "list"])
+        .output()
+        .expect("run pnpm config list");
+    let inferred_stderr = String::from_utf8_lossy(&inferred.stderr);
+    assert!(inferred.status.success(), "stderr={inferred_stderr}");
+    assert!(
+        inferred_stderr.contains(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated",
+        ) && inferred_stderr.contains(
+            r#"registries: { "https://private.example/": { scopes: ["@", "@org"] } }"#
+        ),
+        "stderr={inferred_stderr}",
+    );
+
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "registries:\n  https://private.example/:\n    scopes: ['@', '@org']\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+    let declared = pacquet_in(&workspace)
+        .with_env("XDG_CONFIG_HOME", &config_home)
+        .with_args(["config", "list"])
+        .output()
+        .expect("run pnpm config list with declared registries");
+    let declared_stderr = String::from_utf8_lossy(&declared.stderr);
+    assert!(declared.status.success(), "stderr={declared_stderr}");
+    assert!(
+        !declared_stderr.contains("Inferring registry routes from _auth"),
+        "unexpected warning when route is declared: stderr={declared_stderr}",
+    );
+
+    drop(root);
+}

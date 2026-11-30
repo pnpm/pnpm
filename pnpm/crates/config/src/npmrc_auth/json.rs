@@ -1,4 +1,5 @@
 use super::{
+    BTreeMap,
     BTreeSet,
     Config,
     DEFAULT_REGISTRY_SCOPE,
@@ -326,9 +327,20 @@ impl NpmrcAuth {
         config: &mut Config,
         declared: &DeclaredRegistries,
     ) {
+        let _ = self.apply_json_env_registries_tracking(config, declared);
+    }
+
+    pub(crate) fn apply_json_env_registries_tracking(
+        &mut self,
+        config: &mut Config,
+        declared: &DeclaredRegistries,
+    ) -> InferredFileRoutes {
         let scoped_urls = declared_scope_registry_urls(config, &self.routes.json_env);
-        self.apply_file_routes(config, declared, &scoped_urls);
-        self.apply_env_routes(config, declared, &scoped_urls);
+        let prior_default = config.registry.clone();
+        let mut routes = self.apply_file_routes(config, declared, &scoped_urls);
+        let default_overridden_by_env =
+            self.apply_env_routes(config, declared, &scoped_urls, &mut routes);
+        InferredFileRoutes { prior_default, default_overridden_by_env, routes }
     }
 
     fn apply_file_routes(
@@ -336,7 +348,8 @@ impl NpmrcAuth {
         config: &mut Config,
         declared: &DeclaredRegistries,
         scoped_urls: &BTreeSet<String>,
-    ) {
+    ) -> BTreeMap<String, String> {
+        let mut applied = BTreeMap::new();
         let file_routes = std::mem::take(&mut self.routes.json_file);
         for (scope, url) in file_routes
             .into_iter()
@@ -345,11 +358,14 @@ impl NpmrcAuth {
             if scope == "default" {
                 if !scoped_urls.contains(normalize_registry_url(&url).as_ref()) {
                     config.registry.clone_from(&url);
+                    applied.insert(scope, url);
                 }
             } else {
-                config.registries_by_scope.insert(scope, url);
+                config.registries_by_scope.insert(scope.clone(), url.clone());
+                applied.insert(scope, url);
             }
         }
+        applied
     }
 
     fn apply_env_routes(
@@ -357,9 +373,11 @@ impl NpmrcAuth {
         config: &mut Config,
         declared: &DeclaredRegistries,
         scoped_urls: &BTreeSet<String>,
-    ) {
+        inferred_file_routes: &mut BTreeMap<String, String>,
+    ) -> bool {
         for (scope, url) in std::mem::take(&mut self.routes.json_env) {
             if scope != "default" {
+                inferred_file_routes.remove(&scope);
                 config.registries_by_scope.insert(scope, url);
             }
         }
@@ -372,8 +390,67 @@ impl NpmrcAuth {
         if let Some(url) =
             select_default_candidate(&candidates, &config.registry, declared.registry)
         {
+            inferred_file_routes.remove("default");
             config.registry.clone_from(&url);
             config.registries_by_scope.insert("default".to_string(), url);
+            return true;
+        }
+        false
+    }
+}
+
+/// Routes inferred from `_auth` in the global `config.yaml`.
+///
+/// Kept until env and CLI layers finish so warnings fire only for routes
+/// that remain in effect.
+#[derive(Debug, Default)]
+pub(crate) struct InferredFileRoutes {
+    prior_default: String,
+    default_overridden_by_env: bool,
+    routes: BTreeMap<String, String>,
+}
+
+impl InferredFileRoutes {
+    /// Emit a deprecation warning for each inferred `_auth` route that stays
+    /// in effect after env and CLI overrides and changes the resolved registry.
+    pub(crate) fn warn_effective(self, config: &mut Config, declared: &DeclaredRegistries) {
+        if self.routes.is_empty() {
+            return;
+        }
+        let baseline_default = if self.default_overridden_by_env || declared.registry {
+            config.registry.as_str()
+        } else {
+            self.prior_default.as_str()
+        };
+        let baseline_normalized = normalize_registry_url(baseline_default);
+
+        let mut scopes_by_url: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (scope, url) in self.routes {
+            if declared.covers(&scope) || normalize_registry_url(&url) == baseline_normalized {
+                continue;
+            }
+            let scope_label =
+                if scope == "default" { DEFAULT_REGISTRY_SCOPE.to_string() } else { scope };
+            scopes_by_url
+                .entry(url)
+                .or_default()
+                .push(scope_label);
+        }
+
+        for (url, mut scopes) in scopes_by_url {
+            scopes.sort();
+            let scopes_list = scopes
+                .iter()
+                .map(|scope| format!("\"{scope}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let message = format!(
+                "Inferring registry routes from _auth in the global config.yaml is deprecated \
+                 and will be removed in a future major release. Add a registries entry to keep \
+                 routing to {url}: registries: {{ \"{url}\": {{ scopes: [{scopes_list}] }} }}",
+            );
+            tracing::warn!(target: "pacquet::npmrc", "{message}");
+            config.npmrc_warnings.push(message);
         }
     }
 }
