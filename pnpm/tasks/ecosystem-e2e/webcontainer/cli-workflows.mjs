@@ -60,6 +60,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'verify package manifest edit', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./package.json').description, 'WebContainer audit')"] },
     { name: 'delete a package manifest value', command: 'node', args: [entry, 'pkg', 'delete', 'description'] },
     { name: 'reject an unsafe package property path', command: 'node', args: [entry, 'pkg', 'set', 'constructor.polluted=true'], expectExitCode: 1, expectOutput: 'ERR_PNPM_UNSAFE_PROPERTY_PATH_KEY' },
+    { name: 'reject invalid pkg arguments without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-pkg-arguments', entry], expectOutput: 'pkg commands rejected missing and invalid arguments without changing project files' },
     { name: 'generate bash completion', command: 'node', args: [entry, 'completion', 'bash'], expectOutput: 'complete' },
     { name: 'reject an unsupported completion shell', command: 'node', args: [entry, 'completion', 'unsupported-shell'], expectExitCode: 1, expectOutput: 'ERR_PNPM_UNSUPPORTED_SHELL' },
     { name: 'complete command names with the completion server', command: 'node', args: [entry, 'completion-server', '--', 'pnpm', ''], expectOutput: 'install' },

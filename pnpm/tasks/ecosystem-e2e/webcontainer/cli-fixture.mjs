@@ -23,6 +23,7 @@ else if (process.argv[2] === '--patch-fixture') createPatchFixture()
 else if (process.argv[2] === '--link-fixture') createLinkFixture()
 else if (process.argv[2] === '--doctor') inspectDoctor(process.argv[3])
 else if (process.argv[2] === '--invalid-config-location') assertInvalidConfigLocation(process.argv[3])
+else if (process.argv[2] === '--invalid-pkg-arguments') assertInvalidPkgArguments(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
@@ -841,6 +842,23 @@ function assertInvalidConfigLocation (entry) {
     assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting the location`)
   }
   console.log('config commands rejected invalid locations without changing project files')
+}
+
+function assertInvalidPkgArguments (entry) {
+  const commands = [
+    { args: ['pkg'], expected: /Usage:/, exitCode: 2 },
+    { args: ['pkg', 'get', 'invalid..property'], expected: /ERR_PNPM_PKG_INVALID_PROPERTY_PATH/, exitCode: 1 },
+    { args: ['pkg', 'delete', 'invalid..property'], expected: /ERR_PNPM_PKG_INVALID_PROPERTY_PATH/, exitCode: 1 },
+  ]
+  const before = snapshot('.')
+  for (const { args, expected, exitCode } of commands) {
+    const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, exitCode, `${args.join(' ')} exited with ${result.status}: ${output}`)
+    assert.match(output, expected, `${args.join(' ')} did not report the expected input error`)
+    assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting its arguments`)
+  }
+  console.log('pkg commands rejected missing and invalid arguments without changing project files')
 }
 
 function assertCommandRouting (entry, inventoryPath) {

@@ -71,10 +71,10 @@ config delete	complete	available
 config list	complete	available
 get	routed	available
 set	routed	available
-pkg	partial	available
-pkg get	partial	available
+pkg	complete	available
+pkg get	complete	available
 pkg set	complete	available
-pkg delete	partial	available
+pkg delete	complete	available
 pkg fix	routed	available
 pack-app	partial	host-blocked
 store	partial	available
