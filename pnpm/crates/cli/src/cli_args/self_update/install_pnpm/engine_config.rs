@@ -44,18 +44,13 @@ pub(crate) fn build_engine_install_config(
     let mut cfg = build_engine_base_config(base_config, base_config.store_dir.clone());
     cfg.modules_dir = install_dir.join("node_modules");
     cfg.install_state_dir = install_dir.join("node_modules").join(".pnpm");
-    cfg.enable_global_virtual_store = false;
     cfg.lockfile = true;
     cfg.workspace_dir = Some(install_dir.to_path_buf());
     cfg.supported_architectures = supported_architectures;
-    cfg.ignore_scripts = true;
-    cfg.dangerously_allow_all_builds = false;
-    cfg.strict_dep_builds = false;
-    cfg.allow_builds.clear();
-    cfg.disable_agent_skills();
     cfg.node_linker = NodeLinker::Isolated;
-    if let Some(packages) = shared_engine_packages {
-        configure_shared_engine_store(&mut cfg, packages);
+    match shared_engine_packages {
+        Some(packages) => configure_shared_engine_store(&mut cfg, packages),
+        None => restrict_engine_builds(&mut cfg, &[]),
     }
     cfg
 }
@@ -72,14 +67,18 @@ pub(crate) fn shared_engine_slot_config(base_config: &Config, packages: &[&str])
 fn configure_shared_engine_store(cfg: &mut Config, packages: &[&str]) {
     cfg.enable_global_virtual_store = true;
     cfg.global_virtual_store_dir = cfg.store_dir.links();
+    restrict_engine_builds(cfg, packages);
+}
+
+fn restrict_engine_builds(cfg: &mut Config, allowed_packages: &[&str]) {
     cfg.ignore_scripts = true;
     cfg.dangerously_allow_all_builds = false;
     cfg.strict_dep_builds = false;
-    cfg.allow_builds.clear();
+    cfg.allow_builds = allowed_packages
+        .iter()
+        .map(|name| ((*name).to_string(), true))
+        .collect();
     cfg.disable_agent_skills();
-    for name in packages {
-        cfg.allow_builds.insert((*name).to_string(), true);
-    }
 }
 
 fn apply_store_settings(cfg: &mut Config, source: &Config, store_dir: StoreDir) {
