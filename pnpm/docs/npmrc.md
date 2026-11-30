@@ -173,7 +173,8 @@ routing depends on where the entry comes from:
 3. Entries from the global `config.yaml` apply only where no `registry` or
    `registries` setting chooses a registry. The token is still sent to its own
    URL. Inferring registry routes from `_auth` in the global `config.yaml` is
-   deprecated and prints a warning. Declare those routes under
+   deprecated. pnpm prints a warning when an undeclared inferred route remains
+   effective and differs from the baseline default. Declare those routes under
    [`registries`](./registries.md) to keep them.
 
 From v12.1.0 to v12.15.0, `pnpm login` saved tokens here. Since v12.16.0 it

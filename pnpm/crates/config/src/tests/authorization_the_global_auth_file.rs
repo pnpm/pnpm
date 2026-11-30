@@ -328,7 +328,6 @@ fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
     fs::write(config_dir.join("config.yaml"), STORED_LOGIN).expect("write global config.yaml");
     let project = tempdir().expect("project tempdir");
 
-    // `pnpm_config__auth` env var overrides both `@` and `@org`.
     set_fake_env(&[
         ("XDG_CONFIG_HOME", xdg.path().to_str().unwrap()),
         (
@@ -340,7 +339,6 @@ fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
     assert_eq!(from_env_auth.registry, "https://env.example/");
     assert_eq!(from_env_auth.npmrc_warnings, Vec::<String>::new());
 
-    // CLI `--registry` and `--@org:registry` override both routes.
     set_fake_env(&[("XDG_CONFIG_HOME", xdg.path().to_str().unwrap())]);
     let mut from_cli = Config::default();
     from_cli.cli.registry = Some("https://cli.example/".to_string());
@@ -352,7 +350,6 @@ fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
     assert_eq!(from_cli.registry, "https://cli.example/");
     assert_eq!(from_cli.npmrc_warnings, Vec::<String>::new());
 
-    // `PNPM_CONFIG_REGISTRY` overrides default; only `@org` remains file-inferred.
     set_fake_env(&[
         ("XDG_CONFIG_HOME", xdg.path().to_str().unwrap()),
         ("PNPM_CONFIG_REGISTRY", "https://env-default.example/"),
@@ -362,6 +359,52 @@ fn global_auth_file_does_not_warn_when_overridden_by_env_or_cli() {
     assert_eq!(from_env_reg.npmrc_warnings.len(), 1);
     assert!(from_env_reg.npmrc_warnings[0].contains(r#"scopes: ["@org"]"#));
     assert!(!from_env_reg.npmrc_warnings[0].contains(r#""@""#));
+}
+
+#[test]
+fn global_auth_file_warns_when_jsr_scope_overrides_builtin_registry() {
+    let auth = "\
+_auth:
+  https://registry.npmjs.org/:
+    '@jsr': { authToken: npm-jsr-token }
+";
+    let config = load_with_auth_file(auth, None);
+
+    assert_eq!(
+        config.registries_by_scope.get("@jsr").map(String::as_str),
+        Some("https://registry.npmjs.org/"),
+    );
+    assert_eq!(
+        config.npmrc_warnings,
+        vec![concat!(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated ",
+            "and will be removed in a future major release. Add a registries entry to keep ",
+            r#"routing to https://registry.npmjs.org/: registries: { "https://registry.npmjs.org/": { scopes: ["@jsr"] } }"#,
+        )],
+    );
+}
+
+#[test]
+fn global_auth_file_does_not_warn_when_jsr_scope_matches_builtin_registry() {
+    let auth = "\
+_auth:
+  https://npm.jsr.io/:
+    '@jsr': { authToken: jsr-token }
+";
+    let without_declarations = load_with_auth_file(auth, None);
+    assert_eq!(
+        without_declarations.registries_by_scope.get("@jsr").map(String::as_str),
+        Some("https://npm.jsr.io/"),
+    );
+    assert_eq!(without_declarations.npmrc_warnings, Vec::<String>::new());
+
+    let with_custom_default =
+        load_with_auth_file(auth, Some("registry: https://declared.example/\n"));
+    assert_eq!(
+        with_custom_default.registries_by_scope.get("@jsr").map(String::as_str),
+        Some("https://npm.jsr.io/"),
+    );
+    assert_eq!(with_custom_default.npmrc_warnings, Vec::<String>::new());
 }
 
 #[test]
