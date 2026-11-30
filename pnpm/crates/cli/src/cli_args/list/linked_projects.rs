@@ -329,15 +329,9 @@ fn linked_project_dirs(projects: &[Project]) -> HashMap<PathBuf, PathBuf> {
         .map(|project| (project.root_dir.clone(), project.root_dir.clone()))
         .collect();
     for project in projects {
-        let publish_config = project.manifest.value().get("publishConfig");
-        let publish_directory = publish_config
-            .and_then(|publish_config| publish_config.get("directory"))
-            .and_then(serde_json::Value::as_str);
-        let links_publish_directory = publish_config
-            .and_then(|publish_config| publish_config.get("linkDirectory"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
-        if links_publish_directory && let Some(publish_directory) = publish_directory {
+        if let Some(publish_directory) =
+            pnpm_package_manifest::linked_publish_directory(project.manifest.value())
+        {
             dirs.entry(lexical_normalize(&project.root_dir.join(publish_directory)))
                 .or_insert_with(|| project.root_dir.clone());
         }

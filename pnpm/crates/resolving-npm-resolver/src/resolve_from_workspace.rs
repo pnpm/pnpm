@@ -326,24 +326,16 @@ fn workspace_specifier(
     ))
 }
 
-/// Return the directory exposed when the workspace project at `root_dir` with
-/// `manifest` is linked.
-///
-/// Honors `publishConfig.directory` when `publishConfig.linkDirectory` is
-/// unset or `true`; otherwise returns the project's own root directory.
+/// The directory another project links or injects for the workspace project
+/// at `root_dir` with `manifest`: its
+/// [`linked_publish_directory`](pnpm_package_manifest::linked_publish_directory),
+/// else `root_dir`.
 #[must_use]
 pub fn resolve_workspace_package_dir(root_dir: &Path, manifest: &DependencyManifest) -> PathBuf {
-    let publish_config = manifest.get("publishConfig");
-    let publish_dir = publish_config
-        .and_then(|cfg| cfg.get("directory"))
-        .and_then(serde_json::Value::as_str);
-    let link_directory = publish_config
-        .and_then(|cfg| cfg.get("linkDirectory"))
-        .and_then(serde_json::Value::as_bool);
-    if publish_dir.is_none() || !link_directory.unwrap_or(true) {
-        return root_dir.to_path_buf();
+    match pnpm_package_manifest::linked_publish_directory(manifest) {
+        Some(publish_dir) => root_dir.join(publish_dir),
+        None => root_dir.to_path_buf(),
     }
-    root_dir.join(publish_dir.expect("guard above"))
 }
 
 fn relative_path(base: &Path, target: &Path) -> String {

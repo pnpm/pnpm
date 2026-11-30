@@ -15,11 +15,9 @@ use std::collections::HashMap;
 /// `linkDirectory` rules of the workspace resolver.
 #[must_use]
 pub fn importer_link_target(importer_id: &str, importer: &ProjectSnapshot) -> String {
-    match importer.publish_directory.as_deref() {
-        Some(publish_directory) if importer.link_directory.unwrap_or(true) => {
-            normalize_dir(&format!("{importer_id}/{publish_directory}"))
-        }
-        _ => normalize_dir(importer_id),
+    match importer.linked_publish_directory() {
+        Some(publish_directory) => normalize_dir(&format!("{importer_id}/{publish_directory}")),
+        None => normalize_dir(importer_id),
     }
 }
 

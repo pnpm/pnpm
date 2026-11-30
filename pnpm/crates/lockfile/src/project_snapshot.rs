@@ -50,6 +50,25 @@ pub struct ProjectSnapshot {
 }
 
 impl ProjectSnapshot {
+    /// The [`Self::publish_directory`] that `link:` references to this
+    /// importer point at. `None` when [`Self::link_directory`] is `false`.
+    #[must_use]
+    pub fn linked_publish_directory(&self) -> Option<&str> {
+        self.publish_directory
+            .as_deref()
+            .filter(|_| self.link_directory.unwrap_or(true))
+    }
+
+    /// The [`Self::publish_directory`] and [`Self::link_directory`] an
+    /// importer records for a project with `manifest`.
+    #[must_use]
+    pub fn recorded_publish_config(manifest: &serde_json::Value) -> (Option<&str>, Option<bool>) {
+        let publish_directory = pnpm_package_manifest::publish_directory(manifest);
+        let ignores_publish_directory = publish_directory.is_some()
+            && pnpm_package_manifest::linked_publish_directory(manifest).is_none();
+        (publish_directory, ignores_publish_directory.then_some(false))
+    }
+
     /// Lookup dependency map according to group.
     #[must_use]
     pub fn get_map_by_group(&self, group: DependencyGroup) -> Option<&'_ ResolvedDependencyMap> {

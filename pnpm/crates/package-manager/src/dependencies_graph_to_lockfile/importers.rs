@@ -229,20 +229,9 @@ pub(super) fn direct_dep_version(
 pub(crate) fn manifest_publish_config(
     manifest: &PackageManifest,
 ) -> (Option<String>, Option<bool>) {
-    let publish_config = manifest.value().get("publishConfig");
-    let publish_directory = publish_config
-        .and_then(|publish_config| publish_config.get("directory"))
-        .and_then(Value::as_str)
-        .map(str::to_string);
-    let link_directory = publish_directory
-        .as_ref()
-        .and_then(|_| {
-            publish_config
-                .and_then(|publish_config| publish_config.get("linkDirectory"))
-                .and_then(Value::as_bool)
-                .filter(|link_directory| !link_directory)
-        });
-    (publish_directory, link_directory)
+    let (publish_directory, link_directory) =
+        ProjectSnapshot::recorded_publish_config(manifest.value());
+    (publish_directory.map(str::to_string), link_directory)
 }
 /// Map each direct-dep alias to the manifest group it appears in.
 /// `optionalDependencies` wins over `dependencies` wins over
