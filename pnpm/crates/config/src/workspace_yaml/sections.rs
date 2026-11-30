@@ -255,8 +255,8 @@ pub struct LockfileSettings {
 }
 
 /// `sideEffectsCache` as written: either a bare boolean, or the declaration
-/// carrying all three parts.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+/// carrying all its parts.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(untagged)]
 pub enum SideEffectsCacheSetting {
     Enabled(bool),
@@ -264,6 +264,41 @@ pub enum SideEffectsCacheSetting {
     /// `Option<SideEffectsCacheSetting>` sits in a struct built for every
     /// workspace file read.
     Settings(Box<SideEffectsCacheSettings>),
+}
+
+/// Written by hand so that an error inside the object form, such as the
+/// per-package form of a `key` field, reaches the user instead of an
+/// untagged enum's "did not match any variant".
+impl<'de> Deserialize<'de> for SideEffectsCacheSetting {
+    fn deserialize<Source: Deserializer<'de>>(deserializer: Source) -> Result<Self, Source::Error> {
+        struct SettingVisitor;
+        impl<'de> serde::de::Visitor<'de> for SettingVisitor {
+            type Value = SideEffectsCacheSetting;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("a boolean or a sideEffectsCache object")
+            }
+
+            fn visit_bool<Failure: serde::de::Error>(
+                self,
+                enabled: bool,
+            ) -> Result<Self::Value, Failure> {
+                Ok(SideEffectsCacheSetting::Enabled(enabled))
+            }
+
+            fn visit_map<Entries: serde::de::MapAccess<'de>>(
+                self,
+                map: Entries,
+            ) -> Result<Self::Value, Entries::Error> {
+                SideEffectsCacheSettings::deserialize(serde::de::value::MapAccessDeserializer::new(
+                    map,
+                ))
+                .map(Box::new)
+                .map(SideEffectsCacheSetting::Settings)
+            }
+        }
+        deserializer.deserialize_any(SettingVisitor)
+    }
 }
 
 /// Where a dependency's build output may be reused from: this machine, and,
@@ -278,6 +313,56 @@ pub struct SideEffectsCacheSettings {
     pub remote: Option<RemoteSideEffectsCacheSettings>,
     /// See [`Config::side_effects_cache_exclude`](crate::settings::Config::side_effects_cache_exclude).
     pub exclude: Option<Vec<String>>,
+    /// See [`Config::side_effects_cache_key`](crate::settings::Config::side_effects_cache_key).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<SideEffectsCacheKeySettings>,
+    /// Set for a declaration from the environment or an `updateConfig`
+    /// hook, where an omitted `read` or `write` keeps the value it had.
+    /// In a configuration file an omitted gate is `true`.
+    #[serde(skip)]
+    pub(crate) keeps_omitted_gates: bool,
+}
+
+/// `sideEffectsCache.key`: what a project adds to, or leaves out of, the
+/// side-effects cache key of its dependency builds. A source that sets one
+/// field leaves the other as it was.
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct SideEffectsCacheKeySettings {
+    /// Names of environment variables whose values are hashed into the key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env: Option<ForEveryPackage<Vec<String>>>,
+    /// Leave the Node.js major out of the key's host part.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclude_node_version: Option<ForEveryPackage<bool>>,
+}
+
+impl SideEffectsCacheKeySettings {
+    pub(crate) fn overlay(&mut self, other: Self) {
+        overlay_some(&mut self.env, other.env);
+        overlay_some(&mut self.exclude_node_version, other.exclude_node_version);
+    }
+}
+
+/// A value of a `sideEffectsCache.key` field that applies to every package.
+///
+/// The field can later also take a map of package patterns. Until then a
+/// map fails to parse with an error that says so, so that a configuration
+/// written for the map form is not read as something else.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(transparent)]
+pub struct ForEveryPackage<Value>(pub Value);
+
+impl<'de, Value: serde::de::DeserializeOwned> Deserialize<'de> for ForEveryPackage<Value> {
+    fn deserialize<Source: Deserializer<'de>>(deserializer: Source) -> Result<Self, Source::Error> {
+        let raw = serde_json::Value::deserialize(deserializer)?;
+        if raw.is_object() {
+            return Err(serde::de::Error::custom(
+                "a map of package patterns is not supported yet in sideEffectsCache.key",
+            ));
+        }
+        serde_json::from_value(raw).map(ForEveryPackage).map_err(serde::de::Error::custom)
+    }
 }
 
 /// `audit` entry: settings that tune `pnpm audit`. Supersedes the

@@ -27,6 +27,7 @@ pub(crate) use settings::{
     first_setting_drift,
     recorded_extend_node_path_matches,
     recorded_registry_routes_after_install,
+    recorded_side_effects_cache_key_matches,
     recorded_supported_architectures_match,
     records_registry_keys_of,
 };

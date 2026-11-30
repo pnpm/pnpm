@@ -9,6 +9,7 @@ use super::{
     LoadWorkspaceYamlError,
     MacosBackupSettings,
     Path,
+    SideEffectsCacheSetting,
     Tool,
     ToolSettings,
     UnresolvedPlaceholders,
@@ -263,6 +264,19 @@ impl TrustedSettings {
     pub(crate) fn expand_home_prefixes<Sys: GetHomeDir>(&mut self) {
         self.settings.expand_home_prefixes::<Sys>();
         self.machine.expand_home_prefixes::<Sys>();
+    }
+
+    /// Read an object-form `sideEffectsCache` the way the environment and
+    /// an `updateConfig` hook mean it: a `read` or `write` it leaves out
+    /// keeps the value it had, so a source that only sets `key` or
+    /// `exclude` never turns a disabled cache back on.
+    pub fn keep_omitted_side_effects_cache_gates(&mut self) {
+        if let Some(SideEffectsCacheSetting::Settings(settings)) = self.settings
+            .side_effects_cache
+            .as_mut()
+        {
+            settings.keeps_omitted_gates = true;
+        }
     }
 
     /// Apply both halves onto `config`. See [`WorkspaceSettings::apply_to`].

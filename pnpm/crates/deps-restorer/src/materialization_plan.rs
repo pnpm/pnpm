@@ -78,13 +78,19 @@ pub fn target_node_major(
 
 /// The engine name an installed lockfile's store slots key on, by
 /// [`TargetNodeUse::Execution`]: the lockfile's root runtime pin, else the
-/// probed host.
+/// probed host. See [`crate::SideEffectsCacheKey::engine_name`] for a
+/// project that leaves the Node.js major out.
 #[must_use]
-pub fn lockfile_engine_name(importers: &HashMap<String, ProjectSnapshot>) -> Option<String> {
-    let runtime_pin = find_root_runtime_node_version(importers);
-    target_node_major(TargetNodeUse::Execution, None, runtime_pin.as_deref(), None)
-        .or_else(pnpm_graph_hasher::detect_node_major)
-        .map(|major| pnpm_graph_hasher::engine_name(major, None, None))
+pub fn lockfile_engine_name(
+    config: &Config,
+    importers: &HashMap<String, ProjectSnapshot>,
+) -> Option<String> {
+    crate::SideEffectsCacheKey::from_config(config)
+        .engine_name(|| {
+            let runtime_pin = find_root_runtime_node_version(importers);
+            target_node_major(TargetNodeUse::Execution, None, runtime_pin.as_deref(), None)
+                .or_else(pnpm_graph_hasher::detect_node_major)
+        })
 }
 
 /// The host Node that keys store slots under [`TargetNodeUse::Execution`].
@@ -513,12 +519,19 @@ pub fn engine_name_from_runtime_pin(
 /// overlaps the virtual-store I/O, except under the global virtual
 /// store, whose layout needs the name synchronously, or when
 /// `needs_deferred_probe` is `false` (see [`needs_deferred_engine_probe`]).
+///
+/// A project that sets `sideEffectsCache.key.excludeNodeVersion` gets the
+/// host part without the Node.js major, and no probe.
 pub async fn resolve_engine_name(
-    enable_global_virtual_store: bool,
+    config: &Config,
     importers: &HashMap<String, ProjectSnapshot>,
     host_node: Option<&HostNode>,
     needs_deferred_probe: bool,
 ) -> (Option<String>, Option<DeferredEngineName>) {
+    if let Some(name) = engine_name_without_node(config) {
+        return (Some(name), None);
+    }
+    let enable_global_virtual_store = config.enable_global_virtual_store;
     if let Some(name) = engine_name_from_runtime_pin(importers) {
         return (Some(name), None);
     }
@@ -533,6 +546,16 @@ pub async fn resolve_engine_name(
         None if !needs_deferred_probe => (None, Some(DeferredEngineName::Skipped)),
         None => (None, Some(DeferredEngineName::spawn())),
     }
+}
+
+/// The host part of a project that sets
+/// `sideEffectsCache.key.excludeNodeVersion`, which needs no Node.js
+/// detection. `None` for any other project.
+#[must_use]
+pub fn engine_name_without_node(config: &Config) -> Option<String> {
+    config
+        .side_effects_cache_exclude_node_version()
+        .then(|| pnpm_graph_hasher::engine_name_without_node(None, None))
 }
 
 /// Whether a GVS-off install needs the deferred `node --version` probe.

@@ -232,6 +232,26 @@ pub(crate) struct RecordedWorkspace<'a> {
     pub(crate) bin_projects: &'a [(PathBuf, &'a PackageManifest)],
 }
 
+impl RecordedWorkspace<'_> {
+    pub(crate) fn changes(&self, config: &Config) -> PriorTreeChanges {
+        PriorTreeChanges {
+            moved: self.moved,
+            side_effects_cache_key_changed:
+                !crate::install_state::recorded_side_effects_cache_key_matches(self.state, config),
+        }
+    }
+}
+
+/// How the installed tree differs from the one this install produces, in
+/// ways neither the lockfile nor `.modules.yaml` shows.
+#[derive(Clone, Copy)]
+pub(crate) struct PriorTreeChanges {
+    /// See [`RecordedWorkspace::moved`].
+    pub(crate) moved: bool,
+    /// The linked builds were made under another `sideEffectsCache.key`.
+    pub(crate) side_effects_cache_key_changed: bool,
+}
+
 /// Why a run materializes no `node_modules`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResolveOnly {

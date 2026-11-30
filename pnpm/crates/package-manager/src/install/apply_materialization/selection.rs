@@ -200,6 +200,9 @@ pub(super) async fn write_filtered_package_map(
     Ok(())
 }
 pub(super) async fn package_map_engine_name(config: &Config, current: &Lockfile) -> Option<String> {
+    if let Some(name) = pnpm_deps_restorer::materialization_plan::engine_name_without_node(config) {
+        return Some(name);
+    }
     let runtime_pin = pnpm_deps_restorer::find_root_runtime_node_version(&current.importers);
     let target_major = pnpm_deps_restorer::materialization_plan::target_node_major(
         pnpm_deps_restorer::materialization_plan::TargetNodeUse::Execution,

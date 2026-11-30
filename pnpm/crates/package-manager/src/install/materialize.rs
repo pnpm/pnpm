@@ -4,9 +4,9 @@ mod frozen;
 mod missing_projects;
 mod scope;
 use scope::{
-    allow_builds_changed_since,
     anchored_project_manifests,
     announce_headless_install,
+    builds_changed_since,
     frozen_project_anchor_ids,
     importer_manifests_by_id,
     lockfile_specifier_manifests_by_id,
@@ -95,8 +95,7 @@ pub(super) struct MaterializationModules<'a> {
     pub(super) prior_hoisted_dependencies: Option<&'a HoistedDependencies>,
     pub(super) prior_hoisted_locations: Option<&'a pnpm_deps_restorer::HoistedLocations>,
     pub(super) prune: pnpm_deps_restorer::PruneTreeOptions<'a>,
-    /// See [`pnpm_deps_restorer::PriorMaterialization::relink_every_slot_bin`].
-    pub(super) relink_every_slot_bin: bool,
+    pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
     pub(super) logged_methods: &'a AtomicU8,
 }
 
@@ -235,12 +234,9 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             hoisted_locations: self.modules.prior_hoisted_locations,
             unbuilt_builds: prior_unbuilt_builds,
             previously_skipped,
-            allow_builds_changed: allow_builds_changed_since(
-                self.modules.modules_manifest,
-                self.install.context.config,
-            ),
+            builds_changed: builds_changed_since(&self.modules, self.install.context.config),
             prune: self.modules.prune,
-            relink_every_slot_bin: self.modules.relink_every_slot_bin,
+            relink_every_slot_bin: self.modules.prior_changes.moved,
         }
     }
 

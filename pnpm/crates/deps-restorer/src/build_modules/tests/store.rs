@@ -123,6 +123,7 @@ fn materialization_failure_on_incomplete_slot_is_fatal() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     // Overlay points at a non-existent CAS blob, so materialization fails.
@@ -418,6 +419,7 @@ async fn write_path_populates_side_effects_row() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
 

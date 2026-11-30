@@ -197,6 +197,12 @@ fn build_state_unchanged(
         // hashes its slots on the set, so a flipped decision leaves the
         // tree in a slot this install would no longer produce.
         && !recorded_allow_builds_differ(modules, config)
+        // The linked builds were made for the target the recorded
+        // `sideEffectsCache.key` names.
+        && crate::install_state::recorded_side_effects_cache_key_matches(
+            context.recorded.state,
+            config,
+        )
         // A global virtual store keeps a build an `--ignore-scripts`
         // install withheld in the slot of the unbuilt package, so the tree
         // moves to the built slot only through materialization.

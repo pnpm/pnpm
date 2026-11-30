@@ -197,6 +197,65 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
     DROPPED.contains(&key)
 }
 
+/// Whether pnpm sets, replaces, or removes the variable `name` for every
+/// lifecycle script, so the value a script receives is not the one in
+/// pnpm's own environment: every name [`is_stamping_key`] drops, the
+/// per-call stamps of [`build_env`], and `TMPDIR`, which pnpm replaces unless
+/// `unsafePerm` is set. `PATH` is not one: pnpm only prepends directories
+/// to it. Neither is `npm_config_node_gyp`, which pnpm fills in only when the
+/// environment leaves it unset.
+///
+/// On Windows a name matches in any case.
+#[must_use]
+pub fn is_script_reserved_env_name(name: &str) -> bool {
+    is_script_reserved_env_name_for_platform(name, cfg!(windows))
+}
+
+fn is_script_reserved_env_name_for_platform(name: &str, is_windows: bool) -> bool {
+    const STAMPED: [&str; 9] = [
+        "npm_lifecycle_event",
+        "npm_lifecycle_script",
+        "npm_node_execpath",
+        "npm_execpath",
+        "npm_config_user_agent",
+        VERIFY_DEPS_BEFORE_RUN_ENV,
+        "TMPDIR",
+        "INIT_CWD",
+        "PNPM_SCRIPT_SRC_DIR",
+    ];
+    let names_stamp = |stamp: &&str| {
+        if is_windows { name.eq_ignore_ascii_case(stamp) } else { name == *stamp }
+    };
+    is_stamping_key(name, is_windows) || STAMPED.iter().any(names_stamp)
+}
+
+/// The value of the variable `name` in pnpm's environment with `extra_env`
+/// applied over it, the value a lifecycle script inherits before pnpm's own
+/// stamps. On Windows a name matches an `extra_env` key in any case, as it
+/// matches the process environment.
+#[must_use]
+pub fn configured_env_value(extra_env: &HashMap<String, String>, name: &str) -> Option<String> {
+    configured_env_value_for_platform(extra_env, name, cfg!(windows), |name| {
+        std::env::var(name).ok()
+    })
+}
+
+fn configured_env_value_for_platform(
+    extra_env: &HashMap<String, String>,
+    name: &str,
+    is_windows: bool,
+    process_env: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    let from_extra_env = if is_windows {
+        extra_env
+            .iter()
+            .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.clone()))
+    } else {
+        extra_env.get(name).cloned()
+    };
+    from_extra_env.or_else(|| process_env(name))
+}
+
 /// Whether `key` names [`DEV_PREINSTALL_ALREADY_RAN_ENV`] or
 /// [`ROOT_PREINSTALL_ALREADY_RAN_ENV`], under the same casing rule
 /// [`is_stamping_key`] applies: on Windows every spelling is the same

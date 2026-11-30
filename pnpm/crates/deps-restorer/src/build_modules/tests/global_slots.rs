@@ -117,6 +117,7 @@ fn a_cached_build_is_placed_and_reported() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let manifest_blob = slot.root.path().join("manifest-blob");

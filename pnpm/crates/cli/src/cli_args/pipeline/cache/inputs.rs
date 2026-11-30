@@ -468,10 +468,7 @@ fn environment_components(inputs: &TaskKeyInputs<'_>) -> Vec<String> {
         components.push(format!("configured-env:{name}={value:?}"));
     }
     for name in inputs.settings.and_then(|settings| settings.env.as_deref()).unwrap_or_default() {
-        let value = inputs.environment.variables
-            .get(name)
-            .cloned()
-            .or_else(|| env::var(name).ok());
+        let value = pnpm_executor::configured_env_value(inputs.environment.variables, name);
         components.push(format!("env:{name}={value:?}"));
     }
     components

@@ -9,8 +9,10 @@ use super::{
     VERIFY_DEPS_BEFORE_RUN_ENV,
     build_env,
     build_env_for_platform,
+    configured_env_value_for_platform,
     escape_newlines,
     is_delegation_marker,
+    is_script_reserved_env_name_for_platform,
     is_stamping_key,
     path_value,
     sanitize_env_key,
@@ -563,4 +565,51 @@ fn path_value_reads_path_in_another_case_only_on_windows() {
 
     let env = HashMap::from([("PATH".to_string(), "/usr/bin".to_string())]);
     assert_eq!(path_value(&env).as_deref(), Some("/usr/bin"));
+}
+
+#[test]
+fn reserved_env_names_are_those_pnpm_sets_for_a_script() {
+    for name in [
+        "NODE",
+        "INIT_CWD",
+        "TMPDIR",
+        "npm_package_name",
+        "npm_lifecycle_event",
+        "npm_node_execpath",
+        "npm_config_user_agent",
+        "npm_config__authToken",
+        "npm_config_//registry.example/:_authToken",
+    ] {
+        assert!(is_script_reserved_env_name_for_platform(name, false), "{name}");
+    }
+    for name in ["PATH", "CC", "npm_config_node_gyp", "npm_config_runtime", "NIX_CC"] {
+        assert!(!is_script_reserved_env_name_for_platform(name, false), "{name}");
+    }
+    assert!(is_script_reserved_env_name_for_platform("TmpDir", true));
+    assert!(!is_script_reserved_env_name_for_platform("TmpDir", false));
+}
+
+#[test]
+fn configured_env_value_prefers_extra_env() {
+    let extra_env = HashMap::from([("CC".to_string(), "clang".to_string())]);
+    let process_env = |name: &str| (name == "CC" || name == "CXX").then(|| "gcc".to_string());
+    assert_eq!(
+        configured_env_value_for_platform(&extra_env, "CC", false, process_env),
+        Some("clang".to_string()),
+    );
+    assert_eq!(
+        configured_env_value_for_platform(&extra_env, "CXX", false, process_env),
+        Some("gcc".to_string()),
+    );
+    assert_eq!(configured_env_value_for_platform(&extra_env, "LD", false, process_env), None);
+}
+
+#[test]
+fn configured_env_value_matches_extra_env_in_any_case_on_windows() {
+    let extra_env = HashMap::from([("Path".to_string(), r"C:\bin".to_string())]);
+    assert_eq!(
+        configured_env_value_for_platform(&extra_env, "PATH", true, |_| None),
+        Some(r"C:\bin".to_string()),
+    );
+    assert_eq!(configured_env_value_for_platform(&extra_env, "PATH", false, |_| None), None);
 }

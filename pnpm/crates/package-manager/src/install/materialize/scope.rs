@@ -19,18 +19,18 @@ use super::super::{
     verify_lockfile_eagerly,
 };
 
-/// Whether `allowBuilds` moved since the previous install in a way the
-/// hoisted linker must act on: a build it ignored is now allowed, or the
-/// approval set it ran under has changed. Read from the previous
-/// `.modules.yaml`; `false` on a first install.
-pub(super) fn allow_builds_changed_since(
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+/// See [`pnpm_deps_restorer::PriorMaterialization::builds_changed`]. The
+/// `allowBuilds` half is read from the previous `.modules.yaml`, `false` on
+/// a first install.
+pub(super) fn builds_changed_since(
+    modules: &super::MaterializationModules<'_>,
     config: &pnpm_config::Config,
 ) -> bool {
-    modules_manifest.is_some_and(|modules| {
-        super::super::has_newly_allowed_ignored_builds(modules, config)
-            || super::super::recorded_allow_builds_differ(modules, config)
-    })
+    modules.prior_changes.side_effects_cache_key_changed
+        || modules.modules_manifest.is_some_and(|manifest| {
+            super::super::has_newly_allowed_ignored_builds(manifest, config)
+                || super::super::recorded_allow_builds_differ(manifest, config)
+        })
 }
 /// The snapshots the previous install's `.modules.yaml` recorded as
 /// skipped, an optional dependency this host cannot use among them. Empty

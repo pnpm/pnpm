@@ -419,6 +419,9 @@ pub(super) fn configure_cache_install(
     // also leave the cache key (which hashes only pkgs + CLI allow_build)
     // unable to distinguish two callers with different policies.
     apply_dlx_build_policy(config, pkgs, allow_build);
+    // A tool installs for the host, not for the target the project's
+    // `sideEffectsCache.key` names.
+    config.side_effects_cache_key = None;
     config.strict_dep_builds = false;
     Ok(())
 }

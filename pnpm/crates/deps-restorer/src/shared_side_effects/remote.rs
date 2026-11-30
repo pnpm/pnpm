@@ -12,6 +12,7 @@ use super::{
 };
 use crate::{
     RemoteSideEffectsQuarantineBySnapshot,
+    SideEffectsCacheKey,
     SideEffectsMapsBySnapshot,
 };
 use pnpm_config::Config;
@@ -91,7 +92,10 @@ pub(super) struct RemoteCacheSetup {
     pub(super) trusted_keys: BTreeMap<String, Vec<u8>>,
     pub(super) owner: OwnerScope,
     pub(super) eligible_packages: HashSet<String>,
-    pub(super) node_major: u32,
+    /// The host part of the local cache key a restored artifact is filed
+    /// under, by the same [`SideEffectsCacheKey`] as a local build.
+    pub(super) engine_name: String,
+    pub(super) cache_key: SideEffectsCacheKey,
 }
 pub(super) fn remote_cache_setup(
     config: &Config,
@@ -109,7 +113,8 @@ pub(super) fn remote_cache_setup(
             return None;
         }
     };
-    let platform = artifact_platform(importers)?;
+    let cache_key = SideEffectsCacheKey::from_config(config);
+    let platform = artifact_platform(importers, &cache_key)?;
     let supported_tags = match platform.supported_tags() {
         Ok(tags) => tags,
         Err(error) => {
@@ -128,7 +133,8 @@ pub(super) fn remote_cache_setup(
             .iter()
             .cloned()
             .collect(),
-        node_major: platform.node_major(),
+        engine_name: cache_key.engine_name(|| platform.node_major())?,
+        cache_key,
     })
 }
 /// Ask the remote cache which of the planned groups it can supply.

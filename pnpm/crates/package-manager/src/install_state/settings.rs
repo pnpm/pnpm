@@ -17,12 +17,14 @@ pub(crate) use registry_prefixes::{
     records_registry_keys_of,
     registry_key_settings_differ,
 };
+pub(crate) use side_effects_cache_key::recorded_side_effects_cache_key_matches;
 
 mod agent_skills;
 mod equivalence;
 mod install_policy;
 mod recorded_values;
 mod registry_prefixes;
+mod side_effects_cache_key;
 mod store_location;
 use agent_skills::agent_skills_settings;
 use equivalence::{
@@ -34,6 +36,7 @@ use equivalence::{
 };
 use install_policy::install_policy_settings;
 use recorded_values::map_trust_policy;
+use side_effects_cache_key::side_effects_cache_key_settings;
 
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
@@ -159,6 +162,7 @@ impl SettingsComparison<'_> {
             .or_else(|| self.resolution_drift())
             .or_else(|| self.workspace_policy_drift())
             .or_else(|| self.agent_skills_drift())
+            .or_else(|| self.side_effects_cache_key_drift())
             .or_else(|| self.store_location_drift())
             .or_else(|| self.install_policy_drift())
     }
@@ -251,6 +255,7 @@ impl SettingsComparison<'_> {
             "sideEffectsCache.exclude",
             recorded.side_effects_cache_exclude != live.side_effects_cache_exclude,
         );
+
         return_drift_if!(
             self,
             "hoistWorkspacePackages",
@@ -445,11 +450,14 @@ fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
         trust_policy_exclude: config.trust_policy_exclude.clone(),
         trust_policy_ignore_after: config.trust_policy_ignore_after,
         workspace_package_patterns: config.workspace_package_patterns.clone(),
-        ..store_location::store_location_settings(
-            config,
-            install_policy_settings(config, agent_skills_settings(config)),
-        )
+        ..store_location::store_location_settings(config, recorded_by_submodules(config))
     }
+}
+
+/// The settings the submodules record, each over the next.
+fn recorded_by_submodules(config: &Config) -> WorkspaceStateSettings {
+    let rest = side_effects_cache_key_settings(config, agent_skills_settings(config));
+    install_policy_settings(config, rest)
 }
 
 pub(crate) fn current_settings_with_catalogs(

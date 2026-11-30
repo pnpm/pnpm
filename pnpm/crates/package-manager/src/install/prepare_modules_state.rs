@@ -54,7 +54,7 @@ pub(super) struct PreparedModulesState<'install> {
     pub(super) is_inconsistent: bool,
     pub(super) lockfile_verification_override:
         Option<super::LockfileVerificationOverride<'install>>,
-    pub(super) tree_moved: bool,
+    pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
     /// See [`ApplyPriorState::proven_importer_ids`].
     ///
     /// [`ApplyPriorState::proven_importer_ids`]: crate::install::state_options::ApplyPriorState::proven_importer_ids
@@ -117,7 +117,7 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
         previous_modules_metadata,
         is_inconsistent,
         lockfile_verification_override: inputs.verification.override_check,
-        tree_moved: recorded.moved,
+        prior_changes: recorded.changes(inputs.tree.config),
         proven_importer_ids: recorded_state.and_then(proven_importer_ids_of),
     }))
 }

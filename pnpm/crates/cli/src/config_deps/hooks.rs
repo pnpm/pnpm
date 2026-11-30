@@ -553,3 +553,4 @@ mod hook_added_overrides;
 mod map_policy_aliases;
 mod node_linker_aliases;
 mod package_settings;
+mod side_effects_cache_key;

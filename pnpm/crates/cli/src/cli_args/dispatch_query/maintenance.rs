@@ -227,9 +227,16 @@ pub(in super::super) fn store<'a>(
     ctx: &RunCtx<'a>,
     command: StoreCommand,
 ) -> miette::Result<CommandFuture<'a>> {
-    let config: &Config = (ctx.loaders.config)()?;
+    let config = (ctx.loaders.config)()?;
     let dir = ctx.locations.dir;
-    Ok(Box::pin(command.run::<CliReporter>(config, dir)))
+    Ok(Box::pin(async move {
+        // `status` computes the slots an install computes, which depend on
+        // the settings an `updateConfig` hook returns.
+        if matches!(command, StoreCommand::Status) {
+            super::apply_update_config(config, dir).await?;
+        }
+        command.run::<CliReporter>(config, dir).await
+    }))
 }
 
 pub(in super::super) fn cache<'a>(

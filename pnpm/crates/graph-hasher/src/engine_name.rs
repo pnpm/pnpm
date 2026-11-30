@@ -26,6 +26,16 @@ pub fn engine_name(node_major: u32, platform: Option<&str>, arch: Option<&str>) 
     format!("{platform};{arch};node{node_major}")
 }
 
+/// [`engine_name`] without the `node<major>` segment:
+/// `<platform>;<arch>`. The host part of the side-effects cache key of a
+/// project that sets `sideEffectsCache.key.excludeNodeVersion`.
+#[must_use]
+pub fn engine_name_without_node(platform: Option<&str>, arch: Option<&str>) -> String {
+    let platform = platform.unwrap_or_else(|| host_platform());
+    let arch = arch.unwrap_or_else(|| host_arch());
+    format!("{platform};{arch}")
+}
+
 /// Discover the host Node binary's major version by spawning
 /// `node --version` and parsing the leading major-version digits
 /// from its output.
