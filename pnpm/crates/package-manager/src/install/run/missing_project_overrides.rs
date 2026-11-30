@@ -10,7 +10,10 @@ use crate::{
     VersionsOverrider,
 };
 use indexmap::IndexMap;
-use pnpm_config_parse_overrides::parse_overrides_iter;
+use pnpm_config_parse_overrides::{
+    create_overrides_map_from_parsed,
+    parse_overrides_iter,
+};
 use pnpm_lockfile::ProjectSnapshot;
 
 impl RunExecution<'_> {
@@ -27,8 +30,8 @@ impl RunExecution<'_> {
         let Some(previous) = wanted.overrides.as_ref() else { return Ok(()) };
         let current = self.install.context.config.overrides.as_ref();
         if previous
-            .keys()
-            .all(|key| current.is_some_and(|map| map.contains_key(key)))
+            .iter()
+            .all(|(key, value)| current.and_then(|map| map.get(key)) == Some(value))
         {
             return Ok(());
         }
@@ -49,11 +52,7 @@ impl RunExecution<'_> {
         previous: &IndexMap<String, String>,
         current: Option<&IndexMap<String, String>>,
     ) -> Result<(), InstallError> {
-        let removed = previous
-            .iter()
-            .filter(|(key, _)| !current.is_some_and(|map| map.contains_key(*key)));
-        let old_rules = self.parse_missing_project_overrides(removed)?;
-        let new_rules = self.parse_missing_project_overrides(current.into_iter().flatten())?;
+        let (old_rules, new_rules) = self.changed_override_rules(previous, current)?;
         let new = new_rules.dependency_matcher(&serde_json::Value::Null);
         for (id, importer) in missing {
             if let Some(dependency) = unrecoverable_dependency(
@@ -70,13 +69,26 @@ impl RunExecution<'_> {
         Ok(())
     }
 
-    fn parse_missing_project_overrides<'a>(
+    fn changed_override_rules(
         &self,
-        rules: impl Iterator<Item = (&'a String, &'a String)>,
-    ) -> Result<VersionsOverrider, InstallError> {
-        let parsed = parse_overrides_iter(rules, &self.workspace.catalogs)
+        previous: &IndexMap<String, String>,
+        current: Option<&IndexMap<String, String>>,
+    ) -> Result<(VersionsOverrider, VersionsOverrider), InstallError> {
+        let current = parse_overrides_iter(current.into_iter().flatten(), &self.workspace.catalogs)
             .map_err(InstallError::InvalidOverrides)?;
-        Ok(VersionsOverrider::new(&parsed, &self.workspace.dirs.workspace_root))
+        let effective = create_overrides_map_from_parsed(&current);
+        let changed = previous
+            .iter()
+            .filter(|(key, value)| effective.get(*key) != Some(*value));
+        let parsed = parse_overrides_iter(changed, &self.workspace.catalogs)
+            .map_err(InstallError::InvalidOverrides)?;
+        let root = self.install.context.config.root_project_manifest_dir(
+            &self.workspace.dirs.workspace_root,
+        );
+        let old_rules = VersionsOverrider::new(&parsed, root);
+        let new_rules =
+            VersionsOverrider::new(&current, root).with_catalogs(&self.workspace.catalogs);
+        Ok((old_rules, new_rules))
     }
 }
 

@@ -3,10 +3,8 @@
 
 use super::super::{
     DependencyGroup,
-    HashSet,
-    Lockfile,
+    InstallError,
     PackageManifest,
-    Path,
 };
 use pnpm_lockfile::ProjectSnapshot;
 use serde_json::{
@@ -14,38 +12,69 @@ use serde_json::{
     Value,
 };
 
-/// A manifest for every importer `lockfile` records outside
-/// `real_importer_ids`, declaring the specifiers that importer records.
-///
-/// The resolver resolves these alongside the projects on disk, so their
-/// dependencies take part in peer resolution and in the `optional` flags the
-/// lockfile records, as they do when the projects are on disk. A dependency
-/// recorded as a local path is left out: its target can be relative to a
-/// directory that is not on disk.
-pub(super) fn missing_project_manifests(
-    lockfile: &Lockfile,
-    real_importer_ids: &HashSet<String>,
-    workspace_root: &Path,
-) -> Vec<(String, PackageManifest)> {
-    pnpm_deps_restorer::missing_project_importers(lockfile, real_importer_ids)
-        .map(|(importer_id, importer)| {
-            let manifest = PackageManifest::from_value(
-                workspace_root.join(importer_id).join("package.json"),
-                Value::Object(declared_dependencies(importer)),
-            );
-            (importer_id.clone(), manifest)
-        })
-        .collect()
+impl super::MaterializationInputs<'_, '_> {
+    /// Resolve missing projects alongside projects on disk so their dependencies
+    /// participate in peer resolution and determine the lockfile's optional flags.
+    pub(super) fn missing_project_manifests(
+        &self,
+    ) -> Result<Vec<(String, PackageManifest)>, InstallError> {
+        let (Some(_), Some(lockfile)) =
+            (self.workspace.requested_importer_ids, self.lockfiles.merge_wanted)
+        else {
+            return Ok(Vec::new());
+        };
+        let mut missing = pnpm_deps_restorer::missing_project_importers(
+            lockfile,
+            self.workspace.real_importer_ids,
+        )
+        .peekable();
+        if missing.peek().is_none() {
+            return Ok(Vec::new());
+        }
+        let root = self.workspace.workspace_root;
+        let overrides = crate::overrides_dependency_rewriter(
+            self.install.context.config,
+            self.workspace.catalogs,
+            root,
+        )
+        .map_err(InstallError::InvalidOverrides)?;
+        let matcher = overrides
+            .as_ref()
+            .map(|rules| rules.dependency_matcher(&Value::Null));
+        Ok(missing
+            .map(|(id, importer)| {
+                let manifest = PackageManifest::from_value(
+                    root.join(id).join("package.json"),
+                    Value::Object(declared_dependencies(importer, matcher.as_ref())),
+                );
+                (id.clone(), manifest)
+            })
+            .collect())
+    }
 }
 
-fn declared_dependencies(importer: &ProjectSnapshot) -> Map<String, Value> {
+/// A local target can be relative to a missing directory. Include the edge
+/// only when the resolver can follow an override to a non-local target.
+fn declared_dependencies(
+    importer: &ProjectSnapshot,
+    matcher: Option<&crate::OverriddenDependencyMatcher<'_>>,
+) -> Map<String, Value> {
     [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional]
         .into_iter()
         .filter_map(|group| {
             let specifiers: Map<String, Value> = importer
                 .get_map_by_group(group)?
                 .iter()
-                .filter(|(_, dependency)| !dependency.version.is_local_to_importer())
+                .filter(|(alias, dependency)| {
+                    !dependency.version.is_local_to_importer()
+                        || matcher.is_some_and(|matcher| {
+                            matcher.replaces_local_dependency(
+                                group,
+                                &alias.to_string(),
+                                &dependency.specifier,
+                            )
+                        })
+                })
                 .map(|(alias, dependency)| {
                     (alias.to_string(), Value::String(dependency.specifier.clone()))
                 })

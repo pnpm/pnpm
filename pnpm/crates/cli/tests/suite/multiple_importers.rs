@@ -294,6 +294,84 @@ fn removed_range_override_requires_the_missing_manifest_when_its_output_matches(
 }
 
 #[test]
+fn sparse_install_requires_manifest_for_ambiguous_override_changes() {
+    for (selector, original, replacement, change) in [
+        (format!("consumer>{FOO}"), "1.0.0", "2.0.0", None),
+        (format!("{FOO}@"), "^1.0.0", "1.0.0", None),
+        (format!("{FOO}@1"), "1.0.0", "2.0.0", Some("1.0.0")),
+    ] {
+        let fixture = WorkspaceFixture::new();
+        let config = fixture.workspace.join("pnpm-workspace.yaml");
+        let base = fs::read_to_string(&config).unwrap();
+        fixture.project("active", "active", ManifestDeps::default());
+        let missing = fixture.project(
+            "consumer",
+            "consumer",
+            ManifestDeps { prod: &[(FOO, original)], ..Default::default() },
+        );
+        fixture.append_workspace_yaml(&format!("overrides:\n  '{selector}': {replacement}\n"));
+        fixture.run(["install", "--lockfile-only"]);
+        let lockfile = fixture.workspace.join("pnpm-lock.yaml");
+        let before = fs::read(&lockfile).unwrap();
+        assert_eq!(importer_specifier(&fixture.wanted(), "packages/consumer", FOO), replacement);
+        fs::remove_dir_all(missing).unwrap();
+        fs::write(&config, base).unwrap();
+        if let Some(changed) = change {
+            fixture.append_workspace_yaml(&format!("overrides:\n  '{selector}': {changed}\n"));
+        }
+        let result = fixture.command_at(
+            &fixture.workspace,
+            ["--filter", "active", "install", "--lockfile-only"],
+        );
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(stderr.contains("ERR_PNPM_MISSING_PROJECT_OVERRIDE"), "{selector}: {stderr}");
+        assert_eq!(fs::read(lockfile).unwrap(), before);
+    }
+}
+
+#[test]
+fn missing_project_updates_local_override_to_registry() {
+    let fixture = WorkspaceFixture::new();
+    fixture.project("active", "active", ManifestDeps::default());
+    let missing = fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps { prod: &[(FOO, "1.0.0")], ..Default::default() },
+    );
+    let config = fixture.workspace.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&config).unwrap();
+    fixture.append_workspace_yaml(&format!("overrides:\n  '{FOO}': link:packages/active\n"));
+    fixture.run(["install", "--lockfile-only"]);
+    assert!(importer_version(&fixture.wanted(), "packages/consumer", FOO).starts_with("link:"));
+    fs::remove_dir_all(missing).unwrap();
+    fs::write(config, format!("{base}\noverrides:\n  '{FOO}': 2.0.0\n")).unwrap();
+    fixture.run(["--filter", "active", "install", "--lockfile-only"]);
+    assert_eq!(importer_version(&fixture.wanted(), "packages/consumer", FOO), "2.0.0");
+}
+
+#[test]
+fn frozen_install_accepts_shared_catalog_with_parent_override() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml(&format!(
+        "catalog:\n  '{FOO}': 1.0.0\noverrides:\n  'first>{FOO}': 2.0.0\n",
+    ));
+    for name in ["first", "second"] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps { prod: &[(FOO, "catalog:")], ..Default::default() },
+        );
+    }
+    fixture.run(["install", "--lockfile-only"]);
+    let wanted = fixture.wanted();
+    assert_eq!(importer_version(&wanted, "packages/first", FOO), "2.0.0");
+    assert_eq!(importer_version(&wanted, "packages/second", FOO), "1.0.0");
+    assert_eq!(importer_specifier(&wanted, "packages/first", FOO), "2.0.0");
+    assert_eq!(importer_specifier(&wanted, "packages/second", FOO), "catalog:");
+    fixture.run(["install", "--lockfile-only", "--frozen-lockfile"]);
+}
+
+#[test]
 fn missing_project_can_remove_transitive_only_override() {
     let fixture = WorkspaceFixture::new();
     let config = fixture.workspace.join("pnpm-workspace.yaml");

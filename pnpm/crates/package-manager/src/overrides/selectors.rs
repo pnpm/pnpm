@@ -35,11 +35,15 @@ impl VersionsOverrider {
     ) -> bool {
         self.generic
             .iter()
+            .chain(&self.parent_scoped)
             .any(|rule| {
                 matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
                     && rule.target_name_matcher.matches(name)
                     && rule.render(Some(project_dir)) == specifier
             })
+            || self.converge
+                .get(name)
+                .is_some_and(|rule| rule.new_bare_specifier == specifier)
     }
 
     pub(super) fn applicable_parent_scoped<'b>(

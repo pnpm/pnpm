@@ -26,6 +26,21 @@ impl OverriddenDependencyMatcher<'_> {
             || self.overrider.converge_applies(dep_name, dep_spec)
     }
 
+    pub(crate) fn replaces_local_dependency(
+        &self,
+        group: DependencyGroup,
+        name: &str,
+        specifier: &str,
+    ) -> bool {
+        self.governing_override(group, name, specifier)
+            .is_some_and(|rule| {
+                let target = &rule.new_bare_specifier;
+                target != "-"
+                    && !pnpm_local_spec::is_local_filesystem_specifier(target)
+                    && !target.starts_with("workspace:")
+            })
+    }
+
     /// The override an install applies to `dep_name` declared as `dep_spec`
     /// in `group`: the most specific entry that matches it. A convergence
     /// override is not reported.

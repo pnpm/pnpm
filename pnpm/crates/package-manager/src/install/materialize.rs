@@ -413,19 +413,6 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
         )
     }
 
-    /// See [`missing_projects::missing_project_manifests`]. Only a filtered
-    /// install keeps the importers of projects missing from disk.
-    fn missing_project_manifests(&self) -> Vec<(String, PackageManifest)> {
-        match (self.workspace.requested_importer_ids, self.lockfiles.merge_wanted) {
-            (Some(_), Some(lockfile)) => missing_projects::missing_project_manifests(
-                lockfile,
-                self.workspace.real_importer_ids,
-                self.workspace.workspace_root,
-            ),
-            _ => Vec::new(),
-        }
-    }
-
     /// The importers the fresh resolve resolves: the projects on disk and the
     /// projects missing from disk.
     fn importer_manifests<'m>(
@@ -461,7 +448,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             .take();
         let prior_unbuilt = prior_unbuilt_builds(self.modules.modules_manifest);
         let prior_skipped = previously_skipped(self.modules.modules_manifest);
-        let missing_projects = self.missing_project_manifests();
+        let missing_projects = self.missing_project_manifests()?;
         let fresh_result = InstallWithFreshLockfile {
             inputs: self.fresh_inputs(
                 &dependency_groups,
