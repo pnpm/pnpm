@@ -70,13 +70,13 @@ fn patch_commit_diffy_creates_and_applies_text_file_patches() {
 
     assert_eq!(
         fs::read_to_string(target.path().join("index.js")).unwrap(),
-        "module.exports = true\n"
+        "module.exports = true\n",
     );
     assert!(
         !target
             .path()
             .join("removed.js")
-            .exists()
+            .exists(),
     );
     assert_eq!(fs::read_to_string(target.path().join("nested/added.js")).unwrap(), "add me\n");
 }
@@ -123,7 +123,7 @@ fn patch_commit_diffy_rejects_control_characters_in_file_names() {
 fn patch_commit_diffy_rejects_backslashes_in_file_names() {
     let before = tempdir().expect("before dir");
     let after = tempdir().expect("after dir");
-    fs::write(after.path().join("back\\slash.js"), "text\n").unwrap();
+    fs::write(after.path().join(r"back\slash.js"), "text\n").unwrap();
 
     let error = super::diff_folders_with_diffy(before.path(), after.path())
         .expect_err("backslashes must not become path separators");
@@ -133,7 +133,7 @@ fn patch_commit_diffy_rejects_backslashes_in_file_names() {
         super::PatchCommitError::UnsupportedFile {
             path,
             reason: "file names containing control characters or backslashes cannot be patched in WebContainers",
-        } if path == "back\\slash.js"
+        } if path == r"back\slash.js"
     ));
 }
 
@@ -188,7 +188,7 @@ fn patch_commit_diffy_applies_binary_file_mode_only_changes() {
             .permissions()
             .mode()
             & 0o777,
-        0o755
+        0o755,
     );
 }
 

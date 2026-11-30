@@ -27,87 +27,109 @@ pub(super) fn diff_folders_with_diffy(
         .collect();
     let mut output = String::new();
     for name in names {
-        let before = files_a.get(name);
-        let after = files_b.get(name);
-        if before == after {
-            continue;
-        }
-        if before.is_some_and(|file| file.is_symlink) || after.is_some_and(|file| file.is_symlink) {
-            return Err(PatchCommitError::UnsupportedFile {
-                path: name.to_string_lossy().into_owned(),
-                reason: "symbolic links cannot be patched in WebContainers",
-            });
-        }
-        let path = name.to_string_lossy().into_owned();
-        if path
-            .chars()
-            .any(|character| character.is_control() || character == '\\')
-        {
-            return Err(PatchCommitError::UnsupportedFile {
-                path,
-                reason: "file names containing control characters or backslashes cannot be patched in WebContainers",
-            });
-        }
-        let patch = if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents)
-        {
-            String::new()
-        } else {
-            let before_text = diff_file_text(before, &path)?;
-            let after_text = diff_file_text(after, &path)?;
-            let mut options = diffy::DiffOptions::default();
-            options
-                .set_original_filename(if before.is_some() {
-                    format!("a/{path}")
-                } else {
-                    "/dev/null".to_owned()
-                })
-                .set_modified_filename(if after.is_some() {
-                    format!("b/{path}")
-                } else {
-                    "/dev/null".to_owned()
-                });
-            options.create_patch(before_text, after_text).to_string()
-        };
-        let mode_before = before.map(|file| file.mode);
-        let mode_after = after.map(|file| file.mode);
-        let mut file_diff = format!("diff --git a/{path} b/{path}\n");
-        match (mode_before, mode_after) {
-            (None, Some(mode)) => {
-                file_diff.push_str("new file mode ");
-                file_diff.push_str(mode);
-                file_diff.push('\n');
-            }
-            (Some(mode), None) => {
-                file_diff.push_str("deleted file mode ");
-                file_diff.push_str(mode);
-                file_diff.push('\n');
-            }
-            (Some(before_mode), Some(after_mode)) if before_mode != after_mode => {
-                file_diff.push_str("old mode ");
-                file_diff.push_str(before_mode);
-                file_diff.push_str("\nnew mode ");
-                file_diff.push_str(after_mode);
-                file_diff.push('\n');
-            }
-            _ => {}
-        }
-        file_diff.push_str(&patch);
-        let next_len = output
-            .len()
-            .checked_add(file_diff.len())
-            .ok_or(PatchCommitError::DiffOutputTooLarge {
-                stream: "stdout",
-                limit: MAX_DIFF_OUTPUT_BYTES as u64,
-            })?;
-        if next_len > MAX_DIFF_OUTPUT_BYTES {
-            return Err(PatchCommitError::DiffOutputTooLarge {
-                stream: "stdout",
-                limit: MAX_DIFF_OUTPUT_BYTES as u64,
-            });
-        }
-        output.push_str(&file_diff);
+        append_changed_file_diff(&mut output, name, files_a.get(name), files_b.get(name))?;
     }
     Ok(remove_ds_store_diff_blocks(&output))
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn append_changed_file_diff(
+    output: &mut String,
+    name: &Path,
+    before: Option<&DiffFile>,
+    after: Option<&DiffFile>,
+) -> Result<(), PatchCommitError> {
+    if before == after {
+        return Ok(());
+    }
+    let path = name.to_string_lossy().into_owned();
+    validate_diff_path(&path, before, after)?;
+    let mut file_diff = format!("diff --git a/{path} b/{path}\n");
+    append_file_modes(&mut file_diff, before, after);
+    file_diff.push_str(&file_patch(before, after, &path)?);
+    append_diff_within_limit(output, &file_diff)
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn validate_diff_path(
+    path: &str,
+    before: Option<&DiffFile>,
+    after: Option<&DiffFile>,
+) -> Result<(), PatchCommitError> {
+    if before.is_some_and(|file| file.is_symlink) || after.is_some_and(|file| file.is_symlink) {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_owned(),
+            reason: "symbolic links cannot be patched in WebContainers",
+        });
+    }
+    if path
+        .chars()
+        .any(|character| character.is_control() || character == '\\')
+    {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_owned(),
+            reason: "file names containing control characters or backslashes cannot be patched in WebContainers",
+        });
+    }
+    Ok(())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn append_file_modes(output: &mut String, before: Option<&DiffFile>, after: Option<&DiffFile>) {
+    match (before.map(|file| file.mode), after.map(|file| file.mode)) {
+        (None, Some(mode)) => append_mode_line(output, "new file mode ", mode),
+        (Some(mode), None) => append_mode_line(output, "deleted file mode ", mode),
+        (Some(before_mode), Some(after_mode)) if before_mode != after_mode => {
+            append_mode_line(output, "old mode ", before_mode);
+            append_mode_line(output, "new mode ", after_mode);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn append_mode_line(output: &mut String, label: &str, mode: &str) {
+    output.push_str(label);
+    output.push_str(mode);
+    output.push('\n');
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn file_patch(
+    before: Option<&DiffFile>,
+    after: Option<&DiffFile>,
+    path: &str,
+) -> Result<String, PatchCommitError> {
+    if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents) {
+        return Ok(String::new());
+    }
+    let before_text = diff_file_text(before, path)?;
+    let after_text = diff_file_text(after, path)?;
+    let mut options = diffy::DiffOptions::default();
+    options
+        .set_original_filename(diff_filename("a", before, path))
+        .set_modified_filename(diff_filename("b", after, path));
+    Ok(options.create_patch(before_text, after_text).to_string())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn diff_filename(prefix: &str, file: Option<&DiffFile>, path: &str) -> String {
+    if file.is_some() { format!("{prefix}/{path}") } else { "/dev/null".to_owned() }
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn append_diff_within_limit(output: &mut String, file_diff: &str) -> Result<(), PatchCommitError> {
+    let next_len = output
+        .len()
+        .checked_add(file_diff.len())
+        .filter(|length| *length <= MAX_DIFF_OUTPUT_BYTES)
+        .ok_or(PatchCommitError::DiffOutputTooLarge {
+            stream: "stdout",
+            limit: MAX_DIFF_OUTPUT_BYTES as u64,
+        })?;
+    output.reserve(next_len - output.len());
+    output.push_str(file_diff);
+    Ok(())
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -157,51 +179,89 @@ fn read_diff_files_from(
         let entry =
             entry.map_err(|source| PatchCommitError::ReadDir { dir: dir.to_path_buf(), source })?;
         let path = entry.path();
-        let metadata = fs::symlink_metadata(&path)
-            .map_err(|source| PatchCommitError::ReadDir { dir: path.clone(), source })?;
+        let metadata = entry_metadata(&path)?;
         if metadata.is_dir() {
             read_diff_files_from(root, &path, files, total_bytes)?;
-            continue;
-        }
-        let is_symlink = metadata.file_type().is_symlink();
-        if !metadata.is_file() && !is_symlink {
-            continue;
-        }
-        *total_bytes = total_bytes.saturating_add(metadata.len());
-        if *total_bytes > MAX_DIFF_OUTPUT_BYTES as u64 {
-            return Err(PatchCommitError::UnsupportedFile {
-                path: path.to_string_lossy().into_owned(),
-                reason: "packages larger than 128 MiB cannot be patched in WebContainers",
-            });
-        }
-        let contents = if is_symlink {
-            fs::read_link(&path)
-                .map_err(|source| PatchCommitError::ReadDir { dir: path.clone(), source })?
-                .to_string_lossy()
-                .as_bytes()
-                .to_vec()
         } else {
-            fs::read(&path)
-                .map_err(|source| PatchCommitError::ReadDir { dir: path.clone(), source })?
-        };
-        let executable = !is_symlink
-            && is_executable(&path, &metadata)
-                .map_err(|source| PatchCommitError::ReadDir { dir: path.clone(), source })?;
-        let mode = if is_symlink {
-            "120000"
-        } else if executable {
-            "100755"
-        } else {
-            "100644"
-        };
-        files.insert(
-            path.strip_prefix(root)
-                .expect("diff file is below its root")
-                .to_path_buf(),
-            DiffFile { contents, is_symlink, mode },
-        );
+            read_diff_file(root, &path, &metadata, files, total_bytes)?;
+        }
     }
     Ok(())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn entry_metadata(path: &Path) -> Result<fs::Metadata, PatchCommitError> {
+    fs::symlink_metadata(path)
+        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn read_diff_file(
+    root: &Path,
+    path: &Path,
+    metadata: &fs::Metadata,
+    files: &mut BTreeMap<PathBuf, DiffFile>,
+    total_bytes: &mut u64,
+) -> Result<(), PatchCommitError> {
+    let is_symlink = metadata.file_type().is_symlink();
+    if !metadata.is_file() && !is_symlink {
+        return Ok(());
+    }
+    enforce_snapshot_limit(path, metadata.len(), total_bytes)?;
+    let contents = diff_file_contents(path, is_symlink)?;
+    let mode = diff_file_mode(path, metadata, is_symlink)?;
+    files.insert(
+        path.strip_prefix(root)
+            .expect("diff file is below its root")
+            .to_path_buf(),
+        DiffFile { contents, is_symlink, mode },
+    );
+    Ok(())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn enforce_snapshot_limit(
+    path: &Path,
+    file_bytes: u64,
+    total_bytes: &mut u64,
+) -> Result<(), PatchCommitError> {
+    *total_bytes = total_bytes.saturating_add(file_bytes);
+    if *total_bytes > MAX_DIFF_OUTPUT_BYTES as u64 {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_string_lossy().into_owned(),
+            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+        });
+    }
+    Ok(())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn diff_file_contents(path: &Path, is_symlink: bool) -> Result<Vec<u8>, PatchCommitError> {
+    if is_symlink {
+        return fs::read_link(path)
+            .map(|target| {
+                target
+                    .to_string_lossy()
+                    .as_bytes()
+                    .to_vec()
+            })
+            .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source });
+    }
+    fs::read(path).map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn diff_file_mode(
+    path: &Path,
+    metadata: &fs::Metadata,
+    is_symlink: bool,
+) -> Result<&'static str, PatchCommitError> {
+    if is_symlink {
+        return Ok("120000");
+    }
+    let executable = is_executable(path, metadata)
+        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    Ok(if executable { "100755" } else { "100644" })
 }
 
 #[cfg(all(any(target_family = "wasm", test), unix))]
