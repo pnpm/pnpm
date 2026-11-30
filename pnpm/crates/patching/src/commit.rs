@@ -25,8 +25,10 @@ use std::{
     },
 };
 
-mod diff_common;
-use diff_common::remove_ds_store_diff_blocks;
+#[cfg(not(target_family = "wasm"))]
+mod ds_store;
+#[cfg(not(target_family = "wasm"))]
+use ds_store::remove_ds_store_diff_blocks;
 #[cfg(any(target_family = "wasm", test))]
 mod diff_wasm;
 #[cfg(any(target_family = "wasm", test))]

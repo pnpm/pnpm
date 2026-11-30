@@ -1,11 +1,13 @@
 use super::{
     DiffFile,
     DiffOutputWriter,
-    MAX_DIFF_ENTRIES,
     MAX_DIFF_LINES,
     append_changed_file_diff,
-    diff_file_contents,
-    enforce_entry_limit,
+    snapshot::{
+        MAX_DIFF_ENTRIES,
+        diff_file_contents,
+        enforce_entry_limit,
+    },
 };
 use crate::commit::PatchCommitError;
 use std::{
@@ -162,5 +164,5 @@ fn diff_generation_keeps_a_missing_final_newline_change() {
     append_changed_file_diff(&mut output, Path::new("eol.txt"), Some(&before), Some(&after))
         .expect("diff final newline change");
 
-    assert!(output.contains("\\ No newline at end of file"), "{output}");
+    assert!(output.contains(r"\ No newline at end of file"), "{output}");
 }
