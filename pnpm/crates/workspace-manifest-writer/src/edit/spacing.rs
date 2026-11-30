@@ -38,15 +38,53 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Chomping {
+enum Chomping {
     Keep,
     Other,
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct BlockScalarHeader {
-    pub(super) explicit_indent: Option<usize>,
-    pub(super) chomping: Chomping,
+struct BlockScalarHeader {
+    explicit_indent: Option<usize>,
+    chomping: Chomping,
+}
+
+pub(super) enum ScalarLine {
+    Owned,
+    BlankUnowned,
+    Ended,
+}
+
+pub(super) struct ActiveBlockScalar {
+    header_indent: usize,
+    body_indent: Option<usize>,
+    chomping: Chomping,
+}
+
+impl ActiveBlockScalar {
+    pub(super) fn open(header_indent: usize, content: &str) -> Option<Self> {
+        let header = parse_block_scalar_header(content)?;
+        let body_indent = header.explicit_indent.map(|offset| header_indent + offset);
+        Some(Self { header_indent, body_indent, chomping: header.chomping })
+    }
+
+    pub(super) fn classify(&mut self, content: &str) -> ScalarLine {
+        let trimmed = content.trim_start();
+        if trimmed.is_empty() {
+            return match self.chomping {
+                Chomping::Keep => ScalarLine::Owned,
+                Chomping::Other => ScalarLine::BlankUnowned,
+            };
+        }
+        let indent = content.len() - trimmed.len();
+        if self.body_indent.is_none() && indent > self.header_indent {
+            self.body_indent = Some(indent);
+        }
+        match self.body_indent {
+            Some(min) if indent >= min => ScalarLine::Owned,
+            _ => ScalarLine::Ended,
+        }
+    }
 }
 
 /// Whether `content` declares a block scalar that keeps its trailing line
@@ -58,7 +96,7 @@ fn is_kept_chomping_header(content: &str) -> bool {
 
 /// Parse a YAML block-scalar header (`|`, `>`, with optional chomping `-`/`+`
 /// and explicit indentation digit `1..=9`) in value position on `content`.
-pub(super) fn parse_block_scalar_header(content: &str) -> Option<BlockScalarHeader> {
+fn parse_block_scalar_header(content: &str) -> Option<BlockScalarHeader> {
     let mut line = content.trim_start();
     while let Some(item) = line.strip_prefix("- ") {
         line = item.trim_start();

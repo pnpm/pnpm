@@ -3,8 +3,8 @@ use std::ops::Range;
 use super::{
     flow,
     spacing::{
-        Chomping,
-        parse_block_scalar_header,
+        ActiveBlockScalar,
+        ScalarLine,
     },
 };
 
@@ -403,44 +403,6 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
         idx = block_end_idx;
     }
     entries
-}
-
-enum ScalarLine {
-    Owned,
-    BlankUnowned,
-    Ended,
-}
-
-struct ActiveBlockScalar {
-    header_indent: usize,
-    body_indent: Option<usize>,
-    chomping: Chomping,
-}
-
-impl ActiveBlockScalar {
-    fn open(header_indent: usize, content: &str) -> Option<Self> {
-        let header = parse_block_scalar_header(content)?;
-        let body_indent = header.explicit_indent.map(|offset| header_indent + offset);
-        Some(Self { header_indent, body_indent, chomping: header.chomping })
-    }
-
-    fn classify(&mut self, content: &str) -> ScalarLine {
-        let trimmed = content.trim_start();
-        if trimmed.is_empty() {
-            return match self.chomping {
-                Chomping::Keep => ScalarLine::Owned,
-                Chomping::Other => ScalarLine::BlankUnowned,
-            };
-        }
-        let indent = content.len() - trimmed.len();
-        if self.body_indent.is_none() && indent > self.header_indent {
-            self.body_indent = Some(indent);
-        }
-        match self.body_indent {
-            Some(min) if indent >= min => ScalarLine::Owned,
-            _ => ScalarLine::Ended,
-        }
-    }
 }
 
 struct EntryScan {
