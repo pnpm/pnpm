@@ -116,6 +116,25 @@ fn patch_commit_diffy_rejects_binary_file_patches() {
     ));
 }
 
+#[test]
+fn patch_commit_diffy_rejects_files_with_too_many_lines() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    let lines = "line\n".repeat(super::diff_wasm::MAX_DIFF_LINES + 1);
+    fs::write(after.path().join("large.txt"), lines).unwrap();
+
+    let error = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect_err("large line counts exceed the WebContainer diff limit");
+
+    assert!(matches!(
+        error,
+        super::PatchCommitError::UnsupportedFile {
+            path,
+            reason: "files with more than 100000 lines cannot be patched in WebContainers",
+        } if path == "large.txt"
+    ));
+}
+
 #[cfg(unix)]
 #[test]
 fn patch_commit_diffy_rejects_control_characters_in_file_names() {

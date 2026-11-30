@@ -6,6 +6,7 @@ use super::{
 use std::io;
 use std::{
     collections::BTreeMap,
+    fmt,
     fs,
     path::{
         Path,
@@ -18,6 +19,8 @@ use std::{
 mod windows_test;
 
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_DIFF_ENTRIES: usize = 100_000;
+pub(super) const MAX_DIFF_LINES: usize = 100_000;
 
 #[cfg(any(target_family = "wasm", test))]
 pub(super) fn diff_folders_with_diffy(
@@ -51,10 +54,11 @@ fn append_changed_file_diff(
     #[cfg(windows)]
     let path = path.replace('\\', "/");
     validate_diff_path(&path, before, after)?;
-    let mut file_diff = format!("diff --git a/{path} b/{path}\n");
-    append_file_modes(&mut file_diff, before, after);
-    file_diff.push_str(&file_patch(before, after, &path)?);
-    append_diff_within_limit(output, &file_diff)
+    append_diff_within_limit(output, &format!("diff --git a/{path} b/{path}\n"))?;
+    let mut modes = String::new();
+    append_file_modes(&mut modes, before, after);
+    append_diff_within_limit(output, &modes)?;
+    file_patch(output, before, after, &path)
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -103,20 +107,40 @@ fn append_mode_line(output: &mut String, label: &str, mode: &str) {
 
 #[cfg(any(target_family = "wasm", test))]
 fn file_patch(
+    output: &mut String,
     before: Option<&DiffFile>,
     after: Option<&DiffFile>,
     path: &str,
-) -> Result<String, PatchCommitError> {
+) -> Result<(), PatchCommitError> {
     if matches!((before, after), (Some(before), Some(after)) if before.contents == after.contents) {
-        return Ok(String::new());
+        return Ok(());
     }
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
+    if before_text
+        .split_inclusive('\n')
+        .count()
+        > MAX_DIFF_LINES
+        || after_text.split_inclusive('\n').count() > MAX_DIFF_LINES
+    {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_owned(),
+            reason: "files with more than 100000 lines cannot be patched in WebContainers",
+        });
+    }
     let mut options = diffy::DiffOptions::default();
     options
         .set_original_filename(diff_filename("a", before, path))
         .set_modified_filename(diff_filename("b", after, path));
-    Ok(options.create_patch(before_text, after_text).to_string())
+    let patch = options.create_patch(before_text, after_text);
+    fmt::write(
+        &mut DiffOutputWriter { output, limit: MAX_DIFF_OUTPUT_BYTES },
+        format_args!("{patch}"),
+    )
+    .map_err(|_| PatchCommitError::DiffOutputTooLarge {
+        stream: "stdout",
+        limit: MAX_DIFF_OUTPUT_BYTES as u64,
+    })
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -150,11 +174,10 @@ fn diff_file_text<'a>(file: Option<&'a DiffFile>, path: &str) -> Result<&'a str,
             reason: "binary files cannot be patched in WebContainers",
         });
     }
-    std::str::from_utf8(&file.contents)
-        .map_err(|_| PatchCommitError::UnsupportedFile {
-            path: path.to_owned(),
-            reason: "binary files cannot be patched in WebContainers",
-        })
+    std::str::from_utf8(&file.contents).map_err(|_| PatchCommitError::UnsupportedFile {
+        path: path.to_owned(),
+        reason: "binary files cannot be patched in WebContainers",
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -169,7 +192,8 @@ struct DiffFile {
 fn read_diff_files(root: &Path) -> Result<BTreeMap<PathBuf, DiffFile>, PatchCommitError> {
     let mut files = BTreeMap::new();
     let mut total_bytes = 0_u64;
-    read_diff_files_from(root, root, &mut files, &mut total_bytes)?;
+    let mut total_entries = 0;
+    read_diff_files_from(root, root, &mut files, &mut total_bytes, &mut total_entries)?;
     Ok(files)
 }
 
@@ -179,6 +203,7 @@ fn read_diff_files_from(
     dir: &Path,
     files: &mut BTreeMap<PathBuf, DiffFile>,
     total_bytes: &mut u64,
+    total_entries: &mut usize,
 ) -> Result<(), PatchCommitError> {
     let entries = fs::read_dir(dir)
         .map_err(|source| PatchCommitError::ReadDir { dir: dir.to_path_buf(), source })?;
@@ -186,12 +211,25 @@ fn read_diff_files_from(
         let entry =
             entry.map_err(|source| PatchCommitError::ReadDir { dir: dir.to_path_buf(), source })?;
         let path = entry.path();
+        enforce_entry_limit(&path, total_entries)?;
         let metadata = entry_metadata(&path)?;
         if metadata.is_dir() {
-            read_diff_files_from(root, &path, files, total_bytes)?;
+            read_diff_files_from(root, &path, files, total_bytes, total_entries)?;
         } else {
             read_diff_file(root, &path, &metadata, files, total_bytes)?;
         }
+    }
+    Ok(())
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn enforce_entry_limit(path: &Path, total_entries: &mut usize) -> Result<(), PatchCommitError> {
+    *total_entries = total_entries.saturating_add(1);
+    if *total_entries > MAX_DIFF_ENTRIES {
+        return Err(PatchCommitError::UnsupportedFile {
+            path: path.to_string_lossy().into_owned(),
+            reason: "packages with more than 100000 files and directories cannot be patched in WebContainers",
+        });
     }
     Ok(())
 }
@@ -270,8 +308,8 @@ fn diff_file_mode(
     let executable = windows_test::is_executable(path, metadata);
     #[cfg(not(all(test, not(unix), not(target_family = "wasm"))))]
     let executable = is_executable(path, metadata);
-    let executable =
-        executable.map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
+    let executable = executable
+        .map_err(|source| PatchCommitError::ReadDir { dir: path.to_path_buf(), source })?;
     Ok(if executable { "100755" } else { "100644" })
 }
 
@@ -284,4 +322,56 @@ fn is_executable(_path: &Path, metadata: &fs::Metadata) -> io::Result<bool> {
 #[cfg(all(target_family = "wasm", not(unix)))]
 fn is_executable(path: &Path, _metadata: &fs::Metadata) -> io::Result<bool> {
     pnpm_fs::copy_permissions(path).map(|permissions| permissions.mode() & 0o111 != 0)
+}
+
+#[cfg(any(target_family = "wasm", test))]
+struct DiffOutputWriter<'a> {
+    output: &'a mut String,
+    limit: usize,
+}
+
+#[cfg(any(target_family = "wasm", test))]
+impl fmt::Write for DiffOutputWriter<'_> {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        let next_len = self
+            .output
+            .len()
+            .checked_add(value.len())
+            .filter(|length| *length <= self.limit)
+            .ok_or(fmt::Error)?;
+        self.output
+            .reserve(next_len - self.output.len());
+        self.output.push_str(value);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diff_output_writer_stops_at_its_limit() {
+        let mut output = String::new();
+        let mut writer = DiffOutputWriter { output: &mut output, limit: 2 };
+
+        assert!(fmt::write(&mut writer, format_args!("larger than the limit")).is_err());
+        assert!(output.len() <= 2);
+    }
+
+    #[test]
+    fn diff_entry_limit_stops_before_inserting_an_extra_entry() {
+        let mut entries = MAX_DIFF_ENTRIES;
+
+        let error = enforce_entry_limit(Path::new("extra"), &mut entries)
+            .expect_err("the entry limit should be enforced");
+
+        assert!(matches!(
+            error,
+            PatchCommitError::UnsupportedFile {
+                path,
+                reason: "packages with more than 100000 files and directories cannot be patched in WebContainers",
+            } if path == "extra"
+        ));
+    }
 }

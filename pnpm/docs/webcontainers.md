@@ -71,10 +71,11 @@ host-specific limits:
 - `pnpm setup` and `pnpm self-update` cannot install or switch the WebContainer
   distribution. `pnpm pack-app` cannot run its native app builder.
 - `pnpm patch` and `pnpm patch-remove` work. `pnpm patch-commit` supports
-  text-file changes and mode-only changes when package snapshots and generated
-  diffs are each at most 128 MiB. It reports an error for changes to binary file
-  contents, symbolic links, and file names containing control characters or
-  backslashes.
+  text-file changes and mode-only changes when each package snapshot contains
+  at most 100,000 filesystem entries, each changed text file has at most 100,000
+  lines, and snapshots and generated diffs are at most 128 MiB. It reports an
+  error for changes to binary file contents, symbolic links, and file names
+  containing control characters or backslashes.
 
 WebContainer's bundled npm applies its own package compatibility replacements.
 This runtime does not use those private integrations. Select
