@@ -1,7 +1,4 @@
-use super::{
-    MAX_DIFF_OUTPUT_BYTES,
-    PatchCommitError,
-};
+use super::PatchCommitError;
 #[cfg(any(unix, target_family = "wasm"))]
 use std::io;
 use std::{
@@ -30,17 +27,22 @@ pub(super) struct DiffFile {
     pub(super) mode: &'static str,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct DiffSnapshot {
     pub(super) files: BTreeMap<PathBuf, DiffFile>,
     pub(super) directories: BTreeSet<PathBuf>,
+    pub(super) total_bytes: u64,
 }
 
-pub(super) fn read_diff_files(root: &Path) -> Result<DiffSnapshot, PatchCommitError> {
+pub(super) fn read_diff_files(
+    root: &Path,
+    max_bytes: u64,
+) -> Result<DiffSnapshot, PatchCommitError> {
     let mut walk = DiffWalk {
         root,
         snapshot: DiffSnapshot::default(),
         pending_dirs: vec![root.to_path_buf()],
+        max_bytes,
         total_bytes: 0,
         total_entries: 0,
     };
@@ -53,7 +55,9 @@ pub(super) fn read_diff_files(root: &Path) -> Result<DiffSnapshot, PatchCommitEr
             walk.visit(entry.path())?;
         }
     }
-    Ok(walk.snapshot)
+    let mut snapshot = walk.snapshot;
+    snapshot.total_bytes = walk.total_bytes;
+    Ok(snapshot)
 }
 
 /// An iterative walk, so the depth of a package tree never grows the guest stack.
@@ -61,6 +65,7 @@ struct DiffWalk<'a> {
     root: &'a Path,
     snapshot: DiffSnapshot,
     pending_dirs: Vec<PathBuf>,
+    max_bytes: u64,
     total_bytes: u64,
     total_entries: usize,
 }
@@ -83,6 +88,7 @@ impl DiffWalk<'_> {
                 &metadata,
                 &mut self.snapshot.files,
                 &mut self.total_bytes,
+                self.max_bytes,
             )?;
         }
         Ok(())
@@ -114,14 +120,15 @@ fn read_diff_file(
     metadata: &fs::Metadata,
     files: &mut BTreeMap<PathBuf, DiffFile>,
     total_bytes: &mut u64,
+    max_bytes: u64,
 ) -> Result<(), PatchCommitError> {
     let is_symlink = metadata.file_type().is_symlink();
     if !metadata.is_file() && !is_symlink {
         return Ok(());
     }
-    let remaining_bytes = (MAX_DIFF_OUTPUT_BYTES as u64).saturating_sub(*total_bytes);
+    let remaining_bytes = max_bytes.saturating_sub(*total_bytes);
     let contents = diff_file_contents(path, is_symlink, remaining_bytes)?;
-    enforce_snapshot_limit(path, contents.len() as u64, total_bytes)?;
+    enforce_snapshot_limit(path, contents.len() as u64, total_bytes, max_bytes)?;
     let mode = diff_file_mode(path, metadata, is_symlink)?;
     files.insert(
         path.strip_prefix(root)
@@ -136,12 +143,13 @@ fn enforce_snapshot_limit(
     path: &Path,
     file_bytes: u64,
     total_bytes: &mut u64,
+    max_bytes: u64,
 ) -> Result<(), PatchCommitError> {
     *total_bytes = total_bytes.saturating_add(file_bytes);
-    if *total_bytes > MAX_DIFF_OUTPUT_BYTES as u64 {
+    if *total_bytes > max_bytes {
         return Err(PatchCommitError::UnsupportedFile {
             path: path.to_string_lossy().into_owned(),
-            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+            reason: "both package snapshots cannot contain more than 64 MiB of file contents in WebContainers",
         });
     }
     Ok(())
@@ -171,7 +179,7 @@ pub(super) fn diff_file_contents(
     if contents.len() as u64 > remaining_bytes {
         return Err(PatchCommitError::UnsupportedFile {
             path: path.to_string_lossy().into_owned(),
-            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+            reason: "both package snapshots cannot contain more than 64 MiB of file contents in WebContainers",
         });
     }
     Ok(contents)

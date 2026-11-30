@@ -16,6 +16,8 @@ mod snapshot;
 mod tests;
 
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_DIFF_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_DIFF_WORK_CELLS: usize = 5_000_000;
 pub(super) const MAX_DIFF_LINES: usize = 100_000;
 
 #[cfg(any(target_family = "wasm", test))]
@@ -23,8 +25,7 @@ pub(super) fn diff_folders_with_diffy(
     folder_a: &Path,
     folder_b: &Path,
 ) -> Result<String, PatchCommitError> {
-    let before = read_diff_files(folder_a)?;
-    let after = read_diff_files(folder_b)?;
+    let (before, after) = read_diff_snapshots(folder_a, folder_b, MAX_DIFF_SNAPSHOT_BYTES)?;
     reject_directory_to_file_replacements(&before, &after)?;
     let names: BTreeSet<_> = before.files
         .keys()
@@ -35,6 +36,17 @@ pub(super) fn diff_folders_with_diffy(
         append_changed_file_diff(&mut output, name, before.files.get(name), after.files.get(name))?;
     }
     Ok(output)
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn read_diff_snapshots(
+    before_root: &Path,
+    after_root: &Path,
+    max_bytes: u64,
+) -> Result<(DiffSnapshot, DiffSnapshot), PatchCommitError> {
+    let before = read_diff_files(before_root, max_bytes)?;
+    let after = read_diff_files(after_root, max_bytes.saturating_sub(before.total_bytes))?;
+    Ok((before, after))
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -67,8 +79,22 @@ fn append_changed_file_diff(
     }
     if contents_changed {
         enforce_line_limit(name, before, after)?;
+        let before_text = diff_file_text(before, name.to_string_lossy().as_ref())?;
+        let after_text = diff_file_text(after, name.to_string_lossy().as_ref())?;
+        if diff_work_exceeds_limit(before_text, after_text) {
+            return Err(PatchCommitError::UnsupportedFile {
+                path: name.to_string_lossy().into_owned(),
+                reason: "large file changes cannot be diffed in WebContainers",
+            });
+        }
     }
-    let path = name.to_string_lossy();
+    let path = name
+        .to_str()
+        .ok_or_else(|| PatchCommitError::UnsupportedFile {
+            path: name.to_string_lossy().into_owned(),
+            reason: "file names must be valid UTF-8 in WebContainers",
+        })?
+        .to_owned();
     #[cfg(windows)]
     let path = path.replace('\\', "/");
     validate_diff_path(&path, before, after)?;
@@ -86,7 +112,17 @@ fn append_changed_file_diff(
 fn contents_changed(before: Option<&DiffFile>, after: Option<&DiffFile>) -> bool {
     match (before, after) {
         (Some(before), Some(after)) => {
-            !same_text_ignoring_cr_at_eol(&before.contents, &after.contents)
+            let both_text_files = !before.is_symlink
+                && !after.is_symlink
+                && !before.contents.contains(&0)
+                && !after.contents.contains(&0)
+                && std::str::from_utf8(&before.contents).is_ok()
+                && std::str::from_utf8(&after.contents).is_ok();
+            if both_text_files {
+                !same_text_ignoring_cr_at_eol(&before.contents, &after.contents)
+            } else {
+                before.contents != after.contents
+            }
         }
         (Some(_), None) | (None, Some(_)) => true,
         (None, None) => false,
@@ -143,6 +179,45 @@ fn line_without_cr_at_eol(line: &[u8]) -> (&[u8], bool) {
         None => (line, false),
     };
     (line.strip_suffix(b"\r").unwrap_or(line), has_newline)
+}
+
+#[cfg(any(target_family = "wasm", test))]
+fn diff_work_exceeds_limit(before: &str, after: &str) -> bool {
+    let before_lines: Vec<_> = before
+        .as_bytes()
+        .split_inclusive(|byte| *byte == b'\n')
+        .map(line_without_cr_at_eol)
+        .collect();
+    let after_lines: Vec<_> = after
+        .as_bytes()
+        .split_inclusive(|byte| *byte == b'\n')
+        .map(line_without_cr_at_eol)
+        .collect();
+    let mut common_prefix = 0;
+    for (before_line, after_line) in before_lines.iter().zip(&after_lines) {
+        if before_line != after_line {
+            break;
+        }
+        common_prefix += 1;
+    }
+    let max_common_suffix = before_lines
+        .len()
+        .min(after_lines.len())
+        .saturating_sub(common_prefix);
+    let common_suffix = before_lines
+        .iter()
+        .rev()
+        .zip(after_lines.iter().rev())
+        .take(max_common_suffix)
+        .take_while(|(before_line, after_line)| before_line == after_line)
+        .count();
+    let before_middle = before_lines.len() - common_prefix - common_suffix;
+    let after_middle = after_lines.len() - common_prefix - common_suffix;
+    if before_middle == 0 || after_middle == 0 {
+        return false;
+    }
+    let middle_lines = before_middle.saturating_add(after_middle);
+    middle_lines.saturating_mul(middle_lines) > MAX_DIFF_WORK_CELLS
 }
 
 #[cfg(any(target_family = "wasm", test))]

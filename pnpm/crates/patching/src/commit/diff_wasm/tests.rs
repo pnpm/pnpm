@@ -3,6 +3,7 @@ use super::{
     DiffOutputWriter,
     MAX_DIFF_LINES,
     append_changed_file_diff,
+    read_diff_snapshots,
     snapshot::{
         MAX_DIFF_ENTRIES,
         diff_file_contents,
@@ -22,6 +23,25 @@ fn diff_output_writer_stops_at_its_limit() {
 
     assert!(fmt::write(&mut writer, format_args!("larger than the limit")).is_err());
     assert!(output.len() <= 2);
+}
+
+#[test]
+fn diff_snapshots_share_a_combined_byte_budget() {
+    let before = tempfile::tempdir().expect("before dir");
+    let after = tempfile::tempdir().expect("after dir");
+    std::fs::write(before.path().join("file.txt"), "123").expect("before contents");
+    std::fs::write(after.path().join("file.txt"), "456").expect("after contents");
+
+    let error = read_diff_snapshots(before.path(), after.path(), 5)
+        .expect_err("both snapshots share one contents budget");
+
+    assert!(matches!(
+        error,
+        PatchCommitError::UnsupportedFile {
+            path,
+            reason: "both package snapshots cannot contain more than 64 MiB of file contents in WebContainers",
+        } if path.ends_with("file.txt")
+    ));
 }
 
 #[test]
@@ -53,8 +73,30 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
         error,
         PatchCommitError::UnsupportedFile {
             path: error_path,
-            reason: "packages larger than 128 MiB cannot be patched in WebContainers",
+            reason: "both package snapshots cannot contain more than 64 MiB of file contents in WebContainers",
         } if error_path == path.to_string_lossy()
+    ));
+}
+
+#[test]
+fn diff_generation_rejects_rewrites_that_exceed_the_work_limit() {
+    let before = "before\n".repeat(2300);
+    let after = "after\n".repeat(2300);
+    let before_file = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
+    let after_file = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    assert!(matches!(
+        append_changed_file_diff(
+            &mut output,
+            Path::new("rewrite.txt"),
+            Some(&before_file),
+            Some(&after_file)
+        ),
+        Err(PatchCommitError::UnsupportedFile {
+            reason: "large file changes cannot be diffed in WebContainers",
+            ..
+        })
     ));
 }
 
@@ -141,6 +183,41 @@ fn diff_generation_ignores_cr_at_end_of_line() {
         .expect("diff line-ending change");
 
     assert_eq!(output, "");
+}
+
+#[test]
+fn diff_generation_rejects_binary_changes_that_only_look_like_line_endings() {
+    let before = DiffFile { contents: vec![0, b'\r', b'\n'], is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: vec![0, b'\n'], is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    assert!(super::contents_changed(Some(&before), Some(&after)));
+    assert!(matches!(
+        append_changed_file_diff(&mut output, Path::new("binary.bin"), Some(&before), Some(&after)),
+        Err(PatchCommitError::UnsupportedFile {
+            reason: "binary files cannot be patched in WebContainers",
+            ..
+        })
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn diff_generation_rejects_non_utf8_paths() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let before = DiffFile { contents: b"before\n".to_vec(), is_symlink: false, mode: "100644" };
+    let after = DiffFile { contents: b"after\n".to_vec(), is_symlink: false, mode: "100644" };
+    let name = Path::new(std::ffi::OsStr::from_bytes(b"invalid-\xff.txt"));
+    let mut output = String::new();
+
+    assert!(matches!(
+        append_changed_file_diff(&mut output, name, Some(&before), Some(&after)),
+        Err(PatchCommitError::UnsupportedFile {
+            reason: "file names must be valid UTF-8 in WebContainers",
+            ..
+        })
+    ));
 }
 
 #[test]
