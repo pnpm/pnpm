@@ -1,4 +1,4 @@
-//! Resolves `<alias>@tool:<name>@<selector>` dependencies, where `<name>` is
+//! Resolves `<alias>@aqua:<name>@<selector>` dependencies, where `<name>` is
 //! a tool of the [aqua registry](https://github.com/aquaproj/aqua-registry):
 //! a command-line tool installed from the archive its publisher releases.
 

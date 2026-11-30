@@ -107,7 +107,7 @@ impl AuthHeaders {
         let registries = self.transport.http_registries()?;
         if registries.is_empty()
             || self.route_hook.is_some()
-            || (package.contains("@runtime:") || package.contains("@tool:"))
+            || (package.contains("@runtime:") || package.contains("@aqua:"))
         {
             return None;
         }

@@ -232,11 +232,11 @@ pub enum AddError {
     #[diagnostic(code(ERR_PNPM_TOOL_RESOLUTION_FAILURE))]
     ResolveTool(#[error(source)] pnpm_resolving_resolver_base::ResolveError),
 
-    #[display("{name} is a registry tool, which can only be a development dependency")]
+    #[display("{name} is an aqua tool, which can only be a development dependency")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the tool: protocol."
+            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua: protocol."
         )
     )]
     ToolOutsideDevDependencies {

@@ -7,7 +7,7 @@
 //! store no protocol and read back as `runtime:`.
 
 pub use registry_tool::{
-    BUILT_IN_TOOLS,
+    AQUA_PROTOCOL,
     RegistryToolRequest,
 };
 

@@ -263,14 +263,14 @@ pub enum ResolveDependencyTreeError {
         specifier: String,
     },
 
-    /// An importer lists a registry tool outside `devDependencies`.
+    /// An importer lists an aqua tool outside `devDependencies`.
     #[display(
-        "The {field} field named '{dep_name}' of package '{project_id}' asks for a registry tool: '{specifier}'"
+        "The {field} field named '{dep_name}' of package '{project_id}' asks for an aqua tool: '{specifier}'"
     )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "A registry tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know the tool: protocol."
+            "An aqua tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know the aqua: protocol."
         )
     )]
     RegistryToolOutsideDevDependencies {
@@ -281,11 +281,11 @@ pub enum ResolveDependencyTreeError {
         specifier: String,
     },
 
-    /// A dependency's manifest asks for a registry tool.
-    #[display("{parent} depends on a registry tool: '{alias}@{specifier}'")]
+    /// A dependency's manifest asks for an aqua tool.
+    #[display("{parent} depends on an aqua tool: '{alias}@{specifier}'")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_IN_DEPENDENCY),
-        help("Only a project of the workspace can list a registry tool, in its devDependencies.")
+        help("Only a project of the workspace can list an aqua tool, in its devDependencies.")
     )]
     RegistryToolInDependency {
         #[error(not(source))]

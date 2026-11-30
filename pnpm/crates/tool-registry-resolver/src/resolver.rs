@@ -52,7 +52,7 @@ const REGISTRY_REPOSITORY: &str = "aquaproj/aqua-registry";
 /// How many pages of a repository's releases are searched.
 const MAX_PAGES: usize = 5;
 
-/// Resolves `<alias>@tool:<name>@<selector>`, where `<name>` is a tool of
+/// Resolves `<alias>@aqua:<name>@<selector>`, where `<name>` is a tool of
 /// the registry.
 pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
@@ -268,11 +268,8 @@ fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<En
         .map_err(|reason| boxed(ToolResolverError::Entry { name: spec.name.to_string(), reason }))
 }
 
-/// The registry tool `wanted_dependency` asks for. A dependency named after
-/// a tool pnpm resolves itself is left to that tool's resolver.
 fn requested_tool(wanted_dependency: &WantedDependency) -> Option<ToolSpec<'_>> {
-    let alias = wanted_dependency.alias.as_deref().unwrap_or_default();
-    ToolSpec::of_dependency(alias, wanted_dependency.bare_specifier.as_deref()?)
+    ToolSpec::parse(wanted_dependency.bare_specifier.as_deref()?)
 }
 
 #[cfg(test)]

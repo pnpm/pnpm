@@ -29,11 +29,11 @@ pub enum ToolResolverError {
     )]
     NoMatureMatchingVersion { name: String, version: String, selector: String },
 
-    #[display("The tool registry has no release that pnpm may read")]
+    #[display("The aqua registry has no release that pnpm may read")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_REGISTRY_REVISION),
         help(
-            "A release of the tool registry waits for minimumReleaseAge, as a new version of a package does."
+            "A release of the aqua registry waits for minimumReleaseAge, as a new version of a package does."
         )
     )]
     NoRegistryRevision,
@@ -51,12 +51,12 @@ pub enum ToolResolverError {
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_DOWNLOADS),
         help(
-            "The release may lack the files the tool registry names, or publish them without a checksum for this platform."
+            "The release may lack the files the aqua registry names, or publish them without a checksum for this platform."
         )
     )]
     NoDownloads { name: String, version: String },
 
-    #[display("The tool registry's entry of {name} cannot be read: {reason}")]
+    #[display("The aqua registry's entry of {name} cannot be read: {reason}")]
     #[diagnostic(code(ERR_PNPM_TOOL_REGISTRY_ENTRY))]
     Entry {
         name: String,

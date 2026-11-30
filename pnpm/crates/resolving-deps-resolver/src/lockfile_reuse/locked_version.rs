@@ -6,11 +6,15 @@ use node_semver::{
 use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
+    Prefix,
     RegistryContext,
     ResolvedDependencySpec,
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
-use pnpm_tool_protocol::strip_tool_protocol;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    strip_tool_protocol,
+};
 
 /// Whether `bare_specifier` admits the version `spec` locked as `key` for
 /// the importer dependency `alias`. `None` when the locked version or the
@@ -22,19 +26,14 @@ pub(super) fn admits_locked_version(
     registries: &RegistryContext,
 ) -> Option<bool> {
     let ver_peer = spec.version.ver_peer()?;
-    if ver_peer.prefix().is_tool() {
-        // A registry tool's version part names the tool before its version.
-        let tool_version = ver_peer
-            .registry_tool()
-            .and_then(|(_, version)| version.parse().ok());
-        let locked_version = match &tool_version {
-            Some(version) => version,
-            None => ver_peer.version_semver()?,
-        };
+    if let Some((_, version)) = ver_peer.registry_tool() {
+        return Some(aqua_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
+    }
+    if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
             &spec.specifier,
             bare_specifier,
-            locked_version,
+            ver_peer.version_semver()?,
         ));
     }
     locked_child_admits(alias, key, bare_specifier, registries)
@@ -45,7 +44,7 @@ pub(super) fn admits_locked_version(
 /// a selector against, so a selector without a range admits nothing. `None`
 /// when `key` is not a runtime.
 pub(super) fn runtime_child_admits(key: &PkgNameVerPeer, bare_specifier: &str) -> Option<bool> {
-    if !key.suffix.prefix().is_tool() {
+    if key.suffix.prefix() != Prefix::Runtime {
         return None;
     }
     let locked_version = key.suffix.version_semver()?;
@@ -77,6 +76,26 @@ fn runtime_selector_keeps_locked_version(
     }
 }
 
+/// Whether an `aqua:` dependency keeps its locked version: the edited
+/// specifier names the same tool, and its range admits `locked_version`. A
+/// selector that is not a range keeps it only when it is unchanged.
+fn aqua_selector_keeps_locked_version(
+    locked_specifier: &str,
+    bare_specifier: &str,
+    locked_version: &str,
+) -> bool {
+    let (Some(locked), Some(wanted)) =
+        (RegistryToolRequest::parse(locked_specifier), RegistryToolRequest::parse(bare_specifier))
+    else {
+        return locked_specifier == bare_specifier;
+    };
+    let range = wanted.selector.parse::<Range>().ok();
+    match (range, locked_version.parse::<Version>()) {
+        (Some(range), Ok(version)) => locked.name == wanted.name && range.satisfies(&version),
+        _ => locked == wanted,
+    }
+}
+
 /// A release channel such as `rc` or `nightly` publishes only prereleases,
 /// so a runtime range matches them the way the runtime resolvers pick.
 fn runtime_range(range: &str) -> Option<IncludePrereleaseRange> {
@@ -87,14 +106,6 @@ fn runtime_range(range: &str) -> Option<IncludePrereleaseRange> {
 }
 
 fn split_release_channel(selector: &str) -> (Option<&str>, &str) {
-    // The name of a registry tool takes the place of a channel:
-    // `jqlang/jq@^1.8.2` keeps only a pin of `jqlang/jq`.
-    if let Some(named) = selector
-        .split_once('@')
-        .filter(|(name, _)| name.contains('/'))
-    {
-        return (Some(named.0), named.1);
-    }
     match selector.split_once('/') {
         Some((channel, range)) => (Some(channel), range),
         None => (None, selector),

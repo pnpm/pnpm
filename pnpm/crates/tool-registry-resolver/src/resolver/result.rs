@@ -13,7 +13,7 @@ use pnpm_resolving_resolver_base::{
     ResolvedPackageInfo,
     WantedDependency,
 };
-use pnpm_tool_protocol::TOOL_PROTOCOL;
+use pnpm_tool_protocol::AQUA_PROTOCOL;
 
 use crate::spec::ToolSpec;
 
@@ -44,7 +44,7 @@ impl Resolved<'_> {
             "bin": host_commands(&self.resolution),
         });
         ResolveResult {
-            id: format!("{name}@{TOOL_PROTOCOL}{}", spec.locked_version(version)).into(),
+            id: format!("{name}@{AQUA_PROTOCOL}{}", spec.locked_version(version)).into(),
             resolution: self.resolution,
             resolved_via: RESOLVED_VIA.to_string(),
             normalized_bare_specifier: Some(spec.with_selector(spec.selector)),

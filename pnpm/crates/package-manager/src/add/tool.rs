@@ -1,4 +1,4 @@
-//! Adding a tool of the tool registry: `pnpm add gh@tool:cli/cli@2`.
+//! Adding a tool of the aqua registry: `pnpm add gh@aqua:cli/cli@2`.
 
 use super::{
     AddError,
@@ -57,7 +57,7 @@ pub(super) async fn resolve_added_tool(
 /// The manifest groups a registry tool is written to. A tool is a
 /// development dependency: any other group would be installed by the
 /// consumers of a published package, with package managers that do not know
-/// the `tool:` protocol.
+/// the `aqua:` protocol.
 pub(super) fn tool_dependency_groups(
     requested: Option<&[DependencyGroup]>,
     package_name: &str,

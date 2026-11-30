@@ -309,7 +309,7 @@ fn collect_deps(
         if bundled.contains(name.as_str()) {
             continue;
         }
-        if RegistryToolRequest::of_dependency(name, range_str).is_some() {
+        if RegistryToolRequest::parse(range_str).is_some() {
             return Err(ResolveDependencyTreeError::RegistryToolInDependency {
                 parent: parent.to_string(),
                 alias: name.clone(),
@@ -372,7 +372,7 @@ pub(super) fn reject_registry_tools<'a>(
 ) -> Result<(), ResolveDependencyTreeError> {
     let tool = wanted
         .into_iter()
-        .find(|(alias, specifier)| RegistryToolRequest::of_dependency(alias, specifier).is_some());
+        .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
     match tool {
         Some((alias, specifier)) => Err(ResolveDependencyTreeError::RegistryToolInDependency {
             parent: render_parent(result),

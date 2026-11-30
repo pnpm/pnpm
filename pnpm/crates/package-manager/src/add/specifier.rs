@@ -220,9 +220,7 @@ pub(super) async fn bare_save_specifier(
     }
     // `AddSelector::parse` already resolved a registry tool to the specifier
     // it saves.
-    if let Some(spec) = explicit_spec.filter(|spec| {
-        RegistryToolRequest::of_dependency(package_name, spec).is_some()
-    }) {
+    if let Some(spec) = explicit_spec.filter(|spec| RegistryToolRequest::parse(spec).is_some()) {
         return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(

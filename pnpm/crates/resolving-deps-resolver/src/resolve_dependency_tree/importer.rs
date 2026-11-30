@@ -194,9 +194,7 @@ fn validate_registry_tools(
                         .unwrap_or(Cow::Borrowed(range)),
                 )
             })
-            .find(|(alias, specifier)| {
-                RegistryToolRequest::of_dependency(alias, specifier).is_some()
-            });
+            .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
         if let Some((dep_name, specifier)) = listed {
             return Err(ResolveDependencyTreeError::RegistryToolOutsideDevDependencies {
                 dep_name: dep_name.to_string(),

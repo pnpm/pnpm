@@ -105,8 +105,8 @@ pub enum Prefix {
     /// `runtime:`: runtime dependency specifier (`node@runtime:`,
     /// `deno@runtime:`, `bun@runtime:`).
     Runtime,
-    /// `tool:`: a tool of the tool registry (`jq@tool:jqlang/jq@1.8.2`).
-    Tool,
+    /// `aqua:`: a tool of the aqua registry (`jq@aqua:jqlang/jq@1.8.2`).
+    Aqua,
 }
 
 impl Prefix {
@@ -117,7 +117,7 @@ impl Prefix {
         match self {
             Prefix::None => "",
             Prefix::Runtime => "runtime:",
-            Prefix::Tool => "tool:",
+            Prefix::Aqua => "aqua:",
         }
     }
 
@@ -125,7 +125,7 @@ impl Prefix {
     /// not from a package registry.
     #[must_use]
     pub const fn is_tool(self) -> bool {
-        matches!(self, Prefix::Runtime | Prefix::Tool)
+        matches!(self, Prefix::Runtime | Prefix::Aqua)
     }
 }
 
@@ -144,16 +144,15 @@ impl PkgVerPeer {
         &self.version
     }
 
-    /// The registry name and the version of a registry tool. A tool's
-    /// version part names the tool before its version, under the `tool:`
-    /// prefix: `tool:jqlang/jq@1.8.2`.
+    /// The registry name and the version of an aqua tool. A tool's version
+    /// part names the tool before its version: `aqua:jqlang/jq@1.8.2`.
     #[must_use]
     pub fn registry_tool(&self) -> Option<(&'_ str, &'_ str)> {
         let VersionPart::NonSemver(text) = &self.version else {
             return None;
         };
         let (name, version) = text.rsplit_once('@')?;
-        (self.prefix == Prefix::Tool).then_some((name, version))
+        (self.prefix == Prefix::Aqua).then_some((name, version))
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -308,7 +307,7 @@ impl FromStr for PkgVerPeer {
         // scheme prefix flush against the semver, e.g.
         // `runtime:22.0.0`, splitting it off here keeps the
         // parenthesis-based peer-suffix detection below unchanged.
-        let scheme = [Prefix::Runtime, Prefix::Tool]
+        let scheme = [Prefix::Runtime, Prefix::Aqua]
             .into_iter()
             .find_map(|prefix| Some((prefix, value.strip_prefix(prefix.as_str())?)));
         let (prefix, body) = scheme.unwrap_or((Prefix::None, value));

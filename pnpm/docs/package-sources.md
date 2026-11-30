@@ -74,37 +74,37 @@ pnx yarn@tool:4 --version
 
 Added in: v12.26.0 (pnpm v12 only)
 
-The `tool:` protocol also installs a command-line tool from the archive its publisher releases, such as jq, ripgrep, or the GitHub CLI. The tool is named as in the [aqua registry](https://github.com/aquaproj/aqua-registry), which records where each tool's releases are and which file belongs to which platform.
+The `aqua:` protocol installs a command-line tool from the archive its publisher releases, such as jq, ripgrep, or the GitHub CLI. The tool is named as in the [aqua registry](https://github.com/aquaproj/aqua-registry), which records where each tool's releases are and which file belongs to which platform.
 
 ```sh
-pnpm add tool:jqlang/jq
-pnpm add gh@tool:cli/cli@2
-pnx tool:BurntSushi/ripgrep --version
+pnpm add aqua:jqlang/jq
+pnpm add gh@aqua:cli/cli@2
+pnx aqua:BurntSushi/ripgrep --version
 ```
 
 ```json title="package.json"
 {
   "devDependencies": {
-    "jq": "tool:jqlang/jq@^1.8.2",
-    "gh": "tool:cli/cli@^2.106.0"
+    "jq": "aqua:jqlang/jq@^1.8.2",
+    "gh": "aqua:cli/cli@^2.106.0"
   }
 }
 ```
 
-The entry has the form `"<alias>": "tool:<name>@<selector>"`:
+The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 
 * `<name>` is the tool's name in the registry, which is usually `<owner>/<repository>`.
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
 * `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
-`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add tool:cli/cli` lists it as `cli`, and `pnpm add gh@tool:cli/cli` as `gh`.
+`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
 A tool can only be a development dependency:
 
 * `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
 * A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
 
-`pnpm-lock.yaml` records the tool as `<name>@tool:<registry name>@<version>`, such as `jq@tool:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
+`pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads the file for the platform it runs on and computes it. Other platforms then have no entry in the lockfile.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.

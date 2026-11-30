@@ -1,17 +1,9 @@
-//! The request for a registry tool: `tool:<name>@<selector>`.
+//! The request for a tool of the aqua registry: `aqua:<name>@<selector>`.
 
-use crate::{
-    RUNTIME_PROTOCOL,
-    TOOL_PROTOCOL,
-    strip_tool_protocol,
-};
+/// The protocol of a tool of the [aqua registry](https://github.com/aquaproj/aqua-registry).
+pub const AQUA_PROTOCOL: &str = "aqua:";
 
-/// The tools pnpm has a resolver of its own for. A dependency of one of
-/// these names is never a registry tool, whatever its specifier holds: a
-/// Node.js release channel, `node@tool:rc/24`, also has a slash in it.
-pub const BUILT_IN_TOOLS: [&str; 4] = ["node", "deno", "bun", "yarn"];
-
-/// A tool of the tool registry that a specifier asks for.
+/// A tool of the aqua registry that a specifier asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegistryToolRequest<'a> {
     /// The tool's name in the registry, such as `jqlang/jq`.
@@ -21,12 +13,12 @@ pub struct RegistryToolRequest<'a> {
 }
 
 impl<'a> RegistryToolRequest<'a> {
-    /// `None` when `bare_specifier` is not a `tool:` specifier that names a
-    /// registry tool. A registry name has at least two segments, which is
-    /// what tells it from the version of a built-in tool.
+    /// `None` when `bare_specifier` is not an `aqua:` specifier that names a
+    /// tool. A name has at least two segments of letters, digits, `.`, `_`,
+    /// and `-`.
     #[must_use]
     pub fn parse(bare_specifier: &'a str) -> Option<Self> {
-        let request = strip_tool_protocol(bare_specifier)?;
+        let request = bare_specifier.strip_prefix(AQUA_PROTOCOL)?;
         let (name, selector) = request
             .split_once('@')
             .unwrap_or((request, ""));
@@ -39,34 +31,18 @@ impl<'a> RegistryToolRequest<'a> {
         (name.contains('/') && name.split('/').all(is_segment)).then_some(Self { name, selector })
     }
 
-    /// The registry tool that the dependency `alias` asks for with
-    /// `bare_specifier`. `None` for an alias pnpm has a resolver of its own
-    /// for.
-    #[must_use]
-    pub fn of_dependency(alias: &str, bare_specifier: &'a str) -> Option<Self> {
-        if BUILT_IN_TOOLS.contains(&alias) {
-            return None;
-        }
-        Self::parse(bare_specifier)
-    }
-
     /// The request of a command-line selector and the alias it gives the
-    /// tool: `gh@tool:cli/cli@2`, or `tool:cli/cli@2` without an alias.
+    /// tool: `gh@aqua:cli/cli@2`, or `aqua:cli/cli@2` without an alias.
     #[must_use]
     pub fn from_selector(selector: &'a str) -> Option<(Option<&'a str>, Self)> {
         if let Some(request) = Self::parse(selector) {
             return Some((None, request));
         }
-        [TOOL_PROTOCOL, RUNTIME_PROTOCOL]
-            .into_iter()
-            .find_map(|protocol| {
-                let start = selector
-                    .find(&format!("@{protocol}"))
-                    .filter(|start| *start > 0)?;
-                let alias = &selector[..start];
-                let request = Self::of_dependency(alias, &selector[start + 1..])?;
-                Some((Some(alias), request))
-            })
+        let start = selector
+            .find(&format!("@{AQUA_PROTOCOL}"))
+            .filter(|start| *start > 0)?;
+        let alias = &selector[..start];
+        Some((Some(alias), Self::parse(&selector[start + 1..])?))
     }
 
     /// The version part of the tool's lockfile key for `version`, without
@@ -92,7 +68,7 @@ impl<'a> RegistryToolRequest<'a> {
     /// The specifier that selects `selector` of this tool.
     #[must_use]
     pub fn with_selector(&self, selector: &str) -> String {
-        format!("{TOOL_PROTOCOL}{}@{selector}", self.name)
+        format!("{AQUA_PROTOCOL}{}@{selector}", self.name)
     }
 }
 

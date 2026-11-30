@@ -193,7 +193,7 @@ fn reuses_a_locked_runtime_the_widened_range_still_admits() {
 
 #[test]
 fn reuses_a_locked_registry_tool_the_edited_range_still_admits() {
-    let lockfile = single_dep_lockfile("jq", "tool:jqlang/jq@^1.8.0", "tool:jqlang/jq@1.8.2");
+    let lockfile = single_dep_lockfile("jq", "aqua:jqlang/jq@^1.8.0", "aqua:jqlang/jq@1.8.2");
     let reusable = |bare_specifier: &str| {
         reusable_importer_dep(
             &lockfile,
@@ -204,10 +204,10 @@ fn reuses_a_locked_registry_tool_the_edited_range_still_admits() {
         )
         .map(|key| key.to_string())
     };
-    assert_eq!(reusable("tool:jqlang/jq@^1.7.0").as_deref(), Some("jq@tool:jqlang/jq@1.8.2"));
-    assert_eq!(reusable("tool:jqlang/jq@^2.0.0"), None);
+    assert_eq!(reusable("aqua:jqlang/jq@^1.7.0").as_deref(), Some("jq@aqua:jqlang/jq@1.8.2"));
+    assert_eq!(reusable("aqua:jqlang/jq@^2.0.0"), None);
     // Another tool is never satisfied by this one's version.
-    assert_eq!(reusable("tool:other/jq@^1.7.0"), None);
+    assert_eq!(reusable("aqua:other/jq@^1.7.0"), None);
 }
 
 #[test]

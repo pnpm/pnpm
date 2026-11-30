@@ -136,10 +136,10 @@ async fn a_range_resolves_to_the_newest_release_with_a_hash_for_every_platform()
     let mut server = Server::new_async().await;
     let releases = two_releases(&server);
     serve(&mut server, ENTRY, releases).await;
-    let result = resolve(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.3.0");
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
     assert_eq!(result.alias.as_deref(), Some("tool"));
-    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("tool:acme/tool@^1.0.0"));
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^1.0.0"));
     assert_eq!(result.package.published_at.as_deref(), Some("2026-02-15T00:00:00Z"));
     let manifest = result.package.manifest.unwrap();
     assert_eq!(manifest["name"], "tool");
@@ -166,9 +166,9 @@ async fn a_release_newer_than_the_cutoff_is_passed_over() {
     serve(&mut server, ENTRY, releases).await;
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
-    let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
-    let message = failure(&server, "tool:acme/tool@^1.3.0", &opts).await;
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+    let message = failure(&server, "aqua:acme/tool@^1.3.0", &opts).await;
     assert!(
         message.contains("acme/tool 1.3.0 matches ^1.3.0 but was released too recently"),
         "{message}",
@@ -182,7 +182,7 @@ async fn the_registry_is_read_at_a_revision_the_cutoff_allows() {
     let old = serve(&mut server, ENTRY, releases).await;
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
-    resolve(&server, "tool:acme/tool@1.2.0", &opts).await;
+    resolve(&server, "aqua:acme/tool@1.2.0", &opts).await;
     old.assert_async().await;
 }
 
@@ -191,12 +191,12 @@ async fn a_selector_no_release_matches_is_an_error() {
     let mut server = Server::new_async().await;
     let releases = two_releases(&server);
     serve(&mut server, ENTRY, releases).await;
-    let message = failure(&server, "tool:acme/tool@^2.0.0", &ResolveOptions::default()).await;
+    let message = failure(&server, "aqua:acme/tool@^2.0.0", &ResolveOptions::default()).await;
     assert_eq!(message, "No release of acme/tool matches ^2.0.0");
     let prereleases = serde_json::json!([{"tag_name": "v3.0.0-rc.1"}]);
     let mut server = Server::new_async().await;
     serve(&mut server, ENTRY, prereleases).await;
-    let message = failure(&server, "tool:acme/tool", &ResolveOptions::default()).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
     assert_eq!(message, "No release of acme/tool matches latest");
 }
 
@@ -212,7 +212,7 @@ async fn the_host_download_is_hashed_when_the_release_reports_no_digest() {
         .expect(1)
         .create_async()
         .await;
-    let result = resolve(&server, "tool:acme/tool", &ResolveOptions::default()).await;
+    let result = resolve(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
     let LockfileResolution::Variations(variations) = result.resolution else {
         panic!("a tool resolves to variations");
     };
@@ -232,7 +232,7 @@ async fn a_tool_pnpm_cannot_install_is_an_error_that_names_the_reason() {
     let entry = "packages:\n  - type: go_install\n    repo_owner: acme\n    repo_name: tool\n";
     let releases = two_releases(&server);
     serve(&mut server, entry, releases).await;
-    let message = failure(&server, "tool:acme/tool", &ResolveOptions::default()).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
     assert_eq!(
         message,
         "acme/tool 1.3.0 cannot be installed: tools of type go_install are not supported",
@@ -244,19 +244,19 @@ async fn a_release_without_the_files_the_entry_names_is_an_error() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([{"tag_name": "v1.0.0", "assets": []}]);
     serve(&mut server, ENTRY, releases).await;
-    let message = failure(&server, "tool:acme/tool", &ResolveOptions::default()).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
     assert!(message.contains("has no download pnpm can verify"), "{message}");
 }
 
 #[tokio::test]
 async fn a_specifier_that_names_no_registry_tool_is_left_to_other_resolvers() {
     let server = Server::new_async().await;
-    for specifier in ["tool:24", "^1.0.0", "npm:acme@1"] {
+    for specifier in ["tool:24", "tool:acme/tool@1", "^1.0.0", "npm:acme@1"] {
         let result =
             resolver(&server).resolve(&wanted(specifier), &ResolveOptions::default()).await;
         assert!(result.unwrap().is_none(), "{specifier}");
     }
-    // A Node.js release channel has a slash in it too.
+    // A Node.js release channel has a slash in it, as an aqua name does.
     let node = WantedDependency {
         alias: Some("node".to_string()),
         bare_specifier: Some("tool:rc/24.1.0".to_string()),
@@ -274,15 +274,15 @@ async fn a_locked_tool_is_kept_without_a_request() {
     });
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
-        id: "tool@tool:acme/tool@1.2.0".to_string().into(),
+        id: "tool@aqua:acme/tool@1.2.0".to_string().into(),
         name: Some("tool".to_string()),
         version: Some("1.2.0".to_string()),
         resolution,
         published_at: None,
         manifest: None,
     });
-    let result = resolve(&server, "tool:acme/tool@^1.0.0", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
 }
 
 #[tokio::test]
@@ -291,7 +291,7 @@ async fn the_latest_version_ignores_the_range_unless_asked_to_keep_it() {
     let releases = serde_json::json!([{"tag_name": "v2.0.0"}, {"tag_name": "v1.3.0"}]);
     serve(&mut server, ENTRY, releases).await;
     let latest = |compatible| LatestQuery {
-        wanted_dependency: wanted("tool:acme/tool@^1.0.0"),
+        wanted_dependency: wanted("aqua:acme/tool@^1.0.0"),
         compatible,
         current_version: None,
     };
@@ -331,7 +331,7 @@ async fn the_selected_version_is_found_without_a_download() {
     let releases =
         serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
     serve(&mut server, ENTRY, releases).await;
-    let spec = pnpm_tool_protocol::RegistryToolRequest::parse("tool:acme/tool").unwrap();
+    let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
     assert_eq!(resolver(&server).selected_version(&spec, None).await.unwrap(), "1.0.0");
 }
 
@@ -342,7 +342,7 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
     serve(&mut server, ENTRY, releases).await;
     let aliased = WantedDependency {
         alias: Some("anything".to_string()),
-        bare_specifier: Some("tool:acme/tool@^1.0.0".to_string()),
+        bare_specifier: Some("aqua:acme/tool@^1.0.0".to_string()),
         ..WantedDependency::default()
     };
     let result = resolver(&server)
@@ -350,7 +350,7 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.3.0");
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
     assert_eq!(result.alias.as_deref(), Some("anything"));
     assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }
@@ -398,8 +398,8 @@ async fn a_registry_revision_the_cutoff_allows_is_looked_for_on_older_pages() {
         .await;
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
-    let result = resolve(&server, "tool:acme/tool", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.2.0");
+    let result = resolve(&server, "aqua:acme/tool", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
 }
 
 #[tokio::test]
@@ -408,8 +408,8 @@ async fn no_registry_revision_newer_than_the_cutoff_allows_is_read() {
     serve_registry_page(&mut server, 1, new_registry_releases(3)).await;
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
-    let message = failure(&server, "tool:acme/tool", &opts).await;
-    assert_eq!(message, "The tool registry has no release that pnpm may read");
+    let message = failure(&server, "aqua:acme/tool", &opts).await;
+    assert_eq!(message, "The aqua registry has no release that pnpm may read");
 }
 
 #[tokio::test]
@@ -428,7 +428,7 @@ async fn a_failed_request_for_the_latest_version_is_an_error() {
         .create_async()
         .await;
     let query = LatestQuery {
-        wanted_dependency: wanted("tool:acme/tool@^1.0.0"),
+        wanted_dependency: wanted("aqua:acme/tool@^1.0.0"),
         compatible: false,
         current_version: None,
     };
@@ -468,8 +468,8 @@ async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
         .with_body(old.to_string())
         .create_async()
         .await;
-    let result = resolve(&server, "tool:acme/tool@1.0.0", &ResolveOptions::default()).await;
-    assert_eq!(result.id.to_string(), "tool@tool:acme/tool@1.0.0");
-    let message = failure(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    let result = resolve(&server, "aqua:acme/tool@1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.0.0");
+    let message = failure(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
     assert_eq!(message, "No release of acme/tool matches ^1.0.0");
 }

@@ -309,11 +309,7 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     emit_initial_package_manifest::<Reporter>(manifest);
 
     for dependency in &resolved_dependencies {
-        let is_tool = RegistryToolRequest::of_dependency(
-            &dependency.package_name,
-            &dependency.manifest_specifier,
-        )
-        .is_some();
+        let is_tool = RegistryToolRequest::parse(&dependency.manifest_specifier).is_some();
         let groups = if is_tool {
             super::tool::tool_dependency_groups(dependency_groups, &dependency.package_name)?
         } else {

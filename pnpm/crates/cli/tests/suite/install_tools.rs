@@ -22,7 +22,7 @@ fn command(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").unwrap().with_current_dir(workspace)
 }
 
-/// A lockfile that pins `tool:acme/tool@^1.2.0` to a program served at
+/// A lockfile that pins `aqua:acme/tool@^1.2.0` to a program served at
 /// `url`, for the host only.
 fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
     let command_path = if host_platform() == "win32" { "tool.exe" } else { "tool" };
@@ -32,14 +32,14 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
             ".": {
                 "devDependencies": {
                     "tool": {
-                        "specifier": "tool:acme/tool@^1.2.0",
-                        "version": "tool:acme/tool@1.2.3",
+                        "specifier": "aqua:acme/tool@^1.2.0",
+                        "version": "aqua:acme/tool@1.2.3",
                     },
                 },
             },
         },
         "packages": {
-            "tool@tool:acme/tool@1.2.3": {
+            "tool@aqua:acme/tool@1.2.3": {
                 "hasBin": true,
                 "version": "1.2.3",
                 "resolution": {
@@ -57,7 +57,7 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
                 },
             },
         },
-        "snapshots": { "tool@tool:acme/tool@1.2.3": {} },
+        "snapshots": { "tool@aqua:acme/tool@1.2.3": {} },
     });
     fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
         .unwrap();
@@ -81,7 +81,7 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
         .with_body(SCRIPT)
         .expect(1)
         .create();
-    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    let manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let url = format!("{}/tool-download", server.url());
     write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
@@ -129,7 +129,7 @@ fn no_runtime_still_installs_a_tool() {
         .with_body(SCRIPT)
         .expect(1)
         .create();
-    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    let manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let url = format!("{}/tool-download", server.url());
     write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
@@ -152,7 +152,7 @@ fn a_download_that_does_not_match_its_hash_is_not_installed() {
         .mock("GET", "/tool-download")
         .with_body("something else")
         .create();
-    let manifest = json!({ "devDependencies": { "tool": "tool:acme/tool@^1.2.0" } });
+    let manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let url = format!("{}/tool-download", server.url());
     write_tool_lockfile(&workspace, &url, &integrity_of(SCRIPT.as_bytes()));
@@ -173,7 +173,7 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
     for field in ["dependencies", "optionalDependencies"] {
         let root = tempfile::tempdir().unwrap();
         let workspace = prepare_workspace(&root, "");
-        let manifest = json!({ "name": "app", field: { "tool": "tool:acme/tool@^1.2.0" } });
+        let manifest = json!({ "name": "app", field: { "tool": "aqua:acme/tool@^1.2.0" } });
         fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
 
         let output = command(&workspace)
@@ -184,7 +184,7 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         let expected =
-            format!("The {field} field named 'tool' of package 'app' asks for a registry tool");
+            format!("The {field} field named 'tool' of package 'app' asks for an aqua tool");
         assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
         assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
     }
@@ -193,7 +193,7 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
 #[test]
 fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
     let root = tempfile::tempdir().unwrap();
-    let workspace = prepare_workspace(&root, "catalog:\n  tool: tool:acme/tool@^1.2.0\n");
+    let workspace = prepare_workspace(&root, "catalog:\n  tool: aqua:acme/tool@^1.2.0\n");
     let manifest = json!({ "name": "app", "dependencies": { "tool": "catalog:" } });
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
 
@@ -204,7 +204,7 @@ fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "The dependencies field named 'tool' of package 'app' asks for a registry tool";
+    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua tool";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
 }
 
@@ -219,7 +219,7 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         let dependency_manifest = json!({
             "name": "vendored",
             "version": "1.0.0",
-            field: { "tool": "tool:acme/tool@^1.2.0" },
+            field: { "tool": "aqua:acme/tool@^1.2.0" },
         });
         fs::write(dependency.join("package.json"), dependency_manifest.to_string()).unwrap();
         let manifest = json!({ "name": "app", "dependencies": { "vendored": "file:./vendored" } });
@@ -233,7 +233,7 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            stderr.contains("depends on a registry tool: 'tool@tool:acme/tool@^1.2.0'"),
+            stderr.contains("depends on an aqua tool: 'tool@aqua:acme/tool@^1.2.0'"),
             "{field}: stderr was:\n{stderr}",
         );
     }
