@@ -89,6 +89,8 @@ fn every_clap_command_has_a_webcontainer_classification() {
             "mode:metadata-rollback",
             "mode:native-dependency-builds",
             "mode:package-manager-version-switch",
+            "mode:patch-commit-binary-files",
+            "mode:patch-commit-text-files",
             "mode:permission-inheritance-race",
             "mode:pnpm-pm-dispatch",
             "mode:pnpmfile-hooks",
