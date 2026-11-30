@@ -44,7 +44,7 @@ pub fn inconsistent_catalog_dependency<'a>(
     importer
         .dependencies_by_groups([Prod, Dev, Optional])
         .find_map(|(alias, dep)| {
-            let catalog = pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dep.specifier)?;
+            let catalog = pnpm_catalogs_types::parse_catalog_protocol(&dep.specifier)?;
             let entry = catalogs
                 .get(catalog)?
                 .get(&alias.to_string())?;

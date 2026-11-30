@@ -5976,7 +5976,6 @@ dependencies = [
  "miette 7.6.0",
  "node-semver",
  "pipe-trait",
- "pnpm-catalogs-protocol-parser",
  "pnpm-catalogs-types",
  "pnpm-crypto-hash",
  "pnpm-deps-path",
