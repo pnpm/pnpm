@@ -35,6 +35,7 @@ pub mod remove_quarantine;
 pub mod report_direct_dependency_changes;
 pub mod retry_config;
 pub mod safe_join_modules_dir;
+pub mod side_effects_cache_key;
 pub mod store_init;
 pub mod symlink_direct_dependencies;
 pub mod symlink_package;
@@ -126,6 +127,7 @@ pub use phase_options::{
     LinkLockfiles,
     LinkPackageData,
     LinkProjects,
+    PresentBuilds,
     PriorHoistedState,
     PriorLinkState,
     PruneTreeOptions,
@@ -145,6 +147,10 @@ pub use remote_cache_options::{
     artifact_store_options,
 };
 pub use safe_join_modules_dir::*;
+pub use side_effects_cache_key::{
+    SideEffectsCacheKey,
+    SideEffectsCacheKeyError,
+};
 pub use symlink_direct_dependencies::*;
 pub use symlink_package::*;
 pub use validate_lockfile_paths::*;

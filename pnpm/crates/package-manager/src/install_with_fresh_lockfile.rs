@@ -310,8 +310,8 @@ pub(crate) struct FreshPriorInstall<'a> {
     pub(crate) hoisted_dependencies: Option<&'a crate::HoistedDependencies>,
     /// `hoistedLocations` from the previous install for the already-in-place check.
     pub(crate) hoisted_locations: Option<&'a crate::HoistedLocations>,
-    /// See [`pnpm_deps_restorer::PriorMaterialization::allow_builds_changed`].
-    pub(crate) allow_builds_changed: bool,
+    /// See [`pnpm_deps_restorer::PriorMaterialization::present_builds`].
+    pub(crate) present_builds: pnpm_deps_restorer::PresentBuilds,
     /// See [`pnpm_deps_restorer::PriorHoistedState::unbuilt_builds`].
     pub(crate) unbuilt_builds: &'a crate::UnbuiltBuilds,
     /// See [`pnpm_deps_restorer::PriorLinkState::previously_skipped`].

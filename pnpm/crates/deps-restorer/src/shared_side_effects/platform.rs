@@ -1,4 +1,5 @@
 use crate::{
+    SideEffectsCacheKey,
     install_frozen_lockfile::find_runtime_node_major,
     process::Command,
 };
@@ -33,7 +34,8 @@ pub(super) enum ArtifactPlatform<'a> {
     Windows(WindowsPlatform<'a>),
 }
 impl ArtifactPlatform<'_> {
-    pub(super) fn node_major(self) -> u32 {
+    /// `None` for a project that leaves the Node.js major out of its key.
+    pub(super) fn node_major(self) -> Option<u32> {
         match self {
             Self::LinuxGlibc(platform) => platform.node_major,
             Self::MacOs(platform) => platform.node_major,
@@ -61,15 +63,22 @@ impl ArtifactPlatform<'_> {
         }
     }
 }
+/// The host platform the remote tier presents and publishes for. Under
+/// [`SideEffectsCacheKey::exclude_node_version`] it has no Node.js major,
+/// and the Node.js detection is skipped.
 pub(super) fn artifact_platform(
     importers: &HashMap<String, ProjectSnapshot>,
+    cache_key: &SideEffectsCacheKey,
 ) -> Option<ArtifactPlatform<'static>> {
     let architecture = pnpm_graph_hasher::host_arch();
     if !matches!(architecture, "x64" | "arm64") {
         return None;
     }
-    let node_major =
-        find_runtime_node_major(importers).or_else(pnpm_graph_hasher::detect_node_major)?;
+    let node_major = if cache_key.exclude_node_version {
+        None
+    } else {
+        Some(find_runtime_node_major(importers).or_else(pnpm_graph_hasher::detect_node_major)?)
+    };
     match pnpm_graph_hasher::host_platform() {
         "linux" => {
             let (glibc_major, glibc_minor) = pnpm_detect_libc::glibc_version()?;

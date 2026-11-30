@@ -454,9 +454,9 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
     let phase_start = std::time::Instant::now();
     let config = inputs.completion.config;
     let modules_dir = config.workspace_state_modules_dir(&inputs.projects.workspace_root);
-    let previous = materialized_dirs
-        .and_then(|_| pnpm_workspace_state::load_workspace_state_in_modules(&modules_dir).ok())
-        .flatten();
+    let previous = CarriedSettings::previous_state(config, &modules_dir, materialized_dirs);
+    let carried = applied_carried_settings(inputs)
+        .after_partial_install(config, previous.as_ref(), materialized_dirs.is_some());
     let vouched = materialized_dirs.map_or(Vouched::All, |dirs| Vouched::Projects {
         dirs,
         previous: previous.as_ref(),
@@ -478,7 +478,7 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
                 .or(inputs.resolution.loaded),
         },
         filesystem_now_ms: filesystem_now_ms_in_modules(&modules_dir),
-        carried: applied_carried_settings(inputs),
+        carried,
         vouched: &vouched,
     });
     update_workspace_state_or_warn::<Reporter>(

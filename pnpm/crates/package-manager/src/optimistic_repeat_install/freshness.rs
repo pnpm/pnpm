@@ -553,6 +553,7 @@ fn refreshed_state(
             kept_settings: matches!(policy.recorded_groups, RecordedGroups::Kept).then_some(
                 &state.settings,
             ),
+            side_effects_cache_key: None,
         },
         vouched: &Vouched::Projects { dirs: vouched, previous: Some(state) },
     }))

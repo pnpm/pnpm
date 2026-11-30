@@ -118,6 +118,8 @@ where
         self,
         options: InstallRunOptions<'a, '_>,
     ) -> Result<(), InstallError> {
+        pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
+            .map_err(InstallError::SideEffectsCacheKey)?;
         let store_lock = lock_store(self.context.config)?;
         let mut time_machine_exclusions = super::TimeMachineExclusions::empty();
         // The branch lockfiles become disposable only once the merge has

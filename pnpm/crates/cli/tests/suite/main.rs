@@ -216,6 +216,7 @@ mod set_script;
 mod setting_flags;
 mod side_effects_cache;
 mod side_effects_cache_exclude;
+mod side_effects_cache_key;
 mod stage;
 mod stale_link_prune;
 mod stale_pin_dedupe;

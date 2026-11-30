@@ -55,7 +55,7 @@ pub fn validate_structured_setting(
         }
         "sideEffectsCache" => {
             if value.is_object() {
-                reject_unknown_fields(value, &["read", "write", "remote", "exclude"])?;
+                reject_unknown_fields(value, &["read", "write", "remote", "exclude", "key"])?;
             }
             parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
         }

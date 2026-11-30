@@ -16,7 +16,7 @@ struct CachedBuildInputs<'a> {
     fetched: &'a CreateVirtualStoreOutput,
     config: &'a pnpm_config::Config,
     allow_build_policy: &'a crate::AllowBuildPolicy,
-    engine_name: Option<&'a str>,
+    layout: &'a crate::VirtualStoreLayout,
     supported_architectures: Option<&'a pnpm_package_is_installable::SupportedArchitectures>,
 }
 
@@ -77,9 +77,10 @@ impl CachedBuildInputs<'_> {
             deps_state_cache,
             key,
             &pnpm_graph_hasher::CalcDepStateOptions {
-                engine_name: self.engine_name?,
+                engine_name: self.layout.engine_name()?,
                 patch_file_hash: None,
                 include_dep_graph_hash: should_run_scripts,
+                env_hash: self.layout.env_hash(),
             },
         );
         let overlay = overlays.get(&cache_key)?;
@@ -110,7 +111,7 @@ pub(super) fn retain(
         fetched,
         config: context.config,
         allow_build_policy: context.allow_build_policy,
-        engine_name: context.linker.layout.engine_name(),
+        layout: context.linker.layout,
         supported_architectures,
     }
     .retain()

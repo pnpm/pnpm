@@ -32,14 +32,14 @@ pub(crate) fn records_unbuilt(unbuilt: &UnbuiltBuilds, dep_path: &str) -> bool {
 /// the hoisted linker.
 ///
 /// `None`, which builds every candidate, when every package must reach the
-/// build phase ([`crate::PriorHoistedState::build_present_packages`]), when
+/// build phase ([`crate::PriorHoistedState::present_builds`]), when
 /// the caller did not report what it materialized, and for the other
 /// linkers: the hoisted linker scopes its build through its package roots,
 /// and a global virtual store slot is built unless it holds its package.
 pub(crate) fn isolated_build_scope(inputs: &LinkPhaseInputs<'_>) -> Option<HashSet<PackageKey>> {
     if inputs.ctx.is_hoisted()
         || inputs.ctx.linker.layout.enable_global_virtual_store()
-        || inputs.prior.build_present_packages
+        || inputs.prior.present_builds.reach_the_build_phase()
     {
         return None;
     }

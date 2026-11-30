@@ -825,6 +825,7 @@ fn using_side_effects_cache_skips_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let pkg_dir = virtual_store_dir
@@ -992,6 +993,7 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     // The overlay points `generated.txt` at a CAS path that doesn't

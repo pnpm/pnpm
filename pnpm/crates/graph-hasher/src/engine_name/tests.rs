@@ -115,3 +115,8 @@ fn probe_once_runs_the_probe_once_across_threads() {
     );
     assert_eq!(probes.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn engine_name_without_node_leaves_out_the_node_major() {
+    assert_eq!(super::engine_name_without_node(Some("darwin"), Some("arm64")), "darwin;arm64");
+}

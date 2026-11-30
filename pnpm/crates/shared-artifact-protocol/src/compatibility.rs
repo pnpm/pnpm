@@ -64,7 +64,8 @@ pub fn linux_glibc_tag(platform: LinuxGlibcPlatform<'_>) -> Result<String, Artif
         glibc_minor,
     } = platform;
     let tag = format!(
-        "{COMPATIBILITY_TAG_SCHEMA}:linux-{architecture}-node{node_major}-glibc{glibc_major}.{glibc_minor}",
+        "{COMPATIBILITY_TAG_SCHEMA}:linux-{architecture}{}-glibc{glibc_major}.{glibc_minor}",
+        node_dimension(node_major),
     );
     validate_compatibility_tag(&tag)?;
     Ok(tag)
@@ -107,7 +108,8 @@ pub fn macos_tag(platform: MacOsPlatform<'_>) -> Result<String, ArtifactProtocol
         macos_minor,
     } = platform;
     let tag = format!(
-        "{COMPATIBILITY_TAG_SCHEMA}:darwin-{architecture}-node{node_major}-macos{macos_major}.{macos_minor}",
+        "{COMPATIBILITY_TAG_SCHEMA}:darwin-{architecture}{}-macos{macos_major}.{macos_minor}",
+        node_dimension(node_major),
     );
     validate_compatibility_tag(&tag)?;
     Ok(tag)
@@ -128,7 +130,8 @@ pub fn windows_tag(platform: WindowsPlatform<'_>) -> Result<String, ArtifactProt
         windows_build,
     } = platform;
     let tag = format!(
-        "{COMPATIBILITY_TAG_SCHEMA}:win32-{architecture}-node{node_major}-windows{windows_major}.{windows_minor}.{windows_build}",
+        "{COMPATIBILITY_TAG_SCHEMA}:win32-{architecture}{}-windows{windows_major}.{windows_minor}.{windows_build}",
+        node_dimension(node_major),
     );
     validate_compatibility_tag(&tag)?;
     Ok(tag)
@@ -138,6 +141,13 @@ pub fn windows_supported_tags(
     platform: WindowsPlatform<'_>,
 ) -> Result<Vec<String>, ArtifactProtocolError> {
     Ok(vec![windows_tag(platform)?])
+}
+
+/// The `-node<major>` dimension of a tag, or nothing for a platform without one.
+fn node_dimension(node_major: Option<u32>) -> String {
+    node_major
+        .map(|major| format!("-node{major}"))
+        .unwrap_or_default()
 }
 
 pub fn platform_fingerprint(supported_tags: &[String]) -> Result<String, ArtifactProtocolError> {
@@ -203,7 +213,7 @@ enum ParsedCompatibilityTag<'a> {
 struct CompatibilityTagParts<'a> {
     os: &'a str,
     architecture: &'a str,
-    node_major: u32,
+    node_major: Option<u32>,
     runtime: &'a str,
 }
 
@@ -212,20 +222,24 @@ fn split_compatibility_tag(tag: &str) -> Result<CompatibilityTagParts<'_>, Artif
     let Some(platform) = tag.strip_prefix("pnpm:v1:") else {
         return Err(invalid_tag("unknown compatibility tag schema"));
     };
-    let mut parts = platform.split('-');
-    let (Some(os), Some(architecture), Some(node), Some(runtime), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(invalid_tag("compatibility tag has the wrong number of dimensions"));
+    let dimensions: Vec<&str> = platform.split('-').collect();
+    let (os, architecture, node, runtime) = match dimensions.as_slice() {
+        [os, architecture, node, runtime] => (*os, *architecture, Some(*node), *runtime),
+        [os, architecture, runtime] => (*os, *architecture, None, *runtime),
+        _ => return Err(invalid_tag("compatibility tag has the wrong number of dimensions")),
     };
     if !matches!(architecture, "x64" | "arm64") {
         return Err(invalid_tag("v1 only defines x64 and arm64 tags"));
     }
-    let node_major = parse_canonical_number(
-        node.strip_prefix("node").ok_or_else(|| invalid_tag("missing Node dimension"))?,
-        "Node major version",
-        false,
-    )?;
+    let node_major = node
+        .map(|node| {
+            parse_canonical_number(
+                node.strip_prefix("node").ok_or_else(|| invalid_tag("missing Node dimension"))?,
+                "Node major version",
+                false,
+            )
+        })
+        .transpose()?;
     Ok(CompatibilityTagParts { os, architecture, node_major, runtime })
 }
 
@@ -256,7 +270,12 @@ pub fn compatibility_scopes(constraints: &CompatibilityConstraints) -> Compatibi
             tags.iter()
                 .filter_map(|tag| {
                     let parts = applicable_dimensions(tag)?;
-                    Some(format!("{}-{}-node{}", parts.os, parts.architecture, parts.node_major))
+                    Some(format!(
+                        "{}-{}{}",
+                        parts.os,
+                        parts.architecture,
+                        node_dimension(parts.node_major),
+                    ))
                 })
                 .collect(),
         ),
@@ -308,7 +327,7 @@ fn parse_linux_floor(runtime: &str) -> Result<ParsedCompatibilityTag<'_>, Artifa
 fn parse_macos_floor<'tag>(
     runtime: &str,
     architecture: &'tag str,
-    node_major: u32,
+    node_major: Option<u32>,
 ) -> Result<ParsedCompatibilityTag<'tag>, ArtifactProtocolError> {
     let macos = runtime.strip_prefix("macos").ok_or_else(|| invalid_tag("missing macOS floor"))?;
     let (major, minor) =
@@ -324,7 +343,7 @@ fn parse_macos_floor<'tag>(
 fn parse_windows_floor<'tag>(
     runtime: &str,
     architecture: &'tag str,
-    node_major: u32,
+    node_major: Option<u32>,
 ) -> Result<ParsedCompatibilityTag<'tag>, ArtifactProtocolError> {
     let windows =
         runtime.strip_prefix("windows").ok_or_else(|| invalid_tag("missing Windows floor"))?;

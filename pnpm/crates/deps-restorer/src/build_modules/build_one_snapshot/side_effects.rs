@@ -60,6 +60,7 @@ pub(super) fn side_effects_cache_key(
             // the cache key stays stable across dep-graph changes
             // that don't affect this package's patched output.
             include_dep_graph_hash: candidate.should_run_scripts,
+            env_hash: context.directories.layout.env_hash(),
         },
     ))
 }

@@ -83,7 +83,7 @@ pub struct HoistedLinkerOutput {
     pub hoisted_pkg_roots_by_key: Option<HashMap<PackageKey, Vec<std::path::PathBuf>>>,
     /// The snapshots the build phase should consider: those the linker
     /// imported this install, plus every present one when
-    /// [`crate::PriorHoistedState::build_present_packages`] is set. Replaces
+    /// [`crate::PriorHoistedState::present_builds`] says so. Replaces
     /// `CreateVirtualStore`'s materialized list for the hoisted linker,
     /// whose snapshots all survive its skip filter.
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
@@ -171,7 +171,7 @@ pub fn run_hoisted_linker<Reporter: self::Reporter>(
     skipped: &mut SkippedSnapshots,
 ) -> Result<HoistedLinkerOutput, HoistedLinkerError> {
     let lockfile = inputs.graph.lockfile;
-    let build_present = inputs.prior.build_present_packages;
+    let build_present = inputs.prior.present_builds.reach_the_build_phase();
     let unbuilt = inputs.prior.unbuilt_builds;
     let walked = walk_hoisted_graph(inputs, lockfile, skipped)?;
     forget_replaced_hoisted_locations(inputs, &walked)?;
@@ -270,14 +270,23 @@ fn mark_refreshed_copies_absent(
         let selected = inputs.prior.rebuild.is_none_or(|rebuild| {
             rebuild.settles_dependency(node.package.dep_path.as_str())
         });
-        if selected
-            && files_by_pkg_id
-                .get(&node.package.pkg_id_with_patch_hash)
-                .is_some_and(crate::HoistedPackageFiles::refreshes_installed_copy)
-        {
+        let refreshed = files_by_pkg_id
+            .get(&node.package.pkg_id_with_patch_hash)
+            .is_some_and(crate::HoistedPackageFiles::refreshes_installed_copy);
+        if selected && (refreshed || built_for_another_target(inputs, node)) {
             node.present = false;
         }
     }
+}
+
+/// Whether the present copy of `node` holds a build made under another
+/// `sideEffectsCache.key`. See [`crate::PresentBuilds::Replaced`].
+fn built_for_another_target(
+    inputs: &HoistedLinkerInputs<'_>,
+    node: &crate::hoisted_dep_graph::DependenciesGraphNode,
+) -> bool {
+    inputs.prior.present_builds == crate::PresentBuilds::Replaced
+        && inputs.allow_build_policy.check(node.package.dep_path.as_str()).unwrap_or(false)
 }
 
 fn link_hoisted<Reporter: self::Reporter>(

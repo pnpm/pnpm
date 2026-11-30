@@ -59,6 +59,8 @@ pub(crate) struct CarriedSettings<'a> {
     pub(crate) selected_registry_routes_resolved: bool,
     /// The install settings to carry forward when a run check ignores their drift.
     pub(crate) kept_settings: Option<&'a WorkspaceStateSettings>,
+    /// See [`crate::install_state::partly_applied_side_effects_cache_key`].
+    pub(crate) side_effects_cache_key: Option<WorkspaceStateSettings>,
 }
 
 impl CarriedSettings<'_> {
@@ -83,7 +85,43 @@ impl CarriedSettings<'_> {
             selected_registry_routes_resolved: resolution
                 == crate::install_state::ResolvedImporters::Selected,
             kept_settings: None,
+            side_effects_cache_key: None,
         }
+    }
+}
+
+impl CarriedSettings<'_> {
+    /// The state an install's write needs to keep what it did not change:
+    /// the records of the projects a filtered install left out, and the
+    /// `sideEffectsCache.key` an install that runs no builds left in place.
+    /// `None` for any other install.
+    pub(crate) fn previous_state(
+        config: &Config,
+        modules_dir: &std::path::Path,
+        materialized_dirs: Option<&std::collections::HashSet<std::path::PathBuf>>,
+    ) -> Option<pnpm_workspace_state::WorkspaceState> {
+        (materialized_dirs.is_some() || config.ignore_scripts)
+            .then(|| pnpm_workspace_state::load_workspace_state_in_modules(modules_dir).ok())
+            .flatten()
+            .flatten()
+    }
+
+    /// See [`crate::install_state::partly_applied_side_effects_cache_key`].
+    pub(crate) fn after_partial_install(
+        mut self,
+        config: &Config,
+        previous: Option<&pnpm_workspace_state::WorkspaceState>,
+        filtered: bool,
+    ) -> Self {
+        if filtered || config.ignore_scripts {
+            self.side_effects_cache_key =
+                crate::install_state::partly_applied_side_effects_cache_key(
+                    config,
+                    previous.map(|state| &state.settings),
+                    !config.ignore_scripts,
+                );
+        }
+        self
     }
 }
 
@@ -136,7 +174,10 @@ impl StateWrite<'_> {
         if let Some(kept) = carried.kept_settings {
             carry_run_ignored_settings(&mut settings, kept);
         }
-        settings
+        match &carried.side_effects_cache_key {
+            Some(key) => crate::install_state::side_effects_cache_key_settings_of(key, settings),
+            None => settings,
+        }
     }
 }
 

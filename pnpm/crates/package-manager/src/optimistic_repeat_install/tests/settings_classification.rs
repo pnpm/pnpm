@@ -289,6 +289,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("shell_emulator", NotAnInput(SCRIPTS)),
     ("side_effects_cache", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_exclude", Recorded { key: "sideEffectsCache.exclude", change: |config| config.side_effects_cache_exclude = Some(vec!["foo".into()]) }),
+    ("side_effects_cache_key", Recorded { key: "sideEffectsCache.key.excludeNodeVersion", change: |config| config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings { env: None, exclude_node_version: Some(pnpm_config::ForEveryPackage(true)) }) }),
     ("side_effects_cache_read_setting", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_readonly", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_write_setting", NotAnInput(STORE_INTERNALS)),

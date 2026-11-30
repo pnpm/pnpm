@@ -78,6 +78,7 @@ fn build_with_an_empty_row(rebuild: Option<&RebuildOptions>) -> Result<(), Strin
             engine_name: ENGINE,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let diffs_by_snapshot: SideEffectsBySnapshot = HashMap::from([(

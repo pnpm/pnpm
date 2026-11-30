@@ -82,7 +82,7 @@ impl Dispatched<'_> {
             prior_hoisted_dependencies: prior_hoisted_dependencies(prior_modules),
             prior_hoisted_locations: prior_hoisted_locations(prior_modules),
             prune,
-            relink_every_slot_bin: self.modules.tree_moved,
+            prior_changes: self.modules.prior_changes,
             logged_methods,
         }
     }
@@ -162,7 +162,7 @@ impl super::RunExecution<'_> {
             layout: modules.old_modules,
             metadata: modules.previous_modules_metadata,
             is_inconsistent: modules.is_inconsistent,
-            tree_moved: modules.tree_moved,
+            tree_moved: modules.prior_changes.moved,
             proven_importer_ids: modules.proven_importer_ids,
             prune_direct_dependencies: self.prune_direct_dependencies(),
         }
