@@ -29,7 +29,7 @@ pub enum EntryError {
     /// The document is not YAML, or holds no tool.
     #[display("the registry document holds no tool")]
     Empty,
-    /// A `version_constraint` could not be evaluated.
+    /// A `version_constraint` or a `version_filter` could not be evaluated.
     Constraint(#[error(source)] ExpressionError),
 }
 
@@ -64,13 +64,11 @@ impl Entry {
         Self(fields)
     }
 
-    /// The text of `field`.
     #[must_use]
     pub fn text(&self, field: &str) -> Option<&str> {
         self.0.get(field).and_then(Value::as_str)
     }
 
-    /// Whether `field` is `true`.
     #[must_use]
     pub fn flag(&self, field: &str) -> bool {
         self.0
@@ -79,13 +77,11 @@ impl Entry {
             .unwrap_or(false)
     }
 
-    /// The value of `field`.
     #[must_use]
     pub fn value(&self, field: &str) -> Option<&Value> {
         self.0.get(field)
     }
 
-    /// The items of the list `field`.
     pub fn items(&self, field: &str) -> impl Iterator<Item = &Value> {
         self.0
             .get(field)
@@ -94,34 +90,53 @@ impl Entry {
             .flatten()
     }
 
-    /// The fields that apply to the version with the release tag `version`.
+    /// What reads the release tag `tag`, or `None` when the tag is not a
+    /// version of the tool.
     ///
-    /// The entry's own `version_constraint` is tried first, then each item
-    /// of `version_overrides` in order. The first that holds decides. An
-    /// item that names a `version_prefix` applies only to tags that have it.
-    pub fn for_version(&self, version: &str) -> Result<Self, EntryError> {
-        let mut fields = self.0.clone();
-        let overrides = fields.remove("version_overrides");
-        let Some(constraint) = fields.get("version_constraint") else {
-            return Ok(Self(fields));
+    /// The entry's own `version_prefix` and `version_constraint` are tried
+    /// first, then each item of `version_overrides` in order. The first
+    /// whose prefix the tag has and whose constraint holds decides.
+    pub fn tag_rule(&self, tag: &str) -> Result<Option<TagRule<'_>>, EntryError> {
+        let prefix = self.text("version_prefix").unwrap_or_default();
+        let own = match self.0.get("version_constraint") {
+            Some(constraint) => tag.starts_with(prefix) && holds(constraint, context(tag, prefix))?,
+            None => tag.starts_with(prefix),
         };
-        let prefix = fields
-            .get("version_prefix")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        if holds(constraint, context(version, prefix))? {
-            return Ok(Self(fields));
+        if own {
+            return Ok(Some(TagRule { entry: self, item: None }));
         }
-        let overrides = overrides
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten();
-        for item in overrides.filter_map(Value::as_object) {
-            if override_holds(item, version, prefix)? {
-                overlay(&mut fields, item, &["version_constraint"]);
-                break;
+        for item in self.items("version_overrides").filter_map(Value::as_object) {
+            if override_holds(item, tag, prefix)? {
+                return Ok(Some(TagRule { entry: self, item: Some(item) }));
             }
+        }
+        Ok(None)
+    }
+
+    /// Every `version_prefix` a tag of the tool can have: the entry's own,
+    /// then those of its `version_overrides`.
+    pub fn version_prefixes(&self) -> Vec<&str> {
+        let own = self.text("version_prefix").unwrap_or_default();
+        let overriding = self
+            .items("version_overrides")
+            .filter_map(|item| item.get("version_prefix")?.as_str());
+        let mut prefixes = vec![own];
+        for prefix in overriding {
+            if !prefixes.contains(&prefix) {
+                prefixes.push(prefix);
+            }
+        }
+        prefixes
+    }
+
+    /// The fields that apply to the version with the release tag `tag`:
+    /// those of its [`TagRule`], or the entry's own when it has none.
+    pub fn for_version(&self, tag: &str) -> Result<Self, EntryError> {
+        let item = self.tag_rule(tag)?.and_then(|rule| rule.item);
+        let mut fields = self.0.clone();
+        fields.remove("version_overrides");
+        if let Some(item) = item {
+            overlay(&mut fields, item, &["version_constraint"]);
         }
         Ok(Self(fields))
     }
@@ -159,6 +174,39 @@ impl Entry {
         self.items("overrides")
             .find_map(|item| item.get("variants"))
             .is_some()
+    }
+}
+
+/// The entry's own fields, or the item of `version_overrides` laid over
+/// them, as they read one release tag.
+#[derive(Debug, Clone, Copy)]
+pub struct TagRule<'a> {
+    entry: &'a Entry,
+    item: Option<&'a Map<String, Value>>,
+}
+
+impl<'a> TagRule<'a> {
+    fn value(&self, field: &str) -> Option<&'a Value> {
+        let own = self.item.and_then(|item| item.get(field));
+        own.or_else(|| self.entry.0.get(field))
+    }
+
+    #[must_use]
+    pub fn text(&self, field: &str) -> Option<&'a str> {
+        self.value(field).and_then(Value::as_str)
+    }
+
+    /// `false` for a version the registry says has no download.
+    #[must_use]
+    pub fn is_installable(&self) -> bool {
+        let has_no_asset = self
+            .value("no_asset")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let has_message = self
+            .text("error_message")
+            .is_some_and(|message| !message.is_empty());
+        !has_no_asset && !has_message
     }
 }
 

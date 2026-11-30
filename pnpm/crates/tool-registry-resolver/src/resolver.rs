@@ -32,10 +32,6 @@ use crate::{
         PAGE_SIZE,
         Release,
     },
-    select::{
-        candidates,
-        select,
-    },
     spec::ToolSpec,
     variants::{
         downloads,
@@ -44,6 +40,7 @@ use crate::{
 };
 
 mod hashing;
+mod releases;
 mod result;
 
 /// Where the registry's files are read from: `<url>/<revision>/pkgs/...`.
@@ -52,7 +49,7 @@ pub const REGISTRY_URL: &str = "https://raw.githubusercontent.com/aquaproj/aqua-
 /// The repository whose releases are the registry's revisions.
 const REGISTRY_REPOSITORY: &str = "aquaproj/aqua-registry";
 
-/// How many pages of a tool's releases are searched for a selector.
+/// How many pages of a repository's releases are searched.
 const MAX_PAGES: usize = 5;
 
 /// Resolves `<alias>@tool:<name>@<selector>`, where `<name>` is a tool of
@@ -125,7 +122,7 @@ impl ToolRegistryResolver {
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) = self.release(&spec, &entry, cutoff).await?;
+        let (release, version) = self.release(&spec, &entry, cutoff).await.map_err(boxed)?;
         let entry = versioned(&entry, &spec, &release)?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
@@ -152,9 +149,16 @@ impl ToolRegistryResolver {
         let spec = ToolSpec { selector, ..spec };
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let latest = self.release(&spec, &entry, cutoff).await.ok();
+        let latest = match self.release(&spec, &entry, cutoff).await {
+            Ok((_, version)) => Some(version),
+            Err(
+                ToolResolverError::NoMatchingVersion { .. }
+                | ToolResolverError::NoMatureMatchingVersion { .. },
+            ) => None,
+            Err(error) => return Err(boxed(error)),
+        };
         Ok(Some(LatestInfo {
-            latest_manifest: latest.map(|(_, version)| {
+            latest_manifest: latest.map(|version| {
                 Arc::new(serde_json::json!({"name": spec.short_name(), "version": version}))
             }),
         }))
@@ -187,64 +191,26 @@ impl ToolRegistryResolver {
         &self,
         cutoff: Option<Timestamp>,
     ) -> Result<String, ResolveError> {
-        let releases = self.github
-            .releases(&self.http_client, REGISTRY_REPOSITORY, 1)
-            .await
-            .map_err(ToolResolverError::Release)
-            .map_err(boxed)?;
-        let is_published = |release: &&Release| match (release.published_time(), cutoff) {
-            (Some(published_at), Some(cutoff)) => published_at <= cutoff,
-            _ => true,
+        let is_allowed = |release: &&Release| match cutoff {
+            Some(cutoff) => release
+                .published_time()
+                .is_some_and(|published_at| published_at <= cutoff),
+            None => true,
         };
-        let revision = releases
-            .iter()
-            .find(is_published)
-            .or_else(|| releases.last());
-        Ok(revision.map(|release| release.tag.clone()).unwrap_or_else(|| "main".to_string()))
-    }
-
-    /// The release `spec` selects and the version it is recorded as.
-    async fn release(
-        &self,
-        spec: &ToolSpec<'_>,
-        entry: &Entry,
-        cutoff: Option<Timestamp>,
-    ) -> Result<(Release, String), ResolveError> {
-        let name = spec.name.to_string();
-        let selector = if spec.selector.is_empty() { "latest" } else { spec.selector }.to_string();
-        let Some(repository) = repository_of(entry) else {
-            return unlisted_release(spec).map_err(boxed);
-        };
-        let mut too_new = None;
         for page in 1..=MAX_PAGES {
             let releases = self.github
-                .releases(&self.http_client, &repository, page)
+                .releases(&self.http_client, REGISTRY_REPOSITORY, page)
                 .await
                 .map_err(ToolResolverError::Release)
                 .map_err(boxed)?;
-            let found = candidates(entry, &releases)
-                .map_err(|reason| {
-                    boxed(ToolResolverError::Filter { name: name.clone(), reason })
-                })?;
-            let published: Vec<_> = found
-                .iter()
-                .filter(|candidate| candidate.is_published_by(cutoff))
-                .cloned()
-                .collect();
-            if let Some(candidate) = select(&published, spec.selector) {
-                return Ok((candidate.release.clone(), candidate.version.clone()));
+            if let Some(release) = releases.iter().find(is_allowed) {
+                return Ok(release.tag.clone());
             }
-            too_new = too_new.or_else(|| {
-                select(&found, spec.selector).map(|candidate| candidate.version.clone())
-            });
             if releases.len() < PAGE_SIZE {
                 break;
             }
         }
-        Err(boxed(match too_new {
-            Some(version) => ToolResolverError::NoMatureMatchingVersion { name, version, selector },
-            None => ToolResolverError::NoMatchingVersion { name, selector },
-        }))
+        Err(boxed(ToolResolverError::NoRegistryRevision))
     }
 
     /// The lockfile variants of `release`, with a hash for each. `entry` holds
@@ -256,7 +222,7 @@ impl ToolRegistryResolver {
         (release, version): (&Release, &str),
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
         let name = spec.name.to_string();
-        let mut downloads = downloads(entry, release)
+        let mut downloads = downloads(entry, release, &result::host())
             .map_err(|reason| {
                 let version = version.to_string();
                 boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
@@ -280,9 +246,9 @@ impl ToolRegistryResolver {
         cutoff: Option<Timestamp>,
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
-        let (release, version) = self.release(spec, &entry, cutoff).await?;
+        let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
         let entry = versioned(&entry, spec, &release)?;
-        let downloads = downloads(&entry, &release)
+        let downloads = downloads(&entry, &release, &result::host())
             .map_err(|reason| {
                 let (name, version) = (spec.name.to_string(), version.clone());
                 boxed(ToolResolverError::NotInstallable { name, version, reason })
@@ -307,38 +273,6 @@ fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<En
 fn requested_tool(wanted_dependency: &WantedDependency) -> Option<ToolSpec<'_>> {
     let alias = wanted_dependency.alias.as_deref().unwrap_or_default();
     ToolSpec::of_dependency(alias, wanted_dependency.bare_specifier.as_deref()?)
-}
-
-/// The repository whose releases are the tool's versions.
-fn repository_of(entry: &Entry) -> Option<String> {
-    Some(format!("{}/{}", entry.text("repo_owner")?, entry.text("repo_name")?))
-}
-
-/// A tool without a repository has no list of versions, so its selector is
-/// its version.
-fn unlisted_release(spec: &ToolSpec<'_>) -> Result<(Release, String), ToolResolverError> {
-    let is_exact = !spec.selector.is_empty()
-        && spec.selector != "latest"
-        && spec.selector
-            .chars()
-            .all(|character| {
-                character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+')
-            });
-    if !is_exact {
-        return Err(ToolResolverError::VersionRequired { name: spec.name.to_string() });
-    }
-    let release = Release {
-        tag: spec.selector.to_string(),
-        published_at: None,
-        prerelease: false,
-        draft: false,
-        assets: Vec::new(),
-    };
-    let version = spec.selector
-        .strip_prefix('v')
-        .unwrap_or(spec.selector)
-        .to_string();
-    Ok((release, version))
 }
 
 #[cfg(test)]

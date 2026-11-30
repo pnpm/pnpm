@@ -7157,6 +7157,7 @@ dependencies = [
  "mockito",
  "node-semver",
  "pnpm-crypto-shasums-file",
+ "pnpm-detect-libc",
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",

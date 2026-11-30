@@ -11,8 +11,8 @@ use derive_more::{
 };
 
 use crate::go_version::{
+    Constraint,
     GoVersion,
-    satisfies,
 };
 use tokens::{
     Token,
@@ -48,7 +48,15 @@ enum Value {
 /// Evaluate `expression` to a boolean for `context`.
 pub fn evaluate(expression: &str, context: VersionContext<'_>) -> Result<bool, ExpressionError> {
     let tokens = tokenize(expression).ok_or_else(|| unsupported(expression.to_string()))?;
-    let mut parser = Parser { tokens: &tokens, position: 0, context, source: expression };
+    let mut parser = Parser {
+        tokens: &tokens,
+        position: 0,
+        context,
+        source: expression,
+        variables: Vec::new(),
+        item: None,
+    };
+    parser.bindings()?;
     let value = parser.disjunction()?;
     if parser.position != tokens.len() {
         return Err(unsupported(expression.to_string()));
@@ -68,6 +76,10 @@ struct Parser<'a> {
     position: usize,
     context: VersionContext<'a>,
     source: &'a str,
+    /// What `let` named before the expression.
+    variables: Vec<(String, Value)>,
+    /// What `#` stands for inside `any`.
+    item: Option<String>,
 }
 
 impl Parser<'_> {
@@ -112,6 +124,45 @@ impl Parser<'_> {
             Value::Text(text) => Ok(text),
             Value::Bool(_) | Value::List(_) => self.fail(),
         }
+    }
+
+    /// `let <name> = <value>;`, any number of times before the expression.
+    fn bindings(&mut self) -> Result<(), ExpressionError> {
+        while self.take_word(&["let"]) {
+            let Some(Token::Word(name)) = self.peek().cloned() else {
+                return self.fail();
+            };
+            self.position += 1;
+            self.expect(&Token::Assign)?;
+            let value = self.disjunction()?;
+            self.expect(&Token::Semicolon)?;
+            self.variables.push((name, value));
+        }
+        Ok(())
+    }
+
+    /// `any(<list>, {<test of #>})`: whether the test holds for an item of
+    /// the list. The test of an empty list is read once to find its end.
+    fn any(&mut self) -> Result<Value, ExpressionError> {
+        self.expect(&Token::OpenParen)?;
+        let Value::List(items) = self.disjunction()? else {
+            return self.fail();
+        };
+        self.expect(&Token::Comma)?;
+        self.expect(&Token::OpenBrace)?;
+        let start = self.position;
+        let probes = if items.is_empty() { vec![String::new()] } else { items.clone() };
+        let mut holds = false;
+        for item in probes {
+            self.position = start;
+            self.item = Some(item);
+            let value = self.disjunction()?;
+            holds |= self.bool(&value)?;
+        }
+        self.item = None;
+        self.expect(&Token::CloseBrace)?;
+        self.expect(&Token::CloseParen)?;
+        Ok(Value::Bool(holds && !items.is_empty()))
     }
 
     fn disjunction(&mut self) -> Result<Value, ExpressionError> {
@@ -193,6 +244,10 @@ impl Parser<'_> {
             }
             Token::OpenBracket => self.list(),
             Token::Word(word) => self.word(&word),
+            Token::Item => match self.item.clone() {
+                Some(item) => Ok(Value::Text(item)),
+                None => self.fail(),
+            },
             _ => self.fail(),
         }
     }
@@ -219,7 +274,16 @@ impl Parser<'_> {
             "Version" => Ok(Value::Text(self.context.version.to_string())),
             "SemVer" => Ok(Value::Text(self.context.semver.to_string())),
             "semver" | "semverWithVersion" | "trimPrefix" => self.call(word),
-            _ => self.fail(),
+            "any" => self.any(),
+            _ => {
+                let variable = self.variables
+                    .iter()
+                    .find(|(name, _)| name == word);
+                match variable {
+                    Some((_, value)) => Ok(value.clone()),
+                    None => self.fail(),
+                }
+            }
         }
     }
 
@@ -243,11 +307,14 @@ impl Parser<'_> {
     }
 
     /// A version the registry's comparison cannot read satisfies nothing.
+    /// The constraint is read first, so that one pnpm cannot read fails
+    /// whatever the version is.
     fn version_check(&self, constraint: &str, version: &str) -> Result<Value, ExpressionError> {
-        let Some(version) = GoVersion::parse(version) else {
-            return Ok(Value::Bool(false));
+        let Ok(constraint) = Constraint::parse(constraint) else {
+            return self.fail();
         };
-        satisfies(&version, constraint).map(Value::Bool).or_else(|_| self.fail())
+        let version = GoVersion::parse(version);
+        Ok(Value::Bool(version.is_some_and(|version| constraint.admits(&version))))
     }
 }
 

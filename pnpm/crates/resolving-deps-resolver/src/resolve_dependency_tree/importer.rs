@@ -4,8 +4,12 @@
 //! (what the walk reads off each resolved package) lives in
 //! [`super::manifest`].
 
-use std::path::Path;
+use std::{
+    borrow::Cow,
+    path::Path,
+};
 
+use pnpm_catalogs_resolver::CatalogAnchor;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -22,7 +26,10 @@ use serde_json::Value;
 use super::{
     DependencySpec,
     ResolveDependencyTreeError,
-    catalogs::catalog_anchor,
+    catalogs::{
+        catalog_anchor,
+        catalog_entry,
+    },
     dependency_meta_is_injected,
     resolve_catalog_specifiers,
 };
@@ -107,7 +114,8 @@ where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
     validate_peer_dependencies(manifest)?;
-    validate_registry_tools(manifest)?;
+    let anchor = catalog_anchor(workspace_dir, manifest.path().parent());
+    validate_registry_tools(manifest, catalogs, anchor)?;
     let included: Vec<DependencyGroup> = dependency_groups.into_iter().collect();
     let mut groups: Vec<DependencyGroup> = Vec::new();
     if auto_install_peers || included.contains(&DependencyGroup::Peer) {
@@ -142,8 +150,7 @@ where
             injected: injected_names.contains(name),
         })
         .collect();
-    let consumer_dir = manifest.path().parent();
-    resolve_catalog_specifiers(wanted, catalogs, catalog_anchor(workspace_dir, consumer_dir))
+    resolve_catalog_specifiers(wanted, catalogs, anchor)
 }
 
 /// Reject a `peerDependencies` value that is neither a peer range nor a
@@ -164,12 +171,29 @@ fn validate_peer_dependencies(
     Ok(())
 }
 
-/// Reject a registry tool that a project lists outside `devDependencies`.
-/// Any other field of a published package is installed by its consumers.
-fn validate_registry_tools(manifest: &PackageManifest) -> Result<(), ResolveDependencyTreeError> {
+/// Reject a registry tool that a project lists outside `devDependencies`,
+/// directly or through a catalog. Any other field of a published package
+/// is installed by its consumers.
+fn validate_registry_tools(
+    manifest: &PackageManifest,
+    catalogs: &Catalogs,
+    anchor: CatalogAnchor<'_>,
+) -> Result<(), ResolveDependencyTreeError> {
     for group in [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Peer] {
         let listed = manifest
             .dependencies([group])
+            .map(|(alias, range)| {
+                let entry = range
+                    .contains("catalog:")
+                    .then(|| catalog_entry(alias.to_string(), range.to_string(), catalogs, anchor))
+                    .flatten();
+                (
+                    alias,
+                    entry
+                        .map(Cow::Owned)
+                        .unwrap_or(Cow::Borrowed(range)),
+                )
+            })
             .find(|(alias, specifier)| {
                 RegistryToolRequest::of_dependency(alias, specifier).is_some()
             });
@@ -178,7 +202,7 @@ fn validate_registry_tools(manifest: &PackageManifest) -> Result<(), ResolveDepe
                 dep_name: dep_name.to_string(),
                 project_id: manifest_project_id(manifest),
                 field: group.into(),
-                specifier: specifier.to_string(),
+                specifier: specifier.into_owned(),
             });
         }
     }

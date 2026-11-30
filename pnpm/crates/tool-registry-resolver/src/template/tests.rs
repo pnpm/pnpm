@@ -75,3 +75,10 @@ fn an_unknown_action_is_an_error_that_quotes_the_template() {
         );
     }
 }
+
+#[test]
+fn a_trim_marker_takes_the_whitespace_next_to_the_action() {
+    assert_eq!(rendered("tool_ \n{{- .Version -}}\n _linux"), Ok("tool_v1.2.3_linux".to_string()));
+    assert_eq!(rendered("tool_ {{ .Version }} _linux"), Ok("tool_ v1.2.3 _linux".to_string()));
+    assert!(rendered("tool_{{-.Version}}").is_err());
+}

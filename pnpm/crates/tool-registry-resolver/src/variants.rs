@@ -9,6 +9,7 @@ use pnpm_lockfile::{
     LockfileResolution,
     PlatformAssetResolution,
     PlatformAssetTarget,
+    PlatformSelector,
 };
 use ssri::Integrity;
 
@@ -44,8 +45,13 @@ pub struct Download {
 /// `entry` holds the fields of the release's version.
 ///
 /// A platform whose asset the release lacks is left out, as is one pnpm
-/// cannot unpack. The first error is returned when no platform is left.
-pub fn downloads(entry: &Entry, release: &Release) -> Result<Vec<Download>, AssetError> {
+/// cannot install the tool on. The reason is returned when that platform is
+/// `host`, or when no platform is left.
+pub fn downloads(
+    entry: &Entry,
+    release: &Release,
+    host: &PlatformSelector,
+) -> Result<Vec<Download>, AssetError> {
     let context = entry.version_context(&release.tag);
     let mut found = Vec::new();
     let mut first_error = None;
@@ -53,15 +59,28 @@ pub fn downloads(entry: &Entry, release: &Release) -> Result<Vec<Download>, Asse
         match asset_for(&target.fields_of(entry), &target, context) {
             Ok(Some(asset)) => found.extend(download(target, asset, release)),
             Ok(None) => {}
-            Err(error @ (AssetError::UnsupportedType(_) | AssetError::NotInstallable(_))) => {
-                return Err(error);
-            }
+            Err(error) if is_for(&target, host) => return Err(error),
             Err(error) => first_error = first_error.or(Some(error)),
         }
     }
     match (found.is_empty(), first_error) {
         (true, Some(error)) => Err(error),
         _ => Ok(found),
+    }
+}
+
+/// Whether an install on `host` takes the download of `target`.
+fn is_for(target: &Target, host: &PlatformSelector) -> bool {
+    lockfile_targets(target)
+        .iter()
+        .any(|lockfile_target| lockfile_target.admits(host))
+}
+
+impl Download {
+    /// Whether an install on `host` takes this download.
+    #[must_use]
+    pub fn is_for(&self, host: &PlatformSelector) -> bool {
+        is_for(&self.target, host)
     }
 }
 

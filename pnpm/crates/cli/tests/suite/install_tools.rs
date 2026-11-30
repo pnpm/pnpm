@@ -165,18 +165,10 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
 }
 
 #[test]
-fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
+fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
     let root = tempfile::tempdir().unwrap();
-    let workspace = prepare_workspace(&root, "");
-    let dependency = workspace.join("vendored");
-    fs::create_dir(&dependency).unwrap();
-    let dependency_manifest = json!({
-        "name": "vendored",
-        "version": "1.0.0",
-        "dependencies": { "tool": "tool:acme/tool@^1.2.0" },
-    });
-    fs::write(dependency.join("package.json"), dependency_manifest.to_string()).unwrap();
-    let manifest = json!({ "name": "app", "dependencies": { "vendored": "file:./vendored" } });
+    let workspace = prepare_workspace(&root, "catalog:\n  tool: tool:acme/tool@^1.2.0\n");
+    let manifest = json!({ "name": "app", "dependencies": { "tool": "catalog:" } });
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
 
     let output = command(&workspace)
@@ -186,8 +178,37 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("depends on a registry tool: 'tool@tool:acme/tool@^1.2.0'"),
-        "stderr was:\n{stderr}",
-    );
+    let expected = "The dependencies field named 'tool' of package 'app' asks for a registry tool";
+    assert!(stderr.contains(expected), "stderr was:\n{stderr}");
+}
+
+/// A peer counts: `autoInstallPeers` would install it for the project.
+#[test]
+fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
+    for field in ["dependencies", "peerDependencies"] {
+        let root = tempfile::tempdir().unwrap();
+        let workspace = prepare_workspace(&root, "");
+        let dependency = workspace.join("vendored");
+        fs::create_dir(&dependency).unwrap();
+        let dependency_manifest = json!({
+            "name": "vendored",
+            "version": "1.0.0",
+            field: { "tool": "tool:acme/tool@^1.2.0" },
+        });
+        fs::write(dependency.join("package.json"), dependency_manifest.to_string()).unwrap();
+        let manifest = json!({ "name": "app", "dependencies": { "vendored": "file:./vendored" } });
+        fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+
+        let output = command(&workspace)
+            .with_args(["install"])
+            .output()
+            .unwrap();
+
+        assert!(!output.status.success(), "{field}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("depends on a registry tool: 'tool@tool:acme/tool@^1.2.0'"),
+            "{field}: stderr was:\n{stderr}",
+        );
+    }
 }

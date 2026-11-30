@@ -75,7 +75,6 @@ fn a_prefix_is_trimmed_before_the_comparison() {
 #[test]
 fn an_unknown_form_is_an_error_that_quotes_it() {
     for expression in [
-        r#"let words = ["a"]; not any(words, {Version matches #})"#,
         "Version > 3",
         r#"semver("~> 1.0")"#,
         r#"Version == "v1.0.0"#,
@@ -89,4 +88,27 @@ fn an_unknown_form_is_an_error_that_quotes_it() {
             "{expression}",
         );
     }
+}
+
+#[test]
+fn a_named_list_is_tested_item_by_item() {
+    let filter = r#"let words = ["lsp", "nightly"]; not any(words, {Version matches #})"#;
+    assert_eq!(check(filter, "v1.0.0"), Ok(true));
+    assert_eq!(check(filter, "v1.0.0-nightly"), Ok(false));
+    assert_eq!(check(r"any([], {Version matches #})", "v1.0.0"), Ok(false));
+    assert!(check("Version == #", "v1.0.0").is_err());
+    assert!(check("any(unknown, {true})", "v1.0.0").is_err());
+}
+
+#[test]
+fn an_escape_other_than_a_quote_or_a_backslash_is_not_read() {
+    assert_eq!(check(r#"Version matches "^v\\d+""#, "v12"), Ok(true));
+    assert_eq!(check(r#"Version == "a\"b""#, r#"a"b"#), Ok(true));
+    assert!(check(r#"Version == "\u0076""#, "v").is_err());
+}
+
+#[test]
+fn a_constraint_that_cannot_be_read_fails_whatever_the_version_is() {
+    assert!(check(r#"semver("~> 1.0")"#, "nightly").is_err());
+    assert!(check(r#"semver("< 1.0.0, ~> 2")"#, "v2.0.0").is_err());
 }

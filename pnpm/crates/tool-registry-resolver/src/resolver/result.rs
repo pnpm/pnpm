@@ -65,9 +65,7 @@ fn host_commands(resolution: &LockfileResolution) -> serde_json::Value {
     let LockfileResolution::Variations(variations) = resolution else {
         return serde_json::Value::Null;
     };
-    let host =
-        PlatformSelector { os: host_os().to_string(), cpu: host_cpu().to_string(), libc: None };
-    let variant = select_platform_variant(&variations.variants, &host)
+    let variant = select_platform_variant(&variations.variants, &host())
         .or_else(|| variations.variants.first());
     match variant.map(|variant| &variant.resolution) {
         Some(LockfileResolution::Binary(binary)) => match &binary.bin {
@@ -78,20 +76,11 @@ fn host_commands(resolution: &LockfileResolution) -> serde_json::Value {
     }
 }
 
-/// The host's operating system, as the lockfile names it.
-pub(super) fn host_os() -> &'static str {
-    match std::env::consts::OS {
-        "macos" => "darwin",
-        "windows" => "win32",
-        other => other,
-    }
-}
-
-/// The host's architecture, as the lockfile names it.
-pub(super) fn host_cpu() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        other => other,
+/// The platform this pnpm runs on, as the lockfile's variants name it.
+pub(super) fn host() -> PlatformSelector {
+    PlatformSelector {
+        os: pnpm_detect_libc::host_platform().to_string(),
+        cpu: pnpm_detect_libc::host_arch().to_string(),
+        libc: pnpm_detect_libc::detect().map(|libc| libc.as_str().to_string()),
     }
 }

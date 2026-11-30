@@ -14,6 +14,12 @@ pub(super) enum Token {
     And,
     Or,
     Not,
+    Assign,
+    Semicolon,
+    OpenBrace,
+    CloseBrace,
+    /// `#`, the item a test inside `any` is applied to.
+    Item,
 }
 
 /// `None` when `expression` holds a character or an unfinished string that
@@ -41,6 +47,11 @@ fn next_token(rest: &str) -> Option<(Token, usize)> {
         ("[", Token::OpenBracket),
         ("]", Token::CloseBracket),
         (",", Token::Comma),
+        ("=", Token::Assign),
+        (";", Token::Semicolon),
+        ("{", Token::OpenBrace),
+        ("}", Token::CloseBrace),
+        ("#", Token::Item),
     ];
     if let Some((symbol, token)) = symbols
         .into_iter()
@@ -57,14 +68,18 @@ fn next_token(rest: &str) -> Option<(Token, usize)> {
     (length > 0).then(|| (Token::Word(rest[..length].to_string()), length))
 }
 
-/// A double-quoted string, where a backslash keeps the next character.
+/// A double-quoted string. A backslash escapes a quote or a backslash, and
+/// no other escape is read.
 fn text_token(rest: &str) -> Option<(Token, usize)> {
     let mut text = String::new();
     let mut characters = rest.char_indices().skip(1);
     while let Some((index, character)) = characters.next() {
         match character {
             '"' => return Some((Token::Text(text), index + 1)),
-            '\\' => text.push(characters.next()?.1),
+            '\\' => match characters.next()?.1 {
+                escaped @ ('"' | '\\') => text.push(escaped),
+                _ => return None,
+            },
             other => text.push(other),
         }
     }

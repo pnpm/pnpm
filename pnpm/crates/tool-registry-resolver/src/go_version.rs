@@ -19,7 +19,7 @@ impl GoVersion {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.strip_prefix('v').unwrap_or(text);
-        let text = text.split_once('+').map_or(text, |(version, _)| version);
+        let text = text.split('+').next().unwrap_or(text);
         let numeric_end = text
             .find(|character: char| !character.is_ascii_digit() && character != '.')
             .unwrap_or(text.len());
@@ -58,16 +58,14 @@ impl GoVersion {
     }
 }
 
-impl Ord for GoVersion {
-    fn cmp(&self, other: &Self) -> Ordering {
+impl GoVersion {
+    /// How go-version orders two versions. It is not an `Ord`: go-version
+    /// ranks a missing prerelease part above a word and below a number,
+    /// which is not transitive, and two versions that differ only in
+    /// trailing zero segments compare as equal.
+    fn compare(&self, other: &Self) -> Ordering {
         compare_segments(&self.segments, &other.segments)
             .then_with(|| compare_prereleases(&self.prerelease, &other.prerelease))
-    }
-}
-
-impl PartialOrd for GoVersion {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
     }
 }
 
@@ -148,15 +146,24 @@ enum Operator {
     LessOrEqual,
 }
 
-/// Whether `version` satisfies every comma-separated part of `constraint`.
-pub fn satisfies(version: &GoVersion, constraint: &str) -> Result<bool, ConstraintError> {
-    for part in constraint.split(',') {
-        let (operator, wanted) = parse_part(part.trim())?;
-        if !check(version, operator, &wanted) {
-            return Ok(false);
-        }
+/// The comma-separated parts of a constraint. A version satisfies it when
+/// it satisfies every part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Constraint(Vec<(Operator, GoVersion)>);
+
+impl Constraint {
+    pub fn parse(text: &str) -> Result<Self, ConstraintError> {
+        text.split(',')
+            .map(str::trim)
+            .map(parse_part)
+            .collect::<Result<_, _>>()
+            .map(Self)
     }
-    Ok(true)
+
+    #[must_use]
+    pub fn admits(&self, version: &GoVersion) -> bool {
+        self.0.iter().all(|(operator, wanted)| check(version, *operator, wanted))
+    }
 }
 
 fn parse_part(part: &str) -> Result<(Operator, GoVersion), ConstraintError> {
@@ -178,7 +185,7 @@ fn parse_part(part: &str) -> Result<(Operator, GoVersion), ConstraintError> {
 }
 
 fn check(version: &GoVersion, operator: Operator, wanted: &GoVersion) -> bool {
-    let ordering = version.cmp(wanted);
+    let ordering = version.compare(wanted);
     match operator {
         Operator::Equal => ordering == Ordering::Equal,
         Operator::NotEqual => ordering != Ordering::Equal,

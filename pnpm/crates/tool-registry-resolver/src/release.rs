@@ -119,6 +119,24 @@ impl GithubApi {
             .map_err(|error| ReleaseError::Parse { url, error: Arc::new(error) })
     }
 
+    /// The release of `repository` with the tag `tag`, or `None` when the
+    /// repository has none.
+    pub async fn release_by_tag(
+        &self,
+        http_client: &ThrottledClient,
+        repository: &str,
+        tag: &str,
+    ) -> Result<Option<Release>, ReleaseError> {
+        let url = format!("{}/repos/{repository}/releases/tags/{tag}", self.url);
+        match self.get(http_client, &url).await {
+            Ok(body) => serde_json::from_str(&body)
+                .map(Some)
+                .map_err(|error| ReleaseError::Parse { url, error: Arc::new(error) }),
+            Err(ReleaseError::StatusNotOk { status: 404, .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// The body of `url`, which is on the API or a file of a repository.
     pub async fn get(
         &self,
@@ -162,9 +180,9 @@ impl GithubApi {
 /// What to suggest when the request is turned down. A credential gives the
 /// same status another cause, so the advice follows which request was made.
 fn status_help(status: u16, authenticated: bool, reset: Option<Timestamp>) -> String {
-    let limit = reset.map_or_else(String::new, |reset| {
-        format!(" The rate limit of this address resets at {reset}.")
-    });
+    let limit = reset
+        .map(|reset| format!(" The rate limit of this address resets at {reset}."))
+        .unwrap_or_default();
     match (status, authenticated) {
         (404, _) => "The tool registry or the repository has no such file or release.".to_string(),
         (401, _) => {

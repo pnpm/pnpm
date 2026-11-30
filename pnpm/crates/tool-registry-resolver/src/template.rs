@@ -44,13 +44,24 @@ pub fn render(template: &str, fields: &Fields<'_>) -> Result<String, TemplateErr
     let mut output = String::new();
     let mut rest = template;
     while let Some(start) = rest.find("{{") {
-        output.push_str(&rest[..start]);
         let end = rest[start..].find("}}").ok_or_else(unsupported)? + start;
-        let action = rest[start + 2..end].trim_matches(|character: char| {
-            character.is_whitespace() || character == '-'
-        });
-        output.push_str(&render_action(action, fields).ok_or_else(unsupported)?);
+        let (literal, action) = (&rest[..start], &rest[start + 2..end]);
         rest = &rest[end + 2..];
+        // `{{- ` takes the whitespace before the action with it, and ` -}}`
+        // the whitespace after.
+        let leading = action
+            .strip_prefix('-')
+            .filter(|rest| rest.starts_with(char::is_whitespace));
+        output.push_str(if leading.is_some() { literal.trim_end() } else { literal });
+        let action = leading.unwrap_or(action);
+        let trailing = action
+            .strip_suffix('-')
+            .filter(|rest| rest.ends_with(char::is_whitespace));
+        if trailing.is_some() {
+            rest = rest.trim_start();
+        }
+        let action = trailing.unwrap_or(action).trim();
+        output.push_str(&render_action(action, fields).ok_or_else(unsupported)?);
     }
     output.push_str(rest);
     Ok(output)
@@ -184,14 +195,13 @@ fn call(function: &str, arguments: Vec<Value>) -> Option<Value> {
 
 fn title(text: &str) -> String {
     let mut characters = text.chars();
-    characters
-        .next()
-        .map_or_else(String::new, |first| {
-            first
-                .to_uppercase()
-                .chain(characters)
-                .collect()
-        })
+    match characters.next() {
+        Some(first) => first
+            .to_uppercase()
+            .chain(characters)
+            .collect(),
+        None => String::new(),
+    }
 }
 
 #[cfg(test)]

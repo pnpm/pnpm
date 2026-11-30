@@ -177,3 +177,54 @@ fn what_pnpm_cannot_install_is_an_error_that_names_the_reason() {
         AssetError::Template(_),
     ));
 }
+
+#[test]
+fn a_query_is_not_part_of_the_file_name_of_a_url() {
+    let tool = serde_json::json!({
+        "type": "http",
+        "repo_name": "tool",
+        "url": "https://example.com/tool-{{.OS}}.tar.gz?download=1",
+    });
+    let found = asset(tool, "linux", "amd64").unwrap().unwrap();
+    assert_eq!(found.format, Format::TarGz);
+    assert_eq!(
+        found.source,
+        Source::Url("https://example.com/tool-linux.tar.gz?download=1".to_string()),
+    );
+}
+
+#[test]
+fn the_dots_of_a_version_are_not_an_extension_on_windows() {
+    let tool = |asset: &str| serde_json::json!({"type": "github_release", "repo_name": "tool", "asset": asset});
+    let name = |asset: &str| match asset_of(tool(asset)).source {
+        Source::ReleaseAsset(name) => name,
+        Source::Url(url) => url,
+    };
+    assert_eq!(name("tool-{{.Version}}-{{.OS}}-{{.Arch}}"), "tool-v1.2.3-windows-amd64.exe");
+    assert_eq!(name("tool-{{.OS}}-{{.Arch}}.zip"), "tool-windows-amd64.zip");
+    assert_eq!(name("tool-{{.OS}}-{{.Arch}}.jar"), "tool-windows-amd64.jar");
+}
+
+fn asset_of(fields: serde_json::Value) -> Asset {
+    asset(fields, "windows", "amd64").unwrap().unwrap()
+}
+
+#[test]
+fn a_name_without_the_extension_of_its_format_gets_it() {
+    let tool = |append_ext: Option<bool>| {
+        serde_json::json!({
+            "type": "github_release",
+            "repo_name": "tool",
+            "asset": "tool-{{.OS}}-{{.Arch}}",
+            "format": "tar.gz",
+            "append_ext": append_ext,
+        })
+    };
+    let name = |append_ext| match asset(tool(append_ext), "linux", "amd64").unwrap().unwrap().source
+    {
+        Source::ReleaseAsset(name) => name,
+        Source::Url(url) => url,
+    };
+    assert_eq!(name(None), "tool-linux-amd64.tar.gz");
+    assert_eq!(name(Some(false)), "tool-linux-amd64");
+}

@@ -11,7 +11,6 @@ use miette::Diagnostic;
 use crate::{
     asset::AssetError,
     entry::EntryError,
-    expression::ExpressionError,
     release::ReleaseError,
 };
 
@@ -26,9 +25,18 @@ pub enum ToolResolverError {
     )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_MATURE_MATCHING_VERSION),
-        help("Wait for the release to age, or list the tool in minimumReleaseAgeExclude.")
+        help("Wait for the release to age, or select an older version.")
     )]
     NoMatureMatchingVersion { name: String, version: String, selector: String },
+
+    #[display("The tool registry has no release that pnpm may read")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_NO_REGISTRY_REVISION),
+        help(
+            "A release of the tool registry waits for minimumReleaseAge, as a new version of a package does."
+        )
+    )]
+    NoRegistryRevision,
 
     #[display("{name} {version} cannot be installed: {reason}")]
     #[diagnostic(code(ERR_PNPM_TOOL_NOT_INSTALLABLE))]
@@ -54,14 +62,6 @@ pub enum ToolResolverError {
         name: String,
         #[error(source)]
         reason: EntryError,
-    },
-
-    #[display("The tool registry's version filter of {name} cannot be read: {reason}")]
-    #[diagnostic(code(ERR_PNPM_TOOL_REGISTRY_ENTRY))]
-    Filter {
-        name: String,
-        #[error(source)]
-        reason: ExpressionError,
     },
 
     #[display(

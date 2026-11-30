@@ -119,7 +119,8 @@ fn source_of(
     };
     match entry.text("type").unwrap_or_default() {
         "github_release" => {
-            let name = with_windows_extension(template("asset")?, entry, target);
+            let name = with_format_extension(template("asset")?, entry);
+            let name = with_windows_extension(name, entry, (target, &fields["Version"]));
             Ok((Source::ReleaseAsset(name.clone()), name))
         }
         "http" => {
@@ -127,7 +128,11 @@ fn source_of(
             if !url.starts_with("https://") {
                 return Err(AssetError::NotInstallable(format!("{url} is not an HTTPS URL")));
             }
-            let name = url
+            let path = url
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default();
+            let name = path
                 .rsplit('/')
                 .next()
                 .unwrap_or_default()
@@ -138,27 +143,68 @@ fn source_of(
     }
 }
 
-/// On Windows the registry leaves `.exe` out of the name of a program that
-/// is released on its own.
-fn with_windows_extension(name: String, entry: &Entry, target: &Target) -> String {
-    let completes = entry.value("complete_windows_ext").and_then(serde_json::Value::as_bool);
-    let is_bare = match entry.text("format") {
-        Some("raw") => true,
-        Some(_) => false,
-        None => !name
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-            .contains('.'),
+/// The registry leaves the archive extension out of a name whose `format`
+/// gives it.
+fn with_format_extension(name: String, entry: &Entry) -> String {
+    let appends = entry.value("append_ext").and_then(serde_json::Value::as_bool);
+    let has_extension = |name: &str| {
+        ARCHIVE_SUFFIXES
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
     };
-    if target.goos == "windows" && completes.unwrap_or(true) && is_bare && !name.ends_with(".exe") {
-        format!("{name}.exe")
-    } else {
-        name
+    match entry.text("format") {
+        Some(format)
+            if appends.unwrap_or(true)
+                && format != "raw"
+                && !has_extension(&name)
+                && !name.ends_with(&format!(".{format}")) =>
+        {
+            format!("{name}.{format}")
+        }
+        _ => name,
     }
 }
 
+/// On Windows the registry leaves `.exe` out of the name of a program that
+/// is released on its own.
+fn with_windows_extension(
+    name: String,
+    entry: &Entry,
+    (target, version): (&Target, &str),
+) -> String {
+    let completes = entry.value("complete_windows_ext").and_then(serde_json::Value::as_bool);
+    let is_program = name.ends_with(".exe") || name.ends_with(".jar");
+    if target.goos != "windows" || !completes.unwrap_or(true) || is_program {
+        return name;
+    }
+    let is_bare = match entry.text("format") {
+        Some("raw") => true,
+        Some(_) => false,
+        None => !has_extension(&name, version),
+    };
+    if is_bare { format!("{name}.exe") } else { name }
+}
+
+/// Whether a dot is left in the file name once the version is taken out of
+/// it: the dots of `tool-1.2.3-windows-amd64` are not an extension.
+fn has_extension(path: &str, version: &str) -> bool {
+    let version = version.strip_prefix('v').unwrap_or(version);
+    let file_name = path
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let without_version =
+        if version.is_empty() { file_name.to_string() } else { file_name.replace(version, "") };
+    without_version.contains('.')
+}
+
 const TAR_GZ_SUFFIXES: [&str; 2] = [".tar.gz", ".tgz"];
+/// The extensions a download's format is read from.
+const ARCHIVE_SUFFIXES: [&str; 25] = [
+    ".tar.br", ".tar.bz2", ".tar.gz", ".tar.lz4", ".tar.sz", ".tar.xz", ".tbr", ".tbz", ".tbz2",
+    ".tgz", ".tlz4", ".tsz", ".txz", ".tar.zst", ".zip", ".gz", ".bz2", ".lz4", ".sz", ".xz",
+    ".zst", ".dmg", ".pkg", ".rar", ".tar",
+];
 const UNSUPPORTED_SUFFIXES: [&str; 12] = [
     ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".gz", ".xz", ".bz2",
     ".zst", ".dmg",
@@ -216,6 +262,7 @@ fn commands_of(
     fields.insert("Asset", file_name.to_string());
     fields.insert("AssetWithoutExt", without_extension(file_name, entry).to_string());
     let single_file = files[0].0;
+    let version = fields["Version"].clone();
     files
         .into_iter()
         .map(|(command, source)| {
@@ -225,7 +272,7 @@ fn commands_of(
                 (_, None) => command.to_string(),
                 (_, Some(source)) => render(source, &fields).map_err(AssetError::Template)?,
             };
-            Ok((command.to_string(), stored_path(&path, format, entry, target)))
+            Ok((command.to_string(), stored_path(&path, format, entry, (target, &version))))
         })
         .collect()
 }
@@ -250,19 +297,19 @@ fn without_extension<'a>(file_name: &'a str, entry: &Entry) -> &'a str {
 /// - A tar archive loses its top-level directory, as an npm tarball does: a
 ///   path of several segments is stored without its first.
 /// - On Windows the registry leaves `.exe` out of a program's name.
-fn stored_path(path: &str, format: Format, entry: &Entry, target: &Target) -> String {
+fn stored_path(
+    path: &str,
+    format: Format,
+    entry: &Entry,
+    (target, version): (&Target, &str),
+) -> String {
     let path = path.trim_start_matches("./");
     let path = match (format, path.split_once('/')) {
         (Format::TarGz, Some((_, rest))) => rest,
         _ => path,
     };
     let completes = entry.value("complete_windows_ext").and_then(serde_json::Value::as_bool);
-    let has_extension = path
-        .rsplit('/')
-        .next()
-        .unwrap_or_default()
-        .contains('.');
-    if target.goos == "windows" && completes.unwrap_or(true) && !has_extension {
+    if target.goos == "windows" && completes.unwrap_or(true) && !has_extension(path, version) {
         format!("{path}.exe")
     } else {
         path.to_string()

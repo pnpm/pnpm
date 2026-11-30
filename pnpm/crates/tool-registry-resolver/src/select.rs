@@ -7,9 +7,13 @@ use node_semver::{
 };
 
 use crate::{
-    entry::Entry,
+    entry::{
+        Entry,
+        EntryError,
+        TagRule,
+    },
     expression::{
-        ExpressionError,
+        VersionContext,
         evaluate,
     },
     release::Release,
@@ -19,26 +23,31 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate<'a> {
     pub release: &'a Release,
-    /// The version the lockfile records: the tag without the entry's
-    /// `version_prefix` and without a leading `v`.
+    /// The version the lockfile records: the tag without the
+    /// `version_prefix` of its [`TagRule`](crate::entry::TagRule) and
+    /// without a leading `v`.
     pub version: String,
     semver: Option<Version>,
 }
 
-/// The releases of `entry`'s tool among `releases`: those whose tag has the
-/// entry's `version_prefix` and passes its `version_filter`.
+/// The releases of `entry`'s tool among `releases`: those whose tag the
+/// entry has a rule for, passes the rule's `version_filter`, and has a
+/// download.
 pub fn candidates<'a>(
     entry: &Entry,
     releases: &'a [Release],
-) -> Result<Vec<Candidate<'a>>, ExpressionError> {
-    let prefix = entry.text("version_prefix").unwrap_or_default();
+) -> Result<Vec<Candidate<'a>>, EntryError> {
     let mut found = Vec::new();
     for release in releases.iter().filter(|release| !release.draft) {
-        let Some(version) = release.tag.strip_prefix(prefix) else {
+        let Some(rule) = entry.tag_rule(&release.tag)?.filter(TagRule::is_installable) else {
             continue;
         };
-        let context = entry.version_context(&release.tag);
-        let passes = entry.text("version_filter").map(|filter| evaluate(filter, context));
+        let prefix = rule.text("version_prefix").unwrap_or_default();
+        let version = release.tag.strip_prefix(prefix).unwrap_or(&release.tag);
+        let context = VersionContext { version: &release.tag, semver: version };
+        let passes = rule
+            .text("version_filter")
+            .map(|filter| evaluate(filter, context).map_err(EntryError::Constraint));
         if !passes.transpose()?.unwrap_or(true) || !is_recordable(version) {
             continue;
         }
@@ -78,11 +87,6 @@ impl Candidate<'_> {
             _ => true,
         }
     }
-
-    fn has_name(&self, selector: &str) -> bool {
-        let tag = self.release.tag.as_str();
-        tag == selector || self.version == selector || tag.ends_with(&format!("v{selector}"))
-    }
 }
 
 /// The candidate `selector` names: the newest version in a semver range, the
@@ -107,11 +111,11 @@ pub fn select<'c, 'a>(
             };
             newest(candidates.iter().filter(satisfies))
         });
-    in_range.or_else(|| {
-        candidates
-            .iter()
-            .find(|candidate| candidate.has_name(selector))
-    })
+    let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
+    let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
+    in_range
+        .or_else(|| candidates.iter().find(has_tag))
+        .or_else(|| candidates.iter().find(has_version))
 }
 
 /// The highest version, or the first candidate when none is a semver

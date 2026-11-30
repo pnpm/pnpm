@@ -375,12 +375,18 @@ pub fn select_platform_variant<'a>(
         .find(|variant| {
             variant.targets
                 .iter()
-                .any(|target| {
-                    target.os == selector.os
-                        && target.cpu == selector.cpu
-                        && libc_matches(target.libc.as_deref(), selector.libc.as_deref())
-                })
+                .any(|target| target.admits(selector))
         })
+}
+
+impl PlatformAssetTarget {
+    /// Whether the host `selector` describes installs this target's variant.
+    #[must_use]
+    pub fn admits(&self, selector: &PlatformSelector) -> bool {
+        self.os == selector.os
+            && self.cpu == selector.cpu
+            && libc_matches(self.libc.as_deref(), selector.libc.as_deref())
+    }
 }
 
 /// Check whether a variant's `libc` annotation matches the host

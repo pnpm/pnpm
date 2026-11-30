@@ -137,3 +137,21 @@ fn an_override_with_its_own_prefix_applies_only_to_tags_that_have_it() {
         "1.0.0",
     );
 }
+
+#[test]
+fn a_tag_without_the_prefix_of_any_rule_is_not_a_version_of_the_tool() {
+    let entry = Entry::parse(text_block_fnl! {
+        "packages:"
+        "  - version_prefix: cli-"
+        r#"    version_constraint: semver(">= 2.0.0")"#
+        "    version_overrides:"
+        r#"      - version_constraint: "true""#
+        "        no_asset: true"
+    })
+    .unwrap();
+    let rule = |tag: &str| entry.tag_rule(tag).unwrap();
+    assert!(rule("cli-v2.1.0").is_some_and(|rule| rule.is_installable()));
+    assert!(rule("cli-v1.0.0").is_some_and(|rule| !rule.is_installable()));
+    assert!(rule("lib-v2.1.0").is_none());
+    assert_eq!(entry.version_prefixes(), ["cli-"]);
+}

@@ -20,7 +20,8 @@ impl BinaryArchiveFetch<'_> {
             BinarySpec::Map(commands) => commands
                 .values()
                 .next()
-                .map_or("", String::as_str),
+                .map(String::as_str)
+                .unwrap_or_default(),
         };
         pnpm_tarball::IngestFileToStore {
             fetching: download.fetching,

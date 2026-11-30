@@ -1,9 +1,18 @@
 use super::{
+    Constraint,
     ConstraintError,
     GoVersion,
-    satisfies,
 };
 use pretty_assertions::assert_eq;
+use std::cmp::Ordering;
+
+fn satisfies(version: &GoVersion, constraint: &str) -> Result<bool, ConstraintError> {
+    Constraint::parse(constraint).map(|constraint| constraint.admits(version))
+}
+
+fn is_older(older: &str, newer: &str) -> bool {
+    version(older).compare(&version(newer)) == Ordering::Less
+}
 
 fn version(text: &str) -> GoVersion {
     GoVersion::parse(text).unwrap_or_else(|| panic!("{text} should parse"))
@@ -12,7 +21,7 @@ fn version(text: &str) -> GoVersion {
 #[test]
 fn a_version_has_any_number_of_segments_and_an_optional_v() {
     assert_eq!(version("v1.2"), version("1.2.0"));
-    assert_eq!(version("1.2.3.4").cmp(&version("1.2.3")), std::cmp::Ordering::Greater);
+    assert_eq!(version("1.2.3.4").compare(&version("1.2.3")), Ordering::Greater);
     assert_eq!(version("1.2.3+build.5"), version("1.2.3"));
 }
 
@@ -25,12 +34,12 @@ fn a_tag_that_is_not_a_version_does_not_parse() {
 
 #[test]
 fn a_prerelease_is_older_than_its_release() {
-    assert!(version("1.0.0-rc.1") < version("1.0.0"));
-    assert!(version("1.0.0-rc.1") < version("1.0.0-rc.2"));
-    assert!(version("1.0.0-rc.2") < version("1.0.0-rc.10"));
-    assert!(version("1.0.0-alpha") < version("1.0.0-beta"));
-    assert!(version("1.0.0-1") < version("1.0.0-alpha"));
-    assert!(version("1.0.0beta1") < version("1.0.0"));
+    assert!(is_older("1.0.0-rc.1", "1.0.0"));
+    assert!(is_older("1.0.0-rc.1", "1.0.0-rc.2"));
+    assert!(is_older("1.0.0-rc.2", "1.0.0-rc.10"));
+    assert!(is_older("1.0.0-alpha", "1.0.0-beta"));
+    assert!(is_older("1.0.0-1", "1.0.0-alpha"));
+    assert!(is_older("1.0.0beta1", "1.0.0"));
 }
 
 #[test]
@@ -61,5 +70,13 @@ fn an_operator_the_registry_does_not_use_is_an_error() {
     assert_eq!(
         satisfies(&version("1.5.0"), "<= next"),
         Err(ConstraintError::InvalidVersion("next".to_string())),
+    );
+}
+
+#[test]
+fn a_constraint_is_read_whole_before_any_part_is_checked() {
+    assert_eq!(
+        satisfies(&version("2.0.0"), "< 1.0.0, ~> 2"),
+        Err(ConstraintError::UnknownOperator("~>".to_string())),
     );
 }

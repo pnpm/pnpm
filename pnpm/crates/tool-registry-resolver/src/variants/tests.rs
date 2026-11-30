@@ -11,6 +11,7 @@ use pnpm_lockfile::{
     BinaryArchive,
     BinarySpec,
     LockfileResolution,
+    PlatformSelector,
 };
 use pretty_assertions::assert_eq;
 
@@ -37,6 +38,10 @@ fn release(assets: &[(&str, Option<&str>)]) -> Release {
     serde_json::from_value(serde_json::json!({"tag_name": "v1.2.3", "assets": assets})).unwrap()
 }
 
+fn host(os: &str) -> PlatformSelector {
+    PlatformSelector { os: os.to_string(), cpu: "x64".to_string(), libc: None }
+}
+
 fn tool() -> Entry {
     entry(serde_json::json!({
         "type": "github_release",
@@ -51,7 +56,7 @@ fn tool() -> Entry {
 fn a_platform_whose_asset_the_release_lacks_is_left_out() {
     let release =
         release(&[("tool-linux-amd64", Some(DIGEST)), ("tool-darwin-amd64", Some(DIGEST))]);
-    let found = downloads(&tool(), &release).unwrap();
+    let found = downloads(&tool(), &release, &host("linux")).unwrap();
     let platforms: Vec<_> = found
         .iter()
         .map(|download| (download.target.goos, download.target.goarch))
@@ -64,7 +69,7 @@ fn a_platform_whose_asset_the_release_lacks_is_left_out() {
 fn platforms_that_share_a_download_share_a_variant() {
     let release =
         release(&[("tool-linux-amd64", Some(DIGEST)), ("tool-darwin-amd64", Some(DIGEST))]);
-    let variants = variants(&downloads(&tool(), &release).unwrap());
+    let variants = variants(&downloads(&tool(), &release, &host("linux")).unwrap());
     assert_eq!(variants.len(), 2);
     let targets = |index: usize| -> Vec<_> {
         variants[index].targets
@@ -88,7 +93,7 @@ fn platforms_that_share_a_download_share_a_variant() {
 fn a_download_without_a_hash_is_not_a_variant() {
     let release =
         release(&[("tool-linux-amd64", None), ("tool-linux-arm64", Some("sha256:nothex"))]);
-    let found = downloads(&tool(), &release).unwrap();
+    let found = downloads(&tool(), &release, &host("linux")).unwrap();
     assert_eq!(found.len(), 2);
     assert!(found.iter().all(|download| download.integrity.is_none()));
     assert_eq!(variants(&found), []);
@@ -110,7 +115,7 @@ fn an_entry_that_tells_the_c_libraries_apart_gets_a_variant_for_each() {
     }));
     let release =
         release(&[("tool-linux-amd64", Some(DIGEST)), ("tool-linux-amd64-musl", Some(DIGEST))]);
-    let variants = variants(&downloads(&tool, &release).unwrap());
+    let variants = variants(&downloads(&tool, &release, &host("linux")).unwrap());
     let libcs: Vec<Vec<_>> = variants
         .iter()
         .map(|variant| {
@@ -127,7 +132,7 @@ fn an_entry_that_tells_the_c_libraries_apart_gets_a_variant_for_each() {
 fn a_tool_pnpm_cannot_install_is_an_error() {
     let compiled = entry(serde_json::json!({"type": "cargo"}));
     assert_eq!(
-        downloads(&compiled, &release(&[])),
+        downloads(&compiled, &release(&[]), &host("linux")),
         Err(AssetError::UnsupportedType("cargo".to_string())),
     );
     let packed = entry(serde_json::json!({
@@ -136,8 +141,25 @@ fn a_tool_pnpm_cannot_install_is_an_error() {
         "format": "tar.xz",
     }));
     assert_eq!(
-        downloads(&packed, &release(&[("tool.tar.xz", Some(DIGEST))])),
+        downloads(&packed, &release(&[("tool.tar.xz", Some(DIGEST))]), &host("linux")),
         Err(AssetError::UnsupportedFormat("tar.xz".to_string())),
     );
-    assert_eq!(downloads(&tool(), &release(&[])), Ok(Vec::new()));
+    assert_eq!(downloads(&tool(), &release(&[]), &host("linux")), Ok(Vec::new()));
+}
+
+#[test]
+fn a_platform_the_tool_cannot_be_installed_on_fails_only_on_that_platform() {
+    let tool = entry(serde_json::json!({
+        "type": "github_release",
+        "asset": "tool-{{.OS}}-{{.Arch}}",
+        "format": "raw",
+        "overrides": [{"goos": "windows", "type": "cargo"}],
+    }));
+    let release = release(&[("tool-linux-amd64", Some(DIGEST))]);
+    let found = downloads(&tool, &release, &host("linux")).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        downloads(&tool, &release, &host("win32")),
+        Err(AssetError::UnsupportedType("cargo".to_string())),
+    );
 }

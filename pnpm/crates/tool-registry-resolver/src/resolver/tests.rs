@@ -354,3 +354,122 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
     assert_eq!(result.alias.as_deref(), Some("anything"));
     assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }
+
+/// `count` releases of the registry, all published after the cutoff the
+/// tests use.
+fn new_registry_releases(count: usize) -> String {
+    let releases: Vec<_> = (0..count)
+        .map(|index| {
+            serde_json::json!({
+                "tag_name": format!("v5.{index}.0"),
+                "published_at": "2026-03-01T00:00:00Z",
+            })
+        })
+        .collect();
+    serde_json::Value::Array(releases).to_string()
+}
+
+async fn serve_registry_page(server: &mut ServerGuard, page: usize, body: String) {
+    server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(Matcher::Regex(format!("page={page}$")))
+        .with_body(body)
+        .create_async()
+        .await;
+}
+
+#[tokio::test]
+async fn a_registry_revision_the_cutoff_allows_is_looked_for_on_older_pages() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(100)).await;
+    let old = serde_json::json!([{"tag_name": "v4.1.0", "published_at": "2026-01-01T00:00:00Z"}]);
+    serve_registry_page(&mut server, 2, old.to_string()).await;
+    server
+        .mock("GET", "/registry/v4.1.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .expect(1)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=1$".to_string()))
+        .with_body(two_releases(&server).to_string())
+        .create_async()
+        .await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "tool:acme/tool", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.2.0");
+}
+
+#[tokio::test]
+async fn no_registry_revision_newer_than_the_cutoff_allows_is_read() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(3)).await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let message = failure(&server, "tool:acme/tool", &opts).await;
+    assert_eq!(message, "The tool registry has no release that pnpm may read");
+}
+
+#[tokio::test]
+async fn a_failed_request_for_the_latest_version_is_an_error() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(1)).await;
+    server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Any)
+        .with_status(403)
+        .create_async()
+        .await;
+    let query = LatestQuery {
+        wanted_dependency: wanted("tool:acme/tool@^1.0.0"),
+        compatible: false,
+        current_version: None,
+    };
+    let failure = resolver(&server)
+        .resolve_latest(&query, &ResolveOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(failure.contains("403"), "{failure}");
+}
+
+#[tokio::test]
+async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(1)).await;
+    server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .create_async()
+        .await;
+    let newer: Vec<_> = (0..100)
+        .map(|index| serde_json::json!({"tag_name": format!("v9.{index}.0")}))
+        .collect();
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=[1-5]$".to_string()))
+        .with_body(serde_json::Value::Array(newer).to_string())
+        .expect(5)
+        .create_async()
+        .await;
+    let old = serde_json::json!({
+        "tag_name": "v1.0.0",
+        "assets": platform_assets(&server, Some(DIGEST)),
+    });
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.0.0")
+        .with_body(old.to_string())
+        .create_async()
+        .await;
+    let result = resolve(&server, "tool:acme/tool@1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@runtime:acme/tool@1.0.0");
+    let message = failure(&server, "tool:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(message, "No release of acme/tool matches ^1.0.0");
+}

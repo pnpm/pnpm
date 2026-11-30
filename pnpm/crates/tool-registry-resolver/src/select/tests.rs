@@ -3,7 +3,10 @@ use super::{
     select,
 };
 use crate::{
-    entry::Entry,
+    entry::{
+        Entry,
+        EntryError,
+    },
     expression::ExpressionError,
     release::Release,
 };
@@ -98,8 +101,40 @@ fn a_filter_that_cannot_be_read_is_an_error() {
     let tool = entry(serde_json::json!({"version_filter": "Version > 3"}));
     assert_eq!(
         candidates(&tool, &releases),
-        Err(ExpressionError::Unsupported("Version > 3".to_string())),
+        Err(EntryError::Constraint(ExpressionError::Unsupported("Version > 3".to_string()))),
     );
+}
+
+/// The shape of an entry whose releases changed their tag scheme: the
+/// entry's own constraint is `false`, and each scheme is an override.
+#[test]
+fn a_tag_under_the_prefix_of_a_version_override_is_a_candidate() {
+    let releases = releases(&["@acme/tool@2.1.0", "@acme/tool@2.0.1", "cli/v1.9.0", "lsp/v3.0.0"]);
+    let tool = entry(serde_json::json!({
+        "version_constraint": "false",
+        "version_overrides": [
+            {"version_constraint": r#"Version == "@acme/tool@2.0.1""#, "no_asset": true},
+            {"version_constraint": r#"semver("< 2.0.0")"#, "version_prefix": "cli/v"},
+            {"version_constraint": "true", "version_prefix": "@acme/tool@"},
+        ],
+    }));
+    let found = candidates(&tool, &releases).unwrap();
+    let versions: Vec<_> = found
+        .iter()
+        .map(|candidate| candidate.version.as_str())
+        .collect();
+    assert_eq!(versions, ["2.1.0", "1.9.0"]);
+    assert_eq!(
+        select(&found, "^1").map(|candidate| candidate.release.tag.as_str()),
+        Some("cli/v1.9.0"),
+    );
+}
+
+#[test]
+fn a_name_selects_the_tag_before_the_version() {
+    let releases = releases(&["preview-vr35", "vr35", "r35"]);
+    let found = candidates(&entry(serde_json::json!({})), &releases).unwrap();
+    assert_eq!(select(&found, "r35").map(|candidate| candidate.release.tag.as_str()), Some("r35"));
 }
 
 #[test]
