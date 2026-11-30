@@ -287,6 +287,15 @@ async function runRegistryWorkflow (entry) {
     assert.equal(missingView.exitCode, 1)
     assert.match(missingView.output, /ERR_PNPM_FETCH_404/)
 
+    const projectBeforeMissingAdd = snapshot(project)
+    const requestsBeforeMissingAdd = requests.length
+    const missingAdd = await runPackageManager(entry, ['add', 'missing-webcontainer-probe@1.0.0', '--registry', registry], project, env)
+    assert.equal(missingAdd.exitCode, 1, missingAdd.output)
+    assert.match(missingAdd.output, /ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR/)
+    assert.match(missingAdd.output, /HTTP status 404 Not Found/)
+    assert.deepEqual(snapshot(project), projectBeforeMissingAdd, 'add changed the project after the registry rejected the package')
+    assert.ok(requests.slice(requestsBeforeMissingAdd).some(request => request.method === 'GET' && request.url === '/missing-webcontainer-probe'), 'add did not query the mock registry for the missing package')
+
     const search = await runPackageManager(entry, ['search', 'webcontainer', '--json', '--registry', registry], project, env)
     assert.equal(search.exitCode, 0, search.output)
     assert.equal(JSON.parse(search.output)[0].name, 'webcontainer-publish-probe')
