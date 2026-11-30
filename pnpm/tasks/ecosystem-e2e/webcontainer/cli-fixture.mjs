@@ -22,6 +22,7 @@ else if (process.argv[2] === '--install-test-no-script-fixtures') createInstallT
 else if (process.argv[2] === '--patch-fixture') createPatchFixture()
 else if (process.argv[2] === '--link-fixture') createLinkFixture()
 else if (process.argv[2] === '--doctor') inspectDoctor(process.argv[3])
+else if (process.argv[2] === '--invalid-config-location') assertInvalidConfigLocation(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
@@ -821,6 +822,25 @@ function inspectDoctor (entry) {
   const failures = report.checks.filter(check => check.status === 'fail').map(check => `${check.title}: ${check.detail}`)
   console.log(`doctor completed ${report.checks.length} offline checks with exit code ${result.status}; failed checks: ${failures.join('; ') || 'none'}`)
   assert.equal(result.status, 0, `${result.stderr}\n${failures.join('\n')}`)
+}
+
+function assertInvalidConfigLocation (entry) {
+  const commands = [
+    ['config', 'set', 'fetch-retries', '4', '--location', 'invalid'],
+    ['config', 'get', 'registry', '--location', 'invalid'],
+    ['config', 'delete', 'fetch-retries', '--location', 'invalid'],
+    ['config', 'list', '--location', 'invalid'],
+    ['c', 'get', 'registry', '--location', 'invalid'],
+  ]
+  const before = snapshot('.')
+  for (const args of commands) {
+    const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, 2, `${args.join(' ')} exited with ${result.status}: ${output}`)
+    assert.match(output, /invalid value|possible values/i, `${args.join(' ')} did not report an invalid location`)
+    assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting the location`)
+  }
+  console.log('config commands rejected invalid locations without changing project files')
 }
 
 function assertCommandRouting (entry, inventoryPath) {

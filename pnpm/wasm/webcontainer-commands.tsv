@@ -64,11 +64,11 @@ purge	partial	available
 ci	complete	available
 root	partial	available
 prefix	partial	available
-config	partial	available
-config set	partial	available
-config get	partial	available
-config delete	partial	available
-config list	partial	available
+config	complete	available
+config set	complete	available
+config get	complete	available
+config delete	complete	available
+config list	complete	available
 get	routed	available
 set	routed	available
 pkg	partial	available
@@ -130,7 +130,7 @@ alias:bugs=issues	complete	host-limited
 alias:ci=clean-install	complete	available
 alias:ci=ic	complete	available
 alias:ci=install-clean	complete	available
-alias:config=c	partial	available
+alias:config=c	complete	available
 alias:dist-tag=dist-tags	complete	available
 alias:docs=home	complete	host-limited
 alias:install-test=it	complete	available

@@ -79,6 +79,7 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'execute the script created with ss', command: 'node', args: [entry, 'run', 'alias-script'], expectOutput: 'wasm-set-script-alias-ok' },
     { name: 'reject ss without command arguments', command: 'node', args: [entry, 'ss', 'missing-command'], expectExitCode: 1, expectOutput: 'ERR_PNPM_SET_SCRIPT_MISSING_ARGS' },
     { name: 'read config with the c alias', command: 'node', args: [entry, 'c', 'get', 'registry'], expectOutput: 'registry.npmjs.org' },
+    { name: 'reject invalid config locations without side effects', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--invalid-config-location', entry], expectOutput: 'config commands rejected invalid locations without changing project files' },
     { name: 'create a project for local linking', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--link-fixture'] },
     { name: 'reject package-name linking before changing the manifest', command: 'node', args: [entry, '--dir', '.link-audit', 'link', '@fixture/local'], expectExitCode: 1, expectOutput: 'ERR_PNPM_LINK_BAD_PARAMS' },
     { name: 'verify rejected link left the project unchanged', command: 'node', args: ['-e', "require('node:assert/strict').deepEqual(require('./.link-audit/package.json'), { name: 'link-audit', version: '1.0.0' })"] },
