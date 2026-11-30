@@ -326,7 +326,7 @@ where
         |error| match error {
             SecureAttemptError::Response(_) => true,
             SecureAttemptError::Request(error) => {
-                !error.is_builder() && !error.is_redirect() && !is_permanent_error(error)
+                !error.is_redirect() && !is_permanent_error(error)
             }
         },
         || async {

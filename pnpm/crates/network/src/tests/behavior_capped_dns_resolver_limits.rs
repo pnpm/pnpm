@@ -592,6 +592,43 @@ fn for_installs_with_malformed_client_identity_errors() {
 // --- Per-registry routing tests ---
 
 #[tokio::test]
+async fn metadata_skips_backoff_for_a_malformed_scoped_identity() {
+    let url = "https://registry.example/private/package";
+    let routes = PerRegistryTls::from_map(std::collections::HashMap::from([(
+        "//registry.example/private/".to_owned(),
+        crate::RegistryTls {
+            cert: Some("invalid certificate".to_owned()),
+            key: Some("invalid key".to_owned()),
+            ..Default::default()
+        },
+    )]));
+    let client = ThrottledClient::for_installs(
+        &ProxyConfig::default(),
+        &TlsConfig::default(),
+        &routes,
+        &NetworkSettings::default(),
+    )
+    .expect("scoped identity is deferred");
+    let auth = crate::AuthHeaders::default();
+    let request = crate::PackageRequest {
+        url,
+        package: "fixture",
+        auth: &auth,
+        headers: reqwest::header::HeaderMap::new(),
+        method: reqwest::Method::GET,
+        priority: crate::UNPRIORITIZED,
+    };
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        request.send(&client, crate::RetryOpts::default()),
+    )
+    .await
+    .expect("a TLS configuration error must skip metadata retry backoff");
+    let error = result.err().expect("invalid client identity");
+    assert!(error.is_builder());
+}
+
+#[tokio::test]
 async fn invalid_registry_identity_only_fails_requests_for_its_route() {
     let registry = "//registry.example/private/";
     let routes = PerRegistryTls::from_map(std::collections::HashMap::from([(
