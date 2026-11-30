@@ -48,18 +48,25 @@ fn append_changed_file_diff(
     before: Option<&DiffFile>,
     after: Option<&DiffFile>,
 ) -> Result<(), PatchCommitError> {
-    for file in [before, after].into_iter().flatten() {
-        if let Ok(text) = std::str::from_utf8(&file.contents)
-            && text.split_inclusive('\n').count() > MAX_DIFF_LINES
-        {
-            return Err(PatchCommitError::UnsupportedFile {
-                path: name.to_string_lossy().into_owned(),
-                reason: "files with more than 100000 lines cannot be patched in WebContainers",
-            });
-        }
-    }
     if before == after {
         return Ok(());
+    }
+    let contents_changed = match (before, after) {
+        (Some(before), Some(after)) => before.contents != after.contents,
+        (Some(_), None) | (None, Some(_)) => true,
+        (None, None) => false,
+    };
+    if contents_changed {
+        for file in [before, after].into_iter().flatten() {
+            if let Ok(text) = std::str::from_utf8(&file.contents)
+                && text.split_inclusive('\n').count() > MAX_DIFF_LINES
+            {
+                return Err(PatchCommitError::UnsupportedFile {
+                    path: name.to_string_lossy().into_owned(),
+                    reason: "files with more than 100000 lines cannot be patched in WebContainers",
+                });
+            }
+        }
     }
     let path = name.to_string_lossy();
     #[cfg(windows)]

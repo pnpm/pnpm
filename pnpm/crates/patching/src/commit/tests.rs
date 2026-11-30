@@ -135,6 +135,23 @@ fn patch_commit_diffy_rejects_files_with_too_many_lines() {
     ));
 }
 
+#[test]
+fn patch_commit_diffy_allows_small_changes_beside_unchanged_large_files() {
+    let before = tempdir().expect("before dir");
+    let after = tempdir().expect("after dir");
+    let lines = "line\n".repeat(super::diff_wasm::MAX_DIFF_LINES + 1);
+    fs::write(before.path().join("large.txt"), &lines).unwrap();
+    fs::write(after.path().join("large.txt"), lines).unwrap();
+    fs::write(before.path().join("small.txt"), "before\n").unwrap();
+    fs::write(after.path().join("small.txt"), "after\n").unwrap();
+
+    let diff = super::diff_folders_with_diffy(before.path(), after.path())
+        .expect("unchanged large files do not count toward the line limit");
+
+    assert!(diff.contains("diff --git a/small.txt b/small.txt"), "diff: {diff}");
+    assert!(!diff.contains("large.txt"), "diff: {diff}");
+}
+
 #[cfg(unix)]
 #[test]
 fn patch_commit_diffy_rejects_control_characters_in_file_names() {
