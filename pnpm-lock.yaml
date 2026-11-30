@@ -6394,6 +6394,7 @@ snapshots:
 				"@pnpm/catalogs.types": "workspace:*",
 				"@pnpm/config.matcher": "workspace:*",
 				"@pnpm/error": "workspace:*",
+				"@pnpm/types": "workspace:*",
 				"@pnpm/workspace.projects-graph": "workspace:*",
 				"@pnpm/workspace.projects-reader": "workspace:*",
 				"@pnpm/workspace.workspace-manifest-reader": "workspace:*",
@@ -6406,7 +6407,6 @@ snapshots:
 			},
 			"devDependencies": {
 				"@jest/globals": "catalog:",
-				"@pnpm/types": "workspace:*",
 				"@pnpm/workspace.projects-filter": {
 					"specifier": "workspace:*",
 					"version": "link:",
