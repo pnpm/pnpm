@@ -91,8 +91,8 @@ fn succeed(output: &Output) -> String {
 
 /// What the global bin `name` prints for `args`.
 fn run_global_bin(root: &TempDir, name: &str, args: &[&str]) -> String {
-    let file = if cfg!(windows) { format!("{name}.cmd") } else { name.to_string() };
-    let output = Command::new(global_bin(root).join(file))
+    let exe = std::env::consts::EXE_SUFFIX;
+    let output = Command::new(global_bin(root).join(format!("{name}{exe}")))
         .with_args(args)
         .output()
         .unwrap();
@@ -123,6 +123,12 @@ fn a_crate_is_added_updated_and_removed_globally() {
     assert!(run_global_bin(&root, "demo", &["hello"]).contains("demo 1.0.0 hello"));
     assert!(run_global_bin(&root, "demo-extra", &[]).contains("extra"));
     assert_eq!(listed_version(&root, &url), "1.0.0");
+    // A program starts the command by its name, as rustc starts a linker.
+    let by_name = Command::new("demo")
+        .with_env("PATH", global_bin(&root))
+        .output()
+        .unwrap();
+    assert!(succeed(&by_name).contains("demo 1.0.0"));
 
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo"]));
     assert_eq!(listed_version(&root, &url), "1.0.0");
@@ -136,9 +142,29 @@ fn a_crate_is_added_updated_and_removed_globally() {
     assert_eq!(listed_version(&root, &url), "1.0.0");
 
     // An update puts back a command that is gone.
-    fs::remove_file(global_bin(&root).join("demo-extra")).unwrap();
+    let exe = std::env::consts::EXE_SUFFIX;
+    fs::remove_file(global_bin(&root).join(format!("demo-extra{exe}"))).unwrap();
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo", "pkg:cargo/demo"]));
     assert!(run_global_bin(&root, "demo-extra", &[]).contains("extra"));
+
+    // An update replaces the scripts a command was linked as with an
+    // executable, which another program can start.
+    let names: &[&str] = if cfg!(windows) { &["demo", "demo.cmd", "demo.ps1"] } else { &["demo"] };
+    let scripts = names
+        .iter()
+        .map(|name| global_bin(&root).join(name));
+    fs::remove_file(global_bin(&root).join(format!("demo{exe}"))).unwrap();
+    fs::remove_file(global_bin(&root).join(".pnpm-shim-v1-demo-target")).unwrap();
+    for script in scripts.clone() {
+        fs::write(script, "").unwrap();
+    }
+    succeed(&pnpm(&root, &url, &["update", "-g", "crate:demo"]));
+    assert!(run_global_bin(&root, "demo", &["hello"]).contains("demo 1.0.0 hello"));
+    let left = scripts
+        .filter(|script| script.extension().is_some())
+        .filter(|script| script.exists())
+        .count();
+    assert_eq!(left, 0);
 
     index.remove();
     let index = registry
@@ -257,7 +283,9 @@ fn a_crate_grouped_with_rustup_runs_with_the_rustup_pnpm_installs() {
     succeed(&pnpm(&root, &url, &["update", "-g", "crate:envtool"]));
     assert!(run().contains("cargo_on_path=true"));
 
+    // Without rustup, the command runs with the toolchain its caller names.
     succeed(&pnpm(&root, &url, &["add", "-g", "crate:envtool"]));
-    let stdout = run_global_bin(&root, "envtool", &[]);
+    let stdout = run();
     assert!(!stdout.contains(home), "{stdout}");
+    assert!(stdout.contains("toolchain=outer"), "{stdout}");
 }
