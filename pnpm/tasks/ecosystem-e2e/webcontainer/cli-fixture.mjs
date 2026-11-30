@@ -887,7 +887,7 @@ function assertInvalidBuildPermissionArguments (entry) {
 }
 
 function assertInvalidAliasArguments (entry) {
-  assertCommandsRejectInvalidOptions(entry, [['i'], ['licences', 'list']], 'alias')
+  assertCommandsRejectInvalidOptions(entry, [['i'], ['licences', 'list'], ['up'], ['upgrade']], 'alias')
 }
 
 function assertCommandsRejectInvalidOptions (entry, commands, description) {

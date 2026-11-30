@@ -116,6 +116,8 @@ export function inspectionWorkflowSteps (entry) {
     { name: 'verify ic restored the locked dependency', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.6.3')"] },
     { name: 'update a dependency with the upgrade alias', command: 'node', args: [entry, '--dir', 'install-test-audit', 'upgrade', 'semver@7.7.2'] },
     { name: 'verify upgrade alias changed the dependency version', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.7.2')"] },
+    { name: 'update a dependency with the up alias', command: 'node', args: [entry, '--dir', 'install-test-audit', 'up', 'semver@7.7.2'] },
+    { name: 'verify up alias kept the requested dependency version', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('./install-test-audit/node_modules/semver/package.json').version, '7.7.2')"] },
     { name: 'remove install-test marker before alias run', command: 'node', args: ['-e', "require('node:fs').rmSync('install-test-audit/install-test-ok')"] },
     { name: 'remove install-test dependencies before alias run', command: 'rm', args: ['-rf', 'install-test-audit/node_modules'] },
     { name: 'run install-test alias it', command: 'node', args: [entry, '--dir', 'install-test-audit', 'it', '--offline'] },
