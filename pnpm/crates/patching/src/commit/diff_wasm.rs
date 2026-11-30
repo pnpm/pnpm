@@ -1,7 +1,4 @@
-use super::{
-    PatchCommitError,
-    diff_common::remove_ds_store_diff_blocks,
-};
+use super::PatchCommitError;
 #[cfg(any(unix, target_family = "wasm"))]
 use std::io;
 use std::{
@@ -41,7 +38,7 @@ pub(super) fn diff_folders_with_diffy(
     for name in names {
         append_changed_file_diff(&mut output, name, files_a.get(name), files_b.get(name))?;
     }
-    Ok(remove_ds_store_diff_blocks(&output))
+    Ok(output)
 }
 
 #[cfg(any(target_family = "wasm", test))]

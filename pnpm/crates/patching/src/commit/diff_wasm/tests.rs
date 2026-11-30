@@ -52,3 +52,16 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
         } if error_path == path.to_string_lossy()
     ));
 }
+
+#[test]
+fn diff_generation_keeps_supported_paths_with_spaces() {
+    let before = tempfile::tempdir().expect("before dir");
+    let after = tempfile::tempdir().expect("after dir");
+    let name = ".DS_Store .DS_Store";
+    std::fs::write(before.path().join(name), "before\n").expect("before contents");
+    std::fs::write(after.path().join(name), "after\n").expect("after contents");
+
+    let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
+
+    assert!(diff.contains(&format!("diff --git a/{name} b/{name}")), "diff: {diff}");
+}
