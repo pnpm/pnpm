@@ -81,19 +81,21 @@ impl ActiveBlockScalar {
     }
 
     pub(super) fn classify(&mut self, content: &str) -> ScalarLine {
-        let trimmed = content.trim_start();
-        if trimmed.is_empty() {
-            return match self.chomping {
-                Chomping::Keep => ScalarLine::Owned,
-                Chomping::Other => ScalarLine::BlankUnowned,
+        let line = content.strip_suffix('\r').unwrap_or(content);
+        let spaces = indent_width(line);
+        if spaces == line.len() {
+            let is_content = self.body_indent.is_some_and(|min| spaces > min);
+            return if is_content || self.chomping == Chomping::Keep {
+                ScalarLine::Owned
+            } else {
+                ScalarLine::BlankUnowned
             };
         }
-        let indent = content.len() - trimmed.len();
-        if self.body_indent.is_none() && indent > self.header_indent {
-            self.body_indent = Some(indent);
+        if self.body_indent.is_none() && spaces > self.header_indent {
+            self.body_indent = Some(spaces);
         }
         match self.body_indent {
-            Some(min) if indent >= min => ScalarLine::Owned,
+            Some(min) if spaces >= min => ScalarLine::Owned,
             _ => ScalarLine::Ended,
         }
     }
@@ -221,7 +223,7 @@ fn parse_block_scalar_value(value: &str) -> Option<BlockScalarHeader> {
 /// [`structural_indent`](crate::edit::scanning::structural_indent), which reads a comment or a blank as unindented.
 /// Block scalar bodies can hold both.
 fn indent_width(content: &str) -> usize {
-    content.len() - content.trim_start().len()
+    content.len() - content.trim_start_matches(' ').len()
 }
 
 /// Start of the run of blank lines immediately preceding `line_start`, or

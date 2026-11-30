@@ -642,6 +642,26 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn removing_block_scalar_entry_drops_over_indented_whitespace_content_line() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "  drop: |-\n",
+            "    link:../drop\n",
+            "      \n",
+            "  stay: 2.0.0\n",
+        );
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        let overrides = &parsed["overrides"];
+        assert_eq!(overrides["keep"], "link:../keep");
+        assert_eq!(overrides["stay"], "2.0.0");
+        assert!(overrides.get("drop").is_none());
+    }
+
+    #[test]
     fn keeps_unreferenced_entries_listed_in_kept_catalogs() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:foo" } }));
         let kept = catalogs(&[("default", &[("bar", "3.2.1")]), ("foo", &[("ghi", "7.8.9")])]);
