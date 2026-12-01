@@ -17,6 +17,7 @@ use crate::{
 };
 use pnpm_lockfile::{
     EnvLockfile,
+    PackageKey,
     PkgName,
     PkgVerPeer,
     SnapshotDepRef,
