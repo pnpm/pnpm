@@ -148,6 +148,24 @@ fn parse_runtime_prefix_round_trips() {
     assert_eq!(parsed.to_string(), "runtime:22.0.0");
 }
 
+/// A registry tool's version part names the tool before its version, since
+/// a registry name has slashes a package name cannot have.
+#[test]
+fn a_registry_tool_names_itself_in_the_version_part() {
+    let parsed: PkgVerPeer = "aqua:jqlang/jq@1.8.2".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Aqua);
+    assert!(parsed.prefix().is_tool());
+    assert_eq!(parsed.registry_tool(), Some(("jqlang/jq", "1.8.2")));
+    assert_eq!(parsed.version_semver(), None);
+    assert_eq!(parsed.to_string(), "aqua:jqlang/jq@1.8.2");
+    let nested: PkgVerPeer = "aqua:kubernetes/kubernetes/kubectl@1.31.14".parse().unwrap();
+    assert_eq!(nested.registry_tool(), Some(("kubernetes/kubernetes/kubectl", "1.31.14")));
+    for other in ["runtime:22.0.0", "runtime:rc", "runtime:jqlang/jq@1.8.2", "jqlang/jq@1.8.2"] {
+        let parsed: PkgVerPeer = other.parse().expect("parse version");
+        assert_eq!(parsed.registry_tool(), None, "{other}");
+    }
+}
+
 /// The `runtime:` prefix composes with the peer-dependency suffix.
 /// In real lockfiles a runtime entry never carries a peer (pnpm
 /// doesn't write one), but pacquet's parser doesn't need to make

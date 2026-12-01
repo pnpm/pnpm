@@ -9,6 +9,7 @@ use pnpm_package_manifest::{
     is_truthy,
 };
 use pnpm_patching::get_patch_info;
+use pnpm_tool_protocol::RegistryToolRequest;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -308,6 +309,13 @@ fn collect_deps(
         if bundled.contains(name.as_str()) {
             continue;
         }
+        if RegistryToolRequest::parse(range_str).is_some() {
+            return Err(ResolveDependencyTreeError::RegistryToolInDependency {
+                parent: parent.to_string(),
+                alias: name.clone(),
+                specifier: range_str.to_string(),
+            });
+        }
         out.push(DependencySpec {
             alias: name.clone(),
             bare_specifier: range_str.to_string(),
@@ -336,13 +344,43 @@ pub(super) fn extract_peer_dependencies(
     lockfile_dir: &std::path::Path,
 ) -> Result<PeerSet, ResolveDependencyTreeError> {
     let Some(manifest) = result.package.manifest.as_ref() else { return Ok(PeerSet::default()) };
-    let peer_set = PeerSet::from_manifest(manifest, |name| peer_shadowed.contains(name));
-    let Some(catalogs) = catalogs else { return Ok(peer_set) };
-    let declaring_dir = super::declaring_manifest_dir(lockfile_dir, result);
-    let anchor = catalog_anchor(catalogs_dir, declaring_dir.as_deref());
-    peer_set.try_map_taken_ranges(|name, range| {
-        resolve_catalog_specifier(name.to_string(), range, catalogs, anchor).map(|(_, range)| range)
-    })
+    let mut peer_set = PeerSet::from_manifest(manifest, |name| peer_shadowed.contains(name));
+    if let Some(catalogs) = catalogs {
+        let declaring_dir = super::declaring_manifest_dir(lockfile_dir, result);
+        let anchor = catalog_anchor(catalogs_dir, declaring_dir.as_deref());
+        peer_set = peer_set.try_map_taken_ranges(|name, range| {
+            resolve_catalog_specifier(name.to_string(), range, catalogs, anchor)
+                .map(|(_, range)| range)
+        })?;
+    }
+    // A peer the package's own dependency shadows is never installed, and
+    // that dependency is checked with the package's other children.
+    let peers = peer_set
+        .taken()
+        .iter()
+        .map(|(name, peer)| (name.as_str(), peer.version.as_str()));
+    reject_registry_tools(result, peers)?;
+    Ok(peer_set)
+}
+
+/// Reject a registry tool among what the package `result` resolved asks
+/// for. An auto-installed peer would otherwise put one in the project that
+/// depends on the package.
+pub(super) fn reject_registry_tools<'a>(
+    result: &pnpm_resolving_resolver_base::ResolveResult,
+    wanted: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<(), ResolveDependencyTreeError> {
+    let tool = wanted
+        .into_iter()
+        .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
+    match tool {
+        Some((alias, specifier)) => Err(ResolveDependencyTreeError::RegistryToolInDependency {
+            parent: render_parent(result),
+            alias: alias.to_string(),
+            specifier: specifier.to_string(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// `true` when the package has no `dependencies`, `optionalDependencies`,

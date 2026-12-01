@@ -308,8 +308,11 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     emit_initial_package_manifest::<Reporter>(manifest);
 
     for dependency in &resolved_dependencies {
-        let groups =
-            target_dependency_groups(dependency_groups, manifest, &dependency.package_name);
+        let groups = if dependency.is_tool {
+            super::tool::tool_dependency_groups(dependency_groups, &dependency.package_name)?
+        } else {
+            target_dependency_groups(dependency_groups, manifest, &dependency.package_name)
+        };
         for dependency_group in groups {
             manifest
                 .add_dependency(

@@ -182,7 +182,12 @@ pub fn create_configured_registry_resolver(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun)),
         ));
-        chain.push(Box::new(YarnResolver::new(http_client, config.tls.strict_ssl.unwrap_or(true))));
+        let authenticate = config.tls.strict_ssl.unwrap_or(true);
+        chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), authenticate)));
+        chain.push(Box::new(pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+            http_client,
+            authenticate,
+        )));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));

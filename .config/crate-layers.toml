@@ -120,6 +120,7 @@ crates = [
   "pnpm-resolving-resolver-base",
   "pnpm-resolving-tarball-resolver",
   "pnpm-tarball",
+  "pnpm-tool-registry-resolver",
   "pnpm-workspace-projects-filter",
   "pnpm-workspace-task-scheduler",
   "pnpr-cargo",
@@ -340,7 +341,7 @@ pnpm-network-web-auth-testing = 3
 pnpm-pack = 13
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 63
+pnpm-package-manager = 64
 pnpm-package-manifest = 4
 pnpm-package-name = 1
 pnpm-patching = 5
@@ -355,7 +356,7 @@ pnpm-registry-mock = 2
 pnpm-release-notes = 1
 pnpm-release-record = 2
 pnpm-reporter = 1
-pnpm-resolving-default-resolver = 12
+pnpm-resolving-default-resolver = 13
 pnpm-resolving-deps-resolver = 19
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
@@ -368,6 +369,7 @@ pnpm-rust-toolchain = 9
 pnpm-store-dir = 9
 pnpm-tarball = 8
 pnpm-testing-utils-registry = 5
+pnpm-tool-registry-resolver = 7
 pnpm-version-policy = 1
 pnpm-versioning = 4
 pnpm-wasm-host = 1
@@ -458,6 +460,7 @@ pnpm-rust-toolchain = 5
 pnpm-store-dir = 2
 pnpm-tarball = 6
 pnpm-testing-utils-registry = 1
+pnpm-tool-registry-resolver = 3
 pnpm-versioning = 1
 pnpm-workspace = 2
 pnpm-workspace-manifest-writer = 4

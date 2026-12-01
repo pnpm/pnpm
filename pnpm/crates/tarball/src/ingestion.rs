@@ -25,7 +25,10 @@ use crate::{
     load_cached_cas_paths,
     load_legacy_synthesized_cas_paths,
     local_file_tarball_path,
-    zip_archive::fetch_and_extract_zip_with_retry,
+    zip_archive::{
+        BufferedLayout,
+        fetch_and_extract_zip_with_retry,
+    },
 };
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
@@ -40,7 +43,7 @@ use std::{
 #[derive(Clone, Copy)]
 pub(crate) enum ArchiveFormat<'a> {
     TarGz { unpacked_size: Option<usize>, file_count: Option<usize>, revision_addressed: bool },
-    Zip { integrity: &'a Integrity, prefix: Option<&'a str>, max_bytes: Option<usize> },
+    Zip { integrity: &'a Integrity, layout: BufferedLayout<'a>, max_bytes: Option<usize> },
 }
 
 impl ArchiveFormat<'_> {
@@ -130,7 +133,7 @@ impl ArchiveIngestion<'_> {
         &self,
         buffer: Vec<u8>,
     ) -> Result<pnpm_fs::CasPaths, TarballError> {
-        let ArchiveFormat::Zip { integrity, prefix, max_bytes } = self.format else {
+        let ArchiveFormat::Zip { integrity, layout, max_bytes } = self.format else {
             unreachable!("ZIP buffers require ZIP ingestion")
         };
         crate::zip_archive::check_zip_size(buffer.len() as u64, max_bytes, self.package.url)?;
@@ -138,7 +141,7 @@ impl ArchiveIngestion<'_> {
             buffer,
             package_integrity: integrity.clone(),
             package_url: self.package.url.to_string(),
-            archive_prefix: prefix.map(str::to_string),
+            layout: layout.into(),
             ignore_file_pattern: self.ignore_file_pattern.clone(),
             limits: self.fetching.tar_limits,
         }
@@ -318,9 +321,9 @@ impl ArchiveIngestion<'_> {
                 )
                 .await
             }
-            ArchiveFormat::Zip { integrity, prefix, max_bytes } => {
+            ArchiveFormat::Zip { integrity, layout, max_bytes } => {
                 let (integrity, files, index) =
-                    self.fetch_zip::<Reporter>(integrity, prefix, max_bytes).await?;
+                    self.fetch_zip::<Reporter>(integrity, layout, max_bytes).await?;
                 Ok((ArchiveIntegrity { resource: integrity, tar: None }, files, index, None))
             }
         }
@@ -329,7 +332,7 @@ impl ArchiveIngestion<'_> {
     async fn fetch_zip<Reporter: self::Reporter>(
         &self,
         integrity: &Integrity,
-        prefix: Option<&str>,
+        layout: BufferedLayout<'_>,
         max_bytes: Option<usize>,
     ) -> Result<(Integrity, pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
         let (paths, index) = fetch_and_extract_zip_with_retry::<Reporter>(
@@ -341,7 +344,7 @@ impl ArchiveIngestion<'_> {
             &self.store.dir,
             self.fetching.retry_opts,
             self.fetching.auth_headers,
-            prefix,
+            layout,
             self.ignore_file_pattern.clone(),
             max_bytes,
             self.fetching.tar_limits,

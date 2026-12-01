@@ -313,6 +313,14 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         .iter()
         .map(|selector| infer_local_package_alias(selector))
         .collect::<miette::Result<Vec<_>>>()?;
+    if let Some(selector) = selectors
+        .iter()
+        .find(|selector| pnpm_tool_protocol::RegistryToolRequest::from_selector(selector).is_some())
+    {
+        return Err(
+            super::GlobalError::RegistryToolNotSupported { selector: selector.clone() }.into()
+        );
+    }
     let state = State::init(install.install_dir.join("package.json"), config, false)
         .wrap_err("initialize the global install state")?;
     add_packages::<Reporter, _>(

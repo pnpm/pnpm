@@ -6377,6 +6377,7 @@ dependencies = [
  "pnpm-text-section",
  "pnpm-time",
  "pnpm-tool-protocol",
+ "pnpm-tool-registry-resolver",
  "pnpm-wasm-host",
  "pnpm-workspace",
  "pnpm-workspace-manifest-writer",
@@ -6751,6 +6752,7 @@ dependencies = [
  "pnpm-resolving-resolver-base",
  "pnpm-resolving-tarball-resolver",
  "pnpm-tool-protocol",
+ "pnpm-tool-registry-resolver",
  "ssri",
  "tokio",
 ]
@@ -7143,6 +7145,33 @@ name = "pnpm-tool-protocol"
 version = "0.0.1"
 dependencies = [
  "pretty_assertions",
+]
+
+[[package]]
+name = "pnpm-tool-registry-resolver"
+version = "0.0.1"
+dependencies = [
+ "derive_more",
+ "jiff 1.0.3",
+ "miette 7.6.0",
+ "mockito",
+ "node-semver",
+ "pnpm-crypto-shasums-file",
+ "pnpm-detect-libc",
+ "pnpm-http",
+ "pnpm-lockfile",
+ "pnpm-network",
+ "pnpm-resolving-resolver-base",
+ "pnpm-tool-protocol",
+ "pretty_assertions",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "ssri",
+ "text-block-macros",
+ "tokio",
 ]
 
 [[package]]

@@ -188,7 +188,7 @@ fn installed_packages(updated: &Lockfile) -> InstalledPackages {
         .flatten()
         .map(|(key, _)| key)
     {
-        if key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime {
+        if key.suffix.prefix().is_tool() {
             continue;
         }
         let name = key.name.to_string();

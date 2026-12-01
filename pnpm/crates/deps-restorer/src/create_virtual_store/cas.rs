@@ -14,7 +14,6 @@ use super::{
 use pnpm_config::NodeLinker;
 use pnpm_lockfile::{
     PackageKey,
-    Prefix,
     SnapshotEntry,
 };
 use pnpm_reporter::Reporter;
@@ -311,7 +310,7 @@ pub(crate) fn materialized_snapshots(
             config.node_linker_excluded.contains(&key.name.to_string())
                 || crate::snapshot_has_patch(key)
                 // A runtime's executables are native binaries, which the loader cannot run.
-                || key.suffix.prefix() == Prefix::Runtime
+                || key.suffix.prefix().is_tool()
         })
         .cloned()
         .collect();

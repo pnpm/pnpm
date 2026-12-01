@@ -607,7 +607,7 @@ async fn zip_download_limits_cover_content_lengths_and_chunked_bodies() {
             0,
             store,
             &AuthHeaders::default(),
-            None,
+            crate::zip_archive::BufferedLayout::Zip { prefix: None },
             None,
             Some(16),
             crate::TarLimits::default(),

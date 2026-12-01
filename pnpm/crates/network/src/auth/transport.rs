@@ -105,7 +105,10 @@ impl AuthHeaders {
 
     fn http_tarball_registry(&self, start: &str, package: &str) -> Option<&reqwest::Url> {
         let registries = self.transport.http_registries()?;
-        if registries.is_empty() || self.route_hook.is_some() || package.contains("@runtime:") {
+        if registries.is_empty()
+            || self.route_hook.is_some()
+            || (package.contains("@runtime:") || package.contains("@aqua:"))
+        {
             return None;
         }
         let target = reqwest::Url::parse(start).ok()?;

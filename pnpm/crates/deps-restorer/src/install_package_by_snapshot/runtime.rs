@@ -1,4 +1,5 @@
 mod cached_manifest;
+mod single_file;
 
 use super::InstallPackageBySnapshotError;
 use pnpm_graph_hasher::{
@@ -228,6 +229,8 @@ pub(crate) fn archive_filter_for(package_key: &PackageKey) -> Option<Arc<IgnoreE
 /// - [`BinaryArchive::Tarball`] uses [`IngestTarballToStore`]
 ///   with `package_unpacked_size: None` (binary archives don't
 ///   carry that hint).
+/// - [`BinaryArchive::File`] uses [`pnpm_tarball::IngestFileToStore`], which
+///   stores the download as one executable file.
 /// - [`BinaryArchive::Zip`] uses [`IngestZipArchiveToStore`]
 ///   with `archive_prefix: binary.prefix.as_deref()` so the runtime
 ///   archive's top-level wrapper (e.g.
@@ -268,6 +271,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     match binary.archive {
         BinaryArchive::Tarball => fetch.tarball::<Reporter>().await,
         BinaryArchive::Zip => fetch.zip::<Reporter>().await,
+        BinaryArchive::File => fetch.file::<Reporter>().await,
     }
 }
 pub(super) struct BinaryArchiveFetch<'a> {
@@ -358,9 +362,14 @@ pub(super) fn synthesize_runtime_manifest_bytes(
 ) -> Result<Vec<u8>, InstallPackageBySnapshotError> {
     let stripped = package_key.without_peer();
     let name = stripped.name.to_string();
+    // A registry tool's version part names the tool before its version.
+    let version = match stripped.suffix.registry_tool() {
+        Some((_, version)) => version.to_string(),
+        None => stripped.suffix.version().to_string(),
+    };
     let mut manifest = serde_json::json!({
         "name": name,
-        "version": stripped.suffix.version().to_string(),
+        "version": version,
         "bin": binary.bin,
     });
     if stripped.suffix.prefix() == Prefix::Runtime

@@ -60,6 +60,8 @@ use pnpm_resolving_npm_resolver::{
 };
 use pnpm_resolving_resolver_base::Resolver;
 use pnpm_resolving_tarball_resolver::TarballResolver;
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_tool_registry_resolver::ToolRegistryResolver;
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -127,10 +129,9 @@ pub fn build_standalone_chain(
             BunResolver::new(Arc::clone(http_client), Arc::clone(&npm_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun)),
         ));
-        chain.push(Box::new(YarnResolver::new(
-            Arc::clone(http_client),
-            config.tls.strict_ssl.unwrap_or(true),
-        )));
+        let authenticate = config.tls.strict_ssl.unwrap_or(true);
+        chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), authenticate)));
+        chain.push(Box::new(ToolRegistryResolver::new(Arc::clone(http_client), authenticate)));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(crate::UnavailableToolResolver));

@@ -147,7 +147,7 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
             // dlx must download to run the bin, so never lockfile-only.
             false,
             config.supported_architectures.clone(),
-            [DependencyGroup::Prod],
+            [dlx_dependency_group(pkg)],
         )
         .await?;
     }
@@ -164,6 +164,15 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
     )
     .await?;
     Ok(config)
+}
+
+/// The group of the throwaway manifest a package is added to. A registry
+/// tool is only ever a development dependency.
+fn dlx_dependency_group(selector: &str) -> DependencyGroup {
+    match pnpm_tool_protocol::RegistryToolRequest::from_selector(selector) {
+        Some(_) => DependencyGroup::Dev,
+        None => DependencyGroup::Prod,
+    }
 }
 
 mod direct_builds;

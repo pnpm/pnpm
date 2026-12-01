@@ -110,6 +110,7 @@ mod install_stale_importers;
 mod install_state;
 mod install_summary_latest;
 mod install_test;
+mod install_tools;
 mod interrupt;
 mod interrupt_windows;
 mod licenses;

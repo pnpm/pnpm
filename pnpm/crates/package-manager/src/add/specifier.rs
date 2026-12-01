@@ -38,10 +38,14 @@ use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
+use pnpm_tool_protocol::RegistryToolRequest;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
     pub(super) manifest_specifier: String,
+    /// Whether the dependency is an `aqua:` tool. The manifest specifier
+    /// does not tell when catalog mode saves it as `catalog:`.
+    pub(super) is_tool: bool,
     pub(super) updated_catalogs: Catalogs,
     pub(super) warnings: Vec<LogEvent>,
     pub(super) types_selector: Option<String>,
@@ -72,6 +76,7 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
+    let is_tool = RegistryToolRequest::parse(&bare_specifier).is_some();
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
@@ -92,6 +97,7 @@ pub(super) async fn resolve_added_dependency(
     Ok(ResolvedAddedDependency {
         package_name: package_name.to_string(),
         manifest_specifier,
+        is_tool,
         updated_catalogs,
         warnings,
         types_selector,
@@ -216,6 +222,11 @@ pub(super) async fn bare_save_specifier(
     if let Some(ProtocolSelector::Npm { name, spec }) = npm_alias_target(package_selector)? {
         return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
             .await;
+    }
+    // `AddSelector::parse` already resolved a registry tool to the specifier
+    // it saves.
+    if let Some(spec) = explicit_spec.filter(|spec| RegistryToolRequest::parse(spec).is_some()) {
+        return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(
         package_name,
