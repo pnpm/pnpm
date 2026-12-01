@@ -458,12 +458,17 @@ impl Resolver {
 pub(crate) const fn resolves(ecosystem: Ecosystem) -> bool {
     match ecosystem {
         Ecosystem::Npm | Ecosystem::Cargo | Ecosystem::Pypi => true,
-        // An image has no dependency graph to resolve.
         Ecosystem::Oci | Ecosystem::Node => false,
     }
 }
 
 fn refuse_unresolvable(ecosystem: Ecosystem) -> Response {
+    if ecosystem == Ecosystem::Node {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "The node ecosystem serves runtime distributions. Use the npm ecosystem to resolve project dependencies.",
+        );
+    }
     json_error(
         StatusCode::BAD_REQUEST,
         &format!("{ecosystem} projects have no dependency graph for this endpoint to resolve"),
