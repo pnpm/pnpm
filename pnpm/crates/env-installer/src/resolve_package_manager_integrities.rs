@@ -89,23 +89,14 @@ pub async fn resolve_package_manager_integrities(
         return frozen_lockfile_result(env_lockfile, version, package_manager_deps, opts);
     }
 
-    let (package_manager_dependencies, mut resolved) =
+    let (package_manager_dependencies, resolved) =
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;
     env_lockfile.root_importer_mut().package_manager_dependencies =
         Some(package_manager_dependencies);
     env_lockfile.set_resolve_platforms(opts.lockfile.resolve_platforms.map(
         SupportedPlatform::sorted_names,
     ));
-
-    let mut seen = std::collections::HashSet::new();
-    while let Some(package) = resolved.pop() {
-        if !seen.insert(package.key.clone()) {
-            clear_optional(&mut env_lockfile, &package);
-            continue;
-        }
-        let children = record_package(&mut env_lockfile, package, resolver, opts).await?;
-        resolved.extend(children);
-    }
+    record_closure(&mut env_lockfile, resolved, resolver, opts).await?;
 
     prune_env_lockfile(&mut env_lockfile);
     if repair_in_memory {
@@ -158,6 +149,25 @@ async fn resolve_direct_deps(
         resolved.push(package);
     }
     Ok((package_manager_dependencies, resolved))
+}
+
+/// Record `resolved` and every package it reaches.
+async fn record_closure(
+    env_lockfile: &mut EnvLockfile,
+    mut resolved: Vec<EnvPackage>,
+    resolver: &dyn Resolver,
+    opts: &ConfigDepsInstallOptions<'_>,
+) -> Result<(), ConfigDepError> {
+    let mut seen = std::collections::HashSet::new();
+    while let Some(package) = resolved.pop() {
+        if !seen.insert(package.key.clone()) {
+            clear_optional(env_lockfile, &package);
+            continue;
+        }
+        let children = record_package(env_lockfile, package, resolver, opts).await?;
+        resolved.extend(children);
+    }
+    Ok(())
 }
 
 /// A package reached again as a non-optional dependency is not optional,
