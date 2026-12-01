@@ -1020,11 +1020,7 @@ fn metadata_control_characters_are_stripped_from_text_output() {
 
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let mut server = mockito::Server::new();
-    // The workspace marker makes the fixture the project root, so the CLI
-    // reads its `.npmrc` instead of the default registry.
-    fs::write(workspace.join("pnpm-workspace.yaml"), "{}\n").expect("write workspace marker");
-    fs::write(workspace.join(".npmrc"), format!("registry={}/", server.url()))
-        .expect("write project .npmrc");
+    init_registry_workspace(&workspace, &format!("{}/", server.url()));
     let mock = serve(&mut server, "/hostile-pkg", &body);
     let auth_file = empty_auth_file(root.path());
     let has_payload = |text: &str| {
