@@ -390,7 +390,7 @@ dependencies for other platforms on purpose, prefer
 
 To reduce the risk of installing compromised or defective packages, you can delay the installation of newly published versions. In most cases, malicious releases are discovered and removed from the registry within an hour.
 
-`minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
+`minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. For Node.js in `devEngines.runtime`, pnpm counts the window from the end of the UTC release date because the Node.js mirror publishes only the day. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
 
 For example, the following setting ensures that only packages released at least one day ago can be installed:
 

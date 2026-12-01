@@ -5496,6 +5496,7 @@ name = "pnpm-engine-runtime-node-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
+ "jiff 1.0.3",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -5504,7 +5505,9 @@ dependencies = [
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",
+ "pnpm-resolving-npm-resolver",
  "pnpm-resolving-resolver-base",
+ "pnpm-time",
  "pnpm-tool-protocol",
  "pretty_assertions",
  "reqwest",

@@ -16,6 +16,8 @@ use super::{
     selector::AddSelector,
     workspace_specifier::workspace_save_specifier,
 };
+#[cfg(feature = "runtime-provisioning")]
+use crate::resolution_policy::create_configured_node_resolver;
 use crate::{
     CatalogModeDep,
     decide_catalog_outcome,
@@ -25,10 +27,6 @@ use crate::{
     },
 };
 use pnpm_catalogs_types::Catalogs;
-#[cfg(feature = "runtime-provisioning")]
-use pnpm_config::Tool;
-#[cfg(feature = "runtime-provisioning")]
-use pnpm_engine_runtime_node_resolver::NodeResolver;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -38,6 +36,8 @@ use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
 use pnpm_tool_protocol::RegistryToolRequest;
 
 pub(super) struct ResolvedAddedDependency {
@@ -383,17 +383,18 @@ pub(super) async fn resolve_node_runtime_specifier(
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<String, AddError> {
     let config = inputs.add.config;
-    let mut node_resolver = NodeResolver::new_with_auth(
+    let node_resolver = create_configured_node_resolver(
+        config,
         std::sync::Arc::clone(&inputs.owned.http_client_arc),
-        std::sync::Arc::clone(&config.auth_headers),
     );
-    node_resolver.node_download_mirrors.clone_from(&config.node_download_mirrors);
-    node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
-    node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
-    node_resolver.offline = config.offline;
-    node_resolver.cache_dir = Some(config.cache_dir.clone());
+    let pick_policy = super::registry::add_pick_policy(inputs, "node")?;
+    let policy = ResolutionPolicyOptions {
+        published_by: pick_policy.published_by,
+        published_by_exclude: pick_policy.published_by_exclude,
+        ..ResolutionPolicyOptions::default()
+    };
     node_resolver
-        .resolve_save_specifier(version_spec, prev_specifier)
+        .resolve_save_specifier(version_spec, prev_specifier, &policy)
         .await
         .map_err(AddError::ResolveRuntimeSpec)
 }

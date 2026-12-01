@@ -374,6 +374,65 @@ fn update_moves_a_devengines_runtime_range_onto_a_stable_pick() {
 }
 
 #[test]
+fn devengines_node_release_age_applies_to_install_update_and_outdated() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.2.0", "24.1.0", "24.0.0"];
+    let _assets = mock_node_assets(&mut server, &versions, None);
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v24.2.0","date":"2025-03-10"},
+        {"version":"v24.1.0","date":"2025-03-01"},
+        {"version":"v24.0.0","date":"2025-02-01"}
+    ]"#,
+        )
+        .create();
+    let workspace = prepare_workspace(
+        &root,
+        &format!(
+            "referenceTime: '2025-03-10T12:00:00Z'\nminimumReleaseAge: 1440\nnodeDownloadMirrors:\n  rc: '{}/'\n",
+            server.url(),
+        ),
+    );
+    write_devengines_manifest(&workspace, "rc/^24.0.0", Some("download"));
+    for subcommand in ["install", "update"] {
+        command(&workspace)
+            .with_args([subcommand, "--lockfile-only"])
+            .assert()
+            .success();
+        let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+        assert!(lockfile.contains("version: runtime:24.1.0"), "{lockfile}");
+    }
+    write_devengines_manifest(&workspace, "rc/^24.0.0", Some("download"));
+    let outdated = command(&workspace)
+        .with_args(["outdated", "--format", "json"])
+        .output()
+        .unwrap();
+    assert!(outdated.status.success(), "{outdated:?}");
+    assert!(!String::from_utf8_lossy(&outdated.stdout).contains("24.2.0"), "{outdated:?}");
+
+    write_devengines_manifest(&workspace, "rc/24.2.0", Some("download"));
+    let failure = command(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&failure.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_NO_MATURE_MATCHING_VERSION"), "{failure}");
+
+    let config_file = workspace.join("pnpm-workspace.yaml");
+    let config = fs::read_to_string(&config_file).unwrap();
+    fs::write(&config_file, format!("{config}minimumReleaseAgeStrict: false\n")).unwrap();
+    command(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let config = fs::read_to_string(config_file).unwrap();
+    assert!(config.contains("node@24.2.0"), "{config}");
+}
+
+#[test]
 fn update_preserves_compound_node_ranges_in_engine_declarations() {
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new();
@@ -1556,6 +1615,16 @@ pub(crate) fn mock_node_releases(
         index = index.match_header("authorization", authorization);
     }
     let mut mocks = vec![index.create()];
+    mocks.extend(mock_node_assets(server, versions, authorization));
+    mocks
+}
+
+fn mock_node_assets(
+    server: &mut mockito::Server,
+    versions: &[&str],
+    authorization: Option<&str>,
+) -> Vec<mockito::Mock> {
+    let mut mocks = Vec::new();
     for version in versions {
         let archive_name = node_archive_name(version, host_platform(), host_arch());
         let archive = if host_platform() == "win32" {

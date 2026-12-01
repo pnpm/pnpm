@@ -52,4 +52,5 @@ mod get_node_mirror;
 mod node_resolver;
 mod normalize_arch;
 mod parse_node_specifier;
+mod release_age;
 mod resolve_node_version;
