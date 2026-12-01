@@ -36,7 +36,7 @@ pub enum VersionPolicyError {
         pattern: String,
     },
 
-    /// A `*` wildcard in the package name AND a version part were
+    /// A wildcard in the package name AND a version part were
     /// combined. This is rejected because the resulting matcher would
     /// have inconsistent semantics with the rest of the rule set.
     /// Surfaced as `ERR_PNPM_NAME_PATTERN_IN_VERSION_UNION`.
@@ -381,7 +381,7 @@ where
 
 /// Parsed `<name>[@<version-union>]` rule. Either `exact_versions`
 /// is empty (bare name) or it contains one or more concrete semver
-/// strings. Mixing a `*` wildcard in the name with a version part
+/// strings. Mixing a wildcard in the name with a version part
 /// is rejected by [`parse_version_policy_rule`] before this struct
 /// is returned.
 struct ParsedRule<'a> {
@@ -411,7 +411,7 @@ fn parse_version_policy_rule(pattern: &str) -> Result<ParsedRule<'_>, VersionPol
     let exact_versions = parse_exact_versions_union(versions_part)
         .ok_or_else(|| VersionPolicyError::InvalidVersionUnion { pattern: pattern.to_string() })?;
 
-    if package_name.contains('*') {
+    if package_name.contains(['*', '?']) {
         return Err(VersionPolicyError::NamePatternInVersionUnion { pattern: pattern.to_string() });
     }
 
