@@ -16,17 +16,12 @@ use std::borrow::Cow;
 /// spaces, so words in a multi-line registry string stay separated, then
 /// strip the terminal control and formatting characters.
 fn sanitize_inline_line(text: &str) -> Cow<'_, str> {
-    if !text
-        .chars()
-        .any(|ch| matches!(ch, '\n' | '\r' | '\t'))
-    {
+    if !text.contains(['\n', '\r', '\t']) {
         return sanitize_inline(text);
     }
-    let flattened: String = text
+    let flattened = text
         .replace("\r\n", " ")
-        .chars()
-        .map(|ch| if matches!(ch, '\n' | '\r' | '\t') { ' ' } else { ch })
-        .collect();
+        .replace(['\n', '\r', '\t'], " ");
     Cow::Owned(sanitize_inline(&flattened).into_owned())
 }
 
