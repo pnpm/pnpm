@@ -359,3 +359,17 @@ fn file_directory_parentheses_round_trip_with_peer_groups() {
         assert_eq!(parsed.to_string(), key);
     }
 }
+
+#[test]
+fn tool_prefix_reads_as_runtime() {
+    let parsed: PkgVerPeer = "tool:22.0.0(node@22.0.0)".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Runtime);
+    assert_eq!(parsed.version_semver(), Some(&"22.0.0".parse::<Version>().unwrap()));
+    assert_eq!(parsed.peer(), "(node@22.0.0)");
+    assert_eq!(parsed, "runtime:22.0.0(node@22.0.0)".parse().unwrap());
+    assert_eq!(parsed.to_string(), "runtime:22.0.0(node@22.0.0)");
+    assert!(matches!(
+        "tool:file:packages/pkg".parse::<PkgVerPeer>(),
+        Err(ParsePkgVerPeerError::ConflictingSchemes),
+    ));
+}
