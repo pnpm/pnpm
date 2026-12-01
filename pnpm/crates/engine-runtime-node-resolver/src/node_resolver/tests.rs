@@ -985,3 +985,30 @@ async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
         [("linux".to_string(), "armv7l".to_string()), ("win32".to_string(), "x86".to_string())],
     );
 }
+
+const SHASUMS_WITH_WIN_X64_NODE_18_RC: &str = "\
+c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3  node-v18.20.0-rc.1-win-x64.zip
+ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v18.20.0-rc.1-linux-x64.tar.gz
+";
+
+#[tokio::test]
+async fn win32_arm64_keeps_the_x64_archive_of_node_below_20() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/rc/v18.20.0-rc.1/SHASUMS256.txt")
+        .with_body(SHASUMS_WITH_WIN_X64_NODE_18_RC)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.platforms = refreshing(vec![selector("win32", "arm64", None)], false);
+    let result = resolver
+        .resolve(&wanted_node("runtime:rc/^18"), &locked_at("18.20.0-rc.1"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(variant_platforms(&result.resolution), [("win32".to_string(), "arm64".to_string())]);
+}
