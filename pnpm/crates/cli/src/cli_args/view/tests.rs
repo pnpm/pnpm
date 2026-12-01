@@ -425,6 +425,36 @@ fn single_field_text_keeps_line_breaks_and_strips_control_characters() {
 }
 
 #[test]
+fn object_and_array_fields_strip_terminal_payloads() {
+    let info = json!({
+        "dist": {
+            "tarball": "https://example.test/a.tgz\u{1b}[2K",
+            "shasum": "abc\u{7}def",
+            "nested": { "key\u{202e}": "value\u{200b}" }
+        },
+        "keywords": ["one\u{1b}[31m", "two\u{7}"]
+    });
+
+    // A single object field renders as pretty JSON, whose line breaks stay.
+    // serde_json escapes C0 characters to printable `\u001b` text before the
+    // sanitizer runs, so the sanitizer's job here is the raw format characters.
+    let single = render_fields(&info, &["dist".to_string()], false);
+    assert_terminal_safe(&single);
+    assert!(single.contains('\n'), "pretty JSON keeps its line breaks: {single:?}");
+    assert!(single.contains(r#""tarball": "https://example.test/a.tgz\u001b[2K""#), "{single}");
+    assert!(single.contains(r#""shasum": "abc\u0007def""#), "{single}");
+    assert!(single.contains(r#""key": "value""#), "{single}");
+
+    // Several object and array fields render as one compact JSON line each.
+    let fields = ["dist".to_string(), "keywords".to_string()];
+    let multi = render_fields(&info, &fields, false);
+    assert_terminal_safe(&multi);
+    assert!(multi.contains("dist = {") && multi.contains("keywords = ["), "{multi}");
+    assert!(multi.contains(r#""tarball":"https://example.test/a.tgz\u001b[2K""#), "{multi}");
+    assert!(multi.contains(r#""one\u001b[31m""#) && multi.contains(r#""two\u0007""#), "{multi}");
+}
+
+#[test]
 fn json_output_is_byte_exact_and_escapes_control_characters() {
     let info = hostile_info();
     let out = render_fields(&info, &["description".to_string()], true);

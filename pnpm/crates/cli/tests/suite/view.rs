@@ -1042,6 +1042,19 @@ fn metadata_control_characters_are_stripped_from_text_output() {
     assert!(!has_payload(&field), "single field leaked a terminal payload: {field:?}");
     assert!(field.contains("plain start\nplain end"), "{field:?}");
 
+    // Object and array fields are sanitized in both output shapes.
+    let object = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "dist"]));
+    assert!(!has_payload(&object), "object field leaked a terminal payload: {object:?}");
+    assert!(
+        object.contains(r#""tarball": "https://example.test/hostile.tgz\u001b[2K""#),
+        "{object:?}",
+    );
+
+    let multi =
+        stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "dist", "keywords"]));
+    assert!(!has_payload(&multi), "multi field leaked a terminal payload: {multi:?}");
+    assert!(multi.contains("dist = {") && multi.contains("keywords = ["), "{multi:?}");
+
     // `--json` is not a terminal rendering: C0 stays escaped, the value intact.
     let json = stdout_of(&run_view(
         &workspace,
