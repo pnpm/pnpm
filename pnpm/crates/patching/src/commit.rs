@@ -32,7 +32,7 @@ use ds_store::remove_ds_store_diff_blocks;
 #[cfg(any(target_family = "wasm", test))]
 mod diff_wasm;
 #[cfg(any(target_family = "wasm", test))]
-use diff_wasm::diff_folders_with_diffy;
+use diff_wasm::diff_folders_in_process;
 #[cfg(not(target_family = "wasm"))]
 mod diff_output;
 #[cfg(not(target_family = "wasm"))]
@@ -173,7 +173,7 @@ fn prepare_pkg_files_for_diff_with_fs(
 
 pub fn diff_folders(folder_a: &Path, folder_b: &Path) -> Result<String, PatchCommitError> {
     #[cfg(target_family = "wasm")]
-    return diff_folders_with_diffy(folder_a, folder_b);
+    return diff_folders_in_process(folder_a, folder_b);
 
     #[cfg(not(target_family = "wasm"))]
     {

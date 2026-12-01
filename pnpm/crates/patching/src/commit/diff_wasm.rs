@@ -5,12 +5,10 @@ use snapshot::{
     read_diff_files,
 };
 use std::{
-    collections::{
-        BTreeSet,
-        HashMap,
-    },
+    collections::BTreeSet,
     fmt,
     path::Path,
+    time::Duration,
 };
 
 mod snapshot;
@@ -20,12 +18,12 @@ mod tests;
 
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_DIFF_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
-/// About one second of diffy work on a native build.
-const MAX_DIFF_WORK_CELLS: usize = 2_000_000_000;
+/// Past this, a file gets a coarser but still valid diff instead of a minimal one.
+const MAX_FILE_DIFF_DURATION: Duration = Duration::from_secs(1);
 pub(super) const MAX_DIFF_LINES: usize = 100_000;
 
 #[cfg(any(target_family = "wasm", test))]
-pub(super) fn diff_folders_with_diffy(
+pub(super) fn diff_folders_in_process(
     folder_a: &Path,
     folder_b: &Path,
 ) -> Result<String, PatchCommitError> {
@@ -83,14 +81,6 @@ fn append_changed_file_diff(
     }
     if contents_changed {
         enforce_line_limit(name, before, after)?;
-        let before_text = diff_file_text(before, name.to_string_lossy().as_ref())?;
-        let after_text = diff_file_text(after, name.to_string_lossy().as_ref())?;
-        if diff_work_exceeds_limit(before_text, after_text) {
-            return Err(PatchCommitError::UnsupportedFile {
-                path: name.to_string_lossy().into_owned(),
-                reason: "large file changes cannot be diffed in WebContainers",
-            });
-        }
     }
     let path = name
         .to_str()
@@ -185,30 +175,6 @@ fn line_without_cr_at_eol(line: &[u8]) -> (&[u8], bool) {
     (line.strip_suffix(b"\r").unwrap_or(line), has_newline)
 }
 
-/// Estimates the Myers cost of diffy, `(N + M) * D`. `D` is the number of lines
-/// found on only one side, a lower bound on the edit distance, so a few
-/// scattered edits in a large file stay cheap and a full rewrite does not.
-#[cfg(any(target_family = "wasm", test))]
-fn diff_work_exceeds_limit(before: &str, after: &str) -> bool {
-    let mut unmatched_lines = HashMap::<_, isize>::new();
-    let mut total_lines = 0_usize;
-    for (text, count) in [(before, 1), (after, -1)] {
-        for line in text
-            .as_bytes()
-            .split_inclusive(|byte| *byte == b'\n')
-            .map(line_without_cr_at_eol)
-        {
-            *unmatched_lines.entry(line).or_default() += count;
-            total_lines += 1;
-        }
-    }
-    let edit_distance: usize = unmatched_lines
-        .values()
-        .map(|count| count.unsigned_abs())
-        .sum();
-    total_lines.saturating_mul(edit_distance) > MAX_DIFF_WORK_CELLS
-}
-
 #[cfg(any(target_family = "wasm", test))]
 fn validate_diff_path(
     path: &str,
@@ -262,11 +228,12 @@ fn file_patch(
 ) -> Result<(), PatchCommitError> {
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
-    let mut options = diffy::DiffOptions::default();
-    options
-        .set_original_filename(diff_filename("a", before, path))
-        .set_modified_filename(diff_filename("b", after, path));
-    let patch = options.create_patch(before_text, after_text);
+    let diff = similar::TextDiff::configure()
+        .algorithm(similar::Algorithm::Myers)
+        .timeout(MAX_FILE_DIFF_DURATION)
+        .diff_lines(before_text, after_text);
+    let mut patch = diff.unified_diff();
+    patch.header(&diff_filename("a", before, path), &diff_filename("b", after, path));
     fmt::write(
         &mut DiffOutputWriter { output, limit: MAX_DIFF_OUTPUT_BYTES },
         format_args!("{patch}"),

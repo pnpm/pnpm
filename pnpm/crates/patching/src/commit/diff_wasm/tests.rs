@@ -82,28 +82,6 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
 }
 
 #[test]
-fn diff_generation_rejects_rewrites_that_exceed_the_work_limit() {
-    let before = "before\n".repeat(25_000);
-    let after = "after\n".repeat(25_000);
-    let before_file = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
-    let after_file = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
-    let mut output = String::new();
-
-    assert!(matches!(
-        append_changed_file_diff(
-            &mut output,
-            Path::new("rewrite.txt"),
-            Some(&before_file),
-            Some(&after_file)
-        ),
-        Err(PatchCommitError::UnsupportedFile {
-            reason: "large file changes cannot be diffed in WebContainers",
-            ..
-        })
-    ));
-}
-
-#[test]
 fn diff_generation_skips_unchanged_files_with_too_many_lines() {
     let lines = "line\n"
         .repeat(MAX_DIFF_LINES + 1)
@@ -126,7 +104,7 @@ fn diff_generation_keeps_supported_paths_with_spaces() {
     std::fs::write(before.path().join(name), "before\n").expect("before contents");
     std::fs::write(after.path().join(name), "after\n").expect("after contents");
 
-    let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
+    let diff = super::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
 
     assert!(diff.contains(&format!("diff --git a/{name} b/{name}")), "diff: {diff}");
 }
@@ -139,7 +117,7 @@ fn diff_generation_rejects_replacing_a_directory_with_a_file() {
     std::fs::write(before.path().join("lib/index.js"), "contents\n").expect("prior file");
     std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
 
-    let error = super::diff_folders_with_diffy(before.path(), after.path())
+    let error = super::diff_folders_in_process(before.path(), after.path())
         .expect_err("a file cannot replace a directory in a patch");
 
     assert!(matches!(
@@ -163,7 +141,7 @@ fn diff_generation_rejects_replacing_empty_or_ds_store_only_directories_with_fil
         }
         std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
 
-        let error = super::diff_folders_with_diffy(before.path(), after.path())
+        let error = super::diff_folders_in_process(before.path(), after.path())
             .expect_err("a file cannot replace a directory");
 
         assert!(matches!(
