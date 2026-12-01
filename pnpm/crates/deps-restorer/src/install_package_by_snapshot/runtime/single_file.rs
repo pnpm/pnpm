@@ -23,7 +23,7 @@ impl BinaryArchiveFetch<'_> {
                 .map(String::as_str)
                 .unwrap_or_default(),
         };
-        pnpm_tarball::IngestFileToStore {
+        let ingest = pnpm_tarball::IngestFileToStore {
             fetching: download.fetching,
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: None,
@@ -37,9 +37,11 @@ impl BinaryArchiveFetch<'_> {
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },
+        };
+        match self.cached_bytes {
+            Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
+            None => ingest.run_without_mem_cache::<Reporter>().await,
         }
-        .run_without_mem_cache::<Reporter>()
-        .await
         .map_err(InstallPackageBySnapshotError::DownloadTarball)
     }
 }

@@ -80,12 +80,9 @@ pub(super) fn selected_add_seed(
     owned: &AddOwned,
     manifest: &PackageManifest,
     selected: (&[pnpm_workspace::Project], &[usize]),
-    prepared: (&[Vec<PickedVersion>], &[BTreeSet<String>]),
-    catalogs_override: Option<Catalogs>,
-    catalogs: &Catalogs,
-) -> AddSeed {
+    preparation: super::manifest::SelectedAddPreparation,
+) -> (AddSeed, std::path::PathBuf) {
     let (projects, selected_indices) = selected;
-    let (picked_versions, requested_aliases) = prepared;
     let manifest_dir = manifest
         .path()
         .parent()
@@ -95,16 +92,17 @@ pub(super) fn selected_add_seed(
         requested_direct_dependencies: selected_requests(
             selected,
             importer_root,
-            requested_aliases,
+            &preparation.requested_aliases,
         ),
-        catalogs_override,
+        catalogs_override: preparation.catalogs_override,
+        tool_resolver: preparation.tool_resolver,
         ..Default::default()
     };
-    for (&index, picked) in selected_indices.iter().zip(picked_versions) {
+    for (&index, picked) in selected_indices.iter().zip(&preparation.picked_versions) {
         let (mut names, mut preferred) = catalog_version_requests(
             add.package_names,
             &projects[index].manifest,
-            catalogs,
+            &preparation.catalogs,
             add.lockfile.document,
             add.config,
             owned.save_catalog_name.as_deref(),
@@ -122,7 +120,7 @@ pub(super) fn selected_add_seed(
         }
         seed.extend_preferences(preferred);
     }
-    seed
+    (seed, preparation.workspace_dir)
 }
 /// The seed of the install a single-project add runs, and the workspace
 /// directory the add wrote its catalogs to.
@@ -132,11 +130,10 @@ pub(super) fn single_add_seed(
     manifest: &PackageManifest,
     preparation: super::manifest::SingleAddPreparation,
 ) -> (AddSeed, std::path::PathBuf) {
-    let super::manifest::SingleAddPreparation { catalog_ctx, prepared, workspace } = preparation;
     let (mut dropped_pins, mut preferred_versions_override) = catalog_version_requests(
         add.package_names,
         manifest,
-        &catalog_ctx.catalogs,
+        &preparation.catalog_ctx.catalogs,
         add.lockfile.document,
         add.config,
         owned.save_catalog_name.as_deref(),
@@ -146,7 +143,7 @@ pub(super) fn single_add_seed(
         .parent()
         .expect("manifest path always has a parent dir");
     seed_picked_versions(
-        &prepared.picked_versions,
+        &preparation.prepared.picked_versions,
         &LockedVersions::of(add.lockfile.document, add.config, manifest_dir),
         (&mut dropped_pins, &mut preferred_versions_override),
     );
@@ -156,17 +153,18 @@ pub(super) fn single_add_seed(
                 add.config.lockfile_dir_for(manifest_dir),
                 manifest_dir,
             ),
-            prepared.requested_aliases,
+            preparation.prepared.requested_aliases,
         )]),
         seed_policies: project_seed_policy(add.config, manifest, dropped_pins),
         preferred_versions_override,
         catalogs_override: merged_catalogs_override(
-            catalog_ctx.catalogs,
-            &prepared.updated_catalogs,
+            preparation.catalog_ctx.catalogs,
+            &preparation.prepared.updated_catalogs,
         ),
-        workspace,
+        workspace: preparation.workspace,
+        tool_resolver: preparation.tool_resolver,
     };
-    (seed, catalog_ctx.workspace_dir)
+    (seed, preparation.catalog_ctx.workspace_dir)
 }
 /// Prefer the version an explicit specifier picked, since the saved range can
 /// admit newer ones, and withhold the pin the importer holds at another
@@ -282,6 +280,7 @@ pub(super) struct AddSeed {
     pub(super) catalogs_override: Option<Catalogs>,
     /// `None` for a selected add, whose selection carries the projects.
     pub(super) workspace: Option<crate::DiscoveredWorkspace>,
+    pub(super) tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
 }
 impl AddSeed {
     fn extend_preferences(&mut self, preferred: PreferredVersions) {
@@ -314,7 +313,10 @@ pub(super) fn add_install<'i>(
     owned: AddOwned,
     manifest: &'i PackageManifest,
     seed: AddSeed,
-) -> Install<'i, Vec<DependencyGroup>> {
+) -> (
+    Install<'i, Vec<DependencyGroup>>,
+    Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+) {
     let named_a_version = !seed.seed_policies.is_empty();
     let reresolves = named_a_version
         || !seed.preferred_versions_override.is_empty()
@@ -354,7 +356,7 @@ pub(super) fn add_install<'i>(
     install.projects.supported_architectures = owned.supported_architectures;
     install.projects.catalogs_override = seed.catalogs_override;
     install.projects.discovered_workspace = seed.workspace;
-    install
+    (install, seed.tool_resolver)
 }
 /// Update targets that no selector scoped to a version line: a `catalog:`
 /// re-resolution moves whatever version the catalog entry now names.

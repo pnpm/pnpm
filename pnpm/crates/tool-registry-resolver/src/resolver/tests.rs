@@ -548,3 +548,141 @@ async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
     let message = failure(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
     assert_eq!(message, "No release of acme/tool matches ^1.0.0");
 }
+
+#[tokio::test]
+async fn selected_version_and_resolve_share_registry_revision_entry_and_releases() {
+    let mut server = Server::new_async().await;
+    let reg_mock = server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(Matcher::Any)
+        .with_body(new_registry_releases(1))
+        .expect(1)
+        .create_async()
+        .await;
+    let entry_mock = server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .expect(1)
+        .create_async()
+        .await;
+    let releases_mock = server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Any)
+        .with_body(two_releases(&server).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let resolver = resolver(&server);
+    let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@^1.0.0").unwrap();
+    let version = resolver.selected_version(&spec, None).await.unwrap();
+    assert_eq!(version, "1.3.0");
+
+    let cloned = resolver.clone();
+    let result = cloned
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
+
+    reg_mock.assert_async().await;
+    entry_mock.assert_async().await;
+    releases_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn hashing_stores_downloaded_bytes_in_mem_cache() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {
+            "tag_name": "v1.3.0",
+            "published_at": "2026-02-15T00:00:00Z",
+            "assets": platform_assets(&server, None),
+        },
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let payload = b"compiled-tool-binary";
+    let download_mock = server
+        .mock("GET", Matcher::Regex("^/download/tool-".to_string()))
+        .with_body(payload.as_slice())
+        .expect(5)
+        .create_async()
+        .await;
+
+    let cached_downloads = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    let sink = Arc::clone(&cached_downloads);
+    let resolver = resolver(&server)
+        .with_download_cache(move |url, integrity, bytes| {
+            sink.lock()
+                .unwrap()
+                .insert((url.to_string(), integrity.to_string()), bytes);
+        });
+    let result = resolver
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("a tool resolves to variations");
+    };
+    let host = crate::resolver::result::host();
+    let host_variant = variations.variants
+        .iter()
+        .find_map(|variant| {
+            let LockfileResolution::Binary(binary) = &variant.resolution else {
+                return None;
+            };
+            let matches_host = variant.targets
+                .iter()
+                .any(|target| target.os == host.os && target.cpu == host.cpu);
+            matches_host.then_some(binary)
+        })
+        .expect("host variant must be present");
+
+    let cached = cached_downloads
+        .lock()
+        .unwrap()
+        .remove(&(host_variant.url.clone(), host_variant.integrity.to_string()))
+        .expect("downloaded bytes should be cached for store ingestion");
+    assert_eq!(cached, payload);
+    assert!(
+        cached_downloads
+            .lock()
+            .unwrap()
+            .is_empty(),
+        "only host download should be buffered",
+    );
+    download_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn hash_with_limit_drops_buffer_when_download_exceeds_limit() {
+    let mut server = Server::new_async().await;
+    let payload = b"0123456789abcdef";
+    let download_mock = server
+        .mock("GET", "/download/large-tool")
+        .with_body(payload.as_slice())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let cached_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&cached_count);
+    let cache_fn = move |_: &str, _: &ssri::Integrity, _: Vec<u8>| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    };
+    let client = ThrottledClient::new_for_installs();
+    let url = format!("{}/download/large-tool", server.url());
+    let integrity = crate::resolver::hashing::hash_with_limit(&client, Some(&cache_fn), &url, 4)
+        .await
+        .unwrap();
+
+    let expected = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(payload)
+        .result();
+    assert_eq!(integrity, expected);
+    assert_eq!(cached_count.load(std::sync::atomic::Ordering::SeqCst), 0);
+    download_mock.assert_async().await;
+}

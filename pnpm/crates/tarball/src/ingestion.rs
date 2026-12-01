@@ -129,6 +129,36 @@ impl ArchiveIngestion<'_> {
             .map(CachedCasPaths::files_only))
     }
 
+    pub(crate) async fn ingest_tarball_buffer(
+        &self,
+        buffer: Vec<u8>,
+    ) -> Result<pnpm_fs::CasPaths, TarballError> {
+        let ArchiveFormat::TarGz { unpacked_size, .. } = self.format else {
+            unreachable!("tarball buffers require tarball ingestion")
+        };
+        let extracted = crate::download::extract_tarball_buffer(
+            crate::download::BufferedArchive {
+                buffer,
+                content_coding: crate::content_coding::ContentCoding::Identity,
+                verification: ArchiveVerification::new(
+                    self.package.integrity,
+                    self.package.integrity_kind,
+                ),
+                unpacked_size,
+                tar_limits: self.fetching.tar_limits,
+            },
+            self.package.url,
+            &self.store.dir,
+            self.ignore_file_pattern.clone(),
+        )
+        .await?;
+        let (tarball, computed, pkg_files_idx) = self.finalize_fetched(extracted)?;
+        if self.cache_key().is_some() {
+            self.queue_computed_rows(&computed, pkg_files_idx);
+        }
+        Ok(tarball.files_map)
+    }
+
     pub(crate) async fn ingest_zip_buffer(
         &self,
         buffer: Vec<u8>,
