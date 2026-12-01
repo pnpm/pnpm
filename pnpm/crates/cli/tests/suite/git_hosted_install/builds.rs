@@ -184,6 +184,48 @@ fn run_prepare_script_for_git_hosted_dependencies() {
 }
 
 #[test]
+fn alternate_manifest_git_dependency_reuses_the_warm_cache() {
+    let CommandTempCwd {
+        pacquet: _,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "alternate-manifest-git");
+    let prepare_log = root.path().join("prepare.log");
+    let prepare_log = serde_json::to_string(prepare_log.to_str().unwrap()).unwrap();
+    repo.write_file(
+        "package.yaml",
+        "name: alternate-manifest-git\nversion: 1.0.0\nmain: index.js\nscripts:\n  prepare: node prepare.cjs\n",
+    );
+    repo.write_file("index.js", "module.exports = true\n");
+    repo.write_file(
+        "prepare.cjs",
+        &format!("require('fs').appendFileSync({prepare_log}, 'prepared\\n')\n"),
+    );
+    let commit = repo.commit("init");
+    let spec = repo.git_url_at(&commit);
+    write_dependencies(&workspace, &[("alternate-manifest-git", &spec)]);
+    allow_builds(&workspace, &[&format!("alternate-manifest-git@{spec}")]);
+
+    pnpm_at(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(root.path().join("prepare.log")).unwrap(), "prepared\n");
+
+    fs::remove_dir_all(workspace.join("node_modules")).unwrap();
+    pnpm_at(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(root.path().join("prepare.log")).unwrap(), "prepared\n");
+
+    drop((root, npmrc_info));
+}
+
+#[test]
 fn named_rebuild_restores_a_skipped_git_prepare() {
     for linker in ["isolated", "hoisted"] {
         assert_rebuild_restores_git_prepare(linker, VirtualStoreType::Project);
