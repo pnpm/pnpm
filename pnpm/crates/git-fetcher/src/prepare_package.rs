@@ -34,14 +34,11 @@ use pnpm_reporter::{
     PnpmLog,
     Reporter,
 };
+
 use serde_json::Value;
 use std::{
     collections::HashMap,
     fs,
-    io::{
-        self,
-        Write,
-    },
     path::{
         Path,
         PathBuf,
@@ -52,6 +49,8 @@ use std::{
         PoisonError,
     },
 };
+mod temporary_package_json;
+use temporary_package_json::TemporaryPackageJson;
 
 /// Scripts to re-run after `<pm>-install` finishes. `prepare` itself
 /// runs automatically as part of `<pm>-install` (npm/yarn/pnpm fold it
@@ -157,54 +156,10 @@ pub fn prepare_package<Reporter: self::Reporter>(
     let extra_env = prepare_env(opts.extra_env, opts.scripts.running_pnpm.pm_on_fail);
     let run_opts = opts.lifecycle_options(&dep_path, &pkg_dir, &extra_bin_paths, &extra_env);
 
-    let package_json = TemporaryPackageJson::create_if_missing(&pkg_dir, &manifest)?;
-    let preparation = run_install_and_prepublish::<Reporter>(pm, &run_opts, &manifest);
-    package_json.cleanup()?;
-    preparation?;
+    run_package_prepare::<Reporter>(pm, &run_opts, &pkg_dir, &manifest)?;
     remove_install_node_modules(&pkg_dir)?;
 
     Ok(PreparedPackage { pkg_dir, should_be_built: true, ignored_build: false })
-}
-
-struct TemporaryPackageJson {
-    path: Option<PathBuf>,
-}
-
-impl TemporaryPackageJson {
-    fn create_if_missing(pkg_dir: &Path, manifest: &Value) -> Result<Self, PreparePackageError> {
-        let path = pkg_dir.join("package.json");
-        match fs::symlink_metadata(&path) {
-            Ok(_) => return Ok(Self { path: None }),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(PreparePackageError::Io(error)),
-        }
-
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(PreparePackageError::Io)?;
-        let package_json = Self { path: Some(path) };
-        serde_json::to_writer(&mut file, manifest)
-            .map_err(|error| PreparePackageError::Io(io::Error::other(error)))?;
-        file.flush().map_err(PreparePackageError::Io)?;
-        Ok(package_json)
-    }
-
-    fn cleanup(mut self) -> Result<(), PreparePackageError> {
-        let Some(path) = self.path.take() else {
-            return Ok(());
-        };
-        fs::remove_file(path).map_err(PreparePackageError::Io)
-    }
-}
-
-impl Drop for TemporaryPackageJson {
-    fn drop(&mut self) {
-        if let Some(path) = self.path.take() {
-            let _ = fs::remove_file(path);
-        }
-    }
 }
 
 impl PreparePackageOptions<'_> {
@@ -313,6 +268,18 @@ fn run_install_and_prepublish<Reporter: self::Reporter>(
             .map_err(map_lifecycle_err)?;
     }
     Ok(())
+}
+
+fn run_package_prepare<Reporter: self::Reporter>(
+    pm: PreferredPm,
+    run_opts: &RunPostinstallHooks<'_>,
+    pkg_dir: &Path,
+    manifest: &Value,
+) -> Result<(), PreparePackageError> {
+    let package_json = TemporaryPackageJson::create_if_missing(pkg_dir, manifest)?;
+    let preparation = run_install_and_prepublish::<Reporter>(pm, run_opts, manifest);
+    package_json.cleanup()?;
+    preparation
 }
 
 /// Remove the install-time `node_modules` so the deps don't leak
