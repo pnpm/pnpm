@@ -32,23 +32,29 @@ pub(crate) fn covers_resolve_platforms(
 
 /// Record that the config dependencies were resolved for the platforms
 /// `opts` names. A config dependency the env lockfile keeps without a
-/// declaration, as a bootstrap pass does, is not resolved again, so the
-/// record stays as it was while one is there.
+/// declaration, as a bootstrap pass does, is not resolved again. While one
+/// is there, a record that differs from `opts` becomes an empty list, which
+/// matches no setting, so that the next pass resolves them all again, as
+/// a merge of two coverages does.
 pub(crate) fn record_resolve_platforms(
     env_lockfile: &mut EnvLockfile,
     config_deps: &BTreeMap<String, ConfigDependency>,
     opts: &ConfigDepsInstallOptions<'_>,
 ) {
     let recorded = &env_lockfile.root_importer_mut().config_dependencies;
-    if recorded
+    let keeps_undeclared = recorded
         .keys()
-        .any(|name| !config_deps.contains_key(name))
-    {
-        return;
-    }
-    let resolve_platforms = (!recorded.is_empty())
-        .then(|| opts.lockfile.resolve_platforms.map(SupportedPlatform::sorted_names))
-        .flatten();
+        .any(|name| !config_deps.contains_key(name));
+    let resolve_platforms = if keeps_undeclared {
+        if covers_resolve_platforms(env_lockfile, opts.lockfile.resolve_platforms) {
+            return;
+        }
+        Some(Vec::new())
+    } else {
+        (!recorded.is_empty())
+            .then(|| opts.lockfile.resolve_platforms.map(SupportedPlatform::sorted_names))
+            .flatten()
+    };
     env_lockfile.set_resolve_platforms(resolve_platforms);
 }
 

@@ -25,7 +25,31 @@ fn locked() -> SpecifierAndResolution {
 }
 
 #[test]
-fn a_kept_undeclared_config_dependency_leaves_the_record_as_it_was() {
+fn a_kept_undeclared_config_dependency_makes_a_changed_record_match_no_setting() {
+    let harness = harness();
+    let root = TempDir::new().unwrap();
+    let narrower = linux();
+    let mut opts = options(&harness, root.path(), false);
+    opts.lockfile.resolve_platforms = Some(&narrower);
+    let mut env = EnvLockfile::create();
+    for name in ["declared", "undeclared"] {
+        env.root_importer_mut().config_dependencies
+            .insert(name.to_string(), locked());
+    }
+    env.set_resolve_platforms(Some(vec!["darwin-arm64".into(), "linux-x64".into()]));
+    let mut config_deps = BTreeMap::new();
+    config_deps.insert("declared".to_string(), clean_spec("1.0.0"));
+
+    record_resolve_platforms(&mut env, &config_deps, &opts);
+    assert_eq!(env.resolve_platforms(), Some([].as_slice()));
+
+    config_deps.insert("undeclared".to_string(), clean_spec("1.0.0"));
+    record_resolve_platforms(&mut env, &config_deps, &opts);
+    assert_eq!(env.resolve_platforms(), Some(["linux-x64".to_string()].as_slice()));
+}
+
+#[test]
+fn a_kept_undeclared_config_dependency_leaves_a_matching_record() {
     let harness = harness();
     let root = TempDir::new().unwrap();
     let platforms = linux();
@@ -36,13 +60,10 @@ fn a_kept_undeclared_config_dependency_leaves_the_record_as_it_was() {
         env.root_importer_mut().config_dependencies
             .insert(name.to_string(), locked());
     }
+    env.set_resolve_platforms(Some(vec!["linux-x64".into()]));
     let mut config_deps = BTreeMap::new();
     config_deps.insert("declared".to_string(), clean_spec("1.0.0"));
 
-    record_resolve_platforms(&mut env, &config_deps, &opts);
-    assert_eq!(env.resolve_platforms(), None);
-
-    config_deps.insert("undeclared".to_string(), clean_spec("1.0.0"));
     record_resolve_platforms(&mut env, &config_deps, &opts);
     assert_eq!(env.resolve_platforms(), Some(["linux-x64".to_string()].as_slice()));
 }
