@@ -1909,13 +1909,13 @@ fn tool_keys_read_as_runtime_keys_in_both_formats() {
     let tool_spelling = |text: &str| {
         text.replace("node@runtime:", "node@tool:")
             .replace("version: runtime:", "version: tool:")
-            .replace("\"version\": \"runtime:", "\"version\": \"tool:")
+            .replace(r#""version": "runtime:"#, r#""version": "tool:"#)
     };
     assert_eq!(parse(&tool_spelling(RUNTIME_LOCKFILE)), lockfile);
 
     let (next_text, _) = written_and_read(&lockfile);
     let next_tool_text = tool_spelling(&next_text);
-    for spelled in ["\"node@tool:22.0.0\"", "\"version\": \"tool:22.0.0\""] {
+    for spelled in [r#""node@tool:22.0.0""#, r#""version": "tool:22.0.0""#] {
         assert!(next_tool_text.contains(spelled), "{next_tool_text}");
     }
     assert_eq!(parse(&next_tool_text), as_next(lockfile));
