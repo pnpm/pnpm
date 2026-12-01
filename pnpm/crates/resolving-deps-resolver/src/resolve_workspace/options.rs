@@ -200,6 +200,7 @@ impl WorkspaceResolveOptions {
         let workspace = WorkspaceTreeCtx::default()
             .with_shared_workspace_resolutions(self.share_workspace_resolutions)
             .with_hooks(self.hooks)
+            .with_platform_pruning()
             .with_lockfile_reuse(self.reuse)
             .with_allowed_deprecated_versions(self.allowed_deprecated_versions)
             .with_auto_install_peers(settings.peers.auto_install_peers)

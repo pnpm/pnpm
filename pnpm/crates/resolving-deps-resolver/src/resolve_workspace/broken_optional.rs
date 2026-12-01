@@ -4,6 +4,8 @@
 //! during the walk keeps the outcome the same whichever occurrence of a
 //! shared package walked its children.
 
+pub(super) mod platforms;
+
 use crate::{
     NodeId,
     ResolveDependencyTreeError,
@@ -104,37 +106,6 @@ fn fail_on_regular_path(
     match required {
         Some(cause) => Err(broken.remove(cause).expect("every cause is a recorded broken package")),
         None => Ok(()),
-    }
-}
-
-/// A regular edge below an optional dependency can also serve a required
-/// importer. Only the settled graph establishes which packages are optional
-/// on every path.
-pub(super) fn record_excluded_platforms(
-    tree: &ResolvedTree,
-    importers: &[ImporterPeerInput],
-    optional_direct: &[OptionalDirect],
-    accepts: &crate::OptionalPlatformFilter,
-    broken: &mut HashMap<Arc<str>, ResolveDependencyTreeError>,
-) {
-    let required = std::cell::LazyCell::new(|| {
-        let roots = importers
-            .iter()
-            .zip(optional_direct)
-            .flat_map(|(importer, optional)| {
-                importer.direct
-                    .iter()
-                    .filter(|dep| !optional.contains_key(&dep.alias))
-                    .map(|dep| Arc::clone(&dep.id))
-            });
-        reachable(tree, roots, |edge| !edge.optional)
-    });
-    for (id, package) in &tree.packages {
-        if package.optional && !accepts(package.result()) && !required.contains(id) {
-            broken
-                .entry(Arc::clone(id))
-                .or_insert_with(|| ResolveDependencyTreeError::ExcludedPlatform(id.to_string()));
-        }
     }
 }
 
