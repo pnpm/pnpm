@@ -370,7 +370,7 @@ async fn package_manager_dependencies_cover_only_the_resolve_platforms() {
     assert!(!env.packages.contains_key(&win32));
     assert_eq!(
         env.resolve_platforms(pnpm_lockfile::EnvDependencyGroup::PackageManager),
-        Some(SupportedPlatform::sorted_names(&resolve).as_slice())
+        Some(SupportedPlatform::sorted_names(&resolve).as_slice()),
     );
     assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0", Some(&resolve)));
     assert!(!is_package_manager_resolved(&env, "^12.0.0", "12.0.0", None));
@@ -498,7 +498,7 @@ async fn config_dependencies_record_the_optional_subdeps_of_the_resolve_platform
         linux_only
             .iter()
             .all(|platform| platform.starts_with("linux-x64")),
-        "{linux_only:?}"
+        "{linux_only:?}",
     );
     assert_eq!(
         env.resolve_platforms(pnpm_lockfile::EnvDependencyGroup::Config),
@@ -515,7 +515,7 @@ async fn config_dependencies_record_the_optional_subdeps_of_the_resolve_platform
         with_darwin
             .iter()
             .any(|platform| platform.starts_with("darwin-arm64")),
-        "{with_darwin:?}"
+        "{with_darwin:?}",
     );
     assert!(with_darwin.len() > linux_only.len(), "{with_darwin:?}");
 
