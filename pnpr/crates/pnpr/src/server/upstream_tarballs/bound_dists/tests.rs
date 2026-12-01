@@ -27,7 +27,14 @@ fn bound(stamp_size: u64, generation: u64) -> BoundTarballDists {
         integrity: ssri::Integrity::from(b"foo"),
         unpacked_size: None,
     };
-    dists.put("npmjs", &foo(), FILENAME, stamp(stamp_size), generation, &dist);
+    dists.put(
+        "npmjs".to_owned(),
+        &foo(),
+        FILENAME.to_owned(),
+        stamp(stamp_size),
+        generation,
+        &dist,
+    );
     dists
 }
 
@@ -44,12 +51,12 @@ fn a_rewritten_packument_or_invalidated_package_retires_the_binding() {
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(2), 7)
-            .is_none()
+            .is_none(),
     );
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1), 8)
-            .is_none()
+            .is_none(),
     );
 }
 
@@ -59,11 +66,11 @@ fn a_binding_answers_only_its_namespace_and_filename() {
     assert!(
         dists
             .get("private", &foo(), FILENAME, stamp(1), 7)
-            .is_none()
+            .is_none(),
     );
     assert!(
         dists
             .get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1), 7)
-            .is_none()
+            .is_none(),
     );
 }

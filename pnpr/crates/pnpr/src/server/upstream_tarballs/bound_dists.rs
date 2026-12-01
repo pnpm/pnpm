@@ -45,16 +45,16 @@ impl BoundTarballDists {
 
     pub(super) fn put(
         &self,
-        namespace: &str,
+        namespace: String,
         name: &CanonicalPackageName,
-        filename: &str,
+        filename: String,
         stamp: DocumentStamp,
         generation: u64,
         dist: &TarballDist,
     ) {
         let mut entries = self.entries.lock().expect("bound tarball dists lock poisoned");
         entries.insert(
-            (namespace.to_owned(), name.clone(), filename.to_owned()),
+            (namespace, name.clone(), filename),
             BoundDist { stamp, generation, dist: dist.clone() },
             1,
             CAPACITY,

@@ -1,11 +1,12 @@
+pub(super) use self::{
+    background_scan::BackgroundTarScans,
+    bound_dists::BoundTarballDists,
+};
+
 use self::background_scan::{
     PromotedTarballScan,
     schedule_cached_tarball_scan,
     schedule_deferred_cached_tarball_scan,
-};
-pub(super) use self::{
-    background_scan::BackgroundTarScans,
-    bound_dists::BoundTarballDists,
 };
 use super::{
     AppState,
@@ -204,7 +205,7 @@ pub(super) async fn bind_tarball_to_packument(
     } else {
         None
     };
-    let bound = &state.inner.proxy.tarball_dists;
+    let bound = &state.inner.proxy.dists.tarball_dists;
     if let Some(stamp) = stamp
         && let Some(dist) = bound.get(namespace, name, filename, stamp, generation)
     {
@@ -212,7 +213,7 @@ pub(super) async fn bind_tarball_to_packument(
     }
     let dist = read_tarball_dist(state, upstream, namespace, name, filename, ttl).await?;
     if let (Some(stamp), Some(dist)) = (stamp, &dist) {
-        bound.put(namespace, name, filename, stamp, generation, dist);
+        bound.put(namespace.to_owned(), name, filename.to_owned(), stamp, generation, dist);
     }
     Ok(dist)
 }
