@@ -37,19 +37,9 @@ impl NodeResolver {
         {
             releases.retain(|row| row.version == selector);
         }
-        let admitted = if policy.published_by.is_none()
-            || (self.ignore_missing_time
-                && releases
-                    .iter()
-                    .map(NodeRelease::release_date)
-                    .all(|date| date.is_none()))
-        {
-            pick_release(releases.iter(), selector)
-        } else {
-            pick_with_policy(&releases, selector, policy)
-        };
+        let admitted = pick_with_policy(&releases, selector, policy, self.ignore_missing_time);
         let immature = policy.published_by.is_some() && admitted.is_none();
-        let Some(version) = admitted.or_else(|| lowest_matching_version(&releases, selector))
+        let Some(version) = admitted.or_else(|| lowest_matching_version(releases.iter(), selector))
         else {
             return Ok(None);
         };
@@ -61,6 +51,12 @@ impl NodeResolver {
         if immature && published_at.is_none() {
             return Err(NodeResolverError::MissingReleaseDate { version });
         }
+        if policy.published_by.is_some() && published_at.is_none() && !excluded(policy, &version) {
+            static WARN_MISSING_DATE: std::sync::Once = std::sync::Once::new();
+            WARN_MISSING_DATE.call_once(|| tracing::warn!(
+                "The Node.js release index is missing a release date. Skipping minimumReleaseAge for undated versions.",
+            ));
+        }
         Ok(Some(SelectedRelease { version, published_at, immature }))
     }
 }
@@ -69,19 +65,29 @@ fn pick_with_policy(
     releases: &[NodeRelease],
     selector: &str,
     policy: &ResolutionPolicyOptions,
+    ignore_missing_time: bool,
 ) -> Option<String> {
-    let mut cutoffs = policy.published_by.into_iter().chain(policy.fallback_published_by);
-    cutoffs.find_map(|cutoff| {
-        let eligible = releases
+    let Some(cutoff) = policy.published_by else { return pick_release(releases.iter(), selector) };
+    let eligible = |cutoff| {
+        releases
             .iter()
-            .filter(|row| {
-                policy.published_by_exclude
-                    .as_ref()
-                    .is_some_and(|exclude| exclude.matches_version("node", &row.version))
+            .filter(move |row| {
+                excluded(policy, &row.version)
                     || publication_time(row).is_some_and(|date| date <= cutoff)
-            });
-        pick_release(eligible, selector)
-    })
+                    || (ignore_missing_time && row.release_date().is_none())
+            })
+    };
+    pick_release(eligible(cutoff), selector)
+        .or_else(|| {
+            let fallback = policy.fallback_published_by.filter(|later| *later > cutoff)?;
+            lowest_matching_version(eligible(fallback), selector)
+        })
+}
+
+fn excluded(policy: &ResolutionPolicyOptions, version: &str) -> bool {
+    policy.published_by_exclude
+        .as_ref()
+        .is_some_and(|exclude| exclude.matches_version("node", version))
 }
 
 /// The index gives a UTC date. The last millisecond of that day keeps a

@@ -468,6 +468,47 @@ async fn release_age_uses_the_whole_utc_release_day_for_an_exact_pin() {
     }
 }
 
+#[tokio::test]
+async fn fallback_cutoff_picks_the_lowest_eligible_runtime_and_checks_undated_rows_separately() {
+    let mut server = mockito::Server::new_async().await;
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v21.0.0"}, {"version":"v20.2.0","date":"2025-03-10"},
+        {"version":"v20.1.0","date":"2025-03-01"}, {"version":"v20.0.0","date":"2025-02-01"}
+    ]"#,
+        )
+        .create_async()
+        .await;
+    let mirror = format!("{}/", server.url());
+    let policy = ResolutionPolicyOptions {
+        published_by: Some("2025-01-01T00:00:00Z".parse().unwrap()),
+        fallback_published_by: Some("2025-03-05T00:00:00Z".parse().unwrap()),
+        ..ResolutionPolicyOptions::default()
+    };
+    let mut resolver = resolver();
+    let pick = resolver
+        .select_release(&mirror, "^20", &policy)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pick.version, "20.0.0");
+    assert!(!pick.immature);
+    let pick = resolver
+        .select_release(&mirror, "^21", &policy)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pick.version, "21.0.0");
+    assert!(!pick.immature);
+    resolver.ignore_missing_time = false;
+    assert!(matches!(
+        resolver.select_release(&mirror, "^21", &policy).await,
+        Err(NodeResolverError::MissingReleaseDate { .. })
+    ));
+}
+
 /// An exact-version resolve skips the release index, so a nonexistent
 /// version first fails its asset fetch; the resolver must then consult
 /// the index and raise the canonical not-found error rather than the

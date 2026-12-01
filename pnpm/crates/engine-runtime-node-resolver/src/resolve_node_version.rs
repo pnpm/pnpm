@@ -137,10 +137,12 @@ pub(crate) fn pick_release<'a>(
     max_satisfying_stable_first(&versions, &range)
 }
 
-pub(super) fn lowest_matching_version(releases: &[NodeRelease], selector: &str) -> Option<String> {
-    let Ok(range) = Range::parse(selector) else { return pick_node_version(releases, selector) };
+pub(super) fn lowest_matching_version<'a>(
+    releases: impl Iterator<Item = &'a NodeRelease> + Clone,
+    selector: &str,
+) -> Option<String> {
+    let Ok(range) = Range::parse(selector) else { return pick_release(releases, selector) };
     releases
-        .iter()
         .filter_map(|row| {
             let version = Version::parse(&row.version).ok()?;
             satisfies_with_prereleases(&version, &range).then_some((version, row))

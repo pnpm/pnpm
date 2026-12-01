@@ -397,6 +397,21 @@ fn devengines_node_release_age_applies_to_install_update_and_outdated() {
         ),
     );
     write_devengines_manifest(&workspace, "rc/^24.0.0", Some("download"));
+    command(&workspace)
+        .with_env("PNPM_CONFIG_REFERENCE_TIME", "2025-02-20T12:00:00Z")
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let outdated = command(&workspace)
+        .with_args(["outdated", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(outdated.status.code(), Some(1), "{outdated:?}");
+    let report: Value = serde_json::from_slice(&outdated.stdout).unwrap();
+    assert_eq!(report["node"]["current"], "24.0.0");
+    assert_eq!(report["node"]["latest"], "24.1.0");
+
+    fs::remove_file(workspace.join("pnpm-lock.yaml")).unwrap();
     for subcommand in ["install", "update"] {
         command(&workspace)
             .with_args([subcommand, "--lockfile-only"])
@@ -405,14 +420,6 @@ fn devengines_node_release_age_applies_to_install_update_and_outdated() {
         let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
         assert!(lockfile.contains("version: runtime:24.1.0"), "{lockfile}");
     }
-    write_devengines_manifest(&workspace, "rc/^24.0.0", Some("download"));
-    let outdated = command(&workspace)
-        .with_args(["outdated", "--format", "json"])
-        .output()
-        .unwrap();
-    assert!(outdated.status.success(), "{outdated:?}");
-    assert!(!String::from_utf8_lossy(&outdated.stdout).contains("24.2.0"), "{outdated:?}");
-
     write_devengines_manifest(&workspace, "rc/24.2.0", Some("download"));
     let failure = command(&workspace)
         .with_args(["install", "--lockfile-only"])
