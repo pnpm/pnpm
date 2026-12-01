@@ -63,6 +63,8 @@ use std::{
 #[serde(rename_all = "camelCase", bound(deserialize = "Package: Deserialize<'de>"))]
 struct NextEnvDocument<Package> {
     lockfile_version: LockfileVersion<9>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settings: Option<super::EnvLockfileSettings>,
     #[serde(rename = "projects")]
     importers: BTreeMap<String, NextEnvImporter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -108,6 +110,7 @@ pub(super) fn to_text(
     let importer = split_groups(dependencies, &package_manager_names(&root));
     let document = NextEnvDocument::<NextPackageOut<'_>> {
         lockfile_version: version,
+        settings: env.settings.clone(),
         importers: BTreeMap::from([(EnvLockfile::ROOT_IMPORTER_KEY.to_string(), importer)]),
         packages: (!packages.is_empty()).then_some(packages),
     };
@@ -145,6 +148,7 @@ pub(super) fn from_text(text: &str, path: &Path) -> Result<EnvLockfile, LoadLock
     let (resolved, restored_snapshots) = restore(importer, snapshots, packages.as_ref());
     Ok(EnvLockfile {
         lockfile_version: document.lockfile_version.to_string(),
+        settings: document.settings,
         importers: HashMap::from([(
             EnvLockfile::ROOT_IMPORTER_KEY.to_string(),
             env_importer(resolved, &package_manager_names),

@@ -11,6 +11,11 @@ impl Config {
         self.supported_architectures.as_ref()?.policy()
     }
 
+    /// `supportedArchitectures.resolve`, when it is set.
+    pub fn resolve_platforms(&self) -> Option<&[SupportedPlatform]> {
+        self.architecture_policy()?.resolve.as_deref()
+    }
+
     pub fn tool_platforms(&self) -> (Option<Vec<PlatformSelector>>, Vec<PlatformSelector>) {
         let Some(policy) = self.architecture_policy() else { return (None, Vec::new()) };
         let selectors = |targets: &[SupportedPlatform]| {

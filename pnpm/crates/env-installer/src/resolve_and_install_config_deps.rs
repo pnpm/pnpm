@@ -16,6 +16,10 @@ use crate::{
     prune_env_lockfile,
     read_config_dependency_lockfile,
     resolve_optional_subdeps::resolve_optional_subdeps,
+    resolve_platforms::{
+        covers_resolve_platforms,
+        record_resolve_platforms,
+    },
     verify_config_dep_resolutions::verify_config_dep_resolutions,
     verify_env_lockfile::write_verified_env_lockfile,
 };
@@ -46,7 +50,9 @@ use pnpm_workspace_state::ConfigDependency;
 use ssri::Integrity;
 use std::collections::BTreeMap;
 
+mod coverage;
 mod plan;
+use coverage::resolve_optional_subdeps_again;
 use plan::{
     ToResolve,
     plan_config_deps,
@@ -119,6 +125,9 @@ pub async fn resolve_and_install_config_deps_updating<Reporter: self::Reporter>(
 ) -> Result<BTreeMap<String, String>, ConfigDepError> {
     let (to_resolve, lockfile_changed) =
         plan_config_deps(&mut env_lockfile, config_deps, updates, opts)?;
+    let coverage_changed = !config_deps.is_empty()
+        && !covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms);
+    let lockfile_changed = lockfile_changed || coverage_changed;
 
     if opts.lockfile.frozen && (lockfile_changed || !to_resolve.is_empty()) {
         return Err(ConfigDepError::FrozenLockfileOutdated {
@@ -134,6 +143,15 @@ pub async fn resolve_and_install_config_deps_updating<Reporter: self::Reporter>(
 
     let saved_specifiers =
         resolve_config_deps(&mut env_lockfile, &to_resolve, updates, resolver, opts).await?;
+    if coverage_changed {
+        resolve_optional_subdeps_again(&mut env_lockfile, config_deps, &to_resolve, resolver, opts)
+            .await?;
+    }
+    if config_deps.is_empty() {
+        env_lockfile.set_resolve_platforms(None);
+    } else {
+        record_resolve_platforms(&mut env_lockfile, opts);
+    }
     // Removal, migration and resolution can each orphan packages and
     // snapshots; drop them before writing.
     prune_env_lockfile(&mut env_lockfile);
