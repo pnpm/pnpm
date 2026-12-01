@@ -153,6 +153,8 @@ Resolve responses no longer carry a separate capability header.
 lockfile metadata while retaining compatible locked versions, including for a
 filtered install.
 
+For release-age and trust exclusions, the server accepts the same [versioned package patterns as pnpm](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude).
+
 The server refuses a request that has a field it does not know. The `400`
 response carries the code `ERR_PNPR_UNSUPPORTED_REQUEST_FIELD`, because an
 ignored field could be a setting that changes the resolution. The same applies

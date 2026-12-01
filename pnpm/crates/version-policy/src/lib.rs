@@ -69,15 +69,7 @@ pub fn lists_policy_version(versions: &[String], version: &str) -> bool {
 /// matches a real package name. A spec with no `||` union expands to one
 /// string.
 pub fn expand_package_version_spec(spec: &str) -> Result<Vec<String>, VersionPolicyError> {
-    let parsed = parse_version_policy_rule(spec, VersionedNames::Literal)?;
-    if parsed.exact_versions.is_empty() {
-        Ok(vec![parsed.package_name.to_string()])
-    } else {
-        Ok(parsed.exact_versions
-            .iter()
-            .map(|version| format!("{}@{}", parsed.package_name, version))
-            .collect())
-    }
+    VersionedNames::Literal.expand_spec(spec)
 }
 
 /// Expand each spec into one or more `name` / `name@version` literal
@@ -93,13 +85,18 @@ where
     Iter: IntoIterator<Item = Spec>,
     Spec: AsRef<str>,
 {
-    Ok(specs
-        .into_iter()
-        .map(|spec| expand_package_version_spec(spec.as_ref()))
-        .collect::<Result<Vec<_>, VersionPolicyError>>()?
-        .into_iter()
-        .flatten()
-        .collect())
+    VersionedNames::Literal.expand_specs(specs)
+}
+
+/// Expand exclusion rules into name patterns with at most one exact version each.
+pub fn expand_package_version_exclusions<Iter, Spec>(
+    specs: Iter,
+) -> Result<HashSet<String>, VersionPolicyError>
+where
+    Iter: IntoIterator<Item = Spec>,
+    Spec: AsRef<str>,
+{
+    VersionedNames::LiteralOrScopedPattern.expand_specs(specs)
 }
 
 /// Merge a list of package-version-policy specs into one canonical entry per
@@ -381,6 +378,7 @@ where
     Ok(PackageVersionPolicy { rules })
 }
 
+#[derive(Clone, Copy)]
 enum VersionedNames {
     Literal,
     LiteralOrScopedPattern,
@@ -424,18 +422,48 @@ fn parse_version_policy_rule(
 }
 
 impl VersionedNames {
+    fn expand_spec(self, spec: &str) -> Result<Vec<String>, VersionPolicyError> {
+        let parsed = parse_version_policy_rule(spec, self)?;
+        if parsed.exact_versions.is_empty() {
+            Ok(vec![parsed.package_name.to_string()])
+        } else {
+            Ok(parsed.exact_versions
+                .iter()
+                .map(|version| format!("{}@{}", parsed.package_name, version))
+                .collect())
+        }
+    }
+
+    fn expand_specs<Iter, Spec>(self, specs: Iter) -> Result<HashSet<String>, VersionPolicyError>
+    where
+        Iter: IntoIterator<Item = Spec>,
+        Spec: AsRef<str>,
+    {
+        Ok(specs
+            .into_iter()
+            .map(|spec| self.expand_spec(spec.as_ref()))
+            .collect::<Result<Vec<_>, VersionPolicyError>>()?
+            .into_iter()
+            .flatten()
+            .collect())
+    }
+
     fn allows(self, name: &str) -> bool {
         if !name.contains(['*', '?']) {
             return true;
         }
-        let Self::LiteralOrScopedPattern = self else { return false };
-        let Some((scope, basename)) = name
-            .strip_prefix('@')
-            .and_then(|name| name.split_once('/'))
-        else {
-            return false;
-        };
-        !scope.is_empty() && !scope.contains(['*', '?']) && !basename.contains('/')
+        match self {
+            Self::Literal => false,
+            Self::LiteralOrScopedPattern => {
+                let Some((scope, basename)) = name
+                    .strip_prefix('@')
+                    .and_then(|name| name.split_once('/'))
+                else {
+                    return false;
+                };
+                !scope.is_empty() && !scope.contains(['*', '?']) && !basename.contains('/')
+            }
+        }
     }
 }
 

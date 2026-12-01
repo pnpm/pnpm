@@ -145,11 +145,12 @@ fn newly_allowed_picks(
     requested: Option<&[String]>,
     resolved: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    let requested =
-        pnpm_config::version_policy::expand_package_version_specs(requested.unwrap_or_default())
-            .map_err(|err| err.to_string())
-            .map_err(ResolveError::install)?;
-    let resolved = pnpm_config::version_policy::expand_package_version_specs(resolved)
+    let requested = pnpm_config::version_policy::expand_package_version_exclusions(
+        requested.unwrap_or_default(),
+    )
+    .map_err(|err| err.to_string())
+    .map_err(ResolveError::install)?;
+    let resolved = pnpm_config::version_policy::expand_package_version_exclusions(resolved)
         .map_err(|err| err.to_string())
         .map_err(ResolveError::install)?;
     let mut added: Vec<_> = resolved
