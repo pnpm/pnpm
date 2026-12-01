@@ -1,7 +1,9 @@
 use jiff::Timestamp;
 use node_semver::Version;
-use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
-use pnpm_time::parse_packument_timestamp;
+use pnpm_resolving_resolver_base::{
+    ResolutionPolicyOptions,
+    parse_packument_timestamp,
+};
 
 use crate::{
     NodeResolver,
@@ -55,7 +57,7 @@ impl NodeResolver {
             .iter()
             .find(|row| row.version == version)
             .and_then(publication_time)
-            .map(pnpm_time::format_millis);
+            .map(|timestamp| timestamp.to_string());
         if immature && published_at.is_none() {
             return Err(NodeResolverError::MissingReleaseDate { version });
         }

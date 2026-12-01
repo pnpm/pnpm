@@ -6,7 +6,7 @@
 //! diagnostic catalog (<https://pnpm.io/errors>) routes the same
 //! strings. The values are part of the public contract.
 
-pub const MINIMUM_RELEASE_AGE_VIOLATION_CODE: &str = "MINIMUM_RELEASE_AGE_VIOLATION";
+pub use pnpm_resolving_resolver_base::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
 pub const TRUST_DOWNGRADE_VIOLATION_CODE: &str = "TRUST_DOWNGRADE";
 pub const TARBALL_URL_MISMATCH_VIOLATION_CODE: &str = "TARBALL_URL_MISMATCH";
 pub const TARBALL_REVISION_MISMATCH_VIOLATION_CODE: &str = "TARBALL_REVISION_MISMATCH";

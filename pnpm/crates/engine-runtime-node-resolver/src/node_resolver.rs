@@ -485,7 +485,7 @@ impl PickedNodeVersion {
             Some(format!("{RUNTIME_PROTOCOL}{range}")),
         );
         result.package.published_at = published_at;
-        result.policy_violation = pnpm_resolving_npm_resolver::detect_min_release_age_violation(
+        result.policy_violation = pnpm_resolving_resolver_base::detect_min_release_age_violation(
             &"node".parse().expect("valid package name"),
             &version,
             result.package.published_at.as_deref(),
