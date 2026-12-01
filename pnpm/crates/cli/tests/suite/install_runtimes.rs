@@ -1,4 +1,5 @@
 mod no_runtime;
+mod resolve_platforms;
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -1633,13 +1634,7 @@ fn mock_node_assets(
 ) -> Vec<mockito::Mock> {
     let mut mocks = Vec::new();
     for version in versions {
-        let archive_name = node_archive_name(version, host_platform(), host_arch());
-        let archive = if host_platform() == "win32" {
-            let prefix = archive_name.strip_suffix(".zip").unwrap();
-            build_zip("node", "win32", Some(prefix), true)
-        } else {
-            build_tarball("node", version, true)
-        };
+        let (archive_name, archive) = host_node_archive(version);
         let digest = format!("{:x}", Sha256::digest(&archive));
         let mut shasums = server
             .mock("GET", format!("/v{version}/SHASUMS256.txt").as_str())
@@ -1659,6 +1654,18 @@ fn mock_node_assets(
         mocks.push(archive_mock.create());
     }
     mocks
+}
+
+/// The name and bytes of the Node.js `version` archive for this host.
+fn host_node_archive(version: &str) -> (String, Vec<u8>) {
+    let archive_name = node_archive_name(version, host_platform(), host_arch());
+    let archive = if host_platform() == "win32" {
+        let prefix = archive_name.strip_suffix(".zip").unwrap();
+        build_zip("node", "win32", Some(prefix), true)
+    } else {
+        build_tarball("node", version, true)
+    };
+    (archive_name, archive)
 }
 
 fn command(workspace: &Path) -> Command {

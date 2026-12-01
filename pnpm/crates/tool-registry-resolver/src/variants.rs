@@ -11,6 +11,7 @@ use pnpm_lockfile::{
     PlatformAssetResolution,
     PlatformAssetTarget,
     PlatformSelector,
+    retain_platform_variants,
 };
 use ssri::Integrity;
 
@@ -121,7 +122,7 @@ pub fn variants(
             archive: archive_of(download.asset.format),
             prefix: None,
         });
-        let targets = selected_targets(&download.target, resolve);
+        let targets = lockfile_targets(&download.target);
         match variants
             .iter_mut()
             .find(|variant| variant.resolution == resolution)
@@ -130,22 +131,10 @@ pub fn variants(
             None => variants.push(PlatformAssetResolution { resolution, targets }),
         }
     }
-    variants
-}
-
-fn selected_targets(
-    target: &Target,
-    resolve: Option<&[PlatformSelector]>,
-) -> Vec<PlatformAssetTarget> {
-    let mut targets = lockfile_targets(target);
     if let Some(resolve) = resolve {
-        targets.retain(|entry| {
-            resolve
-                .iter()
-                .any(|target| entry.admits(target))
-        });
+        retain_platform_variants(&mut variants, resolve);
     }
-    targets
+    variants
 }
 
 fn archive_of(format: Format) -> BinaryArchive {

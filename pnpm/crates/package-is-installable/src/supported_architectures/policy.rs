@@ -23,6 +23,12 @@ impl ArchitecturePolicy {
             .unwrap_or(&[SupportedPlatform::Current])
     }
 
+    /// [`SupportedPlatform::sorted_names`] of `resolve`.
+    #[must_use]
+    pub fn resolve_platform_names(&self) -> Option<Vec<String>> {
+        self.resolve.as_deref().map(SupportedPlatform::sorted_names)
+    }
+
     /// The host that a fetching operation would need outside its lockfile coverage.
     #[must_use]
     pub fn uncovered_fetch_host(&self) -> Option<String> {

@@ -173,14 +173,16 @@ pub fn create_configured_registry_resolver(
     let mut chain: Vec<Box<dyn Resolver>> = vec![Box::new(Arc::clone(&registry_resolver))];
     #[cfg(feature = "runtime-provisioning")]
     {
+        let platforms = runtime_platforms(config);
         chain.push(Box::new(create_configured_node_resolver(config, Arc::clone(&http_client))));
-        chain.push(Box::new(DenoResolver::new(
-            Arc::clone(&http_client),
-            Arc::clone(&registry_resolver),
-        )));
+        chain.push(Box::new(
+            DenoResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
+                .with_platforms(platforms.clone()),
+        ));
         chain.push(Box::new(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
-                .with_mirror(config.tool_mirror(Tool::Bun)),
+                .with_mirror(config.tool_mirror(Tool::Bun))
+                .with_platforms(platforms),
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
         chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), auth)));
@@ -242,13 +244,26 @@ pub(crate) fn create_configured_node_resolver(
 ) -> NodeResolver {
     let mut node_resolver =
         NodeResolver::new_with_auth(http_client, Arc::clone(&config.auth_headers));
-    node_resolver.node_download_mirrors.clone_from(&config.node_download_mirrors);
-    node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
-    node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
+    node_resolver.mirrors = pnpm_engine_runtime_node_resolver::NodeMirrors {
+        mirror: config.tool_mirror(Tool::Node).map(ToString::to_string),
+        channel_mirrors: config.tool_channel_mirrors(Tool::Node),
+        node_download_mirrors: config.node_download_mirrors.clone(),
+    };
     node_resolver.offline = config.offline;
     node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
+    node_resolver.platforms = runtime_platforms(config);
     node_resolver
+}
+
+/// The runtime downloads a resolution without a lockfile records.
+#[cfg(feature = "runtime-provisioning")]
+fn runtime_platforms(config: &Config) -> pnpm_resolving_resolver_base::VariantPlatforms {
+    pnpm_resolving_resolver_base::VariantPlatforms {
+        resolve: config.tool_platforms().0,
+        refresh: false,
+        offline: config.offline,
+    }
 }
 
 fn create_configured_npm_resolver(

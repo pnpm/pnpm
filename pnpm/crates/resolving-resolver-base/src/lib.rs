@@ -111,6 +111,10 @@ pub use resolve::{
     resolve_package_version,
 };
 pub use unsupported_protocol::UnsupportedProtocolError;
+pub use variant_platforms::{
+    OfflineRuntimeRefreshError,
+    VariantPlatforms,
+};
 pub use verifier::{
     PlannedCanonicalFetches,
     ResolutionPolicyViolation,
@@ -130,6 +134,7 @@ mod publish_time;
 mod registries;
 mod resolve;
 mod unsupported_protocol;
+mod variant_platforms;
 mod verifier;
 
 #[cfg(test)]

@@ -2,7 +2,10 @@ use super::ResolverChainInputs;
 use pnpm_engine_pm_yarn_resolver::YarnResolver;
 use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_resolving_resolver_base::{
+    Resolver,
+    VariantPlatforms,
+};
 use pnpm_tool_registry_resolver::ToolRegistryResolver;
 use std::sync::Arc;
 
@@ -10,15 +13,23 @@ pub(super) fn runtime_resolvers(
     inputs: &ResolverChainInputs<'_>,
     npm_resolver: &Arc<dyn Resolver>,
 ) -> Vec<Box<dyn Resolver>> {
+    let platforms = VariantPlatforms {
+        resolve: inputs.config.tool_platforms().0,
+        refresh: refreshes_variants(inputs),
+        offline: inputs.config.offline,
+    };
+    let mut node_resolver = inputs.node_resolver();
+    node_resolver.platforms = platforms.clone();
     vec![
-        Box::new(inputs.node_resolver()),
-        Box::new(DenoResolver::new(
-            Arc::clone(inputs.fetching.http_client),
-            Arc::clone(npm_resolver),
-        )),
+        Box::new(node_resolver),
+        Box::new(
+            DenoResolver::new(Arc::clone(inputs.fetching.http_client), Arc::clone(npm_resolver))
+                .with_platforms(platforms.clone()),
+        ),
         Box::new(
             BunResolver::new(Arc::clone(inputs.fetching.http_client), Arc::clone(npm_resolver))
-                .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun)),
+                .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun))
+                .with_platforms(platforms),
         ),
         Box::new(YarnResolver::new(
             Arc::clone(inputs.fetching.http_client),
@@ -29,10 +40,16 @@ pub(super) fn runtime_resolvers(
     ]
 }
 
-fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver> {
-    let refresh_variants = inputs.project.lockfile.is_some_and(|lockfile| {
+/// Whether the lockfile records runtime and tool downloads for other
+/// platforms than the ones this install resolves for.
+fn refreshes_variants(inputs: &ResolverChainInputs<'_>) -> bool {
+    inputs.project.lockfile.is_some_and(|lockfile| {
         crate::fast_update_settings::platform_drift(lockfile, inputs.config).is_some()
-    });
+    })
+}
+
+fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver> {
+    let refresh_variants = refreshes_variants(inputs);
     if let Some(resolver) = inputs.fetching.tool_resolver {
         let resolver = ToolRegistryResolver::clone(resolver).with_variant_refresh(refresh_variants);
         return Box::new(resolver);

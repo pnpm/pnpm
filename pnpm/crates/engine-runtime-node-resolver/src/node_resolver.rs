@@ -7,10 +7,7 @@
 //! dependencies through it.
 
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::BTreeMap,
     path::{
         Path,
         PathBuf,
@@ -58,6 +55,7 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pnpm_tool_protocol::{
@@ -73,8 +71,8 @@ use crate::{
     },
     get_node_mirror::{
         DEFAULT_NODE_MIRROR_BASE_URL,
+        NodeMirrors,
         UNOFFICIAL_NODE_MIRROR_BASE_URL,
-        get_node_mirror,
     },
     parse_node_specifier::{
         NodeSpecifier,
@@ -145,18 +143,14 @@ pub enum NodeResolverError {
 pub struct NodeResolver {
     pub http_client: Arc<ThrottledClient>,
     pub auth_headers: Arc<AuthHeaders>,
-    pub node_download_mirrors: HashMap<String, String>,
-    /// `tools.node.mirror`: the base every release channel hangs off.
-    pub mirror: Option<String>,
-    /// `tools.node.channels`: where one release channel comes from when
-    /// it does not come from the same place as the rest.
-    pub channel_mirrors: HashMap<String, String>,
+    pub mirrors: NodeMirrors,
     pub offline: bool,
     pub ignore_missing_time: bool,
     /// The pnpm cache directory backing the per-version SHASUMS disk
     /// cache. `None` disables the cache and every resolve fetches the
     /// asset lists from the mirror.
     pub cache_dir: Option<PathBuf>,
+    pub platforms: VariantPlatforms,
 }
 
 impl NodeResolver {
@@ -173,12 +167,11 @@ impl NodeResolver {
         Self {
             http_client,
             auth_headers,
-            node_download_mirrors: HashMap::new(),
-            mirror: None,
-            channel_mirrors: HashMap::new(),
+            mirrors: NodeMirrors::default(),
             offline: false,
             ignore_missing_time: true,
             cache_dir: None,
+            platforms: VariantPlatforms::default(),
         }
     }
 }
@@ -216,10 +209,11 @@ impl NodeResolver {
                     Box::new(NodeResolverError::InvalidReleaseChannel(err)) as ResolveError
                 })?;
             if locked_on_release_channel(version, &wanted.release_channel) {
+                let resolution = self.locked_resolution(current, version).await?;
                 return Ok(Some(node_resolve_result(
                     wanted_dependency,
                     current.id.clone(),
-                    current.resolution.clone(),
+                    resolution,
                     version,
                     None,
                 )));
@@ -252,7 +246,7 @@ impl NodeResolver {
     ) -> Result<Vec<PlatformAssetResolution>, ResolveError> {
         match self.read_node_assets(&picked.mirror, &picked.version, &picked.release_channel).await
         {
-            Ok(variants) => Ok(variants),
+            Ok(variants) => Ok(self.retain_variants(variants)),
             Err(error) if picked.resolved_without_index => {
                 let error = match resolve_node_version_with_auth(
                     &self.http_client,
@@ -295,12 +289,7 @@ impl NodeResolver {
         if update == UpdateBehavior::Latest {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = get_node_mirror(
-            self.mirror.as_deref(),
-            self.channel_mirrors.get(&parsed.release_channel).map(String::as_str),
-            Some(&self.node_download_mirrors),
-            &parsed.release_channel,
-        );
+        let mirror = self.mirrors.for_channel(&parsed.release_channel);
         if let Some(version) = exact_release_version(&parsed)
             && (policy.published_by.is_none()
                 || policy.published_by_exclude
@@ -374,12 +363,7 @@ impl NodeResolver {
         if !query.compatible {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = get_node_mirror(
-            self.mirror.as_deref(),
-            self.channel_mirrors.get(&parsed.release_channel).map(String::as_str),
-            Some(&self.node_download_mirrors),
-            &parsed.release_channel,
-        );
+        let mirror = self.mirrors.for_channel(&parsed.release_channel);
         let selected = self.select_release(&mirror, &parsed.version_specifier, &opts.policy).await?;
         let Some(selected) = selected.filter(|release| !release.immature) else {
             return Ok(Some(LatestInfo::default()));
@@ -497,16 +481,6 @@ impl PickedNodeVersion {
     }
 }
 
-/// Whether a runtime locked at `version` may serve `release_channel`. A
-/// version without a channel's prerelease tag cannot be told apart from a
-/// release of any channel, so it stays.
-fn locked_on_release_channel(version: &str, release_channel: &str) -> bool {
-    parse_node_specifier(version)
-        .is_ok_and(|locked| {
-            locked.release_channel == "release" || locked.release_channel == release_channel
-        })
-}
-
 fn node_resolve_result(
     wanted_dependency: &WantedDependency,
     id: PkgResolutionId,
@@ -581,9 +555,11 @@ pub fn normalize_node_runtime_version_specifier(
 mod tests;
 
 mod assets;
+mod locked;
 use assets::{
     current_platform,
     node_bins_for_current_os,
     read_musl_assets,
     read_node_assets_from_mirror,
 };
+use locked::locked_on_release_channel;

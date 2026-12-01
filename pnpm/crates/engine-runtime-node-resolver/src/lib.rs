@@ -19,6 +19,7 @@ pub use get_node_artifact_address::{
 };
 pub use get_node_mirror::{
     DEFAULT_NODE_MIRROR_BASE_URL,
+    NodeMirrors,
     UNOFFICIAL_NODE_MIRROR_BASE_URL,
     get_node_mirror,
 };
@@ -35,7 +36,10 @@ pub use parse_node_specifier::{
     parse_node_specifier,
     strip_leading_v,
 };
-pub use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
+pub use pnpm_resolving_resolver_base::{
+    ResolutionPolicyOptions,
+    VariantPlatforms,
+};
 pub use resolve_node_version::{
     NODE_EXTRAS_IGNORE_PATTERN,
     NodeRelease,
