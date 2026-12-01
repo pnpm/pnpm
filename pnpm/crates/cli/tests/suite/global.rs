@@ -705,6 +705,55 @@ fn global_add_list_remove_round_trip() {
 
 #[cfg(unix)]
 #[test]
+fn global_add_installs_a_local_package_with_package_yaml() {
+    use assert_cmd::assert::OutputAssertExt;
+
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    let global_dir = pnpm_home.join("global").join("v11");
+    for (name, filename, manifest) in [
+        (
+            "local-yaml-package",
+            "package.yaml",
+            "name: local-yaml-package\nversion: 1.0.0\nbin:\n  local-yaml-command: cli.js\n",
+        ),
+        (
+            "local-json5-package",
+            "package.json5",
+            "{ name: 'local-json5-package', version: '1.0.0' }",
+        ),
+    ] {
+        let package_dir = root.path().join(name);
+        fs::create_dir_all(&package_dir).expect("create local package");
+        fs::write(package_dir.join(filename), manifest).expect("write local package manifest");
+        fs::write(package_dir.join("cli.js"), "").expect("write package bin");
+
+        global_command(&workspace, &pnpm_home)
+            .with_args(["add", "-g", &format!("file:{}", package_dir.display())])
+            .assert()
+            .success();
+
+        assert!(
+            pnpm_global::find_global_package(&global_dir, name)
+                .expect("scan global packages")
+                .is_some(),
+            "the {filename} package should be installed under its declared name",
+        );
+        if filename == "package.yaml" {
+            assert!(
+                pnpm_home
+                    .join("bin")
+                    .join("local-yaml-command")
+                    .exists(),
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn global_add_of_several_groups_summarizes_every_group() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();

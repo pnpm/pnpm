@@ -1,7 +1,7 @@
 //! Enumerate the package groups installed under the global packages
 //! directory and the details needed to list, update, and remove them.
 
-use crate::read_package_json;
+use crate::read_project_manifest;
 use pnpm_cmd_shim::{
     Command,
     FsReadDir,
@@ -13,8 +13,9 @@ use pnpm_cmd_shim::{
 };
 use pnpm_fs::is_symlink_or_junction;
 use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
     PackageManifestError,
-    parse_manifest_bytes,
+    parse_project_manifest,
 };
 use pnpm_package_name::is_valid_dependency_alias;
 use serde_json::Value;
@@ -37,12 +38,12 @@ use std::{
 };
 
 /// A single global install group: a hash symlink pointing at an install
-/// directory whose `package.json` lists one or more direct dependencies.
+/// directory whose manifest lists one or more direct dependencies.
 #[derive(Debug, Clone)]
 pub struct GlobalPackageInfo {
     pub hash: String,
     pub install_dir: PathBuf,
-    /// The `(alias, spec)` pairs from the install dir's `package.json`
+    /// The `(alias, spec)` pairs from the install dir's manifest
     /// `dependencies`.
     pub dependencies: Vec<(String, String)>,
 }
@@ -93,7 +94,7 @@ pub fn scan_global_packages(global_dir: &Path) -> io::Result<Vec<GlobalPackageIn
             continue;
         };
         let Ok(install_dir) = std::fs::canonicalize(&link_path) else { continue };
-        let Some(manifest) = read_package_json(&install_dir) else { continue };
+        let Some(manifest) = read_project_manifest(&install_dir) else { continue };
         let dependencies = dependencies_of(&manifest);
         if dependencies.is_empty() {
             continue;
@@ -145,7 +146,7 @@ fn installed_packages(
     dependencies
         .iter()
         .filter_map(|(alias, _)| {
-            let manifest = read_package_json(&modules_dir.join(alias))?;
+            let manifest = read_project_manifest(&modules_dir.join(alias))?;
             let version = manifest
                 .get("version")
                 .and_then(Value::as_str)
@@ -203,23 +204,38 @@ where
     let mut bins = Vec::new();
     for (alias, _) in &info.dependencies {
         let dep_dir = modules_dir.join(alias);
-        let manifest_path = dep_dir.join("package.json");
-        let bytes = match Sys::read_file(&manifest_path) {
-            Ok(bytes) => bytes,
-            Err(source) => {
-                // Probing after the read rather than before also covers a
-                // link pruned while the scan runs.
-                if source.kind() == io::ErrorKind::NotFound && !dir_exists::<Sys>(&dep_dir)? {
-                    continue;
-                }
-                return Err(PackageManifestError::Read { path: manifest_path, source });
-            }
+        let Some(manifest) = read_installed_package_manifest_with_fs::<Sys>(&dep_dir)? else {
+            continue;
         };
-        let manifest = parse_manifest_bytes(&bytes)
-            .map_err(|source| PackageManifestError::Parse { path: manifest_path, source })?;
         bins.extend(get_bins_from_package_manifest::<Sys>(&manifest, &dep_dir));
     }
     Ok(bins)
+}
+
+fn read_installed_package_manifest_with_fs<Sys>(
+    package_dir: &Path,
+) -> Result<Option<Value>, PackageManifestError>
+where
+    Sys: FsReadFile + FsReadDir,
+{
+    for basename in PROJECT_MANIFEST_BASENAMES {
+        let path = package_dir.join(basename);
+        let bytes = match Sys::read_file(&path) {
+            Ok(bytes) => bytes,
+            Err(source) if source.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) if !dir_exists::<Sys>(package_dir)? => return Ok(None),
+            Err(source) => return Err(PackageManifestError::Read { path, source }),
+        };
+        return parse_project_manifest(&path, &String::from_utf8_lossy(&bytes)).map(Some);
+    }
+
+    if !dir_exists::<Sys>(package_dir)? {
+        return Ok(None);
+    }
+    Err(PackageManifestError::Read {
+        path: package_dir.join("package.json"),
+        source: io::Error::from(io::ErrorKind::NotFound),
+    })
 }
 
 /// Whether `dir` is there to be listed. Only `NotFound` reads as absent;
@@ -238,20 +254,20 @@ fn dir_exists<Sys: FsReadDir>(dir: &Path) -> Result<bool, PackageManifestError> 
 /// [`PackageBinSource`]s for bin linking / conflict checks.
 #[must_use]
 pub fn read_installed_packages(install_dir: &Path) -> Vec<PackageBinSource> {
-    let Some(manifest) = read_package_json(install_dir) else { return Vec::new() };
+    let Some(manifest) = read_project_manifest(install_dir) else { return Vec::new() };
     let modules_dir = install_dir.join("node_modules");
     dependencies_of(&manifest)
         .into_iter()
         .filter_map(|(alias, _)| {
             let location = modules_dir.join(&alias);
-            let dep_manifest = read_package_json(&location)?;
+            let dep_manifest = read_project_manifest(&location)?;
             Some(PackageBinSource::new(location, Arc::new(dep_manifest)))
         })
         .collect()
 }
 
 /// The validated direct-dependency aliases of an install directory's
-/// `package.json`. A downloaded runtime pinned via `devEngines.runtime` /
+/// manifest. A downloaded runtime pinned via `devEngines.runtime` /
 /// `engines.runtime` is reified into a dependency alias when the manifest
 /// is read, so it is included alongside regular dependencies.
 #[must_use]
@@ -267,7 +283,7 @@ pub fn read_direct_dependency_aliases(install_dir: &Path) -> Vec<String> {
 /// callers can distinguish them from same-named registry packages.
 #[must_use]
 pub fn read_direct_dependencies(install_dir: &Path) -> Vec<(String, String)> {
-    let Some(manifest) = read_package_json(install_dir) else { return Vec::new() };
+    let Some(manifest) = read_project_manifest(install_dir) else { return Vec::new() };
     dependencies_of(&manifest)
 }
 

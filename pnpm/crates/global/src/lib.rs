@@ -49,12 +49,12 @@ mod scan;
 
 use pnpm_package_manifest::{
     convert_engines_runtime_to_dependencies,
-    parse_manifest,
+    safe_read_project_manifest_from_dir,
 };
 use serde_json::Value;
 use std::path::Path;
 
-/// Read and parse a `package.json` from `dir`, returning `None` on any
+/// Read and parse a project manifest from `dir`, returning `None` on any
 /// read or parse failure. Mirrors pnpm's `safeReadPackageJsonFromDir`.
 ///
 /// A downloaded runtime (`node`/`deno`/`bun`) is stored under
@@ -65,9 +65,8 @@ use std::path::Path;
 /// [`pnpm_package_manifest::PackageManifest`] applies on read) lets
 /// every global scanner and bin-linker treat an installed runtime as the
 /// direct dependency it is.
-pub(crate) fn read_package_json(dir: &Path) -> Option<Value> {
-    let text = std::fs::read_to_string(dir.join("package.json")).ok()?;
-    let mut value: Value = parse_manifest(&text).ok()?;
+pub(crate) fn read_project_manifest(dir: &Path) -> Option<Value> {
+    let mut value = safe_read_project_manifest_from_dir(dir).ok()??;
     convert_engines_runtime_to_dependencies(&mut value, "devEngines", "devDependencies");
     convert_engines_runtime_to_dependencies(&mut value, "engines", "dependencies");
     Some(value)
