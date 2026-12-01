@@ -7,10 +7,7 @@
 //! dependencies through it.
 
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::BTreeMap,
     path::{
         Path,
         PathBuf,
@@ -47,6 +44,7 @@ use pnpm_network::{
     ThrottledClient,
 };
 use pnpm_resolving_resolver_base::{
+    CurrentPkg,
     LatestInfo,
     LatestQuery,
     PkgResolutionId,
@@ -74,8 +72,8 @@ use crate::{
     },
     get_node_mirror::{
         DEFAULT_NODE_MIRROR_BASE_URL,
+        NodeMirrors,
         UNOFFICIAL_NODE_MIRROR_BASE_URL,
-        get_node_mirror,
     },
     parse_node_specifier::{
         NodeSpecifier,
@@ -146,12 +144,7 @@ pub enum NodeResolverError {
 pub struct NodeResolver {
     pub http_client: Arc<ThrottledClient>,
     pub auth_headers: Arc<AuthHeaders>,
-    pub node_download_mirrors: HashMap<String, String>,
-    /// `tools.node.mirror`: the base every release channel hangs off.
-    pub mirror: Option<String>,
-    /// `tools.node.channels`: where one release channel comes from when
-    /// it does not come from the same place as the rest.
-    pub channel_mirrors: HashMap<String, String>,
+    pub mirrors: NodeMirrors,
     pub offline: bool,
     pub ignore_missing_time: bool,
     /// The pnpm cache directory backing the per-version SHASUMS disk
@@ -175,9 +168,7 @@ impl NodeResolver {
         Self {
             http_client,
             auth_headers,
-            node_download_mirrors: HashMap::new(),
-            mirror: None,
-            channel_mirrors: HashMap::new(),
+            mirrors: NodeMirrors::default(),
             offline: false,
             ignore_missing_time: true,
             cache_dir: None,
@@ -219,18 +210,8 @@ impl NodeResolver {
                     Box::new(NodeResolverError::InvalidReleaseChannel(err)) as ResolveError
                 })?;
             if locked_on_release_channel(version, &wanted.release_channel) {
-                let resolution = if self.platforms.refresh {
-                    let mirror = self.mirror_for(&wanted.release_channel);
-                    let variants = self
-                        .read_node_assets(&mirror, version, &wanted.release_channel)
-                        .await
-                        .map_err(|err| Box::new(err) as ResolveError)?;
-                    LockfileResolution::Variations(VariationsResolution {
-                        variants: self.platforms.retain(variants),
-                    })
-                } else {
-                    current.resolution.clone()
-                };
+                let resolution =
+                    self.locked_resolution(current, version, &wanted.release_channel).await?;
                 return Ok(Some(node_resolve_result(
                     wanted_dependency,
                     current.id.clone(),
@@ -310,7 +291,7 @@ impl NodeResolver {
         if update == UpdateBehavior::Latest {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = self.mirror_for(&parsed.release_channel);
+        let mirror = self.mirrors.for_channel(&parsed.release_channel);
         if let Some(version) = exact_release_version(&parsed)
             && (policy.published_by.is_none()
                 || policy.published_by_exclude
@@ -338,13 +319,25 @@ impl NodeResolver {
         })
     }
 
-    fn mirror_for(&self, release_channel: &str) -> String {
-        get_node_mirror(
-            self.mirror.as_deref(),
-            self.channel_mirrors.get(release_channel).map(String::as_str),
-            Some(&self.node_download_mirrors),
-            release_channel,
-        )
+    /// The resolution of the runtime locked at `version`. Its downloads are
+    /// read again when the lockfile records them for other platforms.
+    async fn locked_resolution(
+        &self,
+        current: &CurrentPkg,
+        version: &str,
+        release_channel: &str,
+    ) -> Result<LockfileResolution, ResolveError> {
+        if !self.platforms.refresh {
+            return Ok(current.resolution.clone());
+        }
+        let mirror = self.mirrors.for_channel(release_channel);
+        let variants = self
+            .read_node_assets(&mirror, version, release_channel)
+            .await
+            .map_err(|err| Box::new(err) as ResolveError)?;
+        Ok(LockfileResolution::Variations(VariationsResolution {
+            variants: self.platforms.retain(variants),
+        }))
     }
 
     /// The specifier an `add node@tool:<spec>` request saves to the
@@ -393,7 +386,7 @@ impl NodeResolver {
         if !query.compatible {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = self.mirror_for(&parsed.release_channel);
+        let mirror = self.mirrors.for_channel(&parsed.release_channel);
         let selected = self.select_release(&mirror, &parsed.version_specifier, &opts.policy).await?;
         let Some(selected) = selected.filter(|release| !release.immature) else {
             return Ok(Some(LatestInfo::default()));

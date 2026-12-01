@@ -19,6 +19,7 @@ pub use get_node_artifact_address::{
 };
 pub use get_node_mirror::{
     DEFAULT_NODE_MIRROR_BASE_URL,
+    NodeMirrors,
     UNOFFICIAL_NODE_MIRROR_BASE_URL,
     get_node_mirror,
 };

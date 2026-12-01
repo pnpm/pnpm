@@ -244,9 +244,11 @@ pub(crate) fn create_configured_node_resolver(
 ) -> NodeResolver {
     let mut node_resolver =
         NodeResolver::new_with_auth(http_client, Arc::clone(&config.auth_headers));
-    node_resolver.node_download_mirrors.clone_from(&config.node_download_mirrors);
-    node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
-    node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
+    node_resolver.mirrors = pnpm_engine_runtime_node_resolver::NodeMirrors {
+        mirror: config.tool_mirror(Tool::Node).map(ToString::to_string),
+        channel_mirrors: config.tool_channel_mirrors(Tool::Node),
+        node_download_mirrors: config.node_download_mirrors.clone(),
+    };
     node_resolver.offline = config.offline;
     node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());

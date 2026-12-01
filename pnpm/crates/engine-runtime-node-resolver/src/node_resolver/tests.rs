@@ -286,7 +286,7 @@ async fn resolve_save_specifier_pins_the_picked_version() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -326,7 +326,7 @@ async fn resolve_save_specifier_errors_when_no_version_satisfies() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -420,7 +420,7 @@ fn exact_release_versions_are_their_own_resolution() {
 #[tokio::test]
 async fn resolve_save_specifier_saves_an_exact_version_without_network() {
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         "http://127.0.0.1:9/download/release/".to_string(),
     );
@@ -448,7 +448,10 @@ async fn release_age_uses_the_whole_utc_release_day_for_an_exact_pin() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert("release".to_string(), format!("{}/", server.url()));
+    resolver.mirrors.node_download_mirrors.insert(
+        "release".to_string(),
+        format!("{}/", server.url()),
+    );
     for selector in ["runtime:20.0.0", "runtime:20.0.0+build.1"] {
         let wanted = WantedDependency {
             alias: Some("node".to_string()),
@@ -535,7 +538,7 @@ async fn exact_resolve_of_a_nonexistent_version_raises_version_not_found() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -577,7 +580,7 @@ async fn exact_resolve_keeps_the_asset_error_when_the_version_exists() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -840,7 +843,7 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "rc".to_string(),
         format!("{}/download/rc/", server.url()),
     );
