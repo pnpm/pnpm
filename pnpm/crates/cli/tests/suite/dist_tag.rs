@@ -1,6 +1,9 @@
 mod oidc;
 
-use assert_cmd::prelude::*;
+use crate::_utils::{
+    init_registry_workspace,
+    pacquet_in,
+};
 use command_extra::CommandExtra;
 use mockito::Matcher;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -10,12 +13,7 @@ use std::{
         Path,
         PathBuf,
     },
-    process::Command,
 };
-
-fn pacquet_at(workspace: &Path) -> Command {
-    Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
-}
 
 fn nerf(registry: &str) -> String {
     let without_scheme = registry
@@ -26,8 +24,7 @@ fn nerf(registry: &str) -> String {
 }
 
 fn configure(root: &Path, workspace: &Path, registry: &str, auth_file_contents: &str) -> PathBuf {
-    fs::write(workspace.join(".npmrc"), format!("registry={registry}\n"))
-        .expect("write project .npmrc");
+    init_registry_workspace(workspace, registry);
     let auth_file = root.join("auth-npmrc");
     fs::write(&auth_file, auth_file_contents).expect("write auth .npmrc");
     auth_file
@@ -43,7 +40,7 @@ fn run_dist_tag_command(
     command: &str,
     args: &[&str],
 ) -> std::process::Output {
-    pacquet_at(workspace)
+    pacquet_in(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg(command)
@@ -339,7 +336,7 @@ fn ls_redacts_registry_credentials_on_network_error() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = configure(root.path(), &workspace, "http://127.0.0.1:1/", "");
 
-    let output = pacquet_at(&workspace)
+    let output = pacquet_in(&workspace)
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_env("PNPM_CONFIG_FETCH_TIMEOUT", "100")
         .with_arg("--npmrc-auth-file")
