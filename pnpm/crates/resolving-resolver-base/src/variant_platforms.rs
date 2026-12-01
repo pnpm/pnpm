@@ -5,7 +5,7 @@ use pnpm_lockfile::{
 };
 
 /// The platforms whose downloads a runtime's lockfile variants record.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct VariantPlatforms {
     /// `supportedArchitectures.resolve`. `None` records every platform.
     pub resolve: Option<Vec<PlatformSelector>>,
