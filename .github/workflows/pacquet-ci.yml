@@ -363,6 +363,11 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Check tarball compatibility snapshots against npm
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: npm exec --yes --package=npm@10.9.9 -- node "$GITHUB_WORKSPACE/pnpm/crates/tarball/fixtures/npm-compat/reference.mjs"
+
       - name: Test pacquet
         shell: bash
         run: |

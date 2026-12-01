@@ -127,6 +127,37 @@ fn reads_a_sized_directory_as_empty() {
 }
 
 #[test]
+fn retained_pax_records_match_the_fields_used_by_the_entry() {
+    let records = [
+        ("path", "package/original.txt"),
+        ("uid", "1000"),
+        ("gid", "42"),
+        ("uid", "1001"),
+        ("path", "package/final.txt"),
+        ("size", "3"),
+    ];
+    let tar = [pax(b'x', &records), file("placeholder", b"abc"), END.to_vec()].concat();
+    let mut archive = tar::Archive::new(tar.as_slice());
+    archive.set_read_like_node_tar(true);
+    let mut entries = archive.entries().unwrap();
+    let mut entry = entries.next().unwrap().unwrap();
+    assert_eq!(&*entry.path_bytes(), b"package/final.txt");
+    assert_eq!(entry.size(), 3);
+    assert_eq!(entry.header().uid().unwrap(), 1001);
+    assert_eq!(entry.header().gid().unwrap(), 42);
+    let retained: Vec<_> = entry
+        .pax_extensions()
+        .unwrap()
+        .unwrap()
+        .map(|record| {
+            let record = record.unwrap();
+            (record.key().unwrap(), record.value().unwrap())
+        })
+        .collect();
+    assert_eq!(retained, &records[2..]);
+}
+
+#[test]
 fn lets_the_last_duplicate_pax_record_win() {
     assert_index_js(&duplicate_pax_size_tar("512", "1536"), b"module.exports = 'benign';\n");
     assert_index_js(&duplicate_pax_size_tar("1536", "512"), b"module.exports = 'DIFFERENT';\n");
@@ -190,6 +221,35 @@ fn ignores_multiline_package_metadata_and_reads_the_next_record() {
         .err()
         .expect("strict reader accepted multiline metadata");
     assert!(error.to_string().contains("malformed PAX extended header record"));
+}
+
+fn tar_with_pax_bytes(key: &str, value: &[u8]) -> Vec<u8> {
+    let mut body = pax_record(key, &"a".repeat(value.len())).into_bytes();
+    let end = body.len() - 1;
+    body[end - value.len()..end].copy_from_slice(value);
+    body.extend_from_slice(pax_record("path", "package/index.js").as_bytes());
+    [
+        header("PaxHeader/x", body.len() as u64, b'x'),
+        padded(&body),
+        file("placeholder", b"contents"),
+        END.to_vec(),
+    ]
+    .concat()
+}
+
+#[test]
+fn ignores_binary_extended_attributes_and_applies_the_following_path() {
+    for value in [b"\xff\x00\x80".as_slice(), b"a\0b"] {
+        let tar = tar_with_pax_bytes("SCHILY.xattr.user.sample", value);
+        assert_index_js(&tar, b"contents");
+    }
+}
+
+#[test]
+fn refuses_non_text_path_and_multiline_binary_attribute() {
+    for key in ["path", "SCHILY.xattr.user.sample"] {
+        assert_refused(&tar_with_pax_bytes(key, b"\xff\n"), "not UTF-8");
+    }
 }
 
 #[test]
