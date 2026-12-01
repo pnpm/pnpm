@@ -37,7 +37,7 @@ pub(super) fn finish(
     time: BTreeMap<String, String>,
 ) -> Result<ResolveWorkspaceResult, ResolveImporterError> {
     let lockfile = workspace.wanted_lockfile().cloned();
-    let broken = workspace.take_broken_packages();
+    let mut broken = workspace.take_broken_packages();
     let skipped_optional_log = workspace.skipped_optional_log();
     let optional_direct = std::mem::take(&mut initialized.optional_direct);
     let mut peer_inputs = importer_peer_inputs(initialized);
@@ -50,6 +50,15 @@ pub(super) fn finish(
         Ok(ws) => ws.into_resolved_tree(Vec::new()),
         Err(arc) => arc.snapshot(Vec::new()),
     };
+    if let Some(accepts) = &settings.optional_platform_filter {
+        broken_optional::record_excluded_platforms(
+            &merged_tree,
+            &peer_inputs.per_importer,
+            &optional_direct,
+            accepts,
+            &mut broken,
+        );
+    }
     let left_out = broken_optional::drop_broken_optional_dependencies(
         &mut merged_tree,
         &mut peer_inputs.per_importer,

@@ -166,6 +166,7 @@ pub struct WorkspaceVersionResolution {
 /// What the pass keeps for itself once the shared tree context has
 /// taken the hooks, logs and lockfile.
 pub(super) struct PassSettings {
+    pub(super) optional_platform_filter: Option<OptionalPlatformFilter>,
     /// The lockfile's recorded publish dates, taken only for the
     /// `time-based` pre-pass that reads them, a lockfile is untrusted
     /// input, so an install that will not consult the dates must not
@@ -187,6 +188,9 @@ impl WorkspaceResolveOptions {
         let max_snapshots = self.hooks.max_snapshots;
         let cancel = self.hooks.cancel.clone();
         let settings = PassSettings {
+            optional_platform_filter: self.hooks.manifests
+                .optional_platform_filter
+                .clone(),
             recorded_time,
             peers: self.peers,
             version: self.version,

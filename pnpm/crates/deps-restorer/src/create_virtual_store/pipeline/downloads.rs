@@ -163,15 +163,15 @@ impl<'a> CreateVirtualStore<'a> {
             .iter()
             .map(pnpm_config::Config::platform_selector)
             .collect();
+        let materialized =
+            (!self.fetches_only_foreign_tools()).then_some(installer.runtime_platform_selector);
         let foreign: Vec<_> = targets
             .iter()
-            .filter(|target| *target != installer.runtime_platform_selector)
+            .filter(|target| Some(*target) != materialized)
             .collect();
         if foreign.is_empty() {
             return Ok(());
         }
-        let materialized =
-            (!self.fetches_only_foreign_tools()).then_some(installer.runtime_platform_selector);
         let mut downloads = Vec::new();
         for key in wanted.snapshots
             .keys()

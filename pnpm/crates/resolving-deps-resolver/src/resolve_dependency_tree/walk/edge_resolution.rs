@@ -217,7 +217,7 @@ where
     {
         Ok(result)
             if ctx.workspace.hooks.manifests.excludes_optional(
-                wanted.optional.unwrap_or(false) || edge.parent_optional,
+                wanted.optional.unwrap_or(false),
                 &result,
             ) =>
         {

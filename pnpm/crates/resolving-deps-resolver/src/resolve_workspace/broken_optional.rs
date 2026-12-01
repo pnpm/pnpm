@@ -107,6 +107,37 @@ fn fail_on_regular_path(
     }
 }
 
+/// A regular edge below an optional dependency can also serve a required
+/// importer. Only the settled graph establishes which packages are optional
+/// on every path.
+pub(super) fn record_excluded_platforms(
+    tree: &ResolvedTree,
+    importers: &[ImporterPeerInput],
+    optional_direct: &[OptionalDirect],
+    accepts: &crate::OptionalPlatformFilter,
+    broken: &mut HashMap<Arc<str>, ResolveDependencyTreeError>,
+) {
+    let required = std::cell::LazyCell::new(|| {
+        let roots = importers
+            .iter()
+            .zip(optional_direct)
+            .flat_map(|(importer, optional)| {
+                importer.direct
+                    .iter()
+                    .filter(|dep| !optional.contains_key(&dep.alias))
+                    .map(|dep| Arc::clone(&dep.id))
+            });
+        reachable(tree, roots, |edge| !edge.optional)
+    });
+    for (id, package) in &tree.packages {
+        if package.optional && !accepts(package.result()) && !required.contains(id) {
+            broken
+                .entry(Arc::clone(id))
+                .or_insert_with(|| ResolveDependencyTreeError::ExcludedPlatform(id.to_string()));
+        }
+    }
+}
+
 /// Drop what the left-out packages added to the install's records: their
 /// policy violations and their `time:` entries. A violation stays when a
 /// package that is still installed has the same name and version.
@@ -394,19 +425,24 @@ fn left_out_packages(
     importers: &[ImporterPeerInput],
     broken: &HashMap<Arc<str>, Arc<str>>,
 ) -> HashSet<Arc<str>> {
-    let mut below_broken = reachable(tree, broken.keys().cloned());
+    let mut below_broken = reachable(tree, broken.keys().cloned(), |_| true);
     let still_reached = reachable(
         tree,
         importers
             .iter()
             .flat_map(|importer| importer.direct.iter())
             .map(|dep| Arc::clone(&dep.id)),
+        |_| true,
     );
     below_broken.retain(|id| !still_reached.contains(id));
     below_broken
 }
 
-fn reachable(tree: &ResolvedTree, roots: impl Iterator<Item = Arc<str>>) -> HashSet<Arc<str>> {
+fn reachable(
+    tree: &ResolvedTree,
+    roots: impl Iterator<Item = Arc<str>>,
+    follow: impl Fn(&ChildEdge) -> bool,
+) -> HashSet<Arc<str>> {
     let mut seen: HashSet<Arc<str>> = HashSet::default();
     let mut pending: Vec<Arc<str>> = roots.collect();
     while let Some(id) = pending.pop() {
@@ -417,6 +453,7 @@ fn reachable(tree: &ResolvedTree, roots: impl Iterator<Item = Arc<str>>) -> Hash
             .get(&id)
             .into_iter()
             .flat_map(|edges| edges.iter())
+            .filter(|edge| follow(edge))
         {
             pending.push(Arc::clone(&edge.pkg_id));
         }
