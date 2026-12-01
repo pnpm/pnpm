@@ -329,7 +329,8 @@ fn pnpm_with_platform_packages() -> FixtureResolver {
 fn platforms(names: &[&str]) -> Vec<SupportedPlatform> {
     names
         .iter()
-        .map(|name| name.parse().unwrap())
+        .map(|name| name.parse::<SupportedPlatform>())
+        .map(Result::unwrap)
         .collect()
 }
 
@@ -364,7 +365,7 @@ async fn package_manager_dependencies_cover_only_the_resolve_platforms() {
     .unwrap();
 
     let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
-    assert_eq!(recorded_platform_packages(&env), ["@pnpm/exe.darwin-arm64", "@pnpm/exe.linux-x64"],);
+    assert_eq!(recorded_platform_packages(&env), ["@pnpm/exe.darwin-arm64", "@pnpm/exe.linux-x64"]);
     let win32: PackageKey = "@pnpm/exe.win32-x64@12.0.0".parse().unwrap();
     assert!(!env.packages.contains_key(&win32));
     assert_eq!(env.resolve_platforms(), Some(SupportedPlatform::sorted_names(&resolve).as_slice()));

@@ -79,8 +79,8 @@ pub async fn resolve_package_manager_integrities(
             wanted_specifier,
             version,
             package_manager_deps,
+            opts.lockfile.resolve_platforms,
         )
-        && covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms)
     {
         return Ok(env_lockfile);
     }
@@ -288,16 +288,19 @@ pub fn is_package_manager_resolved(
         wanted_specifier,
         pnpm_version,
         pnpm_engine_packages(pnpm_version),
-    ) && covers_resolve_platforms(env_lockfile, resolve_platforms)
+        resolve_platforms,
+    )
 }
 
 /// Whether the env lockfile already pins `pnpm_version` under
-/// `wanted_specifier`, so there is nothing for this run to write.
+/// `wanted_specifier` for `resolve_platforms`, so there is nothing for this
+/// run to write.
 fn is_package_manager_resolved_with_deps(
     env_lockfile: &EnvLockfile,
     wanted_specifier: &str,
     pnpm_version: &str,
     package_manager_deps: &[&str],
+    resolve_platforms: Option<&[SupportedPlatform]>,
 ) -> bool {
     recorded_package_manager_deps(env_lockfile)
         .is_some_and(|pm_deps| {
@@ -306,6 +309,7 @@ fn is_package_manager_resolved_with_deps(
                 .all(|dep| dep.specifier == wanted_specifier)
         })
         && pins_wanted_package_manager(env_lockfile, pnpm_version, package_manager_deps)
+        && covers_resolve_platforms(env_lockfile, resolve_platforms)
 }
 
 /// Whether the env lockfile pins the package manager the manifest asks for,
