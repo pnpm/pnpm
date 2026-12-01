@@ -957,8 +957,6 @@ fn patch_commit_diff_dirs_binary_create_and_delete_round_trip() {
     );
 }
 
-/// Diffs `before` against `after` in process, applies the patch to a copy of
-/// `before`, and returns the patched contents of `name`, if the file exists.
 fn apply_in_process_diff(name: &str, before: Option<&str>, after: Option<&str>) -> Option<String> {
     use crate::apply_patch_to_dir;
 
@@ -1001,4 +999,29 @@ fn patch_commit_in_process_adds_and_deletes_large_files() {
 
     assert_eq!(apply_in_process_diff("added.js", None, Some(&contents)), Some(contents.clone()));
     assert_eq!(apply_in_process_diff("deleted.js", Some(&contents), None), None);
+}
+
+#[test]
+fn patch_commit_in_process_ends_lines_only_at_lf() {
+    for (before, after) in [
+        (Some("a\rb\n"), Some("a\rc\n")),
+        (None, Some("one\rtwo\n")),
+        (Some("x\n"), Some("x\ny\r")),
+        (Some("x\r"), Some("y\r")),
+    ] {
+        assert_eq!(
+            apply_in_process_diff("cr.js", before, after).as_deref(),
+            after,
+            "{before:?} -> {after:?}",
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_commit_in_process_quotes_paths_with_double_quotes() {
+    assert_eq!(
+        apply_in_process_diff(r#"a"b.js"#, Some("old\n"), Some("new\n")).as_deref(),
+        Some("new\n"),
+    );
 }

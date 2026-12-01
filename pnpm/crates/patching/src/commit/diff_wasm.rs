@@ -12,6 +12,7 @@ use std::{
 };
 
 mod snapshot;
+mod unified;
 
 #[cfg(test)]
 mod tests;
@@ -92,7 +93,14 @@ fn append_changed_file_diff(
     #[cfg(windows)]
     let path = path.replace('\\', "/");
     validate_diff_path(&path, before, after)?;
-    append_diff_within_limit(output, &format!("diff --git a/{path} b/{path}\n"))?;
+    append_diff_within_limit(
+        output,
+        &format!(
+            "diff --git {} {}\n",
+            unified::patch_path("a", &path),
+            unified::patch_path("b", &path),
+        ),
+    )?;
     let mut modes = String::new();
     append_file_modes(&mut modes, before, after);
     append_diff_within_limit(output, &modes)?;
@@ -228,15 +236,11 @@ fn file_patch(
 ) -> Result<(), PatchCommitError> {
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
-    let diff = similar::TextDiff::configure()
-        .algorithm(similar::Algorithm::Myers)
-        .timeout(MAX_FILE_DIFF_DURATION)
-        .diff_lines(before_text, after_text);
-    let mut patch = diff.unified_diff();
-    patch.header(&diff_filename("a", before, path), &diff_filename("b", after, path));
-    fmt::write(
+    unified::write_text_patch(
         &mut DiffOutputWriter { output, limit: MAX_DIFF_OUTPUT_BYTES },
-        format_args!("{patch}"),
+        [&diff_filename("a", before, path), &diff_filename("b", after, path)],
+        [before_text, after_text],
+        MAX_FILE_DIFF_DURATION,
     )
     .map_err(|_| PatchCommitError::DiffOutputTooLarge {
         stream: "stdout",
@@ -246,7 +250,7 @@ fn file_patch(
 
 #[cfg(any(target_family = "wasm", test))]
 fn diff_filename(prefix: &str, file: Option<&DiffFile>, path: &str) -> String {
-    if file.is_some() { format!("{prefix}/{path}") } else { "/dev/null".to_owned() }
+    if file.is_some() { unified::patch_path(prefix, path) } else { "/dev/null".to_owned() }
 }
 
 #[cfg(any(target_family = "wasm", test))]
