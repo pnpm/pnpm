@@ -190,9 +190,8 @@ Declaring only `exclude` leaves `read` and `write` at their defaults, so the
 cache keeps working for every other package.
 
 Entries use the same patterns as
-[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude):
-a package name, a `@scope/*` wildcard, or `name@version` with one or more exact
-versions. A bare name covers every resolution of the package, git and tarball
+[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude),
+including scoped patterns with exact versions. A bare name covers every resolution of the package, git and tarball
 URLs included. A `name@version` entry covers registry versions only.
 
 A package that depends on a listed package gets a project-specific copy under

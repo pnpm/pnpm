@@ -1100,7 +1100,7 @@ fn pnpr_patch_refresh_does_not_persist_release_age_picks_under_no_save() {
 }
 
 #[test]
-fn strict_minimum_release_age_rejects_immature_picks_via_pnpr() {
+fn strict_minimum_release_age_honors_versioned_scoped_exclusions_via_pnpr() {
     let CommandTempCwd {
         pacquet: _,
         root,
@@ -1116,7 +1116,11 @@ fn strict_minimum_release_age_rejects_immature_picks_via_pnpr() {
     let workspace_config = workspace.join("pnpm-workspace.yaml");
     let mut settings = fs::read_to_string(&workspace_config).expect("read workspace config");
     settings.push_str("\nminimumReleaseAge: 52560000\nminimumReleaseAgeStrict: true\n");
-    fs::write(&workspace_config, settings).expect("write release-age settings");
+    let write_exclusion = |version| {
+        let yaml = format!("{settings}minimumReleaseAgeExclude: ['@foo/no-*@{version}']\n");
+        fs::write(&workspace_config, yaml).expect("write release-age exclusion");
+    };
+    write_exclusion("2.0.0");
 
     let output = pacquet_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
@@ -1128,6 +1132,16 @@ fn strict_minimum_release_age_rejects_immature_picks_via_pnpr() {
         String::from_utf8_lossy(&output.stderr).contains("ERR_PNPR_NO_MATURE_MATCHING_VERSION"),
         "expected the stable maturity error code, got: {}",
         String::from_utf8_lossy(&output.stderr),
+    );
+    write_exclusion("1.0.0");
+    pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--pnpr-server", &pnpr_url])
+        .assert()
+        .success();
+    assert_eq!(
+        workspace_importer_version(&read_workspace_lockfile(&workspace), ".", "@foo/no-deps"),
+        "1.0.0",
     );
     drop((root, mock_instance));
 }

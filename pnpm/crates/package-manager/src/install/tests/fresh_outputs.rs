@@ -37,7 +37,7 @@ use text_block_macros::text_block;
 
 /// End-to-end wiring smoke for the lockfile-verification gate.
 /// An invalid `minimumReleaseAgeExclude` pattern (the
-/// glob form is rejected when paired with a version part, surfacing
+/// unscoped glob is rejected when paired with a version part, surfacing
 /// `ERR_PNPM_NAME_PATTERN_IN_VERSION_UNION`) trips
 /// `build_resolution_verifiers` before the frozen-lockfile dispatch
 /// runs. The resulting `InstallError::BuildVerifiers` proves:
@@ -62,9 +62,6 @@ async fn install_rejects_invalid_minimum_release_age_exclude_pattern() {
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
-    // Activate the verifier with an invalid exclude entry, the
-    // version-part-with-wildcard combination is rejected by
-    // `create_package_version_policy`.
     config.minimum_release_age = Some(60);
     config.minimum_release_age_exclude = Some(vec!["is-*@1.0.0".to_string()]);
     let config = config.leak();
