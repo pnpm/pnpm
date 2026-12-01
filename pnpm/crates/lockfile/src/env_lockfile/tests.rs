@@ -1,4 +1,5 @@
 use super::{
+    EnvDependencyGroup,
     EnvImporterSnapshot,
     EnvLockfile,
     SpecifierAndResolution,
@@ -81,16 +82,20 @@ fn the_resolve_platforms_round_trip_in_both_formats() {
     for format in [EnvDocumentFormat::V9, EnvDocumentFormat::V13] {
         let dir = TempDir::new().unwrap();
         let mut env = sample_env_lockfile();
-        env.set_resolve_platforms(Some(vec!["darwin-arm64".into(), "linux-x64".into()]));
+        env.set_resolve_platforms(
+            EnvDependencyGroup::PackageManager,
+            Some(vec!["darwin-arm64".into(), "linux-x64".into()]),
+        );
         env.write(dir.path(), SymlinkedLockfile::Refuse, format).unwrap();
 
         let raw = std::fs::read_to_string(dir.path().join(Lockfile::FILE_NAME)).unwrap();
         assert!(raw.contains("resolvePlatforms"), "{raw}");
         let read_back = EnvLockfile::read(dir.path()).unwrap().expect("env document present");
         assert_eq!(
-            read_back.resolve_platforms(),
+            read_back.resolve_platforms(EnvDependencyGroup::PackageManager),
             Some(["darwin-arm64".to_string(), "linux-x64".to_string()].as_slice()),
         );
+        assert_eq!(read_back.resolve_platforms(EnvDependencyGroup::Config), None);
     }
 }
 

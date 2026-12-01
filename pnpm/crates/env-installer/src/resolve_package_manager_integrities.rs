@@ -3,11 +3,15 @@ use crate::{
     manifest_lockfile::{
         package_metadata,
         read_dependency_map,
-        runs_on_any,
     },
     options::ConfigDepsInstallOptions,
     prune_env_lockfile,
     resolve_optional_subdeps::resolution_has_integrity,
+    resolve_platforms::{
+        OptionalPackageFilter,
+        covers_resolve_platforms,
+        record_resolve_platforms,
+    },
     verify_env_lockfile::{
         verify_env_lockfile,
         write_verified_env_lockfile,
@@ -15,6 +19,7 @@ use crate::{
 };
 use pnpm_config::PNPM_VERSION;
 use pnpm_lockfile::{
+    EnvDependencyGroup,
     EnvLockfile,
     LockfileResolution,
     PackageKey,
@@ -26,10 +31,7 @@ use pnpm_lockfile::{
     SpecifierAndResolution,
     TarballResolution,
 };
-use pnpm_package_is_installable::{
-    SupportedArchitectures,
-    SupportedPlatform,
-};
+use pnpm_package_is_installable::SupportedPlatform;
 use pnpm_resolving_resolver_base::{
     NoMatchingVersionError,
     ResolveOptions,
@@ -93,9 +95,7 @@ pub async fn resolve_package_manager_integrities(
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;
     env_lockfile.root_importer_mut().package_manager_dependencies =
         Some(package_manager_dependencies);
-    env_lockfile.set_resolve_platforms(opts.lockfile.resolve_platforms.map(
-        SupportedPlatform::sorted_names,
-    ));
+    record_resolve_platforms(&mut env_lockfile, EnvDependencyGroup::PackageManager, opts);
     record_closure(&mut env_lockfile, resolved, resolver, opts).await?;
 
     prune_env_lockfile(&mut env_lockfile);
@@ -116,7 +116,11 @@ fn frozen_lockfile_result(
     opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<EnvLockfile, ConfigDepError> {
     if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps)
-        && covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms)
+        && covers_resolve_platforms(
+            &env_lockfile,
+            EnvDependencyGroup::PackageManager,
+            opts.lockfile.resolve_platforms,
+        )
     {
         return Ok(env_lockfile);
     }
@@ -229,19 +233,12 @@ async fn resolve_edges(
     opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<(HashMap<PkgName, SnapshotDepRef>, Vec<EnvPackage>), ConfigDepError> {
     let field = if optional { "optionalDependencies" } else { "dependencies" };
-    let platforms = opts.lockfile.resolve_platforms
-        .filter(|_| optional)
-        .map(<[_]>::to_vec)
-        .map(SupportedArchitectures::Platforms);
+    let filter = OptionalPackageFilter::new(opts);
     let mut edges = HashMap::new();
     let mut children = Vec::new();
     for (alias, specifier) in read_dependency_map(manifest, field) {
         let child = resolve_dep(&alias, &specifier, optional, resolver, opts).await?;
-        let manifest = child.result.package.manifest.as_deref();
-        if platforms
-            .as_ref()
-            .is_some_and(|platforms| !runs_on_any(&child.name, manifest, platforms, &opts.platform))
-        {
+        if optional && !filter.admits(&child.name, child.result.package.manifest.as_deref(), opts) {
             continue;
         }
         edges.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
@@ -319,7 +316,11 @@ fn is_package_manager_resolved_with_deps(
                 .all(|dep| dep.specifier == wanted_specifier)
         })
         && pins_wanted_package_manager(env_lockfile, pnpm_version, package_manager_deps)
-        && covers_resolve_platforms(env_lockfile, resolve_platforms)
+        && covers_resolve_platforms(
+            env_lockfile,
+            EnvDependencyGroup::PackageManager,
+            resolve_platforms,
+        )
 }
 
 /// Whether the env lockfile pins the package manager the manifest asks for,
@@ -345,16 +346,6 @@ fn pins_wanted_package_manager(
                 dep.version == pnpm_version
                     && package_manager_entry_exists(env_lockfile, name, &dep.version)
             })
-}
-
-/// Whether `env_lockfile` was resolved for the platforms `resolve_platforms`
-/// names, or for every platform when it is `None`.
-fn covers_resolve_platforms(
-    env_lockfile: &EnvLockfile,
-    resolve_platforms: Option<&[SupportedPlatform]>,
-) -> bool {
-    env_lockfile.resolve_platforms()
-        == resolve_platforms.map(SupportedPlatform::sorted_names).as_deref()
 }
 
 fn recorded_package_manager_deps(

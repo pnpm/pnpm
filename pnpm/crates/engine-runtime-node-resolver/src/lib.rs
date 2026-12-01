@@ -36,7 +36,10 @@ pub use parse_node_specifier::{
     parse_node_specifier,
     strip_leading_v,
 };
-pub use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
+pub use pnpm_resolving_resolver_base::{
+    ResolutionPolicyOptions,
+    VariantPlatforms,
+};
 pub use resolve_node_version::{
     NODE_EXTRAS_IGNORE_PATTERN,
     NodeRelease,
