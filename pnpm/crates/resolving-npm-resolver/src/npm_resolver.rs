@@ -15,7 +15,7 @@
 //! package map; the path-relative forms (`workspace:./foo`,
 //! `workspace:../bar`) return `Ok(None)` so the local-resolver in the
 //! chain claims them.
-pub use release_policy::detect_min_release_age_violation;
+pub use pnpm_resolving_resolver_base::detect_min_release_age_violation;
 pub(crate) use resolution_result::{
     RegistryResolutionSource,
     ResolvedSpecifier,
@@ -153,7 +153,6 @@ use pnpm_resolving_resolver_base::{
     PkgResolutionId,
     RegistryResponseError,
     RegistryResponseErrorOptions,
-    ResolutionPolicyViolation,
     ResolveError,
     ResolveFuture,
     ResolveLatestFuture,

@@ -23,6 +23,7 @@ use pnpm_network::{
 };
 use pnpm_resolving_resolver_base::{
     CurrentPkg,
+    ResolutionPolicyOptions,
     ResolutionRefreshOptions,
     ResolveOptions,
     Resolver,
@@ -300,7 +301,14 @@ async fn resolve_save_specifier_pins_the_picked_version() {
     ];
     for (version_spec, prev_specifier, expected) in cases {
         assert_eq!(
-            resolver.resolve_save_specifier(version_spec, prev_specifier).await.unwrap(),
+            resolver
+                .resolve_save_specifier(
+                    version_spec,
+                    prev_specifier,
+                    &ResolutionPolicyOptions::default()
+                )
+                .await
+                .unwrap(),
             expected,
             "version_spec={version_spec:?}, prev_specifier={prev_specifier:?}",
         );
@@ -323,7 +331,10 @@ async fn resolve_save_specifier_errors_when_no_version_satisfies() {
         format!("{}/download/release/", server.url()),
     );
 
-    let err = resolver.resolve_save_specifier("99", None).await.unwrap_err();
+    let err = resolver
+        .resolve_save_specifier("99", None, &ResolutionPolicyOptions::default())
+        .await
+        .unwrap_err();
     let code: &dyn miette::Diagnostic = &err;
     assert_eq!(
         code.code()
@@ -414,7 +425,94 @@ async fn resolve_save_specifier_saves_an_exact_version_without_network() {
         "http://127.0.0.1:9/download/release/".to_string(),
     );
 
-    assert_eq!(resolver.resolve_save_specifier("22.11.0", None).await.unwrap(), "runtime:22.11.0");
+    assert_eq!(
+        resolver
+            .resolve_save_specifier("22.11.0", None, &ResolutionPolicyOptions::default())
+            .await
+            .unwrap(),
+        "runtime:22.11.0",
+    );
+}
+
+#[tokio::test]
+async fn release_age_uses_the_whole_utc_release_day_for_an_exact_pin() {
+    let mut server = mockito::Server::new_async().await;
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v20.0.0","date":"2025-03-01"},
+        {"version":"v20.0.0-rc.1","date":"2025-02-01"}
+    ]"#,
+        )
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.node_download_mirrors.insert("release".to_string(), format!("{}/", server.url()));
+    for selector in ["runtime:20.0.0", "runtime:20.0.0+build.1"] {
+        let wanted = WantedDependency {
+            alias: Some("node".to_string()),
+            bare_specifier: Some(selector.to_string()),
+            ..WantedDependency::default()
+        };
+        let mut opts = ResolveOptions::default();
+        opts.specifier.calc_specifier = true;
+        for (cutoff, immature) in [("2025-03-01T12:00:00Z", true), ("2025-03-02T00:00:00Z", false)]
+        {
+            opts.policy.published_by = Some(cutoff.parse().unwrap());
+            let result = resolver
+                .resolve(&wanted, &opts)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.id.as_str(), "node@runtime:20.0.0");
+            assert_eq!(result.policy_violation.is_some(), immature);
+        }
+    }
+}
+
+#[tokio::test]
+async fn fallback_cutoff_picks_the_lowest_eligible_runtime_and_checks_undated_rows_separately() {
+    let mut server = mockito::Server::new_async().await;
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v21.0.0"}, {"version":"v20.2.0","date":"2025-03-10"},
+        {"version":"v20.1.0","date":"2025-03-01","lts":"Iron"}, {"version":"v20.0.0","date":"2025-02-01","lts":"Iron"},
+        {"version":"v19.0.0","date":"2025-02-01"}
+    ]"#,
+        )
+        .create_async()
+        .await;
+    let mirror = format!("{}/", server.url());
+    let policy = ResolutionPolicyOptions {
+        published_by: Some("2025-01-01T00:00:00Z".parse().unwrap()),
+        fallback_published_by: Some("2025-03-05T00:00:00Z".parse().unwrap()),
+        ..ResolutionPolicyOptions::default()
+    };
+    let mut resolver = resolver();
+    for selector in ["^20", "lts", "iron"] {
+        let pick = resolver
+            .select_release(&mirror, selector, &policy)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pick.version, "20.0.0", "selector: {selector}");
+        assert!(!pick.immature);
+    }
+    let pick = resolver
+        .select_release(&mirror, "^21", &policy)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pick.version, "21.0.0");
+    assert!(!pick.immature);
+    resolver.ignore_missing_time = false;
+    assert!(matches!(
+        resolver.select_release(&mirror, "^21", &policy).await,
+        Err(NodeResolverError::MissingReleaseDate { .. })
+    ));
 }
 
 /// An exact-version resolve skips the release index, so a nonexistent

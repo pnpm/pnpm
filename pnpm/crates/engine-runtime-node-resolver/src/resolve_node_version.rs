@@ -46,6 +46,14 @@ pub struct NodeRelease {
     pub index_entry: serde_json::Map<String, serde_json::Value>,
 }
 
+impl NodeRelease {
+    /// Publication time at the UTC date precision of the Node.js index.
+    #[must_use]
+    pub fn release_date(&self) -> Option<&str> {
+        self.index_entry.get("date")?.as_str()
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct RawNodeRelease {
     version: String,
@@ -115,11 +123,36 @@ pub async fn resolve_node_version_with_auth(
 /// releases, as [`resolve_node_version`] does.
 #[must_use]
 pub fn pick_node_version(releases: &[NodeRelease], version_spec: &str) -> Option<String> {
+    pick_release(releases.iter(), version_spec)
+}
+
+pub(crate) fn pick_release<'a>(
+    releases: impl Iterator<Item = &'a NodeRelease> + Clone,
+    version_spec: &str,
+) -> Option<String> {
     if is_latest_selector(version_spec) {
         return latest_version(releases);
     }
     let (versions, range) = filter_versions(releases, version_spec);
     max_satisfying_stable_first(&versions, &range)
+}
+
+pub(super) fn lowest_matching_version<'a>(
+    releases: impl Iterator<Item = &'a NodeRelease>,
+    selector: &str,
+) -> Option<String> {
+    let selector = if is_latest_selector(selector) { "*" } else { selector };
+    let (versions, range) = filter_versions(releases, selector);
+    let range = Range::parse(&range).ok()?;
+    versions
+        .into_iter()
+        .filter_map(|raw| {
+            let version = Version::parse(&raw).ok()?;
+            satisfies_with_prereleases(&version, &range)
+                .then_some((!version.pre_release.is_empty(), version, raw))
+        })
+        .min()
+        .map(|(_, _, raw)| raw)
 }
 
 /// Pick every Node.js version a selector accepts against a mirror.
@@ -157,9 +190,9 @@ pub async fn resolve_node_versions_with_auth(
             .collect());
     };
     if is_latest_selector(version_spec) {
-        return Ok(latest_version(&all_versions).into_iter().collect());
+        return Ok(latest_version(all_versions.iter()).into_iter().collect());
     }
-    let (versions, range) = filter_versions(&all_versions, version_spec);
+    let (versions, range) = filter_versions(all_versions.iter(), version_spec);
     let Ok(parsed_range) = Range::parse(&range) else { return Ok(Vec::new()) };
     Ok(versions
         .into_iter()
@@ -170,14 +203,16 @@ pub async fn resolve_node_versions_with_auth(
         .collect())
 }
 
-fn latest_version(versions: &[NodeRelease]) -> Option<String> {
+fn latest_version<'a>(
+    mut versions: impl Iterator<Item = &'a NodeRelease> + Clone,
+) -> Option<String> {
     versions
-        .iter()
+        .clone()
         .find(|version| {
             Version::parse(&version.version)
                 .is_ok_and(|parsed| parsed.pre_release.is_empty())
         })
-        .or_else(|| versions.first())
+        .or_else(|| versions.next())
         .map(|version| version.version.clone())
 }
 
@@ -240,11 +275,14 @@ fn lts_codename(value: serde_json::Value) -> Option<String> {
 
 /// Reduce the mirror index into the candidate set + matching range
 /// for the user's selector.
-fn filter_versions(versions: &[NodeRelease], version_selector: &str) -> (Vec<String>, String) {
+fn filter_versions<'a>(
+    versions: impl IntoIterator<Item = &'a NodeRelease>,
+    version_selector: &str,
+) -> (Vec<String>, String) {
     if version_selector == "lts" {
         return (
             versions
-                .iter()
+                .into_iter()
                 .filter(|version| version.lts.is_some())
                 .map(|version| version.version.clone())
                 .collect(),
@@ -255,7 +293,7 @@ fn filter_versions(versions: &[NodeRelease], version_selector: &str) -> (Vec<Str
         let wanted = version_selector.to_ascii_lowercase();
         return (
             versions
-                .iter()
+                .into_iter()
                 .filter(|version| {
                     version.lts
                         .as_deref()
@@ -268,7 +306,7 @@ fn filter_versions(versions: &[NodeRelease], version_selector: &str) -> (Vec<Str
     }
     (
         versions
-            .iter()
+            .into_iter()
             .map(|version| version.version.clone())
             .collect(),
         version_selector.to_string(),

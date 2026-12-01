@@ -35,6 +35,7 @@ pub use parse_node_specifier::{
     parse_node_specifier,
     strip_leading_v,
 };
+pub use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
 pub use resolve_node_version::{
     NODE_EXTRAS_IGNORE_PATTERN,
     NodeRelease,
@@ -52,4 +53,5 @@ mod get_node_mirror;
 mod node_resolver;
 mod normalize_arch;
 mod parse_node_specifier;
+mod release_age;
 mod resolve_node_version;

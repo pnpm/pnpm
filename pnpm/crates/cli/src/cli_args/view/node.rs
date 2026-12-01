@@ -108,7 +108,7 @@ fn assemble_node_info(releases: &[NodeRelease], picked: &NodeRelease) -> Value {
         .iter()
         .rev()
         .filter_map(|release| {
-            let date = release.index_entry.get("date")?.as_str()?;
+            let date = release.release_date()?;
             Some((release.version.clone(), json!(format!("{date}T00:00:00.000Z"))))
         })
         .collect();

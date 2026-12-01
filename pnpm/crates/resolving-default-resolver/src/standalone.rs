@@ -197,6 +197,7 @@ fn build_node_resolver(config: &Config, http_client: &Arc<ThrottledClient>) -> N
     node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
     node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
     node_resolver.offline = config.offline;
+    node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
     node_resolver
 }

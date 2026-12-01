@@ -60,7 +60,11 @@ pub use preferred_versions::{
     VersionSelectors,
     pinned_by_lockfile,
 };
-pub use publish_time::parse_packument_timestamp;
+pub use publish_time::{
+    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
+    detect_min_release_age_violation,
+    parse_packument_timestamp,
+};
 pub use registries::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
