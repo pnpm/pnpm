@@ -53,8 +53,7 @@ pub struct EnvLockfileOptions<'dirs> {
     /// [`pnpm_lockfile::EnvDocumentFormat::for_pnpm`].
     pub format: pnpm_lockfile::EnvDocumentFormat,
     /// `supportedArchitectures.resolve`: the platforms whose optional
-    /// packages `packageManagerDependencies` records. `None` records
-    /// every one.
+    /// packages the env lockfile records. `None` records every one.
     pub resolve_platforms: Option<&'dirs [pnpm_package_is_installable::SupportedPlatform]>,
 }
 
