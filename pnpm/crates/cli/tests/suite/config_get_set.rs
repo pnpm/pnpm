@@ -651,3 +651,53 @@ fn global_dotted_set_round_trips_one_field_and_keeps_its_sibling() {
             .stdout(expected);
     }
 }
+
+#[test]
+fn global_dotted_delete_removes_one_field_and_ignores_an_absent_one() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_dir = config_home.join("pnpm");
+    fs::create_dir_all(&config_dir).unwrap();
+    let config_path = config_dir.join("config.yaml");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  trustPolicy: no-downgrade\n  virtualStoreType: project\n",
+    )
+    .unwrap();
+    let command = || pacquet_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "delete", "-g", "globalPackagesConfig.virtualStoreType"])
+        .assert()
+        .success();
+    let text = fs::read_to_string(&config_path).expect("read global config");
+    assert!(text.contains("trustPolicy: no-downgrade"), "{text}");
+    assert!(!text.contains("virtualStoreType"), "{text}");
+
+    command()
+        .with_args(["config", "delete", "-g", "globalPackagesConfig.virtualStoreType"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&config_path).expect("read global config"), text);
+
+    drop(root);
+}
+
+#[test]
+fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "catalog:\n  example: foo\n  keep: bar\n")
+        .expect("write pnpm-workspace.yaml");
+
+    let output = pacquet_in(&workspace)
+        .with_args(["config", "delete", "--location=project", "catalog.example"])
+        .output()
+        .expect("run pacquet config delete");
+    assert!(output.status.success(), "stderr={}", String::from_utf8_lossy(&output.stderr));
+
+    let text = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+        .expect("read pnpm-workspace.yaml");
+    assert!(text.contains("keep: bar"), "{text}");
+    assert!(!text.contains("example"), "{text}");
+
+    drop(root);
+}

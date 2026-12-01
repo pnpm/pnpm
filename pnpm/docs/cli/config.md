@@ -102,7 +102,13 @@ The syntax of the property path emulates JavaScript property paths.
 
 ### delete &lt;key>
 
-Remove the config key from the config file.
+Remove the config key from the config file. A dotted key removes one field of a YAML setting and keeps its sibling fields:
+
+```sh
+pnpm config delete -g globalPackagesConfig.virtualStoreType
+```
+
+Deleting a field that is not present succeeds and leaves the file unchanged.
 
 ### list
 
