@@ -29,8 +29,8 @@ Brace ranges expand to individual values. For example, `part{1..3}.js`
 matches `part1.js`, `part2.js`, and `part3.js`, and `part{a..c}.js` matches
 `parta.js`, `partb.js`, and `partc.js`. Ranges support descending values,
 steps such as `part{1..5..2}.js`, and zero padding such as `part{01..03}.js`.
-A zero step uses the default increment of 1. Padding in a step such as
-`part{1..10..02}.js` also pads the results to the wider endpoint's width.
+A zero step uses the default increment of 1. Only the endpoints set the
+padding, so `part{1..10..02}.js` matches `part1.js`, `part3.js`, and so on.
 These ranges also work in `.npmignore` and `.gitignore`.
 
 Without `files`, pnpm reads `.npmignore`, falling back to `.gitignore`.

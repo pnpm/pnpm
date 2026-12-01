@@ -25,7 +25,7 @@ impl Sequence {
             (Some(start), Some(end)) => (start, end, true),
             _ => (parse_integer(first)?, parse_integer(last)?, false),
         };
-        let width = if !letters && [first, last, step_text].into_iter().any(is_padded) {
+        let width = if !letters && (is_padded(first) || is_padded(last)) {
             first.len().max(last.len())
         } else {
             0

@@ -166,16 +166,16 @@ fn a_zero_range_step_uses_the_default_increment() {
 }
 
 #[test]
-fn padded_range_steps_use_the_endpoint_width() {
-    for (pattern, matching, unpadded) in [
-        ("part{1..10..02}.js", "part03.js", "part3.js"),
-        ("part{10..1..-02}.js", "part08.js", "part8.js"),
-        ("part{1..10..00}.js", "part02.js", "part2.js"),
+fn padded_range_steps_do_not_pad_the_values() {
+    for (pattern, matching, padded) in [
+        ("part{1..10..02}.js", "part3.js", "part03.js"),
+        ("part{10..1..-02}.js", "part8.js", "part08.js"),
+        ("part{1..10..00}.js", "part2.js", "part02.js"),
     ] {
         let rule = IgnoreRule::parse(pattern);
         eprintln!("pattern: {pattern}");
         assert!(rule.matches(matching, false));
-        assert!(!rule.matches(unpadded, false));
+        assert!(!rule.matches(padded, false));
     }
 }
 

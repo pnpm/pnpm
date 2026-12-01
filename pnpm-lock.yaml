@@ -480,7 +480,7 @@ snapshots:
 				"@cspell/dict-markdown": "2.0.18",
 				"@cspell/dict-monkeyc": "1.1.2",
 				"@cspell/dict-node": "5.0.9",
-				"@cspell/dict-npm": "5.2.58",
+				"@cspell/dict-npm": "5.2.59",
 				"@cspell/dict-php": "4.1.3",
 				"@cspell/dict-powershell": "5.0.17",
 				"@cspell/dict-public-licenses": "2.0.17",
@@ -730,8 +730,8 @@ snapshots:
 			"integrity": "sha512-hO+ga+uYZ/WA4OtiMEyKt5rDUlUyu3nXMf8KVEeqq2msYvAPdldKBGH7lGONg6R/rPhv53Rb+0Y1SLdoK1+7wQ==",
 		},
 
-		"@cspell/dict-npm@5.2.58": {
-			"integrity": "sha512-N5MP/cnKNFprTwImMxCv3kGtk6LsKzY5U9pc9f/4vDf61+67rY1kwn02/j3BWG1ganWoqelvGIQ40xFdh0Vu6Q==",
+		"@cspell/dict-npm@5.2.59": {
+			"integrity": "sha512-TLh621VXkMAz8Ol24Eo/D+TaPD1R03kQhoAOBhbqaqFDmKRTf0akkSw9Jok07tc1ANUsiIXCdXJoREDwwfbbSQ==",
 		},
 
 		"@cspell/dict-php@4.1.3": {
@@ -4238,8 +4238,8 @@ snapshots:
 			},
 		},
 
-		"brace-expansion@5.1.0": {
-			"integrity": "sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==",
+		"brace-expansion@5.1.2": {
+			"integrity": "sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==",
 			"engines": {"node": "20 || >=22"},
 			"dependencies": {
 				"balanced-match": "4.0.4",
@@ -4544,7 +4544,7 @@ snapshots:
 				"@cspell/cspell-pipe": "9.8.0",
 				"@cspell/cspell-types": "9.8.0",
 				"cspell-trie-lib": "9.8.0",
-				"fast-equals": "6.4.1",
+				"fast-equals": "6.4.2",
 			},
 		},
 
@@ -5207,8 +5207,8 @@ snapshots:
 			"integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==",
 		},
 
-		"fast-equals@6.4.1": {
-			"integrity": "sha512-qHLxdeRmasP83VXLGXCyUh7D2bo2WFI/IEB+T0WSf3mwuTD2A5F+HQQmeF+UXCfuLPmqUNYcFJjwAN9JabA6+Q==",
+		"fast-equals@6.4.2": {
+			"integrity": "sha512-1Eo9b9HM+6kuGB6iebz/LJbg6UfUnN2hvig8WVo9E9mj94hFUsEjBD1NKU2CVmgefRh/MwYDbI5drXM0bv89bw==",
 			"engines": {"node": ">=6.0.0"},
 		},
 
@@ -6181,7 +6181,7 @@ snapshots:
 			"integrity": "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
 			"engines": {"node": "18 || 20 || >=22"},
 			"dependencies": {
-				"brace-expansion": "5.1.0",
+				"brace-expansion": "5.1.2",
 			},
 		},
 
@@ -6190,14 +6190,14 @@ snapshots:
 			"engines": {"node": "20 || >=22"},
 			"dependencies": {
 				"@isaacs/nonrecursive-glob-match": "1.1.0",
-				"brace-expansion": "5.1.0",
+				"brace-expansion": "5.1.2",
 			},
 		},
 
 		"minimatch@3.1.5": {
 			"integrity": "sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==",
 			"dependencies": {
-				"brace-expansion": "5.1.0",
+				"brace-expansion": "5.1.2",
 			},
 		},
 
@@ -6205,7 +6205,7 @@ snapshots:
 			"integrity": "sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==",
 			"engines": {"node": ">=10"},
 			"dependencies": {
-				"brace-expansion": "5.1.0",
+				"brace-expansion": "5.1.2",
 			},
 		},
 
