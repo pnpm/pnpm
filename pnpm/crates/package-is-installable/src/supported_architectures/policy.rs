@@ -17,6 +17,41 @@ pub struct ArchitecturePolicy {
 }
 
 impl ArchitecturePolicy {
+    pub(super) fn fetch_targets(&self) -> &[SupportedPlatform] {
+        self.fetch
+            .as_deref()
+            .unwrap_or(&[SupportedPlatform::Current])
+    }
+
+    /// The host that a fetching operation would need outside its lockfile coverage.
+    #[must_use]
+    pub fn uncovered_fetch_host(&self) -> Option<String> {
+        let resolve = self.resolve.as_deref()?;
+        if !self.fetch_targets().contains(&SupportedPlatform::Current)
+            || resolve.contains(&SupportedPlatform::Current)
+        {
+            return None;
+        }
+        if let Some(host) = SupportedPlatform::expand(&[SupportedPlatform::Current]).pop() {
+            let target = SupportedPlatform::Named(host);
+            return (!resolve.contains(&target)).then(|| target.to_string());
+        }
+        let os = pnpm_detect_libc::host_platform();
+        let cpu = pnpm_detect_libc::host_arch();
+        let suffix = if os == "linux"
+            && pnpm_detect_libc::detect().is_some_and(|libc| libc.as_str() == "musl")
+        {
+            "-musl"
+        } else {
+            ""
+        };
+        let tag = format!("{os}-{cpu}{suffix}");
+        let covered = tag
+            .parse::<SupportedPlatform>()
+            .is_ok_and(|host| resolve.contains(&host));
+        (!covered).then_some(tag)
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         let covered = self.resolve.as_deref().map(SupportedPlatform::expand);
         for (field, targets) in

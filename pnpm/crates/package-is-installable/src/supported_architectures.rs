@@ -48,9 +48,7 @@ impl SupportedArchitectures {
     fn fetch_list(&self) -> &[SupportedPlatform] {
         match self {
             Self::Platforms(platforms) => platforms,
-            Self::Policy(policy) => policy.fetch
-                .as_deref()
-                .unwrap_or(&[SupportedPlatform::Current]),
+            Self::Policy(policy) => policy.fetch_targets(),
             Self::Axes(_) => &[],
         }
     }

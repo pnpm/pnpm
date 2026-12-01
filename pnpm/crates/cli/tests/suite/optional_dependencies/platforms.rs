@@ -30,7 +30,7 @@ fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile(
     append_workspace_yaml_key(
         &workspace,
         "supportedArchitectures",
-        "{ resolve: [linux-x64, darwin-arm64] }",
+        "{ resolve: [linux-x64, darwin-arm64], fetch: [linux-x64] }",
     );
     pacquet
         .with_args(["install", "--lockfile-only"])
@@ -47,6 +47,35 @@ fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile(
         .assert()
         .success();
     drop((root, npmrc_info));
+}
+
+#[test]
+fn current_fetch_requires_host_coverage_only_when_fetching() {
+    let os = pnpm_graph_hasher::host_platform();
+    let foreign = if os == "win32" { "darwin-arm64" } else { "win32-x64" };
+    for fetch in ["", ", fetch: [current]"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_manifest(workspace, &serde_json::json!({"name": "sample"}));
+        append_workspace_yaml_key(
+            workspace,
+            "supportedArchitectures",
+            format!("{{ resolve: [{foreign}]{fetch} }}"),
+        );
+        pacquet_in(workspace)
+            .with_args(["install", "--lockfile-only"])
+            .assert()
+            .success();
+        for args in [vec!["install"], vec!["install", "--frozen-lockfile"], vec!["fetch"]] {
+            let result = pacquet_in(workspace)
+                .with_args(args)
+                .assert()
+                .failure();
+            let stderr = String::from_utf8_lossy(&result.get_output().stderr);
+            assert!(stderr.contains(&format!("current ({os}-")), "{stderr}");
+            assert!(stderr.contains("supportedArchitectures.resolve"), "{stderr}");
+        }
+    }
 }
 
 /// TS: `skip optional dependency that does not support the current Node
