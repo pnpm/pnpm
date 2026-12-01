@@ -1,0 +1,127 @@
+use super::{
+    GITHUB_API_URL,
+    GitHubAuth,
+    GithubApi,
+    Release,
+    ReleaseAsset,
+    status_help,
+};
+use pnpm_env_replace::EnvVar;
+use pretty_assertions::assert_eq;
+
+struct EnvWithBoth;
+impl EnvVar for EnvWithBoth {
+    fn var(name: &str) -> Option<String> {
+        match name {
+            "GH_TOKEN" => Some("gh-token".to_string()),
+            "GITHUB_TOKEN" => Some("github-token".to_string()),
+            _ => None,
+        }
+    }
+}
+
+struct EnvWithWhitespaceGhToken;
+impl EnvVar for EnvWithWhitespaceGhToken {
+    fn var(name: &str) -> Option<String> {
+        match name {
+            "GH_TOKEN" => Some("   ".to_string()),
+            "GITHUB_TOKEN" => Some("  github-token\n".to_string()),
+            _ => None,
+        }
+    }
+}
+
+struct EmptyEnv;
+impl EnvVar for EmptyEnv {
+    fn var(_name: &str) -> Option<String> {
+        None
+    }
+}
+
+struct BlankEnv;
+impl EnvVar for BlankEnv {
+    fn var(_name: &str) -> Option<String> {
+        Some("  ".to_string())
+    }
+}
+
+#[test]
+fn a_release_reads_what_the_resolver_needs() {
+    let body = r#"[{
+        "tag_name": "v1.2.3",
+        "published_at": "2026-01-02T03:04:05Z",
+        "prerelease": true,
+        "assets": [
+            {"name": "tool.tar.gz", "browser_download_url": "https://example.com/tool.tar.gz", "digest": "sha256:ab"},
+            {"name": "old.zip", "browser_download_url": "https://example.com/old.zip", "digest": null}
+        ]
+    }, {"tag_name": "v1.0.0"}]"#;
+    let releases: Vec<Release> = serde_json::from_str(body).unwrap();
+    assert_eq!(releases.len(), 2);
+    assert_eq!(releases[0].tag, "v1.2.3");
+    assert_eq!(
+        releases[0]
+            .published_time()
+            .unwrap()
+            .to_string(),
+        "2026-01-02T03:04:05Z",
+    );
+    assert!(releases[0].prerelease);
+    assert_eq!(
+        releases[0].assets[0],
+        ReleaseAsset {
+            name: "tool.tar.gz".to_string(),
+            url: "https://example.com/tool.tar.gz".to_string(),
+            digest: Some("sha256:ab".to_string()),
+        },
+    );
+    assert_eq!(releases[0].assets[1].digest, None);
+    assert_eq!((releases[1].published_time(), releases[1].assets.len()), (None, 0));
+}
+
+#[test]
+fn a_credential_is_never_read_for_another_address_or_anonymous_policy() {
+    let other_host = GithubApi::new::<EnvWithBoth>("http://127.0.0.1:1/", GitHubAuth::FromEnv);
+    assert_eq!(other_host.url, "http://127.0.0.1:1");
+    assert!(other_host.token.is_none());
+
+    let anonymous = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::Anonymous);
+    assert!(anonymous.token.is_none());
+}
+
+#[test]
+fn gh_token_outranks_github_token_and_whitespace_is_ignored() {
+    let both = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::FromEnv);
+    assert_eq!(both.token.as_deref(), Some("gh-token"));
+
+    let fallback = GithubApi::new::<EnvWithWhitespaceGhToken>(GITHUB_API_URL, GitHubAuth::FromEnv);
+    assert_eq!(fallback.token.as_deref(), Some("github-token"));
+
+    assert!(GithubApi::new::<EmptyEnv>(GITHUB_API_URL, GitHubAuth::FromEnv).token.is_none());
+    assert!(GithubApi::new::<BlankEnv>(GITHUB_API_URL, GitHubAuth::FromEnv).token.is_none());
+}
+
+#[test]
+fn from_strict_ssl_maps_tls_setting_to_auth_policy() {
+    for (strict_ssl, expected_auth, expects_token) in [
+        (Some(false), GitHubAuth::Anonymous, false),
+        (Some(true), GitHubAuth::FromEnv, true),
+        (None, GitHubAuth::FromEnv, true),
+    ] {
+        let auth = GitHubAuth::from_strict_ssl(strict_ssl);
+        assert_eq!(auth, expected_auth, "strict_ssl={strict_ssl:?}");
+        let api = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, auth);
+        assert_eq!(api.token.is_some(), expects_token, "strict_ssl={strict_ssl:?}");
+    }
+}
+
+#[test]
+fn the_help_follows_the_request_that_was_made() {
+    let reset = jiff::Timestamp::from_second(1_800_000_000).ok();
+    let anonymous = status_help(403, false, reset);
+    assert!(anonymous.contains("60 an hour"), "{anonymous}");
+    assert!(anonymous.contains("resets at 2027-01-15T08:00:00Z"), "{anonymous}");
+    assert!(status_help(403, true, None).contains("authenticated request"));
+    assert!(status_help(401, true, None).contains("rejected the credential"));
+    assert!(status_help(404, false, None).contains("no such file or release"));
+}

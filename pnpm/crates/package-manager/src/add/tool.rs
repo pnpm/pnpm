@@ -26,7 +26,7 @@ pub(super) async fn resolve_added_tool(
     let (resolve, required) = config.tool_platforms();
     let resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
         std::sync::Arc::clone(&inputs.owned.http_client_arc),
-        config.tls.strict_ssl.unwrap_or(true),
+        pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl),
     )
     .with_platforms(resolve, required);
     let cutoff = super::registry::add_pick_policy(inputs, request.name)?.published_by;

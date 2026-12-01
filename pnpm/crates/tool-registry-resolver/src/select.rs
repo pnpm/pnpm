@@ -5,6 +5,7 @@ use node_semver::{
     Range,
     Version,
 };
+use pnpm_github_releases::Release;
 
 use crate::{
     entry::{
@@ -16,7 +17,6 @@ use crate::{
         VersionContext,
         evaluate,
     },
-    release::Release,
 };
 
 /// A release a tool can be installed from.

@@ -88,8 +88,11 @@ async fn serve(
 
 fn resolver(server: &ServerGuard) -> ToolRegistryResolver {
     let registry = format!("{}/registry", server.url());
-    ToolRegistryResolver::new(Arc::new(ThrottledClient::new_for_installs()), true)
-        .with_sources(&server.url(), &registry)
+    ToolRegistryResolver::new(
+        Arc::new(ThrottledClient::new_for_installs()),
+        crate::GitHubAuth::FromEnv,
+    )
+    .with_sources(&server.url(), &registry)
 }
 
 fn wanted(specifier: &str) -> WantedDependency {

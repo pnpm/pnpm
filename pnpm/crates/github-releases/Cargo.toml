@@ -1,0 +1,34 @@
+[package]
+name = "pnpm-github-releases"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+description = "Read repository releases and assets from the GitHub API"
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+pnpm-env-replace = { workspace = true }
+pnpm-network = { workspace = true }
+
+derive_more = { workspace = true }
+jiff = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+mockito = { workspace = true }
+pretty_assertions = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+reqwest = { workspace = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+pnpm-http = { workspace = true }
+
+[lints]
+workspace = true

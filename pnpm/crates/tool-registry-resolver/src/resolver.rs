@@ -5,6 +5,14 @@ pub use result::RESOLVED_VIA;
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use pnpm_github_releases::{
+    GITHUB_API_URL,
+    GitHubAuth,
+    GithubApi,
+    PAGE_SIZE,
+    Release,
+    SystemEnv,
+};
 use pnpm_lockfile::{
     LockfileResolution,
     VariationsResolution,
@@ -26,12 +34,7 @@ use tokio::sync::OnceCell;
 use crate::{
     entry::Entry,
     error::ToolResolverError,
-    release::{
-        GITHUB_API_URL,
-        GithubApi,
-        PAGE_SIZE,
-        Release,
-    },
+    release::ReleaseError,
     spec::ToolSpec,
     variants::{
         downloads_for,
@@ -66,16 +69,16 @@ pub struct ToolRegistryResolver {
 }
 
 impl ToolRegistryResolver {
-    /// `authenticate` says whether a GitHub token from the environment may
+    /// `auth` says whether a GitHub token from the environment may
     /// be sent to GitHub's API.
     #[must_use]
-    pub fn new(http_client: Arc<ThrottledClient>, authenticate: bool) -> Self {
+    pub fn new(http_client: Arc<ThrottledClient>, auth: GitHubAuth) -> Self {
         Self {
             refresh_variants: false,
             resolve_targets: None,
             required_targets: Vec::new(),
             http_client,
-            github: GithubApi::new(GITHUB_API_URL, authenticate),
+            github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
             registry_url: REGISTRY_URL.to_string(),
             registry_revision: OnceCell::new(),
         }
@@ -103,7 +106,7 @@ impl ToolRegistryResolver {
     /// is sent to them.
     #[must_use]
     pub fn with_sources(mut self, github_api_url: &str, registry_url: &str) -> Self {
-        self.github = GithubApi::new(github_api_url, false);
+        self.github = GithubApi::new::<SystemEnv>(github_api_url, GitHubAuth::Anonymous);
         self.registry_url = registry_url.trim_end_matches('/').to_string();
         self
     }
@@ -214,6 +217,7 @@ impl ToolRegistryResolver {
         let yaml = self.github
             .get(&self.http_client, &url)
             .await
+            .map_err(ReleaseError::from)
             .map_err(ToolResolverError::Release)
             .map_err(boxed)?;
         Entry::parse(&yaml)
@@ -239,6 +243,7 @@ impl ToolRegistryResolver {
             let releases = self.github
                 .releases(&self.http_client, REGISTRY_REPOSITORY, page)
                 .await
+                .map_err(ReleaseError::from)
                 .map_err(ToolResolverError::Release)
                 .map_err(boxed)?;
             if let Some(release) = releases.iter().find(is_allowed) {

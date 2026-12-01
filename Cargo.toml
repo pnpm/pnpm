@@ -16,6 +16,7 @@ repository = "https://github.com/pnpm/pnpm"
 # Crates
 pnpm-time = { path = "pnpm/crates/time" }
 pnpm-github-actions = { path = "pnpm/crates/github-actions" }
+pnpm-github-releases = { path = "pnpm/crates/github-releases" }
 pnpm-matcher = { path = "pnpm/crates/matcher" }
 pnpm-patching-config = { path = "pnpm/crates/patching-config" }
 pnpm-version-policy = { path = "pnpm/crates/version-policy" }
