@@ -155,25 +155,27 @@ fn prepare_returns_should_be_built_false_when_manifest_has_no_scripts() {
 }
 
 #[test]
-fn prepare_detects_scripts_in_alternate_manifests() {
+fn prepare_runs_scripts_from_alternate_manifests() {
     for (filename, manifest) in [
         (
             "package.yaml",
-            "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: echo prepared\n",
+            "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: echo prepared > prepared.txt\n",
         ),
         (
             "package.json5",
-            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: 'echo prepared' } }",
+            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: 'echo prepared > prepared.txt' } }",
         ),
     ] {
         let dir = tempdir().unwrap();
         fs::write(dir.path().join(filename), manifest).unwrap();
 
         let result =
-            prepare_package::<SilentReporter>(&opts(true, true), dir.path(), None).unwrap();
+            prepare_package::<SilentReporter>(&opts(true, false), dir.path(), None).unwrap();
 
         assert!(result.should_be_built, "{filename} scripts should require preparation");
-        assert!(result.ignored_build, "ignore-scripts should skip {filename} preparation");
+        assert!(!result.ignored_build);
+        assert_eq!(fs::read_to_string(dir.path().join("prepared.txt")).unwrap(), "prepared\n");
+        assert!(!dir.path().join("package.json").exists());
     }
 }
 
