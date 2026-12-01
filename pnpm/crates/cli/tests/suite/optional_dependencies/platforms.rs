@@ -40,7 +40,7 @@ fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile(
     assert!(lockfile.packages.as_ref().is_none_or(|packages| packages.is_empty()));
     assert_eq!(
         lockfile.settings.unwrap().resolve_platforms.unwrap(),
-        ["darwin-arm64", "linux-x64"]
+        ["darwin-arm64", "linux-x64"],
     );
     pacquet_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])

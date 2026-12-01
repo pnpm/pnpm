@@ -1,8 +1,7 @@
 //! Which platforms an install prepares for.
 
-pub use policy::ArchitecturePolicy;
-
 pub mod platform;
+pub use policy::ArchitecturePolicy;
 mod policy;
 
 use platform::{

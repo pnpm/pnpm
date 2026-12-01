@@ -89,7 +89,7 @@ fn importer_opts(id: &str, settings: Settings) -> ResolveImporterOptions {
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: Default::default(),
+        hooks: pnpm_resolving_deps_resolver::ManifestTransformHooks::default(),
     }
 }
 

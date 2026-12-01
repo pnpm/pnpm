@@ -299,7 +299,7 @@ fn default_opts() -> ResolveImporterOptions {
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: Default::default(),
+        hooks: crate::ManifestTransformHooks::default(),
     }
 }
 

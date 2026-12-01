@@ -311,7 +311,7 @@ fn importer_opts(
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: Default::default(),
+        hooks: crate::ManifestTransformHooks::default(),
     }
 }
 
