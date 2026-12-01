@@ -1030,7 +1030,7 @@ fn metadata_control_characters_are_stripped_from_text_output() {
 
     let summary = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0"]));
     assert!(!has_payload(&summary), "summary leaked a terminal payload: {summary:?}");
-    assert!(summary.contains("plain start") && summary.contains("plain end"), "{summary:?}");
+    assert!(summary.contains("plain start plain end"), "{summary:?}");
     assert!(summary.contains("deps: 1"), "{summary:?}");
 
     // A single field keeps its line breaks, as `view foo readme` should.
@@ -1038,7 +1038,6 @@ fn metadata_control_characters_are_stripped_from_text_output() {
     assert!(!has_payload(&field), "single field leaked a terminal payload: {field:?}");
     assert!(field.contains("plain start\nplain end"), "{field:?}");
 
-    // Object and array fields are sanitized in both output shapes.
     let object = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "dist"]));
     assert!(!has_payload(&object), "object field leaked a terminal payload: {object:?}");
     assert!(

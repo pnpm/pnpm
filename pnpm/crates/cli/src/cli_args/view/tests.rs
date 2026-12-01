@@ -415,13 +415,32 @@ fn single_field_text_keeps_line_breaks_and_strips_control_characters() {
         (vec!["description".to_string()], "desc start\nsecond line"),
         (
             vec!["description".to_string(), "homepage".to_string()],
-            "description = 'desc startsecond line",
+            "description = 'desc start second line",
         ),
     ] {
         let out = render_fields(&hostile_info(), &fields, false);
         assert_terminal_safe(&out);
         assert!(out.contains(expected), "{fields:?} lost {expected:?}: {out}");
     }
+}
+
+#[test]
+fn multi_line_registry_strings_keep_their_words_separated() {
+    let info = json!({
+        "name": "pkg",
+        "version": "1.0.0",
+        "description": "Install\nthis package",
+        "deprecated": "use\tother\r\npackage"
+    });
+
+    let summary = render_summary(&info, "https://r.example/");
+    assert!(summary.contains("Install this package"), "{summary}");
+    assert!(summary.contains("use other package"), "{summary}");
+
+    let fields = ["description".to_string(), "deprecated".to_string()];
+    let multi = render_fields(&info, &fields, false);
+    assert!(multi.contains("description = 'Install this package'"), "{multi}");
+    assert!(multi.contains("deprecated = 'use other package'"), "{multi}");
 }
 
 #[test]
@@ -445,7 +464,6 @@ fn object_and_array_fields_strip_terminal_payloads() {
     assert!(single.contains(r#""shasum": "abc\u0007def""#), "{single}");
     assert!(single.contains(r#""key": "value""#), "{single}");
 
-    // Several object and array fields render as one compact JSON line each.
     let fields = ["dist".to_string(), "keywords".to_string()];
     let multi = render_fields(&info, &fields, false);
     assert_terminal_safe(&multi);
