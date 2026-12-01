@@ -138,17 +138,21 @@ pub(crate) fn pick_release<'a>(
 }
 
 pub(super) fn lowest_matching_version<'a>(
-    releases: impl Iterator<Item = &'a NodeRelease> + Clone,
+    releases: impl Iterator<Item = &'a NodeRelease>,
     selector: &str,
 ) -> Option<String> {
-    let Ok(range) = Range::parse(selector) else { return pick_release(releases, selector) };
-    releases
-        .filter_map(|row| {
-            let version = Version::parse(&row.version).ok()?;
-            satisfies_with_prereleases(&version, &range).then_some((version, row))
+    let selector = if is_latest_selector(selector) { "*" } else { selector };
+    let (versions, range) = filter_versions(releases, selector);
+    let range = Range::parse(&range).ok()?;
+    versions
+        .into_iter()
+        .filter_map(|raw| {
+            let version = Version::parse(&raw).ok()?;
+            satisfies_with_prereleases(&version, &range)
+                .then_some((!version.pre_release.is_empty(), version, raw))
         })
-        .min_by_key(|(version, _)| (!version.pre_release.is_empty(), version.clone()))
-        .map(|(_, row)| row.version.clone())
+        .min()
+        .map(|(_, _, raw)| raw)
 }
 
 /// Pick every Node.js version a selector accepts against a mirror.

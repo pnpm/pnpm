@@ -476,7 +476,8 @@ async fn fallback_cutoff_picks_the_lowest_eligible_runtime_and_checks_undated_ro
         .with_body(
             r#"[
         {"version":"v21.0.0"}, {"version":"v20.2.0","date":"2025-03-10"},
-        {"version":"v20.1.0","date":"2025-03-01"}, {"version":"v20.0.0","date":"2025-02-01"}
+        {"version":"v20.1.0","date":"2025-03-01","lts":"Iron"}, {"version":"v20.0.0","date":"2025-02-01","lts":"Iron"},
+        {"version":"v19.0.0","date":"2025-02-01"}
     ]"#,
         )
         .create_async()
@@ -488,13 +489,15 @@ async fn fallback_cutoff_picks_the_lowest_eligible_runtime_and_checks_undated_ro
         ..ResolutionPolicyOptions::default()
     };
     let mut resolver = resolver();
-    let pick = resolver
-        .select_release(&mirror, "^20", &policy)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(pick.version, "20.0.0");
-    assert!(!pick.immature);
+    for selector in ["^20", "lts", "iron"] {
+        let pick = resolver
+            .select_release(&mirror, selector, &policy)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pick.version, "20.0.0", "selector: {selector}");
+        assert!(!pick.immature);
+    }
     let pick = resolver
         .select_release(&mirror, "^21", &policy)
         .await
