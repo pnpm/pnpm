@@ -159,11 +159,11 @@ fn prepare_runs_scripts_from_alternate_manifests() {
     for (filename, manifest) in [
         (
             "package.yaml",
-            "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: echo prepared > prepared.txt\n",
+            "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: node -e \"require('fs').writeFileSync('prepared.txt','prepared')\"\n",
         ),
         (
             "package.json5",
-            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: 'echo prepared > prepared.txt' } }",
+            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: \"node -e \\\"require('fs').writeFileSync('prepared.txt','prepared')\\\"\" } }",
         ),
     ] {
         let dir = tempdir().unwrap();
@@ -174,7 +174,7 @@ fn prepare_runs_scripts_from_alternate_manifests() {
 
         assert!(result.should_be_built, "{filename} scripts should require preparation");
         assert!(!result.ignored_build);
-        assert_eq!(fs::read_to_string(dir.path().join("prepared.txt")).unwrap(), "prepared\n");
+        assert_eq!(fs::read_to_string(dir.path().join("prepared.txt")).unwrap(), "prepared");
         assert!(!dir.path().join("package.json").exists());
     }
 }
