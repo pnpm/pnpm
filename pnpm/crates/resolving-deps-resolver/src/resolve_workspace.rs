@@ -20,6 +20,7 @@ pub use dependencies::{
     resolve_workspace_dependencies,
 };
 pub use options::{
+    OptionalPlatformFilter,
     WorkspaceImporter,
     WorkspaceLockfileReuse,
     WorkspacePeerResolutionOptions,

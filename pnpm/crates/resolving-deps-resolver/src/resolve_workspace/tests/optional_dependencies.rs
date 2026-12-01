@@ -315,6 +315,88 @@ async fn skips_an_optional_dependency_for_every_coded_resolver_failure() {
     }
 }
 
+fn exclude_native_platform(
+    _: &mut FailingAliasResolver,
+    opts: &mut crate::WorkspaceResolveOptions,
+) {
+    opts.hooks.manifests.optional_platform_filter =
+        Some(std::sync::Arc::new(|result| !result.id.as_str().starts_with("native@")));
+}
+
+#[tokio::test]
+async fn excludes_the_optional_parent_of_an_incompatible_regular_dependency() {
+    let result = resolve_with_missing_package_and(
+        serde_json::json!({"optionalDependencies": {"wrapper": "1.0.0"}}),
+        &[
+            ("wrapper", serde_json::json!({"dependencies": {"native": "1.0.0"}})),
+            ("native", serde_json::json!({})),
+        ],
+        exclude_native_platform,
+    )
+    .await
+    .unwrap();
+    assert!(!result.peers.direct_dependencies_by_importer["."].contains_key("wrapper"));
+}
+
+#[tokio::test]
+async fn keeps_an_incompatible_child_shared_with_a_required_dependency() {
+    for (optional, required) in [("a-optional", "b-required"), ("b-optional", "a-required")] {
+        let result = resolve_with_missing_package_and(
+            serde_json::json!({"dependencies": {required: "1.0.0"}, "optionalDependencies": {optional: "1.0.0"}}),
+            &[
+                (optional, serde_json::json!({"dependencies": {"wrapper": "1.0.0"}})),
+                (required, serde_json::json!({"dependencies": {"wrapper": "1.0.0"}})),
+                ("wrapper", serde_json::json!({"dependencies": {"native": "1.0.0"}})),
+                ("native", serde_json::json!({"dependencies": {"leaf": "1.0.0"}})),
+                ("leaf", serde_json::json!({})),
+            ],
+            exclude_native_platform,
+        ).await.unwrap();
+        let graph = graph_keys(&result);
+        assert!(
+            graph
+                .iter()
+                .any(|key| key == "native@1.0.0"),
+        );
+        assert!(
+            graph
+                .iter()
+                .any(|key| key == "leaf@1.0.0"),
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_locked_child_failure_is_ignored_only_when_platform_pruning_drops_its_parent() {
+    let packages = [
+        ("wrapper", serde_json::json!({"dependencies": {"native": "1.0.0"}})),
+        ("native", serde_json::json!({"dependencies": {"missing": "1.0.0"}})),
+        ("kept", serde_json::json!({})),
+    ];
+    let configure = |resolver: &mut FailingAliasResolver,
+                     opts: &mut crate::WorkspaceResolveOptions| {
+        exclude_native_platform(resolver, opts);
+        opts.reuse.lockfile =
+            Some(std::sync::Arc::new(super::lockfile_with_package("missing@1.0.0")));
+    };
+    let optional = serde_json::json!({"dependencies": {"kept":"1.0.0"}, "optionalDependencies": {"wrapper": "1.0.0"}});
+    let result = resolve_with_missing_package_and(optional.clone(), &packages, configure)
+        .await
+        .unwrap();
+    assert_eq!(graph_keys(&result), ["kept@1.0.0"]);
+    let result = resolve_with_missing_package_and(optional, &packages, |resolver, opts| {
+        configure(resolver, opts);
+        opts.hooks.manifests.optional_platform_filter = Some(std::sync::Arc::new(|_| true));
+    })
+    .await;
+    assert!(matches!(
+        result,
+        Err(crate::ResolveImporterError::Resolve(
+            crate::ResolveDependencyTreeError::LockedOptionalResolutionFailure(_)
+        ))
+    ));
+}
+
 /// Resolve one importer against `packages` (name and manifest fields, each
 /// at version `1.0.0`), with a `missing` package the registry does not serve.
 async fn resolve_with_missing_package(

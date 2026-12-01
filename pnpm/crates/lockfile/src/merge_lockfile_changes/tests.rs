@@ -308,6 +308,19 @@ fn a_merged_lockfile_records_no_resolution_settings() {
     }
 }
 
+#[test]
+fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
+    let linux = OURS.replacen("importers:", "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  resolvePlatforms: [linux-x64]\nimporters:", 1);
+    let mac = linux.replace("[linux-x64]", "[darwin-arm64]");
+    for other in [&mac, THEIRS] {
+        assert_eq!(merged(&linux, other).settings.unwrap().resolve_platforms, Some(vec![]));
+    }
+    assert_eq!(
+        merged(&linux, &linux).settings.unwrap().resolve_platforms,
+        Some(vec!["linux-x64".into()]),
+    );
+}
+
 /// Entries pinning another hash cannot share a lockfile with ours, so the
 /// resolution after the merge resolves them again.
 #[test]

@@ -34,7 +34,7 @@ use crate::{
     },
     spec::ToolSpec,
     variants::{
-        downloads,
+        downloads_for,
         variants,
     },
 };
@@ -58,6 +58,9 @@ pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
     github: GithubApi,
     registry_url: String,
+    resolve_targets: Option<Vec<crate::PlatformSelector>>,
+    required_targets: Vec<crate::PlatformSelector>,
+    refresh_variants: bool,
     /// The registry revision this resolver reads, chosen once.
     registry_revision: OnceCell<String>,
 }
@@ -68,11 +71,32 @@ impl ToolRegistryResolver {
     #[must_use]
     pub fn new(http_client: Arc<ThrottledClient>, authenticate: bool) -> Self {
         Self {
+            refresh_variants: false,
+            resolve_targets: None,
+            required_targets: Vec::new(),
             http_client,
             github: GithubApi::new(GITHUB_API_URL, authenticate),
             registry_url: REGISTRY_URL.to_string(),
             registry_revision: OnceCell::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_platforms(
+        mut self,
+        resolve: Option<Vec<crate::PlatformSelector>>,
+        required: Vec<crate::PlatformSelector>,
+    ) -> Self {
+        self.resolve_targets = resolve;
+        self.required_targets = required;
+        self
+    }
+
+    /// Refresh the downloads of a locked version after lockfile coverage changes.
+    #[must_use]
+    pub fn with_variant_refresh(mut self, refresh: bool) -> Self {
+        self.refresh_variants = refresh;
+        self
     }
 
     /// Read releases and the registry from other addresses. No credential
@@ -116,13 +140,27 @@ impl ToolRegistryResolver {
         let Some(spec) = requested_tool(wanted_dependency) else {
             return Ok(None);
         };
-        if let Some((current, version)) = opts.refresh.kept_runtime() {
+        let locked = opts.refresh.kept_runtime();
+        if !self.refresh_variants
+            && let Some((current, version)) = locked
+        {
+            if let LockfileResolution::Variations(variants) = &current.resolution {
+                self.check_required(&variants.variants, spec.name, version)?;
+            }
             let kept = result::Resolved { version, resolution: current.resolution.clone() };
             return Ok(Some(kept.into_result(wanted_dependency, &spec, None)));
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) = self.release(&spec, &entry, cutoff).await.map_err(boxed)?;
+        let release_spec = locked.map_or(spec, |(_, version)| ToolSpec {
+            selector: version
+                .rsplit('@')
+                .next()
+                .unwrap_or(version),
+            ..spec
+        });
+        let (release, version) =
+            self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
         let entry = versioned(&entry, &spec, &release)?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
@@ -222,13 +260,15 @@ impl ToolRegistryResolver {
         (release, version): (&Release, &str),
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
         let name = spec.name.to_string();
-        let mut downloads = downloads(entry, release, &result::host())
-            .map_err(|reason| {
-                let version = version.to_string();
-                boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
-            })?;
-        hashing::hash_host_download(&self.http_client, &mut downloads).await.map_err(boxed)?;
-        let variants = variants(&downloads);
+        let mut downloads =
+            downloads_for(entry, release, &result::host(), self.resolve_targets.as_deref())
+                .map_err(|reason| {
+                    let version = version.to_string();
+                    boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
+                })?;
+        hashing::hash_downloads(&self.http_client, &mut downloads).await.map_err(boxed)?;
+        let variants = variants(&downloads, self.resolve_targets.as_deref());
+        self.check_required(&variants, &name, version)?;
         if variants.is_empty() {
             let version = version.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
@@ -238,8 +278,30 @@ impl ToolRegistryResolver {
 }
 
 impl ToolRegistryResolver {
-    /// The version `spec` selects, without hashing any download. Fails for
-    /// a tool pnpm cannot install.
+    fn check_required(
+        &self,
+        variants: &[pnpm_lockfile::PlatformAssetResolution],
+        name: &str,
+        version: &str,
+    ) -> Result<(), ResolveError> {
+        if let Some(target) = self.required_targets
+            .iter()
+            .find(|target| pnpm_lockfile::select_platform_variant(variants, target).is_none())
+        {
+            let suffix = target.libc
+                .as_deref()
+                .map(|libc| format!("-{libc}"))
+                .unwrap_or_default();
+            return Err(boxed(ToolResolverError::MissingRequiredTarget {
+                name: name.to_string(),
+                version: version.to_string(),
+                target: format!("{}-{}{suffix}", target.os, target.cpu),
+            }));
+        }
+        Ok(())
+    }
+
+    /// The version `spec` selects, with a download for at least one resolved platform.
     pub async fn selected_version(
         &self,
         spec: &ToolSpec<'_>,
@@ -248,11 +310,12 @@ impl ToolRegistryResolver {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
         let entry = versioned(&entry, spec, &release)?;
-        let downloads = downloads(&entry, &release, &result::host())
-            .map_err(|reason| {
-                let (name, version) = (spec.name.to_string(), version.clone());
-                boxed(ToolResolverError::NotInstallable { name, version, reason })
-            })?;
+        let downloads =
+            downloads_for(&entry, &release, &result::host(), self.resolve_targets.as_deref())
+                .map_err(|reason| {
+                    let (name, version) = (spec.name.to_string(), version.clone());
+                    boxed(ToolResolverError::NotInstallable { name, version, reason })
+                })?;
         if downloads.is_empty() {
             let name = spec.name.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));

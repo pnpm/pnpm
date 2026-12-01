@@ -106,7 +106,7 @@ A tool can only be a development dependency:
 
 `pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
 
-* The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads the file for the platform it runs on and computes it. Other platforms then have no entry in the lockfile.
+* The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.

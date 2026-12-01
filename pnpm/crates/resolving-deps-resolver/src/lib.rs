@@ -152,6 +152,7 @@ pub use resolve_peers::{
     resolve_peers_workspace,
 };
 pub use resolve_workspace::{
+    OptionalPlatformFilter,
     ResolveWorkspaceResult,
     ResolvedWorkspaceDependencies,
     WorkspaceImporter,

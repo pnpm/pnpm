@@ -545,6 +545,12 @@ pub enum InstallError {
     #[diagnostic(code(ERR_PNPM_CONFIG_CONFLICT_LOCKFILE_ONLY_WITH_NO_LOCKFILE))]
     ConfigConflictLockfileOnlyWithNoLockfile,
 
+    #[display(
+        "supportedArchitectures.fetch target current ({host}) is outside supportedArchitectures.resolve"
+    )]
+    #[diagnostic(code(ERR_PNPM_UNSUPPORTED_PLATFORM))]
+    UncoveredFetchHost { host: String },
+
     /// `--force` was requested together with `frozenStore`. Force
     /// re-imports packages into the store, which `frozenStore` opens
     /// read-only, so the combination cannot proceed. Mirrors pnpm's

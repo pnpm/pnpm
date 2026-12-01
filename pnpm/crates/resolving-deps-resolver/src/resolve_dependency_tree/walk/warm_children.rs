@@ -66,6 +66,11 @@ pub(in super::super) async fn warm_children_resolutions<Chain>(
         return;
     }
     let NodeSeed::Pending(pending) = seed else { return };
+    if pending.ancestry.current_is_optional
+        && ctx.workspace.hooks.manifests.optional_platform_filter.is_some()
+    {
+        return;
+    }
     match pending.kind {
         NodeKind::Link => return,
         NodeKind::Leaf | NodeKind::Branch => {}
@@ -245,6 +250,11 @@ pub(super) async fn warm_child<Chain>(
     else {
         return;
     };
+    if wanted.optional.unwrap_or(false)
+        && ctx.workspace.hooks.manifests.optional_platform_filter.is_some()
+    {
+        return;
+    }
     // Claimed by the resolver's raw id: the patch-qualified
     // id is only built on the real walk, whose bookkeeping
     // decides which patches count as applied.

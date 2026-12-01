@@ -282,6 +282,9 @@ impl WorkspaceWalk {
                 deprecation_log: Some(deprecation_log),
                 resolved_package: self.hooks.resolved_package,
                 manifests: pnpm_resolving_deps_resolver::ManifestTransformHooks {
+                    optional_platform_filter: crate::prefetching_resolver::optional_platform_filter(
+                        config,
+                    ),
                     manifest_hook: shared.hooks.manifest_hook.clone(),
                     overrides_hook: shared.hooks.overrides_hook.clone(),
                     pnpmfile_hook: self.hooks.pnpmfile,

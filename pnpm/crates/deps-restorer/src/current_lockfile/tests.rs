@@ -151,6 +151,7 @@ fn lockfile_with_top_level(marker: &str, minor: u16) -> Lockfile {
             inject_workspace_packages: marker == "fresh",
             peers_suffix_max_length: Some(if marker == "fresh" { 2000 } else { 1000 }),
             integrity_target: None,
+            resolve_platforms: None,
             resolution: pnpm_lockfile::ResolutionSettings {
                 auto_dedupe: Some(marker == "fresh"),
                 ..Default::default()

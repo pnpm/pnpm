@@ -342,6 +342,23 @@ The spellings pnpm accepted before platform tags still work: `glibc` or `gnu` fo
 
 The list prepares only the named platforms. The mapping form continues to work with its existing meaning. Python uses these targets together with [`python.versions`](../python.md#pythonversions) when locking for multiple environments.
 
+#### Lockfile coverage and local downloads
+
+Use separate lists when a shared lockfile needs to cover more platforms than each machine downloads:
+
+```yaml title="pnpm-workspace.yaml"
+supportedArchitectures:
+  resolve: [darwin-arm64, linux-x64, win32-x64]
+  fetch: [current]
+  required: [darwin-arm64, linux-x64]
+```
+
+* `resolve` limits lockfile coverage for optional dependencies and aqua tools. pnpm can read package metadata to check platform constraints. It skips an incompatible optional dependency and its children. The list also selects the platforms for a Python lockfile.
+* `fetch` selects which optional dependencies to install and which available aqua tool binaries to cache locally. It defaults to `[current]`. pnpm links the host's tool binary.
+* `required` makes resolution fail if an aqua tool lacks a download for a listed platform. Optional dependencies stay optional.
+
+You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
+
 ### optional
 
 * Default: **true**

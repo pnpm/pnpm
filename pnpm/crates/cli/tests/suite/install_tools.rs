@@ -117,6 +117,101 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
     assert!(program.exists());
 }
 
+#[test]
+fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool() {
+    let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(
+        &root,
+        &format!("supportedArchitectures:\n  fetch: [current, {foreign_os}-x64]\n"),
+    );
+    let mut server = mockito::Server::new();
+    let local = server
+        .mock("GET", "/local")
+        .with_body(SCRIPT)
+        .expect(1)
+        .create();
+    let foreign = server
+        .mock("GET", "/foreign")
+        .with_body("foreign binary")
+        .expect(1)
+        .create();
+    fs::write(
+        workspace.join("package.json"),
+        json!({"devDependencies":{"tool":"aqua:acme/tool@^1.2.0"}}).to_string(),
+    )
+    .unwrap();
+    write_tool_lockfile(
+        &workspace,
+        &format!("{}/local", server.url()),
+        &integrity_of(SCRIPT.as_bytes()),
+    );
+    let path = workspace.join("pnpm-lock.yaml");
+    let mut lockfile: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let variants = lockfile["packages"]["tool@aqua:acme/tool@1.2.3"]["resolution"]["variants"]
+        .as_array_mut()
+        .unwrap();
+    variants.push(json!({"targets":[{"os":foreign_os,"cpu":"x64"}],"resolution":{"type":"binary","archive":"file","url":format!("{}/foreign",server.url()),"integrity":integrity_of(b"foreign binary"),"bin":{"tool":"tool"}}}));
+    fs::write(&path, serde_saphyr::to_string(&lockfile).unwrap()).unwrap();
+    command(&workspace)
+        .with_args(["install", "--prod", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+    let settings = workspace.join("pnpm-workspace.yaml");
+    let all_targets = fs::read_to_string(&settings).unwrap();
+    fs::write(&settings, all_targets.replace("current, ", "")).unwrap();
+    let both_variants = fs::read(&path).unwrap();
+    lockfile["packages"]["tool@aqua:acme/tool@1.2.3"]["resolution"]["variants"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    fs::write(&path, serde_saphyr::to_string(&lockfile).unwrap()).unwrap();
+    command(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+    foreign.assert();
+    fs::write(settings, all_targets).unwrap();
+    fs::write(&path, both_variants).unwrap();
+    command(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+    local.assert();
+    foreign.assert();
+    command(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .assert()
+        .success();
+    let name = if host_platform() == "win32" { "tool.exe" } else { "tool" };
+    assert_eq!(fs::read_to_string(workspace.join("node_modules/tool").join(name)).unwrap(), SCRIPT);
+}
+
+#[test]
+fn frozen_install_reports_a_missing_required_tool_platform() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace =
+        prepare_workspace(&root, "supportedArchitectures: { required: [freebsd-arm64] }\n");
+    fs::write(
+        workspace.join("package.json"),
+        json!({"devDependencies":{"tool":"aqua:acme/tool@^1.2.0"}}).to_string(),
+    )
+    .unwrap();
+    write_tool_lockfile(
+        &workspace,
+        "https://example.invalid/tool",
+        &integrity_of(SCRIPT.as_bytes()),
+    );
+    let output = command(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("tool") && stderr.contains("freebsd-arm64"), "{stderr}");
+}
+
 /// `--no-runtime` leaves out the Node.js, Bun, or Deno a project pins.
 /// A tool of the registry is not one of those.
 #[test]

@@ -295,11 +295,7 @@ fn importer_options(importer: &WorkspaceImporter<'_>) -> ResolveImporterOptions 
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: pnpm_resolving_deps_resolver::ManifestTransformHooks {
-            manifest_hook: None,
-            overrides_hook: None,
-            pnpmfile_hook: None,
-        },
+        hooks: pnpm_resolving_deps_resolver::ManifestTransformHooks::default(),
     }
 }
 

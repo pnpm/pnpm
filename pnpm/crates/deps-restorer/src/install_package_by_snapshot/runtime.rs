@@ -110,7 +110,7 @@ pub fn runtime_platform_selector(supported: Option<&SupportedArchitectures>) -> 
                 .to_string(),
             libc: pick_supported(axes.libc.as_deref(), host.libc.as_deref()).map(str::to_string),
         },
-        None => host,
+        Some(SupportedArchitectures::Policy(_)) | None => host,
     }
 }
 

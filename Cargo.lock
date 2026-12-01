@@ -7153,6 +7153,7 @@ name = "pnpm-tool-registry-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
+ "futures-util",
  "jiff 1.0.3",
  "miette 7.6.0",
  "mockito",

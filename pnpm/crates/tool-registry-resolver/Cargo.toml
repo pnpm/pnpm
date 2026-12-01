@@ -18,6 +18,7 @@ pnpm-network = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
 
+futures-util = { workspace = true }
 derive_more = { workspace = true }
 jiff = { workspace = true }
 miette = { workspace = true }

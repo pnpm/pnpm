@@ -179,7 +179,7 @@ impl InstallPackageBySnapshot<'_> {
         .await
     }
 
-    pub(in super::super) async fn fetch_binary<Reporter: self::Reporter>(
+    pub(crate) async fn fetch_binary<Reporter: self::Reporter>(
         &self,
         binary: &BinaryResolution,
         package_key: &PackageKey,

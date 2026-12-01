@@ -47,15 +47,21 @@ pub struct Download {
 /// A platform whose asset the release lacks is left out, as is one pnpm
 /// cannot install the tool on. The reason is returned when that platform is
 /// `host`, or when no platform is left.
-pub fn downloads(
+pub(crate) fn downloads_for(
     entry: &Entry,
     release: &Release,
     host: &PlatformSelector,
+    resolve: Option<&[PlatformSelector]>,
 ) -> Result<Vec<Download>, AssetError> {
     let context = entry.version_context(&release.tag);
     let mut found = Vec::new();
     let mut first_error = None;
     for target in targets(entry) {
+        if resolve.is_some_and(|platforms| {
+            !platforms.iter().any(|platform| is_for(&target, platform))
+        }) {
+            continue;
+        }
         match asset_for(&target.fields_of(entry), &target, context) {
             Ok(Some(asset)) => found.extend(download(target, asset, release)),
             Ok(None) => {}
@@ -74,14 +80,6 @@ fn is_for(target: &Target, host: &PlatformSelector) -> bool {
     lockfile_targets(target)
         .iter()
         .any(|lockfile_target| lockfile_target.admits(host))
-}
-
-impl Download {
-    /// Whether an install on `host` takes this download.
-    #[must_use]
-    pub fn is_for(&self, host: &PlatformSelector) -> bool {
-        is_for(&self.target, host)
-    }
 }
 
 fn download(target: Target, asset: Asset, release: &Release) -> Option<Download> {
@@ -107,7 +105,10 @@ fn download(target: Target, asset: Asset, release: &Release) -> Option<Download>
 /// The lockfile variants of `downloads`. Platforms that share a download
 /// share a variant. A download without a hash is left out.
 #[must_use]
-pub fn variants(downloads: &[Download]) -> Vec<PlatformAssetResolution> {
+pub fn variants(
+    downloads: &[Download],
+    resolve: Option<&[PlatformSelector]>,
+) -> Vec<PlatformAssetResolution> {
     let mut variants: Vec<PlatformAssetResolution> = Vec::new();
     for download in downloads {
         let Some(integrity) = download.integrity.clone() else {
@@ -120,7 +121,7 @@ pub fn variants(downloads: &[Download]) -> Vec<PlatformAssetResolution> {
             archive: archive_of(download.asset.format),
             prefix: None,
         });
-        let targets = lockfile_targets(&download.target);
+        let targets = selected_targets(&download.target, resolve);
         match variants
             .iter_mut()
             .find(|variant| variant.resolution == resolution)
@@ -130,6 +131,21 @@ pub fn variants(downloads: &[Download]) -> Vec<PlatformAssetResolution> {
         }
     }
     variants
+}
+
+fn selected_targets(
+    target: &Target,
+    resolve: Option<&[PlatformSelector]>,
+) -> Vec<PlatformAssetTarget> {
+    let mut targets = lockfile_targets(target);
+    if let Some(resolve) = resolve {
+        targets.retain(|entry| {
+            resolve
+                .iter()
+                .any(|target| entry.admits(target))
+        });
+    }
+    targets
 }
 
 fn archive_of(format: Format) -> BinaryArchive {

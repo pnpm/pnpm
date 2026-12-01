@@ -1,7 +1,4 @@
-use super::{
-    downloads,
-    variants,
-};
+use super::variants;
 use crate::{
     asset::AssetError,
     entry::Entry,
@@ -16,6 +13,14 @@ use pnpm_lockfile::{
 use pretty_assertions::assert_eq;
 
 const DIGEST: &str = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+fn downloads(
+    entry: &Entry,
+    release: &Release,
+    host: &PlatformSelector,
+) -> Result<Vec<super::Download>, AssetError> {
+    super::downloads_for(entry, release, host, None)
+}
 
 fn entry(fields: serde_json::Value) -> Entry {
     let serde_json::Value::Object(fields) = fields else {
@@ -69,7 +74,7 @@ fn a_platform_whose_asset_the_release_lacks_is_left_out() {
 fn platforms_that_share_a_download_share_a_variant() {
     let release =
         release(&[("tool-linux-amd64", Some(DIGEST)), ("tool-darwin-amd64", Some(DIGEST))]);
-    let variants = variants(&downloads(&tool(), &release, &host("linux")).unwrap());
+    let variants = variants(&downloads(&tool(), &release, &host("linux")).unwrap(), None);
     assert_eq!(variants.len(), 2);
     let targets = |index: usize| -> Vec<_> {
         variants[index].targets
@@ -96,7 +101,7 @@ fn a_download_without_a_hash_is_not_a_variant() {
     let found = downloads(&tool(), &release, &host("linux")).unwrap();
     assert_eq!(found.len(), 2);
     assert!(found.iter().all(|download| download.integrity.is_none()));
-    assert_eq!(variants(&found), []);
+    assert_eq!(variants(&found, None), []);
 }
 
 #[test]
@@ -115,7 +120,7 @@ fn an_entry_that_tells_the_c_libraries_apart_gets_a_variant_for_each() {
     }));
     let release =
         release(&[("tool-linux-amd64", Some(DIGEST)), ("tool-linux-amd64-musl", Some(DIGEST))]);
-    let variants = variants(&downloads(&tool, &release, &host("linux")).unwrap());
+    let variants = variants(&downloads(&tool, &release, &host("linux")).unwrap(), None);
     let libcs: Vec<Vec<_>> = variants
         .iter()
         .map(|variant| {

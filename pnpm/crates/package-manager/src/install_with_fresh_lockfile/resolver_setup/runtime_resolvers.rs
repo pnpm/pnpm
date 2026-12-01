@@ -10,6 +10,7 @@ pub(super) fn runtime_resolvers(
     inputs: &ResolverChainInputs<'_>,
     npm_resolver: &Arc<dyn Resolver>,
 ) -> Vec<Box<dyn Resolver>> {
+    let (resolve, required) = inputs.config.tool_platforms();
     vec![
         Box::new(inputs.node_resolver()),
         Box::new(DenoResolver::new(
@@ -25,9 +26,15 @@ pub(super) fn runtime_resolvers(
             inputs.config.tls.strict_ssl.unwrap_or(true),
         )),
         // Last, so that a built-in tool's own resolver answers for its name.
-        Box::new(ToolRegistryResolver::new(
-            Arc::clone(inputs.fetching.http_client),
-            inputs.config.tls.strict_ssl.unwrap_or(true),
-        )),
+        Box::new(
+            ToolRegistryResolver::new(
+                Arc::clone(inputs.fetching.http_client),
+                inputs.config.tls.strict_ssl.unwrap_or(true),
+            )
+            .with_platforms(resolve, required)
+            .with_variant_refresh(inputs.project.lockfile.is_some_and(|lockfile| {
+                crate::fast_update_settings::platform_drift(lockfile, inputs.config).is_some()
+            })),
+        ),
     ]
 }

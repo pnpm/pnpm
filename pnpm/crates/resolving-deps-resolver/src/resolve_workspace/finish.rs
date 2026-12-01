@@ -38,33 +38,42 @@ pub(super) fn finish(
 ) -> Result<ResolveWorkspaceResult, ResolveImporterError> {
     let lockfile = workspace.wanted_lockfile().cloned();
     let broken = workspace.take_broken_packages();
+    let locked_failures = workspace.take_locked_branch_failures();
     let skipped_optional_log = workspace.skipped_optional_log();
     let optional_direct = std::mem::take(&mut initialized.optional_direct);
     let mut peer_inputs = importer_peer_inputs(initialized);
-    // Reclaim the workspace ctx now that every importer's state has
-    // dropped its `Arc<WorkspaceTreeCtx>`. The `try_unwrap` succeeds
-    // when this is the sole remaining `Arc` reference (the common
-    // case); the fallback snapshots out via the shared `Arc` for
-    // parity.
-    let mut merged_tree = match Arc::try_unwrap(workspace) {
-        Ok(ws) => ws.into_resolved_tree(Vec::new()),
-        Err(arc) => arc.snapshot(Vec::new()),
+    let mut merged_tree = reclaim_tree(workspace);
+    let report = broken_optional::SkipReport {
+        log: skipped_optional_log.as_ref(),
+        lockfile_dir: &settings.peers.lockfile_dir,
     };
-    let left_out = broken_optional::drop_broken_optional_dependencies(
+    let mut left_out = broken_optional::platforms::prune_excluded_platforms(
+        &mut merged_tree,
+        &mut peer_inputs.per_importer,
+        &optional_direct,
+        settings.optional_platform_filter.as_ref(),
+        locked_failures,
+        &report,
+    )?;
+    left_out.extend(broken_optional::drop_broken_optional_dependencies(
         &mut merged_tree,
         &mut peer_inputs.per_importer,
         &optional_direct,
         broken,
-        &broken_optional::SkipReport {
-            log: skipped_optional_log.as_ref(),
-            lockfile_dir: &settings.peers.lockfile_dir,
-        },
-    )?;
+        &report,
+    )?);
     let time = broken_optional::forget_left_out(&mut merged_tree, &left_out, time);
     let peers =
         resolve_workspace_peers(settings, &mut merged_tree, peer_inputs, lockfile.as_deref());
     check_workspace_peer_abort(&peers, settings)?;
     Ok(ResolveWorkspaceResult { merged_tree, peers, time })
+}
+
+fn reclaim_tree(workspace: Arc<WorkspaceTreeCtx>) -> ResolvedTree {
+    match Arc::try_unwrap(workspace) {
+        Ok(workspace) => workspace.into_resolved_tree(Vec::new()),
+        Err(shared) => shared.snapshot(Vec::new()),
+    }
 }
 
 fn check_workspace_peer_abort(
