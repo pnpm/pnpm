@@ -36,6 +36,12 @@ auditConfig:
     # .config/pnpm/patches/minimatch@10.2.6.patch and glob@13.0.7.patch.
     # minimatch 3 and 5 lack the vulnerable code.
     - GHSA-g3hv-75wg-m249
+    # GHSA-c859-jr93-m5j4: minimatch.escape() output can match more or less than
+    # the literal input. The fix ships only in minimatch 11, which glob 11 cannot
+    # use. The upstream fix is patched locally into minimatch 10 via
+    # .config/pnpm/patches/minimatch@10.2.6.patch. minimatch 3 and 5 predate the
+    # affected range.
+    - GHSA-c859-jr93-m5j4
     # GHSA-3g3m-2fjr-6pw4: glob keeps walking directories after its AbortSignal
     # fires. The fix ships in glob 13.0.7 and 14.0.2, and is patched locally into
     # glob 11 via .config/pnpm/patches/glob@11.1.0.patch.
