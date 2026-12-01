@@ -57,16 +57,21 @@ pub(crate) fn record_resolve_platforms(
 pub(crate) struct OptionalPackageFilter(Option<SupportedArchitectures>);
 
 impl OptionalPackageFilter {
-    /// The filter for the optional subdependencies of `parent`. A parent
-    /// that `packageManagerDependencies` reaches as well keeps every
-    /// platform, since the pinned pnpm runs on every machine.
+    /// The filter for the optional subdependencies of `parent` with
+    /// `manifest`. A parent that `packageManagerDependencies` reaches as
+    /// well keeps every platform, since the pinned pnpm runs on every
+    /// machine.
     pub(crate) fn new(
         env_lockfile: &EnvLockfile,
-        parent: Option<&PackageKey>,
+        parent: &str,
+        manifest: &Value,
         opts: &ConfigDepsInstallOptions<'_>,
     ) -> Self {
-        let shared =
-            parent.is_some_and(|parent| package_manager_closure(env_lockfile).contains(parent));
+        let shared = manifest
+            .get("version")
+            .and_then(Value::as_str)
+            .and_then(|version| format!("{parent}@{version}").parse::<PackageKey>().ok())
+            .is_some_and(|key| package_manager_closure(env_lockfile).contains(&key));
         Self(
             opts.lockfile.resolve_platforms
                 .filter(|_| !shared)

@@ -17,7 +17,6 @@ use crate::{
 };
 use pnpm_lockfile::{
     EnvLockfile,
-    PackageKey,
     PkgName,
     PkgVerPeer,
     SnapshotDepRef,
@@ -50,11 +49,7 @@ pub async fn resolve_optional_subdeps(
         return Ok(None);
     }
 
-    let parent_key = parent_manifest
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .and_then(|version| format!("{parent_name}@{version}").parse::<PackageKey>().ok());
-    let filter = OptionalPackageFilter::new(env_lockfile, parent_key.as_ref(), opts);
+    let filter = OptionalPackageFilter::new(env_lockfile, parent_name, parent_manifest, opts);
     let mut resolved: HashMap<PkgName, SnapshotDepRef> = HashMap::new();
     for (subdep_name, subdep_spec) in optional_deps {
         let subdep_spec = subdep_spec.as_str().unwrap_or_default();
