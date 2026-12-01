@@ -1,5 +1,5 @@
 ---
-"pnpm": patch
+"pnpm": minor
 ---
 
-pnpm now rejects `?` wildcards in package names that specify exact versions in `minimumReleaseAgeExclude` and `trustPolicyExclude`. List each package name explicitly to exempt only those versions [#18609](https://github.com/pnpm/pnpm/issues/18609).
+`minimumReleaseAgeExclude`, `trustPolicyExclude`, and `sideEffectsCache.exclude` now accept scoped name patterns with exact versions. For example, `@myorg/tool-*@1.2.3` exempts matching packages only at version `1.2.3`. Versioned patterns require a scope without wildcards [#18609](https://github.com/pnpm/pnpm/issues/18609).

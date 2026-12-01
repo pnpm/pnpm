@@ -9,7 +9,7 @@
 //! - Exact-version union → `foo@1.0.0 || 2.0.0`. Each version is
 //!   parsed strictly (like the `semver` npm package's `valid`);
 //!   whitespace around `||` and within versions is trimmed.
-//! - Wildcards in the name **without** a version part.
+//! - Name patterns, optionally versioned within a literal scope for exclusion policies.
 
 use derive_more::{
     Display,
@@ -36,11 +36,8 @@ pub enum VersionPolicyError {
         pattern: String,
     },
 
-    /// A wildcard in the package name AND a version part were
-    /// combined. This is rejected because the resulting matcher would
-    /// have inconsistent semantics with the rest of the rule set.
-    /// Surfaced as `ERR_PNPM_NAME_PATTERN_IN_VERSION_UNION`.
-    #[display("Name patterns are not allowed with version unions. Found: \"{pattern}\"")]
+    /// The versioned rule contains a wildcard outside the allowed name pattern.
+    #[display("Unsupported package name pattern in versioned rule: \"{pattern}\"")]
     #[diagnostic(code(ERR_PNPM_NAME_PATTERN_IN_VERSION_UNION))]
     NamePatternInVersionUnion {
         #[error(not(source))]
@@ -72,7 +69,7 @@ pub fn lists_policy_version(versions: &[String], version: &str) -> bool {
 /// matches a real package name. A spec with no `||` union expands to one
 /// string.
 pub fn expand_package_version_spec(spec: &str) -> Result<Vec<String>, VersionPolicyError> {
-    let parsed = parse_version_policy_rule(spec)?;
+    let parsed = parse_version_policy_rule(spec, VersionedNames::Literal)?;
     if parsed.exact_versions.is_empty() {
         Ok(vec![parsed.package_name.to_string()])
     } else {
@@ -123,7 +120,8 @@ where
     // the accumulated exact versions in first-seen order.
     let mut by_package: indexmap::IndexMap<String, Option<Vec<String>>> = indexmap::IndexMap::new();
     for spec in specs {
-        let parsed = parse_version_policy_rule(spec.as_ref())?;
+        let parsed =
+            parse_version_policy_rule(spec.as_ref(), VersionedNames::LiteralOrScopedPattern)?;
         absorb_spec(&mut by_package, parsed.package_name.to_string(), parsed.exact_versions);
     }
     Ok(by_package
@@ -204,7 +202,10 @@ pub fn prune_project_version_specs(
 ) -> Vec<String> {
     let mut possible = resolved.clone();
     for spec in retained {
-        let Ok(rule) = parse_version_policy_rule(spec) else { continue };
+        let Ok(rule) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern)
+        else {
+            continue;
+        };
         possible
             .entry(rule.package_name.to_string())
             .or_default()
@@ -214,7 +215,7 @@ pub fn prune_project_version_specs(
 }
 
 fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
-    let Ok(parsed) = parse_version_policy_rule(spec) else {
+    let Ok(parsed) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern) else {
         return Some(spec.to_string());
     };
     if parsed.package_name.starts_with('!') || parsed.package_name.contains(['*', '?']) {
@@ -369,7 +370,8 @@ where
 {
     let mut rules: Vec<VersionPolicyRule> = Vec::new();
     for pattern in patterns {
-        let parsed = parse_version_policy_rule(pattern.as_ref())?;
+        let parsed =
+            parse_version_policy_rule(pattern.as_ref(), VersionedNames::LiteralOrScopedPattern)?;
         // [`create_matcher`] takes a slice of patterns; we pass a single
         // entry per rule so the rule's own matcher returns true on a
         // name hit and falls through otherwise.
@@ -379,17 +381,20 @@ where
     Ok(PackageVersionPolicy { rules })
 }
 
-/// Parsed `<name>[@<version-union>]` rule. Either `exact_versions`
-/// is empty (bare name) or it contains one or more concrete semver
-/// strings. Mixing a wildcard in the name with a version part
-/// is rejected by [`parse_version_policy_rule`] before this struct
-/// is returned.
+enum VersionedNames {
+    Literal,
+    LiteralOrScopedPattern,
+}
+
 struct ParsedRule<'a> {
     package_name: &'a str,
     exact_versions: Vec<String>,
 }
 
-fn parse_version_policy_rule(pattern: &str) -> Result<ParsedRule<'_>, VersionPolicyError> {
+fn parse_version_policy_rule(
+    pattern: &str,
+    versioned_names: VersionedNames,
+) -> Result<ParsedRule<'_>, VersionPolicyError> {
     // Scoped name (`@scope/foo`) starts with `@`, so the version
     // separator is the *second* `@`. Otherwise the first.
     let at_index = if pattern.starts_with('@') {
@@ -411,11 +416,27 @@ fn parse_version_policy_rule(pattern: &str) -> Result<ParsedRule<'_>, VersionPol
     let exact_versions = parse_exact_versions_union(versions_part)
         .ok_or_else(|| VersionPolicyError::InvalidVersionUnion { pattern: pattern.to_string() })?;
 
-    if package_name.contains(['*', '?']) {
+    if !versioned_names.allows(package_name) {
         return Err(VersionPolicyError::NamePatternInVersionUnion { pattern: pattern.to_string() });
     }
 
     Ok(ParsedRule { package_name, exact_versions })
+}
+
+impl VersionedNames {
+    fn allows(self, name: &str) -> bool {
+        if !name.contains(['*', '?']) {
+            return true;
+        }
+        let Self::LiteralOrScopedPattern = self else { return false };
+        let Some((scope, basename)) = name
+            .strip_prefix('@')
+            .and_then(|name| name.split_once('/'))
+        else {
+            return false;
+        };
+        !scope.is_empty() && !scope.contains(['*', '?']) && !basename.contains('/')
+    }
 }
 
 /// Parse `v1 || v2 || …` into a list of strict semver versions.
