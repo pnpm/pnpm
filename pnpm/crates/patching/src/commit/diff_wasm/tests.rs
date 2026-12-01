@@ -82,28 +82,6 @@ fn diff_file_read_stops_at_the_remaining_snapshot_budget() {
 }
 
 #[test]
-fn diff_generation_rejects_rewrites_that_exceed_the_work_limit() {
-    let before = "before\n".repeat(25_000);
-    let after = "after\n".repeat(25_000);
-    let before_file = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
-    let after_file = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
-    let mut output = String::new();
-
-    assert!(matches!(
-        append_changed_file_diff(
-            &mut output,
-            Path::new("rewrite.txt"),
-            Some(&before_file),
-            Some(&after_file)
-        ),
-        Err(PatchCommitError::UnsupportedFile {
-            reason: "large file changes cannot be diffed in WebContainers",
-            ..
-        })
-    ));
-}
-
-#[test]
 fn diff_generation_skips_unchanged_files_with_too_many_lines() {
     let lines = "line\n"
         .repeat(MAX_DIFF_LINES + 1)
@@ -112,8 +90,13 @@ fn diff_generation_skips_unchanged_files_with_too_many_lines() {
     let after = DiffFile { contents: lines, is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
-    append_changed_file_diff(&mut output, Path::new("large.txt"), Some(&before), Some(&after))
-        .expect("unchanged files are not included in the diff");
+    append_changed_file_diff(
+        &mut output,
+        Path::new("large.txt"),
+        [Some(&before), Some(&after)],
+        far_deadline(),
+    )
+    .expect("unchanged files are not included in the diff");
 
     assert!(output.is_empty());
 }
@@ -126,7 +109,7 @@ fn diff_generation_keeps_supported_paths_with_spaces() {
     std::fs::write(before.path().join(name), "before\n").expect("before contents");
     std::fs::write(after.path().join(name), "after\n").expect("after contents");
 
-    let diff = super::diff_folders_with_diffy(before.path(), after.path()).expect("diff dirs");
+    let diff = super::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
 
     assert!(diff.contains(&format!("diff --git a/{name} b/{name}")), "diff: {diff}");
 }
@@ -139,7 +122,7 @@ fn diff_generation_rejects_replacing_a_directory_with_a_file() {
     std::fs::write(before.path().join("lib/index.js"), "contents\n").expect("prior file");
     std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
 
-    let error = super::diff_folders_with_diffy(before.path(), after.path())
+    let error = super::diff_folders_in_process(before.path(), after.path())
         .expect_err("a file cannot replace a directory in a patch");
 
     assert!(matches!(
@@ -163,7 +146,7 @@ fn diff_generation_rejects_replacing_empty_or_ds_store_only_directories_with_fil
         }
         std::fs::write(after.path().join("lib"), "contents\n").expect("replacement file");
 
-        let error = super::diff_folders_with_diffy(before.path(), after.path())
+        let error = super::diff_folders_in_process(before.path(), after.path())
             .expect_err("a file cannot replace a directory");
 
         assert!(matches!(
@@ -182,8 +165,13 @@ fn diff_generation_ignores_cr_at_end_of_line() {
     let after = DiffFile { contents: b"one\ntwo".to_vec(), is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
-    append_changed_file_diff(&mut output, Path::new("crlf.txt"), Some(&before), Some(&after))
-        .expect("diff line-ending change");
+    append_changed_file_diff(
+        &mut output,
+        Path::new("crlf.txt"),
+        [Some(&before), Some(&after)],
+        far_deadline(),
+    )
+    .expect("diff line-ending change");
 
     assert_eq!(output, "");
 }
@@ -196,7 +184,12 @@ fn diff_generation_rejects_binary_changes_that_only_look_like_line_endings() {
 
     assert!(super::contents_changed(Some(&before), Some(&after)));
     assert!(matches!(
-        append_changed_file_diff(&mut output, Path::new("binary.bin"), Some(&before), Some(&after)),
+        append_changed_file_diff(
+            &mut output,
+            Path::new("binary.bin"),
+            [Some(&before), Some(&after)],
+            far_deadline()
+        ),
         Err(PatchCommitError::UnsupportedFile {
             reason: "binary files cannot be patched in WebContainers",
             ..
@@ -215,7 +208,7 @@ fn diff_generation_rejects_non_utf8_paths() {
     let mut output = String::new();
 
     assert!(matches!(
-        append_changed_file_diff(&mut output, name, Some(&before), Some(&after)),
+        append_changed_file_diff(&mut output, name, [Some(&before), Some(&after)], far_deadline()),
         Err(PatchCommitError::UnsupportedFile {
             reason: "file names must be valid UTF-8 in WebContainers",
             ..
@@ -229,8 +222,13 @@ fn diff_generation_keeps_mode_change_without_line_ending_hunk() {
     let after = DiffFile { contents: b"one\n".to_vec(), is_symlink: false, mode: "100755" };
     let mut output = String::new();
 
-    append_changed_file_diff(&mut output, Path::new("bin.js"), Some(&before), Some(&after))
-        .expect("diff mode change");
+    append_changed_file_diff(
+        &mut output,
+        Path::new("bin.js"),
+        [Some(&before), Some(&after)],
+        far_deadline(),
+    )
+    .expect("diff mode change");
 
     assert_eq!(output, "diff --git a/bin.js b/bin.js\nold mode 100644\nnew mode 100755\n");
 }
@@ -241,8 +239,13 @@ fn diff_generation_keeps_a_missing_final_newline_change() {
     let after = DiffFile { contents: b"one".to_vec(), is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
-    append_changed_file_diff(&mut output, Path::new("eol.txt"), Some(&before), Some(&after))
-        .expect("diff final newline change");
+    append_changed_file_diff(
+        &mut output,
+        Path::new("eol.txt"),
+        [Some(&before), Some(&after)],
+        far_deadline(),
+    )
+    .expect("diff final newline change");
 
     assert!(output.contains(r"\ No newline at end of file"), "{output}");
 }
@@ -260,9 +263,55 @@ fn diff_generation_accepts_two_small_edits_far_apart() {
     let after = DiffFile { contents: after.into_bytes(), is_symlink: false, mode: "100644" };
     let mut output = String::new();
 
-    append_changed_file_diff(&mut output, Path::new("bundle.js"), Some(&before), Some(&after))
-        .expect("two small edits are cheap to diff");
+    append_changed_file_diff(
+        &mut output,
+        Path::new("bundle.js"),
+        [Some(&before), Some(&after)],
+        far_deadline(),
+    )
+    .expect("two small edits are cheap to diff");
 
     assert!(output.contains("+edited first"), "{output}");
     assert!(output.contains("+edited last"), "{output}");
+}
+
+#[test]
+fn diff_generation_after_the_deadline_still_applies() {
+    let before = (0..1_000).fold(String::new(), |mut text, index| {
+        writeln!(text, "line {index}").expect("write to a string");
+        text
+    });
+    let after = before
+        .lines()
+        .rev()
+        .fold(String::new(), |mut text, line| {
+            writeln!(text, "{line}").expect("write to a string");
+            text
+        });
+    let target = tempfile::tempdir().expect("target dir");
+    std::fs::write(target.path().join("reordered.js"), &before).expect("write original");
+    let before = DiffFile { contents: before.into_bytes(), is_symlink: false, mode: "100644" };
+    let after_file =
+        DiffFile { contents: after.clone().into_bytes(), is_symlink: false, mode: "100644" };
+    let mut output = String::new();
+
+    append_changed_file_diff(
+        &mut output,
+        Path::new("reordered.js"),
+        [Some(&before), Some(&after_file)],
+        std::time::Instant::now(),
+    )
+    .expect("diff after the deadline");
+    let patch_file = target.path().join("change.patch");
+    std::fs::write(&patch_file, output).expect("write patch");
+    crate::apply_patch_to_dir(target.path(), &patch_file).expect("apply coarse patch");
+
+    assert!(
+        std::fs::read_to_string(target.path().join("reordered.js")).expect("read patched") == after,
+        "the patched file is not the reordered one",
+    );
+}
+
+fn far_deadline() -> std::time::Instant {
+    std::time::Instant::now() + std::time::Duration::from_secs(60)
 }

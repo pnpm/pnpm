@@ -76,8 +76,6 @@ host-specific limits:
   - Both snapshots together can contain at most 64 MiB of file contents.
   - Each changed text file can contain at most 100,000 lines.
   - A generated diff can contain at most 128 MiB.
-  - Large rewrites return an error when WebContainers cannot diff them within
-    its work limit.
   - Changes to binary file contents, symbolic links, and file names that are
     not UTF-8 or contain control characters or backslashes return an error.
 
