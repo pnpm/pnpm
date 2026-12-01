@@ -10159,6 +10159,33 @@ pnpm@12.25.1:
   dir: pnpm/npm/pnpm
   intents:
     - global-crate-rustup-default-toolchain
+pnpm@12.26.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - absolute-default-script-shell
+    - architecture-policy
+    - binary-tar-attributes
+    - brace-range-step-padding
+    - bright-patch-commit
+    - build-engine-config-from-scratch
+    - config-delete-dotted-field
+    - defer-registry-client-identity
+    - fix-header-extraction
+    - global-crate-executable-commands
+    - keep-comments-when-pruning-catalogs
+    - missing-package-name-error
+    - node-runtime-release-age
+    - pipeline-env-windows-case
+    - preserve-mutation-importers
+    - read-tool-lockfile-keys
+    - refresh-missing-importers
+    - reject-versioned-question-wildcards
+    - side-effects-cache-key
+    - side-effects-cache-omitted-gates
+    - store-status-update-config
+    - tar-end-marker-undecodable-block
+    - tools-from-the-tool-registry
+    - view-strips-registry-control-characters
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:
