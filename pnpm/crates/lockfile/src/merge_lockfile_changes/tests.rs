@@ -348,7 +348,7 @@ fn merged_env_platform_coverage_requires_resolution_only_when_the_sides_differ()
     let merged = crate::merge_env_lockfile_changes(&linux, &linux);
     assert_eq!(
         merged.resolve_platforms(PackageManager),
-        Some(["linux-x64".to_string()].as_slice())
+        Some(["linux-x64".to_string()].as_slice()),
     );
 }
 
