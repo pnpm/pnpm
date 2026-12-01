@@ -132,7 +132,7 @@ fn dotted_delete_removes_a_field_from_the_file_that_owns_the_catalog() {
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(&root).unwrap(), index);
-    assert_eq!(read_yaml(&include).unwrap(), json!({"catalogs":{"tools":{"keep":"3"}}}),);
+    assert_eq!(read_yaml(&include).unwrap(), json!({"catalogs":{"tools":{"keep":"3"}}}));
 }
 
 #[test]
