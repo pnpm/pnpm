@@ -557,6 +557,27 @@ fn skips_a_header_with_a_number_node_tar_cannot_decode() {
     assert_index_js(&tar, DIFFERENT);
 }
 
+/// node-tar keeps its zero-block state across a block it cannot build a
+/// header from, so the second zero block ends the archive.
+#[test]
+fn ends_at_two_zero_blocks_around_a_header_node_tar_cannot_decode() {
+    let mut undecodable = header("package/NOTES", 0, b'0');
+    undecodable[108..116].copy_from_slice(&[0x81, 0, 0, 0, 0, 0, 0, 0]);
+    seal(&mut undecodable);
+    let tar = [base(), vec![0; 512], undecodable, vec![0; 512], hidden(), END.to_vec()].concat();
+    assert_index_js(&tar, BENIGN);
+}
+
+/// node-tar builds a header from a block whose checksum does not match, which
+/// clears its zero-block state, so it reads on after the next zero block.
+#[test]
+fn reads_on_after_zero_blocks_around_a_header_with_a_bad_checksum() {
+    let mut bad_checksum = header("package/NOTES", 0, b'0');
+    bad_checksum[148..156].copy_from_slice(b"0000001\0");
+    let tar = [base(), vec![0; 512], bad_checksum, vec![0; 512], hidden(), END.to_vec()].concat();
+    assert_index_js(&tar, DIFFERENT);
+}
+
 /// Node.js refuses a name with a NUL byte, so npm fails on these.
 #[test]
 fn refuses_a_gnu_long_name_that_keeps_a_nul() {

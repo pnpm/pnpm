@@ -353,8 +353,9 @@ impl<'a> EntriesFields<'a> {
             // end of the archive.
             let block = header.as_bytes();
             if read_like_node_tar && agreement::is_null_block(block) {
-                // node-tar ends the archive at two null blocks in a row, and
-                // reads a header after a single one.
+                // node-tar ends the archive at two null blocks with only
+                // undecodable blocks between them, and reads a header after
+                // a single one.
                 if saw_null_block && !self.archive.inner.ignore_zeros {
                     self.archive.inner.ended_at_end_marker.set(true);
                     return self.end_of_input();
@@ -362,14 +363,14 @@ impl<'a> EntriesFields<'a> {
                 saw_null_block = true;
                 continue;
             }
-            saw_null_block = false;
             if read_like_node_tar {
-                // node-tar skips a block it cannot read as a header.
-                if !self.reads_as_node_tar_header(block, pax_extensions) {
-                    self.skipped_block = true;
-                    continue;
+                match self.read_node_tar_header(block, pax_extensions) {
+                    agreement::HeaderRead::Header => break,
+                    agreement::HeaderRead::ChecksumFailure => saw_null_block = false,
+                    agreement::HeaderRead::Undecodable => {}
                 }
-                break;
+                self.skipped_block = true;
+                continue;
             }
             if !block.iter().all(|byte| *byte == 0) {
                 break;
@@ -494,12 +495,12 @@ impl<'a> EntriesFields<'a> {
 
     /// Whether node-tar reads `block` as a header, rather than skipping it,
     /// with `pax_extensions` and the global PAX records pending.
-    fn reads_as_node_tar_header(
+    fn read_node_tar_header(
         &self,
         block: &[u8; BLOCK_SIZE as usize],
         pax_extensions: Option<&[u8]>,
-    ) -> bool {
-        agreement::reads_as_header(block, |key| {
+    ) -> agreement::HeaderRead {
+        agreement::read_header(block, |key| {
             self.global_pax_field_keys.contains(key)
                 || pax_extensions.is_some_and(|records| {
                     agreement::pax_field_keys(records).any(|set| set == key)

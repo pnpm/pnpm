@@ -76,22 +76,34 @@ pub(crate) fn check_header_block(
     Ok(())
 }
 
-/// Whether node-tar reads `block` as a header. It skips a block whose
-/// checksum does not match, or with a number field it cannot decode, and
-/// parses the next block as a header.
+/// How node-tar reads a block that is not a zero block.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HeaderRead {
+    /// A header node-tar reads.
+    Header,
+    /// node-tar builds a header from the block, then skips it because its
+    /// checksum does not match. The block ends a run of zero blocks.
+    ChecksumFailure,
+    /// node-tar cannot build a header from the block, as a number field does
+    /// not decode, and skips it. The block does not end a run of zero
+    /// blocks, so a zero block after it completes the end-of-archive marker.
+    Undecodable,
+}
+
+/// How node-tar reads `block`, a block that is not a zero block.
 ///
 /// node-tar reads the checksum from a 12-byte field that runs on into the
 /// typeflag and the link name. It does not decode a field that a pending PAX
 /// record, for which `extended` holds, sets. That holds for every entry type
 /// for `atime` and `ctime`, and only for normal entries for the others.
-pub(crate) fn reads_as_header(block: &[u8; 512], extended: impl Fn(&str) -> bool) -> bool {
+pub(crate) fn read_header(block: &[u8; 512], extended: impl Fn(&str) -> bool) -> HeaderRead {
     let extensions_apply = is_normal_fs_type(block[156]);
     let decodes = |key: &str, field: &[u8]| {
         let applies = extensions_apply || matches!(key, "atime" | "ctime");
         (applies && extended(key)) || node_tar_number(field).is_ok()
     };
-    let Ok(Some(stored)) = node_tar_number(&block[148..160]) else {
-        return false;
+    let Ok(stored) = node_tar_number(&block[148..160]) else {
+        return HeaderRead::Undecodable;
     };
     let fields_decode = decodes("mode", &block[100..108])
         && decodes("uid", &block[108..116])
@@ -103,7 +115,13 @@ pub(crate) fn reads_as_header(block: &[u8; 512], extended: impl Fn(&str) -> bool
             && node_tar_number(&block[337..345]).is_ok()
             && (block[475] != 0
                 || (decodes("atime", &block[476..488]) && decodes("ctime", &block[488..500]))));
-    fields_decode && ustar_fields_decode && stored == header_block_sum(block)
+    if !fields_decode || !ustar_fields_decode {
+        return HeaderRead::Undecodable;
+    }
+    if stored != Some(header_block_sum(block)) {
+        return HeaderRead::ChecksumFailure;
+    }
+    HeaderRead::Header
 }
 
 /// The keys of the PAX records node-tar applies to header fields.
