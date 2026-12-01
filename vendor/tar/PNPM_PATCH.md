@@ -28,6 +28,8 @@ Upstream tests that build the rejected shapes now fail on purpose.
   node-tar's rules,
 - a block node-tar cannot read as a header, skipped,
 - a single zero block, followed by more headers,
+- two zero blocks with only blocks node-tar cannot decode between them, as
+  the end of the archive,
 - a sized directory,
 - a repeated PAX key.
 
