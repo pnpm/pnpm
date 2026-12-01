@@ -1,12 +1,17 @@
 use super::{
     PreparePackageOptions,
     PreparedPackage,
+    finish_package_prepare,
     package_requires_prepare,
     prepare_package,
     safe_join_path,
 };
 use crate::error::PreparePackageError;
 use miette::Diagnostic;
+use pnpm_executor::{
+    LifecycleScriptError,
+    ScriptExit,
+};
 use pnpm_reporter::SilentReporter;
 use serde_json::json;
 use std::{
@@ -177,6 +182,34 @@ fn prepare_runs_scripts_from_alternate_manifests() {
         assert_eq!(fs::read_to_string(dir.path().join("prepared.txt")).unwrap(), "prepared");
         assert!(!dir.path().join("package.json").exists());
     }
+}
+
+#[test]
+fn prepare_error_is_preserved_when_temporary_manifest_cleanup_fails() {
+    let preparation = Err(PreparePackageError::LifecycleFailed {
+        source: LifecycleScriptError::ScriptFailed {
+            dep_path: "package@1.0.0".to_string(),
+            stage: "prepare".to_string(),
+            script: "exit 1".to_string(),
+            status: ScriptExit::Emulated(1),
+        },
+    });
+    let cleanup = Err(PreparePackageError::Io(std::io::Error::other("cleanup failed")));
+
+    let result = finish_package_prepare(preparation, cleanup);
+
+    assert!(matches!(result, Err(PreparePackageError::LifecycleFailed { .. })));
+}
+
+#[test]
+fn temporary_manifest_cleanup_error_is_returned_after_successful_prepare() {
+    let cleanup = Err(PreparePackageError::Io(std::io::Error::other("cleanup failed")));
+
+    let result = finish_package_prepare(Ok(()), cleanup);
+
+    assert!(
+        matches!(result, Err(PreparePackageError::Io(error)) if error.to_string() == "cleanup failed"),
+    );
 }
 
 #[test]

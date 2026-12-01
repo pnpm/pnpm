@@ -278,8 +278,17 @@ fn run_package_prepare<Reporter: self::Reporter>(
 ) -> Result<(), PreparePackageError> {
     let package_json = TemporaryPackageJson::create_if_missing(pkg_dir, manifest)?;
     let preparation = run_install_and_prepublish::<Reporter>(pm, run_opts, manifest);
-    package_json.cleanup()?;
-    preparation
+    finish_package_prepare(preparation, package_json.cleanup())
+}
+
+fn finish_package_prepare(
+    preparation: Result<(), PreparePackageError>,
+    cleanup: Result<(), PreparePackageError>,
+) -> Result<(), PreparePackageError> {
+    match preparation {
+        Err(error) => Err(error),
+        Ok(()) => cleanup,
+    }
 }
 
 /// Remove the install-time `node_modules` so the deps don't leak

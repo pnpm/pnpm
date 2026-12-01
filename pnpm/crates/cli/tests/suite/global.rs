@@ -727,7 +727,9 @@ fn global_add_installs_alternate_manifest_packages_and_removes_their_bins() {
             "local-json5-command",
         ),
     ] {
-        let package_dir = root.path().join(name);
+        let package_dir = root
+            .path()
+            .join(format!("{name}-fixture"));
         fs::create_dir_all(&package_dir).expect("create local package");
         fs::write(package_dir.join(filename), manifest).expect("write local package manifest");
         fs::write(package_dir.join("cli.js"), "").expect("write package bin");
