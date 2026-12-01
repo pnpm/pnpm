@@ -74,6 +74,12 @@ fn configured_script_shell(script_shell: Option<&Path>) -> Option<&Path> {
     script_shell.filter(|path| !path.as_os_str().is_empty())
 }
 
+/// The shell scripts run with outside Windows when `scriptShell` is unset,
+/// the same one Node.js's `shell: true` uses.
+// Absolute, because a script's `PATH` starts with dependency `.bin`
+// directories, where a bare `sh` could resolve to a dependency's bin.
+const POSIX_SHELL: &str = if cfg!(target_os = "android") { "/system/bin/sh" } else { "/bin/sh" };
+
 /// Pick the shell to spawn a lifecycle script under.
 ///
 /// `is_windows` lets tests drive both branches without `#[cfg(windows)]`
@@ -120,7 +126,7 @@ pub fn select_shell(
     }
 
     Ok(SelectedShell {
-        program: PathBuf::from("sh"),
+        program: PathBuf::from(POSIX_SHELL),
         args: vec![OsString::from("-c")],
         windows_verbatim_args: false,
     })

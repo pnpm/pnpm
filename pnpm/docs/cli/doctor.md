@@ -51,7 +51,7 @@ Warns when there is no `node` on `PATH`, and when a `node` entry is skipped beca
 
 Added in: v12.23.0
 
-Reports the shell that runs scripts: the [`scriptShell`](../settings/other.md#scriptshell), the built-in shell emulator, or `sh`. Outside Windows it also reports what `/bin/sh` is, because `/bin/sh` starts every executable in `node_modules/.bin`. On macOS that is the shell `/private/var/select/sh` links to.
+Reports the shell that runs scripts: the [`scriptShell`](../settings/other.md#scriptshell), the built-in shell emulator, or the default shell (`/bin/sh`, or `/system/bin/sh` on Android). Outside Windows it also reports what `/bin/sh` is, because `/bin/sh` starts every executable in `node_modules/.bin`. On macOS that is the shell `/private/var/select/sh` links to.
 
 Fails when the shell that runs scripts is not found.
 
