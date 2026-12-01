@@ -213,18 +213,6 @@ impl SupportedPlatform {
         })
     }
 
-    /// The names of `targets`, expanded for this host and sorted, as a
-    /// lockfile records the platforms it was resolved for.
-    #[must_use]
-    pub fn sorted_names(targets: &[Self]) -> Vec<String> {
-        let mut names: Vec<_> = Self::expand(targets)
-            .into_iter()
-            .map(|platform| platform.to_string())
-            .collect();
-        names.sort();
-        names
-    }
-
     fn expand_with(
         targets: &[Self],
         current: impl Fn() -> Option<NamedPlatform>,

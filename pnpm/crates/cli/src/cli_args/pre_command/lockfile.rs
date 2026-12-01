@@ -70,7 +70,6 @@ pub(super) fn env_lockfile_sync_from_loaded(
             env_lockfile,
             &package_manager.specifier,
             &package_manager.version,
-            config.resolve_platforms(),
         )
     }) {
         return Ok(None);

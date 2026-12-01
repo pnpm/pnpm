@@ -7,11 +7,6 @@ use crate::{
     options::ConfigDepsInstallOptions,
     prune_env_lockfile,
     resolve_optional_subdeps::resolution_has_integrity,
-    resolve_platforms::{
-        OptionalPackageFilter,
-        covers_resolve_platforms,
-        record_resolve_platforms,
-    },
     verify_env_lockfile::{
         verify_env_lockfile,
         write_verified_env_lockfile,
@@ -19,7 +14,6 @@ use crate::{
 };
 use pnpm_config::PNPM_VERSION;
 use pnpm_lockfile::{
-    EnvDependencyGroup,
     EnvLockfile,
     LockfileResolution,
     PackageKey,
@@ -31,7 +25,6 @@ use pnpm_lockfile::{
     SpecifierAndResolution,
     TarballResolution,
 };
-use pnpm_package_is_installable::SupportedPlatform;
 use pnpm_resolving_resolver_base::{
     NoMatchingVersionError,
     ResolveOptions,
@@ -81,22 +74,29 @@ pub async fn resolve_package_manager_integrities(
             wanted_specifier,
             version,
             package_manager_deps,
-            opts.lockfile.resolve_platforms,
         )
     {
         return Ok(env_lockfile);
     }
     let repair_in_memory = force_resync && opts.lockfile.frozen;
     if opts.lockfile.frozen && !force_resync {
-        return frozen_lockfile_result(env_lockfile, version, package_manager_deps, opts);
+        return frozen_lockfile_result(env_lockfile, version, package_manager_deps);
     }
 
-    let (package_manager_dependencies, resolved) =
+    let (package_manager_dependencies, mut resolved) =
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;
     env_lockfile.root_importer_mut().package_manager_dependencies =
         Some(package_manager_dependencies);
-    record_resolve_platforms(&mut env_lockfile, EnvDependencyGroup::PackageManager, opts);
-    record_closure(&mut env_lockfile, resolved, resolver, opts).await?;
+
+    let mut seen = std::collections::HashSet::new();
+    while let Some(package) = resolved.pop() {
+        if !seen.insert(package.key.clone()) {
+            clear_optional(&mut env_lockfile, &package);
+            continue;
+        }
+        let children = record_package(&mut env_lockfile, package, resolver, opts).await?;
+        resolved.extend(children);
+    }
 
     prune_env_lockfile(&mut env_lockfile);
     if repair_in_memory {
@@ -113,15 +113,8 @@ fn frozen_lockfile_result(
     env_lockfile: EnvLockfile,
     version: &str,
     package_manager_deps: &[&str],
-    opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<EnvLockfile, ConfigDepError> {
-    if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps)
-        && covers_resolve_platforms(
-            &env_lockfile,
-            EnvDependencyGroup::PackageManager,
-            opts.lockfile.resolve_platforms,
-        )
-    {
+    if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps) {
         return Ok(env_lockfile);
     }
     Err(ConfigDepError::FrozenLockfileOutdated {
@@ -155,25 +148,6 @@ async fn resolve_direct_deps(
     Ok((package_manager_dependencies, resolved))
 }
 
-/// Record `resolved` and every package it reaches.
-async fn record_closure(
-    env_lockfile: &mut EnvLockfile,
-    mut resolved: Vec<EnvPackage>,
-    resolver: &dyn Resolver,
-    opts: &ConfigDepsInstallOptions<'_>,
-) -> Result<(), ConfigDepError> {
-    let mut seen = std::collections::HashSet::new();
-    while let Some(package) = resolved.pop() {
-        if !seen.insert(package.key.clone()) {
-            clear_optional(env_lockfile, &package);
-            continue;
-        }
-        let children = record_package(env_lockfile, package, resolver, opts).await?;
-        resolved.extend(children);
-    }
-    Ok(())
-}
-
 /// A package reached again as a non-optional dependency is not optional,
 /// whichever edge recorded it first.
 fn clear_optional(env_lockfile: &mut EnvLockfile, package: &EnvPackage) {
@@ -204,10 +178,21 @@ async fn record_package(
     env_lockfile.packages.insert(package.key.clone(), metadata);
 
     let manifest = package.result.package.manifest.as_deref();
-    let (dependencies, mut children) = resolve_edges(manifest, false, resolver, opts).await?;
-    let (optional_dependencies, optional_children) =
-        resolve_edges(manifest, true, resolver, opts).await?;
-    children.extend(optional_children);
+    let mut children = Vec::new();
+
+    let mut dependencies = HashMap::new();
+    for (alias, specifier) in read_dependency_map(manifest, "dependencies") {
+        let child = resolve_dep(&alias, &specifier, false, resolver, opts).await?;
+        dependencies.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
+        children.push(child);
+    }
+
+    let mut optional_dependencies = HashMap::new();
+    for (alias, specifier) in read_dependency_map(manifest, "optionalDependencies") {
+        let child = resolve_dep(&alias, &specifier, true, resolver, opts).await?;
+        optional_dependencies.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
+        children.push(child);
+    }
 
     env_lockfile.snapshots.insert(
         package.key,
@@ -221,30 +206,6 @@ async fn record_package(
         },
     );
     Ok(children)
-}
-
-/// Resolve the `dependencies`, or the `optionalDependencies`, of
-/// `manifest`. Returns their snapshot edges and the packages they reach.
-/// An optional dependency for none of the `resolve` platforms is left out.
-async fn resolve_edges(
-    manifest: Option<&serde_json::Value>,
-    optional: bool,
-    resolver: &dyn Resolver,
-    opts: &ConfigDepsInstallOptions<'_>,
-) -> Result<(HashMap<PkgName, SnapshotDepRef>, Vec<EnvPackage>), ConfigDepError> {
-    let field = if optional { "optionalDependencies" } else { "dependencies" };
-    let filter = OptionalPackageFilter::new(opts);
-    let mut edges = HashMap::new();
-    let mut children = Vec::new();
-    for (alias, specifier) in read_dependency_map(manifest, field) {
-        let child = resolve_dep(&alias, &specifier, optional, resolver, opts).await?;
-        if optional && !filter.admits(&child.name, child.result.package.manifest.as_deref(), opts) {
-            continue;
-        }
-        edges.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
-        children.push(child);
-    }
-    Ok((edges, children))
 }
 
 /// Rewrite a registry tarball resolution to integrity-only form, dropping
@@ -288,26 +249,22 @@ pub fn is_package_manager_resolved(
     env_lockfile: &EnvLockfile,
     wanted_specifier: &str,
     pnpm_version: &str,
-    resolve_platforms: Option<&[SupportedPlatform]>,
 ) -> bool {
     is_package_manager_resolved_with_deps(
         env_lockfile,
         wanted_specifier,
         pnpm_version,
         pnpm_engine_packages(pnpm_version),
-        resolve_platforms,
     )
 }
 
 /// Whether the env lockfile already pins `pnpm_version` under
-/// `wanted_specifier` for `resolve_platforms`, so there is nothing for this
-/// run to write.
+/// `wanted_specifier`, so there is nothing for this run to write.
 fn is_package_manager_resolved_with_deps(
     env_lockfile: &EnvLockfile,
     wanted_specifier: &str,
     pnpm_version: &str,
     package_manager_deps: &[&str],
-    resolve_platforms: Option<&[SupportedPlatform]>,
 ) -> bool {
     recorded_package_manager_deps(env_lockfile)
         .is_some_and(|pm_deps| {
@@ -316,11 +273,6 @@ fn is_package_manager_resolved_with_deps(
                 .all(|dep| dep.specifier == wanted_specifier)
         })
         && pins_wanted_package_manager(env_lockfile, pnpm_version, package_manager_deps)
-        && covers_resolve_platforms(
-            env_lockfile,
-            EnvDependencyGroup::PackageManager,
-            resolve_platforms,
-        )
 }
 
 /// Whether the env lockfile pins the package manager the manifest asks for,

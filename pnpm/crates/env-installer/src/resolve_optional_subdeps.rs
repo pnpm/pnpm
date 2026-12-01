@@ -13,7 +13,6 @@ use crate::{
         assert_no_policy_violation,
         resolve_options,
     },
-    resolve_platforms::OptionalPackageFilter,
 };
 use pnpm_lockfile::{
     EnvLockfile,
@@ -50,7 +49,6 @@ pub async fn resolve_optional_subdeps(
         return Ok(None);
     }
 
-    let filter = OptionalPackageFilter::new(opts);
     let mut resolved: HashMap<PkgName, SnapshotDepRef> = HashMap::new();
     for (subdep_name, subdep_spec) in optional_deps {
         let subdep_spec = subdep_spec.as_str().unwrap_or_default();
@@ -64,9 +62,6 @@ pub async fn resolve_optional_subdeps(
 
         let (subdep_version, result) =
             resolve_subdep(resolver, opts, parent_name, subdep_name, subdep_spec).await?;
-        if !filter.admits(subdep_name, result.package.manifest.as_deref(), opts) {
-            continue;
-        }
         record_optional_subdep(env_lockfile, opts, subdep_name, &subdep_version, &result)?;
 
         let ver_peer = subdep_version

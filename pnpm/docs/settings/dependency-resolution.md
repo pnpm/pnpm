@@ -353,7 +353,7 @@ supportedArchitectures:
   required: [darwin-arm64, linux-x64]
 ```
 
-* `resolve` limits lockfile coverage for optional dependencies, Node.js, Bun, and Deno runtimes, aqua tools, config dependencies, and the pnpm version that `packageManager` pins. pnpm can read package metadata to check platform constraints. It skips an incompatible optional dependency and its children. The list also selects the platforms for a Python lockfile.
+* `resolve` limits lockfile coverage for optional dependencies, Node.js, Bun, and Deno runtimes, and aqua tools. pnpm can read package metadata to check platform constraints. It skips an incompatible optional dependency and its children. The list also selects the platforms for a Python lockfile.
 * `fetch` selects which optional dependencies to install and which available aqua tool binaries to cache locally. It defaults to `[current]`. pnpm links the host's tool binary.
 * `required` makes resolution fail if an aqua tool lacks a download for a listed platform. Optional dependencies stay optional.
 

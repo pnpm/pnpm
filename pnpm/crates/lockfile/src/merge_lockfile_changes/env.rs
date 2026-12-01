@@ -1,8 +1,6 @@
 use crate::{
-    EnvDependencyGroup,
     EnvImporterSnapshot,
     EnvLockfile,
-    EnvLockfileSettings,
     PackageKey,
     PackageMetadata,
     SpecifierAndResolution,
@@ -30,24 +28,10 @@ use super::{
 pub fn merge_env_lockfile_changes(ours: &EnvLockfile, theirs: &EnvLockfile) -> EnvLockfile {
     EnvLockfile {
         lockfile_version: take_changed(&ours.lockfile_version, &theirs.lockfile_version),
-        settings: merge_env_settings(ours, theirs),
         importers: merge_env_importers(&ours.importers, &theirs.importers),
         packages: merge_plain_map(&ours.packages, &theirs.packages, spread::<PackageMetadata>),
         snapshots: merge_plain_map(&ours.snapshots, &theirs.snapshots, merge_snapshot),
     }
-}
-
-/// A group the sides resolved for different platforms gets a coverage no
-/// policy matches, as [`super::config::merge_settings`] does for the main
-/// document.
-fn merge_env_settings(ours: &EnvLockfile, theirs: &EnvLockfile) -> Option<EnvLockfileSettings> {
-    let mut merged = ours.clone();
-    for group in [EnvDependencyGroup::Config, EnvDependencyGroup::PackageManager] {
-        if ours.resolve_platforms(group) != theirs.resolve_platforms(group) {
-            merged.set_resolve_platforms(group, Some(Vec::new()));
-        }
-    }
-    merged.settings
 }
 
 fn merge_env_importers(

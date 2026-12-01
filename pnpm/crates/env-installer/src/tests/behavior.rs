@@ -44,7 +44,7 @@ async fn force_resync_overwrites_recorded_package_manager_entries() {
     .await
     .unwrap();
     let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
-    assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0", None));
+    assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0"));
 
     // Without force, the recorded entries short-circuit resolution; with
     // force, they are re-resolved and rewritten.

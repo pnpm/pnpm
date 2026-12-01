@@ -84,48 +84,6 @@ pub struct EnvImporterSnapshot {
     pub package_manager_dependencies: Option<BTreeMap<String, SpecifierAndResolution>>,
 }
 
-/// The settings the env document's dependency groups were resolved with.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnvLockfileSettings {
-    #[serde(default, skip_serializing_if = "EnvResolvePlatforms::is_empty")]
-    pub resolve_platforms: EnvResolvePlatforms,
-}
-
-/// The platforms of `supportedArchitectures.resolve` each group was
-/// resolved for, in the form [`crate::LockfileSettings::resolve_platforms`]
-/// has. Each group is resolved by its own pass, so each records its own.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnvResolvePlatforms {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub config_dependencies: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package_manager_dependencies: Option<Vec<String>>,
-}
-
-impl EnvResolvePlatforms {
-    fn is_empty(&self) -> bool {
-        self.config_dependencies.is_none() && self.package_manager_dependencies.is_none()
-    }
-
-    fn group_mut(&mut self, group: EnvDependencyGroup) -> &mut Option<Vec<String>> {
-        match group {
-            EnvDependencyGroup::Config => &mut self.config_dependencies,
-            EnvDependencyGroup::PackageManager => &mut self.package_manager_dependencies,
-        }
-    }
-}
-
-/// A dependency group of the env document's root importer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnvDependencyGroup {
-    /// `configDependencies`.
-    Config,
-    /// `packageManagerDependencies`.
-    PackageManager,
-}
-
 /// The env lockfile document.
 ///
 /// Field declaration order is the serialized root-key order
@@ -137,9 +95,6 @@ pub struct EnvLockfile {
     /// A plain string (not the numeric [`crate::LockfileVersion`]): the
     /// env document records `lockfileVersion` as a string.
     pub lockfile_version: String,
-
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings: Option<EnvLockfileSettings>,
 
     #[serde(default, serialize_with = "crate::serialize_yaml::sorted_map")]
     pub importers: HashMap<String, EnvImporterSnapshot>,
@@ -162,7 +117,6 @@ impl EnvLockfile {
         importers.insert(Self::ROOT_IMPORTER_KEY.to_string(), EnvImporterSnapshot::default());
         EnvLockfile {
             lockfile_version: "9.0".to_string(),
-            settings: None,
             importers,
             packages: HashMap::new(),
             snapshots: HashMap::new(),
@@ -335,29 +289,6 @@ fn read_env_document(path: &Path) -> io::Result<Option<String>> {
 }
 
 impl EnvLockfile {
-    /// The platforms `group` was resolved for.
-    #[must_use]
-    pub fn resolve_platforms(&self, group: EnvDependencyGroup) -> Option<&[String]> {
-        let platforms = &self.settings.as_ref()?.resolve_platforms;
-        match group {
-            EnvDependencyGroup::Config => platforms.config_dependencies.as_deref(),
-            EnvDependencyGroup::PackageManager => {
-                platforms.package_manager_dependencies.as_deref()
-            }
-        }
-    }
-
-    /// Record the platforms `group` was resolved for.
-    pub fn set_resolve_platforms(
-        &mut self,
-        group: EnvDependencyGroup,
-        resolve_platforms: Option<Vec<String>>,
-    ) {
-        let mut settings = self.settings.take().unwrap_or_default();
-        *settings.resolve_platforms.group_mut(group) = resolve_platforms;
-        self.settings = (!settings.resolve_platforms.is_empty()).then_some(settings);
-    }
-
     /// The version of the package manager the env document pins, when it
     /// records one.
     #[must_use]

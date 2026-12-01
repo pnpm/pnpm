@@ -40,7 +40,6 @@ pub(super) struct EnvInstallerContext {
     pub(super) network: EnvironmentNetwork,
     pub(super) store: pnpm_env_installer::ConfigDependencyStore,
     pub(super) symlinked_lockfile_target_dirs: Vec<std::path::PathBuf>,
-    pub(super) resolve_platforms: Option<Vec<pnpm_package_is_installable::SupportedPlatform>>,
 }
 
 impl EnvInstallerContext {
@@ -121,7 +120,6 @@ impl EnvInstallerContext {
             symlinked_lockfile_target_dirs: config
                 .symlinked_lockfile_target_dirs
                 .clone(),
-            resolve_platforms: config.resolve_platforms().map(<[_]>::to_vec),
         })
     }
 
@@ -165,7 +163,6 @@ impl EnvInstallerContext {
                     &self.symlinked_lockfile_target_dirs,
                 ),
                 format,
-                resolve_platforms: self.resolve_platforms.as_deref(),
             },
         }
     }
