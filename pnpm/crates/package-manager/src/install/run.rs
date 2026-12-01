@@ -106,6 +106,26 @@ impl<'a, DependencyGroupList> Install<'a, DependencyGroupList>
 where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
+    pub(crate) async fn run_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    ) -> Result<(), InstallError> {
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(
+            InstallRunOptions::default(),
+            tool_resolver,
+        ))
+        .await
+    }
+
+    pub(crate) async fn run_selected_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        selection: super::WorkspaceInstallSelection<'_>,
+        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    ) -> Result<(), InstallError> {
+        let options = InstallRunOptions { selection: Some(selection), ..Default::default() };
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, tool_resolver)).await
+    }
+
     /// Runs the install, then the passes over what it wrote: deleting the
     /// per-branch lockfiles it has just folded into the wanted lockfile,
     /// and pruning the `pnpm-workspace.yaml` exclude entries that lockfile
@@ -117,6 +137,14 @@ where
     pub(crate) async fn run_inner<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
+    ) -> Result<(), InstallError> {
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, None)).await
+    }
+
+    async fn run_inner_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
     ) -> Result<(), InstallError> {
         pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
             .map_err(InstallError::SideEffectsCacheKey)?;
@@ -145,6 +173,7 @@ where
         let prune_excludes = self.prunes_workspace_excludes(&options);
         let result = Box::pin(self.run_inner_and_cleanup::<Reporter>(
             options,
+            tool_resolver,
             branch_lockfiles_to_clean,
             prune_excludes,
             &mut time_machine_exclusions,
@@ -158,6 +187,7 @@ where
     async fn run_inner_and_cleanup<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
         branch_lockfiles_to_clean: Option<PathBuf>,
         prune_excludes: bool,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
@@ -171,8 +201,12 @@ where
                 self.execution.lockfile_only,
                 options.rebuild.as_ref(),
             );
-        let outcome =
-            Box::pin(self.run_inner_impl::<Reporter>(options, time_machine_exclusions)).await?;
+        let outcome = Box::pin(self.run_inner_impl::<Reporter>(
+            options,
+            tool_resolver,
+            time_machine_exclusions,
+        ))
+        .await?;
         if let Some(lockfile_dir) = branch_lockfiles_to_clean {
             Lockfile::clean_git_branch_lockfiles(&lockfile_dir)
                 .map_err(InstallError::CleanGitBranchLockfiles)?;
@@ -236,6 +270,7 @@ where
                     discovered_workspace: self.projects.discovered_workspace,
                 },
                 resolution: self.resolution,
+                tool_resolver: None,
             },
         )
     }
@@ -243,9 +278,11 @@ where
     async fn run_inner_impl<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
     ) -> Result<InstallRunOutcome, InstallError> {
         let (install, mut owned) = self.split();
+        owned.tool_resolver = tool_resolver;
         install.context.http_client.set_warning_handler(
             pnpm_reporter::emit_global_warning::<Reporter>,
         );

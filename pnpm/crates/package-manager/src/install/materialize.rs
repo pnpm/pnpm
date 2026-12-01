@@ -123,6 +123,7 @@ pub(super) struct MaterializationDownloads {
     pub(super) store_verification: Option<Arc<crate::StoreVerification>>,
     pub(super) http_client_arc: Arc<ThrottledClient>,
     pub(super) fetch_caches: Option<pnpm_deps_restorer::SharedFetchCaches>,
+    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
 }
 
 pub(super) struct MaterializationLockfiles<'a, 'install> {
@@ -336,6 +337,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 http_client_arc: self.downloads.http_client_arc,
                 meta_cache: self.lockfiles.verification.meta_cache,
                 fetch_caches: self.downloads.fetch_caches,
+                tool_resolver: self.downloads.tool_resolver,
             },
             projects: crate::install_with_fresh_lockfile::FreshProjectInputs {
                 lockfile_specifier_manifests: self.workspace

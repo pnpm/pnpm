@@ -17,28 +17,35 @@ use crate::{
     variants::Download,
 };
 
+/// Maximum size of a single download retained in memory for store ingestion.
+/// Larger downloads still stream through the hasher and fall back to a
+/// normal store fetch if needed.
+const MAX_CACHED_DOWNLOAD_BYTES: usize = 64 * 1024 * 1024;
+
 /// Hash each distinct download that has no published digest.
 pub(super) async fn hash_downloads(
     http_client: &ThrottledClient,
+    download_cache: Option<&super::DownloadCacheFn>,
     downloads: &mut [Download],
 ) -> Result<(), ToolResolverError> {
-    let mut urls = BTreeMap::new();
+    let host = super::result::host();
+    let mut urls: BTreeMap<String, (bool, bool)> = BTreeMap::new();
     for download in downloads.iter().filter(|download| download.integrity.is_none()) {
-        let optional_url = matches!(download.asset.source, crate::asset::Source::Url(_));
-        *urls.entry(download.url.clone()).or_insert(true) &= optional_url;
+        let entry = urls
+            .entry(download.url.clone())
+            .or_insert((true, false));
+        entry.0 &= matches!(download.asset.source, crate::asset::Source::Url(_));
+        entry.1 |= crate::variants::is_for(&download.target, &host);
     }
     let results = futures_util::future::try_join_all(
         urls.into_iter()
-            .map(|(url, optional)| async move {
-                let digest = match hash(http_client, &url).await {
-                    Err(ToolResolverError::Download { error, .. })
-                        if optional && error.status() == Some(reqwest::StatusCode::NOT_FOUND) =>
-                    {
-                        None
-                    }
-                    result => Some(result?),
-                };
-                Ok::<_, ToolResolverError>((url, digest))
+            .map(|(url, (optional, is_host))| {
+                hash_distinct_download(
+                    http_client,
+                    download_cache.filter(|_| is_host),
+                    url,
+                    optional,
+                )
             }),
     )
     .await?;
@@ -52,8 +59,32 @@ pub(super) async fn hash_downloads(
     Ok(())
 }
 
-/// The hash of the file at `url`, read as it arrives.
-async fn hash(http_client: &ThrottledClient, url: &str) -> Result<Integrity, ToolResolverError> {
+async fn hash_distinct_download(
+    http_client: &ThrottledClient,
+    download_cache: Option<&super::DownloadCacheFn>,
+    url: String,
+    optional: bool,
+) -> Result<(String, Option<Integrity>), ToolResolverError> {
+    let digest =
+        match hash_with_limit(http_client, download_cache, &url, MAX_CACHED_DOWNLOAD_BYTES).await {
+            Err(ToolResolverError::Download { error, .. })
+                if optional && error.status() == Some(reqwest::StatusCode::NOT_FOUND) =>
+            {
+                None
+            }
+            result => Some(result?),
+        };
+    Ok((url, digest))
+}
+
+/// The hash of the file at `url`, read as it arrives, retaining up to
+/// `max_cached_bytes` for `download_cache`.
+pub(super) async fn hash_with_limit(
+    http_client: &ThrottledClient,
+    download_cache: Option<&super::DownloadCacheFn>,
+    url: &str,
+    max_cached_bytes: usize,
+) -> Result<Integrity, ToolResolverError> {
     let failed =
         |error| ToolResolverError::Download { url: url.to_string(), error: Arc::new(error) };
     let client = http_client.acquire_for_url(url).await.map_err(failed)?;
@@ -64,8 +95,20 @@ async fn hash(http_client: &ThrottledClient, url: &str) -> Result<Integrity, Too
         .and_then(reqwest::Response::error_for_status)
         .map_err(failed)?;
     let mut hasher = IntegrityOpts::new().algorithm(Algorithm::Sha256);
+    let mut bytes = download_cache.map(|_| Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
         hasher.input(&chunk);
+        if let Some(buffer) = &mut bytes {
+            if buffer.len().saturating_add(chunk.len()) <= max_cached_bytes {
+                buffer.extend_from_slice(&chunk);
+            } else {
+                bytes = None;
+            }
+        }
     }
-    Ok(hasher.result())
+    let integrity = hasher.result();
+    if let (Some(cache), Some(bytes)) = (download_cache, bytes) {
+        cache(url, &integrity, bytes);
+    }
+    Ok(integrity)
 }

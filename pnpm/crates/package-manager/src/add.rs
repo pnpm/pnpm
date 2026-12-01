@@ -278,8 +278,9 @@ where
         begin::<Reporter>(add, &owned);
         let preparation = prepare_single_add::<Reporter>(add, &owned, manifest).await?;
         let (seed, workspace_dir) = single_add_seed(add, &owned, manifest, preparation);
-        let install_result = add_install(add, owned, manifest, seed)
-            .run::<Reporter>()
+        let (install, tool_resolver) = add_install(add, owned, manifest, seed);
+        let install_result = install
+            .run_with_tool_resolver::<Reporter>(tool_resolver)
             .await
             .pipe(defer_ignored_builds);
 
@@ -303,18 +304,18 @@ where
         let prepared =
             prepare_selected_add::<Reporter>(selected.projects, &selected_indices, add, &owned)
                 .await?;
-        let seed = selected_add_seed(
+        let (seed, workspace_dir) = selected_add_seed(
             add,
             &owned,
             manifest,
             (selected.projects, &selected_indices),
-            (&prepared.picked_versions, &prepared.requested_aliases),
-            prepared.catalogs_override,
-            &prepared.catalogs,
+            prepared,
         );
-        let install_result = Box::pin(
-            add_install(add, owned, manifest, seed).run_selected::<Reporter>(selected.selection()),
-        )
+        let (install, tool_resolver) = add_install(add, owned, manifest, seed);
+        let install_result = Box::pin(install.run_selected_with_tool_resolver::<Reporter>(
+            selected.selection(),
+            tool_resolver,
+        ))
         .await
         .pipe(defer_ignored_builds);
 
@@ -323,7 +324,7 @@ where
             manifest,
             selected.projects,
             &selected_indices,
-            &prepared.workspace_dir,
+            &workspace_dir,
             install_result,
         )
     }
@@ -395,6 +396,8 @@ struct AddResolution<'a> {
     meta_cache: std::sync::Arc<InMemoryPackageMetaCache>,
     fetch_locker: PackumentFetchLocker,
     store_view: std::sync::OnceLock<Option<OfflineStoreView>>,
+    #[cfg(feature = "runtime-provisioning")]
+    tool_resolver: std::sync::OnceLock<pnpm_tool_registry_resolver::ToolRegistryResolver>,
 }
 
 impl AddResolution<'_> {
@@ -405,6 +408,8 @@ impl AddResolution<'_> {
             meta_cache: std::sync::Arc::new(InMemoryPackageMetaCache::default()),
             fetch_locker: shared_packument_fetch_locker(),
             store_view: std::sync::OnceLock::new(),
+            #[cfg(feature = "runtime-provisioning")]
+            tool_resolver: std::sync::OnceLock::new(),
         }
     }
 
@@ -412,6 +417,51 @@ impl AddResolution<'_> {
         self.store_view
             .get_or_init(|| crate::resolution_policy::offline_store_view(config))
             .as_ref()
+    }
+
+    #[cfg(feature = "runtime-provisioning")]
+    fn tool_resolver(
+        &self,
+        config: &Config,
+        http_client: &std::sync::Arc<ThrottledClient>,
+        mem_cache: Option<&std::sync::Arc<MemCache>>,
+    ) -> &pnpm_tool_registry_resolver::ToolRegistryResolver {
+        self.tool_resolver.get_or_init(|| {
+            let (resolve, required) = config.tool_platforms();
+            let resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+                std::sync::Arc::clone(http_client),
+                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl),
+            )
+            .with_platforms(resolve, required);
+            match mem_cache {
+                Some(mem_cache) => {
+                    let cache = std::sync::Arc::clone(mem_cache);
+                    resolver.with_download_cache(move |url, integrity, bytes| {
+                        cache.insert_binary_download(url, integrity, bytes);
+                    })
+                }
+                None => resolver,
+            }
+        })
+    }
+
+    fn into_tool_resolver(
+        self,
+    ) -> Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>> {
+        #[cfg(feature = "runtime-provisioning")]
+        {
+            self.tool_resolver
+                .into_inner()
+                .map(|resolver| {
+                    std::sync::Arc::new(resolver)
+                        as std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>
+                })
+        }
+        #[cfg(not(feature = "runtime-provisioning"))]
+        {
+            let _ = self;
+            None
+        }
     }
 }
 

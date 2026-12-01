@@ -118,6 +118,7 @@ impl From<&super::InstallOwned> for crate::install::materialize::Materialization
             store_verification: None,
             http_client_arc: Arc::clone(&owned.http_client_arc),
             fetch_caches: owned.shared_caches().map(|caches| caches.fetch.clone()),
+            tool_resolver: owned.tool_resolver.clone(),
         }
     }
 }

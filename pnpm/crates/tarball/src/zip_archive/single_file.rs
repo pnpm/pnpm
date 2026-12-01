@@ -106,6 +106,24 @@ impl IngestFileToStore<'_> {
     pub async fn run_without_mem_cache<Reporter: self::Reporter>(
         &self,
     ) -> Result<pnpm_fs::CasPaths, TarballError> {
+        self.ingestion().run::<Reporter>().await
+    }
+
+    /// Verify and publish an already downloaded file through the shared store lifecycle.
+    pub async fn run_with_buffer<Reporter: self::Reporter>(
+        &self,
+        buffer: Vec<u8>,
+    ) -> Result<pnpm_fs::CasPaths, TarballError> {
+        let ingestion = self.ingestion();
+        if let Some(cached) = ingestion.load_cache::<Reporter>().await? {
+            return Ok(Arc::unwrap_or_clone(cached.files));
+        }
+        let paths = ingestion.ingest_zip_buffer(buffer).await?;
+        crate::download::emit_progress_fetched::<Reporter>(self.package.id, self.requester, None);
+        Ok(paths)
+    }
+
+    fn ingestion(&self) -> crate::ingestion::ArchiveIngestion<'_> {
         const NO_FILTER: &Option<Arc<IgnoreEntryFilter>> = &None;
         crate::ingestion::ArchiveIngestion {
             store: &self.store,
@@ -128,8 +146,6 @@ impl IngestFileToStore<'_> {
                 max_bytes: self.package.max_bytes,
             },
         }
-        .run::<Reporter>()
-        .await
     }
 }
 

@@ -107,7 +107,12 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
         crate::install::replace_project_manifest(projects, manifest);
     }
     let workspace = workspace_projects.map(DiscoveredWorkspace::new);
-    Ok(SingleAddPreparation { catalog_ctx, prepared, workspace })
+    Ok(SingleAddPreparation {
+        catalog_ctx,
+        prepared,
+        workspace,
+        tool_resolver: resolution.into_tool_resolver(),
+    })
 }
 /// The workspace projects, walked only when resolving the selectors reads them.
 fn walk_workspace_for_add(
@@ -196,11 +201,12 @@ pub(super) struct SingleAddPreparation {
     /// The workspace projects the add walked, with the manifest it
     /// rewrote, for the install to read instead of walking them again.
     pub(super) workspace: Option<DiscoveredWorkspace>,
+    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
 }
 pub(super) struct AddCatalogCtx {
     pub(super) catalogs: Catalogs,
     pub(super) workspace_dir: PathBuf,
-    prefix: String,
+    pub(super) prefix: String,
 }
 pub(super) struct SelectedAddPreparation {
     pub(super) catalogs: Catalogs,
@@ -210,6 +216,7 @@ pub(super) struct SelectedAddPreparation {
     pub(super) requested_aliases: Vec<BTreeSet<String>>,
     pub(super) catalogs_override: Option<Catalogs>,
     pub(super) workspace_dir: PathBuf,
+    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
 }
 pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
@@ -265,6 +272,7 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
         requested_aliases,
         catalogs_override,
         workspace_dir: catalog_ctx.workspace_dir,
+        tool_resolver: resolution.into_tool_resolver(),
     })
 }
 /// The manifest group `name` already occupies, in pnpm's

@@ -1,5 +1,7 @@
 //! Finding the release a request selects.
 
+use std::sync::Arc;
+
 use jiff::Timestamp;
 use node_semver::{
     Range,
@@ -63,6 +65,39 @@ impl ToolRegistryResolver {
         tagged.ok_or(ToolResolverError::NoMatchingVersion { name, selector })
     }
 
+    pub(super) async fn releases_page(
+        &self,
+        repository: &str,
+        page: usize,
+    ) -> Result<Arc<Vec<Release>>, ToolResolverError> {
+        self.cache.release_pages.get_or_try_init((repository.to_string(), page), || async move {
+            self.github
+                .releases(&self.http_client, repository, page)
+                .await
+                .map_err(ReleaseError::from)
+                .map_err(ToolResolverError::Release)
+        })
+        .await
+    }
+
+    async fn release_by_tag(
+        &self,
+        repository: &str,
+        tag: &str,
+    ) -> Result<Arc<Option<Release>>, ToolResolverError> {
+        self.cache.releases_by_tag.get_or_try_init(
+            (repository.to_string(), tag.to_string()),
+            || async move {
+                self.github
+                    .release_by_tag(&self.http_client, repository, tag)
+                    .await
+                    .map_err(ReleaseError::from)
+                    .map_err(ToolResolverError::Release)
+            },
+        )
+        .await
+    }
+
     /// Search the releases page by page, newest first, and stop at the first
     /// page that holds a match: each page is a request, and GitHub allows
     /// few of them without a credential.
@@ -74,11 +109,7 @@ impl ToolRegistryResolver {
     ) -> Result<Paged, ToolResolverError> {
         let mut paged = Paged { selected: None, too_new: None, is_complete: false };
         for page in 1..=MAX_PAGES {
-            let releases = self.github
-                .releases(&self.http_client, repository, page)
-                .await
-                .map_err(ReleaseError::from)
-                .map_err(ToolResolverError::Release)?;
+            let releases = self.releases_page(repository, page).await?;
             let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
             let published: Vec<_> = found
                 .iter()
@@ -109,12 +140,12 @@ impl ToolRegistryResolver {
         (repository, cutoff): (&str, Option<Timestamp>),
     ) -> Result<Option<(Release, String)>, ToolResolverError> {
         for tag in exact_tags(entry, spec.selector) {
-            let release = self.github
-                .release_by_tag(&self.http_client, repository, &tag)
-                .await
-                .map_err(ReleaseError::from)
-                .map_err(ToolResolverError::Release)?;
-            let releases: Vec<Release> = release.into_iter().collect();
+            let release = self.release_by_tag(repository, &tag).await?;
+            let releases: Vec<Release> = release
+                .as_ref()
+                .clone()
+                .into_iter()
+                .collect();
             let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
             let Some(candidate) = select(&found, spec.selector) else {
                 continue;

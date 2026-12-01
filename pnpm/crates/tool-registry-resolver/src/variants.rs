@@ -76,7 +76,7 @@ pub(crate) fn downloads_for(
 }
 
 /// Whether an install on `host` takes the download of `target`.
-fn is_for(target: &Target, host: &PlatformSelector) -> bool {
+pub(crate) fn is_for(target: &Target, host: &PlatformSelector) -> bool {
     lockfile_targets(target)
         .iter()
         .any(|lockfile_target| lockfile_target.admits(host))

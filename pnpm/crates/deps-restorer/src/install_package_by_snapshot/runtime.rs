@@ -241,6 +241,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     download: &IngestTarballToStore<'_>,
     package_key: &PackageKey,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
+    mem_cache: Option<&pnpm_tarball::MemCache>,
 ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
     let package_id = package_key.pkg_id();
 
@@ -261,12 +262,15 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     {
         return Ok(paths);
     }
+    let cached_bytes =
+        mem_cache.and_then(|cache| cache.take_binary_download(&binary.url, &binary.integrity));
     let fetch = BinaryArchiveFetch {
         binary,
         download,
         package_id: &package_id,
         ignore_file_pattern,
         manifest_bytes: &manifest_bytes,
+        cached_bytes,
     };
     match binary.archive {
         BinaryArchive::Tarball => fetch.tarball::<Reporter>().await,
@@ -280,13 +284,14 @@ pub(super) struct BinaryArchiveFetch<'a> {
     package_id: &'a str,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     manifest_bytes: &'a [u8],
+    cached_bytes: Option<Vec<u8>>,
 }
 impl BinaryArchiveFetch<'_> {
     async fn tarball<Reporter: self::Reporter>(
         self,
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let download = self.download;
-        IngestTarballToStore {
+        let ingest = IngestTarballToStore {
             fetching: download.fetching,
             package: pnpm_tarball::TarballPackage {
                 integrity_kind: pnpm_tarball::IntegrityKind::Resource,
@@ -308,16 +313,18 @@ impl BinaryArchiveFetch<'_> {
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },
+        };
+        match self.cached_bytes {
+            Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
+            None => ingest.run_without_mem_cache::<Reporter>().await,
         }
-        .run_without_mem_cache::<Reporter>()
-        .await
         .map_err(InstallPackageBySnapshotError::DownloadTarball)
     }
     async fn zip<Reporter: self::Reporter>(
         self,
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let download = self.download;
-        IngestZipArchiveToStore {
+        let ingest = IngestZipArchiveToStore {
             fetching: download.fetching,
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: None,
@@ -335,9 +342,11 @@ impl BinaryArchiveFetch<'_> {
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },
+        };
+        match self.cached_bytes {
+            Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
+            None => ingest.run_without_mem_cache::<Reporter>().await,
         }
-        .run_without_mem_cache::<Reporter>()
-        .await
         .map_err(InstallPackageBySnapshotError::DownloadTarball)
     }
 }

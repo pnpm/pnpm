@@ -432,3 +432,185 @@ async fn add_runtime_request_reports_unavailable_when_runtime_provisioning_is_di
     assert!(matches!(error, AddError::RuntimeProvisioningUnavailable));
     assert_eq!(error.to_string(), "Runtime provisioning is not enabled in this build");
 }
+
+#[cfg(feature = "runtime-provisioning")]
+#[tokio::test]
+async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
+    use crate::add::{
+        AddResolution,
+        AddResolveInputs,
+        finish::finish_single_add,
+        install::{
+            add_install,
+            single_add_seed,
+        },
+        manifest::SingleAddPreparation,
+    };
+
+    let mut server = mockito::Server::new_async().await;
+    let reg_releases = serde_json::json!([
+        { "tag_name": "v5.0.0", "published_at": "2026-01-01T00:00:00Z" }
+    ]);
+    let reg_mock = server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(mockito::Matcher::Any)
+        .with_body(reg_releases.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let entry_yaml = "packages:\n  - type: github_release\n    repo_owner: acme\n    repo_name: tool\n    asset: tool-{{.OS}}-{{.Arch}}\n    format: raw\n";
+    let entry_mock = server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(entry_yaml)
+        .expect(1)
+        .create_async()
+        .await;
+    let assets: Vec<_> =
+        ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64.exe"]
+            .into_iter()
+            .map(|platform| {
+                serde_json::json!({
+                    "name": format!("tool-{platform}"),
+                    "browser_download_url": format!("{}/download/tool-{platform}", server.url()),
+                })
+            })
+            .collect();
+    let tool_releases = serde_json::json!([
+        {
+            "tag_name": "v1.3.0",
+            "published_at": "2026-02-15T00:00:00Z",
+            "assets": assets,
+        }
+    ]);
+    let releases_mock = server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(mockito::Matcher::Any)
+        .with_body(tool_releases.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let payload = b"#!/bin/sh\necho ok\n";
+    let download_mock = server
+        .mock("GET", mockito::Matcher::Regex("^/download/tool-".to_string()))
+        .with_body(payload.as_slice())
+        .expect(5)
+        .create_async()
+        .await;
+
+    let tmp = tempdir().unwrap();
+    let project_root = tmp.path().join("project");
+    let store_dir = tmp.path().join("store");
+    let cache_dir = tmp.path().join("cache");
+    std::fs::create_dir_all(&project_root).unwrap();
+    let mut manifest =
+        PackageManifest::create_if_needed(project_root.join("package.json")).unwrap();
+
+    let mut config_val = Config::new();
+    config_val.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    config_val.cache_dir = cache_dir;
+    config_val.modules_dir = project_root.join("node_modules");
+    config_val.install_state_dir = config_val.modules_dir.join(".pnpm");
+    config_val.lockfile_dir = Some(project_root.clone());
+    let config: &'static Config = config_val.leak();
+
+    let http_client = ThrottledClient::default();
+    let resolved_packages = ResolvedPackages::default();
+    let package_names = ["aqua:acme/tool".to_string()];
+    let add = crate::AddOptions {
+        resolved_packages: &resolved_packages,
+        http_client: &http_client,
+        config,
+        lockfile: crate::CommandLockfile::loaded(None, None),
+        package_names: &package_names,
+        range_spec_style: RangeSpecStyle::Major,
+        lockfile_only: false,
+        save_types: false,
+    };
+    let owned = crate::add::AddOwned {
+        tarball_mem_cache: Arc::default(),
+        http_client_arc: Arc::new(ThrottledClient::default()),
+        dependency_groups: None,
+        included_groups: None,
+        save_catalog_name: None,
+        supported_architectures: None,
+    };
+
+    let resolution = AddResolution::new(config);
+    let registry_url = format!("{}/registry", server.url());
+    let cache = Arc::clone(&owned.tarball_mem_cache);
+    let seeded_resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+        Arc::clone(&owned.http_client_arc),
+        pnpm_tool_registry_resolver::GitHubAuth::Anonymous,
+    )
+    .with_sources(&server.url(), &registry_url)
+    .with_download_cache(move |url, integrity, bytes| {
+        cache.insert_binary_download(url, integrity, bytes);
+    });
+    let _ = resolution.tool_resolver.set(seeded_resolver);
+
+    let git_source_cache = Arc::new(pnpm_git_fetcher::GitSourceCache::default());
+    let catalog_ctx = crate::add::manifest::read_catalog_ctx(&manifest, config).unwrap();
+    let prepared = crate::add::manifest::prepare_manifest::<SilentReporter>(
+        &mut manifest,
+        &AddResolveInputs {
+            add,
+            owned: &owned,
+            git_source_cache: &git_source_cache,
+            resolution: &resolution,
+            preferred_versions: &std::sync::OnceLock::new(),
+            catalogs: &catalog_ctx.catalogs,
+            prefix: &catalog_ctx.prefix,
+            workspace_packages: None,
+        },
+        None,
+    )
+    .await
+    .unwrap();
+
+    let preparation = SingleAddPreparation {
+        catalog_ctx,
+        prepared,
+        workspace: None,
+        tool_resolver: resolution.into_tool_resolver(),
+    };
+    let (seed, workspace_dir) = single_add_seed(add, &owned, &manifest, preparation);
+    let (install, tool_resolver) = add_install(add, owned, &manifest, seed);
+    let install_result =
+        install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
+    finish_single_add::<SilentReporter>(add, &mut manifest, &workspace_dir, install_result)
+        .unwrap();
+
+    reg_mock.assert_async().await;
+    entry_mock.assert_async().await;
+    releases_mock.assert_async().await;
+    download_mock.assert_async().await;
+    assert!(project_root.join("pnpm-lock.yaml").exists());
+
+    // Reinstall offline from the saved store with a fresh MemCache.
+    let mut offline_cfg = Config::new();
+    offline_cfg.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    offline_cfg.cache_dir = tmp.path().join("cache2");
+    offline_cfg.modules_dir = project_root.join("node_modules");
+    offline_cfg.install_state_dir = offline_cfg.modules_dir.join(".pnpm");
+    offline_cfg.lockfile_dir = Some(project_root.clone());
+    offline_cfg.offline = true;
+    offline_cfg.frozen_lockfile = Some(true);
+    let offline_cfg: &'static Config = offline_cfg.leak();
+
+    std::fs::remove_dir_all(project_root.join("node_modules")).unwrap();
+    let lockfile = pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_root)
+        .unwrap()
+        .expect("lockfile written");
+    crate::Install::new(
+        Arc::default(),
+        &resolved_packages,
+        (&http_client, Arc::new(ThrottledClient::default())),
+        offline_cfg,
+        &manifest,
+        pnpm_lockfile::MaybeLazyLockfile::Loaded(Some(&lockfile)),
+        vec![DependencyGroup::Dev],
+    )
+    .run::<SilentReporter>()
+    .await
+    .expect("offline reinstall should succeed from saved store");
+}
