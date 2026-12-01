@@ -262,7 +262,7 @@ async fn resolution_targets_limit_hashing_and_required_targets_must_exist() {
         .unwrap_err();
     assert_eq!(
         error.to_string(),
-        "acme/tool 1.0.0 has no download for required platform freebsd-x64"
+        "acme/tool 1.0.0 has no download for required platform freebsd-x64",
     );
 }
 

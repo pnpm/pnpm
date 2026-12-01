@@ -44,9 +44,8 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
 }
 
 pub(crate) fn resolve_platforms(config: &Config) -> Option<Vec<String>> {
-    let targets = config.architecture_policy()?.resolve.clone()?;
-    let mut names: Vec<_> = pnpm_package_is_installable::SupportedArchitectures::Platforms(targets)
-        .host_platforms()
+    let targets = config.architecture_policy()?.resolve.as_deref()?;
+    let mut names: Vec<_> = pnpm_package_is_installable::SupportedPlatform::expand(targets)
         .into_iter()
         .map(|platform| platform.to_string())
         .collect();
@@ -64,9 +63,7 @@ pub(crate) fn platform_drift(
         return Some(pnpm_lockfile::StalenessReason::ResolvePlatformsChanged);
     }
     let required = config.architecture_policy()?.required.as_ref()?;
-    let platforms =
-        pnpm_package_is_installable::SupportedArchitectures::Platforms(required.clone())
-            .host_platforms();
+    let platforms = pnpm_package_is_installable::SupportedPlatform::expand(required);
     for (key, package) in lockfile.packages.as_ref()? {
         if key.suffix.registry_tool().is_none() {
             continue;

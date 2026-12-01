@@ -179,8 +179,8 @@ pub(super) fn platform_values_without_python(supported: &SupportedArchitectures)
 fn resolution_platforms(supported: &SupportedArchitectures) -> Vec<NamedPlatform> {
     match supported {
         SupportedArchitectures::Policy(policy) => policy.resolve
-            .as_ref()
-            .map(|targets| SupportedArchitectures::Platforms(targets.clone()).host_platforms())
+            .as_deref()
+            .map(pnpm_package_is_installable::SupportedPlatform::expand)
             .unwrap_or_default(),
         legacy => legacy.host_platforms(),
     }

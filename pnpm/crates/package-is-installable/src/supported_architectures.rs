@@ -1,6 +1,9 @@
 //! Which platforms an install prepares for.
 
+pub use policy::ArchitecturePolicy;
+
 pub mod platform;
+mod policy;
 
 use platform::{
     Architecture,
@@ -40,18 +43,6 @@ pub enum SupportedArchitectures {
     /// `supportedArchitectures: {os: [linux], cpu: [x64, arm64]}`.
     Axes(ArchitectureAxes),
     Policy(ArchitecturePolicy),
-}
-
-/// Independent lockfile coverage, required tool variants, and local downloads.
-#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ArchitecturePolicy {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolve: Option<Vec<SupportedPlatform>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fetch: Option<Vec<SupportedPlatform>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub required: Option<Vec<SupportedPlatform>>,
 }
 
 impl SupportedArchitectures {
@@ -116,24 +107,12 @@ impl SupportedArchitectures {
         current_cpu: &str,
         current_libc: &str,
     ) -> Vec<NamedPlatform> {
-        let named = match self {
+        match self {
             Self::Axes(axes) => axes.cross(current_os, current_cpu, current_libc),
-            _ => self
-                .fetch_list()
-                .iter()
-                .filter_map(|platform| match platform {
-                    SupportedPlatform::Current => host(current_os, current_cpu, current_libc),
-                    SupportedPlatform::Named(named) => Some(named.clone()),
-                })
-                .collect(),
-        };
-        let mut platforms = Vec::with_capacity(named.len());
-        for platform in named {
-            if !platforms.contains(&platform) {
-                platforms.push(platform);
-            }
+            _ => SupportedPlatform::expand_with(self.fetch_list(), || {
+                host(current_os, current_cpu, current_libc)
+            }),
         }
-        platforms
     }
 }
 
@@ -213,6 +192,39 @@ impl SupportedArchitectures {
             pnpm_detect_libc::host_target_arch(),
             pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
         )
+    }
+}
+
+impl SupportedPlatform {
+    /// Expand a list of platform tags for this host and remove duplicates.
+    #[must_use]
+    pub fn expand(targets: &[Self]) -> Vec<NamedPlatform> {
+        Self::expand_with(targets, || {
+            host(
+                pnpm_detect_libc::host_platform(),
+                pnpm_detect_libc::host_target_arch(),
+                pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
+            )
+        })
+    }
+
+    fn expand_with(
+        targets: &[Self],
+        current: impl Fn() -> Option<NamedPlatform>,
+    ) -> Vec<NamedPlatform> {
+        let mut platforms = Vec::new();
+        for target in targets {
+            let named = match target {
+                Self::Named(named) => Some(named.clone()),
+                Self::Current => current(),
+            };
+            if let Some(named) = named
+                && !platforms.contains(&named)
+            {
+                platforms.push(named);
+            }
+        }
+        platforms
     }
 }
 
@@ -348,36 +360,5 @@ impl<'de> Visitor<'de> for SupportedArchitecturesVisitor {
         }
         fields.policy.validate().map_err(de::Error::custom)?;
         Ok(SupportedArchitectures::Policy(fields.policy))
-    }
-}
-
-impl ArchitecturePolicy {
-    fn validate(&self) -> Result<(), String> {
-        let covered = self.resolve
-            .as_ref()
-            .map(|targets| SupportedArchitectures::Platforms(targets.clone()).host_platforms());
-        for (field, targets) in
-            [("resolve", &self.resolve), ("fetch", &self.fetch), ("required", &self.required)]
-        {
-            let Some(targets) = targets else { continue };
-            if targets.is_empty() {
-                return Err(format!(
-                    "supportedArchitectures.{field} must name at least one platform"
-                ));
-            }
-            if field == "resolve" {
-                continue;
-            }
-            if let Some(covered) = &covered {
-                for target in SupportedArchitectures::Platforms(targets.clone()).host_platforms() {
-                    if !covered.contains(&target) {
-                        return Err(format!(
-                            "supportedArchitectures.{field} target {target} is outside supportedArchitectures.resolve"
-                        ));
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 }

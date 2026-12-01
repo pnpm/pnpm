@@ -83,7 +83,6 @@ pub type OptionalPlatformFilter =
 
 #[derive(Default)]
 pub struct WorkspaceResolveHooks {
-    pub optional_platform_filter: Option<OptionalPlatformFilter>,
     /// `context.log(...)` sink for the `pnpmfile_hook`'s `readPackage`
     /// calls, pre-bound to the install's reporter. `None` leaves hook
     /// logging a no-op.

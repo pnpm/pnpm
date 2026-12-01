@@ -277,14 +277,14 @@ impl WorkspaceWalk {
             },
             hooks: pnpm_resolving_deps_resolver::WorkspaceResolveHooks {
                 read_package_log: self.hooks.read_package_log,
-                optional_platform_filter: crate::prefetching_resolver::optional_platform_filter(
-                    config,
-                ),
                 skipped_optional_log: Some(super::skipped_optional_log_fn::<Reporter>()),
                 finalized_package: self.hooks.finalized_package,
                 deprecation_log: Some(deprecation_log),
                 resolved_package: self.hooks.resolved_package,
                 manifests: pnpm_resolving_deps_resolver::ManifestTransformHooks {
+                    optional_platform_filter: crate::prefetching_resolver::optional_platform_filter(
+                        config,
+                    ),
                     manifest_hook: shared.hooks.manifest_hook.clone(),
                     overrides_hook: shared.hooks.overrides_hook.clone(),
                     pnpmfile_hook: self.hooks.pnpmfile,

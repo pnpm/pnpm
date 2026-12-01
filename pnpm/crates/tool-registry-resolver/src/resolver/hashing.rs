@@ -44,7 +44,8 @@ pub(super) async fn hash_downloads(
         };
         for download in downloads
             .iter_mut()
-            .filter(|download| download.integrity.is_none() && download.url == url)
+            .filter(|download| download.integrity.is_none())
+            .filter(|download| download.url == url)
         {
             download.integrity = Some(integrity.clone());
         }

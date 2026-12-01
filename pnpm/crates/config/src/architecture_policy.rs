@@ -3,7 +3,6 @@ use pnpm_lockfile::PlatformSelector;
 use pnpm_package_is_installable::{
     ArchitecturePolicy,
     NamedPlatform,
-    SupportedArchitectures,
     SupportedPlatform,
 };
 
@@ -14,17 +13,16 @@ impl Config {
 
     pub fn tool_platforms(&self) -> (Option<Vec<PlatformSelector>>, Vec<PlatformSelector>) {
         let Some(policy) = self.architecture_policy() else { return (None, Vec::new()) };
-        let selectors = |targets: &Vec<SupportedPlatform>| {
-            SupportedArchitectures::Platforms(targets.clone())
-                .host_platforms()
+        let selectors = |targets: &[SupportedPlatform]| {
+            SupportedPlatform::expand(targets)
                 .iter()
                 .map(Self::platform_selector)
                 .collect()
         };
         (
-            policy.resolve.as_ref().map(selectors),
+            policy.resolve.as_deref().map(selectors),
             policy.required
-                .as_ref()
+                .as_deref()
                 .map(selectors)
                 .unwrap_or_default(),
         )

@@ -134,6 +134,7 @@ pub struct ImporterResolutionInputs {
 
 #[derive(Default, Clone)]
 pub struct ManifestTransformHooks {
+    pub optional_platform_filter: Option<crate::OptionalPlatformFilter>,
     /// `readPackageHook` applied to every resolved manifest before
     /// downstream consumers see it. Today drives `packageExtensions`;
     /// see [`crate::ManifestHook`].

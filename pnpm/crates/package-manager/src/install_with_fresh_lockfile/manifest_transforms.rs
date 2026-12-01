@@ -160,6 +160,7 @@ impl ManifestHooks {
             manifest_hook: self.manifest_hook.clone(),
             overrides_hook: self.overrides_hook.clone(),
             pnpmfile_hook,
+            optional_platform_filter: None,
         }
     }
 }

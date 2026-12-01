@@ -132,6 +132,9 @@ impl ToolRegistryResolver {
             return Ok(None);
         };
         if let Some((current, version)) = opts.refresh.kept_runtime() {
+            if let LockfileResolution::Variations(variants) = &current.resolution {
+                self.check_required(&variants.variants, spec.name, version)?;
+            }
             let kept = result::Resolved { version, resolution: current.resolution.clone() };
             return Ok(Some(kept.into_result(wanted_dependency, &spec, None)));
         }
@@ -244,36 +247,8 @@ impl ToolRegistryResolver {
                     boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
                 })?;
         hashing::hash_downloads(&self.http_client, &mut downloads).await.map_err(boxed)?;
-        for target in &self.required_targets {
-            if !downloads
-                .iter()
-                .any(|download| download.integrity.is_some() && download.is_for(target))
-            {
-                return Err(boxed(ToolResolverError::MissingRequiredTarget {
-                    name,
-                    version: version.to_string(),
-                    target: format!(
-                        "{}-{}{}",
-                        target.os,
-                        target.cpu,
-                        target.libc
-                            .as_deref()
-                            .map(|libc| format!("-{libc}"))
-                            .unwrap_or_default()
-                    ),
-                }));
-            }
-        }
-        let mut variants = variants(&downloads);
-        if let Some(targets) = &self.resolve_targets {
-            for variant in &mut variants {
-                variant.targets.retain(|entry| {
-                    targets
-                        .iter()
-                        .any(|target| entry.admits(target))
-                });
-            }
-        }
+        let variants = variants(&downloads, self.resolve_targets.as_deref());
+        self.check_required(&variants, &name, version)?;
         if variants.is_empty() {
             let version = version.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
@@ -283,6 +258,29 @@ impl ToolRegistryResolver {
 }
 
 impl ToolRegistryResolver {
+    fn check_required(
+        &self,
+        variants: &[pnpm_lockfile::PlatformAssetResolution],
+        name: &str,
+        version: &str,
+    ) -> Result<(), ResolveError> {
+        if let Some(target) = self.required_targets
+            .iter()
+            .find(|target| pnpm_lockfile::select_platform_variant(variants, target).is_none())
+        {
+            let suffix = target.libc
+                .as_deref()
+                .map(|libc| format!("-{libc}"))
+                .unwrap_or_default();
+            return Err(boxed(ToolResolverError::MissingRequiredTarget {
+                name: name.to_string(),
+                version: version.to_string(),
+                target: format!("{}-{}{suffix}", target.os, target.cpu),
+            }));
+        }
+        Ok(())
+    }
+
     /// The version `spec` selects, without hashing any download. Fails for
     /// a tool pnpm cannot install.
     pub async fn selected_version(

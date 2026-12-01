@@ -216,8 +216,8 @@ where
         .await
     {
         Ok(result)
-            if wanted.optional == Some(true)
-                && ctx.workspace.hooks.optional_platform_filter
+            if wanted.optional.unwrap_or(false)
+                && ctx.workspace.hooks.manifests.optional_platform_filter
                     .as_ref()
                     .is_some_and(|accepts| !accepts(&result)) =>
         {

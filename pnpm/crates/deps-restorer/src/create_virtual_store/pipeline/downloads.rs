@@ -107,7 +107,7 @@ impl<'a> CreateVirtualStore<'a> {
         let installer = self.cold_installer(&inputs, &runtime_platform_selector);
         run_checked(
             check,
-            self.fetch_tool_variants::<Reporter>(&installer, inputs.wanted.packages),
+            Box::pin(self.fetch_tool_variants::<Reporter>(&installer, inputs.wanted.packages)),
         )
         .await?;
         let mut fetch_failed = HashSet::new();
@@ -164,27 +164,12 @@ impl<'a> CreateVirtualStore<'a> {
             if key.suffix.registry_tool().is_none() {
                 continue;
             }
-            let host = pnpm_lockfile::select_platform_variant(
-                &variants.variants,
-                installer.runtime_platform_selector,
-            );
-            let mut selected = Vec::new();
-            for target in &foreign {
-                let Some(variant) =
-                    pnpm_lockfile::select_platform_variant(&variants.variants, target)
-                else {
-                    continue;
-                };
-                if host == Some(variant) || selected.contains(&variant) {
-                    continue;
-                }
-                selected.push(variant);
-                if let pnpm_lockfile::LockfileResolution::Binary(binary) = &variant.resolution {
-                    installer
-                        .fetch_binary::<Reporter>(binary, key)
-                        .await
-                        .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
-                }
+            for binary in foreign_binaries(variants, installer.runtime_platform_selector, &foreign)
+            {
+                installer
+                    .fetch_binary::<Reporter>(binary, key)
+                    .await
+                    .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
             }
         }
         Ok(())
@@ -221,6 +206,30 @@ impl<'a> CreateVirtualStore<'a> {
             link_concurrency_probe: self.link_concurrency_probe,
         }
     }
+}
+
+fn foreign_binaries<'a>(
+    variants: &'a pnpm_lockfile::VariationsResolution,
+    host: &PlatformSelector,
+    targets: &[&PlatformSelector],
+) -> Vec<&'a pnpm_lockfile::BinaryResolution> {
+    let host = pnpm_lockfile::select_platform_variant(&variants.variants, host);
+    let mut binaries = Vec::new();
+    for target in targets {
+        let Some(variant) = pnpm_lockfile::select_platform_variant(&variants.variants, target)
+        else {
+            continue;
+        };
+        if host == Some(variant) {
+            continue;
+        }
+        if let pnpm_lockfile::LockfileResolution::Binary(binary) = &variant.resolution
+            && !binaries.contains(&binary)
+        {
+            binaries.push(binary);
+        }
+    }
+    binaries
 }
 
 /// The resolution task is never cancelled, so a join error is its panic.
