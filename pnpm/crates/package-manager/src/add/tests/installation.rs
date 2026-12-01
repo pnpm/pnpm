@@ -702,8 +702,9 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     cfg1.lockfile_dir = Some(project_root.clone());
     cfg1.supported_architectures = Some(
         serde_json::from_value(serde_json::json!({
-            "os": ["linux"],
-            "cpu": ["x64"],
+            "resolve": ["linux-x64"],
+            "required": ["linux-x64"],
+            "fetch": ["linux-x64"],
         }))
         .unwrap(),
     );
@@ -739,10 +740,12 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
             supported_architectures: None,
         };
         let resolution = AddResolution::new(config);
+        let (resolve, required) = config.tool_platforms();
         let seeded_resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
             Arc::clone(&owned.http_client_arc),
             pnpm_tool_registry_resolver::GitHubAuth::Anonymous,
         )
+        .with_platforms(resolve, required)
         .with_sources(server_url, registry_url);
         let _ = resolution.tool_resolver.set(seeded_resolver);
 
@@ -777,6 +780,25 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
         finish_single_add::<SilentReporter>(add, manifest, &workspace_dir, install_result)
     }
 
+    fn tool_a_has_darwin(lockfile: &pnpm_lockfile::Lockfile) -> bool {
+        let packages = lockfile.packages.as_ref().expect("packages in lockfile");
+        let tool_a = packages
+            .iter()
+            .find(|(key, _)| key.to_string().contains("tool-a"))
+            .map(|(_, pkg)| pkg)
+            .expect("tool-a in lockfile");
+        let pnpm_lockfile::LockfileResolution::Variations(variants) = &tool_a.resolution else {
+            panic!("expected variations resolution for tool-a");
+        };
+        variants.variants
+            .iter()
+            .any(|variant| {
+                variant.targets
+                    .iter()
+                    .any(|target| target.os == "darwin")
+            })
+    }
+
     run_add("aqua:acme/tool-a", cfg1, None, &mut manifest, &server.url(), &registry_url)
         .await
         .expect("initial add should succeed");
@@ -785,6 +807,10 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
             .unwrap()
             .expect("lockfile written"),
     ));
+    assert!(
+        !tool_a_has_darwin(lockfile1),
+        "initial lockfile should exclude darwin when resolve is [linux-x64]",
+    );
 
     // Expand `supported_architectures` to include `darwin` and add `tool-b`.
     let mut cfg2 = Config::new();
@@ -795,8 +821,9 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     cfg2.lockfile_dir = Some(project_root.clone());
     cfg2.supported_architectures = Some(
         serde_json::from_value(serde_json::json!({
-            "os": ["linux", "darwin"],
-            "cpu": ["x64"],
+            "resolve": ["linux-x64", "darwin-x64"],
+            "required": ["linux-x64", "darwin-x64"],
+            "fetch": ["linux-x64"],
         }))
         .unwrap(),
     );
@@ -809,22 +836,5 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     let lockfile2 = pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_root)
         .unwrap()
         .expect("updated lockfile written");
-    let packages = lockfile2.packages.as_ref().expect("packages in lockfile");
-    let tool_a = packages
-        .iter()
-        .find(|(key, _)| key.to_string().contains("tool-a"))
-        .map(|(_, pkg)| pkg)
-        .expect("tool-a in lockfile");
-    let pnpm_lockfile::LockfileResolution::Variations(variants) = &tool_a.resolution else {
-        panic!("expected variations resolution for tool-a");
-    };
-    assert!(
-        variants.variants
-            .iter()
-            .any(|variant| variant.targets
-                .iter()
-                .any(|target| target.os == "darwin")),
-        "expected refreshed tool-a variants to include darwin: {:?}",
-        variants.variants,
-    );
+    assert!(tool_a_has_darwin(&lockfile2), "expected refreshed tool-a variants to include darwin");
 }
