@@ -174,13 +174,17 @@ where
 pub fn requires_build_from_cas_paths<CasPath: AsRef<Path>>(
     cas_paths: &HashMap<String, CasPath>,
 ) -> bool {
-    requires_build_from_files(read_manifest_from_cas_paths(cas_paths).as_ref(), cas_paths.keys())
+    requires_build_from_files(
+        read_project_manifest_from_cas_paths(cas_paths).as_ref(),
+        cas_paths.keys(),
+    )
 }
 
 /// The package's manifest in the first format `cas_paths` holds, in
 /// [`PROJECT_MANIFEST_BASENAMES`] order. `None` when the package has none, or
 /// it cannot be read or parsed.
-fn read_manifest_from_cas_paths<CasPath: AsRef<Path>>(
+#[must_use]
+pub fn read_project_manifest_from_cas_paths<CasPath: AsRef<Path>>(
     cas_paths: &HashMap<String, CasPath>,
 ) -> Option<Value> {
     let (basename, path) = PROJECT_MANIFEST_BASENAMES
@@ -251,3 +255,6 @@ where
 {
     files_build_triggers(filenames).requires_build()
 }
+
+#[cfg(test)]
+mod tests;

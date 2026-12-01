@@ -23,6 +23,7 @@ struct CreatedFile {
     #[cfg(any(unix, windows))]
     identity: Handle,
     contents: Vec<u8>,
+    initialized: bool,
 }
 
 impl TemporaryPackageJson {
@@ -46,18 +47,21 @@ impl TemporaryPackageJson {
             .open(&path)
             .map_err(PreparePackageError::Io)?;
         #[cfg(any(unix, windows))]
-        let identity = Handle::from_file(file.try_clone().map_err(PreparePackageError::Io)?)
-            .map_err(PreparePackageError::Io)?;
-        let package_json = Self {
+        let identity = create_file_identity(&file, &path)?;
+        let mut package_json = Self {
             created_file: Some(CreatedFile {
                 path,
                 #[cfg(any(unix, windows))]
                 identity,
                 contents: contents.clone(),
+                initialized: false,
             }),
         };
         file.write_all(&contents).map_err(PreparePackageError::Io)?;
         file.flush().map_err(PreparePackageError::Io)?;
+        if let Some(created_file) = package_json.created_file.as_mut() {
+            created_file.initialized = true;
+        }
         Ok(package_json)
     }
 
@@ -93,10 +97,36 @@ fn remove_if_unchanged(created_file: &CreatedFile) -> Result<(), PreparePackageE
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(PreparePackageError::Io(error)),
     };
-    if contents != created_file.contents {
+    if created_file.initialized && contents != created_file.contents {
         return Ok(());
     }
     match fs::remove_file(&created_file.path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(PreparePackageError::Io(error)),
+        Ok(()) => Ok(()),
+    }
+}
+
+#[cfg(any(unix, windows))]
+fn create_file_identity(file: &fs::File, path: &Path) -> Result<Handle, PreparePackageError> {
+    let file = match file.try_clone() {
+        Ok(file) => file,
+        Err(error) => {
+            remove_new_file(path)?;
+            return Err(PreparePackageError::Io(error));
+        }
+    };
+    match Handle::from_file(file) {
+        Ok(identity) => Ok(identity),
+        Err(error) => {
+            remove_new_file(path)?;
+            Err(PreparePackageError::Io(error))
+        }
+    }
+}
+
+fn remove_new_file(path: &Path) -> Result<(), PreparePackageError> {
+    match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(PreparePackageError::Io(error)),
         Ok(()) => Ok(()),

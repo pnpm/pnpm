@@ -59,7 +59,7 @@ use pnpm_network::{
 };
 use pnpm_package_manifest::{
     normalize_bundled_manifest,
-    read_package_json_from_cas_paths,
+    read_project_manifest_from_cas_paths,
     requires_build_from_files,
     safe_read_project_manifest_from_dir,
 };
@@ -282,7 +282,7 @@ pub(crate) fn queue_files_index(
     requires_prepare: bool,
 ) {
     if let Some(writer) = writer {
-        let manifest = read_package_json_from_cas_paths(cas_paths);
+        let manifest = read_project_manifest_from_cas_paths(cas_paths);
         writer.queue(
             files_index_file.to_string(),
             PackageFilesIndex {

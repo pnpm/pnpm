@@ -30,7 +30,7 @@ use pnpm_lockfile::{
     PackageMetadata,
     PkgName,
 };
-use pnpm_package_manifest::read_package_json_from_cas_paths;
+use pnpm_package_manifest::read_project_manifest_from_cas_paths;
 use pnpm_reporter::Reporter;
 use pnpm_tarball::PrefetchResult;
 use std::{
@@ -124,7 +124,7 @@ pub(super) fn cached_git_prepare_allowed(
         })?;
     Ok(true)
 }
-/// The prefetched manifest, or the one the warm slot's `package.json` holds.
+/// The prefetched manifest, or the one the warm slot's project manifest holds.
 /// `None` when neither can be read, which leaves the slot unusable.
 pub(super) fn cached_git_manifest<'a>(
     prefetch: &'a PrefetchResult,
@@ -134,7 +134,7 @@ pub(super) fn cached_git_manifest<'a>(
     if let Some(manifest) = prefetch.manifests.get(key) {
         return Some(Cow::Borrowed(manifest.as_ref()));
     }
-    read_package_json_from_cas_paths(cas_paths).map(Cow::Owned)
+    read_project_manifest_from_cas_paths(cas_paths).map(Cow::Owned)
 }
 pub(crate) fn is_git_hosted_resolution(resolution: &LockfileResolution) -> bool {
     match resolution {
