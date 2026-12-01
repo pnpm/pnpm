@@ -24,12 +24,12 @@ fn os(text: &str) -> OsString {
 }
 
 #[test]
-fn posix_default_is_sh_minus_c() {
+fn posix_default_is_absolute_sh_minus_c() {
     let shell = select_shell(None, false).expect("select_shell");
     assert_eq!(
         shell,
         SelectedShell {
-            program: Path::new("sh").to_path_buf(),
+            program: Path::new(super::POSIX_SHELL).to_path_buf(),
             args: vec![os("-c")],
             windows_verbatim_args: false,
         },

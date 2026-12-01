@@ -40,7 +40,7 @@ pub struct ScriptExecutionOptions<'a> {
     pub node_gyp_bin: Option<&'a Path>,
     /// Custom shell from `scriptShell` config (e.g. `bash`,
     /// `/usr/local/bin/bash`). `None` means use the platform default
-    /// (`sh -c` on POSIX, `cmd /d /s /c` on Windows).
+    /// (`/bin/sh -c` on POSIX, `cmd /d /s /c` on Windows).
     pub shell: Option<&'a Path>,
     /// The `shellEmulator` config: run the script through pacquet's
     /// built-in shell rather than the platform's.

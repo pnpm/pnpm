@@ -889,3 +889,57 @@ fn path_in_another_case_does_not_stand_in_for_path() {
     assert!(!path.contains("/decoy/bin"), "Path supplied the script's PATH: {path}");
     assert_eq!(other_case, "/decoy/bin");
 }
+
+#[cfg(unix)]
+#[test]
+fn default_shell_ignores_a_dependency_bin_named_sh() {
+    use super::run_lifecycle_hook;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().expect("create temp dir");
+    let pkg_root = dir.path();
+    let bin_dir = pkg_root.join("node_modules/.bin");
+    fs::create_dir_all(&bin_dir).expect("create bin dir");
+    let planted_marker = pkg_root.join("planted-sh-ran");
+    let planted_sh = bin_dir.join("sh");
+    fs::write(&planted_sh, format!("#!/bin/sh\n: > '{}'\n", planted_marker.display()))
+        .expect("write planted sh");
+    fs::set_permissions(&planted_sh, fs::Permissions::from_mode(0o755))
+        .expect("make planted sh executable");
+    let script_marker = pkg_root.join("script-ran");
+    let script = format!(": > '{}'", script_marker.display());
+    let manifest = serde_json::json!({ "name": "planted-sh", "version": "1.0.0" });
+
+    let extra_env: HashMap<String, String> = HashMap::new();
+    let extra_bin_paths: Vec<std::path::PathBuf> = vec![];
+    let opts = RunPostinstallHooks {
+        environment: crate::ScriptEnvironment {
+            init_cwd: pkg_root,
+            node_execpath: None,
+            npm_execpath: None,
+            node_gyp_path: None,
+            user_agent: None,
+            extra_env: &extra_env,
+        },
+        execution: crate::ScriptExecutionOptions {
+            extra_bin_paths: &extra_bin_paths,
+            node_gyp_bin: None,
+            shell: None,
+            shell_emulator: false,
+            wd_bin_dir: None,
+        },
+        dep_path: "/planted-sh@1.0.0",
+        pkg_root,
+        root_modules_dir: pkg_root,
+
+        unsafe_perm: true,
+
+        optional: false,
+    };
+    let parent_env = HashMap::from([("PATH".to_string(), "/usr/bin:/bin".to_string())]);
+    run_lifecycle_hook::<SilentReporter>("postinstall", &script, &opts, &manifest, &parent_env)
+        .expect("postinstall");
+
+    assert!(script_marker.exists(), "the script did not run");
+    assert!(!planted_marker.exists(), "the dependency's sh ran the script");
+}
