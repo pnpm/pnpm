@@ -201,10 +201,11 @@ fn set_field(
     let (field, parents) = fields.split_last().expect("the caller checked for a field");
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
-        let mapping = as_mapping(parent, name)?;
-        if value.is_null() && !mapping.contains_key(name) {
+        // A delete finds nothing past a missing key or a non-mapping parent.
+        if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {
             return Ok(false);
         }
+        let mapping = as_mapping(parent, name)?;
         parent = mapping
             .entry(name)
             .or_insert_with(|| Value::Object(Map::new()));

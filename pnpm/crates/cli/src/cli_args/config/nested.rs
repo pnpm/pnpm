@@ -41,7 +41,14 @@ pub(super) fn set(
     {
         return Err(ConfigError::SetDeepKey.into());
     }
-    let key = validate_yaml_target_key(root, scope)?;
+    // Deleting must still reach a hand-edited file that carries a key pnpm
+    // refuses to set, so the root is normalized without the set-only checks.
+    let deleting = matches!(&input, SettingInput::Json(value) if value.is_null());
+    let key = if deleting {
+        naming_cases::to_camel_case(root)
+    } else {
+        validate_yaml_target_key(root, scope)?
+    };
     let (dir, _) = get_config_file_info(&key, global, config, dir)?;
     let normalized;
     if key == "globalPackagesConfig" && pnpm_config::known_settings::is_known_setting_key(fields[0])
