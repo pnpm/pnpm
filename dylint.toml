@@ -67,6 +67,7 @@ inline_style = "external_only"
 include_plain_comments = true
 
 ["perfectionist::bare_identifier_reference"]
+# Keep clap-derived doc comments as code spans; intra-doc links leak into `--help`.
 reference_scope = "module_tree"
 min_words = 2
 
