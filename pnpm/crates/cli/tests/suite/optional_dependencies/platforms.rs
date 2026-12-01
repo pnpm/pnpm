@@ -37,7 +37,7 @@ fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile(
         .assert()
         .success();
     let lockfile = read_wanted_lockfile(&workspace);
-    assert!(lockfile.packages.as_ref().is_none_or(|packages| packages.is_empty()));
+    assert!(lockfile.packages.as_ref().is_none_or(std::collections::HashMap::is_empty));
     assert_eq!(
         lockfile.settings.unwrap().resolve_platforms.unwrap(),
         ["darwin-arm64", "linux-x64"],
