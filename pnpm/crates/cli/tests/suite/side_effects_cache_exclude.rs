@@ -28,6 +28,12 @@ fn a_cached_build_reaches_a_project_that_builds_in_another_environment() {
 }
 
 #[test]
+fn a_cached_build_reaches_another_project_under_the_global_virtual_store() {
+    let layout = Layout { global_virtual_store: true, ..Layout::default() };
+    assert_eq!(build_flavors(&layout), ["first", "first"]);
+}
+
+#[test]
 fn an_excluded_package_is_built_in_every_project() {
     let layout = Layout { exclude: true, ..Layout::default() };
     assert_eq!(build_flavors(&layout), ["first", "second"]);
