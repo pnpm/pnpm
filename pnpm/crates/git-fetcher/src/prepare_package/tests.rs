@@ -163,7 +163,7 @@ fn prepare_runs_scripts_from_alternate_manifests() {
         ),
         (
             "package.json5",
-            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: \"node -e \\\"require('fs').writeFileSync('prepared.txt','prepared')\\\"\" } }",
+            r#"{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: "node -e \"require('fs').writeFileSync('prepared.txt','prepared')\"" } }"#,
         ),
     ] {
         let dir = tempdir().unwrap();
