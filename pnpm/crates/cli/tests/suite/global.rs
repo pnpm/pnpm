@@ -705,7 +705,7 @@ fn global_add_list_remove_round_trip() {
 
 #[cfg(unix)]
 #[test]
-fn global_add_installs_a_local_package_with_package_yaml() {
+fn global_add_installs_alternate_manifest_packages_and_removes_their_bins() {
     use assert_cmd::assert::OutputAssertExt;
 
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -713,16 +713,18 @@ fn global_add_installs_a_local_package_with_package_yaml() {
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
     let global_dir = pnpm_home.join("global").join("v11");
-    for (name, filename, manifest) in [
+    for (name, filename, manifest, bin_name) in [
         (
             "local-yaml-package",
             "package.yaml",
             "name: local-yaml-package\nversion: 1.0.0\nbin:\n  local-yaml-command: cli.js\n",
+            "local-yaml-command",
         ),
         (
             "local-json5-package",
             "package.json5",
-            "{ name: 'local-json5-package', version: '1.0.0' }",
+            "{ name: 'local-json5-package', version: '1.0.0', bin: { 'local-json5-command': 'cli.js' } }",
+            "local-json5-command",
         ),
     ] {
         let package_dir = root.path().join(name);
@@ -741,14 +743,20 @@ fn global_add_installs_a_local_package_with_package_yaml() {
                 .is_some(),
             "the {filename} package should be installed under its declared name",
         );
-        if filename == "package.yaml" {
-            assert!(
-                pnpm_home
-                    .join("bin")
-                    .join("local-yaml-command")
-                    .exists(),
-            );
-        }
+        let global_bin = pnpm_home.join("bin");
+        let bin_path = global_bin.join(bin_name);
+        assert!(bin_path.exists(), "the {filename} bin should be linked");
+
+        global_command(&workspace, &pnpm_home)
+            .with_args(["remove", "-g", name])
+            .assert()
+            .success();
+
+        assert!(!bin_path.exists(), "remove -g should unlink the {filename} bin");
+        assert!(
+            symlink_entries(&global_dir).is_empty(),
+            "remove -g should delete the {filename} hash symlink",
+        );
     }
 }
 

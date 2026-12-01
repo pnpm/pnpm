@@ -226,7 +226,12 @@ where
             Err(_) if !dir_exists::<Sys>(package_dir)? => return Ok(None),
             Err(source) => return Err(PackageManifestError::Read { path, source }),
         };
-        return parse_project_manifest(&path, &String::from_utf8_lossy(&bytes)).map(Some);
+        let contents = std::str::from_utf8(&bytes)
+            .map_err(|source| PackageManifestError::Read {
+                path: path.clone(),
+                source: io::Error::new(io::ErrorKind::InvalidData, source),
+            })?;
+        return parse_project_manifest(&path, contents).map(Some);
     }
 
     if !dir_exists::<Sys>(package_dir)? {

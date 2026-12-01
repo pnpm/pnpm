@@ -27,7 +27,7 @@ use pnpm_executor::{
     run_lifecycle_hook,
 };
 use pnpm_network::redact_and_sanitize;
-use pnpm_package_manifest::safe_read_package_json_from_dir;
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
@@ -116,7 +116,7 @@ pub fn prepare_package<Reporter: self::Reporter>(
 ) -> Result<PreparedPackage, PreparePackageError> {
     let pkg_dir = safe_join_path(git_root_dir, sub_dir)?;
     let manifest =
-        safe_read_package_json_from_dir(&pkg_dir).map_err(PreparePackageError::ReadManifest)?;
+        safe_read_project_manifest_from_dir(&pkg_dir).map_err(PreparePackageError::ReadManifest)?;
 
     let Some(manifest) = manifest else {
         return Ok(PreparedPackage { pkg_dir, should_be_built: false, ignored_build: false });

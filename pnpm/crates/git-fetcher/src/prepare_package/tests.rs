@@ -155,6 +155,29 @@ fn prepare_returns_should_be_built_false_when_manifest_has_no_scripts() {
 }
 
 #[test]
+fn prepare_detects_scripts_in_alternate_manifests() {
+    for (filename, manifest) in [
+        (
+            "package.yaml",
+            "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: echo prepared\n",
+        ),
+        (
+            "package.json5",
+            "{ name: 'alternate-build', version: '1.0.0', scripts: { prepare: 'echo prepared' } }",
+        ),
+    ] {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(filename), manifest).unwrap();
+
+        let result =
+            prepare_package::<SilentReporter>(&opts(true, true), dir.path(), None).unwrap();
+
+        assert!(result.should_be_built, "{filename} scripts should require preparation");
+        assert!(result.ignored_build, "ignore-scripts should skip {filename} preparation");
+    }
+}
+
+#[test]
 fn prepare_ignore_scripts_short_circuits_without_spawn() {
     // The script body would fail if it actually ran, so observing
     // success proves we short-circuited before spawning.
