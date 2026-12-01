@@ -323,15 +323,10 @@ impl NpmrcAuth {
     /// because pinning the registry a lower layer already resolved to is
     /// still a declaration, while the builtin default is not one. The
     /// environment-sourced routes replace whatever they find.
-    pub fn apply_json_env_registries(
-        &mut self,
-        config: &mut Config,
-        declared: &DeclaredRegistries,
-    ) {
-        let _ = self.apply_json_env_registries_tracking(config, declared);
-    }
-
-    pub(crate) fn apply_json_env_registries_tracking(
+    ///
+    /// Returns the file-sourced routes that took effect, for
+    /// [`InferredFileRoutes::warn_effective`].
+    pub(crate) fn apply_json_env_registries(
         &mut self,
         config: &mut Config,
         declared: &DeclaredRegistries,

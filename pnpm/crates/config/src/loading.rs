@@ -277,8 +277,7 @@ impl Config {
         // repo-controlled registries) but before `PNPM_CONFIG_*` (so an
         // explicit `pnpm_config_registry` / `--registry` still wins),
         // pnpm's "CLI > _auth > yaml" precedence.
-        let inferred_file_routes =
-            npmrc_auth.apply_json_env_registries_tracking(self, &declared_registries);
+        let inferred_file_routes = npmrc_auth.apply_json_env_registries(self, &declared_registries);
         self.apply_env_settings::<Sys>(
             &mut explicit,
             &mut declared_registries,
