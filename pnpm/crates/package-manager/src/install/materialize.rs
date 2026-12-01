@@ -123,7 +123,7 @@ pub(super) struct MaterializationDownloads {
     pub(super) store_verification: Option<Arc<crate::StoreVerification>>,
     pub(super) http_client_arc: Arc<ThrottledClient>,
     pub(super) fetch_caches: Option<pnpm_deps_restorer::SharedFetchCaches>,
-    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
 
 pub(super) struct MaterializationLockfiles<'a, 'install> {

@@ -483,7 +483,7 @@ pub(crate) struct FreshFetchingInputs {
     pub(crate) meta_cache: Arc<InMemoryPackageMetaCache>,
     /// See [`crate::DedicatedProjectInstall::caches`].
     pub(crate) fetch_caches: Option<pnpm_deps_restorer::SharedFetchCaches>,
-    pub(crate) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    pub(crate) tool_resolver: Option<crate::SharedToolResolver>,
 }
 
 pub(crate) struct FreshProjectInputs {

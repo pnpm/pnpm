@@ -201,7 +201,7 @@ pub(super) struct SingleAddPreparation {
     /// The workspace projects the add walked, with the manifest it
     /// rewrote, for the install to read instead of walking them again.
     pub(super) workspace: Option<DiscoveredWorkspace>,
-    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
 pub(super) struct AddCatalogCtx {
     pub(super) catalogs: Catalogs,
@@ -216,7 +216,7 @@ pub(super) struct SelectedAddPreparation {
     pub(super) requested_aliases: Vec<BTreeSet<String>>,
     pub(super) catalogs_override: Option<Catalogs>,
     pub(super) workspace_dir: PathBuf,
-    pub(super) tool_resolver: Option<Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
 pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
