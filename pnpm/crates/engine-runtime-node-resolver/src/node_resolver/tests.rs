@@ -449,22 +449,25 @@ async fn release_age_uses_the_whole_utc_release_day_for_an_exact_pin() {
         .await;
     let mut resolver = resolver();
     resolver.node_download_mirrors.insert("release".to_string(), format!("{}/", server.url()));
-    let wanted = WantedDependency {
-        alias: Some("node".to_string()),
-        bare_specifier: Some("runtime:20.0.0".to_string()),
-        ..WantedDependency::default()
-    };
-    let mut opts = ResolveOptions::default();
-    opts.specifier.calc_specifier = true;
-    for (cutoff, immature) in [("2025-03-01T12:00:00Z", true), ("2025-03-02T00:00:00Z", false)] {
-        opts.policy.published_by = Some(cutoff.parse().unwrap());
-        let result = resolver
-            .resolve(&wanted, &opts)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(result.id.as_str(), "node@runtime:20.0.0");
-        assert_eq!(result.policy_violation.is_some(), immature);
+    for selector in ["runtime:20.0.0", "runtime:20.0.0+build.1"] {
+        let wanted = WantedDependency {
+            alias: Some("node".to_string()),
+            bare_specifier: Some(selector.to_string()),
+            ..WantedDependency::default()
+        };
+        let mut opts = ResolveOptions::default();
+        opts.specifier.calc_specifier = true;
+        for (cutoff, immature) in [("2025-03-01T12:00:00Z", true), ("2025-03-02T00:00:00Z", false)]
+        {
+            opts.policy.published_by = Some(cutoff.parse().unwrap());
+            let result = resolver
+                .resolve(&wanted, &opts)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.id.as_str(), "node@runtime:20.0.0");
+            assert_eq!(result.policy_violation.is_some(), immature);
+        }
     }
 }
 

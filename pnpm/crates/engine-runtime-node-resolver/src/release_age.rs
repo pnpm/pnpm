@@ -35,7 +35,8 @@ impl NodeResolver {
         if policy.published_by.is_some()
             && Version::parse(selector).is_ok_and(|version| version.to_string() == selector)
         {
-            releases.retain(|row| row.version == selector);
+            let exact = selector.split('+').next();
+            releases.retain(|row| row.version.split('+').next() == exact);
         }
         let admitted = pick_with_policy(&releases, selector, policy, self.ignore_missing_time);
         let immature = policy.published_by.is_some() && admitted.is_none();
