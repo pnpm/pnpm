@@ -134,7 +134,7 @@ impl ViewArgs {
     pub async fn run(self, config: &Config, dir: &Path) -> miette::Result<String> {
         let package_spec = match self.params.first() {
             Some(spec) => spec.clone(),
-            None => nearest_manifest_name(dir)?,
+            None => nearest_manifest_name(dir.ancestors())?,
         };
         let fields = self.params.get(1..).unwrap_or(&[]);
 
@@ -203,21 +203,16 @@ impl ViewArgs {
     }
 }
 
-/// Find the nearest project manifest's `name`, searching upward from
-/// `start_dir`. A missing manifest is [`ViewError::MissingPackageName`]; a
-/// present-but-invalid manifest (parse error, non-object body, or no `name`)
-/// is [`ViewError::InvalidPackageJson`].
-fn nearest_manifest_name(start_dir: &Path) -> Result<String, ViewError> {
-    let mut dir = start_dir;
-    loop {
+/// Read the first manifest in nearest-to-farthest order.
+fn nearest_manifest_name<'a>(
+    directories: impl IntoIterator<Item = &'a Path>,
+) -> Result<String, ViewError> {
+    for dir in directories {
         if let Some(name) = manifest_name(dir)? {
             return Ok(name);
         }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => return Err(ViewError::MissingPackageName),
-        }
     }
+    Err(ViewError::MissingPackageName)
 }
 
 /// The non-empty `name` of the manifest in `dir`. A body that is not an

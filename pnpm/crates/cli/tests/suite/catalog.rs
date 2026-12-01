@@ -1,6 +1,6 @@
 //! End-to-end `pacquet add` / `pacquet update` auto-cataloging tests.
 
-use assert_cmd::prelude::*;
+use crate::_utils::pacquet_in;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
     Lockfile,
@@ -33,9 +33,8 @@ fn setup() -> (TempDir, std::path::PathBuf, AddMockedRegistry) {
 }
 
 fn pacquet(workspace: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
-    Command::cargo_bin("pnpm")
-        .expect("find the pnpm binary")
-        .with_current_dir(workspace)
+    pacquet_in(workspace)
+        .with_env("PNPM_CONFIG_HOME", workspace.join(".config"))
         .with_args(args)
 }
 

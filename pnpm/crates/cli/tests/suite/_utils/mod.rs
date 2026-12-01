@@ -103,6 +103,12 @@ pub fn pacquet_in(workspace: &Path) -> Command {
         .without_ambient_pnpm_config()
 }
 
+pub fn init_registry_workspace(workspace: &Path, registry: &str) {
+    // An .npmrc alone does not stop project discovery above the fixture.
+    fs::write(workspace.join("pnpm-workspace.yaml"), "{}\n").expect("write workspace marker");
+    fs::write(workspace.join(".npmrc"), format!("registry={registry}\n")).expect("write registry");
+}
+
 /// How long [`wait_for_child`] and [`wait_for_child_output`] give a child
 /// before they stop it and fail the test. A fixture that holds a process
 /// until something cancels it holds for longer than this, so a missed

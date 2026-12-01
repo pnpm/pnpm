@@ -1301,6 +1301,8 @@ fn store_add_warns_which_tarball_in_a_directory_failed() {
     fs::write(dir.join("broken.tgz"), b"incomplete archive").unwrap();
 
     let output = pacquet
+        .with_arg("--dir")
+        .with_arg(&workspace)
         .with_args(["store", "add", "./archives", "--reporter=ndjson"])
         .output()
         .unwrap();
