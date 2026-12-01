@@ -111,7 +111,10 @@ pub use resolve::{
     resolve_package_version,
 };
 pub use unsupported_protocol::UnsupportedProtocolError;
-pub use variant_platforms::VariantPlatforms;
+pub use variant_platforms::{
+    OfflineRuntimeRefreshError,
+    VariantPlatforms,
+};
 pub use verifier::{
     PlannedCanonicalFetches,
     ResolutionPolicyViolation,

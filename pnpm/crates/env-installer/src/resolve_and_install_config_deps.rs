@@ -147,11 +147,7 @@ pub async fn resolve_and_install_config_deps_updating<Reporter: self::Reporter>(
         resolve_optional_subdeps_again(&mut env_lockfile, config_deps, &to_resolve, resolver, opts)
             .await?;
     }
-    if config_deps.is_empty() {
-        env_lockfile.set_resolve_platforms(None);
-    } else {
-        record_resolve_platforms(&mut env_lockfile, opts);
-    }
+    record_resolve_platforms(&mut env_lockfile, config_deps, opts);
     // Removal, migration and resolution can each orphan packages and
     // snapshots; drop them before writing.
     prune_env_lockfile(&mut env_lockfile);

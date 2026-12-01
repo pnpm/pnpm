@@ -37,6 +37,7 @@ use pnpm_lockfile::{
     LockfileResolution,
     PlatformAssetResolution,
     PlatformAssetTarget,
+    PlatformSelector,
     VariationsResolution,
 };
 use pnpm_network::{
@@ -75,6 +76,7 @@ use crate::{
         NodeMirrors,
         UNOFFICIAL_NODE_MIRROR_BASE_URL,
     },
+    normalize_arch::get_normalized_arch,
     parse_node_specifier::{
         NodeSpecifier,
         ParseNodeSpecifierError,
@@ -210,8 +212,7 @@ impl NodeResolver {
                     Box::new(NodeResolverError::InvalidReleaseChannel(err)) as ResolveError
                 })?;
             if locked_on_release_channel(version, &wanted.release_channel) {
-                let resolution =
-                    self.locked_resolution(current, version, &wanted.release_channel).await?;
+                let resolution = self.locked_resolution(current, version).await?;
                 return Ok(Some(node_resolve_result(
                     wanted_dependency,
                     current.id.clone(),
@@ -248,7 +249,7 @@ impl NodeResolver {
     ) -> Result<Vec<PlatformAssetResolution>, ResolveError> {
         match self.read_node_assets(&picked.mirror, &picked.version, &picked.release_channel).await
         {
-            Ok(variants) => Ok(self.platforms.retain(variants)),
+            Ok(variants) => Ok(self.retain_variants(variants)),
             Err(error) if picked.resolved_without_index => {
                 let error = match resolve_node_version_with_auth(
                     &self.http_client,
@@ -320,24 +321,39 @@ impl NodeResolver {
     }
 
     /// The resolution of the runtime locked at `version`. Its downloads are
-    /// read again when the lockfile records them for other platforms.
+    /// read again, from the release channel of `version`, when the lockfile
+    /// records them for other platforms.
     async fn locked_resolution(
         &self,
         current: &CurrentPkg,
         version: &str,
-        release_channel: &str,
     ) -> Result<LockfileResolution, ResolveError> {
-        if !self.platforms.refresh {
+        if !self.platforms.refreshes("node", version)? {
             return Ok(current.resolution.clone());
         }
-        let mirror = self.mirrors.for_channel(release_channel);
+        let release_channel = parse_node_specifier(version)
+            .map_err(|err| Box::new(NodeResolverError::InvalidReleaseChannel(err)) as ResolveError)?
+            .release_channel;
+        let mirror = self.mirrors.for_channel(&release_channel);
         let variants = self
-            .read_node_assets(&mirror, version, release_channel)
+            .read_node_assets(&mirror, version, &release_channel)
             .await
             .map_err(|err| Box::new(err) as ResolveError)?;
         Ok(LockfileResolution::Variations(VariationsResolution {
-            variants: self.platforms.retain(variants),
+            variants: self.retain_variants(variants),
         }))
+    }
+
+    /// `variants` for the `resolve` platforms, whose CPUs are spelled as
+    /// nodejs.org names its archives (`armv7l`, and `x86` on Windows).
+    fn retain_variants(
+        &self,
+        variants: Vec<PlatformAssetResolution>,
+    ) -> Vec<PlatformAssetResolution> {
+        self.platforms.retain_named(variants, |platform| PlatformSelector {
+            cpu: get_normalized_arch(&platform.os, &platform.cpu, None),
+            ..platform.clone()
+        })
     }
 
     /// The specifier an `add node@tool:<spec>` request saves to the

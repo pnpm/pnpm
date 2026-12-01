@@ -28,6 +28,7 @@ use pnpm_resolving_resolver_base::{
     ResolveOptions,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pretty_assertions::assert_eq;
@@ -831,8 +832,6 @@ fn variant_platforms(resolution: &LockfileResolution) -> Vec<(String, String)> {
         .collect()
 }
 
-/// A locked runtime keeps its version and, when the lockfile was resolved
-/// for other platforms, has its downloads read again for `resolve`.
 #[tokio::test]
 async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
     let mut server = mockito::Server::new_async().await;
@@ -858,6 +857,7 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
             platform("win32", "x64", None),
         ]),
         refresh: false,
+        offline: false,
     };
     let mut opts = locked_node_opts(UpdateBehavior::Off, false);
     let current = opts.refresh.current_pkg.as_mut().expect("locked runtime");
@@ -886,5 +886,102 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
     assert_eq!(
         variant_platforms(&refreshed.resolution),
         [("linux".to_string(), "x64".to_string()), ("win32".to_string(), "x64".to_string())],
+    );
+}
+
+fn selector(os: &str, cpu: &str, libc: Option<&str>) -> pnpm_lockfile::PlatformSelector {
+    pnpm_lockfile::PlatformSelector {
+        os: os.to_string(),
+        cpu: cpu.to_string(),
+        libc: libc.map(ToString::to_string),
+    }
+}
+
+fn refreshing(resolve: Vec<pnpm_lockfile::PlatformSelector>, offline: bool) -> VariantPlatforms {
+    VariantPlatforms { resolve: Some(resolve), refresh: true, offline }
+}
+
+fn locked_at(version: &str) -> ResolveOptions {
+    let mut opts = locked_node_opts(UpdateBehavior::Off, false);
+    let current = opts.refresh.current_pkg.as_mut().expect("locked runtime");
+    current.id = format!("node@runtime:{version}").into();
+    current.version = Some(version.to_string());
+    opts
+}
+
+fn wanted_node(spec: &str) -> WantedDependency {
+    WantedDependency {
+        alias: Some("node".to_string()),
+        bare_specifier: Some(spec.to_string()),
+        ..WantedDependency::default()
+    }
+}
+
+#[tokio::test]
+async fn an_offline_refresh_fails_without_a_request() {
+    let mut resolver = resolver();
+    resolver.platforms = refreshing(vec![selector("linux", "x64", Some("glibc"))], true);
+    let err = resolver
+        .resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0-rc.1"))
+        .await
+        .unwrap_err();
+    assert!(err.is::<pnpm_resolving_resolver_base::OfflineRuntimeRefreshError>(), "{err}");
+}
+
+#[tokio::test]
+async fn a_stable_lock_kept_for_another_channel_is_read_from_the_release_mirror() {
+    let mut server = mockito::Server::new_async().await;
+    let rc = server
+        .mock("GET", mockito::Matcher::Regex("^/download/rc/".to_string()))
+        .expect(0)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.mirrors.node_download_mirrors.insert(
+        "release".to_string(),
+        format!("{}/download/release/", server.url()),
+    );
+    resolver.platforms = refreshing(vec![selector("linux", "x64", Some("glibc"))], false);
+    let _ = resolver.resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0")).await;
+    rc.assert_async().await;
+}
+
+const SHASUMS_FOR_ARM_AND_IA32: &str = "\
+ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v22.11.0-rc.1-linux-x64.tar.gz
+a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  node-v22.11.0-rc.1-linux-armv7l.tar.gz
+b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  node-v22.11.0-rc.1-win-x86.zip
+";
+
+#[tokio::test]
+async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/rc/v22.11.0-rc.1/SHASUMS256.txt")
+        .with_body(SHASUMS_FOR_ARM_AND_IA32)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.platforms = refreshing(
+        vec![selector("linux", "arm", Some("glibc")), selector("win32", "ia32", None)],
+        false,
+    );
+    let result = resolver
+        .resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0-rc.1"))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut platforms = variant_platforms(&result.resolution);
+    platforms.sort();
+    assert_eq!(
+        platforms,
+        [("linux".to_string(), "armv7l".to_string()), ("win32".to_string(), "x86".to_string())],
     );
 }

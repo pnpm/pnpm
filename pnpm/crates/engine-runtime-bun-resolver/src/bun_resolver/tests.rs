@@ -157,8 +157,6 @@ a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  bun-darwin-aar
 b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  bun-windows-x64.zip
 ";
 
-/// A locked runtime keeps its version and, when the lockfile was resolved
-/// for other platforms, has its downloads read again for `resolve`.
 #[tokio::test]
 async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
     use pnpm_lockfile::{
@@ -192,6 +190,7 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
                 platform("darwin", "arm64", None),
             ]),
             refresh: true,
+            offline: false,
         });
     let opts = ResolveOptions {
         refresh: ResolutionRefreshOptions {

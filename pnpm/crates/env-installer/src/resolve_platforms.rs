@@ -7,12 +7,18 @@ use crate::{
     manifest_lockfile::runs_on_any,
     options::ConfigDepsInstallOptions,
 };
-use pnpm_lockfile::EnvLockfile;
+use pnpm_lockfile::{
+    EnvLockfile,
+    PackageKey,
+    package_manager_closure,
+};
 use pnpm_package_is_installable::{
     SupportedArchitectures,
     SupportedPlatform,
 };
+use pnpm_workspace_state::ConfigDependency;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// Whether the config dependencies of `env_lockfile` were resolved for
 /// `resolve_platforms`, or for every platform when it is `None`.
@@ -25,14 +31,25 @@ pub(crate) fn covers_resolve_platforms(
 }
 
 /// Record that the config dependencies were resolved for the platforms
-/// `opts` names.
+/// `opts` names. A config dependency the env lockfile keeps without a
+/// declaration, as a bootstrap pass does, is not resolved again, so the
+/// record stays as it was while one is there.
 pub(crate) fn record_resolve_platforms(
     env_lockfile: &mut EnvLockfile,
+    config_deps: &BTreeMap<String, ConfigDependency>,
     opts: &ConfigDepsInstallOptions<'_>,
 ) {
-    env_lockfile.set_resolve_platforms(opts.lockfile.resolve_platforms.map(
-        SupportedPlatform::sorted_names,
-    ));
+    let recorded = &env_lockfile.root_importer_mut().config_dependencies;
+    if recorded
+        .keys()
+        .any(|name| !config_deps.contains_key(name))
+    {
+        return;
+    }
+    let resolve_platforms = (!recorded.is_empty())
+        .then(|| opts.lockfile.resolve_platforms.map(SupportedPlatform::sorted_names))
+        .flatten();
+    env_lockfile.set_resolve_platforms(resolve_platforms);
 }
 
 /// The optional subdependencies of config dependencies the env lockfile
@@ -40,9 +57,19 @@ pub(crate) fn record_resolve_platforms(
 pub(crate) struct OptionalPackageFilter(Option<SupportedArchitectures>);
 
 impl OptionalPackageFilter {
-    pub(crate) fn new(opts: &ConfigDepsInstallOptions<'_>) -> Self {
+    /// The filter for the optional subdependencies of `parent`. A parent
+    /// that `packageManagerDependencies` reaches as well keeps every
+    /// platform, since the pinned pnpm runs on every machine.
+    pub(crate) fn new(
+        env_lockfile: &EnvLockfile,
+        parent: Option<&PackageKey>,
+        opts: &ConfigDepsInstallOptions<'_>,
+    ) -> Self {
+        let shared =
+            parent.is_some_and(|parent| package_manager_closure(env_lockfile).contains(parent));
         Self(
             opts.lockfile.resolve_platforms
+                .filter(|_| !shared)
                 .map(<[_]>::to_vec)
                 .map(SupportedArchitectures::Platforms),
         )

@@ -262,6 +262,7 @@ fn runtime_platforms(config: &Config) -> pnpm_resolving_resolver_base::VariantPl
     pnpm_resolving_resolver_base::VariantPlatforms {
         resolve: config.tool_platforms().0,
         refresh: false,
+        offline: config.offline,
     }
 }
 

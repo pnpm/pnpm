@@ -15,9 +15,19 @@ use std::collections::HashSet;
 /// Retain only the `packages:` / `snapshots:` entries reachable from
 /// `importers["."]`.
 pub fn prune_env_lockfile(env: &mut EnvLockfile) {
-    let mut reachable: HashSet<PackageKey> = HashSet::new();
-    let mut pending: Vec<PackageKey> = direct_keys(env);
+    let reachable = reachable_keys(env, direct_keys(env, true));
+    env.packages.retain(|key, _| reachable.contains(key));
+    env.snapshots.retain(|key, _| reachable.contains(key));
+}
 
+/// The packages `packageManagerDependencies` reaches.
+#[must_use]
+pub fn package_manager_closure(env: &EnvLockfile) -> HashSet<PackageKey> {
+    reachable_keys(env, direct_keys(env, false))
+}
+
+fn reachable_keys(env: &EnvLockfile, mut pending: Vec<PackageKey>) -> HashSet<PackageKey> {
+    let mut reachable: HashSet<PackageKey> = HashSet::new();
     while let Some(key) = pending.pop() {
         if !reachable.insert(key.clone()) {
             continue;
@@ -27,9 +37,7 @@ pub fn prune_env_lockfile(env: &mut EnvLockfile) {
         };
         pending.extend(snapshot_keys(snapshot));
     }
-
-    env.packages.retain(|key, _| reachable.contains(key));
-    env.snapshots.retain(|key, _| reachable.contains(key));
+    reachable
 }
 
 /// Retain declared config roots, preserving package-manager dependencies.
@@ -44,14 +52,16 @@ pub fn retain_config_dependencies(
     importer.config_dependencies.len() != before
 }
 
-/// The package keys the root importer depends on directly. A specifier that
+/// The package keys the root importer depends on directly, without its
+/// config dependencies unless `with_config_dependencies`. A specifier that
 /// does not parse as a key names nothing in `snapshots:`, so it is dropped.
-fn direct_keys(env: &EnvLockfile) -> Vec<PackageKey> {
+fn direct_keys(env: &EnvLockfile, with_config_dependencies: bool) -> Vec<PackageKey> {
     let Some(importer) = env.importers.get(EnvLockfile::ROOT_IMPORTER_KEY) else {
         return Vec::new();
     };
     importer.config_dependencies
         .iter()
+        .filter(|_| with_config_dependencies)
         .chain(importer.package_manager_dependencies.iter().flatten())
         .filter_map(|(name, spec)| format!("{name}@{}", spec.version).parse::<PackageKey>().ok())
         .collect()

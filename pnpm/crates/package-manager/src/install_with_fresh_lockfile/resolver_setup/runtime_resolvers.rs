@@ -16,6 +16,7 @@ pub(super) fn runtime_resolvers(
     let platforms = VariantPlatforms {
         resolve: inputs.config.tool_platforms().0,
         refresh: refreshes_variants(inputs),
+        offline: inputs.config.offline,
     };
     let mut node_resolver = inputs.node_resolver();
     node_resolver.platforms = platforms.clone();

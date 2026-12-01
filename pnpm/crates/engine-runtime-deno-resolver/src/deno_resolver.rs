@@ -109,7 +109,7 @@ impl DenoResolver {
         };
         let version_spec = normalize_runtime_spec(version_spec);
         if let Some((current, version)) = opts.refresh.kept_runtime() {
-            let resolution = if self.platforms.refresh {
+            let resolution = if self.platforms.refreshes("deno", version)? {
                 LockfileResolution::Variations(VariationsResolution {
                     variants: self.read_assets(version).await?,
                 })

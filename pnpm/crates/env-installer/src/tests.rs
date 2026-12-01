@@ -404,3 +404,5 @@ mod streaming;
 mod server_type;
 
 mod release_age;
+
+mod resolve_platforms;
