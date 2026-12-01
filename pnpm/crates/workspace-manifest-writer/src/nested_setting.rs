@@ -201,7 +201,6 @@ fn set_field(
     let (field, parents) = fields.split_last().expect("the caller checked for a field");
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
-        // A delete finds nothing past a missing key or a non-mapping parent.
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {
             return Ok(false);
         }

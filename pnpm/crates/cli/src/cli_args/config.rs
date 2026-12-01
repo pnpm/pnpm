@@ -92,7 +92,7 @@ pub enum ConfigSubcommand {
     /// Print the config value at the provided property path, such as
     /// `nodeVersion` or `catalog.react`.
     Get(ConfigGetArgs),
-    /// Remove the config key from the config file.
+    /// Remove a config key or a nested field of a YAML setting.
     Delete(ConfigDeleteArgs),
     /// Show all the config settings.
     List(ConfigListArgs),
