@@ -204,8 +204,13 @@ fn create_policy_range_specifier_in_version_errors() {
 
 #[test]
 fn create_policy_wildcard_with_version_errors() {
-    let err = create_package_version_policy(["is-*@1.0.0"]).expect_err("must reject");
-    assert!(matches!(err, VersionPolicyError::NamePatternInVersionUnion { .. }), "got: {err:?}");
+    for spec in ["is-*@1.0.0", "@scope/pkg-?@1.0.0", "pkg-?@1.0.0 || 2.0.0"] {
+        let err = create_package_version_policy([spec]).expect_err("must reject");
+        assert!(
+            matches!(err, VersionPolicyError::NamePatternInVersionUnion { .. }),
+            "got: {err:?}",
+        );
+    }
 }
 
 #[test]
