@@ -375,9 +375,9 @@ When enabled with `nodeLinker: isolated`, `node_modules` contains only symlinks 
 
 In the central virtual store, each package is hard linked into a directory whose name is the hash of its dependency graph. As a result, all projects on the system can symlink their dependencies from this shared location on disk. This approach is conceptually similar to how [NixOS manages packages], using dependency graph hashes to create isolated and shareable package directories in the Nix store.
 
-Dependency build output is shared across checkouts by default. A build can read workspace files, tools, or environment variables that are not part of its cache key, so a later checkout can reuse output produced by the first. Add a package to [`sideEffectsCache.exclude`](./build.md#sideeffectscacheexclude) when its output must be built separately in each checkout. Its dependents also get checkout-specific slots.
-
 > This should not be confused with the global content-addressable store. The actual package files are still hard linked from the content-addressable store, but instead of being linked directly into `node_modules/.pnpm`, they are linked into the global virtual store.
+
+pnpm shares dependency build output across checkouts by default. A build can read workspace files, tools, or environment variables that are not part of its cache key, so a later checkout can reuse output produced by the first. Add a package to [`sideEffectsCache.exclude`](./build.md#sideeffectscacheexclude) when each checkout must build it separately. Its dependents also get checkout-specific directories.
 
 Using a global virtual store can speed up installations when a warm cache is available. However, in CI environments (where caches are typically absent), it may slow down installation.
 
