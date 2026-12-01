@@ -989,7 +989,10 @@ fn patch_commit_in_process_diffs_reordered_lines_within_its_deadline() {
     let started = std::time::Instant::now();
     let patched = apply_in_process_diff("reordered.js", Some(&before), Some(&after));
 
-    assert_eq!(patched.as_deref(), Some(after.as_str()));
+    assert!(
+        patched.as_deref() == Some(after.as_str()),
+        "the patched file is not the reordered one",
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
 }
 
@@ -997,7 +1000,11 @@ fn patch_commit_in_process_diffs_reordered_lines_within_its_deadline() {
 fn patch_commit_in_process_adds_and_deletes_large_files() {
     let contents = "line\n".repeat(50_000);
 
-    assert_eq!(apply_in_process_diff("added.js", None, Some(&contents)), Some(contents.clone()));
+    assert!(
+        apply_in_process_diff("added.js", None, Some(&contents)).as_deref()
+            == Some(contents.as_str()),
+        "the added file does not match",
+    );
     assert_eq!(apply_in_process_diff("deleted.js", Some(&contents), None), None);
 }
 

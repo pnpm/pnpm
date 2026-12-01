@@ -8,7 +8,10 @@ use std::{
     collections::BTreeSet,
     fmt,
     path::Path,
-    time::Duration,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 mod snapshot;
@@ -19,8 +22,9 @@ mod tests;
 
 const MAX_DIFF_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_DIFF_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
-/// Past this, a file gets a coarser but still valid diff instead of a minimal one.
-const MAX_FILE_DIFF_DURATION: Duration = Duration::from_secs(1);
+/// The time one patch commit spends on minimal diffs. Files diffed after it
+/// passes get a coarser but still valid diff.
+const MAX_DIFF_DURATION: Duration = Duration::from_secs(1);
 pub(super) const MAX_DIFF_LINES: usize = 100_000;
 
 #[cfg(any(target_family = "wasm", test))]
@@ -34,9 +38,15 @@ pub(super) fn diff_folders_in_process(
         .keys()
         .chain(after.files.keys())
         .collect();
+    let deadline = Instant::now() + MAX_DIFF_DURATION;
     let mut output = String::new();
     for name in names {
-        append_changed_file_diff(&mut output, name, before.files.get(name), after.files.get(name))?;
+        append_changed_file_diff(
+            &mut output,
+            name,
+            [before.files.get(name), after.files.get(name)],
+            deadline,
+        )?;
     }
     Ok(output)
 }
@@ -73,8 +83,8 @@ fn reject_directory_to_file_replacements(
 fn append_changed_file_diff(
     output: &mut String,
     name: &Path,
-    before: Option<&DiffFile>,
-    after: Option<&DiffFile>,
+    [before, after]: [Option<&DiffFile>; 2],
+    deadline: Instant,
 ) -> Result<(), PatchCommitError> {
     let contents_changed = contents_changed(before, after);
     if !contents_changed && same_kind_and_mode(before, after) {
@@ -107,7 +117,7 @@ fn append_changed_file_diff(
     if !contents_changed {
         return Ok(());
     }
-    file_patch(output, before, after, &path)
+    file_patch(output, [before, after], &path, deadline)
 }
 
 #[cfg(any(target_family = "wasm", test))]
@@ -230,9 +240,9 @@ fn append_mode_line(output: &mut String, label: &str, mode: &str) {
 #[cfg(any(target_family = "wasm", test))]
 fn file_patch(
     output: &mut String,
-    before: Option<&DiffFile>,
-    after: Option<&DiffFile>,
+    [before, after]: [Option<&DiffFile>; 2],
     path: &str,
+    deadline: Instant,
 ) -> Result<(), PatchCommitError> {
     let before_text = diff_file_text(before, path)?;
     let after_text = diff_file_text(after, path)?;
@@ -240,7 +250,7 @@ fn file_patch(
         &mut DiffOutputWriter { output, limit: MAX_DIFF_OUTPUT_BYTES },
         [&diff_filename("a", before, path), &diff_filename("b", after, path)],
         [before_text, after_text],
-        MAX_FILE_DIFF_DURATION,
+        deadline,
     )
     .map_err(|_| PatchCommitError::DiffOutputTooLarge {
         stream: "stdout",

@@ -5,25 +5,25 @@
 
 use std::{
     fmt,
-    time::Duration,
+    time::Instant,
 };
 
 const CONTEXT_LINES: usize = 3;
 
 /// Writes the `---`, `+++` and hunk lines of one file's text change.
 ///
-/// Past `timeout`, the hunks are coarser but still apply.
+/// Past `deadline`, the hunks are coarser but still apply.
 pub(super) fn write_text_patch(
     output: &mut impl fmt::Write,
     [old_name, new_name]: [&str; 2],
     [old_text, new_text]: [&str; 2],
-    timeout: Duration,
+    deadline: Instant,
 ) -> fmt::Result {
     let old_lines: Vec<_> = old_text.split_inclusive('\n').collect();
     let new_lines: Vec<_> = new_text.split_inclusive('\n').collect();
     let diff = similar::TextDiff::configure()
         .algorithm(similar::Algorithm::Myers)
-        .timeout(timeout)
+        .deadline(deadline)
         .diff_slices(&old_lines, &new_lines);
     writeln!(output, "--- {old_name}\n+++ {new_name}")?;
     for hunk in diff.grouped_ops(CONTEXT_LINES) {
