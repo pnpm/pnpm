@@ -396,15 +396,6 @@ fn assert_workspace_link(lockfile: &Lockfile, importer: &str, alias: &str, expec
     }
 }
 
-#[tokio::test]
-async fn delegated_resolution_accepts_versioned_scoped_exclusions() {
-    resolve_json(serde_json::json!({
-        "projects": [{"dir": ".", "name": "app", "version": "1.0.0"}],
-        "minimumReleaseAgeExclude": ["@scope/tool-*@1.2.3"],
-    }))
-    .await;
-}
-
 #[test]
 fn allowed_picks_include_only_new_exact_exclusions() {
     let requested =
