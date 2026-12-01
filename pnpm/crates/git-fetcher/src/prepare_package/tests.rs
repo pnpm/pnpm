@@ -180,6 +180,23 @@ fn prepare_runs_scripts_from_alternate_manifests() {
 }
 
 #[test]
+fn prepare_keeps_package_json_created_by_a_script() {
+    let dir = tempdir().unwrap();
+    fs::write(
+        dir.path().join("package.yaml"),
+        "name: alternate-build\nversion: 1.0.0\nscripts:\n  prepare: node -e \"const fs=require('fs'); fs.writeFileSync('built.json', JSON.stringify({name:'built-package',version:'1.0.0'})); fs.unlinkSync('package.json'); fs.renameSync('built.json','package.json')\"\n",
+    )
+    .unwrap();
+
+    prepare_package::<SilentReporter>(&opts(true, false), dir.path(), None).unwrap();
+
+    let generated_manifest = fs::read(dir.path().join("package.json")).unwrap();
+    let generated_manifest: serde_json::Value =
+        serde_json::from_slice(&generated_manifest).unwrap();
+    assert_eq!(generated_manifest["name"], "built-package");
+}
+
+#[test]
 fn prepare_ignore_scripts_short_circuits_without_spawn() {
     // The script body would fail if it actually ran, so observing
     // success proves we short-circuited before spawning.
