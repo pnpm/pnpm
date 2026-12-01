@@ -182,11 +182,11 @@ pub fn create_configured_registry_resolver(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun)),
         ));
-        let authenticate = config.tls.strict_ssl.unwrap_or(true);
-        chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), authenticate)));
+        let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+        chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), auth)));
         let (resolve, required) = config.tool_platforms();
         chain.push(Box::new(
-            pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, authenticate)
+            pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
                 .with_platforms(resolve, required),
         ));
     }

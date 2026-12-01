@@ -1,12 +1,20 @@
 use super::{
     ReadYarnReleasesError,
+    YarnRelease,
     asset_variants,
-    parse_releases,
-    pick_token,
-    status_help,
+    releases_from_github,
+    yarn_status_help,
 };
+use pnpm_github_releases::GithubApi;
 use pnpm_lockfile::LockfileResolution;
 use pretty_assertions::assert_eq;
+
+const RELEASES_URL: &str = "https://api.github.com/repos/yarnpkg/zpm/releases?per_page=100";
+
+pub(crate) fn parse_releases(body: &str) -> Result<Vec<YarnRelease>, ReadYarnReleasesError> {
+    let releases = GithubApi::parse_releases(RELEASES_URL, body)?;
+    Ok(releases_from_github(releases))
+}
 
 /// Shaped like the `yarnpkg/zpm` release API's answer, down to the
 /// target triples and `sha256:<hex>` digests it reports.
@@ -36,20 +44,11 @@ fn releases_body(extra_assets: &str) -> String {
     )
 }
 
-/// Sending a credential gives 401 a cause the anonymous advice does not
-/// cover, so the help has to follow which request was actually made.
 #[test]
 fn a_rejected_credential_is_not_reported_as_an_anonymous_rate_limit() {
-    assert!(status_help(401, true).contains("rejected the credential"));
-    assert!(status_help(403, true).contains("authenticated request"));
-    assert!(status_help(403, false).contains("rate-limits anonymous"));
-}
-
-/// A project that relaxed certificate verification does not spend a GitHub
-/// credential on the connection it relaxed.
-#[test]
-fn no_token_is_sent_when_authentication_is_withheld() {
-    assert_eq!(pick_token(false, Some("gh".to_string()), Some("github".to_string())), None);
+    assert!(yarn_status_help(401, true, None).contains("rejected the credential"));
+    assert!(yarn_status_help(403, true, None).contains("authenticated request"));
+    assert!(yarn_status_help(403, false, None).contains("rate-limits anonymous"));
 }
 
 #[test]
@@ -165,29 +164,4 @@ fn a_release_without_archives_is_an_error() {
     let releases = parse_releases(&releases_body("")).expect("parse the release list");
     let error = asset_variants(&releases[1]).expect_err("a release with no assets cannot resolve");
     assert!(matches!(error, ReadYarnReleasesError::NoUsableAssets { .. }), "{error:?}");
-}
-
-#[test]
-fn gh_token_outranks_github_token() {
-    let token = pick_token(true, Some("gh".to_string()), Some("github".to_string()));
-    assert_eq!(token.as_deref(), Some("gh"));
-}
-
-#[test]
-fn a_blank_token_reads_as_no_token() {
-    assert_eq!(pick_token(true, Some("  ".to_string()), None), None);
-    assert_eq!(pick_token(true, Some(String::new()), Some(String::new())), None);
-    assert_eq!(pick_token(true, None, None), None);
-}
-
-#[test]
-fn a_blank_override_falls_through_to_the_other_token() {
-    let token = pick_token(true, Some(String::new()), Some("github".to_string()));
-    assert_eq!(token.as_deref(), Some("github"));
-}
-
-#[test]
-fn a_token_is_trimmed() {
-    let token = pick_token(true, None, Some(" github \n".to_string()));
-    assert_eq!(token.as_deref(), Some("github"));
 }

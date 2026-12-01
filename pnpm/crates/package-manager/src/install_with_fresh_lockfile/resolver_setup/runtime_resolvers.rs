@@ -23,13 +23,13 @@ pub(super) fn runtime_resolvers(
         ),
         Box::new(YarnResolver::new(
             Arc::clone(inputs.fetching.http_client),
-            inputs.config.tls.strict_ssl.unwrap_or(true),
+            pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
         )),
         // Last, so that a built-in tool's own resolver answers for its name.
         Box::new(
             ToolRegistryResolver::new(
                 Arc::clone(inputs.fetching.http_client),
-                inputs.config.tls.strict_ssl.unwrap_or(true),
+                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
             )
             .with_platforms(resolve, required)
             .with_variant_refresh(inputs.project.lockfile.is_some_and(|lockfile| {

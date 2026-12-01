@@ -2,8 +2,8 @@ use super::variants;
 use crate::{
     asset::AssetError,
     entry::Entry,
-    release::Release,
 };
+use pnpm_github_releases::Release;
 use pnpm_lockfile::{
     BinaryArchive,
     BinarySpec,

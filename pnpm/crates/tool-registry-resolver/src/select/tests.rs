@@ -8,8 +8,8 @@ use crate::{
         EntryError,
     },
     expression::ExpressionError,
-    release::Release,
 };
+use pnpm_github_releases::Release;
 use pretty_assertions::assert_eq;
 
 fn releases(tags: &[&str]) -> Vec<Release> {

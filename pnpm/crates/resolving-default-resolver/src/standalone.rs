@@ -129,9 +129,9 @@ pub fn build_standalone_chain(
             BunResolver::new(Arc::clone(http_client), Arc::clone(&npm_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun)),
         ));
-        let authenticate = config.tls.strict_ssl.unwrap_or(true);
-        chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), authenticate)));
-        chain.push(Box::new(ToolRegistryResolver::new(Arc::clone(http_client), authenticate)));
+        let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+        chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
+        chain.push(Box::new(ToolRegistryResolver::new(Arc::clone(http_client), auth)));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(crate::UnavailableToolResolver));

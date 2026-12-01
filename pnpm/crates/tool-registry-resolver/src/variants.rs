@@ -2,6 +2,7 @@
 //! platform, each with its hash.
 
 use pnpm_crypto_shasums_file::sha256_hex_to_sri;
+use pnpm_github_releases::Release;
 use pnpm_lockfile::{
     BinaryArchive,
     BinaryResolution,
@@ -27,7 +28,6 @@ use crate::{
         Target,
         targets,
     },
-    release::Release,
 };
 
 /// One platform's download, before its hash is known.

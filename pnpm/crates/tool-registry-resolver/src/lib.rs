@@ -6,6 +6,7 @@
 extern crate pnpm_http as reqwest;
 
 pub use error::ToolResolverError;
+pub use pnpm_github_releases::GitHubAuth;
 pub use pnpm_lockfile::PlatformSelector;
 pub use resolver::{
     RESOLVED_VIA,

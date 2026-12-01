@@ -5431,9 +5431,11 @@ name = "pnpm-engine-pm-yarn-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
+ "jiff 1.0.3",
  "miette 7.6.0",
  "node-semver",
  "pnpm-crypto-shasums-file",
+ "pnpm-github-releases",
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",
@@ -5441,7 +5443,6 @@ dependencies = [
  "pnpm-tool-protocol",
  "pretty_assertions",
  "reqwest",
- "serde",
  "serde_json",
  "ssri",
  "tokio",
@@ -5824,6 +5825,23 @@ dependencies = [
  "url",
  "yaml_serde",
  "yamlpath",
+]
+
+[[package]]
+name = "pnpm-github-releases"
+version = "0.0.1"
+dependencies = [
+ "derive_more",
+ "jiff 1.0.3",
+ "mockito",
+ "pnpm-env-replace",
+ "pnpm-http",
+ "pnpm-network",
+ "pretty_assertions",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -7160,6 +7178,7 @@ dependencies = [
  "node-semver",
  "pnpm-crypto-shasums-file",
  "pnpm-detect-libc",
+ "pnpm-github-releases",
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",

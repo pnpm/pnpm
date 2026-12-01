@@ -2,10 +2,12 @@ use super::{
     YarnResolverError,
     pick_release,
 };
-use crate::read_yarn_releases::parse_releases;
+use crate::read_yarn_releases::releases_from_github;
+use pnpm_github_releases::GithubApi;
 
 fn releases() -> Vec<crate::read_yarn_releases::YarnRelease> {
-    parse_releases(
+    let parsed = GithubApi::parse_releases(
+        "https://api.github.com/repos/yarnpkg/zpm/releases?per_page=100",
         r#"[
           { "tag_name": "v6.0.0-rc.19", "assets": [] },
           { "tag_name": "v6.0.0-rc.18", "assets": [] },
@@ -13,7 +15,8 @@ fn releases() -> Vec<crate::read_yarn_releases::YarnRelease> {
           { "tag_name": "not-a-version", "assets": [] }
         ]"#,
     )
-    .expect("parse the release list")
+    .expect("parse the release list");
+    releases_from_github(parsed)
 }
 
 fn picked(version_spec: &str) -> Option<String> {

@@ -27,6 +27,7 @@ crates = [
   "pnpm-ffi-webcontainer",
   "pnpm-fs",
   "pnpm-git-utils",
+  "pnpm-github-releases",
   "pnpm-graph-hasher",
   "pnpm-http",
   "pnpm-install-coordinator",
@@ -305,7 +306,7 @@ pnpm-deps-path = 2
 pnpm-deps-restorer = 34
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
-pnpm-engine-pm-yarn-resolver = 6
+pnpm-engine-pm-yarn-resolver = 7
 pnpm-engine-runtime-bun-resolver = 8
 pnpm-engine-runtime-deno-resolver = 7
 pnpm-engine-runtime-node-resolver = 7
@@ -320,6 +321,7 @@ pnpm-fs-packlist = 3
 pnpm-git-fetcher = 12
 pnpm-git-utils = 1
 pnpm-github-actions = 8
+pnpm-github-releases = 3
 pnpm-global = 6
 pnpm-graph-hasher = 3
 pnpm-hooks = 5
@@ -369,7 +371,7 @@ pnpm-rust-toolchain = 9
 pnpm-store-dir = 9
 pnpm-tarball = 8
 pnpm-testing-utils-registry = 5
-pnpm-tool-registry-resolver = 7
+pnpm-tool-registry-resolver = 8
 pnpm-version-policy = 1
 pnpm-versioning = 4
 pnpm-wasm-host = 1
@@ -427,6 +429,7 @@ pnpm-executor = 2
 pnpm-exportable-manifest = 4
 pnpm-git-fetcher = 7
 pnpm-github-actions = 3
+pnpm-github-releases = 2
 pnpm-global = 2
 pnpm-hooks = 1
 pnpm-injected-deps-syncer = 5

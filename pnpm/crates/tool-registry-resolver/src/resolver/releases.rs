@@ -6,6 +6,11 @@ use node_semver::{
     Version,
 };
 
+use pnpm_github_releases::{
+    PAGE_SIZE,
+    Release,
+};
+
 use super::{
     MAX_PAGES,
     ToolRegistryResolver,
@@ -13,10 +18,7 @@ use super::{
 use crate::{
     entry::Entry,
     error::ToolResolverError,
-    release::{
-        PAGE_SIZE,
-        Release,
-    },
+    release::ReleaseError,
     select::{
         candidates,
         select,
@@ -75,6 +77,7 @@ impl ToolRegistryResolver {
             let releases = self.github
                 .releases(&self.http_client, repository, page)
                 .await
+                .map_err(ReleaseError::from)
                 .map_err(ToolResolverError::Release)?;
             let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
             let published: Vec<_> = found
@@ -109,6 +112,7 @@ impl ToolRegistryResolver {
             let release = self.github
                 .release_by_tag(&self.http_client, repository, &tag)
                 .await
+                .map_err(ReleaseError::from)
                 .map_err(ToolResolverError::Release)?;
             let releases: Vec<Release> = release.into_iter().collect();
             let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;

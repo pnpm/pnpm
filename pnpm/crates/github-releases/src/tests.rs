@@ -1,11 +1,49 @@
 use super::{
     GITHUB_API_URL,
+    GitHubAuth,
     GithubApi,
     Release,
     ReleaseAsset,
     status_help,
 };
+use pnpm_env_replace::EnvVar;
 use pretty_assertions::assert_eq;
+
+struct EnvWithBoth;
+impl EnvVar for EnvWithBoth {
+    fn var(name: &str) -> Option<String> {
+        match name {
+            "GH_TOKEN" => Some("gh-token".to_string()),
+            "GITHUB_TOKEN" => Some("github-token".to_string()),
+            _ => None,
+        }
+    }
+}
+
+struct EnvWithWhitespaceGhToken;
+impl EnvVar for EnvWithWhitespaceGhToken {
+    fn var(name: &str) -> Option<String> {
+        match name {
+            "GH_TOKEN" => Some("   ".to_string()),
+            "GITHUB_TOKEN" => Some("  github-token\n".to_string()),
+            _ => None,
+        }
+    }
+}
+
+struct EmptyEnv;
+impl EnvVar for EmptyEnv {
+    fn var(_name: &str) -> Option<String> {
+        None
+    }
+}
+
+struct BlankEnv;
+impl EnvVar for BlankEnv {
+    fn var(_name: &str) -> Option<String> {
+        Some("  ".to_string())
+    }
+}
 
 #[test]
 fn a_release_reads_what_the_resolver_needs() {
@@ -42,11 +80,25 @@ fn a_release_reads_what_the_resolver_needs() {
 }
 
 #[test]
-fn a_credential_is_never_read_for_another_address() {
-    let api = GithubApi::new("http://127.0.0.1:1/", true);
-    assert_eq!(api.url, "http://127.0.0.1:1");
-    assert!(api.token.is_none());
-    assert!(GithubApi::new(GITHUB_API_URL, false).token.is_none());
+fn a_credential_is_never_read_for_another_address_or_anonymous_policy() {
+    let other_host = GithubApi::new::<EnvWithBoth>("http://127.0.0.1:1/", GitHubAuth::FromEnv);
+    assert_eq!(other_host.url, "http://127.0.0.1:1");
+    assert!(other_host.token.is_none());
+
+    let anonymous = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::Anonymous);
+    assert!(anonymous.token.is_none());
+}
+
+#[test]
+fn gh_token_outranks_github_token_and_whitespace_is_ignored() {
+    let both = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::FromEnv);
+    assert_eq!(both.token.as_deref(), Some("gh-token"));
+
+    let fallback = GithubApi::new::<EnvWithWhitespaceGhToken>(GITHUB_API_URL, GitHubAuth::FromEnv);
+    assert_eq!(fallback.token.as_deref(), Some("github-token"));
+
+    assert!(GithubApi::new::<EmptyEnv>(GITHUB_API_URL, GitHubAuth::FromEnv).token.is_none());
+    assert!(GithubApi::new::<BlankEnv>(GITHUB_API_URL, GitHubAuth::FromEnv).token.is_none());
 }
 
 #[test]
