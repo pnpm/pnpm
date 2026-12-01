@@ -9,6 +9,7 @@ patchedDependencies:
   normalize-registry-url@2.0.1: normalize-registry-url@2.0.1.patch
   picomatch@2.3.2: picomatch@2.3.2.patch
   picomatch@4.0.7: picomatch@4.0.7.patch
+  tar@7.5.24: tar@7.5.24.patch
   unrs-resolver@1.13.0: unrs-resolver@1.13.0.patch
 
 patchesDir: .
