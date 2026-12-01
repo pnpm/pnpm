@@ -39,9 +39,9 @@ fn check_runtime_download_diagnostics(workspace_dir_env: Option<&str>) {
         .mock("GET", checksums_path.as_str())
         .with_status(404)
         .create();
-    let _index = server
+    let index = server
         .mock("GET", format!("{mirror_path}/index.json").as_str())
-        .with_status(404)
+        .with_body(r#"[{"version":"v24.19.0","date":"2020-01-01"}]"#)
         .create();
     let project = root.path().join("project");
     fs::create_dir_all(&project).unwrap();
@@ -86,6 +86,7 @@ fn check_runtime_download_diagnostics(workspace_dir_env: Option<&str>) {
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
+    index.assert();
     checksums.assert();
     let checksums_url = format!("{}{checksums_path}", server.url());
     let unwrapped_stderr = stderr
