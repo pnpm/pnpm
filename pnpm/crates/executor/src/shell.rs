@@ -74,10 +74,10 @@ fn configured_script_shell(script_shell: Option<&Path>) -> Option<&Path> {
     script_shell.filter(|path| !path.as_os_str().is_empty())
 }
 
-/// The default POSIX shell, the one Node.js's `shell: true` and npm's
-/// `script-shell` use. An absolute path, because a script's `PATH` starts with
-/// dependency `.bin` directories and a bare `sh` would resolve to a
-/// dependency's bin of that name.
+/// The shell scripts run with outside Windows when `scriptShell` is unset,
+/// the same one Node.js's `shell: true` uses.
+// Absolute, because a script's `PATH` starts with dependency `.bin`
+// directories, where a bare `sh` could resolve to a dependency's bin.
 const POSIX_SHELL: &str = if cfg!(target_os = "android") { "/system/bin/sh" } else { "/bin/sh" };
 
 /// Pick the shell to spawn a lifecycle script under.

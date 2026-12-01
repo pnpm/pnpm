@@ -39,8 +39,8 @@ pub struct ScriptExecutionOptions<'a> {
     /// nothing was shipped beside the executable.
     pub node_gyp_bin: Option<&'a Path>,
     /// Custom shell from `scriptShell` config (e.g. `bash`,
-    /// `/usr/local/bin/bash`). `None` means use the platform default
-    /// (`/bin/sh -c` on POSIX, `cmd /d /s /c` on Windows).
+    /// `/usr/local/bin/bash`). `None` means the platform default
+    /// that [`crate::select_shell`] picks.
     pub shell: Option<&'a Path>,
     /// The `shellEmulator` config: run the script through pacquet's
     /// built-in shell rather than the platform's.
