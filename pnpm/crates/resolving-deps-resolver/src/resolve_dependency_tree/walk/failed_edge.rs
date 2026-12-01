@@ -47,7 +47,9 @@ pub(super) fn drop_failed_edge(
     if !(optional || broken_parent.is_some()) || !is_droppable_resolve_error(&err) {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if wanted_lockfile_contains_satisfying_entry(ctx, wanted) {
+    if !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
+        && wanted_lockfile_contains_satisfying_entry(ctx, wanted)
+    {
         return Err(ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
             with_dependency_context(ctx, wanted, edge, opts, err),
         )));
@@ -84,7 +86,8 @@ pub(super) fn drop_failed_edge(
 pub(super) fn is_droppable_resolve_error(err: &ResolveDependencyTreeError) -> bool {
     matches!(
         err,
-        ResolveDependencyTreeError::Resolve(_)
+        ResolveDependencyTreeError::ExcludedPlatform(_)
+            | ResolveDependencyTreeError::Resolve(_)
             | ResolveDependencyTreeError::NoMatchingVersion(_)
             | ResolveDependencyTreeError::OverrideNoMatchingVersion(_)
             | ResolveDependencyTreeError::RegistryResponse(_)

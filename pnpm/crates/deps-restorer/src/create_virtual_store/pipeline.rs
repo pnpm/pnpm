@@ -308,9 +308,21 @@ impl<'a> CreateVirtualStore<'a> {
         mut cache_keys: HashMap<PackageKey, Result<SnapshotCacheKey, CreateVirtualStoreError>>,
     ) -> Result<snapshot_plan::SnapshotPlan<'a>, CreateVirtualStoreError> {
         let config = self.ctx.config;
+        let skipped = if self.fetches_only_foreign_tools() {
+            let mut skipped = self.selection.skipped.clone();
+            for key in wanted.snapshots
+                .keys()
+                .filter(|key| key.suffix.registry_tool().is_some())
+            {
+                skipped.add_optional_excluded(key.clone());
+            }
+            std::borrow::Cow::Owned(skipped)
+        } else {
+            std::borrow::Cow::Borrowed(self.selection.skipped)
+        };
         snapshot_plan::plan_snapshots::<Reporter>(snapshot_plan::SnapshotPlanInputs {
             policy: crate::create_virtual_store::snapshot_plan::SnapshotReusePolicy {
-                skipped: self.selection.skipped,
+                skipped: &skipped,
                 allow_build_policy: self.ctx.allow_build_policy,
                 link_dependencies: !self.is_hoisted() && config.symlink,
                 force: config.force,

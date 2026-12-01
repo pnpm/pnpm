@@ -722,6 +722,7 @@ fn supported_architectures_rejects_mixed_forms_and_uncovered_targets() {
         "{ resolve: [linux-x64], fetch: [darwin-arm64] }",
         "{ resolve: [linux-x64], required: [linux-arm64] }",
         "{ resolve: [] }",
+        "{ resolve: [linux-x64], fetc: [linux-x64] }",
     ] {
         let yaml = format!("supportedArchitectures: {value}");
         let error = serde_saphyr::from_str::<WorkspaceSettings>(&yaml).unwrap_err();

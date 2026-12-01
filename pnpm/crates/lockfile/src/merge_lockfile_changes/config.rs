@@ -39,7 +39,15 @@ pub(super) fn merge_settings(
             resolution: crate::ResolutionSettings::default(),
         }),
     };
+    let equal_coverage = ours.and_then(|settings| settings.resolve_platforms.as_ref())
+        == theirs.and_then(|settings| settings.resolve_platforms.as_ref());
     merged.map(|settings| LockfileSettings {
+        // An empty list cannot be configured and makes a mixed graph stale for every policy.
+        resolve_platforms: if equal_coverage {
+            settings.resolve_platforms
+        } else {
+            Some(Vec::new())
+        },
         project_scoped_optional_peers: None,
         resolution: crate::ResolutionSettings::default(),
         ..settings

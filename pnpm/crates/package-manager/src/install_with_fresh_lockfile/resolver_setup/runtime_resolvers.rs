@@ -31,7 +31,10 @@ pub(super) fn runtime_resolvers(
                 Arc::clone(inputs.fetching.http_client),
                 inputs.config.tls.strict_ssl.unwrap_or(true),
             )
-            .with_platforms(resolve, required),
+            .with_platforms(resolve, required)
+            .with_variant_refresh(inputs.project.lockfile.is_some_and(|lockfile| {
+                crate::fast_update_settings::platform_drift(lockfile, inputs.config).is_some()
+            })),
         ),
     ]
 }

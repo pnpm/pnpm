@@ -315,6 +315,24 @@ async fn skips_an_optional_dependency_for_every_coded_resolver_failure() {
     }
 }
 
+#[tokio::test]
+async fn excludes_the_optional_parent_of_an_incompatible_regular_dependency() {
+    let result = resolve_with_missing_package_and(
+        serde_json::json!({"optionalDependencies": {"wrapper": "1.0.0"}}),
+        &[
+            ("wrapper", serde_json::json!({"dependencies": {"native": "1.0.0"}})),
+            ("native", serde_json::json!({})),
+        ],
+        |_, opts| {
+            opts.hooks.manifests.optional_platform_filter =
+                Some(std::sync::Arc::new(|result| !result.id.as_str().starts_with("native@")));
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!result.peers.direct_dependencies_by_importer["."].contains_key("wrapper"));
+}
+
 /// Resolve one importer against `packages` (name and manifest fields, each
 /// at version `1.0.0`), with a `missing` package the registry does not serve.
 async fn resolve_with_missing_package(

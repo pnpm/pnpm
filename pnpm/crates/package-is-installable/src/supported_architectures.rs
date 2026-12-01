@@ -133,7 +133,15 @@ impl SupportedArchitectures {
         current_libc: &str,
     ) -> Vec<&str> {
         match self {
-            Self::Policy(_) => Vec::new(),
+            Self::Policy(policy) => match &policy.resolve {
+                Some(targets)
+                    if targets.contains(&SupportedPlatform::Current)
+                        && host(current_os, current_cpu, current_libc).is_none() =>
+                {
+                    vec!["current"]
+                }
+                _ => Vec::new(),
+            },
             Self::Platforms(platforms) => platforms
                 .iter()
                 .filter(|platform| {
@@ -342,6 +350,7 @@ impl<'de> Visitor<'de> for SupportedArchitecturesVisitor {
 
     fn visit_map<Map: MapAccess<'de>>(self, map: Map) -> Result<Self::Value, Map::Error> {
         #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
         struct Fields {
             #[serde(flatten)]
             axes: ArchitectureAxes,

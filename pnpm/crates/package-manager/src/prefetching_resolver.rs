@@ -142,6 +142,7 @@ struct PrefetchPlatform {
 }
 
 struct PrefetchRunPolicy {
+    resolve_platform: Option<pnpm_resolving_deps_resolver::OptionalPlatformFilter>,
     downloads: bool,
     custom_session: Option<Arc<CustomFetcherSession>>,
     tracked: Option<Arc<crate::PrefetchDownloads>>,
@@ -355,10 +356,14 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
         wanted_dependency: &WantedDependency,
         result: &ResolveResult,
     ) -> bool {
-        if !wanted_dependency.optional.unwrap_or(false) || !is_remote_tarball(&result.resolution) {
+        if !is_remote_tarball(&result.resolution) {
             return false;
         }
-        !self.ctx.platform.accepts(result, wanted_dependency.alias.as_deref())
+        self.ctx.policy.resolve_platform
+            .as_ref()
+            .is_some_and(|accepts| !accepts(result))
+            || (wanted_dependency.optional.unwrap_or(false)
+                && !self.ctx.platform.accepts(result, wanted_dependency.alias.as_deref()))
     }
 }
 
@@ -457,6 +462,7 @@ fn owned_fetch_context(prefetch_ctx: &PrefetchContext<'_>) -> OwnedFetchCtx {
             libc: pnpm_graph_hasher::host_libc(),
         },
         policy: PrefetchRunPolicy {
+            resolve_platform: optional_platform_filter(config),
             downloads: *prefetch_downloads,
             custom_session: custom_fetcher_session.cloned(),
             tracked: tracked.cloned(),

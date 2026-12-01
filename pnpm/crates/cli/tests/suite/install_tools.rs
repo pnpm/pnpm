@@ -155,6 +155,26 @@ fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool(
     variants.push(json!({"targets":[{"os":foreign_os,"cpu":"x64"}],"resolution":{"type":"binary","archive":"file","url":format!("{}/foreign",server.url()),"integrity":integrity_of(b"foreign binary"),"bin":{"tool":"tool"}}}));
     fs::write(&path, serde_saphyr::to_string(&lockfile).unwrap()).unwrap();
     command(&workspace)
+        .with_args(["install", "--prod", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+    let settings = workspace.join("pnpm-workspace.yaml");
+    let all_targets = fs::read_to_string(&settings).unwrap();
+    fs::write(&settings, all_targets.replace("current, ", "")).unwrap();
+    let both_variants = fs::read(&path).unwrap();
+    lockfile["packages"]["tool@aqua:acme/tool@1.2.3"]["resolution"]["variants"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    fs::write(&path, serde_saphyr::to_string(&lockfile).unwrap()).unwrap();
+    command(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+    foreign.assert();
+    fs::write(settings, all_targets).unwrap();
+    fs::write(&path, both_variants).unwrap();
+    command(&workspace)
         .with_arg("fetch")
         .assert()
         .success();

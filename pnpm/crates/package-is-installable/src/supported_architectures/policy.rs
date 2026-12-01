@@ -31,11 +31,7 @@ impl ArchitecturePolicy {
         let Some(covered) = covered else { return Ok(()) };
         for (field, targets) in [("fetch", &self.fetch), ("required", &self.required)] {
             let Some(targets) = targets else { continue };
-            let named = SupportedPlatform::expand(targets);
-            if let Some(target) = named
-                .iter()
-                .find(|target| !covered.contains(target))
-            {
+            if let Some(target) = uncovered_target(targets, &covered) {
                 return Err(format!(
                     "supportedArchitectures.{field} target {target} is outside supportedArchitectures.resolve",
                 ));
@@ -43,4 +39,16 @@ impl ArchitecturePolicy {
         }
         Ok(())
     }
+}
+
+fn uncovered_target<'a>(
+    targets: &'a [SupportedPlatform],
+    covered: &[super::NamedPlatform],
+) -> Option<&'a super::NamedPlatform> {
+    targets
+        .iter()
+        .find_map(|target| match target {
+            SupportedPlatform::Named(named) if !covered.contains(named) => Some(named),
+            _ => None,
+        })
 }

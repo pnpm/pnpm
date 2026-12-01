@@ -107,7 +107,7 @@ impl<'a> CreateVirtualStore<'a> {
         let installer = self.cold_installer(&inputs, &runtime_platform_selector);
         run_checked(
             check,
-            Box::pin(self.fetch_tool_variants::<Reporter>(&installer, inputs.wanted.packages)),
+            Box::pin(self.fetch_tool_variants::<Reporter>(&installer, inputs.wanted)),
         )
         .await?;
         let mut fetch_failed = HashSet::new();
@@ -138,10 +138,24 @@ impl<'a> CreateVirtualStore<'a> {
         Ok(fetch_failed)
     }
 
+    pub(super) fn fetches_only_foreign_tools(&self) -> bool {
+        self.ctx.config.virtual_store_only
+            && self.selection.supported_architectures.is_some_and(|supported| {
+                supported.policy().is_some_and(|policy| policy.fetch.is_some())
+                    && !supported
+                        .host_platforms()
+                        .iter()
+                        .map(pnpm_config::Config::platform_selector)
+                        .any(|target| {
+                            target == crate::install_package_by_snapshot::host_platform_selector()
+                        })
+            })
+    }
+
     async fn fetch_tool_variants<Reporter: self::Reporter>(
         &self,
         installer: &InstallPackageBySnapshot<'_>,
-        packages: &std::collections::HashMap<PackageKey, pnpm_lockfile::PackageMetadata>,
+        wanted: super::WantedEntries<'_>,
     ) -> Result<(), CreateVirtualStoreError> {
         let Some(supported) = self.selection.supported_architectures else { return Ok(()) };
         let targets: Vec<_> = supported
@@ -156,22 +170,26 @@ impl<'a> CreateVirtualStore<'a> {
         if foreign.is_empty() {
             return Ok(());
         }
-        for (key, metadata) in packages {
+        let materialized =
+            (!self.fetches_only_foreign_tools()).then_some(installer.runtime_platform_selector);
+        let mut downloads = Vec::new();
+        for key in wanted.snapshots
+            .keys()
+            .filter(|key| {
+                key.suffix.registry_tool().is_some() && !self.selection.skipped.contains(key)
+            })
+        {
+            let Some(metadata) = wanted.packages.get(&key.without_peer()) else { continue };
             let pnpm_lockfile::LockfileResolution::Variations(variants) = &metadata.resolution
             else {
                 continue;
             };
-            if key.suffix.registry_tool().is_none() {
-                continue;
-            }
-            for binary in foreign_binaries(variants, installer.runtime_platform_selector, &foreign)
-            {
-                installer
-                    .fetch_binary::<Reporter>(binary, key)
-                    .await
-                    .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
+            for binary in foreign_binaries(variants, materialized, &foreign) {
+                downloads.push(installer.fetch_binary::<Reporter>(binary, key));
             }
         }
+        futures_util::future::try_join_all(downloads).await
+            .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
         Ok(())
     }
 
@@ -210,10 +228,11 @@ impl<'a> CreateVirtualStore<'a> {
 
 fn foreign_binaries<'a>(
     variants: &'a pnpm_lockfile::VariationsResolution,
-    host: &PlatformSelector,
+    host: Option<&PlatformSelector>,
     targets: &[&PlatformSelector],
 ) -> Vec<&'a pnpm_lockfile::BinaryResolution> {
-    let host = pnpm_lockfile::select_platform_variant(&variants.variants, host);
+    let host =
+        host.and_then(|host| pnpm_lockfile::select_platform_variant(&variants.variants, host));
     let mut binaries = Vec::new();
     for target in targets {
         let Some(variant) = pnpm_lockfile::select_platform_variant(&variants.variants, target)

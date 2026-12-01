@@ -307,6 +307,38 @@ async fn a_specifier_that_names_no_registry_tool_is_left_to_other_resolvers() {
 }
 
 #[tokio::test]
+async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v1.3.0"},
+        {"tag_name": "v1.2.0", "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions::default();
+    opts.refresh.current_pkg = Some(CurrentPkg {
+        id: "tool@aqua:acme/tool@1.2.0".to_string().into(),
+        name: Some("tool".to_string()),
+        version: Some("1.2.0".to_string()),
+        resolution: LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {
+            variants: Vec::new(),
+        }),
+        published_at: None,
+        manifest: None,
+    });
+    let result = resolver(&server)
+        .with_variant_refresh(true)
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+    let LockfileResolution::Variations(variants) = result.resolution else {
+        panic!("expected variants")
+    };
+    assert_eq!(variants.variants.len(), 5);
+}
+
+#[tokio::test]
 async fn a_locked_tool_is_kept_without_a_request() {
     let server = Server::new_async().await;
     let resolution = LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {

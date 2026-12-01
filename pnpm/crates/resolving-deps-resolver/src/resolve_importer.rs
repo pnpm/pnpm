@@ -133,9 +133,10 @@ where
     // the shared ctx and can't mutate it after the fact.
     let workspace = Arc::new(
         WorkspaceTreeCtx::default()
-            .with_manifest_hook(opts.hooks.manifest_hook.clone())
-            .with_overrides_hook(opts.hooks.overrides_hook.clone())
-            .with_pnpmfile_hook(opts.hooks.pnpmfile_hook.clone())
+            .with_hooks(crate::WorkspaceResolveHooks {
+                manifests: opts.hooks.clone(),
+                ..Default::default()
+            })
             .with_auto_install_peers(opts.peers.auto_install_peers),
     );
     resolve_importer_with_workspace(

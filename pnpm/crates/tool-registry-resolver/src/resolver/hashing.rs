@@ -1,7 +1,7 @@
 //! Hashing a download that the release reports no digest for.
 
 use std::{
-    collections::BTreeSet,
+    collections::BTreeMap,
     sync::Arc,
 };
 
@@ -22,33 +22,32 @@ pub(super) async fn hash_downloads(
     http_client: &ThrottledClient,
     downloads: &mut [Download],
 ) -> Result<(), ToolResolverError> {
-    let urls: BTreeSet<String> = downloads
-        .iter()
-        .filter(|download| download.integrity.is_none())
-        .map(|download| download.url.clone())
-        .collect();
-    for url in urls {
-        let integrity = match hash(http_client, &url).await {
-            Err(ToolResolverError::Download { error, .. })
-                if error.status() == Some(reqwest::StatusCode::NOT_FOUND)
-                    && downloads
-                        .iter()
-                        .filter(|download| download.url == url)
-                        .all(|download| {
-                            matches!(download.asset.source, crate::asset::Source::Url(_))
-                        }) =>
-            {
-                continue;
-            }
-            result => result?,
-        };
-        for download in downloads
-            .iter_mut()
-            .filter(|download| download.integrity.is_none())
-            .filter(|download| download.url == url)
-        {
-            download.integrity = Some(integrity.clone());
-        }
+    let mut urls = BTreeMap::new();
+    for download in downloads.iter().filter(|download| download.integrity.is_none()) {
+        let optional_url = matches!(download.asset.source, crate::asset::Source::Url(_));
+        *urls.entry(download.url.clone()).or_insert(true) &= optional_url;
+    }
+    let results = futures_util::future::try_join_all(
+        urls.into_iter()
+            .map(|(url, optional)| async move {
+                let digest = match hash(http_client, &url).await {
+                    Err(ToolResolverError::Download { error, .. })
+                        if optional && error.status() == Some(reqwest::StatusCode::NOT_FOUND) =>
+                    {
+                        None
+                    }
+                    result => Some(result?),
+                };
+                Ok::<_, ToolResolverError>((url, digest))
+            }),
+    )
+    .await?;
+    let digests: BTreeMap<_, _> = results.into_iter().collect();
+    for download in downloads.iter_mut().filter(|download| download.integrity.is_none()) {
+        download.integrity = digests
+            .get(&download.url)
+            .cloned()
+            .flatten();
     }
     Ok(())
 }

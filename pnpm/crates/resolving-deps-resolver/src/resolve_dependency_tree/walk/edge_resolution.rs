@@ -216,11 +216,13 @@ where
         .await
     {
         Ok(result)
-            if wanted.optional.unwrap_or(false)
-                && ctx.workspace.hooks.manifests.optional_platform_filter
-                    .as_ref()
-                    .is_some_and(|accepts| !accepts(&result)) =>
+            if ctx.workspace.hooks.manifests.excludes_optional(
+                wanted.optional.unwrap_or(false) || edge.parent_optional,
+                &result,
+            ) =>
         {
+            let error = ResolveDependencyTreeError::ExcludedPlatform(result.id.to_string());
+            super::failed_edge::drop_failed_edge(ctx, wanted, edge, &opts, error, report)?;
             Ok(None)
         }
         Ok(result) => Ok(Some(result)),

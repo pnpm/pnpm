@@ -60,6 +60,7 @@ pub struct ToolRegistryResolver {
     registry_url: String,
     resolve_targets: Option<Vec<crate::PlatformSelector>>,
     required_targets: Vec<crate::PlatformSelector>,
+    refresh_variants: bool,
     /// The registry revision this resolver reads, chosen once.
     registry_revision: OnceCell<String>,
 }
@@ -70,6 +71,7 @@ impl ToolRegistryResolver {
     #[must_use]
     pub fn new(http_client: Arc<ThrottledClient>, authenticate: bool) -> Self {
         Self {
+            refresh_variants: false,
             resolve_targets: None,
             required_targets: Vec::new(),
             http_client,
@@ -87,6 +89,13 @@ impl ToolRegistryResolver {
     ) -> Self {
         self.resolve_targets = resolve;
         self.required_targets = required;
+        self
+    }
+
+    /// Refresh the downloads of a locked version after lockfile coverage changes.
+    #[must_use]
+    pub fn with_variant_refresh(mut self, refresh: bool) -> Self {
+        self.refresh_variants = refresh;
         self
     }
 
@@ -131,7 +140,10 @@ impl ToolRegistryResolver {
         let Some(spec) = requested_tool(wanted_dependency) else {
             return Ok(None);
         };
-        if let Some((current, version)) = opts.refresh.kept_runtime() {
+        let locked = opts.refresh.kept_runtime();
+        if !self.refresh_variants
+            && let Some((current, version)) = locked
+        {
             if let LockfileResolution::Variations(variants) = &current.resolution {
                 self.check_required(&variants.variants, spec.name, version)?;
             }
@@ -140,7 +152,15 @@ impl ToolRegistryResolver {
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) = self.release(&spec, &entry, cutoff).await.map_err(boxed)?;
+        let release_spec = locked.map_or(spec, |(_, version)| ToolSpec {
+            selector: version
+                .rsplit('@')
+                .next()
+                .unwrap_or(version),
+            ..spec
+        });
+        let (release, version) =
+            self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
         let entry = versioned(&entry, &spec, &release)?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
@@ -281,8 +301,7 @@ impl ToolRegistryResolver {
         Ok(())
     }
 
-    /// The version `spec` selects, without hashing any download. Fails for
-    /// a tool pnpm cannot install.
+    /// The version `spec` selects, with a download for at least one resolved platform.
     pub async fn selected_version(
         &self,
         spec: &ToolSpec<'_>,

@@ -137,9 +137,6 @@ pub(crate) fn check_lockfile_settings_drift(
     catalogs: &Catalogs,
     opts: CheckLockfileSettingsDriftOptions<'_>,
 ) -> Result<(), FreshnessCheckError> {
-    if let Some(reason) = crate::fast_update_settings::platform_drift(lockfile, config) {
-        return Err(FreshnessCheckError::Stale(reason));
-    }
     let patched_dependency_hashes =
         config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
     if opts.fetch_only {
@@ -149,6 +146,9 @@ pub(crate) fn check_lockfile_settings_drift(
             config.lockfile_integrity_target,
         )
         .map_err(FreshnessCheckError::Stale);
+    }
+    if let Some(reason) = crate::fast_update_settings::platform_drift(lockfile, config) {
+        return Err(FreshnessCheckError::Stale(reason));
     }
     let overrides_map: Option<std::collections::HashMap<String, String>> = opts
         .parsed_overrides

@@ -100,6 +100,9 @@ pub enum ResolveDependencyTreeError {
     #[diagnostic(transparent)]
     DependencyContext(#[error(source)] DependencyResolutionError),
 
+    #[display("{_0} does not support any platform in supportedArchitectures.resolve")]
+    ExcludedPlatform(#[error(not(source))] String),
+
     /// One of the resolver chain calls failed (network, parse, etc.).
     /// The inner error is the boxed type the resolver returned.
     #[display("Failed to resolve dependency: {_0}")]
