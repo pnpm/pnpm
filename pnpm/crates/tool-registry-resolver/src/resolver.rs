@@ -58,8 +58,8 @@ pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
     github: GithubApi,
     registry_url: String,
-    resolve_targets: Option<Vec<pnpm_lockfile::PlatformSelector>>,
-    required_targets: Vec<pnpm_lockfile::PlatformSelector>,
+    resolve_targets: Option<Vec<crate::PlatformSelector>>,
+    required_targets: Vec<crate::PlatformSelector>,
     /// The registry revision this resolver reads, chosen once.
     registry_revision: OnceCell<String>,
 }
@@ -82,8 +82,8 @@ impl ToolRegistryResolver {
     #[must_use]
     pub fn with_platforms(
         mut self,
-        resolve: Option<Vec<pnpm_lockfile::PlatformSelector>>,
-        required: Vec<pnpm_lockfile::PlatformSelector>,
+        resolve: Option<Vec<crate::PlatformSelector>>,
+        required: Vec<crate::PlatformSelector>,
     ) -> Self {
         self.resolve_targets = resolve;
         self.required_targets = required;
