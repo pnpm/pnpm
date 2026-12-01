@@ -16,6 +16,7 @@ use super::{
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
 };
+use pnpm_package_is_installable::SupportedPlatform;
 
 #[tokio::test]
 async fn records_optional_subdeps_with_platform_fields() {
@@ -125,8 +126,8 @@ async fn resolves_package_manager_dependencies_graph() {
     );
     assert!(env.snapshots[&platform_key].optional);
     assert!(!env.snapshots[&libc_key].optional);
-    assert!(is_package_manager_resolved(&env, "^11.0.0", "11.0.0"));
-    assert!(!is_package_manager_resolved(&env, "~11.0.0", "11.0.0"));
+    assert!(is_package_manager_resolved(&env, "^11.0.0", "11.0.0", None));
+    assert!(!is_package_manager_resolved(&env, "~11.0.0", "11.0.0", None));
 
     let mut env_with_extra_pm_dep = env.clone();
     env_with_extra_pm_dep.importers
@@ -139,7 +140,7 @@ async fn resolves_package_manager_dependencies_graph() {
             "yarn".to_string(),
             SpecifierAndResolution { specifier: "1.0.0".to_string(), version: "1.0.0".to_string() },
         );
-    assert!(!is_package_manager_resolved(&env_with_extra_pm_dep, "^11.0.0", "11.0.0",));
+    assert!(!is_package_manager_resolved(&env_with_extra_pm_dep, "^11.0.0", "11.0.0", None));
 }
 
 #[tokio::test]
@@ -191,7 +192,7 @@ async fn resolves_package_manager_dependencies_without_exe_from_v12() {
         ),
         "12.0.0",
     );
-    assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0"));
+    assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0", None));
 }
 
 #[tokio::test]
@@ -229,8 +230,8 @@ async fn resolves_package_manager_dependencies_without_exe_before_it_was_publish
     let pnpm_key: PackageKey = "pnpm@6.16.0".parse().unwrap();
     assert!(env.packages.contains_key(&pnpm_key));
     assert!(env.snapshots.contains_key(&pnpm_key));
-    assert!(is_package_manager_resolved(&env, "^6.0.0", "6.16.0"));
-    assert!(!is_package_manager_resolved(&env, "^6.0.0", "6.17.1"));
+    assert!(is_package_manager_resolved(&env, "^6.0.0", "6.16.0", None));
+    assert!(!is_package_manager_resolved(&env, "^6.0.0", "6.17.1", None));
 }
 
 #[tokio::test]
@@ -280,7 +281,7 @@ async fn resolves_package_manager_dependencies_with_exe_at_first_published_versi
     let platform_key: PackageKey = "@pnpm/macos-arm64@6.17.1".parse().unwrap();
     assert!(env.packages.contains_key(&exe_key));
     assert!(env.packages.contains_key(&platform_key));
-    assert!(is_package_manager_resolved(&env, "^6.0.0", "6.17.1"));
+    assert!(is_package_manager_resolved(&env, "^6.0.0", "6.17.1", None));
 }
 
 #[tokio::test]
@@ -305,4 +306,132 @@ async fn rejects_optional_subdep_with_non_exact_version() {
         matches!(error, ConfigDepError::OptionalNotExact { .. }),
         "unexpected error: {error:?}",
     );
+}
+
+fn pnpm_with_platform_packages() -> FixtureResolver {
+    let platform = |name: &str, os: &str, cpu: &str| serde_json::json!({ "name": name, "version": "12.0.0", "os": [os], "cpu": [cpu] });
+    FixtureResolver::new()
+        .package(serde_json::json!({
+            "name": "pnpm",
+            "version": "12.0.0",
+            "bin": { "pnpm": "pnpm" },
+            "optionalDependencies": {
+                "@pnpm/exe.linux-x64": "12.0.0",
+                "@pnpm/exe.darwin-arm64": "12.0.0",
+                "@pnpm/exe.win32-x64": "12.0.0",
+            },
+        }))
+        .package(platform("@pnpm/exe.linux-x64", "linux", "x64"))
+        .package(platform("@pnpm/exe.darwin-arm64", "darwin", "arm64"))
+        .package(platform("@pnpm/exe.win32-x64", "win32", "x64"))
+}
+
+fn platforms(names: &[&str]) -> Vec<SupportedPlatform> {
+    names
+        .iter()
+        .map(|name| name.parse().unwrap())
+        .collect()
+}
+
+fn recorded_platform_packages(env: &EnvLockfile) -> Vec<String> {
+    let pnpm_key: PackageKey = "pnpm@12.0.0".parse().unwrap();
+    let mut names: Vec<_> = env.snapshots[&pnpm_key].optional_dependencies
+        .iter()
+        .flatten()
+        .map(|(name, _)| name.to_string())
+        .collect();
+    names.sort();
+    names
+}
+
+#[tokio::test]
+async fn package_manager_dependencies_cover_only_the_resolve_platforms() {
+    let harness = harness();
+    let root = TempDir::new().unwrap();
+    let resolve = platforms(&["linux-x64", "darwin-arm64"]);
+    let mut opts = options(&harness, root.path(), false);
+    opts.resolve_platforms = Some(&resolve);
+
+    resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &pnpm_with_platform_packages(),
+        &opts,
+        false,
+    )
+    .await
+    .unwrap();
+
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    assert_eq!(recorded_platform_packages(&env), ["@pnpm/exe.darwin-arm64", "@pnpm/exe.linux-x64"],);
+    let win32: PackageKey = "@pnpm/exe.win32-x64@12.0.0".parse().unwrap();
+    assert!(!env.packages.contains_key(&win32));
+    assert_eq!(env.resolve_platforms(), Some(SupportedPlatform::sorted_names(&resolve).as_slice()));
+    assert!(is_package_manager_resolved(&env, "^12.0.0", "12.0.0", Some(&resolve)));
+    assert!(!is_package_manager_resolved(&env, "^12.0.0", "12.0.0", None));
+}
+
+#[tokio::test]
+async fn a_changed_resolve_list_resolves_package_manager_dependencies_again() {
+    let harness = harness();
+    let root = TempDir::new().unwrap();
+    let linux = platforms(&["linux-x64"]);
+    let mut opts = options(&harness, root.path(), false);
+    opts.resolve_platforms = Some(&linux);
+    resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &pnpm_with_platform_packages(),
+        &opts,
+        false,
+    )
+    .await
+    .unwrap();
+
+    let widened = platforms(&["linux-x64", "win32-x64"]);
+    let mut frozen = options(&harness, root.path(), true);
+    frozen.resolve_platforms = Some(&widened);
+    let error = resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &pnpm_with_platform_packages(),
+        &frozen,
+        false,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, ConfigDepError::FrozenLockfileOutdated { .. }), "{error:?}");
+
+    let mut opts = options(&harness, root.path(), false);
+    opts.resolve_platforms = Some(&widened);
+    resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &pnpm_with_platform_packages(),
+        &opts,
+        false,
+    )
+    .await
+    .unwrap();
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    assert_eq!(recorded_platform_packages(&env), ["@pnpm/exe.linux-x64", "@pnpm/exe.win32-x64"]);
+
+    resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &pnpm_with_platform_packages(),
+        &options(&harness, root.path(), false),
+        false,
+    )
+    .await
+    .unwrap();
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    assert_eq!(recorded_platform_packages(&env).len(), 3);
+    assert_eq!(env.resolve_platforms(), None);
+    assert!(env.settings.is_none());
 }

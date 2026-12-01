@@ -321,6 +321,27 @@ fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     );
 }
 
+#[test]
+fn merged_env_platform_coverage_requires_resolution_only_when_the_sides_differ() {
+    let with_platforms = |platforms: Option<&[&str]>| {
+        let mut env = crate::EnvLockfile::create();
+        env.set_resolve_platforms(platforms.map(|platforms| {
+            platforms
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        }));
+        env
+    };
+    let linux = with_platforms(Some(&["linux-x64"]));
+    for other in [with_platforms(Some(&["darwin-arm64"])), with_platforms(None)] {
+        let merged = crate::merge_env_lockfile_changes(&linux, &other);
+        assert_eq!(merged.resolve_platforms(), Some([].as_slice()));
+    }
+    let merged = crate::merge_env_lockfile_changes(&linux, &linux);
+    assert_eq!(merged.resolve_platforms(), Some(["linux-x64".to_string()].as_slice()));
+}
+
 /// Entries pinning another hash cannot share a lockfile with ours, so the
 /// resolution after the merge resolves them again.
 #[test]

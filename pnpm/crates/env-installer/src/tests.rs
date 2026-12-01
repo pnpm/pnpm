@@ -223,6 +223,7 @@ fn options<'a>(
             current_libc: "glibc",
             ..Default::default()
         },
+        resolve_platforms: None,
         store: crate::ConfigDependencyStore {
             dir: harness.store_dir,
             verify_integrity: true,

@@ -58,6 +58,7 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pnpm_tool_protocol::{
@@ -157,6 +158,7 @@ pub struct NodeResolver {
     /// cache. `None` disables the cache and every resolve fetches the
     /// asset lists from the mirror.
     pub cache_dir: Option<PathBuf>,
+    pub platforms: VariantPlatforms,
 }
 
 impl NodeResolver {
@@ -179,6 +181,7 @@ impl NodeResolver {
             offline: false,
             ignore_missing_time: true,
             cache_dir: None,
+            platforms: VariantPlatforms::default(),
         }
     }
 }
@@ -216,10 +219,22 @@ impl NodeResolver {
                     Box::new(NodeResolverError::InvalidReleaseChannel(err)) as ResolveError
                 })?;
             if locked_on_release_channel(version, &wanted.release_channel) {
+                let resolution = if self.platforms.refresh {
+                    let mirror = self.mirror_for(&wanted.release_channel);
+                    let variants = self
+                        .read_node_assets(&mirror, version, &wanted.release_channel)
+                        .await
+                        .map_err(|err| Box::new(err) as ResolveError)?;
+                    LockfileResolution::Variations(VariationsResolution {
+                        variants: self.platforms.retain(variants),
+                    })
+                } else {
+                    current.resolution.clone()
+                };
                 return Ok(Some(node_resolve_result(
                     wanted_dependency,
                     current.id.clone(),
-                    current.resolution.clone(),
+                    resolution,
                     version,
                     None,
                 )));
@@ -252,7 +267,7 @@ impl NodeResolver {
     ) -> Result<Vec<PlatformAssetResolution>, ResolveError> {
         match self.read_node_assets(&picked.mirror, &picked.version, &picked.release_channel).await
         {
-            Ok(variants) => Ok(variants),
+            Ok(variants) => Ok(self.platforms.retain(variants)),
             Err(error) if picked.resolved_without_index => {
                 let error = match resolve_node_version_with_auth(
                     &self.http_client,
@@ -295,12 +310,7 @@ impl NodeResolver {
         if update == UpdateBehavior::Latest {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = get_node_mirror(
-            self.mirror.as_deref(),
-            self.channel_mirrors.get(&parsed.release_channel).map(String::as_str),
-            Some(&self.node_download_mirrors),
-            &parsed.release_channel,
-        );
+        let mirror = self.mirror_for(&parsed.release_channel);
         if let Some(version) = exact_release_version(&parsed)
             && (policy.published_by.is_none()
                 || policy.published_by_exclude
@@ -326,6 +336,15 @@ impl NodeResolver {
             release_channel: parsed.release_channel,
             resolved_without_index: false,
         })
+    }
+
+    fn mirror_for(&self, release_channel: &str) -> String {
+        get_node_mirror(
+            self.mirror.as_deref(),
+            self.channel_mirrors.get(release_channel).map(String::as_str),
+            Some(&self.node_download_mirrors),
+            release_channel,
+        )
     }
 
     /// The specifier an `add node@tool:<spec>` request saves to the
@@ -374,12 +393,7 @@ impl NodeResolver {
         if !query.compatible {
             "latest".clone_into(&mut parsed.version_specifier);
         }
-        let mirror = get_node_mirror(
-            self.mirror.as_deref(),
-            self.channel_mirrors.get(&parsed.release_channel).map(String::as_str),
-            Some(&self.node_download_mirrors),
-            &parsed.release_channel,
-        );
+        let mirror = self.mirror_for(&parsed.release_channel);
         let selected = self.select_release(&mirror, &parsed.version_specifier, &opts.policy).await?;
         let Some(selected) = selected.filter(|release| !release.immature) else {
             return Ok(Some(LatestInfo::default()));

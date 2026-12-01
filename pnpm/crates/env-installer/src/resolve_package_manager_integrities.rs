@@ -3,6 +3,7 @@ use crate::{
     manifest_lockfile::{
         package_metadata,
         read_dependency_map,
+        runs_on_any,
     },
     options::ConfigDepsInstallOptions,
     prune_env_lockfile,
@@ -24,6 +25,10 @@ use pnpm_lockfile::{
     SnapshotEntry,
     SpecifierAndResolution,
     TarballResolution,
+};
+use pnpm_package_is_installable::{
+    SupportedArchitectures,
+    SupportedPlatform,
 };
 use pnpm_resolving_resolver_base::{
     NoMatchingVersionError,
@@ -75,18 +80,20 @@ pub async fn resolve_package_manager_integrities(
             version,
             package_manager_deps,
         )
+        && covers_resolve_platforms(&env_lockfile, opts.resolve_platforms)
     {
         return Ok(env_lockfile);
     }
     let repair_in_memory = force_resync && opts.lockfile.frozen;
     if opts.lockfile.frozen && !force_resync {
-        return frozen_lockfile_result(env_lockfile, version, package_manager_deps);
+        return frozen_lockfile_result(env_lockfile, version, package_manager_deps, opts);
     }
 
     let (package_manager_dependencies, mut resolved) =
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;
     env_lockfile.root_importer_mut().package_manager_dependencies =
         Some(package_manager_dependencies);
+    env_lockfile.set_resolve_platforms(opts.resolve_platforms.map(SupportedPlatform::sorted_names));
 
     let mut seen = std::collections::HashSet::new();
     while let Some(package) = resolved.pop() {
@@ -113,8 +120,11 @@ fn frozen_lockfile_result(
     env_lockfile: EnvLockfile,
     version: &str,
     package_manager_deps: &[&str],
+    opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<EnvLockfile, ConfigDepError> {
-    if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps) {
+    if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps)
+        && covers_resolve_platforms(&env_lockfile, opts.resolve_platforms)
+    {
         return Ok(env_lockfile);
     }
     Err(ConfigDepError::FrozenLockfileOutdated {
@@ -187,9 +197,21 @@ async fn record_package(
         children.push(child);
     }
 
+    let resolve_platforms =
+        opts.resolve_platforms.map(|targets| SupportedArchitectures::Platforms(targets.to_vec()));
     let mut optional_dependencies = HashMap::new();
     for (alias, specifier) in read_dependency_map(manifest, "optionalDependencies") {
         let child = resolve_dep(&alias, &specifier, true, resolver, opts).await?;
+        if let Some(platforms) = &resolve_platforms
+            && !runs_on_any(
+                &child.name,
+                child.result.package.manifest.as_deref(),
+                platforms,
+                &opts.platform,
+            )
+        {
+            continue;
+        }
         optional_dependencies.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
         children.push(child);
     }
@@ -249,13 +271,14 @@ pub fn is_package_manager_resolved(
     env_lockfile: &EnvLockfile,
     wanted_specifier: &str,
     pnpm_version: &str,
+    resolve_platforms: Option<&[SupportedPlatform]>,
 ) -> bool {
     is_package_manager_resolved_with_deps(
         env_lockfile,
         wanted_specifier,
         pnpm_version,
         pnpm_engine_packages(pnpm_version),
-    )
+    ) && covers_resolve_platforms(env_lockfile, resolve_platforms)
 }
 
 /// Whether the env lockfile already pins `pnpm_version` under
@@ -298,6 +321,16 @@ fn pins_wanted_package_manager(
                 dep.version == pnpm_version
                     && package_manager_entry_exists(env_lockfile, name, &dep.version)
             })
+}
+
+/// Whether `env_lockfile` was resolved for the platforms `resolve_platforms`
+/// names, or for every platform when it is `None`.
+fn covers_resolve_platforms(
+    env_lockfile: &EnvLockfile,
+    resolve_platforms: Option<&[SupportedPlatform]>,
+) -> bool {
+    env_lockfile.resolve_platforms()
+        == resolve_platforms.map(SupportedPlatform::sorted_names).as_deref()
 }
 
 fn recorded_package_manager_deps(

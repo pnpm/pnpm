@@ -24,6 +24,7 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pnpm_tool_protocol::{
@@ -64,11 +65,18 @@ pub enum DenoResolverError {
 pub struct DenoResolver {
     pub http_client: Arc<ThrottledClient>,
     pub npm_resolver: Arc<dyn Resolver>,
+    pub platforms: VariantPlatforms,
 }
 
 impl DenoResolver {
     pub fn new(http_client: Arc<ThrottledClient>, npm_resolver: Arc<dyn Resolver>) -> Self {
-        Self { http_client, npm_resolver }
+        Self { http_client, npm_resolver, platforms: VariantPlatforms::default() }
+    }
+
+    #[must_use]
+    pub fn with_platforms(mut self, platforms: VariantPlatforms) -> Self {
+        self.platforms = platforms;
+        self
     }
 }
 
@@ -101,10 +109,17 @@ impl DenoResolver {
         };
         let version_spec = normalize_runtime_spec(version_spec);
         if let Some((current, version)) = opts.refresh.kept_runtime() {
+            let resolution = if self.platforms.refresh {
+                LockfileResolution::Variations(VariationsResolution {
+                    variants: self.read_assets(version).await?,
+                })
+            } else {
+                current.resolution.clone()
+            };
             return Ok(Some(deno_resolve_result(
                 wanted_dependency,
                 current.id.clone(),
-                current.resolution.clone(),
+                resolution,
                 version,
                 None,
                 None,
@@ -116,8 +131,7 @@ impl DenoResolver {
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
-            read_deno_assets(&self.http_client, &version).await
-                .map_err(|err| Box::new(DenoResolverError::ReadAssets(err)) as ResolveError)?
+            self.read_assets(&version).await?
         };
         Ok(Some(deno_resolve_result(
             wanted_dependency,
@@ -127,6 +141,15 @@ impl DenoResolver {
             Some(format!("{RUNTIME_PROTOCOL}{normalized_spec}")),
             policy_violation,
         )))
+    }
+
+    async fn read_assets(
+        &self,
+        version: &str,
+    ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
+        let variants = read_deno_assets(&self.http_client, version).await
+            .map_err(|err| Box::new(DenoResolverError::ReadAssets(err)) as ResolveError)?;
+        Ok(self.platforms.retain(variants))
     }
 
     async fn resolve_npm_version_and_spec(

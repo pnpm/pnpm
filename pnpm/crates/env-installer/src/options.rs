@@ -35,6 +35,10 @@ pub struct ConfigDepsInstallOptions<'a> {
     pub verification: ConfigDependencyVerification<'a>,
     pub fetching: pnpm_tarball::ArchiveFetchOptions<'a>,
     pub platform: pnpm_package_is_installable::InstallabilityOptions<'a>,
+    /// `supportedArchitectures.resolve`: the platforms whose optional
+    /// packages `packageManagerDependencies` records. `None` records
+    /// every one.
+    pub resolve_platforms: Option<&'a [pnpm_package_is_installable::SupportedPlatform]>,
     pub store: crate::ConfigDependencyStore,
     pub store_index: ConfigDependencyStoreIndex,
     /// `lockfileDir`: where `pnpm-lock.yaml` and

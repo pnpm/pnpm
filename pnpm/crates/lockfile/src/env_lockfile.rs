@@ -84,6 +84,16 @@ pub struct EnvImporterSnapshot {
     pub package_manager_dependencies: Option<BTreeMap<String, SpecifierAndResolution>>,
 }
 
+/// The settings `packageManagerDependencies` were resolved with.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnvLockfileSettings {
+    /// The platforms of `supportedArchitectures.resolve`, in the form
+    /// [`crate::LockfileSettings::resolve_platforms`] has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolve_platforms: Option<Vec<String>>,
+}
+
 /// The env lockfile document.
 ///
 /// Field declaration order is the serialized root-key order
@@ -95,6 +105,9 @@ pub struct EnvLockfile {
     /// A plain string (not the numeric [`crate::LockfileVersion`]): the
     /// env document records `lockfileVersion` as a string.
     pub lockfile_version: String,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<EnvLockfileSettings>,
 
     #[serde(default, serialize_with = "crate::serialize_yaml::sorted_map")]
     pub importers: HashMap<String, EnvImporterSnapshot>,
@@ -117,6 +130,7 @@ impl EnvLockfile {
         importers.insert(Self::ROOT_IMPORTER_KEY.to_string(), EnvImporterSnapshot::default());
         EnvLockfile {
             lockfile_version: "9.0".to_string(),
+            settings: None,
             importers,
             packages: HashMap::new(),
             snapshots: HashMap::new(),
@@ -289,6 +303,19 @@ fn read_env_document(path: &Path) -> io::Result<Option<String>> {
 }
 
 impl EnvLockfile {
+    /// The platforms `packageManagerDependencies` were resolved for.
+    #[must_use]
+    pub fn resolve_platforms(&self) -> Option<&[String]> {
+        self.settings.as_ref()?.resolve_platforms.as_deref()
+    }
+
+    /// Record the platforms `packageManagerDependencies` were resolved for.
+    pub fn set_resolve_platforms(&mut self, resolve_platforms: Option<Vec<String>>) {
+        self.settings = resolve_platforms.map(|platforms| EnvLockfileSettings {
+            resolve_platforms: Some(platforms),
+        });
+    }
+
     /// The version of the package manager the env document pins, when it
     /// records one.
     #[must_use]

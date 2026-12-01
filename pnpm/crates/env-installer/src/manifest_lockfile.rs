@@ -7,6 +7,12 @@ use pnpm_lockfile::{
     StringOrList,
     TarballUrlOptions,
 };
+use pnpm_package_is_installable::{
+    InstallabilityOptions,
+    SupportedArchitectures,
+    WantedPlatformRef,
+    platform_is_supported_with_inference,
+};
 use pnpm_resolving_resolver_base::ResolveResult;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -65,6 +71,24 @@ fn read_engines(manifest: Option<&Value>) -> Option<HashMap<String, String>> {
         })
         .collect();
     (!engines.is_empty()).then_some(engines)
+}
+
+/// Whether the package `name` with `manifest` runs on one of `platforms`,
+/// judged from the host described by `host`.
+pub(crate) fn runs_on_any(
+    name: &str,
+    manifest: Option<&Value>,
+    platforms: &SupportedArchitectures,
+    host: &InstallabilityOptions<'_>,
+) -> bool {
+    let os = read_string_list(manifest, "os");
+    let cpu = read_string_list(manifest, "cpu");
+    let libc = read_string_list(manifest, "libc");
+    platform_is_supported_with_inference(
+        name,
+        WantedPlatformRef { os: os.as_deref(), cpu: cpu.as_deref(), libc: libc.as_deref() },
+        &InstallabilityOptions { supported_architectures: Some(platforms), ..*host },
+    )
 }
 
 fn read_string_map(manifest: Option<&Value>, key: &str) -> Option<HashMap<String, String>> {

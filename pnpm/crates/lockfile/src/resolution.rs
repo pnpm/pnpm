@@ -379,6 +379,22 @@ pub fn select_platform_variant<'a>(
         })
 }
 
+/// Keep the targets that one of `platforms` installs, and the variants
+/// left with a target.
+pub fn retain_platform_variants(
+    variants: &mut Vec<PlatformAssetResolution>,
+    platforms: &[PlatformSelector],
+) {
+    for variant in variants.iter_mut() {
+        variant.targets.retain(|target| {
+            platforms
+                .iter()
+                .any(|platform| target.admits(platform))
+        });
+    }
+    variants.retain(|variant| !variant.targets.is_empty());
+}
+
 impl PlatformAssetTarget {
     /// Whether the host `selector` describes installs this target's variant.
     #[must_use]

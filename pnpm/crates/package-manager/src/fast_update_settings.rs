@@ -44,13 +44,7 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
 }
 
 pub(crate) fn resolve_platforms(config: &Config) -> Option<Vec<String>> {
-    let targets = config.architecture_policy()?.resolve.as_deref()?;
-    let mut names: Vec<_> = pnpm_package_is_installable::SupportedPlatform::expand(targets)
-        .into_iter()
-        .map(|platform| platform.to_string())
-        .collect();
-    names.sort();
-    Some(names)
+    config.architecture_policy()?.resolve_platform_names()
 }
 
 pub(crate) fn platform_drift(
