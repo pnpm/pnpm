@@ -97,7 +97,7 @@ overrides:
     request: npm:postman-request@2.88.1-postman.40
     semver@<7.5.2: 'catalog:'
     socks@2: 'catalog:'
-    tar@<=7.5.9: '>=7.5.10'
+    tar@<=7.5.9: '^7.5.10'
     tmp@<=0.2.3: '>=0.2.4'
 
 packageExtensions:
