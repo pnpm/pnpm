@@ -342,7 +342,7 @@ The spellings pnpm accepted before platform tags still work: `glibc` or `gnu` fo
 
 The list prepares only the named platforms. The mapping form continues to work with its existing meaning. Python uses these targets together with [`python.versions`](../python.md#pythonversions) when locking for multiple environments.
 
-#### Resolve, fetch, and required platforms
+#### Lockfile coverage and local downloads
 
 Use separate lists when a shared lockfile needs to cover more platforms than each machine downloads:
 
