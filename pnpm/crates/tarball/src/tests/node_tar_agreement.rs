@@ -192,6 +192,35 @@ fn ignores_multiline_package_metadata_and_reads_the_next_record() {
     assert!(error.to_string().contains("malformed PAX extended header record"));
 }
 
+fn tar_with_pax_bytes(key: &str, value: &[u8]) -> Vec<u8> {
+    let mut body = pax_record(key, &"a".repeat(value.len())).into_bytes();
+    let end = body.len() - 1;
+    body[end - value.len()..end].copy_from_slice(value);
+    body.extend_from_slice(pax_record("path", "package/index.js").as_bytes());
+    [
+        header("PaxHeader/x", body.len() as u64, b'x'),
+        padded(&body),
+        file("placeholder", b"contents"),
+        END.to_vec(),
+    ]
+    .concat()
+}
+
+#[test]
+fn ignores_binary_extended_attributes_and_applies_the_following_path() {
+    for value in [b"\xff\x00\x80".as_slice(), b"a\0b"] {
+        let tar = tar_with_pax_bytes("SCHILY.xattr.user.sample", value);
+        assert_index_js(&tar, b"contents");
+    }
+}
+
+#[test]
+fn refuses_non_text_path_and_multiline_binary_attribute() {
+    for key in ["path", "SCHILY.xattr.user.sample"] {
+        assert_refused(&tar_with_pax_bytes(key, b"\xff\n"), "not UTF-8");
+    }
+}
+
 #[test]
 fn refuses_ambiguous_multiline_metadata() {
     for (key, value) in [

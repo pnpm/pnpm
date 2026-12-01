@@ -21,6 +21,7 @@ use crate::{
     pax::{
         PAX_LINKPATH,
         PAX_PATH,
+        PAX_SCHILYXATTR,
         PAX_SIZE,
         PaxExtensions,
     },
@@ -304,11 +305,14 @@ pub(crate) fn check_entry_size(header: &Header, size: u64) -> io::Result<()> {
 /// lets the first of two records win. A global header's `size` applies to
 /// every later entry in node-tar and to none in this crate.
 pub(crate) fn check_pax_records(payload: &[u8], global: bool) -> io::Result<()> {
-    let text = str::from_utf8(payload).map_err(|_| other("PAX extended header is not UTF-8"))?;
     let mut keys = HashSet::new();
-    let mut rest = text;
+    let mut rest = payload;
     while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest, false)?;
+        let (key, value, len) = parse_pax_record(rest)?;
+        let value = pax_text(value)?;
+        if value.contains('\n') {
+            return Err(malformed_pax_record());
+        }
         if !keys.insert(key) {
             return Err(other(&format!("PAX extended header sets `{}` more than once", key)));
         }
@@ -326,57 +330,72 @@ pub(crate) fn check_pax_records(payload: &[u8], global: bool) -> io::Result<()> 
 /// Drops every PAX record that a later record with the same key
 /// overrides, as node-tar does.
 pub(crate) fn keep_last_pax_records(payload: &[u8]) -> io::Result<Vec<u8>> {
-    let text = str::from_utf8(payload).map_err(|_| other("PAX extended header is not UTF-8"))?;
     let mut records = Vec::new();
     let mut last_index = HashMap::new();
-    let mut rest = text;
+    let mut rest = payload;
     while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest, true)?;
-        if value.contains('\n') {
-            rest = &rest[len..];
+        let (key, value, len) = parse_pax_record(rest)?;
+        let (record, tail) = rest.split_at(len);
+        rest = tail;
+        let text = pax_text(value);
+        if key.starts_with(PAX_SCHILYXATTR)
+            && !value.contains(&b'\n')
+            && (text.is_err() || value.contains(&0))
+        {
+            // npm does not restore filesystem extended attributes.
+            last_index.remove(key);
             continue;
         }
+        let value = text?;
+        if value.contains('\n') {
+            if ignored_multiline_metadata(key, value) {
+                continue;
+            }
+            return Err(malformed_pax_record());
+        }
         last_index.insert(key, records.len());
-        records.push((key, &rest[..len]));
-        rest = &rest[len..];
+        records.push((key, record));
     }
     Ok(records
         .iter()
         .enumerate()
-        .filter(|(index, (key, _))| last_index[key] == *index)
-        .map(|(_, (_, record))| *record)
-        .collect::<String>()
-        .into_bytes())
+        .filter(|(index, (key, _))| last_index.get(key) == Some(index))
+        .flat_map(|(_, (_, record))| record.iter().copied())
+        .collect())
 }
 
-/// Parses the first `<length> <key>=<value>\n` record of `text`, returning
-/// its key, its value, and its length in bytes.
-///
-/// The length has no leading zero because node-tar finds the key by the
-/// width of the number it parsed, not by the position of the space.
-fn parse_pax_record(text: &str, read_like_node_tar: bool) -> io::Result<(&str, &str, usize)> {
-    let malformed = || other("malformed PAX extended header record");
-    let (digits, _) = text.split_once(' ').ok_or_else(malformed)?;
-    if digits.is_empty()
-        || !digits.bytes().all(|byte| byte.is_ascii_digit())
-        || (digits.len() > 1 && digits.starts_with('0'))
-    {
-        return Err(malformed());
+fn malformed_pax_record() -> io::Error {
+    other("malformed PAX extended header record")
+}
+
+fn pax_text(bytes: &[u8]) -> io::Result<&str> {
+    str::from_utf8(bytes).map_err(|_| other("PAX extended header is not UTF-8"))
+}
+
+/// A leading zero changes where node-tar looks for the key.
+fn parse_pax_record(payload: &[u8]) -> io::Result<(&str, &[u8], usize)> {
+    let space = payload
+        .iter()
+        .position(|byte| *byte == b' ')
+        .ok_or_else(malformed_pax_record)?;
+    let digits = &payload[..space];
+    if digits.starts_with(b"0") || !digits.iter().all(u8::is_ascii_digit) {
+        return Err(malformed_pax_record());
     }
-    let len: usize = digits.parse().map_err(|_| malformed())?;
-    let record = text.get(..len).ok_or_else(malformed)?;
-    let key_value = record
-        .get(digits.len() + 1..)
-        .and_then(|rest| rest.strip_suffix('\n'))
-        .ok_or_else(malformed)?;
-    let (key, value) = key_value.split_once('=').ok_or_else(malformed)?;
+    let len = pax_text(digits)?.parse().map_err(|_| malformed_pax_record())?;
+    let record = payload
+        .get(space + 1..len)
+        .ok_or_else(malformed_pax_record)?;
+    let fields = record.strip_suffix(b"\n").ok_or_else(malformed_pax_record)?;
+    let equals = fields
+        .iter()
+        .position(|byte| *byte == b'=')
+        .ok_or_else(malformed_pax_record)?;
+    let key = pax_text(&fields[..equals])?;
     if key.is_empty() || key.contains('\n') {
-        return Err(malformed());
+        return Err(malformed_pax_record());
     }
-    if value.contains('\n') && !(read_like_node_tar && ignored_multiline_metadata(key, value)) {
-        return Err(malformed());
-    }
-    Ok((key, value, len))
+    Ok((key, &fields[equals + 1..], len))
 }
 
 /// node-tar reads physical lines. The first line is shorter than the declared
@@ -404,13 +423,11 @@ fn ignored_multiline_metadata(key: &str, value: &str) -> bool {
 /// spaces, a fraction, an exponent, or hex, and reads an empty value as 0.
 /// Only plain decimal digits mean the same number to both readers.
 pub(crate) fn pax_size(payload: &[u8]) -> io::Result<Option<u64>> {
-    let Ok(mut rest) = str::from_utf8(payload) else {
-        return Ok(None);
-    };
+    let mut rest = payload;
     while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest, false)?;
+        let (key, value, len) = parse_pax_record(rest)?;
         if key == PAX_SIZE {
-            return parse_pax_size(value).map(Some);
+            return parse_pax_size(pax_text(value)?).map(Some);
         }
         rest = &rest[len..];
     }
