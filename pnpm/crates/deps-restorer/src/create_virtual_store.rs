@@ -301,7 +301,7 @@ pub struct CreateVirtualStore<'a> {
     /// macOS directory-clone materialization cache
     /// ([`crate::dir_clone_cache`]), built by the install entry points
     /// when [`crate::DirCloneCache::eligible`] holds. Threaded into
-    /// every slot link that passes `dir_clone_cacheable`.
+    /// every slot link whose source tree is eligible for a directory clone.
     pub dir_clone_cache: Option<&'a crate::DirCloneCache<'a>>,
     #[cfg(test)]
     pub link_concurrency_probe:

@@ -255,7 +255,7 @@ pub struct LockfileDocument<
     /// wrote this lockfile. Top-level in the v9 wire shape,
     /// **not** inside `settings`. On a subsequent install, drift
     /// between this set and `Config::ignored_optional_dependencies` is
-    /// what `satisfies_package_manifest` flags as outdated.
+    /// what [`satisfies_package_manifest`] flags as outdated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
 
