@@ -10,6 +10,7 @@ use pnpm_text_sanitize::{
     sanitize,
     sanitize_inline,
 };
+use std::borrow::Cow;
 
 /// Render the selected `fields` of `info`. A single field unwraps to its
 /// value (raw for `--json`, plain for text); multiple fields render as a
@@ -278,7 +279,7 @@ pub(super) fn publisher(info: &Value) -> Option<String> {
             format!("{formatted} et al.")
         });
     }
-    str_field(info, "author").map(|author| sanitize_inline(author).into_owned())
+    str_field(info, "author").map(sanitize_inline).map(Cow::into_owned)
 }
 
 /// Format a `{ name, email }` person object as `name <email>` (blue name,

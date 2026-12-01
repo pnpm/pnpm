@@ -459,7 +459,7 @@ fn json_output_is_byte_exact_and_escapes_control_characters() {
     let info = hostile_info();
     let out = render_fields(&info, &["description".to_string()], true);
     assert_eq!(out, to_pretty(info.get("description").unwrap()));
-    assert!(out.contains("\\u001b") && out.contains("\\u0007"), "{out}");
+    assert!(out.contains(r"\u001b") && out.contains(r"\u0007"), "{out}");
     assert!(!out.contains('\u{1b}') && !out.contains('\u{7}'), "{out}");
     // `--json` prints the value as fetched, so a bidi character stays.
     assert!(out.contains('\u{202e}'), "{out}");

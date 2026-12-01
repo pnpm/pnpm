@@ -1062,7 +1062,7 @@ fn metadata_control_characters_are_stripped_from_text_output() {
         &["hostile-pkg@1.0.0", "description", "--json"],
     ));
     assert!(!json.contains('\u{1b}') && !json.contains('\u{7}'), "{json:?}");
-    assert!(json.contains("\\u001b") && json.contains("\\u0007"), "{json:?}");
+    assert!(json.contains(r"\u001b") && json.contains(r"\u0007"), "{json:?}");
     let parsed: Value = serde_json::from_str(&json).expect("valid JSON");
     assert_eq!(parsed, Value::String(description.to_string()));
 
