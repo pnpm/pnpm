@@ -223,7 +223,6 @@ fn options<'a>(
             current_libc: "glibc",
             ..Default::default()
         },
-        resolve_platforms: None,
         store: crate::ConfigDependencyStore {
             dir: harness.store_dir,
             verify_integrity: true,
@@ -237,6 +236,7 @@ fn options<'a>(
             frozen,
             symlinked: pnpm_lockfile::SymlinkedLockfile::Refuse,
             format: pnpm_lockfile::EnvDocumentFormat::V9,
+            resolve_platforms: None,
         },
     }
 }

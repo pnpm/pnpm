@@ -156,7 +156,6 @@ impl EnvInstallerContext {
                 current_libc: host_libc(),
                 ..Default::default()
             },
-            resolve_platforms: self.resolve_platforms.as_deref(),
             store: self.store,
             store_index: pnpm_env_installer::ConfigDependencyStoreIndex::default(),
             root_dir,
@@ -166,6 +165,7 @@ impl EnvInstallerContext {
                     &self.symlinked_lockfile_target_dirs,
                 ),
                 format,
+                resolve_platforms: self.resolve_platforms.as_deref(),
             },
         }
     }

@@ -350,7 +350,7 @@ async fn package_manager_dependencies_cover_only_the_resolve_platforms() {
     let root = TempDir::new().unwrap();
     let resolve = platforms(&["linux-x64", "darwin-arm64"]);
     let mut opts = options(&harness, root.path(), false);
-    opts.resolve_platforms = Some(&resolve);
+    opts.lockfile.resolve_platforms = Some(&resolve);
 
     resolve_package_manager_integrities(
         pnpm_engine_packages("12.0.0"),
@@ -378,7 +378,7 @@ async fn a_changed_resolve_list_resolves_package_manager_dependencies_again() {
     let root = TempDir::new().unwrap();
     let linux = platforms(&["linux-x64"]);
     let mut opts = options(&harness, root.path(), false);
-    opts.resolve_platforms = Some(&linux);
+    opts.lockfile.resolve_platforms = Some(&linux);
     resolve_package_manager_integrities(
         pnpm_engine_packages("12.0.0"),
         "^12.0.0",
@@ -392,7 +392,7 @@ async fn a_changed_resolve_list_resolves_package_manager_dependencies_again() {
 
     let widened = platforms(&["linux-x64", "win32-x64"]);
     let mut frozen = options(&harness, root.path(), true);
-    frozen.resolve_platforms = Some(&widened);
+    frozen.lockfile.resolve_platforms = Some(&widened);
     let error = resolve_package_manager_integrities(
         pnpm_engine_packages("12.0.0"),
         "^12.0.0",
@@ -406,7 +406,7 @@ async fn a_changed_resolve_list_resolves_package_manager_dependencies_again() {
     assert!(matches!(error, ConfigDepError::FrozenLockfileOutdated { .. }), "{error:?}");
 
     let mut opts = options(&harness, root.path(), false);
-    opts.resolve_platforms = Some(&widened);
+    opts.lockfile.resolve_platforms = Some(&widened);
     resolve_package_manager_integrities(
         pnpm_engine_packages("12.0.0"),
         "^12.0.0",

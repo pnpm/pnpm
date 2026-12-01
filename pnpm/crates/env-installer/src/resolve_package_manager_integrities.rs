@@ -80,7 +80,7 @@ pub async fn resolve_package_manager_integrities(
             version,
             package_manager_deps,
         )
-        && covers_resolve_platforms(&env_lockfile, opts.resolve_platforms)
+        && covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms)
     {
         return Ok(env_lockfile);
     }
@@ -93,7 +93,9 @@ pub async fn resolve_package_manager_integrities(
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;
     env_lockfile.root_importer_mut().package_manager_dependencies =
         Some(package_manager_dependencies);
-    env_lockfile.set_resolve_platforms(opts.resolve_platforms.map(SupportedPlatform::sorted_names));
+    env_lockfile.set_resolve_platforms(opts.lockfile.resolve_platforms.map(
+        SupportedPlatform::sorted_names,
+    ));
 
     let mut seen = std::collections::HashSet::new();
     while let Some(package) = resolved.pop() {
@@ -123,7 +125,7 @@ fn frozen_lockfile_result(
     opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<EnvLockfile, ConfigDepError> {
     if pins_wanted_package_manager(&env_lockfile, version, package_manager_deps)
-        && covers_resolve_platforms(&env_lockfile, opts.resolve_platforms)
+        && covers_resolve_platforms(&env_lockfile, opts.lockfile.resolve_platforms)
     {
         return Ok(env_lockfile);
     }
@@ -188,33 +190,10 @@ async fn record_package(
     env_lockfile.packages.insert(package.key.clone(), metadata);
 
     let manifest = package.result.package.manifest.as_deref();
-    let mut children = Vec::new();
-
-    let mut dependencies = HashMap::new();
-    for (alias, specifier) in read_dependency_map(manifest, "dependencies") {
-        let child = resolve_dep(&alias, &specifier, false, resolver, opts).await?;
-        dependencies.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
-        children.push(child);
-    }
-
-    let resolve_platforms =
-        opts.resolve_platforms.map(|targets| SupportedArchitectures::Platforms(targets.to_vec()));
-    let mut optional_dependencies = HashMap::new();
-    for (alias, specifier) in read_dependency_map(manifest, "optionalDependencies") {
-        let child = resolve_dep(&alias, &specifier, true, resolver, opts).await?;
-        if let Some(platforms) = &resolve_platforms
-            && !runs_on_any(
-                &child.name,
-                child.result.package.manifest.as_deref(),
-                platforms,
-                &opts.platform,
-            )
-        {
-            continue;
-        }
-        optional_dependencies.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
-        children.push(child);
-    }
+    let (dependencies, mut children) = resolve_edges(manifest, false, resolver, opts).await?;
+    let (optional_dependencies, optional_children) =
+        resolve_edges(manifest, true, resolver, opts).await?;
+    children.extend(optional_children);
 
     env_lockfile.snapshots.insert(
         package.key,
@@ -228,6 +207,37 @@ async fn record_package(
         },
     );
     Ok(children)
+}
+
+/// Resolve the `dependencies`, or the `optionalDependencies`, of
+/// `manifest`. Returns their snapshot edges and the packages they reach.
+/// An optional dependency for none of the `resolve` platforms is left out.
+async fn resolve_edges(
+    manifest: Option<&serde_json::Value>,
+    optional: bool,
+    resolver: &dyn Resolver,
+    opts: &ConfigDepsInstallOptions<'_>,
+) -> Result<(HashMap<PkgName, SnapshotDepRef>, Vec<EnvPackage>), ConfigDepError> {
+    let field = if optional { "optionalDependencies" } else { "dependencies" };
+    let platforms = opts.lockfile.resolve_platforms
+        .filter(|_| optional)
+        .map(<[_]>::to_vec)
+        .map(SupportedArchitectures::Platforms);
+    let mut edges = HashMap::new();
+    let mut children = Vec::new();
+    for (alias, specifier) in read_dependency_map(manifest, field) {
+        let child = resolve_dep(&alias, &specifier, optional, resolver, opts).await?;
+        let manifest = child.result.package.manifest.as_deref();
+        if platforms
+            .as_ref()
+            .is_some_and(|platforms| !runs_on_any(&child.name, manifest, platforms, &opts.platform))
+        {
+            continue;
+        }
+        edges.insert(snapshot_dep_name(&alias)?, child.snapshot_ref(&alias)?);
+        children.push(child);
+    }
+    Ok((edges, children))
 }
 
 /// Rewrite a registry tarball resolution to integrity-only form, dropping
