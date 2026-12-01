@@ -243,6 +243,7 @@ pub(crate) async fn install<Reporter: self::Reporter>(
     host: &str,
     archives: &[Archive],
     dir: &Path,
+    download_deadline: tokio::time::Instant,
 ) -> Result<(), RustToolchainError> {
     Reporter::emit(&LogEvent::Global(GlobalLog {
         level: LogLevel::Info,
@@ -256,7 +257,13 @@ pub(crate) async fn install<Reporter: self::Reporter>(
     fs::create_dir_all(parent).map_err(install_error)?;
     let mut staged = tempfile::TempDir::new_in(parent).map_err(install_error)?;
     for archive in archives {
-        let body = crate::manifest::get(config, client, &archive.url, MAX_ARCHIVE_BYTES).await?;
+        let body = crate::with_download_deadline(
+            &archive.url,
+            download_deadline,
+            crate::TOOLCHAIN_DOWNLOAD_TIMEOUT,
+            crate::manifest::get(config, client, &archive.url, MAX_ARCHIVE_BYTES),
+        )
+        .await?;
         let archive = archive.clone();
         // The worker owns the staging directory while it writes into it, so
         // an install cancelled meanwhile removes it only after the worker is

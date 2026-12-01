@@ -20,7 +20,10 @@ use pnpm_config::{
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::SilentReporter;
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{
+    fs,
+    time::Duration,
+};
 
 const HOST: &str = "x86_64-unknown-linux-gnu";
 
@@ -82,6 +85,40 @@ async fn offline_a_missing_toolchain_is_an_error() {
     .expect_err("nothing is installed");
 
     assert!(matches!(error, RustToolchainError::Offline { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_toolchain_download_expires_while_its_body_keeps_arriving() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/dist/rustc.tar.xz")
+        .with_chunked_body(|writer| stream_chunks(writer))
+        .create_async()
+        .await;
+    let store = tempfile::tempdir().unwrap();
+    let config = config(store.path(), &server.url());
+    let client = ThrottledClient::new_for_installs();
+    let url = format!("{}/dist/rustc.tar.xz", server.url());
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+    let error = super::with_download_deadline(
+        &url,
+        deadline,
+        Duration::from_millis(50),
+        super::manifest::get(&config, &client, &url, 1024 * 1024),
+    )
+    .await
+    .expect_err("a stalled download must stop at its deadline");
+
+    assert!(matches!(error, RustToolchainError::DownloadTimedOut { .. }), "{error:?}");
+    mock.assert_async().await;
+}
+
+fn stream_chunks(writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
+    let chunk = [b'x'; 1024];
+    while writer.write_all(&chunk).is_ok() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -262,6 +299,29 @@ async fn an_unreachable_server_falls_back_to_the_newest_installed_release() {
     .await
     .expect_err("a pinned release that is not installed needs the server");
     assert!(matches!(error, RustToolchainError::Network { .. }), "{error:?}");
+}
+
+#[test]
+fn a_toolchain_download_timeout_falls_back_to_the_newest_installed_release() {
+    let store = tempfile::tempdir().unwrap();
+    let config = config(store.path(), "http://127.0.0.1:9");
+    let toolchains = config.store_dir.root().join("rust");
+    let stable = request("stable");
+    let installed = toolchain_dir(&toolchains, &Channel::parse("1.95.0").unwrap(), HOST, &stable);
+    fs::create_dir_all(&installed).unwrap();
+
+    let toolchain = super::installed_after_failed_fetch::<SilentReporter>(
+        &toolchains,
+        HOST,
+        &stable,
+        RustToolchainError::DownloadTimedOut {
+            url: "https://static.rust-lang.org/dist/channel-rust-stable.toml".to_string(),
+            timeout: Duration::from_secs(15),
+        },
+    )
+    .unwrap();
+
+    assert_eq!(toolchain, InstalledToolchain { dir: installed });
 }
 
 #[tokio::test]

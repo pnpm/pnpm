@@ -55,17 +55,33 @@ use pnpm_reporter::{
     Reporter,
 };
 use std::{
+    future::Future,
     io,
     path::{
         Path,
         PathBuf,
     },
     sync::Arc,
+    time::Duration,
 };
 
 /// The directory, beside a toolchain file, that pnpm links the toolchain the
 /// file names into.
 pub const TOOLCHAIN_LINK: [&str; 2] = [".pnpm", "rust"];
+
+const TOOLCHAIN_DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
+
+async fn with_download_deadline<Output>(
+    url: &str,
+    deadline: tokio::time::Instant,
+    timeout: Duration,
+    request: impl Future<Output = Result<Output, RustToolchainError>>,
+) -> Result<Output, RustToolchainError> {
+    match tokio::time::timeout_at(deadline, request).await {
+        Ok(result) => result,
+        Err(_) => Err(RustToolchainError::DownloadTimedOut { url: url.to_string(), timeout }),
+    }
+}
 
 /// A toolchain pnpm installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,7 +133,8 @@ async fn install_for_host<Reporter: self::Reporter>(
         return Err(RustToolchainError::Offline { channel: request.channel.to_string() });
     }
     let server = manifest::dist_server(config);
-    let manifest = match manifest::fetch(config, client, server, &request.channel).await {
+    let download_deadline = tokio::time::Instant::now() + TOOLCHAIN_DOWNLOAD_TIMEOUT;
+    let manifest = match fetch_manifest(config, client, server, request, download_deadline).await {
         Ok(manifest) => manifest,
         Err(error) => {
             return installed_after_failed_fetch::<Reporter>(&toolchains, host, request, error);
@@ -128,12 +145,55 @@ async fn install_for_host<Reporter: self::Reporter>(
     let dir = install::toolchain_dir(&toolchains, &pinned, host, request);
     if !dir.is_dir() {
         let archives = manifest.archives(server, &pinned, host, request)?;
-        install::install::<Reporter>(config, client, &pinned, host, &archives, &dir).await?;
+        match install::install::<Reporter>(
+            config,
+            client,
+            &pinned,
+            host,
+            &archives,
+            &dir,
+            download_deadline,
+        )
+        .await
+        {
+            Ok(()) => {}
+            Err(error @ RustToolchainError::DownloadTimedOut { .. }) => {
+                return installed_after_failed_fetch::<Reporter>(&toolchains, host, request, error);
+            }
+            Err(error) => return Err(error),
+        }
     }
+    Ok(finish_install(&toolchains, host, request, &pinned, dir))
+}
+
+fn finish_install(
+    toolchains: &Path,
+    host: &str,
+    request: &ToolchainRequest,
+    pinned: &Channel,
+    dir: PathBuf,
+) -> InstalledToolchain {
     if !request.channel.is_pinned() {
-        install::record_resolution(&toolchains, host, request, &pinned);
+        install::record_resolution(toolchains, host, request, pinned);
     }
-    Ok(InstalledToolchain { dir })
+    InstalledToolchain { dir }
+}
+
+async fn fetch_manifest(
+    config: &Config,
+    client: &ThrottledClient,
+    server: &str,
+    request: &ToolchainRequest,
+    deadline: tokio::time::Instant,
+) -> Result<manifest::Manifest, RustToolchainError> {
+    let url = format!("{server}/{}", request.channel.manifest_path());
+    with_download_deadline(
+        &url,
+        deadline,
+        TOOLCHAIN_DOWNLOAD_TIMEOUT,
+        manifest::fetch(config, client, server, &request.channel),
+    )
+    .await
 }
 
 /// The installed toolchain that answers `request` without asking the
@@ -173,7 +233,7 @@ fn installed_after_failed_fetch<Reporter: self::Reporter>(
     // a mirror refusing the credentials or missing the release, is a
     // misconfiguration to report rather than to cover.
     let unreachable = match &error {
-        RustToolchainError::Network { .. } => true,
+        RustToolchainError::Network { .. } | RustToolchainError::DownloadTimedOut { .. } => true,
         // The statuses the network client retries as transient.
         RustToolchainError::StatusNotOk { status, .. } => {
             *status >= 500 || matches!(status, 408 | 429)
@@ -370,6 +430,14 @@ pub enum RustToolchainError {
         url: String,
         #[error(source)]
         error: Arc<reqwest::Error>,
+    },
+
+    #[display("Timed out after {timeout:?} while downloading {url}")]
+    #[diagnostic(code(ERR_PNPM_RUST_TOOLCHAIN_FETCH_FAIL))]
+    DownloadTimedOut {
+        #[error(not(source))]
+        url: String,
+        timeout: Duration,
     },
 
     #[display("Failed to download {url} (status: {status})")]
