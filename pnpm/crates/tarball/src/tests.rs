@@ -561,6 +561,7 @@ mod security;
 mod manifests;
 
 mod node_tar_agreement;
+mod npm_compat;
 
 mod lockfile;
 

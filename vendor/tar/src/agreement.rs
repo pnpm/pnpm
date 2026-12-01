@@ -6,25 +6,14 @@
 //! decode a field as node-tar does. Each check rejects one shape that this
 //! crate does not read that way yet.
 
-use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
-    io,
-    str,
-};
+mod pax;
+
+pub(crate) use pax::PaxHeader;
+use std::io;
 
 use crate::{
     Header,
     other,
-    pax::{
-        PAX_LINKPATH,
-        PAX_PATH,
-        PAX_SCHILYXATTR,
-        PAX_SIZE,
-        PaxExtensions,
-    },
 };
 
 /// node-tar's default `maxMetaEntrySize`. node-tar skips a larger GNU
@@ -123,13 +112,6 @@ pub(crate) fn read_header(block: &[u8; 512], extended: impl Fn(&str) -> bool) ->
         return HeaderRead::ChecksumFailure;
     }
     HeaderRead::Header
-}
-
-/// The keys of the PAX records node-tar applies to header fields.
-pub(crate) fn pax_field_keys(records: &[u8]) -> impl Iterator<Item = &str> {
-    PaxExtensions::new(records)
-        .filter_map(|record| record.ok()?.key().ok())
-        .filter(|key| ["mode", "uid", "gid", "size", "mtime", "atime", "ctime"].contains(key))
 }
 
 /// Whether node-tar reads `block` as one of the two blocks of the
@@ -295,155 +277,6 @@ pub(crate) fn check_entry_size(header: &Header, size: u64) -> io::Result<()> {
         return Err(entry_error(&header.path_bytes(), "cannot hold data but has a nonzero size"));
     }
     Ok(())
-}
-
-/// Checks a PAX extended header payload.
-///
-/// node-tar skips a malformed record and reads the rest. It lets the last
-/// of two records with one key win, cuts a value at its first NUL, and
-/// decodes the payload as UTF-8. This crate stops at a malformed record and
-/// lets the first of two records win. A global header's `size` applies to
-/// every later entry in node-tar and to none in this crate.
-pub(crate) fn check_pax_records(payload: &[u8], global: bool) -> io::Result<()> {
-    let mut keys = HashSet::new();
-    let mut rest = payload;
-    while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest)?;
-        let value = pax_text(value)?;
-        if value.contains('\n') {
-            return Err(malformed_pax_record());
-        }
-        if !keys.insert(key) {
-            return Err(other(&format!("PAX extended header sets `{}` more than once", key)));
-        }
-        if value.contains('\0') {
-            return Err(other("PAX extended header value contains a NUL byte"));
-        }
-        if global && [PAX_SIZE, PAX_PATH, PAX_LINKPATH].contains(&key) {
-            return Err(other(&format!("global PAX extended header sets `{}`", key)));
-        }
-        rest = &rest[len..];
-    }
-    Ok(())
-}
-
-/// Drops every PAX record that a later record with the same key
-/// overrides, as node-tar does.
-pub(crate) fn keep_last_pax_records(payload: &[u8]) -> io::Result<Vec<u8>> {
-    let mut records = Vec::new();
-    let mut last_index = HashMap::new();
-    let mut rest = payload;
-    while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest)?;
-        let (record, tail) = rest.split_at(len);
-        rest = tail;
-        let text = pax_text(value);
-        if key.starts_with(PAX_SCHILYXATTR)
-            && !value.contains(&b'\n')
-            && (text.is_err() || value.contains(&0))
-        {
-            // npm does not restore filesystem extended attributes.
-            last_index.remove(key);
-            continue;
-        }
-        let value = text?;
-        if value.contains('\n') {
-            if ignored_multiline_metadata(key, value) {
-                continue;
-            }
-            return Err(malformed_pax_record());
-        }
-        last_index.insert(key, records.len());
-        records.push((key, record));
-    }
-    Ok(records
-        .iter()
-        .enumerate()
-        .filter(|(index, (key, _))| last_index.get(key) == Some(index))
-        .flat_map(|(_, (_, record))| record.iter().copied())
-        .collect())
-}
-
-fn malformed_pax_record() -> io::Error {
-    other("malformed PAX extended header record")
-}
-
-fn pax_text(bytes: &[u8]) -> io::Result<&str> {
-    str::from_utf8(bytes).map_err(|_| other("PAX extended header is not UTF-8"))
-}
-
-/// A leading zero changes where node-tar looks for the key.
-fn parse_pax_record(payload: &[u8]) -> io::Result<(&str, &[u8], usize)> {
-    let space = payload
-        .iter()
-        .position(|byte| *byte == b' ')
-        .ok_or_else(malformed_pax_record)?;
-    let digits = &payload[..space];
-    if digits.starts_with(b"0") || !digits.iter().all(u8::is_ascii_digit) {
-        return Err(malformed_pax_record());
-    }
-    let len = pax_text(digits)?.parse().map_err(|_| malformed_pax_record())?;
-    let record = payload
-        .get(space + 1..len)
-        .ok_or_else(malformed_pax_record)?;
-    let fields = record.strip_suffix(b"\n").ok_or_else(malformed_pax_record)?;
-    let equals = fields
-        .iter()
-        .position(|byte| *byte == b'=')
-        .ok_or_else(malformed_pax_record)?;
-    let key = pax_text(&fields[..equals])?;
-    if key.is_empty() || key.contains('\n') {
-        return Err(malformed_pax_record());
-    }
-    Ok((key, &fields[equals + 1..], len))
-}
-
-/// node-tar reads physical lines. The first line is shorter than the declared
-/// record length. Skip the record only if no continuation can start with a
-/// decimal length after JavaScript whitespace and an optional sign.
-fn ignored_multiline_metadata(key: &str, value: &str) -> bool {
-    key.starts_with("NODETAR.package.")
-        && !value.contains('\0')
-        && value
-            .split('\n')
-            .skip(1)
-            .all(|line| {
-                let line =
-                    line.trim_start_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}');
-                let digits = line
-                    .strip_prefix(['+', '-'])
-                    .unwrap_or(line);
-                !digits.starts_with(|ch: char| ch.is_ascii_digit())
-            })
-}
-
-/// Reads the `size` record of a payload that [`check_pax_records`] accepted.
-///
-/// node-tar converts the value with JavaScript's `Number`, which accepts
-/// spaces, a fraction, an exponent, or hex, and reads an empty value as 0.
-/// Only plain decimal digits mean the same number to both readers.
-pub(crate) fn pax_size(payload: &[u8]) -> io::Result<Option<u64>> {
-    let mut rest = payload;
-    while !rest.is_empty() {
-        let (key, value, len) = parse_pax_record(rest)?;
-        if key == PAX_SIZE {
-            return parse_pax_size(pax_text(value)?).map(Some);
-        }
-        rest = &rest[len..];
-    }
-    Ok(None)
-}
-
-fn parse_pax_size(value: &str) -> io::Result<u64> {
-    let invalid = || other(&format!("PAX extended header has an invalid size `{}`", value));
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(invalid());
-    }
-    value
-        .parse::<u64>()
-        .ok()
-        .filter(|size| *size <= MAX_SAFE_INTEGER)
-        .ok_or_else(invalid)
 }
 
 /// Checks the base-256 form of a header's size field.

@@ -1,0 +1,27 @@
+{
+  "binary-xattr.tgz": {
+    "data/long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-tail.txt": "sha512-brWpeNz71qYCKBwnLTFTsUhJRLdPhntV8i/Czra0Te0qy9SR+rU+dfxBjBAxzkLGXhOvTTCNMJqgCxvNNen2Zw==",
+    "data/message.txt": "sha512-dWVV5SVlOPIPmdgwigW/E3oNyYmRSrLhXSVFN3H8Cst6wgQXKpYXLgkZ3onvkmL2NpcIXx2iktqHeAIUxSdCiw==",
+    "package.json": "sha512-Tmwh+qgnsX+TYn3gwSPxUKldAStM5dENa768cIrzvKFvEXBvFMz8d+xcdelkYn2vR0Ux9qWj1Tr6al5K52GU7g=="
+  },
+  "gnu-tar.tgz": {
+    "data/long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-tail.txt": "sha512-brWpeNz71qYCKBwnLTFTsUhJRLdPhntV8i/Czra0Te0qy9SR+rU+dfxBjBAxzkLGXhOvTTCNMJqgCxvNNen2Zw==",
+    "data/message.txt": "sha512-dWVV5SVlOPIPmdgwigW/E3oNyYmRSrLhXSVFN3H8Cst6wgQXKpYXLgkZ3onvkmL2NpcIXx2iktqHeAIUxSdCiw==",
+    "package.json": "sha512-Tmwh+qgnsX+TYn3gwSPxUKldAStM5dENa768cIrzvKFvEXBvFMz8d+xcdelkYn2vR0Ux9qWj1Tr6al5K52GU7g=="
+  },
+  "legacy-description.tgz": {
+    "data/long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-tail.txt": "sha512-brWpeNz71qYCKBwnLTFTsUhJRLdPhntV8i/Czra0Te0qy9SR+rU+dfxBjBAxzkLGXhOvTTCNMJqgCxvNNen2Zw==",
+    "data/message.txt": "sha512-dWVV5SVlOPIPmdgwigW/E3oNyYmRSrLhXSVFN3H8Cst6wgQXKpYXLgkZ3onvkmL2NpcIXx2iktqHeAIUxSdCiw==",
+    "package.json": "sha512-Tmwh+qgnsX+TYn3gwSPxUKldAStM5dENa768cIrzvKFvEXBvFMz8d+xcdelkYn2vR0Ux9qWj1Tr6al5K52GU7g=="
+  },
+  "multiline-comment.tgz": {
+    "data/long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-tail.txt": "sha512-brWpeNz71qYCKBwnLTFTsUhJRLdPhntV8i/Czra0Te0qy9SR+rU+dfxBjBAxzkLGXhOvTTCNMJqgCxvNNen2Zw==",
+    "data/message.txt": "sha512-dWVV5SVlOPIPmdgwigW/E3oNyYmRSrLhXSVFN3H8Cst6wgQXKpYXLgkZ3onvkmL2NpcIXx2iktqHeAIUxSdCiw==",
+    "package.json": "sha512-Tmwh+qgnsX+TYn3gwSPxUKldAStM5dENa768cIrzvKFvEXBvFMz8d+xcdelkYn2vR0Ux9qWj1Tr6al5K52GU7g=="
+  },
+  "npm-pack.tgz": {
+    "data/long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-long-name-tail.txt": "sha512-brWpeNz71qYCKBwnLTFTsUhJRLdPhntV8i/Czra0Te0qy9SR+rU+dfxBjBAxzkLGXhOvTTCNMJqgCxvNNen2Zw==",
+    "data/message.txt": "sha512-dWVV5SVlOPIPmdgwigW/E3oNyYmRSrLhXSVFN3H8Cst6wgQXKpYXLgkZ3onvkmL2NpcIXx2iktqHeAIUxSdCiw==",
+    "package.json": "sha512-Tmwh+qgnsX+TYn3gwSPxUKldAStM5dENa768cIrzvKFvEXBvFMz8d+xcdelkYn2vR0Ux9qWj1Tr6al5K52GU7g=="
+  }
+}
