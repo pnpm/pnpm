@@ -374,9 +374,9 @@ async fn config_dependencies_record_the_optional_subdeps_of_the_resolve_platform
         linux_only
             .iter()
             .all(|platform| platform.starts_with("linux-x64")),
-        "{linux_only:?}"
+        "{linux_only:?}",
     );
-    assert_eq!(env.resolve_platforms(), Some(SupportedPlatform::sorted_names(&linux).as_slice()),);
+    assert_eq!(env.resolve_platforms(), Some(SupportedPlatform::sorted_names(&linux).as_slice()));
 
     let widened = platforms(&["linux-x64", "darwin-arm64"]);
     let error = install(Some(&widened), true).await.unwrap_err();
@@ -388,7 +388,7 @@ async fn config_dependencies_record_the_optional_subdeps_of_the_resolve_platform
         with_darwin
             .iter()
             .any(|platform| platform.starts_with("darwin-arm64")),
-        "{with_darwin:?}"
+        "{with_darwin:?}",
     );
     assert!(with_darwin.len() > linux_only.len(), "{with_darwin:?}");
 
