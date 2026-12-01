@@ -103,7 +103,9 @@ pub enum Prefix {
     /// No prefix, plain semver.
     None,
     /// `runtime:`: runtime dependency specifier (`node@runtime:`,
-    /// `deno@runtime:`, `bun@runtime:`).
+    /// `deno@runtime:`, `bun@runtime:`). Also read from `tool:`, the
+    /// spelling the next lockfile major writes, and written back as
+    /// `runtime:`.
     Runtime,
     /// `aqua:`: a tool of the aqua registry (`jq@aqua:jqlang/jq@1.8.2`).
     Aqua,
@@ -307,9 +309,13 @@ impl FromStr for PkgVerPeer {
         // scheme prefix flush against the semver, e.g.
         // `runtime:22.0.0`, splitting it off here keeps the
         // parenthesis-based peer-suffix detection below unchanged.
-        let scheme = [Prefix::Runtime, Prefix::Aqua]
-            .into_iter()
-            .find_map(|prefix| Some((prefix, value.strip_prefix(prefix.as_str())?)));
+        let scheme = [
+            (Prefix::Runtime, Prefix::Runtime.as_str()),
+            (Prefix::Runtime, pnpm_tool_protocol::TOOL_PROTOCOL),
+            (Prefix::Aqua, Prefix::Aqua.as_str()),
+        ]
+        .into_iter()
+        .find_map(|(prefix, spelling)| Some((prefix, value.strip_prefix(spelling)?)));
         let (prefix, body) = scheme.unwrap_or((Prefix::None, value));
 
         // Pnpm never writes `runtime:file:...`; rejecting it here keeps
