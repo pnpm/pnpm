@@ -165,8 +165,7 @@ pub(super) fn platform_values_without_python(supported: &SupportedArchitectures)
         pnpm_detect_libc::host_target_arch(),
         pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
     );
-    let without_wheels = supported
-        .host_platforms()
+    let without_wheels = resolution_platforms(supported)
         .into_iter()
         .filter(|platform| platform.machine().is_none())
         .map(|platform| platform.to_string());
@@ -175,6 +174,16 @@ pub(super) fn platform_values_without_python(supported: &SupportedArchitectures)
         .map(str::to_string)
         .chain(without_wheels)
         .collect()
+}
+
+fn resolution_platforms(supported: &SupportedArchitectures) -> Vec<NamedPlatform> {
+    match supported {
+        SupportedArchitectures::Policy(policy) => policy.resolve
+            .as_ref()
+            .map(|targets| SupportedArchitectures::Platforms(targets.clone()).host_platforms())
+            .unwrap_or_default(),
+        legacy => legacy.host_platforms(),
+    }
 }
 
 /// The platforms and Python versions the project declares, each named
@@ -186,7 +195,7 @@ pub(super) fn platform_values_without_python(supported: &SupportedArchitectures)
 fn named(config: &Config) -> (Vec<NamedPlatform>, Vec<String>) {
     let platforms = config.supported_architectures
         .as_ref()
-        .map(SupportedArchitectures::host_platforms)
+        .map(resolution_platforms)
         .unwrap_or_default()
         .into_iter()
         .filter(|platform| platform.machine().is_some())

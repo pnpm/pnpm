@@ -29,6 +29,10 @@ pub enum ToolResolverError {
     )]
     NoMatureMatchingVersion { name: String, version: String, selector: String },
 
+    #[display("{name} {version} has no download for required platform {target}")]
+    #[diagnostic(code(ERR_PNPM_TOOL_REQUIRED_PLATFORM))]
+    MissingRequiredTarget { name: String, version: String, target: String },
+
     #[display("The aqua registry has no release that pnpm may read")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_REGISTRY_REVISION),

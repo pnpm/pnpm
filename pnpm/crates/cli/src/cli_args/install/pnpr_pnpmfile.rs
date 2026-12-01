@@ -79,6 +79,12 @@ pub(crate) async fn pnpr_target<'a, Reporter: self::Reporter>(
         ));
         return Ok(None);
     }
+    if requires_local_platform_resolution(state.config) {
+        pnpm_reporter::emit_global_warning::<Reporter>(
+            "Resolving dependencies locally to apply supportedArchitectures.resolve or supportedArchitectures.required.",
+        );
+        return Ok(None);
+    }
     let pnpmfile_hook = load_pnpmfile(state, pnpr_lockfile_dir(state, link))?;
     if let Some(hook) = pnpmfile_hook.as_ref()
         && let Some(unsupported) = resolution_hook(hook.as_ref()).await?
@@ -99,7 +105,10 @@ pub(crate) async fn uses_pnpr_server(
     selection: Option<&InstallFamilySelection>,
     link: &PnprLink<'_>,
 ) -> miette::Result<bool> {
-    if state.config.pnpr_server.is_none() || state.config.reference_time_applies() {
+    if state.config.pnpr_server.is_none()
+        || state.config.reference_time_applies()
+        || requires_local_platform_resolution(state.config)
+    {
         return Ok(false);
     }
     let pnpmfile_hook = load_pnpmfile(state, pnpr_lockfile_dir(state, link))?;
@@ -178,4 +187,10 @@ async fn resolution_hook(hook: &dyn PnpmfileHooks) -> miette::Result<Option<&'st
         return Ok(Some("custom resolvers"));
     }
     Ok(None)
+}
+
+fn requires_local_platform_resolution(config: &pnpm_config::Config) -> bool {
+    config
+        .architecture_policy()
+        .is_some_and(|policy| policy.resolve.is_some() || policy.required.is_some())
 }

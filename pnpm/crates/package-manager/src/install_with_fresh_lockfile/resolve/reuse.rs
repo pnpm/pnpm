@@ -262,7 +262,8 @@ impl ReuseSeedInputs<'_> {
     /// cannot see, so the seed is withheld whenever such a hook is
     /// present (<https://github.com/pnpm/pnpm/issues/15136>).
     fn package_settings_match(&self, lockfile: &Lockfile) -> bool {
-        lockfile.package_extensions_checksum.as_deref() == self.lockfile.extensions_checksum
+        crate::fast_update_settings::platform_drift(lockfile, self.config).is_none()
+            && lockfile.package_extensions_checksum.as_deref() == self.lockfile.extensions_checksum
             && lockfile.pnpmfile_checksum.as_deref() == self.lockfile.pnpmfile_checksum
             && !crate::install::untracked_read_package_hook_may_have_changed(
                 lockfile.untracked_pnpmfile_read_package_hook(),

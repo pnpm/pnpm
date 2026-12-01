@@ -567,3 +567,5 @@ pub use home::home_dir;
 
 #[cfg(target_family = "wasm")]
 pub use pnpm_fs::home_dir;
+
+mod architecture_policy;

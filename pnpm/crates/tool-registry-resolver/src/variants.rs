@@ -47,15 +47,30 @@ pub struct Download {
 /// A platform whose asset the release lacks is left out, as is one pnpm
 /// cannot install the tool on. The reason is returned when that platform is
 /// `host`, or when no platform is left.
+#[cfg(test)]
 pub fn downloads(
     entry: &Entry,
     release: &Release,
     host: &PlatformSelector,
 ) -> Result<Vec<Download>, AssetError> {
+    downloads_for(entry, release, host, None)
+}
+
+pub(crate) fn downloads_for(
+    entry: &Entry,
+    release: &Release,
+    host: &PlatformSelector,
+    resolve: Option<&[PlatformSelector]>,
+) -> Result<Vec<Download>, AssetError> {
     let context = entry.version_context(&release.tag);
     let mut found = Vec::new();
     let mut first_error = None;
     for target in targets(entry) {
+        if resolve.is_some_and(|platforms| {
+            !platforms.iter().any(|platform| is_for(&target, platform))
+        }) {
+            continue;
+        }
         match asset_for(&target.fields_of(entry), &target, context) {
             Ok(Some(asset)) => found.extend(download(target, asset, release)),
             Ok(None) => {}

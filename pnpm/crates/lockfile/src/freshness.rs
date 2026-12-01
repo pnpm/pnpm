@@ -104,6 +104,11 @@ pub enum PnpmfileChecksumCheck<'a> {
 #[derive(Debug, Display, Error, PartialEq)]
 #[non_exhaustive]
 pub enum StalenessReason {
+    #[display("supportedArchitectures.resolve has changed")]
+    ResolvePlatformsChanged,
+    #[display("{package} has no locked download for required platform {platform}")]
+    MissingRequiredPlatform { package: String, platform: String },
+
     /// A catalog entry recorded in the lockfile's `catalogs:` snapshot
     /// no longer matches the current workspace catalog config. This is
     /// the first drift branch checked, surfaced when
@@ -372,6 +377,8 @@ impl StalenessReason {
     #[must_use]
     pub fn setting_name(&self) -> Option<&'static str> {
         match self {
+            StalenessReason::ResolvePlatformsChanged => Some("supportedArchitectures.resolve"),
+            StalenessReason::MissingRequiredPlatform { .. } => None,
             StalenessReason::CatalogsChanged { .. } => Some("catalogs"),
             StalenessReason::OverridesChanged { .. } => Some("overrides"),
             StalenessReason::PackageExtensionsChecksumChanged { .. } => {

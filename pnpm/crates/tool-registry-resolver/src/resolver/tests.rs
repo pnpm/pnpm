@@ -201,28 +201,68 @@ async fn a_selector_no_release_matches_is_an_error() {
 }
 
 #[tokio::test]
-async fn the_host_download_is_hashed_when_the_release_reports_no_digest() {
+async fn every_platform_download_is_hashed_when_the_release_reports_no_digest() {
     let mut server = Server::new_async().await;
     let releases =
         serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
     serve(&mut server, ENTRY, releases).await;
-    server
+    let downloads = server
         .mock("GET", Matcher::Regex("^/download/tool-".to_string()))
         .with_body("test")
-        .expect(1)
+        .expect(5)
         .create_async()
         .await;
     let result = resolve(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
     let LockfileResolution::Variations(variations) = result.resolution else {
         panic!("a tool resolves to variations");
     };
-    assert_eq!(variations.variants.len(), 1);
+    downloads.assert_async().await;
+    assert_eq!(variations.variants.len(), 5);
     assert_eq!(
         variations.variants[0].resolution
             .integrity()
             .unwrap()
             .to_string(),
         "sha256-n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+    );
+}
+
+#[tokio::test]
+async fn resolution_targets_limit_hashing_and_required_targets_must_exist() {
+    let mut server = Server::new_async().await;
+    let releases =
+        serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
+    serve(&mut server, ENTRY, releases).await;
+    let archive = server
+        .mock("GET", "/download/tool-darwin-arm64")
+        .with_body("test")
+        .expect(1)
+        .create_async()
+        .await;
+    let target =
+        pnpm_lockfile::PlatformSelector { os: "darwin".into(), cpu: "arm64".into(), libc: None };
+    let selected = resolver(&server).with_platforms(Some(vec![target.clone()]), vec![target]);
+    let result = selected
+        .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    let LockfileResolution::Variations(variants) = result.resolution else {
+        panic!("expected tool variants")
+    };
+    assert_eq!(variants.variants.len(), 1);
+    archive.assert_async().await;
+
+    let missing =
+        pnpm_lockfile::PlatformSelector { os: "freebsd".into(), cpu: "x64".into(), libc: None };
+    let error = resolver(&server)
+        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "acme/tool 1.0.0 has no download for required platform freebsd-x64"
     );
 }
 

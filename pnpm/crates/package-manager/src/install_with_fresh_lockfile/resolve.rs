@@ -277,6 +277,9 @@ impl WorkspaceWalk {
             },
             hooks: pnpm_resolving_deps_resolver::WorkspaceResolveHooks {
                 read_package_log: self.hooks.read_package_log,
+                optional_platform_filter: crate::prefetching_resolver::optional_platform_filter(
+                    config,
+                ),
                 skipped_optional_log: Some(super::skipped_optional_log_fn::<Reporter>()),
                 finalized_package: self.hooks.finalized_package,
                 deprecation_log: Some(deprecation_log),

@@ -104,12 +104,18 @@ impl<'a> CreateVirtualStore<'a> {
     ) -> Result<HashSet<PackageKey>, CreateVirtualStoreError> {
         let runtime_platform_selector =
             runtime_platform_selector(self.selection.supported_architectures);
+        let installer = self.cold_installer(&inputs, &runtime_platform_selector);
+        run_checked(
+            check,
+            self.fetch_tool_variants::<Reporter>(&installer, inputs.wanted.packages),
+        )
+        .await?;
         let mut fetch_failed = HashSet::new();
         let mut cold_cas_paths = Vec::new();
         run_cold_batch::<Reporter>(
             ColdBatch {
                 cold: &partition.cold,
-                installer: self.cold_installer(&inputs, &runtime_platform_selector),
+                installer,
                 reuse: self.slot_reuse(inputs.wanted.packages, inputs.links),
                 slot_builds: inputs.slot_builds,
                 removed_aliases_by_key: &inputs.links.removed_aliases_by_key,
@@ -130,6 +136,58 @@ impl<'a> CreateVirtualStore<'a> {
         indexes.add_cold(cold_cas_paths);
         unlink_fetch_failed_children(self.ctx, inputs.wanted.snapshots, &fetch_failed)?;
         Ok(fetch_failed)
+    }
+
+    async fn fetch_tool_variants<Reporter: self::Reporter>(
+        &self,
+        installer: &InstallPackageBySnapshot<'_>,
+        packages: &std::collections::HashMap<PackageKey, pnpm_lockfile::PackageMetadata>,
+    ) -> Result<(), CreateVirtualStoreError> {
+        let Some(supported) = self.selection.supported_architectures else { return Ok(()) };
+        let targets: Vec<_> = supported
+            .host_platforms()
+            .iter()
+            .map(pnpm_config::Config::platform_selector)
+            .collect();
+        let foreign: Vec<_> = targets
+            .iter()
+            .filter(|target| *target != installer.runtime_platform_selector)
+            .collect();
+        if foreign.is_empty() {
+            return Ok(());
+        }
+        for (key, metadata) in packages {
+            let pnpm_lockfile::LockfileResolution::Variations(variants) = &metadata.resolution
+            else {
+                continue;
+            };
+            if key.suffix.registry_tool().is_none() {
+                continue;
+            }
+            let host = pnpm_lockfile::select_platform_variant(
+                &variants.variants,
+                installer.runtime_platform_selector,
+            );
+            let mut selected = Vec::new();
+            for target in &foreign {
+                let Some(variant) =
+                    pnpm_lockfile::select_platform_variant(&variants.variants, target)
+                else {
+                    continue;
+                };
+                if host == Some(variant) || selected.contains(&variant) {
+                    continue;
+                }
+                selected.push(variant);
+                if let pnpm_lockfile::LockfileResolution::Binary(binary) = &variant.resolution {
+                    installer
+                        .fetch_binary::<Reporter>(binary, key)
+                        .await
+                        .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     // Defer slot links to the cold link thread, outside the cooperative download tasks.

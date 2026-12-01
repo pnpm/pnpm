@@ -14,6 +14,41 @@ use super::{
 };
 use assert_cmd::assert::OutputAssertExt;
 
+#[test]
+fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    write_manifest(
+        &workspace,
+        &serde_json::json!({"optionalDependencies": {"@pnpm.e2e/not-compatible-with-any-os": "*"}}),
+    );
+    append_workspace_yaml_key(
+        &workspace,
+        "supportedArchitectures",
+        "{ resolve: [linux-x64, darwin-arm64] }",
+    );
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let lockfile = read_wanted_lockfile(&workspace);
+    assert!(lockfile.packages.as_ref().is_none_or(|packages| packages.is_empty()));
+    assert_eq!(
+        lockfile.settings.unwrap().resolve_platforms.unwrap(),
+        ["darwin-arm64", "linux-x64"]
+    );
+    pacquet_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    drop((root, npmrc_info));
+}
+
 /// TS: `skip optional dependency that does not support the current Node
 /// version` (`optionalDependencies.ts:143`).
 #[test]

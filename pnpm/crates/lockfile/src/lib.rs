@@ -153,6 +153,8 @@ pub struct LockfileSettings {
     /// entries pin tar hashes, omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrity_target: Option<IntegrityTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolve_platforms: Option<Vec<String>>,
     #[serde(flatten)]
     pub resolution: ResolutionSettings,
 }

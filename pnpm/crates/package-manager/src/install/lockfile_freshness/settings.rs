@@ -137,6 +137,9 @@ pub(crate) fn check_lockfile_settings_drift(
     catalogs: &Catalogs,
     opts: CheckLockfileSettingsDriftOptions<'_>,
 ) -> Result<(), FreshnessCheckError> {
+    if let Some(reason) = crate::fast_update_settings::platform_drift(lockfile, config) {
+        return Err(FreshnessCheckError::Stale(reason));
+    }
     let patched_dependency_hashes =
         config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
     if opts.fetch_only {

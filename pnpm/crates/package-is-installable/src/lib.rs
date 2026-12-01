@@ -33,6 +33,7 @@ pub use package_is_installable::{
 };
 pub use supported_architectures::{
     ArchitectureAxes,
+    ArchitecturePolicy,
     SupportedArchitectures,
     platform::{
         Architecture,

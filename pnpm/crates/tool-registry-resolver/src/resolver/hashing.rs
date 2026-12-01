@@ -12,31 +12,39 @@ use ssri::{
     IntegrityOpts,
 };
 
-use super::result::host;
 use crate::{
     error::ToolResolverError,
     variants::Download,
 };
 
-/// Download and hash what the host installs when it has no hash yet.
-/// Another platform's download is left without one, unless it is the same
-/// file: hashing it would fetch a file this machine never runs.
-pub(super) async fn hash_host_download(
+/// Hash each distinct download that has no published digest.
+pub(super) async fn hash_downloads(
     http_client: &ThrottledClient,
     downloads: &mut [Download],
 ) -> Result<(), ToolResolverError> {
-    let host = host();
     let urls: BTreeSet<String> = downloads
         .iter()
         .filter(|download| download.integrity.is_none())
-        .filter(|download| download.is_for(&host))
         .map(|download| download.url.clone())
         .collect();
     for url in urls {
-        let integrity = hash(http_client, &url).await?;
+        let integrity = match hash(http_client, &url).await {
+            Err(ToolResolverError::Download { error, .. })
+                if error.status() == Some(reqwest::StatusCode::NOT_FOUND)
+                    && downloads
+                        .iter()
+                        .filter(|download| download.url == url)
+                        .all(|download| {
+                            matches!(download.asset.source, crate::asset::Source::Url(_))
+                        }) =>
+            {
+                continue;
+            }
+            result => result?,
+        };
         for download in downloads
             .iter_mut()
-            .filter(|download| download.url == url)
+            .filter(|download| download.integrity.is_none() && download.url == url)
         {
             download.integrity = Some(integrity.clone());
         }

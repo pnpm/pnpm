@@ -35,6 +35,7 @@ pub(super) fn merge_settings(
             peers_suffix_max_length: ours.peers_suffix_max_length
                 .or(theirs.peers_suffix_max_length),
             integrity_target: ours.integrity_target,
+            resolve_platforms: ours.resolve_platforms.clone(),
             resolution: crate::ResolutionSettings::default(),
         }),
     };
