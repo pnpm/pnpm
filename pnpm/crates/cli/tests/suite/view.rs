@@ -985,3 +985,82 @@ fn node_summary_names_the_mirror_as_its_source() {
     assert!(stdout.contains(&format!("registry: {}/", server.url())), "{stdout}");
     drop((root, server));
 }
+
+/// Metadata from the registry is untrusted: terminal escape sequences, BEL,
+/// bidi overrides, and zero-width characters must not reach the rendered
+/// summary or a plain single-field value, while `--json` stays byte-exact.
+#[test]
+fn metadata_control_characters_are_stripped_from_text_output() {
+    let description = "plain start\nplain end\u{1b}]0;title\u{7}\u{202e}";
+    let body = serde_json::json!({
+        "name": "hostile-pkg",
+        "dist-tags": { "latest": "1.0.0", "next\u{1b}[31m": "2.0.0\u{202e}" },
+        "versions": {
+            "1.0.0": {
+                "name": "hostile-pkg\u{1b}[31m",
+                "version": "1.0.0",
+                "description": description,
+                "homepage": "https://example.test/\u{1b}[2K\u{202e}",
+                "deprecated": "gone\u{200b} away",
+                "keywords": ["one\u{1b}[31m", "two\u{202e}"],
+                "bin": { "hostile\u{1b}[31m": "cli.js" },
+                "dependencies": { "left\u{1b}pad": "^1.0.0\u{202e}" },
+                "maintainers": [{ "name": "alice\u{1b}[31m", "email": "alice@example.test\u{7}" }],
+                "_npmUser": { "name": "bob\u{202e}", "email": "bob@example.test\u{1b}[0m" },
+                "dist": {
+                    "tarball": "https://example.test/hostile.tgz\u{1b}[2K",
+                    "shasum": "abc\u{202e}def",
+                    "integrity": "sha512-\u{200b}xyz"
+                }
+            }
+        },
+        "time": { "1.0.0": "2015-01-01T00:00:00.000Z" }
+    })
+    .to_string();
+
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    init_registry_workspace(&workspace, &format!("{}/", server.url()));
+    let mock = serve(&mut server, "/hostile-pkg", &body);
+    let auth_file = empty_auth_file(root.path());
+    let has_payload = |text: &str| {
+        text.chars()
+            .any(|ch| matches!(ch, '\u{1b}' | '\u{7}' | '\u{202e}' | '\u{200b}'))
+    };
+
+    let summary = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0"]));
+    assert!(!has_payload(&summary), "summary leaked a terminal payload: {summary:?}");
+    assert!(summary.contains("plain start plain end"), "{summary:?}");
+    assert!(summary.contains("deps: 1"), "{summary:?}");
+
+    // A single field keeps its line breaks, as `view foo readme` should.
+    let field = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "description"]));
+    assert!(!has_payload(&field), "single field leaked a terminal payload: {field:?}");
+    assert!(field.contains("plain start\nplain end"), "{field:?}");
+
+    let object = stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "dist"]));
+    assert!(!has_payload(&object), "object field leaked a terminal payload: {object:?}");
+    assert!(
+        object.contains(r#""tarball": "https://example.test/hostile.tgz\u001b[2K""#),
+        "{object:?}",
+    );
+
+    let multi =
+        stdout_of(&run_view(&workspace, &auth_file, &["hostile-pkg@1.0.0", "dist", "keywords"]));
+    assert!(!has_payload(&multi), "multi field leaked a terminal payload: {multi:?}");
+    assert!(multi.contains("dist = {") && multi.contains("keywords = ["), "{multi:?}");
+
+    // `--json` is not a terminal rendering: C0 stays escaped, the value intact.
+    let json = stdout_of(&run_view(
+        &workspace,
+        &auth_file,
+        &["hostile-pkg@1.0.0", "description", "--json"],
+    ));
+    assert!(!json.contains('\u{1b}') && !json.contains('\u{7}'), "{json:?}");
+    assert!(json.contains(r"\u001b") && json.contains(r"\u0007"), "{json:?}");
+    let parsed: Value = serde_json::from_str(&json).expect("valid JSON");
+    assert_eq!(parsed, Value::String(description.to_string()));
+
+    mock.assert();
+    drop((root, server));
+}
