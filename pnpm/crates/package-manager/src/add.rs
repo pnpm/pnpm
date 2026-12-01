@@ -445,17 +445,10 @@ impl AddResolution<'_> {
         })
     }
 
-    fn into_tool_resolver(
-        self,
-    ) -> Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>> {
+    fn into_tool_resolver(self) -> Option<crate::SharedToolResolver> {
         #[cfg(feature = "runtime-provisioning")]
         {
-            self.tool_resolver
-                .into_inner()
-                .map(|resolver| {
-                    std::sync::Arc::new(resolver)
-                        as std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>
-                })
+            self.tool_resolver.into_inner().map(std::sync::Arc::new)
         }
         #[cfg(not(feature = "runtime-provisioning"))]
         {

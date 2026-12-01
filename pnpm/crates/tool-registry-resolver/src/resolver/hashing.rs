@@ -22,6 +22,12 @@ use crate::{
 /// normal store fetch if needed.
 const MAX_CACHED_DOWNLOAD_BYTES: usize = 64 * 1024 * 1024;
 
+#[derive(Clone, Copy)]
+struct DistinctDownload {
+    optional: bool,
+    is_host: bool,
+}
+
 /// Hash each distinct download that has no published digest.
 pub(super) async fn hash_downloads(
     http_client: &ThrottledClient,
@@ -29,17 +35,17 @@ pub(super) async fn hash_downloads(
     downloads: &mut [Download],
 ) -> Result<(), ToolResolverError> {
     let host = super::result::host();
-    let mut urls: BTreeMap<String, (bool, bool)> = BTreeMap::new();
+    let mut urls: BTreeMap<String, DistinctDownload> = BTreeMap::new();
     for download in downloads.iter().filter(|download| download.integrity.is_none()) {
         let entry = urls
             .entry(download.url.clone())
-            .or_insert((true, false));
-        entry.0 &= matches!(download.asset.source, crate::asset::Source::Url(_));
-        entry.1 |= crate::variants::is_for(&download.target, &host);
+            .or_insert(DistinctDownload { optional: true, is_host: false });
+        entry.optional &= matches!(download.asset.source, crate::asset::Source::Url(_));
+        entry.is_host |= crate::variants::is_for(&download.target, &host);
     }
     let results = futures_util::future::try_join_all(
         urls.into_iter()
-            .map(|(url, (optional, is_host))| {
+            .map(|(url, DistinctDownload { optional, is_host })| {
                 hash_distinct_download(
                     http_client,
                     download_cache.filter(|_| is_host),

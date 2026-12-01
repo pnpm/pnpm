@@ -10,7 +10,6 @@ pub(super) fn runtime_resolvers(
     inputs: &ResolverChainInputs<'_>,
     npm_resolver: &Arc<dyn Resolver>,
 ) -> Vec<Box<dyn Resolver>> {
-    let (resolve, required) = inputs.config.tool_platforms();
     vec![
         Box::new(inputs.node_resolver()),
         Box::new(DenoResolver::new(
@@ -26,28 +25,32 @@ pub(super) fn runtime_resolvers(
             pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
         )),
         // Last, so that a built-in tool's own resolver answers for its name.
-        if let Some(resolver) = inputs.fetching.tool_resolver {
-            Box::new(Arc::clone(resolver))
-        } else {
-            let resolver = ToolRegistryResolver::new(
-                Arc::clone(inputs.fetching.http_client),
-                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(
-                    inputs.config.tls.strict_ssl,
-                ),
-            )
-            .with_platforms(resolve, required)
-            .with_variant_refresh(inputs.project.lockfile.is_some_and(|lockfile| {
-                crate::fast_update_settings::platform_drift(lockfile, inputs.config).is_some()
-            }));
-            let resolver = if inputs.fetching.prefetch {
-                let cache = Arc::clone(inputs.fetching.tarballs);
-                resolver.with_download_cache(move |url, integrity, bytes| {
-                    cache.insert_binary_download(url, integrity, bytes);
-                })
-            } else {
-                resolver
-            };
-            Box::new(resolver)
-        },
+        tool_registry_resolver(inputs),
     ]
+}
+
+fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver> {
+    let refresh_variants = inputs.project.lockfile.is_some_and(|lockfile| {
+        crate::fast_update_settings::platform_drift(lockfile, inputs.config).is_some()
+    });
+    if let Some(resolver) = inputs.fetching.tool_resolver {
+        let resolver = ToolRegistryResolver::clone(resolver).with_variant_refresh(refresh_variants);
+        return Box::new(resolver);
+    }
+    let (resolve, required) = inputs.config.tool_platforms();
+    let resolver = ToolRegistryResolver::new(
+        Arc::clone(inputs.fetching.http_client),
+        pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
+    )
+    .with_platforms(resolve, required)
+    .with_variant_refresh(refresh_variants);
+    let resolver = if inputs.fetching.prefetch {
+        let cache = Arc::clone(inputs.fetching.tarballs);
+        resolver.with_download_cache(move |url, integrity, bytes| {
+            cache.insert_binary_download(url, integrity, bytes);
+        })
+    } else {
+        resolver
+    };
+    Box::new(resolver)
 }

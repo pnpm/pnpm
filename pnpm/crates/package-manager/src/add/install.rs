@@ -280,7 +280,7 @@ pub(super) struct AddSeed {
     pub(super) catalogs_override: Option<Catalogs>,
     /// `None` for a selected add, whose selection carries the projects.
     pub(super) workspace: Option<crate::DiscoveredWorkspace>,
-    pub(super) tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
 impl AddSeed {
     fn extend_preferences(&mut self, preferred: PreferredVersions) {
@@ -313,10 +313,7 @@ pub(super) fn add_install<'i>(
     owned: AddOwned,
     manifest: &'i PackageManifest,
     seed: AddSeed,
-) -> (
-    Install<'i, Vec<DependencyGroup>>,
-    Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
-) {
+) -> (Install<'i, Vec<DependencyGroup>>, Option<crate::SharedToolResolver>) {
     let named_a_version = !seed.seed_policies.is_empty();
     let reresolves = named_a_version
         || !seed.preferred_versions_override.is_empty()

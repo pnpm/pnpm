@@ -108,7 +108,7 @@ where
 {
     pub(crate) async fn run_with_tool_resolver<Reporter: self::Reporter + 'static>(
         self,
-        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
     ) -> Result<(), InstallError> {
         Box::pin(self.run_inner_with_tool_resolver::<Reporter>(
             InstallRunOptions::default(),
@@ -120,7 +120,7 @@ where
     pub(crate) async fn run_selected_with_tool_resolver<Reporter: self::Reporter + 'static>(
         self,
         selection: super::WorkspaceInstallSelection<'_>,
-        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
     ) -> Result<(), InstallError> {
         let options = InstallRunOptions { selection: Some(selection), ..Default::default() };
         Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, tool_resolver)).await
@@ -144,7 +144,7 @@ where
     async fn run_inner_with_tool_resolver<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
-        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
     ) -> Result<(), InstallError> {
         pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
             .map_err(InstallError::SideEffectsCacheKey)?;
@@ -187,7 +187,7 @@ where
     async fn run_inner_and_cleanup<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
-        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
         branch_lockfiles_to_clean: Option<PathBuf>,
         prune_excludes: bool,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
@@ -278,7 +278,7 @@ where
     async fn run_inner_impl<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
-        tool_resolver: Option<std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
     ) -> Result<InstallRunOutcome, InstallError> {
         let (install, mut owned) = self.split();

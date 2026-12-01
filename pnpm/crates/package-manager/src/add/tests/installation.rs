@@ -614,3 +614,227 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
     .await
     .expect("offline reinstall should succeed from saved store");
 }
+
+#[cfg(feature = "runtime-provisioning")]
+#[tokio::test]
+async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
+    use crate::add::{
+        AddResolution,
+        AddResolveInputs,
+        finish::finish_single_add,
+        install::{
+            add_install,
+            single_add_seed,
+        },
+        manifest::SingleAddPreparation,
+    };
+
+    let mut server = mockito::Server::new_async().await;
+    let reg_releases = serde_json::json!([
+        { "tag_name": "v5.0.0", "published_at": "2026-01-01T00:00:00Z" }
+    ]);
+    let _reg_mock = server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(mockito::Matcher::Any)
+        .with_body(reg_releases.to_string())
+        .create_async()
+        .await;
+    for tool in ["tool-a", "tool-b"] {
+        let entry_yaml = format!(
+            "packages:\n  - type: github_release\n    repo_owner: acme\n    repo_name: {tool}\n    asset: {tool}-{{{{.OS}}}}-{{{{.Arch}}}}\n    format: raw\n",
+        );
+        let _entry_mock = server
+            .mock("GET", format!("/registry/v5.0.0/pkgs/acme/{tool}/registry.yaml").as_str())
+            .with_body(entry_yaml)
+            .create_async()
+            .await;
+        let assets: Vec<_> = [
+            "linux-amd64",
+            "linux-arm64",
+            "darwin-amd64",
+            "darwin-arm64",
+            "windows-amd64.exe",
+        ]
+        .into_iter()
+        .map(|platform| {
+            serde_json::json!({
+                "name": format!("{tool}-{platform}"),
+                "browser_download_url": format!("{}/download/{tool}-{platform}", server.url()),
+            })
+        })
+        .collect();
+        let tool_releases = serde_json::json!([
+            {
+                "tag_name": "v1.0.0",
+                "published_at": "2026-02-15T00:00:00Z",
+                "assets": assets,
+            }
+        ]);
+        let _releases_mock = server
+            .mock("GET", format!("/repos/acme/{tool}/releases").as_str())
+            .match_query(mockito::Matcher::Any)
+            .with_body(tool_releases.to_string())
+            .create_async()
+            .await;
+    }
+    let _download_mock = server
+        .mock("GET", mockito::Matcher::Regex("^/download/tool-".to_string()))
+        .with_body(b"#!/bin/sh\necho ok\n".as_slice())
+        .create_async()
+        .await;
+
+    let tmp = tempdir().unwrap();
+    let project_root = tmp.path().join("project");
+    let store_dir = tmp.path().join("store");
+    let cache_dir = tmp.path().join("cache");
+    std::fs::create_dir_all(&project_root).unwrap();
+    let mut manifest =
+        PackageManifest::create_if_needed(project_root.join("package.json")).unwrap();
+
+    let registry_url = format!("{}/registry", server.url());
+
+    // First add `tool-a` with only `linux` required/resolved.
+    let mut cfg1 = Config::new();
+    cfg1.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    cfg1.cache_dir = cache_dir.clone();
+    cfg1.modules_dir = project_root.join("node_modules");
+    cfg1.install_state_dir = cfg1.modules_dir.join(".pnpm");
+    cfg1.lockfile_dir = Some(project_root.clone());
+    cfg1.supported_architectures = Some(
+        serde_json::from_value(serde_json::json!({
+            "resolve": ["linux-x64"],
+            "required": ["linux-x64"],
+            "fetch": ["linux-x64"],
+        }))
+        .unwrap(),
+    );
+    let cfg1: &'static Config = cfg1.leak();
+
+    async fn run_add(
+        package_name: &str,
+        config: &'static Config,
+        lockfile: Option<&'static pnpm_lockfile::Lockfile>,
+        manifest: &mut PackageManifest,
+        server_url: &str,
+        registry_url: &str,
+    ) -> Result<(), AddError> {
+        let http_client = ThrottledClient::default();
+        let resolved_packages = ResolvedPackages::default();
+        let package_names = [package_name.to_string()];
+        let add = crate::AddOptions {
+            resolved_packages: &resolved_packages,
+            http_client: &http_client,
+            config,
+            lockfile: crate::CommandLockfile::loaded(lockfile, None),
+            package_names: &package_names,
+            range_spec_style: RangeSpecStyle::Major,
+            lockfile_only: true,
+            save_types: false,
+        };
+        let owned = crate::add::AddOwned {
+            tarball_mem_cache: Arc::default(),
+            http_client_arc: Arc::new(ThrottledClient::default()),
+            dependency_groups: None,
+            included_groups: None,
+            save_catalog_name: None,
+            supported_architectures: None,
+        };
+        let resolution = AddResolution::new(config);
+        let (resolve, required) = config.tool_platforms();
+        let seeded_resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+            Arc::clone(&owned.http_client_arc),
+            pnpm_tool_registry_resolver::GitHubAuth::Anonymous,
+        )
+        .with_platforms(resolve, required)
+        .with_sources(server_url, registry_url);
+        let _ = resolution.tool_resolver.set(seeded_resolver);
+
+        let git_source_cache = Arc::new(pnpm_git_fetcher::GitSourceCache::default());
+        let catalog_ctx = crate::add::manifest::read_catalog_ctx(manifest, config).unwrap();
+        let prepared = crate::add::manifest::prepare_manifest::<SilentReporter>(
+            manifest,
+            &AddResolveInputs {
+                add,
+                owned: &owned,
+                git_source_cache: &git_source_cache,
+                resolution: &resolution,
+                preferred_versions: &std::sync::OnceLock::new(),
+                catalogs: &catalog_ctx.catalogs,
+                prefix: &catalog_ctx.prefix,
+                workspace_packages: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        let preparation = SingleAddPreparation {
+            catalog_ctx,
+            prepared,
+            workspace: None,
+            tool_resolver: resolution.into_tool_resolver(),
+        };
+        let (seed, workspace_dir) = single_add_seed(add, &owned, manifest, preparation);
+        let (install, tool_resolver) = add_install(add, owned, manifest, seed);
+        let install_result =
+            install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
+        finish_single_add::<SilentReporter>(add, manifest, &workspace_dir, install_result)
+    }
+
+    fn tool_a_has_darwin(lockfile: &pnpm_lockfile::Lockfile) -> bool {
+        let packages = lockfile.packages.as_ref().expect("packages in lockfile");
+        let tool_a = packages
+            .iter()
+            .find(|(key, _)| key.to_string().contains("tool-a"))
+            .map(|(_, pkg)| pkg)
+            .expect("tool-a in lockfile");
+        let pnpm_lockfile::LockfileResolution::Variations(variants) = &tool_a.resolution else {
+            panic!("expected variations resolution for tool-a");
+        };
+        variants.variants
+            .iter()
+            .any(|variant| {
+                variant.targets
+                    .iter()
+                    .any(|target| target.os == "darwin")
+            })
+    }
+
+    run_add("aqua:acme/tool-a", cfg1, None, &mut manifest, &server.url(), &registry_url)
+        .await
+        .expect("initial add should succeed");
+    let lockfile1 = Box::leak(Box::new(
+        pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_root)
+            .unwrap()
+            .expect("lockfile written"),
+    ));
+    assert!(
+        !tool_a_has_darwin(lockfile1),
+        "initial lockfile should exclude darwin when resolve is [linux-x64]",
+    );
+
+    // Expand `supported_architectures` to include `darwin` and add `tool-b`.
+    let mut cfg2 = Config::new();
+    cfg2.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    cfg2.cache_dir = cache_dir;
+    cfg2.modules_dir = project_root.join("node_modules");
+    cfg2.install_state_dir = cfg2.modules_dir.join(".pnpm");
+    cfg2.lockfile_dir = Some(project_root.clone());
+    cfg2.supported_architectures = Some(
+        serde_json::from_value(serde_json::json!({
+            "resolve": ["linux-x64", "darwin-x64"],
+            "required": ["linux-x64", "darwin-x64"],
+            "fetch": ["linux-x64"],
+        }))
+        .unwrap(),
+    );
+    let cfg2: &'static Config = cfg2.leak();
+
+    run_add("aqua:acme/tool-b", cfg2, Some(lockfile1), &mut manifest, &server.url(), &registry_url)
+        .await
+        .expect("add after platform expansion should refresh existing tool variants");
+
+    let lockfile2 = pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_root)
+        .unwrap()
+        .expect("updated lockfile written");
+    assert!(tool_a_has_darwin(&lockfile2), "expected refreshed tool-a variants to include darwin");
+}
