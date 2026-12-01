@@ -1883,7 +1883,7 @@ const RUNTIME_LOCKFILE: &str = text_block_macros::text_block! {
     "  .:"
     "    devDependencies:"
     "      node:"
-    "        specifier: runtime:22.0.0"
+    "        specifier: runtime:^22.0.0"
     "        version: runtime:22.0.0"
     ""
     "packages:"
@@ -1906,13 +1906,17 @@ const RUNTIME_LOCKFILE: &str = text_block_macros::text_block! {
 #[test]
 fn tool_keys_read_as_runtime_keys_in_both_formats() {
     let lockfile = parse(RUNTIME_LOCKFILE);
-    let tool_spelling = |yaml: &str| {
-        yaml.replace("node@runtime:", "node@tool:").replace("version: runtime:", "version: tool:")
+    let tool_spelling = |text: &str| {
+        text.replace("node@runtime:", "node@tool:")
+            .replace("version: runtime:", "version: tool:")
+            .replace("\"version\": \"runtime:", "\"version\": \"tool:")
     };
     assert_eq!(parse(&tool_spelling(RUNTIME_LOCKFILE)), lockfile);
 
-    let (next_yaml, _) = written_and_read(&lockfile);
-    let next_tool_yaml = tool_spelling(&next_yaml);
-    assert!(next_tool_yaml.contains("node@tool:22.0.0"), "{next_tool_yaml}");
-    assert_eq!(parse(&next_tool_yaml), as_next(lockfile));
+    let (next_text, _) = written_and_read(&lockfile);
+    let next_tool_text = tool_spelling(&next_text);
+    for spelled in ["\"node@tool:22.0.0\"", "\"version\": \"tool:22.0.0\""] {
+        assert!(next_tool_text.contains(spelled), "{next_tool_text}");
+    }
+    assert_eq!(parse(&next_tool_text), as_next(lockfile));
 }
