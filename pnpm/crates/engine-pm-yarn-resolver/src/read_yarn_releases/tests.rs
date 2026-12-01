@@ -49,6 +49,10 @@ fn a_rejected_credential_is_not_reported_as_an_anonymous_rate_limit() {
     assert!(yarn_status_help(401, true, None).contains("rejected the credential"));
     assert!(yarn_status_help(403, true, None).contains("authenticated request"));
     assert!(yarn_status_help(403, false, None).contains("rate-limits anonymous"));
+    let not_found = yarn_status_help(404, false, None);
+    assert!(not_found.contains("Yarn repository"), "{not_found}");
+    assert!(!not_found.contains("aqua"), "{not_found}");
+    assert!(!not_found.contains("reset"), "{not_found}");
 }
 
 #[test]

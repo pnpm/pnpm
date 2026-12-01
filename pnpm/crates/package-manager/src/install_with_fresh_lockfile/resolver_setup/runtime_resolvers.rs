@@ -29,7 +29,9 @@ pub(super) fn runtime_resolvers(
         Box::new(
             ToolRegistryResolver::new(
                 Arc::clone(inputs.fetching.http_client),
-                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
+                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(
+                    inputs.config.tls.strict_ssl,
+                ),
             )
             .with_platforms(resolve, required)
             .with_variant_refresh(inputs.project.lockfile.is_some_and(|lockfile| {

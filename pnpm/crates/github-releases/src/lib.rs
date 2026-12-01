@@ -224,7 +224,7 @@ pub fn status_help(status: u16, authenticated: bool, reset: Option<Timestamp>) -
         .map(|reset| format!(" The rate limit of this address resets at {reset}."))
         .unwrap_or_default();
     match (status, authenticated) {
-        (404, _) => "The aqua registry or the repository has no such file or release.".to_string(),
+        (404, _) => "The repository has no such file or release.".to_string(),
         (401, _) => {
             "GitHub rejected the credential in GH_TOKEN or GITHUB_TOKEN. Check that it is valid and unexpired, or unset it to ask anonymously.".to_string()
         }

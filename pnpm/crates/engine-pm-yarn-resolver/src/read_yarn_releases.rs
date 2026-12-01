@@ -116,11 +116,13 @@ pub async fn fetch_yarn_releases(
 }
 
 fn yarn_status_help(status: u16, authenticated: bool, reset: Option<Timestamp>) -> String {
-    let base = status_help(status, authenticated, reset);
-    if status == 401 {
-        base
-    } else {
-        format!("{base} Wait for the limit to reset, or install Yarn 6 by hand.")
+    match status {
+        404 => "The Yarn repository has no such release, or install Yarn 6 by hand.".to_string(),
+        401 => status_help(status, authenticated, reset),
+        _ => {
+            let base = status_help(status, authenticated, reset);
+            format!("{base} Wait for the limit to reset, or install Yarn 6 by hand.")
+        }
     }
 }
 

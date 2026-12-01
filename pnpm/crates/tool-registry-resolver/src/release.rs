@@ -44,11 +44,14 @@ impl From<GithubApiError> for ReleaseError {
                 status,
                 authenticated,
                 rate_limit_reset,
-            } => Self::StatusNotOk {
-                url,
-                status,
-                help: status_help(status, authenticated, rate_limit_reset),
-            },
+            } => {
+                let help = if status == 404 {
+                    "The aqua registry or the repository has no such file or release.".to_string()
+                } else {
+                    status_help(status, authenticated, rate_limit_reset)
+                };
+                Self::StatusNotOk { url, status, help }
+            }
             GithubApiError::Parse { url, error } => Self::Parse { url, error },
         }
     }

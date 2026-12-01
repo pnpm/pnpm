@@ -102,6 +102,20 @@ fn gh_token_outranks_github_token_and_whitespace_is_ignored() {
 }
 
 #[test]
+fn from_strict_ssl_maps_tls_setting_to_auth_policy() {
+    for (strict_ssl, expected_auth, expects_token) in [
+        (Some(false), GitHubAuth::Anonymous, false),
+        (Some(true), GitHubAuth::FromEnv, true),
+        (None, GitHubAuth::FromEnv, true),
+    ] {
+        let auth = GitHubAuth::from_strict_ssl(strict_ssl);
+        assert_eq!(auth, expected_auth, "strict_ssl={strict_ssl:?}");
+        let api = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, auth);
+        assert_eq!(api.token.is_some(), expects_token, "strict_ssl={strict_ssl:?}");
+    }
+}
+
+#[test]
 fn the_help_follows_the_request_that_was_made() {
     let reset = jiff::Timestamp::from_second(1_800_000_000).ok();
     let anonymous = status_help(403, false, reset);
