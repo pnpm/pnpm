@@ -58,18 +58,18 @@ fn a_rewritten_packument_retires_the_binding() {
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(2))
-            .is_none()
+            .is_none(),
     );
 }
 
 #[test]
 fn invalidating_the_package_retires_the_binding_even_under_the_same_stamp() {
     let dists = bound(1);
-    dists.invalidate("npmjs", &foo());
+    dists.invalidate("npmjs".to_owned(), &foo());
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1))
-            .is_none()
+            .is_none(),
     );
 }
 
@@ -80,7 +80,7 @@ fn a_read_that_overlapped_an_invalidation_stores_nothing() {
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1))
-            .is_none()
+            .is_none(),
     );
 }
 
@@ -114,12 +114,12 @@ fn a_binding_under_a_newer_stamp_replaces_the_older_bindings() {
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(2))
-            .is_none()
+            .is_none(),
     );
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1))
-            .is_none()
+            .is_none(),
     );
 }
 
@@ -129,11 +129,11 @@ fn a_binding_answers_only_its_namespace_and_filename() {
     assert!(
         dists
             .get("private", &foo(), FILENAME, stamp(1))
-            .is_none()
+            .is_none(),
     );
     assert!(
         dists
             .get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1))
-            .is_none()
+            .is_none(),
     );
 }

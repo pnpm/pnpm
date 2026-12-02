@@ -75,9 +75,9 @@ impl BoundTarballDists {
     }
 
     /// Drop every binding of the package.
-    pub(in super::super) fn invalidate(&self, namespace: &str, name: &CanonicalPackageName) {
+    pub(in super::super) fn invalidate(&self, namespace: String, name: &CanonicalPackageName) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
-        packages.remove(&(namespace.to_owned(), name.clone()));
+        packages.remove(&(namespace, name.clone()));
     }
 }
 
