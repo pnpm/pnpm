@@ -224,11 +224,12 @@ fn programs_archive(names: &[&str]) -> Vec<u8> {
 }
 
 /// A corrected `format` locks the download the store already holds as a
-/// program, now as an archive to unpack.
+/// program, now as an archive to unpack. The command's path stays the same:
+/// the archive's program is named as the bare download was stored.
 #[cfg(unix)]
 #[test]
 fn an_install_unpacks_a_download_first_locked_as_a_program() {
-    let archive = programs_archive(&["first"]);
+    let archive = programs_archive(&["kit-cli"]);
     let root = tempfile::tempdir().unwrap();
     let workspace = prepare_workspace(&root, "");
     let mut server = mockito::Server::new();
@@ -236,16 +237,14 @@ fn an_install_unpacks_a_download_first_locked_as_a_program() {
         .mock("GET", "/kit")
         .with_body(&archive)
         .create();
-    let locked_as = |kind: &str, command: &str| {
-        json!({
+    for kind in ["file", "tarball"] {
+        let resolution = json!({
             "type": "binary",
             "archive": kind,
             "url": format!("{}/kit", server.url()),
             "integrity": integrity_of(&archive),
-            "bin": { "kit-cli": command },
-        })
-    };
-    for resolution in [locked_as("file", "kit-cli"), locked_as("tarball", "first")] {
+            "bin": { "kit-cli": "kit-cli" },
+        });
         write_release_tool_project(&workspace, &resolution);
         command(&workspace)
             .with_args(["install", "--frozen-lockfile"])
@@ -253,7 +252,7 @@ fn an_install_unpacks_a_download_first_locked_as_a_program() {
             .success();
     }
     let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "first\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "kit-cli\n");
 }
 
 /// A changed `ghReleaseTools` entry locks another download, or another

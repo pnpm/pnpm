@@ -51,7 +51,7 @@ pub(super) fn upgrade(
             store,
             row,
             manifest,
-            super::manifest_index_key(manifest, &integrity, &package_id),
+            super::binary_manifest_index_key(manifest, binary, &package_id),
         );
     }
     Ok(None)
