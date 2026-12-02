@@ -1,5 +1,6 @@
 use crate::{
     Config,
+    DownloadDeadline,
     InstalledToolchain,
     RustToolchainError,
     ThrottledClient,
@@ -11,40 +12,12 @@ use crate::{
     manifest,
     refuse_older_release,
     toolchains_dir,
+    with_download_deadline,
 };
 use pnpm_reporter::Reporter;
-use std::{
-    future::Future,
-    time::Duration,
-};
+use std::time::Duration;
 
 const TOOLCHAIN_DOWNLOAD_TIMEOUT: Duration = Duration::from_mins(15);
-
-#[derive(Clone, Copy)]
-pub(crate) struct DownloadDeadline {
-    at: tokio::time::Instant,
-    timeout: Duration,
-}
-
-impl DownloadDeadline {
-    pub(crate) fn after(timeout: Duration) -> Self {
-        Self { at: tokio::time::Instant::now() + timeout, timeout }
-    }
-}
-
-pub(crate) async fn with_download_deadline<Output>(
-    url: &str,
-    deadline: DownloadDeadline,
-    request: impl Future<Output = Result<Output, RustToolchainError>>,
-) -> Result<Output, RustToolchainError> {
-    match tokio::time::timeout_at(deadline.at, request).await {
-        Ok(result) => result,
-        Err(_) => Err(RustToolchainError::DownloadTimedOut {
-            url: url.to_string(),
-            timeout: deadline.timeout,
-        }),
-    }
-}
 
 pub(crate) async fn install_for_host<Reporter: self::Reporter>(
     config: &Config,

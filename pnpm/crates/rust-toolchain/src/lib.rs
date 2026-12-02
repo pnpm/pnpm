@@ -14,11 +14,11 @@ pub use channel::{
     Channel,
     ChannelName,
 };
-pub(crate) use download::{
+pub(crate) use deadline::{
     DownloadDeadline,
-    install_for_host,
     with_download_deadline,
 };
+pub(crate) use download::install_for_host;
 pub use newer_release::newer_release;
 pub use rustup::{
     InstalledRustup,
@@ -37,6 +37,7 @@ pub use toolchain_file::{
 };
 
 mod channel;
+mod deadline;
 mod download;
 mod host;
 mod install;
