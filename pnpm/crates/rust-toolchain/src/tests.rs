@@ -101,7 +101,7 @@ async fn a_toolchain_download_expires_while_its_body_keeps_arriving() {
     let config = config(store.path(), &server.url());
     let client = ThrottledClient::new_for_installs();
     let url = format!("{}/dist/rustc.tar.xz", server.url());
-    let deadline = super::DownloadDeadline::after(Duration::from_millis(50));
+    let deadline = super::DownloadDeadline::after(Duration::from_millis(500));
     let error = super::with_download_deadline(
         &url,
         deadline,
