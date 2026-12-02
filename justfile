@@ -15,7 +15,8 @@ alias t := test
 # You can download the pre-compiled binary from <https://github.com/cargo-bins/cargo-binstall#installation>
 # or install via `cargo install cargo-binstall`
 init:
-  pnpm install:tools
+  # Fails on a platform that a tool has no download for; the tools are optional.
+  -pnpm install:tools
   cargo binstall cargo-nextest cargo-watch cargo-insta taplo-cli wasm-pack cargo-llvm-cov sccache@0.17.0 -y
   # `cargo-fixit` has no prebuilt binaries, so install it from source
   # with `cargo install` (pinned) instead of `cargo binstall`.

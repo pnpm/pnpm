@@ -1,1 +1,5 @@
+lockfile:
+  format: v13
+  includeResolutionSettings: true
+
 minimumReleaseAge: 1440 # At least a day
