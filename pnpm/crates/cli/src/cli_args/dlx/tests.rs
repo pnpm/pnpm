@@ -332,6 +332,28 @@ fn create_cache_key_changes_with_the_release_tool_entries_of_the_requested_tools
     assert_eq!(unrelated, key_of("cowsay", with_other));
 }
 
+/// An override can point the requested tool at another repository, whose
+/// entry then decides the install.
+#[test]
+fn create_cache_key_holds_every_release_tool_entry_under_overrides() {
+    let pkgs = ["kit@gh-release:acme/original@^2".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let overrides = IndexMap::from([("kit".to_string(), "gh-release:acme/fork@^2".to_string())]);
+    let key_of = |fork_asset: &str| {
+        let tools = serde_json::json!({"acme/fork": {"asset": fork_asset}});
+        let tools = serde_json::from_value(tools).expect("ghReleaseTools");
+        create_cache_key(&CacheKeyInputs {
+            release_tools: Some(&tools),
+            policy: CachePolicyInputs {
+                overrides: Some(&overrides),
+                ..CachePolicyInputs::default()
+            },
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    assert_ne!(key_of("kit-{{.OS}}"), key_of("kit-{{.OS}}-static"));
+}
+
 #[test]
 fn create_cache_key_changes_with_release_age_and_trust_policies() {
     let pkgs = ["cowsay".to_string()];

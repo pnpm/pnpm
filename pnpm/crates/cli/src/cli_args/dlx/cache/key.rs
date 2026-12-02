@@ -156,15 +156,24 @@ pub(in crate::cli_args::dlx) fn create_cache_key(inputs: &CacheKeyInputs<'_>) ->
     create_short_hash(&serde_json::to_string(&args).expect("serialize cache key inputs"))
 }
 
-/// The `ghReleaseTools` entries of the repositories the requested packages
-/// name with `gh-release:`. No other entry reaches the install: a tool
-/// cannot be a dependency of a package.
+/// The `ghReleaseTools` entries that reach the install: those of the
+/// repositories the requested packages name with `gh-release:`, since a
+/// tool cannot be a dependency of a package. An override can point a
+/// requested package at another repository, so with overrides every entry
+/// counts.
 fn requested_release_tools<'a>(
     inputs: &CacheKeyInputs<'a>,
 ) -> BTreeMap<&'a str, &'a ReleaseToolEntry> {
     let Some(release_tools) = inputs.release_tools else {
         return BTreeMap::new();
     };
+    let has_overrides = inputs.policy.overrides.is_some_and(|overrides| !overrides.is_empty());
+    if has_overrides {
+        return release_tools
+            .iter()
+            .map(|(repository, entry)| (repository.as_str(), entry))
+            .collect();
+    }
     inputs.pkgs
         .iter()
         .filter_map(|pkg| RegistryToolRequest::from_selector(pkg))
