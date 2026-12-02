@@ -37,7 +37,7 @@ use std::{
 pub(super) fn run_global_target(shim: &ShimInvocation<'_>, args: &[OsString]) -> i32 {
     let target = match shim.target {
         ShimTarget::Installed(target) => target,
-        ShimTarget::Executable(target) | ShimTarget::Linked(target) => {
+        ShimTarget::Executable(target) => {
             return exec_program(&pnpm_fs::lexical_normalize(&shim.bin_dir.join(target)), args);
         }
         ShimTarget::WithRustup { rustup, target } => return exec_with_rustup(rustup, target, args),

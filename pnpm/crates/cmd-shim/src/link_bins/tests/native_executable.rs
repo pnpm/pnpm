@@ -8,12 +8,12 @@ use crate::{
         linking_paths::LinkingPaths,
         native_executable::{
             NativeExecutable,
+            has_record,
             link_native_executable,
             remove_native_executable,
             sync_native_executables,
         },
     },
-    native_shim_target_path,
     read_native_shim_target,
 };
 use std::{
@@ -66,6 +66,10 @@ impl Fixture {
         self.bins.join("tool.exe")
     }
 
+    fn is_recorded(&self) -> bool {
+        has_record(&self.bins, "tool")
+    }
+
     fn recorded_target(&self) -> Option<ShimTarget> {
         read_native_shim_target(&self.bins, "tool").unwrap()
     }
@@ -99,7 +103,8 @@ fn the_only_file_of_a_package_is_linked_itself() {
     fixture.link(&fixture.pnpm);
 
     assert!(is_same_file(&fixture.executable(), &fixture.target));
-    assert_eq!(fixture.recorded_target(), Some(ShimTarget::Linked("../tool/bin/tool.exe".into())));
+    assert_eq!(fixture.recorded_target(), None);
+    assert!(fixture.bins.join(".pnpm-exe-link-v1-tool").exists());
 }
 
 #[test]
@@ -111,6 +116,8 @@ fn a_package_that_gains_a_file_moves_to_a_link_of_pnpm() {
     fixture.link(&fixture.pnpm);
 
     assert!(is_same_file(&fixture.executable(), &fixture.pnpm));
+    assert!(fixture.recorded_target().is_some());
+    assert!(!fixture.bins.join(".pnpm-exe-link-v1-tool").exists());
 }
 
 #[test]
@@ -122,7 +129,7 @@ fn a_link_that_cannot_be_made_leaves_no_executable() {
     fixture.link(&missing);
 
     assert!(!fixture.executable().exists());
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
 }
 
 #[test]
@@ -146,7 +153,7 @@ fn removing_takes_the_executable_and_its_recorded_target() {
     remove_native_executable(&fixture.bins.join("tool")).unwrap();
 
     assert!(!fixture.executable().exists());
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
 }
 
 #[test]
@@ -171,7 +178,7 @@ fn a_link_of_the_target_does_not_survive_a_link_of_pnpm_that_cannot_be_made() {
     fixture.link(&missing);
 
     assert!(!fixture.executable().exists());
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
 }
 
 #[test]
@@ -182,7 +189,7 @@ fn an_executable_with_no_recorded_target_is_not_replaced() {
     fixture.link(&fixture.pnpm);
 
     assert_eq!(fs::read_to_string(fixture.executable()).unwrap(), "not pnpm's");
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
 }
 
 impl Fixture {
@@ -219,7 +226,7 @@ fn a_target_that_stops_being_an_executable_loses_its_executable() {
     fixture.sync(&serde_json::json!({"tool": "cli.js"}));
 
     assert!(!fixture.executable().exists());
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
 }
 
 #[test]
@@ -233,5 +240,36 @@ fn a_command_named_like_the_executable_keeps_that_file() {
         fs::read_to_string(fixture.executable()).unwrap(),
         "the shim of the tool.exe command",
     );
-    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+    assert!(!fixture.is_recorded());
+}
+
+/// A pnpm executable that is the target would take a native shim's target
+/// beside its link for its own.
+#[test]
+fn a_link_of_the_target_has_no_native_shim_target_beside_it() {
+    let fixture = Fixture::new();
+    fs::write(fixture.package.join("README.md"), "readme").unwrap();
+    fixture.link(&fixture.pnpm);
+    fs::remove_file(fixture.package.join("README.md")).unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert!(is_same_file(&fixture.executable(), &fixture.target));
+    assert_eq!(fixture.recorded_target(), None);
+}
+
+#[test]
+fn a_command_named_like_a_recorded_executable_takes_the_file_over() {
+    let fixture = Fixture::new();
+    fixture.sync(&serde_json::json!({"tool": "bin/tool.exe"}));
+    fs::write(fixture.executable(), "the shim of the tool.exe command").unwrap();
+
+    fixture.sync(&serde_json::json!({"tool.exe": "cli.js"}));
+    fixture.sync(&serde_json::json!({"tool": "bin/tool.exe"}));
+
+    assert_eq!(
+        fs::read_to_string(fixture.executable()).unwrap(),
+        "the shim of the tool.exe command",
+    );
+    assert!(!fixture.is_recorded());
 }

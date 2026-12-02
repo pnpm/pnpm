@@ -509,7 +509,7 @@ pub(super) fn with_extension_appended(path: &Path, ext: &str) -> PathBuf {
 /// Remove a bin shim previously written by [`link_bins_of_packages`](super::link_bins_of_packages).
 ///
 /// Deletes `<name>`, plus the `<name>.ps1`, `<name>.cmd`, and `<name>.exe`
-/// flavors on Windows, and the target recorded for a `<name>.exe`; just
+/// flavors on Windows, and what records a `<name>.exe`; just
 /// `<name>` elsewhere. The `<name>.exe` flavor
 /// matters because the `node` runtime bin is linked as `<name>.exe` by the
 /// linker's node special-case, so without this a `node.exe` would survive
@@ -525,7 +525,9 @@ pub fn remove_bin(bin_path: &Path) -> io::Result<()> {
             .parent()
             .zip(bin_path.file_name().and_then(|name| name.to_str()))
         {
-            remove_if_exists(&crate::native_shim_target_path(bin_dir, name))?;
+            for record in super::native_executable::record_file_names(name) {
+                remove_if_exists(&bin_dir.join(record))?;
+            }
         }
     }
     Ok(())

@@ -238,10 +238,7 @@ fn is_native_shim_removed(
         Ok(
             None
             | Some(
-                ShimTarget::Virtual(_)
-                | ShimTarget::Executable(_)
-                | ShimTarget::Linked(_)
-                | ShimTarget::WithRustup { .. },
+                ShimTarget::Virtual(_) | ShimTarget::Executable(_) | ShimTarget::WithRustup { .. },
             ),
         ) => Ok(false),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),

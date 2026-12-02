@@ -4,7 +4,16 @@ use super::{
     LinkBinsError,
     Path,
 };
-use crate::link_bins::shim_writer::remove_if_exists;
+use crate::link_bins::{
+    native_executable::{
+        has_record,
+        record_file_names,
+        recorded_bin,
+        remove_native_executable,
+        remove_records,
+    },
+    shim_writer::remove_if_exists,
+};
 use std::path::PathBuf;
 
 pub(super) fn remove_unclaimed(
@@ -67,26 +76,33 @@ pub fn prune_stale_bins_with<Sys: FsReadDir>(
     Ok(())
 }
 
-/// Remove the entry `path` of `bins_dir`. The recorded target of an `.exe`
-/// is what marks it as pnpm's, so the `.exe` goes before it does, unless a
-/// command in `provided` is named like it.
+/// Remove the entry `path` of `bins_dir`. The record of an `.exe` is what
+/// marks it as pnpm's, so the two go together, unless a command in
+/// `provided` is named like the `.exe`.
 fn remove_bin_entry(
     bins_dir: &Path,
     path: PathBuf,
     provided: &HashSet<String>,
 ) -> Result<(), LinkBinsError> {
-    let executable = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(crate::native_shim_name)
-        .map(|bin| format!("{bin}.exe"))
-        .filter(|executable| cfg!(windows) && !is_claimed(executable, provided, true));
-    if let Some(executable) = executable {
-        let executable = bins_dir.join(executable);
-        remove_if_exists(&executable)
-            .map_err(|error| LinkBinsError::RemoveStaleBin { path: executable, error })?;
+    let Some(bin) = cfg!(windows).then(|| recorded_executable_bin(&path)).flatten() else {
+        return remove_if_exists(&path)
+            .map_err(|error| LinkBinsError::RemoveStaleBin { path, error });
+    };
+    if is_claimed(&format!("{bin}.exe"), provided, true) {
+        return remove_records(bins_dir, &bin);
     }
-    remove_if_exists(&path).map_err(|error| LinkBinsError::RemoveStaleBin { path, error })
+    remove_native_executable(&bins_dir.join(bin))
+}
+
+/// The bin whose `.exe` pnpm wrote, when `path` is that `.exe` or what
+/// records it.
+fn recorded_executable_bin(path: &Path) -> Option<String> {
+    let file_name = path.file_name()?.to_str()?;
+    if let Some(bin) = recorded_bin(file_name) {
+        return Some(bin.to_owned());
+    }
+    let bin = strip_suffix_ignore_ascii_case(file_name, ".exe")?;
+    has_record(path.parent()?, bin).then(|| bin.to_owned())
 }
 
 fn is_symlink_or_junction(path: &Path) -> bool {
@@ -106,14 +122,11 @@ fn is_pnpm_bin_entry(path: &Path) -> bool {
     if !meta.file_type().is_file() {
         return false;
     }
-    let file_name = path.file_name().and_then(|name| name.to_str());
-    if cfg!(windows)
-        && file_name.is_some_and(|name| {
-            name.eq_ignore_ascii_case("node.exe")
-                || crate::native_shim_name(name).is_some()
-                || has_recorded_target(path, name)
-        })
-    {
+    let is_node = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.eq_ignore_ascii_case("node.exe"));
+    if cfg!(windows) && (is_node || recorded_executable_bin(path).is_some()) {
         return true;
     }
     let mut head = [0u8; 128];
@@ -128,16 +141,6 @@ fn is_pnpm_bin_entry(path: &Path) -> bool {
         || prefix.starts_with(b"@SETLOCAL\r\n")
         || prefix.starts_with(b"@IF EXIST")
         || prefix.starts_with(b"#!/usr/bin/env pwsh\n$basedir=")
-}
-
-/// Whether `path`, named `file_name`, is an `.exe` pnpm wrote for a bin,
-/// which has its target recorded beside it.
-fn has_recorded_target(path: &Path, file_name: &str) -> bool {
-    let Some(name) = strip_suffix_ignore_ascii_case(file_name, ".exe") else {
-        return false;
-    };
-    path.parent()
-        .is_some_and(|bins_dir| crate::native_shim_target_path(bins_dir, name).exists())
 }
 
 fn strip_suffix_ignore_ascii_case<'name>(name: &'name str, suffix: &str) -> Option<&'name str> {
@@ -159,14 +162,14 @@ pub(super) fn removable_names(
         .iter()
         .any(|removable| removable.ends_with(".exe"))
     {
-        names.push(crate::native_shim_target_file_name(name));
+        names.extend(record_file_names(name));
     }
     names
 }
 
 pub(super) fn is_claimed(name: &str, provided: &HashSet<String>, windows: bool) -> bool {
     let name = normalize(name, windows);
-    let name = crate::native_shim_name(&name).unwrap_or(&name);
+    let name = recorded_bin(&name).unwrap_or(&name);
     provided.contains(name)
         || windows
             && [".cmd", ".ps1", ".exe"]

@@ -11,7 +11,6 @@ use std::{
 
 const VIRTUAL_TARGET_PREFIX: &str = "pkg:";
 const EXECUTABLE_TARGET_PREFIX: &str = "exe:";
-const LINKED_TARGET_PREFIX: &str = "link:";
 const RUSTUP_TARGET_PREFIX: &str = "rustup:";
 
 /// What a shim runs when the project it is launched in provides nothing.
@@ -27,10 +26,6 @@ pub enum ShimTarget {
     /// directory of the project that installed it. A relative path is
     /// relative to the directory of the shim.
     Executable(PathBuf),
-    /// The executable the shim is itself a hard link of, so nothing reads
-    /// the record to run it. It marks the link as one pnpm made. A pnpm
-    /// executable that finds it runs the target as [`Self::Executable`].
-    Linked(PathBuf),
     /// An executable that runs with the rustup pnpm installed in `rustup`:
     /// its proxies first on `PATH`, and its home as the rustup home.
     WithRustup { rustup: PathBuf, target: PathBuf },
@@ -43,7 +38,6 @@ impl ShimTarget {
             ShimTarget::Virtual(package) => Some(package),
             ShimTarget::Installed(_)
             | ShimTarget::Executable(_)
-            | ShimTarget::Linked(_)
             | ShimTarget::WithRustup { .. } => None,
         }
     }
@@ -52,10 +46,7 @@ impl ShimTarget {
     /// shim runs it whatever the settings say.
     #[must_use]
     pub fn belongs_to_no_package(&self) -> bool {
-        matches!(
-            self,
-            ShimTarget::Executable(_) | ShimTarget::Linked(_) | ShimTarget::WithRustup { .. },
-        )
+        matches!(self, ShimTarget::Executable(_) | ShimTarget::WithRustup { .. })
     }
 
     #[must_use]
@@ -68,9 +59,6 @@ impl ShimTarget {
             ShimTarget::Executable(path) => {
                 [encode_os(OsStr::new(EXECUTABLE_TARGET_PREFIX)), encode_os(path.as_os_str())]
                     .concat()
-            }
-            ShimTarget::Linked(path) => {
-                [encode_os(OsStr::new(LINKED_TARGET_PREFIX)), encode_os(path.as_os_str())].concat()
             }
             ShimTarget::WithRustup { rustup, target } => [
                 encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)),
@@ -99,11 +87,6 @@ impl ShimTarget {
             bytes.strip_prefix(encode_os(OsStr::new(EXECUTABLE_TARGET_PREFIX)).as_slice())
         {
             return Some(ShimTarget::Executable(decode_os(path)?.into()));
-        }
-        if let Some(path) =
-            bytes.strip_prefix(encode_os(OsStr::new(LINKED_TARGET_PREFIX)).as_slice())
-        {
-            return Some(ShimTarget::Linked(decode_os(path)?.into()));
         }
         let raw = decode_os(bytes)?;
         if let Some(package) = raw
