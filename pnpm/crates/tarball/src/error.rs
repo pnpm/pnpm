@@ -189,6 +189,16 @@ pub enum TarballError {
         source: zip::result::ZipError,
     },
 
+    /// A compressed single-program download that does not decode.
+    #[from(ignore)]
+    #[display("Failed to decompress {}: {source}", redact_url_for_display(url))]
+    #[diagnostic(code(ERR_PNPM_TARBALL_DECOMPRESS))]
+    DecompressDownload {
+        url: String,
+        #[error(source)]
+        source: std::io::Error,
+    },
+
     /// Per-entry I/O failure during zip extraction, `try_reserve`
     /// for the entry's payload, the body read, or any other
     /// [`std::io::Error`] surfaced from the zip iterator.

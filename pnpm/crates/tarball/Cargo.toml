@@ -24,6 +24,7 @@ dashmap = { workspace = true }
 derive_more = { workspace = true }
 flate2 = { workspace = true }
 futures-util = { workspace = true }
+lzma-rust2 = { workspace = true }
 miette = { workspace = true }
 num_cpus = { workspace = true }
 pipe-trait = { workspace = true }
@@ -44,6 +45,7 @@ libc = { workspace = true }
 
 [dev-dependencies]
 dashmap = { workspace = true, features = ["raw-api"] }
+lzma-rust2 = { workspace = true, features = ["encoder"] }
 mockito = { workspace = true }
 pnpm-testing-utils = { workspace = true }
 pretty_assertions = { workspace = true }

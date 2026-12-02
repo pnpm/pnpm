@@ -142,12 +142,12 @@ fn a_tool_pnpm_cannot_install_is_an_error() {
     );
     let packed = entry(serde_json::json!({
         "type": "github_release",
-        "asset": "tool.tar.xz",
-        "format": "tar.xz",
+        "asset": "tool.tar.zst",
+        "format": "tar.zst",
     }));
     assert_eq!(
-        downloads(&packed, &release(&[("tool.tar.xz", Some(DIGEST))]), &host("linux")),
-        Err(AssetError::UnsupportedFormat("tar.xz".to_string())),
+        downloads(&packed, &release(&[("tool.tar.zst", Some(DIGEST))]), &host("linux")),
+        Err(AssetError::UnsupportedFormat("tar.zst".to_string())),
     );
     assert_eq!(downloads(&tool(), &release(&[]), &host("linux")), Ok(Vec::new()));
 }

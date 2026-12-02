@@ -280,7 +280,7 @@ pub(super) fn read_prefix(
 }
 
 /// Read the rest of the resource into its hash, failing past `limit`.
-fn drain_after_archive(reader: &mut impl Read, limit: u64) -> Result<(), TarballError> {
+pub(crate) fn drain_after_archive(reader: &mut impl Read, limit: u64) -> Result<(), TarballError> {
     let drained = std::io::copy(&mut reader.take(limit + 1), &mut std::io::sink())
         .map_err(TarballError::ReadTarballEntries)?;
     if drained > limit {

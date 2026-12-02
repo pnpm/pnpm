@@ -38,9 +38,13 @@ pub enum AssetError {
 pub enum Format {
     /// A gzip-compressed tar archive.
     TarGz,
+    /// An xz-compressed tar archive.
+    TarXz,
     Zip,
     /// The download is the program.
     File,
+    /// The download is the program compressed with gzip.
+    Gz,
 }
 
 /// Where a download comes from.
@@ -199,23 +203,24 @@ fn has_extension(path: &str, version: &str) -> bool {
 }
 
 const TAR_GZ_SUFFIXES: [&str; 2] = [".tar.gz", ".tgz"];
+const TAR_XZ_SUFFIXES: [&str; 2] = [".tar.xz", ".txz"];
 /// The extensions a download's format is read from.
 const ARCHIVE_SUFFIXES: [&str; 25] = [
     ".tar.br", ".tar.bz2", ".tar.gz", ".tar.lz4", ".tar.sz", ".tar.xz", ".tbr", ".tbz", ".tbz2",
     ".tgz", ".tlz4", ".tsz", ".txz", ".tar.zst", ".zip", ".gz", ".bz2", ".lz4", ".sz", ".xz",
     ".zst", ".dmg", ".pkg", ".rar", ".tar",
 ];
-const UNSUPPORTED_SUFFIXES: [&str; 12] = [
-    ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".gz", ".xz", ".bz2",
-    ".zst", ".dmg",
-];
+const UNSUPPORTED_SUFFIXES: [&str; 9] =
+    [".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".xz", ".bz2", ".zst", ".dmg"];
 
 fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
     let unsupported = |format: &str| Err(AssetError::UnsupportedFormat(format.to_string()));
     match entry.text("format") {
         Some("tar.gz" | "tgz") => Ok(Format::TarGz),
+        Some("tar.xz" | "txz") => Ok(Format::TarXz),
         Some("zip") => Ok(Format::Zip),
         Some("raw") => Ok(Format::File),
+        Some("gz") => Ok(Format::Gz),
         Some(other) => unsupported(other),
         None if TAR_GZ_SUFFIXES
             .iter()
@@ -223,7 +228,14 @@ fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
         {
             Ok(Format::TarGz)
         }
+        None if TAR_XZ_SUFFIXES
+            .iter()
+            .any(|suffix| file_name.ends_with(suffix)) =>
+        {
+            Ok(Format::TarXz)
+        }
         None if file_name.ends_with(".zip") => Ok(Format::Zip),
+        None if file_name.ends_with(".gz") => Ok(Format::Gz),
         None => match UNSUPPORTED_SUFFIXES
             .iter()
             .find(|suffix| file_name.ends_with(**suffix))
@@ -268,7 +280,7 @@ fn commands_of(
         .map(|(command, source)| {
             fields.insert("FileName", command.to_string());
             let path = match (format, source) {
-                (Format::File, _) => single_file.to_string(),
+                (Format::File | Format::Gz, _) => single_file.to_string(),
                 (_, None) => command.to_string(),
                 (_, Some(source)) => render(source, &fields).map_err(AssetError::Template)?,
             };
@@ -283,6 +295,7 @@ fn without_extension<'a>(file_name: &'a str, entry: &Entry) -> &'a str {
         .map(|format| format!(".{format}"));
     let suffixes = TAR_GZ_SUFFIXES
         .into_iter()
+        .chain(TAR_XZ_SUFFIXES)
         .chain([".zip"]);
     declared
         .as_deref()
@@ -305,7 +318,7 @@ fn stored_path(
 ) -> String {
     let path = path.trim_start_matches("./");
     let path = match (format, path.split_once('/')) {
-        (Format::TarGz, Some((_, rest))) => rest,
+        (Format::TarGz | Format::TarXz, Some((_, rest))) => rest,
         _ => path,
     };
     let completes = entry.value("complete_windows_ext").and_then(serde_json::Value::as_bool);

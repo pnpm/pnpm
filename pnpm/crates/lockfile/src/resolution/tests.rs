@@ -134,3 +134,17 @@ mod streaming;
 mod security;
 
 mod registry_prefixes;
+
+#[test]
+fn a_binary_archive_is_written_by_its_format_name() {
+    for (archive, name) in [
+        (BinaryArchive::Tarball, "tarball"),
+        (BinaryArchive::Zip, "zip"),
+        (BinaryArchive::File, "file"),
+        (BinaryArchive::Gz, "gz"),
+        (BinaryArchive::TarXz, "tar.xz"),
+    ] {
+        assert_eq!(serde_json::to_value(archive).unwrap(), name);
+        assert_eq!(serde_json::from_value::<BinaryArchive>(name.into()).unwrap(), archive);
+    }
+}

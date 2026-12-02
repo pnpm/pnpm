@@ -549,6 +549,31 @@ async fn fetch_binary_resolution_to_cas_reuses_mem_cache_and_rejects_mismatch() 
     assert!(file_paths.contains_key("bin/tool"));
     assert!(file_paths.contains_key("package.json"));
 
+    let gz_bytes = {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut encoder, b"gzipped-bin").unwrap();
+        encoder.finish().unwrap()
+    };
+    let gz_integrity = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(&gz_bytes)
+        .result();
+    let gz_url = "https://example.invalid/tool.gz";
+    mem_cache.insert_binary_download(gz_url, &gz_integrity, gz_bytes);
+    let gz_binary = BinaryResolution {
+        archive: BinaryArchive::Gz,
+        url: gz_url.to_string(),
+        integrity: gz_integrity,
+        bin: BinarySpec::Single("bin/tool".to_string()),
+        prefix: None,
+    };
+    let gz_paths = crate::install_package_by_snapshot::runtime::fetch_binary_resolution_to_cas::<
+        pnpm_reporter::SilentReporter,
+    >(&gz_binary, &download, &package_key, None, Some(&mem_cache))
+    .await
+    .expect("gzipped single-file binary should ingest from MemCache");
+    assert_eq!(std::fs::read(&gz_paths["bin/tool"].path).unwrap(), b"gzipped-bin");
+
     // Tarball binary served from MemCache without hitting the network.
     let mut tar_buf = Vec::new();
     {

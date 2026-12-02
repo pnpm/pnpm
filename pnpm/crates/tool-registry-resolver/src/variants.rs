@@ -142,6 +142,8 @@ fn archive_of(format: Format) -> BinaryArchive {
         Format::TarGz => BinaryArchive::Tarball,
         Format::Zip => BinaryArchive::Zip,
         Format::File => BinaryArchive::File,
+        Format::Gz => BinaryArchive::Gz,
+        Format::TarXz => BinaryArchive::TarXz,
     }
 }
 

@@ -3,7 +3,10 @@
 //! Wheels and runtime binaries use ZIP decoding within the shared artifact
 //! request, integrity, retry, progress and store-publication lifecycle.
 
-pub use single_file::IngestFileToStore;
+pub use single_file::{
+    DownloadLayout,
+    IngestDownloadToStore,
+};
 
 pub(crate) use download::check_zip_size;
 pub(crate) use single_file::{
@@ -408,12 +411,11 @@ impl ZipExtraction {
         // the buffer alive through the whole read.
         let archive_prefix = match &self.layout {
             OwnedBufferedLayout::Zip { prefix } => prefix.as_deref(),
-            OwnedBufferedLayout::File { path } => {
-                return single_file::store_single_file(
-                    &self.buffer,
-                    &self.package_url,
-                    path,
+            OwnedBufferedLayout::Download(download) => {
+                return download.store(
+                    (&self.buffer, &self.package_url),
                     store_dir,
+                    self.ignore_file_pattern.as_deref(),
                     self.limits,
                 );
             }
@@ -563,4 +565,5 @@ impl IngestZipArchiveToStore<'_> {
 
 mod download;
 mod single_file;
+mod tar_xz;
 use download::download_zip_body;
