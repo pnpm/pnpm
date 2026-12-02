@@ -132,7 +132,7 @@ fn existing_target_with_wrong_content_is_overwritten_atomically() {
     assert_eq!(siblings, vec![std::ffi::OsString::from("torn.txt")]);
 }
 
-/// Repairing a corrupt CAS blob with `ensure_cas_file` must keep the
+/// Repairing a corrupt CAS blob with [`ensure_cas_file`] must keep the
 /// inode so hard-linked copies (other projects' `node_modules`
 /// entries importing the same blob) are healed by the same write
 /// (pnpm/pnpm#3445). A rename repair would swap the

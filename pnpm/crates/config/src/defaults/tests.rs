@@ -437,7 +437,7 @@ fn default_unsafe_perm_on_windows_is_always_true() {
 /// Test environments don't usually run as root, so the per-uid
 /// logic is pinned without needing root privileges by the
 /// [`is_unsafe_perm_posix_truth_table`] test above. Cygwin is excluded
-/// because `default_unsafe_perm` short-circuits to `true` on Cygwin
+/// because [`default_unsafe_perm`] short-circuits to `true` on Cygwin
 /// regardless of uid.
 #[cfg(all(unix, not(target_os = "cygwin")))]
 #[test]
