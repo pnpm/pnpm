@@ -65,7 +65,7 @@ pub(crate) fn downloads_for(
         }
         match asset_for(&target.fields_of(entry), &target, context) {
             Ok(Some(asset)) => found.extend(
-                download(target, asset, release).filter(|download| download.is_resolved(resolve)),
+                download(target, asset, release).filter(|download| download.is_wanted(resolve)),
             ),
             Ok(None) => {}
             Err(error) if may_be_for(&target, host) => return Err(error),
@@ -90,14 +90,14 @@ impl Download {
         admits(&self.lockfile_targets(), host)
     }
 
-    /// Whether this download is for one of the `resolve` platforms, or
-    /// `resolve` is `None`.
-    fn is_resolved(&self, resolve: Option<&[PlatformSelector]>) -> bool {
-        resolve.is_none_or(|platforms| {
-            platforms
-                .iter()
-                .any(|platform| self.is_for(platform))
-        })
+    /// Whether this download is for some platform: one of the `resolve`
+    /// platforms, or any when `resolve` is `None`.
+    fn is_wanted(&self, resolve: Option<&[PlatformSelector]>) -> bool {
+        let targets = self.lockfile_targets();
+        match resolve {
+            Some(platforms) => platforms.iter().any(|platform| admits(&targets, platform)),
+            None => !targets.is_empty(),
+        }
     }
 
     fn lockfile_targets(&self) -> Vec<PlatformAssetTarget> {
@@ -177,7 +177,8 @@ pub(crate) fn archive_of(format: Format) -> BinaryArchive {
 
 /// The lockfile marks only a musl build. A Linux download of an entry that
 /// does not tell the C libraries apart is offered to both, since most such
-/// programs are linked statically, unless it is a [`Build::Glibc`].
+/// programs are linked statically, unless it is a [`Build::Glibc`]. A
+/// [`Build::Glibc`] download for a musl target is for no platform.
 fn lockfile_targets(target: &Target, build: Build) -> Vec<PlatformAssetTarget> {
     let with_libc = |libc: Option<&str>| PlatformAssetTarget {
         os: target.os().to_string(),
@@ -189,7 +190,8 @@ fn lockfile_targets(target: &Target, build: Build) -> Vec<PlatformAssetTarget> {
             vec![with_libc(None), with_libc(Some(Libc::Musl.as_str()))]
         }
         ("linux", None, Build::Glibc) => vec![with_libc(None)],
-        (_, Some(Libc::Musl), _) => vec![with_libc(Some(Libc::Musl.as_str()))],
+        (_, Some(Libc::Musl), Build::Glibc) => Vec::new(),
+        (_, Some(Libc::Musl), Build::Unmarked) => vec![with_libc(Some(Libc::Musl.as_str()))],
         _ => vec![with_libc(None)],
     }
 }

@@ -214,3 +214,34 @@ fn a_glibc_build_is_not_offered_to_musl() {
         super::downloads_for(&tool, &release, &host("linux"), Some(&[musl_arm64])).unwrap();
     assert_eq!(for_musl_arm64, []);
 }
+
+#[test]
+fn a_glibc_build_picked_for_a_musl_target_is_left_out() {
+    let tool = entry(serde_json::json!({
+        "type": "github_release",
+        "repo_name": "tool",
+        "asset": "tool-{{.Arch}}-unknown-linux-gnu.tar.gz",
+        "format": "tar.gz",
+        "supported_envs": ["linux"],
+        "replacements": {"amd64": "x86_64", "arm64": "aarch64"},
+        "overrides": [{
+            "goarch": "amd64",
+            "asset": "tool-{{.Arch}}-unknown-linux-musl.tar.gz",
+            "variants": [{"key": "libc", "value": "musl"}],
+        }],
+    }));
+    let release = release(&[
+        ("tool-x86_64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+        ("tool-x86_64-unknown-linux-musl.tar.gz", Some(DIGEST)),
+        ("tool-aarch64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+    ]);
+    let found = downloads(&tool, &release, &host("linux")).unwrap();
+    let targets: Vec<_> = found
+        .iter()
+        .map(|download| (download.target.goarch, download.target.libc.map(|libc| libc.as_str())))
+        .collect();
+    assert_eq!(
+        targets,
+        [("amd64", Some("glibc")), ("amd64", Some("musl")), ("arm64", Some("glibc"))],
+    );
+}
