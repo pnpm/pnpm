@@ -302,7 +302,7 @@ fn side_effects_cache_disabled_bypasses_the_gate() {
 /// A postinstall script does not modify the original sources added
 /// to the store.
 ///
-/// After a successful postinstall, `BuildModules` re-CAFS the
+/// After a successful postinstall, [`BuildModules`] re-CAFS the
 /// built directory, diffs against the pristine `PackageFilesIndex.files`
 /// row pre-seeded in the store, and queues a mutation so the row's
 /// `side_effects[cache_key]` carries the post-build files that

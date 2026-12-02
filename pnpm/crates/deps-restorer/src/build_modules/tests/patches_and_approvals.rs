@@ -296,7 +296,7 @@ new file mode 100644
 /// A patch in the `patches` map gets applied to the extracted
 /// package dir before postinstall hooks run.
 ///
-/// Drives `BuildModules` with a single `requires_build=false`
+/// Drives [`BuildModules`] with a single `requires_build=false`
 /// snapshot (no postinstall scripts), `dangerouslyAllowAllBuilds: true`
 /// (irrelevant, no scripts to allow), and a patch that creates
 /// `patched.txt`. After the run, `patched.txt` must exist on disk

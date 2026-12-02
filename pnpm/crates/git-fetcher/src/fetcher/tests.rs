@@ -224,7 +224,7 @@ fn make_bare_repo_without_manifest(tmp: &Path) -> (PathBuf, String) {
 /// both the shallow path (`init`, `remote add origin`, `fetch
 /// --depth 1 origin`, `checkout`, `rev-parse HEAD`) and the
 /// non-shallow `clone`. Each is logged before exit-zero, so both
-/// branches of `should_use_shallow` exercise the same shim.
+/// branches of the shallow-clone decision exercise the same shim.
 #[cfg(unix)]
 pub(crate) fn write_git_shim(dir: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;

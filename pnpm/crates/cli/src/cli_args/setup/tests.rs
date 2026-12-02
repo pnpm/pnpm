@@ -348,7 +348,7 @@ fn alias_scripts_replace_a_hardlink_of_the_running_executable() {
 }
 
 /// The aliases are `sh` scripts, so this runs where `sh` does. On Windows the
-/// `.cmd` wrappers take over; see `windows_alias_scripts`.
+/// `.cmd` wrappers take over, and the Windows tests below cover them.
 #[cfg(unix)]
 #[test]
 fn alias_scripts_run_the_pnpm_beside_them() {

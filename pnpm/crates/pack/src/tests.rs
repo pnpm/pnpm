@@ -1229,7 +1229,7 @@ fn runs_prepack_prepare_and_postpack() {
 }
 
 /// Regression test for <https://github.com/pnpm/pnpm/issues/12775>: the
-/// packed summary (`contents` / `unpacked_size`) is computed while
+/// packed summary (file list and unpacked size) is computed while
 /// prepack-generated files still exist on disk, so a `postpack` that
 /// cleans them up cannot fail the pack. Unix-gated like the other
 /// script-running tests, since it shells out through the platform shell.

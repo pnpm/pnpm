@@ -254,7 +254,7 @@ fn frozen_backstop_run(
 /// `@pnpm.e2e/failing-postinstall@1.0.0` registry-mock package. The
 /// script body (`echo hello && echo world && exit 1`) reproduces the
 /// failure mode and exit code without dragging the
-/// lockfile-with-real-integrity machinery into a `BuildModules`-unit
+/// lockfile-with-real-integrity machinery into a [`BuildModules`]-unit
 /// test.
 #[cfg(unix)]
 fn create_failing_postinstall_fixture(virtual_store_dir: &Path, key: &PackageKey) -> PathBuf {
@@ -354,7 +354,7 @@ fn report_store_file_differences(
 /// WRITE-path walker (`add_files_from_dir`) then fails on
 /// `fs::read("unreadable")` with `EACCES`, surfacing as
 /// `UploadError::AddFilesFromDir(ReadFile { … })`, a real upload
-/// error that `BuildModules` must swallow.
+/// error that [`BuildModules`] must swallow.
 #[cfg(unix)]
 fn create_postinstall_with_unreadable_fixture(
     virtual_store_dir: &Path,

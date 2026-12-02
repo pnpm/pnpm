@@ -741,7 +741,7 @@ fn build_modules_excludes_explicit_deny_from_ignored() {
 /// once via the WRITE path, then consumed. Pacquet doesn't have a
 /// WRITE path yet ([#421]'s slice (B)), so we hand-craft the same
 /// state directly: a `side_effects_maps_by_snapshot` entry whose
-/// cache key matches what `BuildModules` will compute via
+/// cache key matches what [`BuildModules`] will compute via
 /// `calc_dep_state`. With that in place, the gate skips the build
 /// even though the package's `postinstall` would have failed,
 /// observable via the absence of a `pnpm:lifecycle` event for the
