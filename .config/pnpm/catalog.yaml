@@ -109,7 +109,7 @@ catalog:
   cmd-extension: ^2.0.0
   comver-to-semver: ^2.0.0
   cross-env: ^10.1.0
-  cross-spawn: ^7.0.6
+  cross-spawn: ^7.1.2
   # cspell 10.x requires Node.js >=22.18.0, above pnpm's supported floor of
   # Node.js >=22.13.
   cspell: 9.8.0
@@ -254,7 +254,7 @@ catalog:
   strip-bom: ^5.0.0
   strip-comments-strings: 1.2.0
   symlink-dir: ^10.0.3
-  tar: ^7.5.23
+  tar: ^8.0.2
   tar-stream: ^3.2.2
   # tempy >=3.1.0 uses temp-dir 3.x which has an async fs.realpath() in its
   # module init. When esbuild bundles this into its __esm lazy-init pattern,
