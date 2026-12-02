@@ -206,6 +206,13 @@ pub enum BinaryArchive {
     /// The download is the program itself, not an archive. It is stored as
     /// one executable file, under the path [`BinaryResolution::bin`] names.
     File,
+    /// The download is the program compressed with gzip. It is stored as
+    /// [`BinaryArchive::File`] is, decompressed.
+    Gz,
+    /// A tar archive compressed with xz. Its entries are stored without the
+    /// archive's top-level directory.
+    #[serde(rename = "tar.xz")]
+    TarXz,
 }
 
 /// For a downloaded binary archive (a JavaScript runtime: Node, Deno,

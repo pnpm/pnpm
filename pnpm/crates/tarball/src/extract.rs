@@ -7,8 +7,10 @@ pub(crate) use gzip::{
     GzipExtraction,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
+    bounded_gzip_size_hint,
     decompress_gzip,
     extract_gzipped_tarball_with_tar,
+    gzip_isize_hint,
     is_eager_decode_limit_exceeded,
 };
 pub use limits::{

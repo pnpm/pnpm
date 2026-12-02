@@ -1,8 +1,8 @@
-//! Ingesting a download that is one program and not an archive.
+//! Ingesting a release download that is not a ZIP archive.
 //!
 //! It shares the buffered request, integrity check, retry, progress and
 //! store publication of a ZIP archive. Only what happens to the verified
-//! bytes differs: they are stored as one executable file.
+//! bytes differs, by their [`DownloadLayout`].
 
 use super::{
     Arc,
@@ -20,17 +20,36 @@ use pnpm_store_dir::{
     PackageFilesIndex,
     StoreDir,
 };
+use zune_inflate::{
+    DeflateDecoder,
+    DeflateOptions,
+    errors::DecodeErrorStatus,
+};
 
 /// The mode a single-file download is stored with.
 const EXECUTABLE_MODE: u32 = 0o755;
+
+/// What a release download that pnpm buffers whole holds.
+#[derive(Debug, Clone, Copy)]
+pub enum DownloadLayout<'a> {
+    /// The program, stored as one executable file under `path`.
+    File { path: &'a str },
+    /// The program compressed with gzip, stored as [`DownloadLayout::File`]
+    /// is.
+    GzFile { path: &'a str },
+    /// A tar archive compressed with xz, whose entries lose their top-level
+    /// directory.
+    TarXz,
+}
 
 /// What the verified bytes of a buffered download are.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum BufferedLayout<'a> {
     /// A ZIP archive, whose entries lose `prefix` when it is set.
-    Zip { prefix: Option<&'a str> },
-    /// One executable file, stored under `path`.
-    File { path: &'a str },
+    Zip {
+        prefix: Option<&'a str>,
+    },
+    Download(DownloadLayout<'a>),
 }
 
 /// [`BufferedLayout`] for the extraction task, which outlives its caller's
@@ -39,15 +58,55 @@ pub(crate) enum BufferedLayout<'a> {
 pub(crate) enum OwnedBufferedLayout {
     Zip { prefix: Option<String> },
     File { path: String },
+    GzFile { path: String },
+    TarXz,
 }
 
 impl From<BufferedLayout<'_>> for OwnedBufferedLayout {
     fn from(layout: BufferedLayout<'_>) -> Self {
         match layout {
             BufferedLayout::Zip { prefix } => Self::Zip { prefix: prefix.map(str::to_string) },
-            BufferedLayout::File { path } => Self::File { path: path.to_string() },
+            BufferedLayout::Download(DownloadLayout::File { path }) => {
+                Self::File { path: path.to_string() }
+            }
+            BufferedLayout::Download(DownloadLayout::GzFile { path }) => {
+                Self::GzFile { path: path.to_string() }
+            }
+            BufferedLayout::Download(DownloadLayout::TarXz) => Self::TarXz,
         }
     }
+}
+
+/// Store the decompressed `buffer` in the CAS as the executable file `path`.
+pub(super) fn store_gzipped_file(
+    buffer: &[u8],
+    (package_url, path): (&str, &str),
+    store_dir: &StoreDir,
+    limits: TarLimits,
+) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
+    let program = gunzip(buffer, limits)?;
+    store_single_file(&program, package_url, path, store_dir, limits)
+}
+
+/// Decompress a gzipped program, refusing to inflate past the payload
+/// ceiling of `limits`.
+fn gunzip(buffer: &[u8], limits: TarLimits) -> Result<Vec<u8>, TarballError> {
+    let max_payload = limits.max_payload();
+    let mut options = DeflateOptions::default()
+        .set_confirm_checksum(true)
+        .set_limit(usize::try_from(max_payload).unwrap_or(usize::MAX));
+    let size_hint = crate::extract::gzip_isize_hint(buffer);
+    if let Some(size) = crate::extract::bounded_gzip_size_hint(size_hint) {
+        options = options.set_size_hint(size);
+    }
+    DeflateDecoder::new_with_options(buffer, options)
+        .decode_gzip()
+        .map_err(|error| match error.error {
+            DecodeErrorStatus::OutputLimitExceeded(..) => {
+                TarballError::ArchiveLimit(crate::ArchiveLimit::Payload(max_payload))
+            }
+            _ => TarballError::DecodeGzip(error),
+        })
 }
 
 /// Store `buffer` in the CAS as the executable file `path`.
@@ -90,19 +149,18 @@ pub(super) fn store_single_file(
     Ok((extracted.cas_paths, extracted.files_index))
 }
 
-/// Fetch a single-file download and store it as one executable.
+/// Fetch a release download and store it by its [`DownloadLayout`].
 #[must_use]
-pub struct IngestFileToStore<'a> {
+pub struct IngestDownloadToStore<'a> {
     pub fetching: crate::ArchiveFetchOptions<'a>,
     pub package: crate::ZipArchivePackage<'a>,
     pub store: crate::ArchiveStoreContext<'a>,
     pub requester: &'a str,
-    /// The path the file is stored under, relative to the package.
-    pub file_path: &'a str,
+    pub layout: DownloadLayout<'a>,
     pub store_projection: ArchiveStoreProjection<'a>,
 }
 
-impl IngestFileToStore<'_> {
+impl IngestDownloadToStore<'_> {
     pub async fn run_without_mem_cache<Reporter: self::Reporter>(
         &self,
     ) -> Result<pnpm_fs::CasPaths, TarballError> {
@@ -142,7 +200,7 @@ impl IngestFileToStore<'_> {
             store_projection: self.store_projection,
             format: crate::ingestion::ArchiveFormat::Zip {
                 integrity: self.package.integrity,
-                layout: BufferedLayout::File { path: self.file_path },
+                layout: BufferedLayout::Download(self.layout),
                 max_bytes: self.package.max_bytes,
             },
         }

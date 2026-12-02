@@ -62,6 +62,10 @@ impl Default for TarLimits {
 }
 
 impl TarLimits {
+    pub(crate) fn max_payload(self) -> u64 {
+        self.max_payload
+    }
+
     /// Every byte a tar under these limits may decode to.
     pub(crate) fn max_decoded(self) -> u64 {
         self.max_payload.saturating_add(self.max_non_payload)

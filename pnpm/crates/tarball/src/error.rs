@@ -189,6 +189,15 @@ pub enum TarballError {
         source: zip::result::ZipError,
     },
 
+    #[from(ignore)]
+    #[display("Failed to decode xz archive {}: {source}", redact_url_for_display(url))]
+    #[diagnostic(code(ERR_PNPM_TARBALL_DECODE_XZ))]
+    DecodeXz {
+        url: String,
+        #[error(source)]
+        source: std::io::Error,
+    },
+
     /// Per-entry I/O failure during zip extraction, `try_reserve`
     /// for the entry's payload, the body read, or any other
     /// [`std::io::Error`] surfaced from the zip iterator.
