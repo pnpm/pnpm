@@ -36,6 +36,7 @@ use lemmas::{
     discovered_prefix_discover,
     discovered_prefix_missing,
     discovered_prefix_of_undiscovered,
+    pop_keeps_popped_listed,
     stacked_prefix_pop,
     stacked_push,
 };
@@ -43,6 +44,7 @@ use lemmas::{
 use logic::{
     discovered_prefix,
     edges_descend,
+    lists_popped,
     lowered,
     none,
     stacked,
@@ -98,6 +100,8 @@ impl StronglyConnectedComponents {
             }
             walk.run(root, adjacency, removed);
         }
+        #[cfg(creusot)]
+        proof_assert!(walk.labelled() && walk.components_listed());
         StronglyConnectedComponents { component_of: walk.component_of, components: walk.components }
     }
 
@@ -221,6 +225,10 @@ impl TarjanWalk {
             };
             #[cfg(creusot)]
             let stepped = snapshot!(*self);
+            #[cfg(creusot)]
+            proof_assert! { stepped.frames@[stepped.frames@.len() - 1].0 == node };
+            #[cfg(creusot)]
+            proof_assert! { stepped.frames_settled(adjacency@, removed@, true) };
             match adjacency[node].get(edge_index) {
                 Some(&to) => self.follow_edge(node, to, removed),
                 None => {
@@ -229,8 +237,6 @@ impl TarjanWalk {
                         forall<edge> 0 <= edge && edge < adjacency@[node@]@.len() ==>
                             stepped.settled(removed@, node@, adjacency@[node@]@[edge]@)
                     };
-                    #[cfg(creusot)]
-                    proof_assert! { stepped.frames@[stepped.frames@.len() - 1].0 == node };
                     self.finish_node(node);
                 }
             }
@@ -288,6 +294,9 @@ impl TarjanWalk {
     #[cfg_attr(creusot, requires(self.core() && self.respects(removed@)))]
     #[cfg_attr(creusot, requires(node@ < self.node_count() && self.on_stack@[node@]))]
     #[cfg_attr(creusot, requires(to@ < self.node_count()))]
+    #[cfg_attr(creusot, requires(self.frames@.len() > 0 && self.frames@[self.frames@.len() - 1].0 == node))]
+    #[cfg_attr(creusot, requires(self.low_links_nested()))]
+    #[cfg_attr(creusot, ensures((^self).low_links_nested()))]
     #[cfg_attr(creusot, ensures((^self).core() && (^self).respects(removed@)))]
     #[cfg_attr(creusot, ensures(self.discovered_within(^self)))]
     #[cfg_attr(creusot, ensures((^self).frames@ == self.frames@
@@ -333,12 +342,13 @@ impl TarjanWalk {
 
     /// Close `node`'s frame, carry its low link up to its parent, and pop the
     /// component off the stack when `node` is a component root.
-    #[cfg_attr(creusot, requires(self.core()))]
-    #[cfg_attr(creusot, requires(self.frames@.len() > 0))]
-    #[cfg_attr(creusot, requires(self.frames@[self.frames@.len() - 1].0 == node))]
-    #[cfg_attr(creusot, ensures((^self).core()))]
+    #[cfg_attr(creusot, requires(self.core() && self.low_links_nested()))]
+    #[cfg_attr(creusot, requires(self.frames@.len() > 0 && self.frames@[self.frames@.len() - 1].0 == node))]
+    #[cfg_attr(creusot, ensures((^self).core() && (^self).low_links_nested()))]
     #[cfg_attr(creusot, ensures((^self).discovery@ == self.discovery@))]
-    #[cfg_attr(creusot, ensures((^self).frames@ == self.frames@.subsequence(0, self.frames@.len() - 1)))]
+    #[cfg_attr(creusot, ensures((^self).frames@ == self.frames@.subsequence(0, self.frames@.len() - 1)
+        && forall<depth> 0 <= depth && depth < (^self).frames@.len() ==>
+            (^self).frames@[depth] == self.frames@[depth]))]
     #[cfg_attr(creusot, ensures(self.frames@.len() > 1 ==> lowered(
         self.low_link@,
         (^self).low_link@,
@@ -346,12 +356,9 @@ impl TarjanWalk {
         self.low_link@[node@]@,
     )))]
     #[cfg_attr(creusot, ensures(self.frames@.len() == 1 ==> (^self).low_link@ == self.low_link@))]
-    #[cfg_attr(creusot, ensures(forall<depth> 0 <= depth && depth < (^self).frames@.len() ==>
-        (^self).frames@[depth] == self.frames@[depth]))]
-    #[cfg_attr(creusot, ensures(forall<other> 0 <= other && other < self.node_count()
-        && (^self).on_stack@[other] ==> self.on_stack@[other]))]
-    #[cfg_attr(creusot, ensures(forall<other> 0 <= other && other < self.node_count()
-        && !(^self).framed(other) && other != node@ ==> !self.framed(other)))]
+    #[cfg_attr(creusot, ensures(forall<other> 0 <= other && other < self.node_count() ==>
+        ((^self).on_stack@[other] ==> self.on_stack@[other])
+        && (!(^self).framed(other) && other != node@ ==> !self.framed(other))))]
     #[cfg_attr(creusot, ensures(self.low_link@[node@] == self.discovery@[node@] ==> self.closes(^self, node@)))]
     #[cfg_attr(creusot, ensures(self.low_link@[node@] != self.discovery@[node@] ==>
         (^self).on_stack@ == self.on_stack@
@@ -407,19 +414,15 @@ impl TarjanWalk {
             };
             #[cfg(creusot)]
             proof_assert! { self.on_stack@[member@] && self.component_of@[member@]@ == none() };
+            #[cfg(creusot)]
+            let (marked, earlier) = (snapshot!(self.on_stack), snapshot!(members));
             self.on_stack[member] = false;
             self.component_of[member] = component;
-            #[cfg(creusot)]
-            let earlier = snapshot!(members);
             members.push(member);
             #[cfg(creusot)]
             proof_assert! {
-                members@ == earlier@.snoc(member)
-                    && forall<node> 0 <= node && node < before.node_count()
-                        && before.on_stack@[node] && !self.on_stack@[node] ==>
-                            node == member@
-                            || exists<position> 0 <= position && position < earlier@.len()
-                                && members@[position]@ == node
+                pop_keeps_popped_listed(before.on_stack@, marked@, self.on_stack@, earlier@, member);
+                lists_popped(before.on_stack@, self.on_stack@, members@)
             };
             if member == root {
                 break;

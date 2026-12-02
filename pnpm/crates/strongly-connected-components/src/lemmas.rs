@@ -3,6 +3,7 @@
 use super::logic::{
     discovered_prefix,
     edges_descend,
+    lists_popped,
     none,
     stacked,
     walks,
@@ -83,6 +84,22 @@ pub fn discovered_prefix_missing(discovery: Seq<usize>, node: Int, len: Int) {
             discovered_prefix_bounds(discovery, len - 1)
         }
     }
+}
+
+/// Unmarking `member` and pushing it onto `members` keeps every unmarked
+/// node listed.
+#[logic]
+#[requires(lists_popped(was, marked, members))]
+#[requires(later.len() == marked.len() && 0 <= member@ && member@ < marked.len() && !later[member@])]
+#[requires(forall<node> 0 <= node && node < marked.len() && node != member@ ==> later[node] == marked[node])]
+#[ensures(lists_popped(was, later, members.snoc(member)))]
+pub fn pop_keeps_popped_listed(
+    was: Seq<bool>,
+    marked: Seq<bool>,
+    later: Seq<bool>,
+    members: Seq<usize>,
+    member: usize,
+) {
 }
 
 /// Pushing keeps every stacked node and stacks the pushed one.

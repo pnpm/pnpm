@@ -83,6 +83,15 @@ pub fn walks(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, path: Seq<Int>) -> 
     }
 }
 
+/// Every node marked in `was` and not in `marked` is in `members`.
+#[logic(open, inline)]
+pub fn lists_popped(was: Seq<bool>, marked: Seq<bool>, members: Seq<usize>) -> bool {
+    pearlite! {
+        forall<node> 0 <= node && node < marked.len() && was[node] && !marked[node] ==>
+            exists<position> 0 <= position && position < members.len() && members[position]@ == node
+    }
+}
+
 /// `later` is `low` with the entry at `node` brought down to `bound` when it
 /// was above it.
 #[logic(open)]
@@ -120,7 +129,7 @@ pub fn listed(labels: Seq<usize>, lists: Seq<Vec<usize>>) -> bool {
 /// fields, so a verified crate downstream can read it.
 #[cfg(creusot)]
 impl Invariant for StronglyConnectedComponents {
-    #[logic(open)]
+    #[logic(open, inline)]
     fn invariant(self) -> bool {
         pearlite! {
             (forall<node> 0 <= node && node < self.ids().len() ==>
@@ -455,10 +464,7 @@ impl TarjanWalk {
                 members[position]@ < before.node_count()
                 && before.on_stack@[members[position]@]
                 && !self.on_stack@[members[position]@])
-            && (forall<node> 0 <= node && node < before.node_count()
-                && before.on_stack@[node] && !self.on_stack@[node] ==>
-                    exists<position> 0 <= position && position < members.len()
-                        && members[position]@ == node)
+            && lists_popped(before.on_stack@, self.on_stack@, members)
             && (forall<first, second> 0 <= first && first < second && second < members.len() ==>
                 members[first] != members[second])
             && stacked(self.stack@, root)
