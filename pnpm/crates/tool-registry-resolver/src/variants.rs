@@ -80,7 +80,7 @@ pub(crate) fn downloads_for(
 
 /// Whether an install on `host` may take the download of `target`, before
 /// the download is known. [`Download::is_for`] answers for a known one.
-fn may_be_for(target: &Target, host: &PlatformSelector) -> bool {
+pub(crate) fn may_be_for(target: &Target, host: &PlatformSelector) -> bool {
     admits(&lockfile_targets(target, Build::Unmarked), host)
 }
 
@@ -132,7 +132,8 @@ pub(crate) fn download(target: Target, asset: Asset, release: &Release) -> Optio
 }
 
 /// The lockfile variants of `downloads`. Platforms that share a download
-/// share a variant. A download without a hash is left out.
+/// share a variant. A download without a hash, or for no platform, is left
+/// out.
 #[must_use]
 pub fn variants(
     downloads: &[Download],
@@ -151,6 +152,9 @@ pub fn variants(
             prefix: None,
         });
         let targets = download.lockfile_targets();
+        if targets.is_empty() {
+            continue;
+        }
         match variants
             .iter_mut()
             .find(|variant| variant.resolution == resolution)
