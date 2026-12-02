@@ -351,6 +351,11 @@ pub(crate) fn following_keeps_reaching(
     edge: usize,
 ) {
     proof_assert! { reaching_closed(adjacency@, removed@); reach_closed(adjacency@, removed@) };
+    proof_assert! { removed@[to@] || reaches(adjacency@, removed@, node@, to@) };
+    proof_assert! {
+        removed@[to@] || forall<depth> 0 <= depth && depth < before.frames@.len() ==>
+            reaches(adjacency@, removed@, before.frames@[depth].0@, to@)
+    };
 }
 
 /// Finishing the top frame keeps every frame reaching what was discovered
@@ -424,8 +429,10 @@ pub(crate) fn advance_keeps_reaching(
 #[requires(before.frames@[before.frames@.len() - 1].1@ == edge@ + 1)]
 #[requires(edge@ < adjacency@[node@]@.len() && adjacency@[node@]@[edge@] == to)]
 #[requires(before.follows(*after, removed@, node@, to))]
+#[requires(before.frames_within(adjacency@, 1) && before.components_ordered(adjacency@, removed@))]
 #[ensures(after.frames_settled(adjacency@, removed@, false) && after.finished_settled(adjacency@, removed@))]
 #[ensures(after.reaching(adjacency@, removed@))]
+#[ensures(after.frames_within(adjacency@, 0) && after.components_ordered(adjacency@, removed@))]
 pub(crate) fn follow_keeps_walking(
     before: Snapshot<TarjanWalk>,
     after: Snapshot<TarjanWalk>,
@@ -509,9 +516,10 @@ pub(crate) fn finish_keeps_settled(
 #[requires(before.frames@.len() > 0 && before.frames@[before.frames@.len() - 1].0 == node)]
 #[requires(before.frames@[before.frames@.len() - 1].1@ > adjacency@[node@]@.len())]
 #[requires(before.finishes(*after, node@) && after.core())]
+#[requires(before.frames_within(adjacency@, 1))]
 #[ensures(after.frames_settled(adjacency@, removed@, false) && after.finished_settled(adjacency@, removed@))]
 #[ensures(after.reaching(adjacency@, removed@) && after.components_strong(adjacency@, removed@))]
-#[ensures(after.components_ordered(adjacency@, removed@))]
+#[ensures(after.components_ordered(adjacency@, removed@) && after.frames_within(adjacency@, 0))]
 pub(crate) fn finish_keeps_walking(
     before: Snapshot<TarjanWalk>,
     after: Snapshot<TarjanWalk>,
