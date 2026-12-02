@@ -91,6 +91,34 @@ pub(super) async fn hash_with_limit(
     url: &str,
     max_cached_bytes: usize,
 ) -> Result<Integrity, ToolResolverError> {
+    let retained = download_cache.map(|_| max_cached_bytes);
+    let (integrity, bytes) = read_hashed(http_client, url, retained).await?;
+    if let (Some(cache), Some(bytes)) = (download_cache, bytes) {
+        cache(url, &integrity, bytes);
+    }
+    Ok(integrity)
+}
+
+/// The file at `url` and its hash. The file may not be larger than
+/// `max_bytes`.
+pub(super) async fn download_with_hash(
+    http_client: &ThrottledClient,
+    url: &str,
+    max_bytes: usize,
+) -> Result<(Integrity, Vec<u8>), ToolResolverError> {
+    match read_hashed(http_client, url, Some(max_bytes)).await? {
+        (integrity, Some(bytes)) => Ok((integrity, bytes)),
+        (_, None) => Err(ToolResolverError::ArchiveTooLarge { url: url.to_string(), max_bytes }),
+    }
+}
+
+/// The hash of the file at `url`, with its bytes when it is no larger than
+/// `max_retained_bytes`.
+async fn read_hashed(
+    http_client: &ThrottledClient,
+    url: &str,
+    max_retained_bytes: Option<usize>,
+) -> Result<(Integrity, Option<Vec<u8>>), ToolResolverError> {
     let failed =
         |error| ToolResolverError::Download { url: url.to_string(), error: Arc::new(error) };
     let client = http_client.acquire_for_url(url).await.map_err(failed)?;
@@ -101,20 +129,16 @@ pub(super) async fn hash_with_limit(
         .and_then(reqwest::Response::error_for_status)
         .map_err(failed)?;
     let mut hasher = IntegrityOpts::new().algorithm(Algorithm::Sha256);
-    let mut bytes = download_cache.map(|_| Vec::new());
+    let mut bytes = max_retained_bytes.map(|_| Vec::new());
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
         hasher.input(&chunk);
-        if let Some(buffer) = &mut bytes {
-            if buffer.len().saturating_add(chunk.len()) <= max_cached_bytes {
+        if let (Some(buffer), Some(max)) = (&mut bytes, max_retained_bytes) {
+            if buffer.len().saturating_add(chunk.len()) <= max {
                 buffer.extend_from_slice(&chunk);
             } else {
                 bytes = None;
             }
         }
     }
-    let integrity = hasher.result();
-    if let (Some(cache), Some(bytes)) = (download_cache, bytes) {
-        cache(url, &integrity, bytes);
-    }
-    Ok(integrity)
+    Ok((hasher.result(), bytes))
 }

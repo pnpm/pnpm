@@ -13,12 +13,15 @@ use pnpm_resolving_resolver_base::{
     ResolvedPackageInfo,
     WantedDependency,
 };
-use pnpm_tool_protocol::AQUA_PROTOCOL;
+use pnpm_tool_protocol::ToolSource;
 
 use crate::spec::ToolSpec;
 
-/// What the lockfile's exotic-dependency rules know the resolver by.
+/// What the lockfile's exotic-dependency rules know an `aqua:` tool by.
 pub const RESOLVED_VIA: &str = "github.com/aquaproj/aqua-registry";
+
+/// What the lockfile's exotic-dependency rules know a `gh-release:` tool by.
+const GITHUB_RELEASE_RESOLVED_VIA: &str = "github-release";
 
 /// One version of a tool with its downloads.
 pub(super) struct Resolved<'a> {
@@ -44,9 +47,13 @@ impl Resolved<'_> {
             "bin": host_commands(&self.resolution),
         });
         ResolveResult {
-            id: format!("{name}@{AQUA_PROTOCOL}{}", spec.locked_version(version)).into(),
+            id: format!("{name}@{}{}", spec.source.protocol(), spec.locked_version(version)).into(),
             resolution: self.resolution,
-            resolved_via: RESOLVED_VIA.to_string(),
+            resolved_via: match spec.source {
+                ToolSource::Aqua => RESOLVED_VIA,
+                ToolSource::GitHubRelease => GITHUB_RELEASE_RESOLVED_VIA,
+            }
+            .to_string(),
             normalized_bare_specifier: Some(spec.with_selector(spec.selector)),
             alias: wanted_dependency.alias.clone(),
             policy_violation: None,

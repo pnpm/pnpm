@@ -166,8 +166,8 @@ fn store_zip_entry(
 /// The canonical, prefix-stripped path of one zip entry, or `None` when the
 /// entry carries no payload to store (a directory, the prefix directory
 /// itself, or an ignored file).
-fn zip_entry_path(
-    entry: &zip::read::ZipFile<'_, Cursor<Vec<u8>>>,
+pub(crate) fn zip_entry_path<Source: Read>(
+    entry: &zip::read::ZipFile<'_, Source>,
     package_url: &str,
     basename_prefix: Option<&str>,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,

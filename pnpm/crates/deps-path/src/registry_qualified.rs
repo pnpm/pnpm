@@ -10,6 +10,7 @@ pub const RESERVED_VERSION_PREFIXES: &[&str] = &[
     "catalog",
     "custom",
     "file",
+    "gh-release",
     "git",
     "github",
     "gitlab",

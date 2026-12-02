@@ -17,6 +17,7 @@ pnpm-github-releases = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
+pnpm-tarball = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
 
 futures-util = { workspace = true }
@@ -32,10 +33,13 @@ ssri = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+flate2 = { workspace = true }
 mockito = { workspace = true }
 pretty_assertions = { workspace = true }
+tar = { workspace = true }
 text-block-macros = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
+zip = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 reqwest = { workspace = true }

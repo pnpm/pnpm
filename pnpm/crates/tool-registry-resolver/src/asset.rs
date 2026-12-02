@@ -191,7 +191,7 @@ fn with_windows_extension(
 
 /// Whether a dot is left in the file name once the version is taken out of
 /// it: the dots of `tool-1.2.3-windows-amd64` are not an extension.
-fn has_extension(path: &str, version: &str) -> bool {
+pub(crate) fn has_extension(path: &str, version: &str) -> bool {
     let version = version.strip_prefix('v').unwrap_or(version);
     let file_name = path
         .rsplit('/')
@@ -222,27 +222,38 @@ fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
         Some("raw") => Ok(Format::File),
         Some("gz") => Ok(Format::Gz),
         Some(other) => unsupported(other),
-        None if TAR_GZ_SUFFIXES
+        None => format_of_name(file_name),
+    }
+}
+
+/// The format a download's file name gives it. A name without an archive
+/// extension is the program.
+pub(crate) fn format_of_name(file_name: &str) -> Result<Format, AssetError> {
+    let has_suffix = |suffixes: &[&str]| {
+        suffixes
             .iter()
-            .any(|suffix| file_name.ends_with(suffix)) =>
-        {
-            Ok(Format::TarGz)
+            .any(|suffix| file_name.ends_with(suffix))
+    };
+    if has_suffix(&TAR_GZ_SUFFIXES) {
+        return Ok(Format::TarGz);
+    }
+    if has_suffix(&TAR_XZ_SUFFIXES) {
+        return Ok(Format::TarXz);
+    }
+    if file_name.ends_with(".zip") {
+        return Ok(Format::Zip);
+    }
+    if file_name.ends_with(".gz") {
+        return Ok(Format::Gz);
+    }
+    match UNSUPPORTED_SUFFIXES
+        .iter()
+        .find(|suffix| file_name.ends_with(**suffix))
+    {
+        Some(suffix) => {
+            Err(AssetError::UnsupportedFormat(suffix.trim_start_matches('.').to_string()))
         }
-        None if TAR_XZ_SUFFIXES
-            .iter()
-            .any(|suffix| file_name.ends_with(suffix)) =>
-        {
-            Ok(Format::TarXz)
-        }
-        None if file_name.ends_with(".zip") => Ok(Format::Zip),
-        None if file_name.ends_with(".gz") => Ok(Format::Gz),
-        None => match UNSUPPORTED_SUFFIXES
-            .iter()
-            .find(|suffix| file_name.ends_with(**suffix))
-        {
-            Some(suffix) => unsupported(suffix.trim_start_matches('.')),
-            None => Ok(Format::File),
-        },
+        None => Ok(Format::File),
     }
 }
 

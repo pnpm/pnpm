@@ -1,0 +1,83 @@
+use std::io::{
+    Cursor,
+    Write,
+};
+
+use pnpm_lockfile::BinaryArchive;
+use pretty_assertions::assert_eq;
+
+use super::{
+    ArchiveFile,
+    list_archive_files,
+};
+
+fn tar(entries: &[(&str, u32)]) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for (path, mode) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(1);
+        header.set_mode(*mode);
+        header.set_entry_type(tar::EntryType::Regular);
+        // Written raw: `set_path` would drop a leading `./`.
+        header.as_old_mut().name[..path.len()].copy_from_slice(path.as_bytes());
+        header.set_cksum();
+        builder
+            .append(&header, &b"x"[..])
+            .unwrap();
+    }
+    builder.into_inner().unwrap()
+}
+
+fn file(path: &str, executable: bool) -> ArchiveFile {
+    ArchiveFile { path: path.to_string(), executable }
+}
+
+#[test]
+fn a_tar_gz_lists_its_files_without_the_top_level_directory() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755), ("tool-1.0.0/README.md", 0o644)]);
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(&tar).unwrap();
+    let files = list_archive_files(&encoder.finish().unwrap(), BinaryArchive::Tarball, "u");
+    assert_eq!(files.unwrap(), [file("tool", true), file("README.md", false)]);
+}
+
+/// A leading `./` is the component that extraction removes.
+#[test]
+fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
+    let tar = tar(&[("./tool-1.0.0/tool", 0o755)]);
+    let mut writer =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+    writer.write_all(&tar).unwrap();
+    let files = list_archive_files(&writer.finish().unwrap(), BinaryArchive::TarXz, "u");
+    assert_eq!(files.unwrap(), [file("tool-1.0.0/tool", true)]);
+}
+
+#[test]
+fn a_zip_keeps_its_paths_and_reads_unix_modes() {
+    let mut buffer = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(Cursor::new(&mut buffer));
+        let options = |mode| {
+            zip::write::FileOptions::<()>::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .unix_permissions(mode)
+        };
+        writer
+            .add_directory("tool-1.0.0/", options(0o755))
+            .unwrap();
+        writer
+            .start_file("tool-1.0.0/tool.exe", options(0o644))
+            .unwrap();
+        writer
+            .start_file("tool-1.0.0/tool", options(0o755))
+            .unwrap();
+        writer.finish().unwrap();
+    }
+    let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
+    assert_eq!(files.unwrap(), [file("tool-1.0.0/tool.exe", false), file("tool-1.0.0/tool", true)]);
+}
+
+#[test]
+fn a_program_is_not_an_archive() {
+    assert_eq!(list_archive_files(b"\x7fELF", BinaryArchive::File, "u").unwrap(), []);
+}

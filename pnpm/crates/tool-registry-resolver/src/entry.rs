@@ -57,6 +57,17 @@ impl Entry {
         }
     }
 
+    /// The entry of a tool that no registry lists: every release of the
+    /// repository `<owner>/<repo>` is a version of it.
+    #[must_use]
+    pub fn for_repository(repository: &str) -> Self {
+        let (owner, name) = repository.split_once('/').unwrap_or_default();
+        let mut fields = Map::new();
+        fields.insert("repo_owner".to_string(), Value::from(owner));
+        fields.insert("repo_name".to_string(), Value::from(name));
+        Self(fields)
+    }
+
     /// An entry from the fields of one tool.
     #[cfg(test)]
     #[must_use]

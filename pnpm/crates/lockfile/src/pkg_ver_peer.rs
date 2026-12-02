@@ -109,6 +109,9 @@ pub enum Prefix {
     Runtime,
     /// `aqua:`: a tool of the aqua registry (`jq@aqua:jqlang/jq@1.8.2`).
     Aqua,
+    /// `gh-release:`: a tool installed from a repository's GitHub release
+    /// assets (`cargo-insta@gh-release:mitsuhiko/insta@1.49.0`).
+    GhRelease,
 }
 
 impl Prefix {
@@ -120,6 +123,7 @@ impl Prefix {
             Prefix::None => "",
             Prefix::Runtime => "runtime:",
             Prefix::Aqua => "aqua:",
+            Prefix::GhRelease => "gh-release:",
         }
     }
 
@@ -127,7 +131,7 @@ impl Prefix {
     /// not from a package registry.
     #[must_use]
     pub const fn is_tool(self) -> bool {
-        matches!(self, Prefix::Runtime | Prefix::Aqua)
+        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease)
     }
 }
 
@@ -146,15 +150,16 @@ impl PkgVerPeer {
         &self.version
     }
 
-    /// The registry name and the version of an aqua tool. A tool's version
-    /// part names the tool before its version: `aqua:jqlang/jq@1.8.2`.
+    /// The name and the version of an `aqua:` or `gh-release:` tool. A
+    /// tool's version part names the tool before its version:
+    /// `aqua:jqlang/jq@1.8.2`.
     #[must_use]
     pub fn registry_tool(&self) -> Option<(&'_ str, &'_ str)> {
         let VersionPart::NonSemver(text) = &self.version else {
             return None;
         };
         let (name, version) = text.rsplit_once('@')?;
-        (self.prefix == Prefix::Aqua).then_some((name, version))
+        matches!(self.prefix, Prefix::Aqua | Prefix::GhRelease).then_some((name, version))
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -313,6 +318,7 @@ impl FromStr for PkgVerPeer {
             (Prefix::Runtime, Prefix::Runtime.as_str()),
             (Prefix::Runtime, pnpm_tool_protocol::TOOL_PROTOCOL),
             (Prefix::Aqua, Prefix::Aqua.as_str()),
+            (Prefix::GhRelease, Prefix::GhRelease.as_str()),
         ]
         .into_iter()
         .find_map(|(prefix, spelling)| Some((prefix, value.strip_prefix(spelling)?)));

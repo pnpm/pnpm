@@ -1,4 +1,5 @@
-//! Adding a tool of the aqua registry: `pnpm add gh@aqua:cli/cli@2`.
+//! Adding a tool of the aqua registry or a GitHub release:
+//! `pnpm add gh@aqua:cli/cli@2`, `pnpm add cargo-insta@gh-release:mitsuhiko/insta`.
 
 use super::{
     AddError,

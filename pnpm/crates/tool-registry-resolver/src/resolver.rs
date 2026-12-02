@@ -35,6 +35,7 @@ use pnpm_resolving_resolver_base::{
     Resolver,
     WantedDependency,
 };
+use pnpm_tool_protocol::ToolSource;
 use ssri::Integrity;
 use tokio::sync::OnceCell;
 
@@ -49,6 +50,7 @@ use crate::{
     },
 };
 
+mod github_release;
 mod hashing;
 mod releases;
 mod result;
@@ -66,7 +68,7 @@ pub(super) type DownloadCacheFn = dyn Fn(&str, &Integrity, Vec<u8>) + Send + Syn
 type DownloadCache = Arc<DownloadCacheFn>;
 
 /// Resolves `<alias>@aqua:<name>@<selector>`, where `<name>` is a tool of
-/// the registry.
+/// the registry, and `<alias>@gh-release:<owner>/<repo>@<selector>`.
 #[derive(Clone)]
 pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
@@ -221,11 +223,11 @@ impl ToolRegistryResolver {
         });
         let (release, version) =
             self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
-        let entry = versioned(&entry, &spec, &release)?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
-            self.variants(&spec, &entry, (&release, &version)).await?
+            let entry = versioned(&entry, &spec, &release)?;
+            self.variants_of(wanted_dependency, (&spec, &entry), (&release, &version)).await?
         };
         let resolved = result::Resolved {
             version: &version,
@@ -233,6 +235,24 @@ impl ToolRegistryResolver {
         };
         let published_at = release.published_at.clone();
         Ok(Some(resolved.into_result(wanted_dependency, &spec, published_at)))
+    }
+
+    /// The lockfile variants of the tool `spec` at `release`. `entry` holds
+    /// the fields of the release's version.
+    async fn variants_of(
+        &self,
+        wanted_dependency: &WantedDependency,
+        (spec, entry): (&ToolSpec<'_>, &Entry),
+        release: (&Release, &str),
+    ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
+        match spec.source {
+            ToolSource::Aqua => self.variants(spec, entry, release).await,
+            ToolSource::GitHubRelease => {
+                let command =
+                    wanted_dependency.alias.as_deref().unwrap_or_else(|| spec.short_name());
+                self.release_asset_variants((spec.name, command), release).await
+            }
+        }
     }
 
     async fn resolve_latest_impl(
@@ -263,11 +283,16 @@ impl ToolRegistryResolver {
     }
 
     /// The registry's entry of the tool, at the revision this resolver reads.
+    /// A `gh-release:` tool has no entry, so it gets one that reads every
+    /// release of its repository.
     async fn entry(
         &self,
         spec: &ToolSpec<'_>,
         cutoff: Option<Timestamp>,
     ) -> Result<Arc<Entry>, ResolveError> {
+        if spec.source == ToolSource::GitHubRelease {
+            return Ok(Arc::new(Entry::for_repository(spec.name)));
+        }
         let revision =
             self.cache.registry_revision.get_or_try_init(|| self.newest_registry_revision(cutoff))
                 .await?;
@@ -373,6 +398,12 @@ impl ToolRegistryResolver {
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        if spec.source == ToolSource::GitHubRelease {
+            let tool = (spec.name, spec.short_name());
+            self.matched_assets(tool, (&release, &version))
+                .map_err(boxed)?;
+            return Ok(version);
+        }
         let entry = versioned(&entry, spec, &release)?;
         let downloads =
             downloads_for(&entry, &release, &result::host(), self.resolve_targets.as_deref())
