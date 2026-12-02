@@ -2,8 +2,10 @@
 
 use super::logic::{
     discovered_prefix,
+    edges_descend,
     none,
     stacked,
+    walks,
 };
 use creusot_std::prelude::{
     Int,
@@ -96,3 +98,22 @@ pub fn stacked_push(stack: Seq<usize>, item: usize) {}
 #[ensures(forall<node> stacked(base.subsequence(0, len), node) && base[len - 1]@ != node ==>
     stacked(base.subsequence(0, len - 1), node))]
 pub fn stacked_prefix_pop(base: Seq<usize>, len: Int) {}
+
+/// Component indices that no edge raises are not raised along a walk either.
+#[logic]
+#[requires(edges_descend(adjacency, removed, ids))]
+#[requires(walks(adjacency, removed, path))]
+#[ensures(ids[path[path.len() - 1]]@ <= ids[path[0]]@)]
+#[variant(path.len())]
+pub fn descends_along(
+    adjacency: Seq<Vec<usize>>,
+    removed: Seq<bool>,
+    ids: Seq<usize>,
+    path: Seq<Int>,
+) {
+    pearlite! {
+        if path.len() > 1 {
+            descends_along(adjacency, removed, ids, path.subsequence(1, path.len()))
+        }
+    }
+}

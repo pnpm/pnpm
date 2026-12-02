@@ -3,13 +3,20 @@
 
 use crate::{
     StronglyConnectedComponents,
+    lemmas::descends_along,
     logic::{
+        edges_descend,
         none,
+        walks,
         well_formed,
     },
 };
 use creusot_std::prelude::{
+    Int,
+    Seq,
+    Snapshot,
     ensures,
+    proof_assert,
     requires,
 };
 
@@ -22,6 +29,67 @@ pub fn every_label_is_removed_or_a_component(
     components: &StronglyConnectedComponents,
     node: usize,
 ) {
+}
+
+/// A node a component lists is labelled with that component. The lockfile's
+/// and the resolver's callers read both `components` and `component_ids`
+/// and rely on the two agreeing.
+#[requires(component@ < components.count())]
+#[requires(position@ < components.member_lists()[component@]@.len())]
+#[ensures(components.ids()[components.member_lists()[component@]@[position@]@]@ == component@)]
+pub fn a_listed_node_is_labelled_with_its_component(
+    components: &StronglyConnectedComponents,
+    component: usize,
+    position: usize,
+) {
+}
+
+/// A node labelled with a component is in that component's list.
+#[requires(node@ < components.ids().len() && components.ids()[node@]@ != none())]
+#[ensures(exists<position> 0 <= position
+    && position < components.member_lists()[components.ids()[node@]@]@.len()
+    && components.member_lists()[components.ids()[node@]@]@[position]@ == node@)]
+pub fn a_labelled_node_is_in_its_component_list(
+    components: &StronglyConnectedComponents,
+    node: usize,
+) {
+}
+
+/// An edge never points at a later component, so visiting the components in
+/// index order visits each after every component it has an edge to. The
+/// graph hasher hashes the components in that order, and the duplicate peer
+/// collapse reads each component's dependencies before the component.
+#[requires(well_formed(adjacency@, removed@))]
+#[requires(node@ < adjacency@.len() && !removed@[node@])]
+#[requires(edge@ < adjacency@[node@]@.len() && !removed@[adjacency@[node@]@[edge@]@])]
+#[ensures(result.ids()[adjacency@[node@]@[edge@]@]@ <= result.ids()[node@]@)]
+pub fn an_edge_points_at_no_later_component(
+    adjacency: &[Vec<usize>],
+    removed: &[bool],
+    node: usize,
+    edge: usize,
+) -> StronglyConnectedComponents {
+    StronglyConnectedComponents::compute(adjacency, removed)
+}
+
+/// Two nodes that reach each other share a component.
+#[requires(well_formed(adjacency@, removed@))]
+#[requires(walks(adjacency@, removed@, *there) && walks(adjacency@, removed@, *back))]
+#[requires(back[0] == there[there.len() - 1] && back[back.len() - 1] == there[0])]
+#[ensures(result.ids()[there[0]] == result.ids()[back[0]])]
+pub fn nodes_that_reach_each_other_share_a_component(
+    adjacency: &[Vec<usize>],
+    removed: &[bool],
+    there: Snapshot<Seq<Int>>,
+    back: Snapshot<Seq<Int>>,
+) -> StronglyConnectedComponents {
+    let components = StronglyConnectedComponents::compute(adjacency, removed);
+    proof_assert! {
+        descends_along(adjacency@, removed@, components.ids(), *there);
+        descends_along(adjacency@, removed@, components.ids(), *back);
+        edges_descend(adjacency@, removed@, components.ids())
+    };
+    components
 }
 
 /// With nothing removed, every node has a component below the count. The

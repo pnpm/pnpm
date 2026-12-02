@@ -58,16 +58,75 @@ pub fn stacked(stack: Seq<usize>, node: Int) -> bool {
     }
 }
 
-/// Stated over [`StronglyConnectedComponents::ids`] and
-/// [`StronglyConnectedComponents::count`] rather than the private fields, so
-/// a verified crate downstream can read it.
+/// Every edge between included nodes points at a node whose component has
+/// an index no higher than its source's.
+#[logic(open)]
+pub fn edges_descend(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, ids: Seq<usize>) -> bool {
+    pearlite! {
+        forall<node, edge> 0 <= node && node < adjacency.len() && !removed[node]
+            && 0 <= edge && edge < adjacency[node]@.len() && !removed[adjacency[node]@[edge]@] ==>
+                ids[adjacency[node]@[edge]@]@ <= ids[node]@
+    }
+}
+
+/// `path` is a walk along the edges of `adjacency` through included nodes,
+/// from its first node to its last.
+#[logic(open)]
+pub fn walks(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, path: Seq<Int>) -> bool {
+    pearlite! {
+        path.len() > 0
+            && (forall<step> 0 <= step && step < path.len() ==>
+                0 <= path[step] && path[step] < adjacency.len() && !removed[path[step]])
+            && forall<step> 0 <= step && step + 1 < path.len() ==>
+                exists<edge> 0 <= edge && edge < adjacency[path[step]]@.len()
+                    && adjacency[path[step]]@[edge]@ == path[step + 1]
+    }
+}
+
+/// `later` is `low` with the entry at `node` brought down to `bound` when it
+/// was above it.
+#[logic(open)]
+pub fn lowered(low: Seq<usize>, later: Seq<usize>, node: Int, bound: Int) -> bool {
+    pearlite! {
+        later.len() == low.len()
+            && later[node]@ == if low[node]@ <= bound { low[node]@ } else { bound }
+            && forall<other> 0 <= other && other < low.len() && other != node ==>
+                later[other] == low[other]
+    }
+}
+
+/// Each list in `lists` holds exactly the nodes `labels` gives its index,
+/// each once.
+#[logic(open)]
+pub fn listed(labels: Seq<usize>, lists: Seq<Vec<usize>>) -> bool {
+    pearlite! {
+        (forall<component, position> 0 <= component && component < lists.len()
+            && 0 <= position && position < lists[component]@.len() ==>
+                lists[component]@[position]@ < labels.len()
+                && labels[lists[component]@[position]@]@ == component)
+        && (forall<node> 0 <= node && node < labels.len() && labels[node]@ != none() ==>
+            labels[node]@ < lists.len()
+            && exists<position> 0 <= position && position < lists[labels[node]@]@.len()
+                && lists[labels[node]@]@[position]@ == node)
+        && (forall<component, first, second> 0 <= component && component < lists.len()
+            && 0 <= first && first < second && second < lists[component]@.len() ==>
+                lists[component]@[first] != lists[component]@[second])
+    }
+}
+
+/// Stated over [`StronglyConnectedComponents::ids`],
+/// [`StronglyConnectedComponents::count`] and
+/// [`StronglyConnectedComponents::member_lists`] rather than the private
+/// fields, so a verified crate downstream can read it.
 #[cfg(creusot)]
 impl Invariant for StronglyConnectedComponents {
     #[logic(open)]
     fn invariant(self) -> bool {
         pearlite! {
-            forall<node> 0 <= node && node < self.ids().len() ==>
-                self.ids()[node]@ == none() || self.ids()[node]@ < self.count()
+            (forall<node> 0 <= node && node < self.ids().len() ==>
+                self.ids()[node]@ == none() || self.ids()[node]@ < self.count())
+            && self.member_lists().len() == self.count()
+            && listed(self.ids(), self.member_lists())
         }
     }
 }
@@ -90,6 +149,12 @@ impl StronglyConnectedComponents {
     #[logic(open(crate))]
     pub fn size(self, component: Int) -> Int {
         pearlite! { self.components@[component]@.len() }
+    }
+
+    /// [`Self::components`] in the logic.
+    #[logic(open(crate))]
+    pub fn member_lists(self) -> Seq<Vec<usize>> {
+        pearlite! { self.components@ }
     }
 }
 
@@ -196,7 +261,14 @@ impl TarjanWalk {
                     self.on_stack@[node] || self.component_of@[node]@ != none())
                 && (self.component_of@[node]@ == none()
                     || self.component_of@[node]@ < self.components@.len())
+                && (self.on_stack@[node] ==> self.component_of@[node]@ == none())
         }
+    }
+
+    /// Each closed component lists the nodes labelled with it.
+    #[logic(open(crate), inline)]
+    pub(crate) fn components_listed(self) -> bool {
+        pearlite! { listed(self.component_of@, self.components@) }
     }
 
     /// A stacked node's low link lies between the discovery index of the
@@ -220,6 +292,7 @@ impl TarjanWalk {
                 && self.frames_ordered()
                 && self.counted()
                 && self.labelled()
+                && self.components_listed()
                 && self.low_links_bounded()
         }
     }
@@ -262,13 +335,132 @@ impl TarjanWalk {
         }
     }
 
-    /// `pop_component` part way: `size` members of `before`'s stack moved
-    /// into `component`, and `root` still stacked.
+    /// `node`'s edge to `to` needs nothing more from the walk: `to` is
+    /// removed, in a component, or stacked with a discovery index no lower
+    /// than `node`'s low link.
     #[logic(open(crate), inline)]
-    pub(crate) fn popping(self, before: Self, root: Int, component: Int, size: Int) -> bool {
+    pub(crate) fn settled(self, removed: Seq<bool>, node: Int, to: Int) -> bool {
+        pearlite! {
+            removed[to]
+                || self.component_of@[to]@ != none()
+                || (self.on_stack@[to] && self.low_link@[node]@ <= self.discovery@[to]@)
+        }
+    }
+
+    /// Every edge of a node in a component points at a component closed no
+    /// later.
+    #[logic(open(crate), inline)]
+    pub(crate) fn components_ordered(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            forall<node, edge> 0 <= node && node < self.node_count()
+                && self.component_of@[node]@ != none()
+                && 0 <= edge && edge < adjacency[node]@.len() ==>
+                    removed[adjacency[node]@[edge]@]
+                    || (self.component_of@[adjacency[node]@[edge]@]@ != none()
+                        && self.component_of@[adjacency[node]@[edge]@]@
+                            <= self.component_of@[node]@)
+        }
+    }
+
+    /// `node` has an open frame.
+    #[logic(open(crate), inline)]
+    pub(crate) fn framed(self, node: Int) -> bool {
+        pearlite! {
+            exists<depth> 0 <= depth && depth < self.frames@.len() && self.frames@[depth].0@ == node
+        }
+    }
+
+    /// Every edge of a stacked node whose frame is closed is settled.
+    #[logic(open(crate), inline)]
+    pub(crate) fn finished_settled(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            forall<node, edge> 0 <= node && node < self.node_count()
+                && self.on_stack@[node] && !self.framed(node)
+                && 0 <= edge && edge < adjacency[node]@.len() ==>
+                    self.settled(removed, node, adjacency[node]@[edge]@)
+        }
+    }
+
+    /// Each open frame's edges before its position are settled, except that
+    /// the last one may lead to the frame above, or, on the top frame, be
+    /// `pending`.
+    #[logic(open(crate), inline)]
+    pub(crate) fn frames_settled(
+        self,
+        adjacency: Seq<Vec<usize>>,
+        removed: Seq<bool>,
+        pending: bool,
+    ) -> bool {
+        pearlite! {
+            forall<depth, edge> 0 <= depth && depth < self.frames@.len()
+                && 0 <= edge && edge < self.frames@[depth].1@
+                && edge < adjacency[self.frames@[depth].0@]@.len() ==>
+                    self.settled(removed, self.frames@[depth].0@, adjacency[self.frames@[depth].0@]@[edge]@)
+                    || (edge == self.frames@[depth].1@ - 1
+                        && ((depth + 1 < self.frames@.len()
+                            && self.frames@[depth + 1].0@ == adjacency[self.frames@[depth].0@]@[edge]@)
+                            || (depth + 1 == self.frames@.len() && pending)))
+        }
+    }
+
+    /// A stacked node discovered after an open frame and before the frame
+    /// above it has a low link no lower than that frame's.
+    #[logic(open(crate), inline)]
+    pub(crate) fn low_links_nested(self) -> bool {
+        pearlite! {
+            forall<depth, node> 0 <= depth && depth < self.frames@.len()
+                && 0 <= node && node < self.node_count() && self.on_stack@[node]
+                && self.discovery@[self.frames@[depth].0@]@ < self.discovery@[node]@
+                && (depth + 1 == self.frames@.len()
+                    || self.discovery@[node]@ < self.discovery@[self.frames@[depth + 1].0@]@) ==>
+                        self.low_link@[self.frames@[depth].0@]@ <= self.low_link@[node]@
+        }
+    }
+
+    /// `later` is `self` with every stacked node discovered no earlier than
+    /// `root` moved into one new component.
+    #[logic(open(crate), inline)]
+    pub(crate) fn closes(self, later: Self, root: Int) -> bool {
+        pearlite! {
+            later.components@.len() == self.components@.len() + 1
+                && later.on_stack@.len() == self.on_stack@.len()
+                && later.component_of@.len() == self.component_of@.len()
+                && later.stack@ == self.stack@.subsequence(0, later.stack@.len())
+                && forall<node> 0 <= node && node < self.node_count() ==>
+                    later.on_stack@[node]
+                        == (self.on_stack@[node] && self.discovery@[node]@ < self.discovery@[root]@)
+                    && later.component_of@[node]@
+                        == if self.on_stack@[node] && self.discovery@[root]@ <= self.discovery@[node]@ {
+                            self.components@.len()
+                        } else {
+                            self.component_of@[node]@
+                        }
+        }
+    }
+
+    /// `pop_component` part way: `members` moved off `before`'s stack into
+    /// `component`, and `root` still stacked.
+    #[logic(open(crate), inline)]
+    pub(crate) fn popping(
+        self,
+        before: Self,
+        root: Int,
+        component: Int,
+        members: Seq<usize>,
+    ) -> bool {
         pearlite! {
             self.stack@ == before.stack@.subsequence(0, self.stack@.len())
-            && size + self.stack@.len() == before.stack@.len()
+            && members.len() + self.stack@.len() == before.stack@.len()
+            && (forall<position> 0 <= position && position < members.len() ==>
+                members[position]@ < before.node_count()
+                && before.on_stack@[members[position]@]
+                && !self.on_stack@[members[position]@])
+            && (forall<node> 0 <= node && node < before.node_count()
+                && before.on_stack@[node] && !self.on_stack@[node] ==>
+                    exists<position> 0 <= position && position < members.len()
+                        && members[position]@ == node)
+            && (forall<first, second> 0 <= first && first < second && second < members.len() ==>
+                members[first] != members[second])
             && stacked(self.stack@, root)
             && (forall<node> 0 <= node && node < before.node_count() && self.on_stack@[node] ==>
                 stacked(self.stack@, node))
