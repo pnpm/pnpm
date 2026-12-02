@@ -8,7 +8,7 @@
 //! A handler installed through this crate is an ordinary Rust `fn`, and
 //! what it may do inside is the constraint the platform imposes rather than
 //! one this crate adds: no allocating, no locking, no unwinding. See
-//! `install` on Unix and `on_console_event` on Windows.
+//! each platform's `Handler`.
 
 #![allow(unsafe_code, reason = "exempt by UNSAFE_POLICY.md, enforced by pnpm-unsafe-audit")]
 
