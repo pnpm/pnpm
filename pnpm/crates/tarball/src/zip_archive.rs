@@ -411,25 +411,8 @@ impl ZipExtraction {
         // the buffer alive through the whole read.
         let archive_prefix = match &self.layout {
             OwnedBufferedLayout::Zip { prefix } => prefix.as_deref(),
-            OwnedBufferedLayout::File { path } => {
-                return single_file::store_single_file(
-                    &self.buffer,
-                    &self.package_url,
-                    path,
-                    store_dir,
-                    self.limits,
-                );
-            }
-            OwnedBufferedLayout::GzFile { path } => {
-                return single_file::store_gzipped_file(
-                    &self.buffer,
-                    (&self.package_url, path),
-                    store_dir,
-                    self.limits,
-                );
-            }
-            OwnedBufferedLayout::TarXz => {
-                return tar_xz::extract_tar_xz(
+            OwnedBufferedLayout::Download(download) => {
+                return download.store(
                     (&self.buffer, &self.package_url),
                     store_dir,
                     self.ignore_file_pattern.as_deref(),

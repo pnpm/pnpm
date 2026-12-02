@@ -57,6 +57,12 @@ pub(crate) enum BufferedLayout<'a> {
 #[derive(Debug, Clone)]
 pub(crate) enum OwnedBufferedLayout {
     Zip { prefix: Option<String> },
+    Download(OwnedDownloadLayout),
+}
+
+/// [`DownloadLayout`] for the extraction task.
+#[derive(Debug, Clone)]
+pub(crate) enum OwnedDownloadLayout {
     File { path: String },
     GzFile { path: String },
     TarXz,
@@ -66,13 +72,41 @@ impl From<BufferedLayout<'_>> for OwnedBufferedLayout {
     fn from(layout: BufferedLayout<'_>) -> Self {
         match layout {
             BufferedLayout::Zip { prefix } => Self::Zip { prefix: prefix.map(str::to_string) },
-            BufferedLayout::Download(DownloadLayout::File { path }) => {
-                Self::File { path: path.to_string() }
+            BufferedLayout::Download(download) => Self::Download(download.into()),
+        }
+    }
+}
+
+impl From<DownloadLayout<'_>> for OwnedDownloadLayout {
+    fn from(layout: DownloadLayout<'_>) -> Self {
+        match layout {
+            DownloadLayout::File { path } => Self::File { path: path.to_string() },
+            DownloadLayout::GzFile { path } => Self::GzFile { path: path.to_string() },
+            DownloadLayout::TarXz => Self::TarXz,
+        }
+    }
+}
+
+impl OwnedDownloadLayout {
+    /// Store the verified `buffer` in the CAS by this layout.
+    pub(super) fn store(
+        &self,
+        (buffer, package_url): (&[u8], &str),
+        store_dir: &StoreDir,
+        ignore_file_pattern: Option<&IgnoreEntryFilter>,
+        limits: TarLimits,
+    ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
+        match self {
+            Self::File { path } => store_single_file(buffer, package_url, path, store_dir, limits),
+            Self::GzFile { path } => {
+                store_gzipped_file(buffer, (package_url, path), store_dir, limits)
             }
-            BufferedLayout::Download(DownloadLayout::GzFile { path }) => {
-                Self::GzFile { path: path.to_string() }
-            }
-            BufferedLayout::Download(DownloadLayout::TarXz) => Self::TarXz,
+            Self::TarXz => super::tar_xz::extract_tar_xz(
+                (buffer, package_url),
+                store_dir,
+                ignore_file_pattern,
+                limits,
+            ),
         }
     }
 }
