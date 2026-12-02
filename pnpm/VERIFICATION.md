@@ -42,7 +42,7 @@ Prove a new or changed proof cold before pushing it: remove `target/creusot`, `v
 - **Ordinary builds compile no Creusot.** `creusot-std` is LGPL-2.1-or-later, and `.config/deny.toml` allows it only because no shipped build compiles it. A crate takes it, and `pnpm-creusot-models`, under `[target.'cfg(creusot)'.dependencies]`. Every contract is a `#[cfg_attr(creusot, requires(...))]`, and every item that exists for the proof is `#[cfg(creusot)]`.
 - **What exists for the proof** sits in three `#[cfg(creusot)]` modules:
   - `logic`: the logic functions and predicates, and the `View` and `Invariant` impls. The contracts are stated in these, so the module is `pub` for a verified caller in another crate.
-  - `lemmas`: the logic functions that return nothing, whose contract is the fact they prove. A proof calls one to use that fact, and the module is `pub`, so a verified caller in another crate can call one as well.
+  - `lemmas`: the logic functions that return nothing, whose contract is the fact they prove, and the `#[check(ghost)]` functions that a proof calls from `ghost!` for the same purpose. A proof calls one to use that fact, and the module is `pub`, so a verified caller in another crate can call one as well.
   - `theorems`: properties stated for all inputs. A theorem is a verified function whose contract is the property, and proving it is a test that passes on every input at once. Nothing calls one, so the module is private, declared beside `mod tests` with `#[expect(dead_code, reason = "a theorem is proved, never called")]`.
 
   `pnpm-creusot-models` proves no code of its own, so its modules follow what each one describes, such as `utf8` and `str_model`. Its `theorems` holds the verified callers that check its contracts.

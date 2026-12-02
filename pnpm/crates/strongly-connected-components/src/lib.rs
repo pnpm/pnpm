@@ -15,16 +15,18 @@
 //!   a type invariant, so each method that indexes by a component relies on
 //!   it.
 //! - Every edge between included nodes points at a component with an index
-//!   no higher than its source's. So each component comes after every
-//!   component it has an edge to, and two nodes that reach each other share
-//!   a component.
+//!   no higher than its source's, so each component comes after every
+//!   component it has an edge to.
+//! - Two included nodes share a component exactly when they reach each
+//!   other, so the components are the strongly connected components of the
+//!   included subgraph.
 //!
-//! That a component is strongly connected, and the order a component lists
-//! its members in, are tested, not proved.
+//! The order a component lists its members in is tested, not proved.
 
 #[cfg(creusot)]
 use creusot_std::prelude::{
     ensures,
+    ghost,
     invariant,
     proof_assert,
     requires,
@@ -32,11 +34,16 @@ use creusot_std::prelude::{
 };
 #[cfg(creusot)]
 use lemmas::{
+    advance_keeps_reaching,
     discovered_prefix_bounds,
     discovered_prefix_discover,
     discovered_prefix_missing,
     discovered_prefix_of_undiscovered,
+    finish_keeps_walking,
+    follow_keeps_walking,
     pop_keeps_popped_listed,
+    reaching_closed,
+    rooted_reaching,
     stacked_prefix_pop,
     stacked_push,
 };
@@ -47,6 +54,8 @@ use logic::{
     lists_popped,
     lowered,
     none,
+    reach_closed,
+    reaches,
     stacked,
     well_formed,
 };
@@ -79,6 +88,9 @@ impl StronglyConnectedComponents {
         && (!removed@[node] ==> result.ids()[node]@ < result.count())))]
     #[cfg_attr(creusot, ensures(result.count() <= adjacency@.len()))]
     #[cfg_attr(creusot, ensures(edges_descend(adjacency@, removed@, result.ids())))]
+    #[cfg_attr(creusot, ensures(forall<left, right> 0 <= left && left < adjacency@.len()
+        && 0 <= right && right < adjacency@.len() && !removed@[left]
+        && result.ids()[left] == result.ids()[right] ==> reaches(adjacency@, removed@, left, right)))]
     #[must_use]
     pub fn compute(adjacency: &[Vec<usize>], removed: &[bool]) -> Self {
         let mut walk = TarjanWalk::new(adjacency.len());
@@ -87,11 +99,14 @@ impl StronglyConnectedComponents {
             discovered_prefix_of_undiscovered(walk.discovery@, adjacency@.len());
             walk.core() && walk.respects(removed@) && walk.frames_within(adjacency@, 0)
         };
+        #[cfg(creusot)]
+        proof_assert! { reaching_closed(adjacency@, removed@); reach_closed(adjacency@, removed@) };
         #[cfg_attr(creusot, invariant(walk.core()))]
         #[cfg_attr(creusot, invariant(walk.discovery@.len() == adjacency@.len()))]
         #[cfg_attr(creusot, invariant(walk.respects(removed@)))]
         #[cfg_attr(creusot, invariant(walk.frames@.len() == 0))]
         #[cfg_attr(creusot, invariant(walk.components_ordered(adjacency@, removed@)))]
+        #[cfg_attr(creusot, invariant(walk.components_strong(adjacency@, removed@)))]
         #[cfg_attr(creusot, invariant(forall<node> 0 <= node && node < produced.len() ==>
             removed@[node] || walk.discovery@[node]@ != none()))]
         for root in 0..adjacency.len() {
@@ -198,7 +213,9 @@ impl TarjanWalk {
     #[cfg_attr(creusot, requires(root@ < adjacency@.len() && !removed@[root@]))]
     #[cfg_attr(creusot, requires(self.discovery@[root@]@ == none()))]
     #[cfg_attr(creusot, requires(self.components_ordered(adjacency@, removed@)))]
+    #[cfg_attr(creusot, requires(self.components_strong(adjacency@, removed@)))]
     #[cfg_attr(creusot, ensures((^self).components_ordered(adjacency@, removed@)))]
+    #[cfg_attr(creusot, ensures((^self).components_strong(adjacency@, removed@)))]
     #[cfg_attr(creusot, ensures((^self).core() && (^self).node_count() == adjacency@.len()))]
     #[cfg_attr(creusot, ensures((^self).respects(removed@) && (^self).frames@.len() == 0))]
     #[cfg_attr(creusot, ensures(self.discovered_within(^self)))]
@@ -207,38 +224,55 @@ impl TarjanWalk {
         #[cfg(creusot)]
         let before = snapshot!(*self);
         self.discover(root);
-        #[cfg_attr(creusot, invariant(self.core() && self.node_count() == adjacency@.len()))]
-        #[cfg_attr(creusot, invariant(self.respects(removed@)))]
-        #[cfg_attr(creusot, invariant(self.frames_within(adjacency@, 0)))]
+        #[cfg(creusot)]
+        proof_assert! { rooted_reaching(*self, adjacency@, removed@, root@); self.reaching(adjacency@, removed@) };
+        #[cfg_attr(creusot, invariant(self.walking(adjacency@, removed@)))]
         #[cfg_attr(creusot, invariant(before.discovered_within(*self)))]
         #[cfg_attr(creusot, invariant(self.discovery@[root@]@ != none()))]
-        #[cfg_attr(creusot, invariant(self.components_ordered(adjacency@, removed@)))]
-        #[cfg_attr(creusot, invariant(self.finished_settled(adjacency@, removed@)))]
-        #[cfg_attr(creusot, invariant(self.frames_settled(adjacency@, removed@, false)))]
-        #[cfg_attr(creusot, invariant(self.low_links_nested()))]
         while !self.frames.is_empty() {
-            let (node, edge_index) = {
-                let frame = self.frames.last_mut().expect("the loop guard holds a frame");
-                let step = (frame.0, frame.1);
-                frame.1 += 1;
-                step
-            };
-            #[cfg(creusot)]
-            let stepped = snapshot!(*self);
-            #[cfg(creusot)]
-            proof_assert! { stepped.frames@[stepped.frames@.len() - 1].0 == node };
-            #[cfg(creusot)]
-            proof_assert! { stepped.frames_settled(adjacency@, removed@, true) };
-            match adjacency[node].get(edge_index) {
-                Some(&to) => self.follow_edge(node, to, removed),
-                None => {
-                    #[cfg(creusot)]
-                    proof_assert! {
-                        forall<edge> 0 <= edge && edge < adjacency@[node@]@.len() ==>
-                            stepped.settled(removed@, node@, adjacency@[node@]@[edge]@)
-                    };
-                    self.finish_node(node);
-                }
+            self.step(adjacency, removed);
+        }
+    }
+
+    /// Follow the top frame's next edge, or close the frame when it has none.
+    #[cfg_attr(creusot, requires(well_formed(adjacency@, removed@)))]
+    #[cfg_attr(creusot, requires(self.walking(adjacency@, removed@) && self.frames@.len() > 0))]
+    #[cfg_attr(creusot, ensures((^self).walking(adjacency@, removed@)))]
+    #[cfg_attr(creusot, ensures(self.discovered_within(^self)))]
+    fn step(&mut self, adjacency: &[Vec<usize>], removed: &[bool]) {
+        #[cfg(creusot)]
+        let entry = snapshot!(*self);
+        let (node, edge_index) = {
+            let frame = self.frames.last_mut().expect("the loop guard holds a frame");
+            let step = (frame.0, frame.1);
+            frame.1 += 1;
+            step
+        };
+        #[cfg(creusot)]
+        let stepped = snapshot!(*self);
+        #[cfg(creusot)]
+        proof_assert! {
+            stepped.frames@[stepped.frames@.len() - 1].0 == node
+                && stepped.frames@[stepped.frames@.len() - 1].1@ == edge_index@ + 1
+                && stepped.frames_settled(adjacency@, removed@, true)
+                && stepped.low_links_nested()
+        };
+        #[cfg(creusot)]
+        ghost! { advance_keeps_reaching(entry, stepped, adjacency, removed) };
+        match adjacency[node].get(edge_index) {
+            Some(&to) => {
+                self.follow_edge(node, to, removed);
+                #[cfg(creusot)]
+                let after = snapshot!(*self);
+                #[cfg(creusot)]
+                ghost! { follow_keeps_walking(stepped, after, adjacency, removed, node, to, edge_index) };
+            }
+            None => {
+                self.finish_node(node);
+                #[cfg(creusot)]
+                let after = snapshot!(*self);
+                #[cfg(creusot)]
+                ghost! { finish_keeps_walking(stepped, after, adjacency, removed, node) };
             }
         }
     }
@@ -295,33 +329,13 @@ impl TarjanWalk {
     #[cfg_attr(creusot, requires(node@ < self.node_count() && self.on_stack@[node@]))]
     #[cfg_attr(creusot, requires(to@ < self.node_count()))]
     #[cfg_attr(creusot, requires(self.frames@.len() > 0 && self.frames@[self.frames@.len() - 1].0 == node))]
-    #[cfg_attr(creusot, requires(self.low_links_nested()))]
-    #[cfg_attr(creusot, ensures((^self).low_links_nested()))]
+    #[cfg_attr(creusot, requires(self.low_links_nested() && self.finished_low()))]
+    #[cfg_attr(creusot, ensures((^self).low_links_nested() && (^self).finished_low()))]
     #[cfg_attr(creusot, ensures((^self).core() && (^self).respects(removed@)))]
     #[cfg_attr(creusot, ensures(self.discovered_within(^self)))]
     #[cfg_attr(creusot, ensures((^self).frames@ == self.frames@
         || (^self).frames@ == self.frames@.snoc((to, 0usize))))]
-    #[cfg_attr(creusot, ensures((^self).component_of@ == self.component_of@))]
-    #[cfg_attr(creusot, ensures((^self).components@ == self.components@))]
-    #[cfg_attr(creusot, ensures(forall<other> 0 <= other && other < self.node_count()
-        && (^self).on_stack@[other] && !(^self).framed(other) ==>
-            self.on_stack@[other] && !self.framed(other)))]
-    #[cfg_attr(creusot, ensures(removed@[to@] || self.discovery@[to@]@ != none() ==>
-        (^self).frames@ == self.frames@
-        && (^self).discovery@ == self.discovery@
-        && (^self).on_stack@ == self.on_stack@
-        && (^self).stack@ == self.stack@
-        && if !removed@[to@] && self.on_stack@[to@] {
-            lowered(self.low_link@, (^self).low_link@, node@, self.discovery@[to@]@)
-        } else {
-            (^self).low_link@ == self.low_link@
-        }))]
-    #[cfg_attr(creusot, ensures(!removed@[to@] && self.discovery@[to@]@ == none() ==>
-        (^self).frames@ == self.frames@.snoc((to, 0usize))
-        && (^self).discovery@ == self.discovery@.set(to@, self.next_discovery)
-        && (^self).low_link@ == self.low_link@.set(to@, self.next_discovery)
-        && (^self).on_stack@ == self.on_stack@.set(to@, true)
-        && (^self).stack@ == self.stack@.snoc(to)))]
+    #[cfg_attr(creusot, ensures(self.follows(^self, removed@, node@, to)))]
     fn follow_edge(&mut self, node: usize, to: usize, removed: &[bool]) {
         if removed[to] {
             return;
@@ -342,29 +356,10 @@ impl TarjanWalk {
 
     /// Close `node`'s frame, carry its low link up to its parent, and pop the
     /// component off the stack when `node` is a component root.
-    #[cfg_attr(creusot, requires(self.core() && self.low_links_nested()))]
+    #[cfg_attr(creusot, requires(self.core() && self.low_links_nested() && self.finished_low()))]
     #[cfg_attr(creusot, requires(self.frames@.len() > 0 && self.frames@[self.frames@.len() - 1].0 == node))]
-    #[cfg_attr(creusot, ensures((^self).core() && (^self).low_links_nested()))]
-    #[cfg_attr(creusot, ensures((^self).discovery@ == self.discovery@))]
-    #[cfg_attr(creusot, ensures((^self).frames@ == self.frames@.subsequence(0, self.frames@.len() - 1)
-        && forall<depth> 0 <= depth && depth < (^self).frames@.len() ==>
-            (^self).frames@[depth] == self.frames@[depth]))]
-    #[cfg_attr(creusot, ensures(self.frames@.len() > 1 ==> lowered(
-        self.low_link@,
-        (^self).low_link@,
-        self.frames@[self.frames@.len() - 2].0@,
-        self.low_link@[node@]@,
-    )))]
-    #[cfg_attr(creusot, ensures(self.frames@.len() == 1 ==> (^self).low_link@ == self.low_link@))]
-    #[cfg_attr(creusot, ensures(forall<other> 0 <= other && other < self.node_count() ==>
-        ((^self).on_stack@[other] ==> self.on_stack@[other])
-        && (!(^self).framed(other) && other != node@ ==> !self.framed(other))))]
-    #[cfg_attr(creusot, ensures(self.low_link@[node@] == self.discovery@[node@] ==> self.closes(^self, node@)))]
-    #[cfg_attr(creusot, ensures(self.low_link@[node@] != self.discovery@[node@] ==>
-        (^self).on_stack@ == self.on_stack@
-        && (^self).component_of@ == self.component_of@
-        && (^self).components@ == self.components@
-        && (^self).stack@ == self.stack@))]
+    #[cfg_attr(creusot, ensures((^self).core() && (^self).low_links_nested() && (^self).finished_low()))]
+    #[cfg_attr(creusot, ensures(self.finishes(^self, node@)))]
     fn finish_node(&mut self, node: usize) {
         #[cfg(creusot)]
         let before = snapshot!(*self);

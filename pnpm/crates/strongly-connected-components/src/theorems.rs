@@ -7,6 +7,7 @@ use crate::{
     logic::{
         edges_descend,
         none,
+        reaches,
         walks,
         well_formed,
     },
@@ -90,6 +91,22 @@ pub fn nodes_that_reach_each_other_share_a_component(
         edges_descend(adjacency@, removed@, components.ids())
     };
     components
+}
+
+/// Two nodes in one component reach each other, so a component never holds
+/// two nodes that do not. The graph hasher hashes a component with several
+/// members as a cycle, and the duplicate peer collapse treats one as cyclic.
+#[requires(well_formed(adjacency@, removed@))]
+#[requires(left@ < adjacency@.len() && right@ < adjacency@.len() && !removed@[left@])]
+#[ensures(result.ids()[left@] == result.ids()[right@] ==>
+    reaches(adjacency@, removed@, left@, right@) && reaches(adjacency@, removed@, right@, left@))]
+pub fn nodes_in_one_component_reach_each_other(
+    adjacency: &[Vec<usize>],
+    removed: &[bool],
+    left: usize,
+    right: usize,
+) -> StronglyConnectedComponents {
+    StronglyConnectedComponents::compute(adjacency, removed)
 }
 
 /// With nothing removed, every node has a component below the count. The

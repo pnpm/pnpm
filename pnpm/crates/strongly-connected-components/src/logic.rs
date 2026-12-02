@@ -71,7 +71,7 @@ pub fn edges_descend(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, ids: Seq<us
 
 /// `path` is a walk along the edges of `adjacency` through included nodes,
 /// from its first node to its last.
-#[logic(open)]
+#[logic(open, inline)]
 pub fn walks(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, path: Seq<Int>) -> bool {
     pearlite! {
         path.len() > 0
@@ -89,6 +89,30 @@ pub fn lists_popped(was: Seq<bool>, marked: Seq<bool>, members: Seq<usize>) -> b
     pearlite! {
         forall<node> 0 <= node && node < marked.len() && was[node] && !marked[node] ==>
             exists<position> 0 <= position && position < members.len() && members[position]@ == node
+    }
+}
+
+/// `from` reaches `to` along a walk through included nodes.
+#[logic(open)]
+pub fn reaches(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, from: Int, to: Int) -> bool {
+    pearlite! {
+        exists<path: Seq<Int>> walks(adjacency, removed, path)
+            && path[0] == from && path[path.len() - 1] == to
+    }
+}
+
+/// Reaching is reflexive on included nodes, follows every edge between
+/// them, and is transitive.
+#[logic(open, inline)]
+pub fn reach_closed(adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+    pearlite! {
+        (forall<node> 0 <= node && node < adjacency.len() && !removed[node] ==>
+            reaches(adjacency, removed, node, node))
+        && (forall<node, edge> 0 <= node && node < adjacency.len() && !removed[node]
+            && 0 <= edge && edge < adjacency[node]@.len() && !removed[adjacency[node]@[edge]@] ==>
+                reaches(adjacency, removed, node, adjacency[node]@[edge]@))
+        && (forall<from, by, to> reaches(adjacency, removed, from, by)
+            && reaches(adjacency, removed, by, to) ==> reaches(adjacency, removed, from, to))
     }
 }
 
@@ -423,6 +447,130 @@ impl TarjanWalk {
                 && (depth + 1 == self.frames@.len()
                     || self.discovery@[node]@ < self.discovery@[self.frames@[depth + 1].0@]@) ==>
                         self.low_link@[self.frames@[depth].0@]@ <= self.low_link@[node]@
+        }
+    }
+
+    /// Every open frame reaches every stacked node discovered no earlier.
+    #[logic(open(crate), inline)]
+    pub(crate) fn frames_reach(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            forall<depth, node> 0 <= depth && depth < self.frames@.len()
+                && 0 <= node && node < self.node_count() && self.on_stack@[node]
+                && self.discovery@[self.frames@[depth].0@]@ <= self.discovery@[node]@ ==>
+                    reaches(adjacency, removed, self.frames@[depth].0@, node)
+        }
+    }
+
+    /// Every stacked node reaches the stacked node its low link names.
+    #[logic(open(crate), inline)]
+    pub(crate) fn low_links_reached(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            forall<node> 0 <= node && node < self.node_count() && self.on_stack@[node] ==>
+                exists<target> 0 <= target && target < self.node_count() && self.on_stack@[target]
+                    && self.discovery@[target] == self.low_link@[node]
+                    && reaches(adjacency, removed, node, target)
+        }
+    }
+
+    /// A stacked node whose frame has closed has a low link below its
+    /// discovery index, or the walk would have closed its component.
+    #[logic(open(crate), inline)]
+    pub(crate) fn finished_low(self) -> bool {
+        pearlite! {
+            forall<node> 0 <= node && node < self.node_count()
+                && self.on_stack@[node] && !self.framed(node) ==>
+                    self.low_link@[node]@ < self.discovery@[node]@
+        }
+    }
+
+    /// The nodes of each closed component reach each other.
+    #[logic(open(crate))]
+    pub(crate) fn components_strong(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            forall<left, right> 0 <= left && left < self.node_count()
+                && 0 <= right && right < self.node_count()
+                && self.component_of@[left]@ != none()
+                && self.component_of@[left] == self.component_of@[right] ==>
+                    reaches(adjacency, removed, left, right)
+        }
+    }
+
+    /// The walk's invariant between two steps.
+    #[logic(open(crate), inline)]
+    pub(crate) fn walking(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            self.core() && self.node_count() == adjacency.len() && self.respects(removed)
+                && self.frames_within(adjacency, 0)
+                && self.components_ordered(adjacency, removed)
+                && self.finished_settled(adjacency, removed)
+                && self.frames_settled(adjacency, removed, false)
+                && self.low_links_nested()
+                && self.finished_low()
+                && self.reaching(adjacency, removed)
+                && self.components_strong(adjacency, removed)
+        }
+    }
+
+    /// What the walk keeps about reaching, besides its components.
+    #[logic(open(crate))]
+    pub(crate) fn reaching(self, adjacency: Seq<Vec<usize>>, removed: Seq<bool>) -> bool {
+        pearlite! {
+            self.frames_reach(adjacency, removed) && self.low_links_reached(adjacency, removed)
+        }
+    }
+
+    /// `later` is `self` after following `node`'s edge to `to`.
+    #[logic(open(crate), inline)]
+    pub(crate) fn follows(self, later: Self, removed: Seq<bool>, node: Int, to: usize) -> bool {
+        pearlite! {
+            later.component_of@ == self.component_of@
+                && later.components@ == self.components@
+                && (forall<other> 0 <= other && other < self.node_count()
+                    && later.on_stack@[other] && !later.framed(other) ==>
+                        self.on_stack@[other] && !self.framed(other))
+                && (removed[to@] || self.discovery@[to@]@ != none() ==>
+                    later.frames@ == self.frames@
+                    && later.discovery@ == self.discovery@
+                    && later.on_stack@ == self.on_stack@
+                    && later.stack@ == self.stack@
+                    && if !removed[to@] && self.on_stack@[to@] {
+                        lowered(self.low_link@, later.low_link@, node, self.discovery@[to@]@)
+                    } else {
+                        later.low_link@ == self.low_link@
+                    })
+                && (!removed[to@] && self.discovery@[to@]@ == none() ==>
+                    later.frames@ == self.frames@.snoc((to, 0usize))
+                    && later.discovery@ == self.discovery@.set(to@, self.next_discovery)
+                    && later.low_link@ == self.low_link@.set(to@, self.next_discovery)
+                    && later.on_stack@ == self.on_stack@.set(to@, true)
+                    && later.stack@ == self.stack@.snoc(to))
+        }
+    }
+
+    /// `later` is `self` after closing the top frame, which is `node`'s.
+    #[logic(open(crate), inline)]
+    pub(crate) fn finishes(self, later: Self, node: Int) -> bool {
+        pearlite! {
+            later.discovery@ == self.discovery@
+                && later.frames@ == self.frames@.subsequence(0, self.frames@.len() - 1)
+                && (forall<depth> 0 <= depth && depth < later.frames@.len() ==>
+                    later.frames@[depth] == self.frames@[depth])
+                && (self.frames@.len() > 1 ==> lowered(
+                    self.low_link@,
+                    later.low_link@,
+                    self.frames@[self.frames@.len() - 2].0@,
+                    self.low_link@[node]@,
+                ))
+                && (self.frames@.len() == 1 ==> later.low_link@ == self.low_link@)
+                && (forall<other> 0 <= other && other < self.node_count() ==>
+                    (later.on_stack@[other] ==> self.on_stack@[other])
+                    && (!later.framed(other) && other != node ==> !self.framed(other)))
+                && (self.low_link@[node] == self.discovery@[node] ==> self.closes(later, node))
+                && (self.low_link@[node] != self.discovery@[node] ==>
+                    later.on_stack@ == self.on_stack@
+                    && later.component_of@ == self.component_of@
+                    && later.components@ == self.components@
+                    && later.stack@ == self.stack@)
         }
     }
 
