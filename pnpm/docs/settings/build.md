@@ -463,7 +463,7 @@ allowBuilds:
   'bar@git+https://github.com/org/bar.git#abc123': true
 ```
 
-When installation stops for build approval, copy the quoted key from the error into `allowBuilds`. For an SSH remote, keep the `git@` username in the key.
+If the build approval error shows a quoted key, copy it into `allowBuilds`. For an SSH remote, keep the `git@` username in the key.
 
 The repository form lets a trusted git dependency keep running its build scripts across branch updates without re-approving each new commit. The key is the package name, followed by `@` and the git URL, with no `#<ref>` suffix. Matching is exact, so `git+ssh://` and `git+https://` URLs for the same repository are separate keys.
 

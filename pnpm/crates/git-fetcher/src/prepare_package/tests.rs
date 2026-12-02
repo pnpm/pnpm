@@ -334,15 +334,17 @@ fn prepare_rejection_keeps_resolution_id_credentials_out_of_the_diagnostic() {
         }),
     );
     let mut opts = opts();
-    for resolution_id in [
-        "git+https://user:example-password@example.test/repo.git#commit",
-        "git+https://example.test/repo.git?token=example-token#commit",
+    for (resolution_id, hidden) in [
+        ("git+https://user:example-password@example.test/repo.git#commit", "example-password"),
+        ("git+https://example.test/repo.git?token=example-token#commit", "example-token"),
+        ("git+ssh://custom-account@example.test/repo.git#commit", "custom-account"),
+        ("git+https://example.test/repo.git?view=stable#commit", "view=stable"),
     ] {
         opts.pkg_resolution_id = resolution_id;
         let err = prepare_package::<SilentReporter>(&opts, dir.path(), None).unwrap_err();
         let rendered = format!("{err}{}", err.help().expect("NotAllowed carries a help message"));
-        assert!(!rendered.contains("example-password"), "{rendered}");
-        assert!(!rendered.contains("example-token"), "{rendered}");
+        assert!(!rendered.contains(hidden), "{rendered}");
+        assert!(rendered.contains("<package-name>@<resolved-source>"), "{rendered}");
         assert!(!rendered.contains("allowBuilds:"), "{rendered}");
     }
 }
