@@ -80,12 +80,14 @@ fn an_entry_that_is_edited_added_or_removed_changes_the_locked_tool() {
     for (recorded, current) in [(&original, &edited), (&none, &original), (&original, &none)] {
         let locked = locked_under(recorded);
         assert_eq!(changed_release_tools(&locked, current), repositories(&["acme/kit"]));
+        let drift = release_tools_drift(&locked, current);
         assert_eq!(
-            release_tools_drift(&locked, current),
+            drift,
             Some(StalenessReason::GhReleaseToolsChanged {
                 repositories: vec!["acme/kit".to_string()],
             }),
         );
+        assert_eq!(drift.unwrap().setting_name(), Some("ghReleaseTools"));
     }
 }
 

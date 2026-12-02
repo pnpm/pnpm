@@ -321,6 +321,23 @@ fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     );
 }
 
+/// A repository whose hash is left out is one the next install resolves
+/// the tools of again.
+#[test]
+fn merged_release_tool_hashes_are_the_ones_both_sides_record() {
+    let recorded = |tools: &str| {
+        let settings = format!(
+            "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  ghReleaseTools: {tools}\nimporters:",
+        );
+        OURS.replacen("importers:", &settings, 1)
+    };
+    let ours = recorded("{acme/kit: sha256-one, acme/other: sha256-same}");
+    let theirs = recorded("{acme/kit: sha256-two, acme/other: sha256-same}");
+    let agreed = [("acme/other".to_string(), "sha256-same".to_string())];
+    assert_eq!(merged(&ours, &theirs).settings.unwrap().gh_release_tools, Some(agreed.into()));
+    assert_eq!(merged(&ours, THEIRS).settings.unwrap().gh_release_tools, None);
+}
+
 #[test]
 fn merged_env_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     let with_platforms = |platforms: Option<&[&str]>| {

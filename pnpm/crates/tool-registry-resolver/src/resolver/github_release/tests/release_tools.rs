@@ -235,6 +235,15 @@ async fn a_named_asset_the_release_lacks_is_an_error_on_the_host() {
     assert!(error.contains("which ghReleaseTools names for"), "{error}");
 }
 
+#[tokio::test]
+async fn a_template_pnpm_cannot_render_is_an_error_on_the_host() {
+    let mut server = Server::new_async().await;
+    serve_programs(&mut server, ("none", "none")).await;
+    let entry = serde_json::json!({"asset": "kit-{{.OS}}-{{.Unknown}}"});
+    let error = resolve(&server, entry).await.unwrap_err();
+    assert!(error.contains("ghReleaseTools cannot be applied to"), "{error}");
+}
+
 fn locked() -> ResolveOptions {
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
