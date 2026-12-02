@@ -28,6 +28,7 @@ use super::{
 /// each version's `dist.tarball` basename rather than parsing it out of
 /// the filename, so a non-canonical name (see [`super::rewrite_tarball_urls`])
 /// resolves to the right version, integrity, and OSV identity.
+#[derive(Clone)]
 pub(super) struct TarballDist {
     pub(super) version: String,
     pub(super) route: UpstreamTarballRoute,
@@ -35,11 +36,11 @@ pub(super) struct TarballDist {
     pub(super) unpacked_size: Option<u64>,
 }
 
-/// The `versions[v].dist` subset the tarball serve path reads. Every tarball
-/// request re-reads its package's packument to bind the filename to a
-/// declared version and integrity; deserializing into this projection instead
-/// of a full `serde_json::Value` skips building (and allocating) the rest of
-/// the document on that hot path.
+/// The `versions[v].dist` subset the tarball serve path reads. A tarball
+/// request that misses [`super::BoundTarballDists`] reads its package's
+/// packument to bind the filename to a declared version and integrity;
+/// deserializing into this projection instead of a full `serde_json::Value`
+/// skips building (and allocating) the rest of the document on that hot path.
 #[derive(serde::Deserialize)]
 pub(super) struct PackumentDists {
     #[serde(default)]

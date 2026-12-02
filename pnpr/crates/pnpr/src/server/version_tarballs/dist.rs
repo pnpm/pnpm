@@ -68,7 +68,7 @@ impl VersionRequest<'_> {
             Some(cached) => self.fresh_packument_stamp(cached, name).await?,
             None => None,
         };
-        let cache = &self.state.inner.proxy.version_tgzs;
+        let cache = &self.state.inner.proxy.dists.version_tgzs;
         if let Some(cached) = &cached
             && let Some(tgz) = cache.get(
                 cached.namespace.clone(),

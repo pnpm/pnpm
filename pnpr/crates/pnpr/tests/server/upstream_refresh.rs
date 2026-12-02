@@ -72,6 +72,66 @@ async fn cached_tarball_is_evicted_when_refresh_removes_its_version() {
 }
 
 #[tokio::test]
+async fn a_bound_tarball_is_not_served_after_a_refresh_removes_its_version() {
+    let mut upstream = mockito::Server::new_async().await;
+    let initial = upstream
+        .mock("GET", "/foo")
+        .with_status(200)
+        .with_body(foo_packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let tarball = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_status(200)
+        .with_body("foo tarball")
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let app = router(config_for(&upstream.url(), tmp.path().to_path_buf()));
+    let get_tarball = || {
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+    };
+    for _ in 0..3 {
+        let response = get_tarball().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_bytes(response.into_body()).await, b"foo tarball");
+    }
+    initial.assert_async().await;
+    initial.remove_async().await;
+    let removed = upstream
+        .mock("GET", "/foo")
+        .with_status(200)
+        .with_body(json!({"name": "foo", "versions": {}, "dist-tags": {}}).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let revalidated = app
+        .clone()
+        .oneshot(
+            Request::get("/npm/foo")
+                .header("cache-control", "no-cache")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let _ = body_bytes(revalidated.into_body()).await;
+    removed.assert_async().await;
+
+    let response = get_tarball().await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let _ = body_bytes(response.into_body()).await;
+    tarball.assert_async().await;
+}
+
+#[tokio::test]
 async fn backfill_runs_in_parallel_without_blocking_responses_and_preserves_pins() {
     let mut upstream = mockito::Server::new_async().await;
     let bytes = b"example archive";

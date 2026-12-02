@@ -187,6 +187,7 @@ use revision_tarballs::serve_revision_tarball;
 mod upstream_tarballs;
 use upstream_tarballs::{
     BackgroundTarScans,
+    BoundTarballDists,
     TarballOrigin,
     UpstreamTarball,
     cached_upstream_tarball,

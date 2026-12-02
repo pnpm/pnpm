@@ -245,8 +245,9 @@ where
         }
         WriteVerdict::Proceed => {}
     }
-    invalidate_upstream_package(state, namespace, name);
+    let rewrite = invalidate_upstream_package(state, namespace, name);
     let removal = complete_upstream_purge(state, namespace, name, remove).await;
+    drop(rewrite);
     state.inner.proxy.packument_writes.commit_purged(
         namespace.to_owned(),
         name,
