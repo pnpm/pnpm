@@ -89,17 +89,19 @@ fn a_read_that_overlapped_an_invalidation_stores_nothing() {
 #[test]
 fn an_invalidation_of_an_unrelated_package_does_not_reject_a_read() {
     let dists = BoundTarballDists::default();
-    let epoch = dists.epoch("npmjs", &foo());
     let unrelated = (0..64)
         .map(|index| {
             CanonicalPackageName::parse(&format!("bar{index}"), pnpr_package_name::Ecosystem::Npm)
                 .unwrap()
         })
         .find(|bar| {
+            let before = dists.epoch("npmjs", &foo());
             dists.invalidate("npmjs".to_owned(), bar);
-            dists.epoch("npmjs", &foo()) == epoch
-        });
-    assert!(unrelated.is_some());
+            dists.epoch("npmjs", &foo()) == before
+        })
+        .expect("a package on another invalidation stripe");
+    let epoch = dists.epoch("npmjs", &foo());
+    dists.invalidate("npmjs".to_owned(), &unrelated);
     dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
     assert!(
         dists
