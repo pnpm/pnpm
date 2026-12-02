@@ -80,6 +80,15 @@ fn a_zip_keeps_its_paths_and_reads_unix_modes() {
 }
 
 #[test]
+fn a_repeated_path_is_listed_as_its_last_entry() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o644), ("tool-1.0.0/tool", 0o755)]);
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(&tar).unwrap();
+    let files = list_archive_files(&encoder.finish().unwrap(), BinaryArchive::Tarball, "u");
+    assert_eq!(files.unwrap(), [file("tool", true)]);
+}
+
+#[test]
 fn a_program_is_not_an_archive() {
     assert_eq!(list_archive_files(b"\x7fELF", BinaryArchive::File, "u").unwrap(), []);
 }

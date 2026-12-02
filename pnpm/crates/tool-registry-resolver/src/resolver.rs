@@ -88,6 +88,8 @@ struct ToolRegistryCache {
     entries: CacheMap<String, Entry>,
     release_pages: CacheMap<(String, usize), Vec<Release>>,
     releases_by_tag: CacheMap<(String, String), Option<Release>>,
+    /// The hash and files of each `gh-release:` archive, by URL.
+    archive_listings: CacheMap<String, github_release::Listing>,
 }
 
 struct CacheMap<Key, Value>(Mutex<HashMap<Key, Arc<OnceCell<Arc<Value>>>>>);

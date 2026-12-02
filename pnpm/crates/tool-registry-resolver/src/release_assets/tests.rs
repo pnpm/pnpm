@@ -29,9 +29,9 @@ fn release(tag: &str, names: &[&str]) -> Release {
 /// Each target as `<goos>-<goarch>[-<libc>]`, with the asset chosen for it.
 fn chosen(release: &Release, tool_names: &[&str]) -> Vec<(String, String)> {
     release_assets(release, all_targets(), tool_names)
-        .unwrap()
         .into_iter()
-        .map(|(target, asset, _)| {
+        .map(|found| {
+            let (target, asset, _) = found.unwrap();
             let libc = target.libc
                 .map(|libc| format!("-{}", libc.as_str()))
                 .unwrap_or_default();
@@ -157,15 +157,19 @@ fn a_windows_msvc_build_is_preferred_over_a_gnu_build() {
 #[test]
 fn several_equally_good_assets_are_an_error_that_lists_them() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
+    let linux_amd64 = all_targets().next().unwrap();
     assert_eq!(
-        release_assets(&release, all_targets(), &["tool"]),
-        Err(ReleaseAssetError::Ambiguous {
-            target: "linux-x64".to_string(),
-            candidates: vec![
-                "tool-linux-amd64.tar.gz".to_string(),
-                "tool-linux-amd64.zip".to_string()
-            ],
-        }),
+        release_assets(&release, [linux_amd64], &["tool"]),
+        [Err((
+            linux_amd64,
+            ReleaseAssetError::Ambiguous {
+                target: "linux-x64".to_string(),
+                candidates: vec![
+                    "tool-linux-amd64.tar.gz".to_string(),
+                    "tool-linux-amd64.zip".to_string()
+                ],
+            }
+        ))],
     );
 }
 
@@ -237,4 +241,20 @@ fn a_file_named_after_the_command_is_taken_only_when_no_program_is_marked() {
     assert_eq!(command_path("linux", Format::TarGz, &files).unwrap(), "bin/actual");
     let files = [file("README.md", false), file("dir/tool", false)];
     assert_eq!(command_path("linux", Format::Zip, &files).unwrap(), "dir/tool");
+}
+
+/// A universal macOS build says so, or names both architectures. One that
+/// also names an architecture pnpm does not lock is not matched.
+#[test]
+fn a_universal_build_names_no_other_architecture() {
+    let both = release("v1", &["tool-darwin-amd64-arm64.tar.gz"]);
+    assert_eq!(
+        chosen(&both, &["tool"]),
+        pairs(&[
+            ("darwin-amd64", "tool-darwin-amd64-arm64.tar.gz"),
+            ("darwin-arm64", "tool-darwin-amd64-arm64.tar.gz"),
+        ]),
+    );
+    let other = release("v1", &["tool-darwin-universal-armv7.tar.gz"]);
+    assert_eq!(chosen(&other, &["tool"]), []);
 }

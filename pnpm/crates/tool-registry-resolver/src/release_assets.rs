@@ -98,9 +98,9 @@ const OTHER_ARCHITECTURES: [&str; 15] = [
     "loongarch64",
 ];
 
-/// The asset of `release` for each of `targets`. A target no asset is
-/// built for is left out. On Linux a musl build is preferred, since it runs
-/// on any C library.
+/// The asset of `release` for each of `targets`, or why a target has no one
+/// asset. A target no asset is built for is left out. On Linux a musl build
+/// is preferred, since it runs on any C library.
 ///
 /// `tool_names`, the repository's and the command's, are not read for a
 /// platform: `wasm-pack` names no WebAssembly build.
@@ -108,47 +108,56 @@ pub fn release_assets<'a>(
     release: &'a Release,
     targets: impl IntoIterator<Item = Target>,
     tool_names: &[&str],
-) -> Result<Vec<(Target, &'a ReleaseAsset, Format)>, ReleaseAssetError> {
-    let named: Vec<_> = release.assets
+) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
+    let named: Vec<NamedAsset<'a>> = release.assets
         .iter()
         .filter_map(|asset| {
             let format = program_format(&asset.name, &release.tag)?;
             Some((asset, format, named_platform(&asset.name, tool_names)?))
         })
         .collect();
-    let mut found = Vec::new();
-    for target in targets {
-        let matching: Vec<_> = named
-            .iter()
-            .filter(|(_, _, platform)| {
-                platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
-            })
-            .collect();
-        let Some(best) = matching
-            .iter()
-            .map(|(_, _, platform)| preference(platform))
-            .min()
-        else {
-            continue;
+    targets
+        .into_iter()
+        .filter_map(|target| asset_for_target(&named, target))
+        .collect()
+}
+
+/// A platform, the release asset built for it, and the asset's format.
+pub type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
+
+type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
+
+fn asset_for_target<'a>(
+    named: &[NamedAsset<'a>],
+    target: Target,
+) -> Option<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
+    let matching: Vec<&NamedAsset<'a>> = named
+        .iter()
+        .filter(|(_, _, platform)| {
+            platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
+        })
+        .collect();
+    let best = matching
+        .iter()
+        .map(|(_, _, platform)| preference(platform))
+        .min()?;
+    let preferred: Vec<&NamedAsset<'a>> = matching
+        .into_iter()
+        .filter(|(_, _, platform)| preference(platform) == best)
+        .collect();
+    let [(asset, format, platform)] = preferred.as_slice() else {
+        let error = ReleaseAssetError::Ambiguous {
+            target: format!("{}-{}", target.os(), target.cpu()),
+            candidates: preferred
+                .iter()
+                .map(|(asset, _, _)| asset.name.clone())
+                .collect(),
         };
-        let preferred: Vec<_> = matching
-            .into_iter()
-            .filter(|(_, _, platform)| preference(platform) == best)
-            .collect();
-        let [(asset, format, platform)] = preferred.as_slice() else {
-            return Err(ReleaseAssetError::Ambiguous {
-                target: format!("{}-{}", target.os(), target.cpu()),
-                candidates: preferred
-                    .iter()
-                    .map(|(asset, _, _)| asset.name.clone())
-                    .collect(),
-            });
-        };
-        let libc =
-            (target.goos == "linux" && platform.libc == Some(Libc::Glibc)).then_some(Libc::Glibc);
-        found.push((Target { libc, ..target }, *asset, *format));
-    }
-    Ok(found)
+        return Some(Err((target, error)));
+    };
+    let libc =
+        (target.goos == "linux" && platform.libc == Some(Libc::Glibc)).then_some(Libc::Glibc);
+    Some(Ok((Target { libc, ..target }, *asset, *format)))
 }
 
 /// Every platform pnpm locks a tool for, each once: the C library of a Linux
@@ -271,8 +280,12 @@ impl Tokens<'_> {
             .filter(|(_, names)| self.has_any(&names[..]))
             .map(|(goarch, _)| goarch)
             .collect();
+        if self.has_any(&OTHER_ARCHITECTURES) {
+            return None;
+        }
         match goarchs.as_slice() {
-            [_] if !self.has_any(&OTHER_ARCHITECTURES) => Some(goarchs),
+            [_] => Some(goarchs),
+            [_, _] if goos == "darwin" => Some(goarchs),
             [] if goos == "darwin" && self.has_any(&UNIVERSAL) => Some(vec!["amd64", "arm64"]),
             _ => None,
         }

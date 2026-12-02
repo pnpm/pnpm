@@ -5,10 +5,11 @@ use std::{
     sync::Arc,
 };
 
-use pnpm_github_releases::{
-    Release,
-    ReleaseAsset,
+use futures_util::{
+    StreamExt,
+    TryStreamExt,
 };
+use pnpm_github_releases::Release;
 use pnpm_lockfile::PlatformAssetResolution;
 use pnpm_network::ThrottledClient;
 use pnpm_resolving_resolver_base::ResolveError;
@@ -30,6 +31,7 @@ use crate::{
     error::ToolResolverError,
     platform::Target,
     release_assets::{
+        MatchedAsset,
         all_targets,
         asset_with_command,
         release_assets,
@@ -46,11 +48,12 @@ use crate::{
 /// The largest archive pnpm downloads to find a tool's program in.
 const MAX_ARCHIVE_BYTES: usize = 256 * 1024 * 1024;
 
-/// An archive's hash and files.
-type Listing = (Integrity, Vec<ArchiveFile>);
+/// How many archives are downloaded at once. Each is held in memory while
+/// its files are listed.
+const CONCURRENT_ARCHIVE_DOWNLOADS: usize = 2;
 
-/// A platform, the release asset built for it, and the asset's format.
-pub(super) type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
+/// An archive's hash and files.
+pub(super) type Listing = (Integrity, Vec<ArchiveFile>);
 
 impl ToolRegistryResolver {
     /// The lockfile variants of the `gh-release:` tool `name` at `release`,
@@ -76,20 +79,34 @@ impl ToolRegistryResolver {
         Ok(variants)
     }
 
-    /// The asset of `release` for each resolved platform that has one. No
-    /// asset at all is an error.
+    /// The asset of `release` for each resolved platform that has one. A
+    /// platform whose assets are ambiguous is left out, unless it is the
+    /// host's. No asset at all is an error.
     pub(super) fn matched_assets<'a>(
         &self,
         (name, command): (&str, &str),
         (release, version): (&'a Release, &str),
     ) -> Result<Vec<MatchedAsset<'a>>, ToolResolverError> {
+        let host = result::host();
+        let mut matched = Vec::new();
+        let (mut host_error, mut other_error) = (None, None);
+        for found in release_assets(release, self.release_targets(), &tool_names(name, command)) {
+            match found {
+                Ok(asset) => matched.push(asset),
+                Err((target, reason)) if is_for(&target, &host) => {
+                    host_error = host_error.or(Some(reason));
+                }
+                Err((_, reason)) => other_error = other_error.or(Some(reason)),
+            }
+        }
+        let error = host_error.or_else(|| other_error.filter(|_| matched.is_empty()));
         let (name, version) = (name.to_string(), version.to_string());
-        match release_assets(release, self.release_targets(), &tool_names(&name, command)) {
-            Ok(matched) if matched.is_empty() => {
+        match error {
+            Some(reason) => Err(ToolResolverError::ReleaseAssets { name, version, reason }),
+            None if matched.is_empty() => {
                 Err(ToolResolverError::NoMatchingAssets { name, version })
             }
-            Ok(matched) => Ok(matched),
-            Err(reason) => Err(ToolResolverError::ReleaseAssets { name, version, reason }),
+            None => Ok(matched),
         }
     }
 
@@ -104,7 +121,7 @@ impl ToolRegistryResolver {
         let listings = self.list_archives(matched).await?;
         let mut downloads = Vec::new();
         for (target, asset, format) in matched {
-            let listing = listings.get(&asset.url);
+            let listing = listings.get(&asset.url).map(Arc::as_ref);
             let files = listing.map(|(_, files)| files.as_slice()).unwrap_or_default();
             let asset = asset_with_command((target, asset, *format), command, files)
                 .map_err(|reason| {
@@ -131,44 +148,55 @@ impl ToolRegistryResolver {
     }
 
     /// Download each distinct archive of `matched`, check it against the
-    /// checksum GitHub reports, and list its files. The host's archive is
-    /// handed to the download cache, so the install does not fetch it again.
+    /// checksum GitHub reports, and list its files, once per resolver. The
+    /// host's archive is handed to the download cache, so the install does not
+    /// fetch it again.
     async fn list_archives(
         &self,
         matched: &[MatchedAsset<'_>],
-    ) -> Result<BTreeMap<String, Listing>, ToolResolverError> {
+    ) -> Result<BTreeMap<String, Arc<Listing>>, ToolResolverError> {
         let host = result::host();
-        let mut archives: BTreeMap<&str, Archive<'_>> = BTreeMap::new();
+        let mut archives: BTreeMap<String, Archive> = BTreeMap::new();
         for (target, asset, format) in matched {
             if matches!(format, Format::File | Format::Gz) {
                 continue;
             }
             let archive = archives
-                .entry(asset.url.as_str())
-                .or_insert(Archive {
-                    digest: asset.digest.as_deref(),
+                .entry(asset.url.clone())
+                .or_insert_with(|| Archive {
+                    digest: asset.digest.clone(),
                     format: *format,
                     is_for_host: false,
                 });
             archive.is_for_host |= is_for(target, &host);
         }
-        let listings = futures_util::future::try_join_all(
-            archives
-                .into_iter()
-                .map(|(url, archive)| async move {
-                    let cache = self.download_cache.as_deref().filter(|_| archive.is_for_host);
-                    let listing = list_archive(&self.http_client, url, &archive, cache).await?;
-                    Ok::<_, ToolResolverError>((url.to_string(), listing))
-                }),
-        )
+        let listings: Vec<_> = archives
+            .into_iter()
+            .map(|(url, archive)| self.cached_listing(url, archive))
+            .collect();
+        futures_util::stream::iter(listings)
+            .buffer_unordered(CONCURRENT_ARCHIVE_DOWNLOADS)
+            .try_collect()
+            .await
+    }
+
+    async fn cached_listing(
+        &self,
+        url: String,
+        archive: Archive,
+    ) -> Result<(String, Arc<Listing>), ToolResolverError> {
+        let cache = self.download_cache.as_deref().filter(|_| archive.is_for_host);
+        let listing = self.cache.archive_listings.get_or_try_init(url.clone(), || {
+            list_archive(&self.http_client, &url, &archive, cache)
+        })
         .await?;
-        Ok(listings.into_iter().collect())
+        Ok((url, listing))
     }
 }
 
-struct Archive<'a> {
+struct Archive {
     /// The checksum GitHub reports, `sha256:<hex>`.
-    digest: Option<&'a str>,
+    digest: Option<String>,
     format: Format,
     is_for_host: bool,
 }
@@ -176,12 +204,14 @@ struct Archive<'a> {
 async fn list_archive(
     http_client: &ThrottledClient,
     url: &str,
-    archive: &Archive<'_>,
+    archive: &Archive,
     download_cache: Option<&DownloadCacheFn>,
 ) -> Result<Listing, ToolResolverError> {
     let (integrity, bytes) =
         hashing::download_with_hash(http_client, url, MAX_ARCHIVE_BYTES).await?;
-    let reported = archive.digest.and_then(|digest| digest.strip_prefix("sha256:"));
+    let reported = archive.digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"));
     if reported.is_some_and(|hex| integrity.to_hex().1 != hex.to_ascii_lowercase()) {
         return Err(ToolResolverError::ChecksumMismatch { url: url.to_string() });
     }

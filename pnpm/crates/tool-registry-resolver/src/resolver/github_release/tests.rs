@@ -209,3 +209,102 @@ async fn each_alias_locks_its_own_command() {
         assert_eq!(commands[alias], alias);
     }
 }
+
+/// The platform pnpm runs on, as an asset name spells it.
+fn host_asset_platform() -> (&'static str, &'static str) {
+    let host = crate::resolver::result::host();
+    let goos = match host.os.as_str() {
+        "win32" => "windows",
+        "darwin" => "darwin",
+        _ => "linux",
+    };
+    (goos, if host.cpu == "arm64" { "arm64" } else { "amd64" })
+}
+
+/// One program per platform, with the program for `ambiguous` released twice.
+async fn serve_programs(server: &mut ServerGuard, ambiguous: (&str, &str)) {
+    let mut assets = Vec::new();
+    for (goos, goarch) in crate::platform::PLATFORMS {
+        let suffix = if goos == "windows" { ".exe" } else { "" };
+        assets.push((format!("kit-{goos}-{goarch}{suffix}"), b"x".to_vec(), None));
+        if (goos, goarch) == ambiguous {
+            assets.push((format!("kit-{goos}-{goarch}-static{suffix}"), b"y".to_vec(), None));
+        }
+    }
+    let assets = assets
+        .iter()
+        .map(|(name, bytes, digest)| (name.as_str(), bytes.clone(), digest.clone()))
+        .collect();
+    serve(server, assets).await;
+}
+
+#[tokio::test]
+async fn ambiguous_assets_of_another_platform_leave_it_out() {
+    let mut server = Server::new_async().await;
+    let host = host_asset_platform();
+    let other = if host.0 == "darwin" { ("linux", "amd64") } else { ("darwin", "amd64") };
+    serve_programs(&mut server, other).await;
+    let result = resolve(&server, "kit-cli").await.unwrap();
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("a tool resolves to variations");
+    };
+    let other_os = if other.0 == "darwin" { "darwin" } else { "linux" };
+    let covers_other = variations.variants
+        .iter()
+        .flat_map(|variant| &variant.targets)
+        .any(|target| target.os == other_os && target.cpu == "x64");
+    assert!(!covers_other, "{:?}", variations.variants);
+    assert_eq!(variations.variants.len(), 5);
+}
+
+#[tokio::test]
+async fn ambiguous_assets_of_the_host_are_an_error() {
+    let mut server = Server::new_async().await;
+    serve_programs(&mut server, host_asset_platform()).await;
+    let error = resolve(&server, "kit-cli").await.unwrap_err();
+    assert!(error.contains("several assets match"), "{error}");
+}
+
+#[tokio::test]
+async fn an_archive_is_downloaded_once_for_every_alias() {
+    let mut server = Server::new_async().await;
+    let archive = tar_gz("kit", &[("first", 0o755), ("second", 0o755)]);
+    let releases = serde_json::json!([{
+        "tag_name": "v2.0.0",
+        "assets": [{
+            "name": "kit-linux-amd64.tar.gz",
+            "browser_download_url": format!("{}/download/kit-linux-amd64.tar.gz", server.url()),
+            "digest": sha256(&archive),
+        }],
+    }]);
+    server
+        .mock("GET", "/repos/acme/kit/releases")
+        .match_query(Matcher::Regex("page=1$".to_string()))
+        .with_body(releases.to_string())
+        .create_async()
+        .await;
+    let download = server
+        .mock("GET", "/download/kit-linux-amd64.tar.gz")
+        .with_body(archive)
+        .expect(1)
+        .create_async()
+        .await;
+    let resolver = ToolRegistryResolver::new(
+        Arc::new(ThrottledClient::new_for_installs()),
+        crate::GitHubAuth::Anonymous,
+    )
+    .with_sources(&server.url(), &format!("{}/registry", server.url()));
+    for alias in ["first", "second"] {
+        let wanted = WantedDependency {
+            alias: Some(alias.to_string()),
+            bare_specifier: Some("gh-release:acme/kit@^2".to_string()),
+            ..WantedDependency::default()
+        };
+        resolver
+            .resolve(&wanted, &ResolveOptions::default())
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    download.assert_async().await;
+}

@@ -52,10 +52,22 @@ pub fn list_archive_files(
         BinaryArchive::Zip => list_zip_files(buffer, url),
         BinaryArchive::File | BinaryArchive::Gz => Ok(Vec::new()),
     }
+    .map(last_of_each_path)
+}
+
+/// Extraction stores the last entry of a path that an archive repeats.
+fn last_of_each_path(mut files: Vec<ArchiveFile>) -> Vec<ArchiveFile> {
+    let mut seen = std::collections::HashSet::new();
+    files.reverse();
+    files.retain(|file| seen.insert(file.path.clone()));
+    files.reverse();
+    files
 }
 
 fn list_tar_files(reader: impl Read) -> Result<Vec<ArchiveFile>, TarballError> {
     let mut archive = tar::Archive::new(reader);
+    archive.set_max_metadata_size(Some(crate::MAX_TARBALL_METADATA_BYTES));
+    archive.set_read_like_node_tar(true);
     let entries = archive.entries().map_err(TarballError::ReadTarballEntries)?;
     let mut files = Vec::new();
     for entry in entries {
