@@ -13,7 +13,10 @@ fn an_entry_is_written_back_with_only_the_fields_it_sets() {
         "asset": "widget-{{.Arch}}-{{.OS}}",
         "files": [{"name": "widget", "src": "bin/widget"}, {"name": "widgetctl"}],
         "replacements": {"amd64": "x86_64"},
-        "overrides": [{"goos": "windows", "goarch": "arm64", "format": "zip"}],
+        "append_ext": false,
+        "overrides": [
+            {"goos": "windows", "goarch": "arm64", "format": "zip", "complete_windows_ext": false},
+        ],
     });
     let entry = read(written.clone()).unwrap();
     assert_eq!(serde_json::to_value(&entry).unwrap(), written);

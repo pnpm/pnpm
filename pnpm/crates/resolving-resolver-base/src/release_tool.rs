@@ -18,6 +18,13 @@ use serde::{
 /// the names of the release's assets and the files of its archives.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::too_many_struct_fields,
+        reason = "The fields mirror those of an aqua registry entry."
+    )
+)]
 pub struct ReleaseToolEntry {
     /// What a release tag has before its version: `widget-` for
     /// `widget-1.2.3`. A tag without it is not a version of the tool.
@@ -33,6 +40,14 @@ pub struct ReleaseToolEntry {
     /// The archive format, which the asset's name gives when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// `false` keeps `asset` as written when `format` is set. Otherwise the
+    /// format is appended to a name that lacks an archive extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub append_ext: Option<bool>,
+    /// `false` keeps the names of a Windows asset and its programs as
+    /// written. Otherwise `.exe` is appended to one without an extension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete_windows_ext: Option<bool>,
     /// The tool's commands. Without them the command is the dependency's
     /// alias, and pnpm finds its program in the archive.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -60,6 +75,10 @@ pub struct ReleaseToolOverride {
     pub asset: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub append_ext: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete_windows_ext: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<ReleaseToolFile>>,
     /// Added to the entry's own replacements.

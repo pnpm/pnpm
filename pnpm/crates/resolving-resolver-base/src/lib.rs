@@ -1,3 +1,6 @@
+#![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
+#![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+
 //! The resolver-base seam. Two seams live here:
 //!
 //! 1. **Verifier seam**. [`ResolutionVerifier`] and friends, used by

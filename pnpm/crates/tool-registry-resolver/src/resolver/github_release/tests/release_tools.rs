@@ -162,6 +162,46 @@ async fn a_declared_format_applies_to_an_asset_found_by_name() {
     assert_eq!(binary.bin, BinarySpec::Map([("kit-cli".into(), "kit-cli".into())].into()));
 }
 
+/// Its name has no platform words to find it by, and no extension.
+#[tokio::test]
+async fn a_named_asset_is_looked_up_as_written_when_extensions_are_not_completed() {
+    let mut server = Server::new_async().await;
+    let archive = tar_gz("kit", &[("kit-cli", 0o755)]);
+    serve(
+        &mut server,
+        vec![("kit-download", archive, None), ("kit-for-windows", b"x".to_vec(), None)],
+    )
+    .await;
+    let completed = serde_json::json!({"asset": "kit-download", "format": "tar.gz"});
+    let error = resolve(&server, completed).await.unwrap_err();
+    assert!(error.contains("no asset named kit-download.tar.gz"), "{error}");
+
+    let entry = serde_json::json!({
+        "asset": "kit-download",
+        "format": "tar.gz",
+        "append_ext": false,
+        "supported_envs": ["linux/amd64", "windows/amd64"],
+        "overrides": [{
+            "goos": "windows",
+            "asset": "kit-for-windows",
+            "format": "raw",
+            "complete_windows_ext": false,
+        }],
+    });
+    let mut found: Vec<(String, Vec<String>)> = downloads(resolve(&server, entry).await.unwrap())
+        .into_iter()
+        .map(|(file_name, platforms, _)| (file_name, platforms))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("kit-download".to_string(), vec!["linux-x64".to_string()]),
+            ("kit-for-windows".to_string(), vec!["win32-x64".to_string()]),
+        ],
+    );
+}
+
 /// As for an asset found by name: a musl host cannot run the program.
 #[tokio::test]
 async fn a_named_asset_linked_against_glibc_is_locked_for_glibc_only() {
