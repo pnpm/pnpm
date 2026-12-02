@@ -8,7 +8,13 @@ use pnpr_storage::{
 };
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{
+            AtomicU64,
+            Ordering,
+        },
+    },
 };
 
 /// Bindings kept before the oldest packages' bindings are dropped.
@@ -19,11 +25,13 @@ const CAPACITY: usize = 64 * 1024;
 ///
 /// A package's bindings answer while its packument keeps the stamp they were
 /// read under. A refresh or purge calls [`Self::invalidate`] before it evicts
-/// blobs or rewrites the document, so a version removed from the packument
-/// stops answering even if the rewrite keeps the stamp.
+/// blobs and again once the document is rewritten, so a version removed from
+/// the packument stops answering even if the rewrite keeps the stamp.
 #[derive(Default)]
 pub(in super::super) struct BoundTarballDists {
     packages: Mutex<BoundedCache<(String, CanonicalPackageName), PackageBindings>>,
+    /// Advanced by every [`Self::invalidate`], of any package.
+    invalidations: AtomicU64,
 }
 
 struct PackageBindings {
@@ -47,10 +55,14 @@ impl BoundTarballDists {
         bindings.dists.get(filename).cloned()
     }
 
-    /// Store a binding read under `stamp`. `unchanged` reports whether the
-    /// package was left uninvalidated since the read began. It runs under the
-    /// cache lock, so a read that overlapped [`Self::invalidate`] stores
-    /// nothing.
+    /// The invalidation count to pass to [`Self::put`], taken before the
+    /// packument read.
+    pub(super) fn epoch(&self) -> u64 {
+        self.invalidations.load(Ordering::Acquire)
+    }
+
+    /// Store a binding read under `stamp`. A read that overlapped any
+    /// [`Self::invalidate`] since `epoch` stores nothing.
     pub(super) fn put(
         &self,
         namespace: String,
@@ -58,10 +70,10 @@ impl BoundTarballDists {
         filename: String,
         stamp: DocumentStamp,
         dist: &TarballDist,
-        unchanged: impl FnOnce() -> bool,
+        epoch: u64,
     ) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
-        if !unchanged() {
+        if self.invalidations.load(Ordering::Acquire) != epoch {
             return;
         }
         let key = (namespace, name.clone());
@@ -77,6 +89,7 @@ impl BoundTarballDists {
     /// Drop every binding of the package.
     pub(in super::super) fn invalidate(&self, namespace: String, name: &CanonicalPackageName) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
+        self.invalidations.fetch_add(1, Ordering::AcqRel);
         packages.remove(&(namespace, name.clone()));
     }
 }

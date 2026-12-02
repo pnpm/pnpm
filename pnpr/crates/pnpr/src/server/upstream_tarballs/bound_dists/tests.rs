@@ -36,7 +36,7 @@ fn bound(stamp_size: u64) -> BoundTarballDists {
         FILENAME.to_owned(),
         stamp(stamp_size),
         &dist("1.0.0"),
-        || true,
+        dists.epoch(),
     );
     dists
 }
@@ -76,7 +76,10 @@ fn invalidating_the_package_retires_the_binding_even_under_the_same_stamp() {
 #[test]
 fn a_read_that_overlapped_an_invalidation_stores_nothing() {
     let dists = BoundTarballDists::default();
-    dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), || false);
+    let epoch = dists.epoch();
+    let bar = CanonicalPackageName::parse("bar", pnpr_package_name::Ecosystem::Npm).unwrap();
+    dists.invalidate("npmjs".to_owned(), &bar);
+    dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1))
@@ -93,7 +96,7 @@ fn bindings_of_one_packument_accumulate() {
         "foo-1.0.1.tgz".to_owned(),
         stamp(1),
         &dist("1.0.1"),
-        || true,
+        dists.epoch(),
     );
     assert_eq!(version(dists.get("npmjs", &foo(), FILENAME, stamp(1))).as_deref(), Some("1.0.0"));
     let newer = dists.get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1));
@@ -109,7 +112,7 @@ fn a_binding_under_a_newer_stamp_replaces_the_older_bindings() {
         "foo-1.0.1.tgz".to_owned(),
         stamp(2),
         &dist("1.0.1"),
-        || true,
+        dists.epoch(),
     );
     assert!(
         dists
