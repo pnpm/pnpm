@@ -18,6 +18,7 @@ use super::{
     ShimTargetCache,
     chmod_tolerating_removal,
     io,
+    is_exe,
     is_node_bin_name,
     is_sh_shim_basedir_anchor_current,
     is_sh_shim_hardened,
@@ -26,6 +27,7 @@ use super::{
     link_node_bin,
     link_symlinked_executable,
     linking_paths::LinkingPaths,
+    remove_native_executable,
     symlink_already_points_at,
     target_requires_shim,
     windows_shim_policy::WindowsShimPolicy,
@@ -75,7 +77,7 @@ pub(super) struct ShimSpec<'a> {
 
 impl ShimSpec<'_> {
     fn installed_modules_dir(&self) -> Option<&Path> {
-        self.options.installed_modules_dir.as_deref()
+        self.options.custom_modules_dir.installed.as_deref()
     }
 
     fn relocatable_root(&self) -> Option<&Path> {
@@ -97,7 +99,7 @@ impl ShimSpec<'_> {
         }
     }
 
-    fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
+    pub(super) fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
         // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
         // resolves `..` before crossing the junction through which it ran.
         let package = self.shim_path.ancestors().nth(3);
@@ -208,7 +210,7 @@ where
     let current = existing_shim_is_current(existing_shim.as_deref(), &sh_body, &spec)
         && windows_shims_match::<Sys>(windows_shims.as_ref());
     if !current {
-        replace_shims::<Sys>(spec.shim_path, &sh_body, windows_shims.as_ref())?;
+        replace_stale_shims::<Sys>(&spec, &sh_body, windows_shims.as_ref())?;
     }
 
     chmod_tolerating_removal(spec.shim_path, Sys::ensure_executable)?;
@@ -402,6 +404,23 @@ where
     cmd_ok && ps1_ok
 }
 
+/// [`replace_shims`], and the removal of the `.exe` the bin had for a target
+/// that was an executable.
+fn replace_stale_shims<Sys>(
+    spec: &ShimSpec<'_>,
+    sh_body: &str,
+    windows_shims: Option<&WindowsShims>,
+) -> Result<(), LinkBinsError>
+where
+    Sys: FsWrite,
+{
+    replace_shims::<Sys>(spec.shim_path, sh_body, windows_shims)?;
+    if cfg!(windows) && spec.options.native_shim_source.is_some() && !is_exe(spec.target_path) {
+        remove_native_executable(spec.shim_path)?;
+    }
+    Ok(())
+}
+
 /// Write every shim flavor, replacing whatever is there.
 fn replace_shims<Sys>(
     shim_path: &Path,
@@ -502,7 +521,8 @@ pub(super) fn with_extension_appended(path: &Path, ext: &str) -> PathBuf {
 /// Remove a bin shim previously written by [`link_bins_of_packages`](super::link_bins_of_packages).
 ///
 /// Deletes `<name>`, plus the `<name>.ps1`, `<name>.cmd`, and `<name>.exe`
-/// flavors on Windows; just `<name>` elsewhere. The `<name>.exe` flavor
+/// flavors on Windows, and the target recorded for a `<name>.exe`; just
+/// `<name>` elsewhere. The `<name>.exe` flavor
 /// matters because the `node` runtime bin is linked as `<name>.exe` by the
 /// linker's node special-case, so without this a `node.exe` would survive
 /// `remove -g` / `update -g` and stay reachable on `PATH`. A missing file is
@@ -513,6 +533,12 @@ pub fn remove_bin(bin_path: &Path) -> io::Result<()> {
         remove_if_exists(&with_extension_appended(bin_path, "ps1"))?;
         remove_if_exists(&with_extension_appended(bin_path, "cmd"))?;
         remove_if_exists(&with_extension_appended(bin_path, "exe"))?;
+        if let Some((bin_dir, name)) = bin_path
+            .parent()
+            .zip(bin_path.file_name().and_then(|name| name.to_str()))
+        {
+            remove_if_exists(&crate::native_shim_target_path(bin_dir, name))?;
+        }
     }
     Ok(())
 }

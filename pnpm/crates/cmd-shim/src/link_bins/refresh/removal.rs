@@ -5,6 +5,7 @@ use super::{
     Path,
 };
 use crate::link_bins::shim_writer::remove_if_exists;
+use std::path::PathBuf;
 
 pub(super) fn remove_unclaimed(
     name: &str,
@@ -60,10 +61,25 @@ pub fn prune_stale_bins_with<Sys: FsReadDir>(
             && !is_symlink_or_junction(bins_dir)
             && is_pnpm_bin_entry(&path)
         {
-            remove_if_exists(&path).map_err(|error| LinkBinsError::RemoveStaleBin { path, error })?;
+            remove_bin_entry(bins_dir, path, windows)?;
         }
     }
     Ok(())
+}
+
+/// Remove the entry `path` of `bins_dir`. The recorded target of an `.exe`
+/// is what marks it as pnpm's, so the `.exe` goes before it does.
+fn remove_bin_entry(bins_dir: &Path, path: PathBuf, windows: bool) -> Result<(), LinkBinsError> {
+    let recorded_for = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(crate::native_shim_name);
+    if windows && let Some(bin) = recorded_for {
+        let executable = bins_dir.join(format!("{bin}.exe"));
+        remove_if_exists(&executable)
+            .map_err(|error| LinkBinsError::RemoveStaleBin { path: executable, error })?;
+    }
+    remove_if_exists(&path).map_err(|error| LinkBinsError::RemoveStaleBin { path, error })
 }
 
 fn is_symlink_or_junction(path: &Path) -> bool {
@@ -83,11 +99,13 @@ fn is_pnpm_bin_entry(path: &Path) -> bool {
     if !meta.file_type().is_file() {
         return false;
     }
+    let file_name = path.file_name().and_then(|name| name.to_str());
     if cfg!(windows)
-        && path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.eq_ignore_ascii_case("node.exe"))
+        && file_name.is_some_and(|name| {
+            name.eq_ignore_ascii_case("node.exe")
+                || crate::native_shim_name(name).is_some()
+                || has_recorded_target(path, name)
+        })
     {
         return true;
     }
@@ -105,6 +123,21 @@ fn is_pnpm_bin_entry(path: &Path) -> bool {
         || prefix.starts_with(b"#!/usr/bin/env pwsh\n$basedir=")
 }
 
+/// Whether `path`, named `file_name`, is an `.exe` pnpm wrote for a bin,
+/// which has its target recorded beside it.
+fn has_recorded_target(path: &Path, file_name: &str) -> bool {
+    let Some(name) = strip_suffix_ignore_ascii_case(file_name, ".exe") else {
+        return false;
+    };
+    path.parent()
+        .is_some_and(|bins_dir| crate::native_shim_target_path(bins_dir, name).exists())
+}
+
+fn strip_suffix_ignore_ascii_case<'name>(name: &'name str, suffix: &str) -> Option<&'name str> {
+    let (base, end) = name.split_at_checked(name.len().checked_sub(suffix.len())?)?;
+    end.eq_ignore_ascii_case(suffix).then_some(base)
+}
+
 pub(super) fn removable_names(
     name: &str,
     provided: &HashSet<String>,
@@ -115,12 +148,19 @@ pub(super) fn removable_names(
         names.extend(["cmd", "ps1", "exe"].map(|extension| format!("{name}.{extension}")));
     }
     names.retain(|name| !is_claimed(name, provided, windows));
+    if names
+        .iter()
+        .any(|removable| removable.ends_with(".exe"))
+    {
+        names.push(crate::native_shim_target_file_name(name));
+    }
     names
 }
 
 pub(super) fn is_claimed(name: &str, provided: &HashSet<String>, windows: bool) -> bool {
     let name = normalize(name, windows);
-    provided.contains(&name)
+    let name = crate::native_shim_name(&name).unwrap_or(&name);
+    provided.contains(name)
         || windows
             && [".cmd", ".ps1", ".exe"]
                 .iter()

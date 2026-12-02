@@ -99,6 +99,8 @@ The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 
 `pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
+On Windows, a command whose file is an `.exe` also gets `<command>.exe` in `node_modules/.bin`, beside its `.cmd` shim. Cargo can run it as a subcommand and rustc as a linker or a wrapper. The same holds for the commands of npm packages. pnpm leaves the `.exe` out when it cannot hard link it, such as when the project is on another drive than pnpm.
+
 A tool can only be a development dependency:
 
 * `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.

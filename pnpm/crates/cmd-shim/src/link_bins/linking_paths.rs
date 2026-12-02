@@ -197,7 +197,7 @@ pub(super) fn shim_node_path(
 }
 
 fn project_modules_dir<'a>(bins_dir: &'a Path, options: &LinkBinsOptions) -> Option<&'a Path> {
-    let name = options.project_modules_dir_name.as_deref()?;
+    let name = options.custom_modules_dir.name_on_node_path.as_deref()?;
     let modules_dir = bins_dir.parent()?;
     (bins_dir.file_name() == Some(OsStr::new(".bin")) && modules_dir.ends_with(name)).then_some(
         modules_dir,

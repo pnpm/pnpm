@@ -1,16 +1,7 @@
-//! The on-disk shape of a context-aware global shim.
-//!
-//! A shim is the pnpm executable published under the bin's own name
-//! (`<bin dir>/<name>` (`<name>.exe` on Windows), a hard link or copy of the
-//! executable that wrote it) with the target it stands for recorded in
-//! the sidecar `<bin dir>/.pnpm-shim-v1-<name>-target`. A launch under a
-//! bin name reads the sidecar and dispatches; there is no shell between
-//! the caller and the target, so the target inherits the caller's
-//! environment untouched. The sidecar holds the raw target path (UTF-16 on
-//! Windows), `pkg:<package>` for a shim with nothing installed behind it,
-//! `exe:<path>` for an executable that belongs to no package, or
-//! `rustup:<rustup directory>`, a NUL, and the target path for a target that
-//! runs with rustup.
+//! The context-aware global shims. Each is a native shim, whose files the
+//! `native_shim` module of `pnpm-cmd-shim` describes. The shim executable is
+//! a hard link or copy of the executable that wrote it, and its target
+//! inherits the caller's environment untouched.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,
@@ -19,7 +10,10 @@
 //! that dispatcher slot continues to serve the protocol and migrates the bin
 //! directory before dispatching the target.
 
-pub(crate) use target::ShimTarget;
+pub(crate) use pnpm_cmd_shim::{
+    ShimTarget,
+    read_native_shim_target as native_shim_target,
+};
 
 use super::{
     dispatch_target,
@@ -30,7 +24,14 @@ use miette::{
     Context as _,
     IntoDiagnostic as _,
 };
-use pnpm_cmd_shim::is_safe_bin_name;
+use pnpm_cmd_shim::{
+    is_safe_bin_name,
+    native_shim_executable_path as executable_path,
+    native_shim_name,
+    native_shim_target_path as target_file_path,
+    replace_executable,
+    write_native_shim_target,
+};
 use std::{
     ffi::{
         OsStr,
@@ -45,8 +46,6 @@ use std::{
     },
 };
 
-const TARGET_FILE_PREFIX: &str = ".pnpm-shim-v1-";
-const TARGET_FILE_SUFFIX: &str = "-target";
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
 const LEGACY_TARGET_MARKER: &str = "# cmd-shim-target=";
@@ -80,9 +79,9 @@ pub(crate) fn install_native_shim_from(
     }
     let target_file = target_file_path(bin_dir, name);
     let executable = executable_path(bin_dir, name);
-    pnpm_fs::write_atomic(&target_file, &target.encode())?;
+    write_native_shim_target(bin_dir, name, target)?;
     #[cfg(not(target_os = "wasi"))]
-    let published = crate::executable_link::replace_executable(source, &executable);
+    let published = replace_executable(source, &executable);
     #[cfg(target_os = "wasi")]
     let published = wasm_shim::publish(source, &executable);
     published.inspect_err(|_| {
@@ -100,25 +99,6 @@ pub(crate) fn remove_native_shim(bin_dir: &Path, name: &str) -> io::Result<()> {
     remove_if_exists(&target_file_path(bin_dir, name))
 }
 
-/// The recorded target of the shim `name`, `None` when no shim is
-/// installed under that name.
-pub(crate) fn native_shim_target(bin_dir: &Path, name: &str) -> io::Result<Option<ShimTarget>> {
-    let target_file = target_file_path(bin_dir, name);
-    let bytes = match fs::read(&target_file) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    ShimTarget::decode(&bytes)
-        .map(Some)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("{} does not hold a shim target", target_file.display()),
-            )
-        })
-}
-
 pub(crate) fn native_shim_is_installed(bin_dir: &Path, name: &str) -> bool {
     target_file_path(bin_dir, name).is_file() && executable_path(bin_dir, name).is_file()
 }
@@ -133,11 +113,7 @@ pub(crate) fn native_shims(bin_dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in entries {
         let file_name = entry?.file_name();
-        let Some(name) = file_name
-            .to_str()
-            .and_then(|file_name| file_name.strip_prefix(TARGET_FILE_PREFIX))
-            .and_then(|rest| rest.strip_suffix(TARGET_FILE_SUFFIX))
-        else {
+        let Some(name) = file_name.to_str().and_then(native_shim_name) else {
             continue;
         };
         if is_safe_bin_name(name) {
@@ -159,7 +135,7 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        crate::executable_link::replace_executable(source, &executable_path(bin_dir, &name))?;
+        replace_executable(source, &executable_path(bin_dir, &name))?;
     }
     Ok(())
 }
@@ -376,14 +352,6 @@ fn is_shim_path(target: &Path, shim: &Path) -> bool {
     }
 }
 
-fn executable_path(bin_dir: &Path, name: &str) -> PathBuf {
-    bin_dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
-}
-
-fn target_file_path(bin_dir: &Path, name: &str) -> PathBuf {
-    bin_dir.join(format!("{TARGET_FILE_PREFIX}{name}{TARGET_FILE_SUFFIX}"))
-}
-
 fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -404,6 +372,5 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
 }
 
-mod target;
 #[cfg(target_os = "wasi")]
 mod wasm_shim;

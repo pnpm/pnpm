@@ -1,0 +1,152 @@
+use crate::{
+    ShimTarget,
+    link_bins::native_executable::{
+        NativeExecutable,
+        link_native_executable,
+        remove_native_executable,
+    },
+    native_shim_target_path,
+    read_native_shim_target,
+};
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::{
+    TempDir,
+    tempdir,
+};
+
+struct Fixture {
+    root: TempDir,
+    bins: PathBuf,
+    package: PathBuf,
+    target: PathBuf,
+    pnpm: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let root = tempdir().unwrap();
+        let bins = root.path().join("node_modules/.bin");
+        let package = root.path().join("node_modules/tool");
+        let target = package.join("bin/tool.exe");
+        let pnpm = root.path().join("pnpm.exe");
+        fs::create_dir_all(&bins).unwrap();
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(package.join("package.json"), "{}").unwrap();
+        fs::write(&target, "tool").unwrap();
+        fs::write(&pnpm, "pnpm").unwrap();
+        Fixture { root, bins, package, target, pnpm }
+    }
+
+    fn link(&self, native_shim_source: &Path) {
+        link_native_executable(&NativeExecutable {
+            shim_path: &self.bins.join("tool"),
+            target_path: &self.target,
+            recorded_target: Path::new("../tool/bin/tool.exe"),
+            package_dir: &self.package,
+            native_shim_source,
+        })
+        .unwrap();
+    }
+
+    fn executable(&self) -> PathBuf {
+        self.bins.join("tool.exe")
+    }
+
+    fn recorded_target(&self) -> Option<ShimTarget> {
+        read_native_shim_target(&self.bins, "tool").unwrap()
+    }
+}
+
+fn is_same_file(first: &Path, second: &Path) -> bool {
+    same_file::is_same_file(first, second).unwrap()
+}
+
+#[test]
+fn a_target_with_files_beside_it_gets_a_link_of_pnpm() {
+    let fixture = Fixture::new();
+    fs::write(fixture.package.join("bin/tool.dll"), "library").unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert!(is_same_file(&fixture.executable(), &fixture.pnpm));
+    assert_eq!(
+        fixture.recorded_target(),
+        Some(ShimTarget::Executable("../tool/bin/tool.exe".into())),
+    );
+}
+
+#[test]
+fn the_only_file_of_a_package_is_linked_itself() {
+    let fixture = Fixture::new();
+    let own_bins = fixture.package.join("node_modules/.bin");
+    fs::create_dir_all(&own_bins).unwrap();
+    fs::write(own_bins.join("tool.cmd"), "shim").unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert!(is_same_file(&fixture.executable(), &fixture.target));
+    assert!(fixture.recorded_target().is_some());
+}
+
+#[test]
+fn a_package_that_gains_a_file_moves_to_a_link_of_pnpm() {
+    let fixture = Fixture::new();
+    fixture.link(&fixture.pnpm);
+    fs::write(fixture.package.join("README.md"), "readme").unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert!(is_same_file(&fixture.executable(), &fixture.pnpm));
+}
+
+#[test]
+fn a_link_that_cannot_be_made_leaves_no_executable() {
+    let fixture = Fixture::new();
+    fs::write(fixture.package.join("README.md"), "readme").unwrap();
+    let missing = fixture.root.path().join("missing/pnpm.exe");
+
+    fixture.link(&missing);
+
+    assert!(!fixture.executable().exists());
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+}
+
+#[test]
+fn an_executable_that_runs_the_target_survives_a_link_that_cannot_be_made() {
+    let fixture = Fixture::new();
+    fs::write(fixture.package.join("README.md"), "readme").unwrap();
+    fixture.link(&fixture.pnpm);
+    let missing = fixture.root.path().join("missing/pnpm.exe");
+
+    fixture.link(&missing);
+
+    assert!(is_same_file(&fixture.executable(), &fixture.pnpm));
+    assert!(fixture.recorded_target().is_some());
+}
+
+#[test]
+fn removing_takes_the_executable_and_its_recorded_target() {
+    let fixture = Fixture::new();
+    fixture.link(&fixture.pnpm);
+
+    remove_native_executable(&fixture.bins.join("tool")).unwrap();
+
+    assert!(!fixture.executable().exists());
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+}
+
+#[test]
+fn an_executable_with_no_recorded_target_is_not_removed() {
+    let fixture = Fixture::new();
+    fs::write(fixture.executable(), "not pnpm's").unwrap();
+
+    remove_native_executable(&fixture.bins.join("tool")).unwrap();
+
+    assert!(fixture.executable().exists());
+}
