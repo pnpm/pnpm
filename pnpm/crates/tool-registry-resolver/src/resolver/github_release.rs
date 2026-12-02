@@ -82,6 +82,10 @@ impl ToolRegistryResolver {
             .map_err(boxed)?;
         let variants = variants(&downloads, self.resolve_targets.as_deref());
         self.check_required(&variants, tool.0, version)?;
+        if variants.is_empty() {
+            let (name, version) = (tool.0.to_string(), version.to_string());
+            return Err(boxed(ToolResolverError::NoDownloads { name, version }));
+        }
         Ok(variants)
     }
 

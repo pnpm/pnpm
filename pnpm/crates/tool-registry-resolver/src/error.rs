@@ -56,7 +56,7 @@ pub enum ToolResolverError {
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_DOWNLOADS),
         help(
-            "The release may lack the files the aqua registry names, or publish them without a checksum for this platform."
+            "The release may have no file for the platforms pnpm locks, or publish them without a checksum. supportedArchitectures.resolve sets the platforms."
         )
     )]
     NoDownloads { name: String, version: String },

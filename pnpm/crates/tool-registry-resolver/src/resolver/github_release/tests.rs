@@ -328,3 +328,32 @@ async fn the_selected_version_reads_asset_names_with_the_alias() {
     assert_eq!(version, "2.0.0");
     assert!(resolver.selected_version(&spec, None, None).await.is_err());
 }
+
+/// A glibc build does not serve a musl host, so locking only for musl
+/// leaves no download, which is an error.
+#[tokio::test]
+async fn no_download_for_the_resolved_platforms_is_an_error() {
+    let mut server = Server::new_async().await;
+    serve(&mut server, vec![("kit-x86_64-unknown-linux-gnu", b"x".to_vec(), None)]).await;
+    let musl = crate::PlatformSelector {
+        os: "linux".to_string(),
+        cpu: "x64".to_string(),
+        libc: Some("musl".to_string()),
+    };
+    let resolver = ToolRegistryResolver::new(
+        Arc::new(ThrottledClient::new_for_installs()),
+        crate::GitHubAuth::Anonymous,
+    )
+    .with_sources(&server.url(), &format!("{}/registry", server.url()))
+    .with_platforms(Some(vec![musl]), Vec::new());
+    let wanted = WantedDependency {
+        alias: Some("kit-cli".to_string()),
+        bare_specifier: Some("gh-release:acme/kit@^2".to_string()),
+        ..WantedDependency::default()
+    };
+    let error = resolver
+        .resolve(&wanted, &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("no download pnpm can verify"), "{error}");
+}
