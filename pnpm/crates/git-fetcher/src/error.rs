@@ -22,25 +22,12 @@ pub enum PreparePackageError {
     #[display(
         "The git-hosted package \"{name}@{version}\" needs to execute build scripts but is not in the \"allowBuilds\" allowlist."
     )]
-    #[diagnostic(
-        code(ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED),
-        help(
-            "Add the package to \"allowBuilds\" in your project's pnpm-workspace.yaml to allow it to run scripts. For example:\nallowBuilds:\n  {dep_path}: true",
-        )
-    )]
+    #[diagnostic(code(ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED))]
     NotAllowed {
         name: String,
         version: String,
-        /// The identity `allowBuilds` is checked against, the name
-        /// plus the resolution id, not the manifest version. A
-        /// name-only key cannot approve a git artifact, so quoting
-        /// anything else here suggests an entry that never matches.
-        ///
-        /// Redacted: a resolution id can embed `user:pass@`
-        /// credentials, which must not reach a terminal or a CI log.
-        /// A specifier that carries them therefore needs its own copy
-        /// of the key rather than this example verbatim.
-        dep_path: String,
+        #[help]
+        help: String,
     },
 
     /// A lifecycle script invoked by `preparePackage` failed, stamped
