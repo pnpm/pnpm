@@ -1,0 +1,17 @@
+{
+  "name": "@pnpm-private/dev-tools",
+  "private": true,
+  "devDependencies": {
+    "cargo-deny": "aqua:EmbarkStudios/cargo-deny@0.22.2",
+    "hyperfine": "aqua:sharkdp/hyperfine@1.18.0",
+    "typos": "aqua:crate-ci/typos@1.52.2",
+    "vale": "aqua:vale-cli/vale@3.24.0"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    }
+  }
+}

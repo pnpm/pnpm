@@ -1,0 +1,13 @@
+name: Dev tools
+
+description: Install the command-line tools in .config/tools and put them on PATH. Run pnpm/setup first.
+
+runs:
+  using: composite
+
+  steps:
+    - name: Install the tools
+      shell: bash
+      run: |
+        pnpm --dir .config/tools install --frozen-lockfile
+        echo "$GITHUB_WORKSPACE/.config/tools/node_modules/.bin" >> "$GITHUB_PATH"

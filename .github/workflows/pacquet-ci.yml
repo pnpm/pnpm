@@ -104,6 +104,8 @@ jobs:
               - 'fixtures/**'
               - '.github/actions/rustup/**'
               - '.github/actions/binstall/**'
+              - '.github/actions/dev-tools/**'
+              - '.config/tools/**'
               - '.github/actions/install-crates/**'
               - '.github/actions/remote-cache/**'
               - '.github/scripts/measure-command.mjs'
@@ -819,6 +821,7 @@ jobs:
             src:
               - 'Cargo.lock'
               - '.config/deny.toml'
+              - '.config/tools/**'
 
       # `pnpm pipeline` installs before it runs anything, and that install
       # runs `cargo`. Provision the pinned toolchain first so it does not race
@@ -837,9 +840,7 @@ jobs:
 
       - name: Install cargo-deny
         if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-deny
+        uses: $/.github/actions/dev-tools
 
       - if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
         run: pnpm pipeline rust-deny --include-workspace-root --full --no-cache

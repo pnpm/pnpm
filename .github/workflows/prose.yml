@@ -10,6 +10,8 @@ on:
       - '.config/vale/**'
       - '.github/scripts/lint-prose.mjs'
       - '.github/workflows/prose.yml'
+      - '.github/actions/dev-tools/**'
+      - '.config/tools/**'
   push:
     branches: [main]
 
@@ -20,10 +22,6 @@ concurrency:
   group: prose-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-env:
-  VALE_VERSION: 3.24.0
-  VALE_SHA256: 867534ddb678abca7f214bc4706ead0922bd5252ffe8035fc227013f66c8b214
-
 jobs:
   vale:
     runs-on: ubuntu-latest
@@ -31,15 +29,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
       - name: Install Vale
-        run: |
-          archive="vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
-            "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/$archive"
-          echo "$VALE_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
-          mkdir -p "$RUNNER_TEMP/vale"
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/vale" vale
-          echo "$RUNNER_TEMP/vale" >> "$GITHUB_PATH"
+        uses: $/.github/actions/dev-tools
       - name: Fetch the base commit
         if: github.event_name == 'pull_request'
         env:

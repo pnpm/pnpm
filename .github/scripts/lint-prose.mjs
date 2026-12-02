@@ -7,6 +7,7 @@
 // changesets added since PROSE_BASE (default: origin/main) are linted.
 import { spawnSync } from 'node:child_process'
 import console from 'node:console'
+import path from 'node:path'
 import process from 'node:process'
 
 const PATTERNS = ['*.md', '*.rs', '*.ts']
@@ -20,11 +21,15 @@ const files = [
   ...listAddedChangesets(base),
 ]
 const valeArgs = ['--minAlertLevel=error', ...process.argv.slice(2)]
+const env = {
+  ...process.env,
+  PATH: [path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin'), process.env.PATH].join(path.delimiter),
+}
 let failed = false
 for (let start = 0; start < files.length; start += FILES_PER_RUN) {
-  const result = spawnSync('vale', [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)], { stdio: 'inherit' })
+  const result = spawnSync('vale', [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)], { stdio: 'inherit', env })
   if (result.error != null) {
-    console.error(`Could not run vale: ${result.error.message}. Install it from https://vale.sh/docs/install.`)
+    console.error(`Could not run vale: ${result.error.message}. Install it with "pnpm install:tools".`)
     process.exit(1)
   }
   failed ||= result.status !== 0

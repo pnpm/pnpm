@@ -3,6 +3,8 @@
 # Invoked from .config/githooks/pre-push.
 set -euo pipefail
 
+PATH="$(git rev-parse --show-toplevel)/.config/tools/node_modules/.bin:$PATH"
+
 red()    { printf '\033[0;31m%s\033[0m\n' "$*" >&2; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$*" >&2; }
 
@@ -89,7 +91,7 @@ if command -v typos >/dev/null 2>&1; then
         failed=1
     fi
 else
-    yellow '! typos not found on PATH — skipping spell check (install with `cargo binstall typos-cli` or via `just init`).'
+    yellow '! typos not found on PATH — skipping spell check (install it with `pnpm install:tools`).'
 fi
 
 if command -v taplo >/dev/null 2>&1; then

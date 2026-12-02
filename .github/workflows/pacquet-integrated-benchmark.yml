@@ -37,7 +37,8 @@ on:
       - '.config/pnpm/**'
       - 'pnpm/tasks/integrated-benchmark/src/fixtures/**'
       - '.github/actions/rustup/**'
-      - '.github/actions/binstall/**'
+      - '.github/actions/dev-tools/**'
+      - '.config/tools/**'
       - '.github/actions/install-crates/**'
       - '.github/workflows/pacquet-integrated-benchmark.yml'
       - '.github/workflows/pacquet-integrated-benchmark-comment.yml'
@@ -67,7 +68,8 @@ on:
       - '.config/pnpm/**'
       - 'pnpm/tasks/integrated-benchmark/src/fixtures/**'
       - '.github/actions/rustup/**'
-      - '.github/actions/binstall/**'
+      - '.github/actions/dev-tools/**'
+      - '.config/tools/**'
       - '.github/actions/install-crates/**'
       - '.github/workflows/pacquet-integrated-benchmark.yml'
       - '.github/workflows/pacquet-integrated-benchmark-comment.yml'
@@ -468,9 +470,7 @@ jobs:
         continue-on-error: true
 
       - name: Install hyperfine
-        uses: $/.github/actions/binstall
-        with:
-          packages: hyperfine@1.18.0
+        uses: $/.github/actions/dev-tools
 
       # Every comparison also counts each install's syscalls under strace.
       - name: Install strace
