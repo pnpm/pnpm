@@ -103,17 +103,11 @@ fn write_tmp_over(path: &Path, bytes: &[u8], inherit: InheritMode, mode: u32) ->
     if let Some(existing) = inherited {
         set_mode(tmp.as_file(), existing)?;
     }
-    let mut pending = Some(tmp.into_temp_path());
-    crate::retry::retry_transient_file_locks(|| {
-        let temporary = pending.take().expect("temporary path retained after a failed persist");
-        match temporary.persist(path) {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                pending = Some(error.path);
-                Err(error.error)
-            }
-        }
-    })?;
+    let mut temporary = tmp.into_temp_path();
+    // `fs::rename`, not `TempPath::persist`: on Windows only the former
+    // reaches a path longer than `MAX_PATH`.
+    crate::retry::retry_transient_file_locks(|| fs::rename(&temporary, path))?;
+    temporary.disable_cleanup(true);
     Ok(())
 }
 

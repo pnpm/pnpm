@@ -15,13 +15,16 @@ const RUSTUP_TARGET_PREFIX: &str = "rustup:";
 
 /// What a shim runs when the project it is launched in provides nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ShimTarget {
+pub enum ShimTarget {
     /// The bin file of the globally installed package.
     Installed(PathBuf),
     /// Nothing is installed globally; the shim exists for `package` so a
     /// project pinning or depending on it decides what runs.
     Virtual(String),
-    /// An executable that belongs to no package.
+    /// An executable no project provides another version of: one that
+    /// belongs to no package, or the executable of a package in the bin
+    /// directory of the project that installed it. A relative path is
+    /// relative to the directory of the shim.
     Executable(PathBuf),
     /// An executable that runs with the rustup pnpm installed in `rustup`:
     /// its proxies first on `PATH`, and its home as the rustup home.
@@ -29,7 +32,8 @@ pub(crate) enum ShimTarget {
 }
 
 impl ShimTarget {
-    pub(crate) fn virtual_package(&self) -> Option<&str> {
+    #[must_use]
+    pub fn virtual_package(&self) -> Option<&str> {
         match self {
             ShimTarget::Virtual(package) => Some(package),
             ShimTarget::Installed(_)
@@ -38,13 +42,15 @@ impl ShimTarget {
         }
     }
 
-    /// Whether the target belongs to no package, so no project provides
-    /// another version of it and the shim runs it whatever the settings say.
-    pub(crate) fn belongs_to_no_package(&self) -> bool {
+    /// Whether no project provides another version of the target, so the
+    /// shim runs it whatever the settings say.
+    #[must_use]
+    pub fn belongs_to_no_package(&self) -> bool {
         matches!(self, ShimTarget::Executable(_) | ShimTarget::WithRustup { .. })
     }
 
-    pub(super) fn encode(&self) -> Vec<u8> {
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
         match self {
             ShimTarget::Installed(path) => encode_os(path.as_os_str()),
             ShimTarget::Virtual(package) => {
@@ -64,7 +70,8 @@ impl ShimTarget {
         }
     }
 
-    pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
         // The two paths of a rustup target are split as they were encoded,
         // so a path that is not text is read back as it was written.
         if let Some(paths) =
@@ -94,7 +101,8 @@ impl ShimTarget {
 
     /// The target a legacy shell shim recorded in its trailer and passes
     /// in its `--shim` invocation.
-    pub(super) fn from_legacy_marker(value: &str) -> Option<Self> {
+    #[must_use]
+    pub fn from_legacy_marker(value: &str) -> Option<Self> {
         if let Some(package) = value.strip_prefix(VIRTUAL_TARGET_PREFIX) {
             return is_valid_old_npm_package_name(package)
                 .then(|| ShimTarget::Virtual(package.to_string()));

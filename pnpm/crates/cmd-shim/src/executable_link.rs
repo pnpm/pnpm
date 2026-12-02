@@ -11,7 +11,7 @@ use std::{
 /// Publish `src` at `dest` without pulling an executable out from under a
 /// concurrent process. A hard link avoids copying on the common same-filesystem
 /// path; an atomic rename publishes either form only after it is complete.
-pub(crate) fn replace_executable(src: &Path, dest: &Path) -> std::io::Result<()> {
+pub fn replace_executable(src: &Path, dest: &Path) -> std::io::Result<()> {
     if same_file::is_same_file(src, dest).unwrap_or(false) {
         return Ok(());
     }
@@ -56,6 +56,21 @@ pub(crate) fn replace_executable(src: &Path, dest: &Path) -> std::io::Result<()>
         })
 }
 
+/// [`replace_executable`] without the copy. Where `src` cannot be hard linked,
+/// the error of the link is returned and `dest` is left as it was.
+pub fn hard_link_executable(src: &Path, dest: &Path) -> io::Result<()> {
+    if same_file::is_same_file(src, dest).unwrap_or(false) {
+        return Ok(());
+    }
+    let src = &dunce::canonicalize(src)?;
+    let staged = staging_path(dest);
+    fs::hard_link(src, &staged)?;
+    swap_into_place(&staged, dest)
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&staged);
+        })
+}
+
 fn staging_path(dest: &Path) -> std::path::PathBuf {
     // Process id alone is not unique enough: bin linking runs on rayon,
     // so two in-process publishes of the same destination must not share
@@ -91,7 +106,7 @@ fn swap_into_place(staged: &Path, dest: &Path) -> std::io::Result<()> {
 mod tests;
 
 #[cfg(target_os = "wasi")]
-pub(crate) fn replace_script(contents: &[u8], destination: &Path) -> io::Result<()> {
+pub fn replace_script(contents: &[u8], destination: &Path) -> io::Result<()> {
     let staged = staging_path(destination);
     let publish = || {
         use std::io::Write;

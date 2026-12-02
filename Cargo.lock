@@ -5113,6 +5113,7 @@ dependencies = [
  "pipe-trait",
  "pnpm-fs",
  "pnpm-package-manifest",
+ "pnpm-package-name",
  "pnpm-testing-utils",
  "rayon",
  "same-file",

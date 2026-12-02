@@ -926,6 +926,39 @@ fn a_shim_runs_a_target_that_is_a_hard_link_of_it() {
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), pnpm_config::PNPM_VERSION);
 }
 
+/// A project's bin directory records its targets relative to itself, so
+/// that the project can be moved.
+#[test]
+fn a_shim_runs_an_executable_recorded_relative_to_its_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path().join("outside/nested");
+    fs::create_dir_all(&cwd).unwrap();
+    let file_name = format!("tool{}", std::env::consts::EXE_SUFFIX);
+    let target = root
+        .path()
+        .join("package")
+        .join(&file_name);
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    let recorded = format!("exe:../package/{file_name}");
+    #[cfg(unix)]
+    let recorded = recorded.into_bytes();
+    #[cfg(windows)]
+    let recorded: Vec<u8> = recorded
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let shim = install_shim(&root.path().join("bin"), "tool", &recorded);
+    fs::hard_link(&shim, &target).unwrap();
+
+    let output = isolated_in(Command::new(shim), &root, &cwd)
+        .with_arg("--version")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "stderr:\n{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), pnpm_config::PNPM_VERSION);
+}
+
 #[cfg(windows)]
 fn windows_shim_command(root: &TempDir, cwd: &Path, name: &str, target: &Path) -> Command {
     use std::os::windows::ffi::OsStrExt as _;

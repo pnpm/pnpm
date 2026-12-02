@@ -64,6 +64,8 @@ mod runtime_resolved_location_matches_canonicalize;
 
 mod files;
 
+mod native_executable;
+
 mod behavior;
 
 mod refresh;

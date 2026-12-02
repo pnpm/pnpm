@@ -30,7 +30,6 @@ mod ecosystem_add;
 mod ecosystem_install;
 mod engine_pm;
 mod env_file;
-mod executable_link;
 mod fatal_error;
 mod flag_relocation;
 mod github_actions;
