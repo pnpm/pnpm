@@ -34,7 +34,7 @@ cargo creusot -p <crate>        # one crate
 
 A run writes these at the repository root, all ignored by git: `verif/` holds the generated Coma, `why3find.proofs/` the prover each goal took, and `.why3find/` the prover cache. `why3find.json` configures the provers and is committed.
 
-Prove a new or changed proof cold before pushing it: remove `target/creusot`, `verif/`, `why3find.proofs` and `.why3find`, then run `just creusot`. CI has only the hints in `why3find.proofs` that its own earlier runs left, so a goal a local run found once by search can fail there. Halving `time` in `why3find.json` for that run shows the goals close to the limit.
+Before pushing a new or changed proof, prove it without what earlier local runs left: remove `why3find.proofs`, then run `just creusot --no-cache`. Neither the hints nor the cache is wrong, since each records a proof that was found. But a solver's time on a goal varies from run to run, and CI has only the hints its own earlier runs left. So CI searches again for a new goal's proof within the time limit, and a goal that a local run proved once near that limit can fail there. `--why3find-arg=-t --why3find-arg=0.5` halves the limit and shows the goals close to it.
 
 ## How a crate is verified
 
