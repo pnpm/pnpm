@@ -243,12 +243,16 @@ pub fn unscoped_bin_name(command_name: String) -> String {
 /// `encodeURIComponent`, or is the single-character escape hatch `$` pnpm
 /// permits for awkward but legitimate bin names. Together these are the only
 /// names pnpm allows the linker to write to disk.
+///
+/// A name that starts with `.pnpm-` is reserved, whatever its case: pnpm
+/// keeps files of its own under such names beside the commands of a bin
+/// directory.
 #[must_use]
 pub fn is_safe_bin_name(name: &str) -> bool {
     if name == "$" {
         return true;
     }
-    if name.is_empty() || name == "." || name == ".." {
+    if name.is_empty() || name == "." || name == ".." || is_reserved_bin_name(name) {
         return false;
     }
     name.bytes()
@@ -256,6 +260,12 @@ pub fn is_safe_bin_name(name: &str) -> bool {
             byte.is_ascii_alphanumeric()
                 || matches!(byte, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')')
         })
+}
+
+fn is_reserved_bin_name(name: &str) -> bool {
+    const RESERVED_PREFIX: &str = ".pnpm-";
+    name.get(..RESERVED_PREFIX.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(RESERVED_PREFIX))
 }
 
 /// Whether `manifest` declares any bins via `"bin"` or `"directories.bin"`.
