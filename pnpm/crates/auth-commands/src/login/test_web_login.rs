@@ -19,6 +19,16 @@ use pnpm_network_web_auth_testing::{
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
+use tokio::{
+    io::{
+        AsyncReadExt,
+        AsyncWriteExt,
+    },
+    net::{
+        TcpListener,
+        TcpStream,
+    },
+};
 
 use super::{
     login,
@@ -130,15 +140,9 @@ async fn should_strip_control_and_formatting_characters_from_an_npm_notice() {
     reset_login();
     set_fetch(Box::new(|| Ok(ok_token("web-auth-token-123"))));
 
-    let mut server = mockito::Server::new_async().await;
-    server
-        .mock("POST", "/-/v1/login")
-        .with_status(200)
-        .with_header("npm-notice", "\u{9b}31mVerification code:\t\u{202e}123\u{200b}456\u{85}")
-        .with_body(json!({"loginUrl": "https://example.com/auth/login", "doneUrl": "https://example.com/auth/done"}).to_string())
-        .create_async()
-        .await;
-    let registry = server.url();
+    let registry =
+        serve_web_login_with_notice("\u{9b}31mVerification code:\t\u{202e}123\u{200b}456\u{85}")
+            .await;
     let config_dir = Path::new("/custom/config");
 
     login::<FakeHost, RecordingReporter>(&client(), opts(&registry, config_dir))
@@ -160,15 +164,7 @@ async fn should_skip_an_npm_notice_that_is_empty_after_sanitizing() {
     reset_login();
     set_fetch(Box::new(|| Ok(ok_token("web-auth-token-123"))));
 
-    let mut server = mockito::Server::new_async().await;
-    server
-        .mock("POST", "/-/v1/login")
-        .with_status(200)
-        .with_header("npm-notice", "\u{85}\t\u{9b}")
-        .with_body(json!({"loginUrl": "https://example.com/auth/login", "doneUrl": "https://example.com/auth/done"}).to_string())
-        .create_async()
-        .await;
-    let registry = server.url();
+    let registry = serve_web_login_with_notice("\u{85}\t\u{9b}").await;
     let config_dir = Path::new("/custom/config");
 
     login::<FakeHost, RecordingReporter>(&client(), opts(&registry, config_dir))
@@ -286,4 +282,60 @@ async fn should_succeed_when_config_file_does_not_exist() {
         "got {:?}",
         infos(),
     );
+}
+
+/// Serve one web-login probe response whose `npm-notice` header carries
+/// `notice` as raw UTF-8 bytes. mockito builds header values from strings,
+/// which the `http` crate restricts to ASCII, so it cannot send this header.
+async fn serve_web_login_with_notice(notice: &str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind the registry socket");
+    let address = listener.local_addr().expect("registry socket address");
+    let body = json!({"loginUrl": "https://example.com/auth/login", "doneUrl": "https://example.com/auth/done"})
+        .to_string();
+    let mut response = format!(
+        "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\nnpm-notice: ",
+        body.len(),
+    )
+    .into_bytes();
+    response.extend_from_slice(notice.as_bytes());
+    response.extend_from_slice(b"\r\n\r\n");
+    response.extend_from_slice(body.as_bytes());
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept the login probe");
+        read_request(&mut stream).await;
+        stream.write_all(&response).await.expect("write the login response");
+        stream.shutdown().await.expect("close the login response");
+    });
+    format!("http://{address}")
+}
+
+/// Read a request's head and its `content-length` body, so closing the socket
+/// afterwards does not reset the connection with unread bytes.
+async fn read_request(stream: &mut TcpStream) {
+    let mut received = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        let read = stream.read(&mut chunk).await.expect("read the login probe");
+        assert_ne!(read, 0, "the login probe ended before its body");
+        received.extend_from_slice(&chunk[..read]);
+        let Some(head_end) = received
+            .windows(4)
+            .position(|window| window == b"\r\n\r\n")
+        else {
+            continue;
+        };
+        let head = String::from_utf8_lossy(&received[..head_end]).to_ascii_lowercase();
+        let body_length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .map_or(0, |value| {
+                value
+                    .trim()
+                    .parse::<usize>()
+                    .expect("numeric content-length")
+            });
+        if received.len() >= head_end + 4 + body_length {
+            return;
+        }
+    }
 }
