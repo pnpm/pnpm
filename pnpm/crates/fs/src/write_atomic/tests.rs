@@ -186,3 +186,20 @@ fn waits_for_a_locked_destination_before_replacing_it() {
     });
     assert_eq!(std::fs::read(&path).unwrap(), b"new");
 }
+
+/// Past Windows' `MAX_PATH` of 260 characters.
+#[test]
+fn writes_a_path_longer_than_max_path() {
+    let dir = TempDir::new().unwrap();
+    let path = dir
+        .path()
+        .join("a".repeat(100))
+        .join("b".repeat(100))
+        .join("c".repeat(100));
+
+    write_atomic(&path, b"old").unwrap();
+    write_atomic(&path, b"new").unwrap();
+
+    assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+}
