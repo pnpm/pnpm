@@ -25,6 +25,8 @@ use std::{
     time::Duration,
 };
 
+mod deadlines;
+
 const HOST: &str = "x86_64-unknown-linux-gnu";
 
 fn config(store: &std::path::Path, mirror: &str) -> Config {
@@ -99,11 +101,10 @@ async fn a_toolchain_download_expires_while_its_body_keeps_arriving() {
     let config = config(store.path(), &server.url());
     let client = ThrottledClient::new_for_installs();
     let url = format!("{}/dist/rustc.tar.xz", server.url());
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
+    let deadline = super::DownloadDeadline::after(Duration::from_millis(50));
     let error = super::with_download_deadline(
         &url,
         deadline,
-        Duration::from_millis(50),
         super::manifest::get(&config, &client, &url, 1024 * 1024),
     )
     .await

@@ -243,7 +243,7 @@ pub(crate) async fn install<Reporter: self::Reporter>(
     host: &str,
     archives: &[Archive],
     dir: &Path,
-    download_deadline: tokio::time::Instant,
+    download_deadline: crate::DownloadDeadline,
 ) -> Result<(), RustToolchainError> {
     Reporter::emit(&LogEvent::Global(GlobalLog {
         level: LogLevel::Info,
@@ -260,7 +260,6 @@ pub(crate) async fn install<Reporter: self::Reporter>(
         let body = crate::with_download_deadline(
             &archive.url,
             download_deadline,
-            crate::TOOLCHAIN_DOWNLOAD_TIMEOUT,
             crate::manifest::get(config, client, &archive.url, MAX_ARCHIVE_BYTES),
         )
         .await?;
