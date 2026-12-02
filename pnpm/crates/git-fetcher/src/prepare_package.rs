@@ -26,7 +26,6 @@ use pnpm_executor::{
     RunPostinstallHooks,
     run_lifecycle_hook,
 };
-use pnpm_network::redact_and_sanitize;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_reporter::{
     LogEvent,
@@ -495,7 +494,7 @@ pub fn resolve_package_build_permission(
     Err(PreparePackageError::NotAllowed {
         name: name.to_string(),
         version: version.to_string(),
-        dep_path: redact_and_sanitize(&allow_build_dep_path),
+        help: crate::error::build_approval_help(name, pkg_resolution_id),
     })
 }
 

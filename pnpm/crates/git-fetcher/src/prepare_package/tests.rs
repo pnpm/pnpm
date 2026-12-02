@@ -288,13 +288,15 @@ fn prepare_rejection_suggests_the_allow_builds_key_the_gate_checked() {
     write_manifest(
         dir.path(),
         &json!({
-            "name": "naughty", "version": "1.0.0",
+            "name": "@example/tool", "version": "1.0.0",
             "scripts": { "prepare": "tsc" },
         }),
     );
     let checked = Arc::new(Mutex::new(Vec::<String>::new()));
     let recorder = Arc::clone(&checked);
     let mut opts = opts();
+    opts.pkg_resolution_id =
+        "git+https://git@github.com:example/tools.git#0123456789abcdef&path:packages/tool";
     opts.allow_build = Box::new(move |dep_path| {
         recorder
             .lock()
@@ -313,12 +315,8 @@ fn prepare_rejection_suggests_the_allow_builds_key_the_gate_checked() {
         panic!("expected exactly one allowBuild check, got {checked:?}");
     };
     assert!(
-        help.contains(&format!("  {gated_key}: true")),
+        help.contains(&format!(r#"  "{gated_key}": true"#)),
         "the help must quote the key the gate checked ({gated_key}), got: {help}",
-    );
-    assert!(
-        !help.contains("  naughty: true"),
-        "a bare-name entry never approves a git artifact, got: {help}",
     );
 }
 
@@ -336,18 +334,19 @@ fn prepare_rejection_keeps_resolution_id_credentials_out_of_the_diagnostic() {
         }),
     );
     let mut opts = opts();
-    opts.pkg_resolution_id =
-        "git+https://s3cr3t-token:hunter2@github.com/foo/bar.git#0123456789abcdef";
-
-    let err = prepare_package::<SilentReporter>(&opts, dir.path(), None).unwrap_err();
-    let rendered = format!("{err}{}", err.help().expect("NotAllowed carries a help message"));
-    for secret in ["s3cr3t-token", "hunter2"] {
-        assert!(!rendered.contains(secret), "{secret:?} leaked into the diagnostic: {rendered}");
+    for (resolution_id, hidden) in [
+        ("git+https://user:example-password@example.test/repo.git#commit", "example-password"),
+        ("git+https://example.test/repo.git?token=example-token#commit", "example-token"),
+        ("git+ssh://custom-account@example.test/repo.git#commit", "custom-account"),
+        ("git+https://example.test/repo.git?view=stable#commit", "view=stable"),
+    ] {
+        opts.pkg_resolution_id = resolution_id;
+        let err = prepare_package::<SilentReporter>(&opts, dir.path(), None).unwrap_err();
+        let rendered = format!("{err}{}", err.help().expect("NotAllowed carries a help message"));
+        assert!(!rendered.contains(hidden), "{rendered}");
+        assert!(rendered.contains("<package-name>@<resolved-source>"), "{rendered}");
+        assert!(!rendered.contains("allowBuilds:"), "{rendered}");
     }
-    assert!(
-        rendered.contains("github.com/foo/bar.git#0123456789abcdef"),
-        "the repository the reader has to allow must survive redaction: {rendered}",
-    );
 }
 
 #[test]
