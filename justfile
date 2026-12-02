@@ -160,8 +160,7 @@ dylint:
 dylint-fix:
   cargo dylint --all --fix -- --all-targets --workspace --allow-dirty --allow-staged
 
-# Prove the crates Creusot verifies. Arguments go to `cargo creusot`, such
-# as `--no-cache`. See `pnpm/VERIFICATION.md`.
+# Prove the crates Creusot verifies, passing any arguments to `cargo creusot`.
 creusot *args:
   node pnpm/scripts/creusot.mjs {{args}}
 
