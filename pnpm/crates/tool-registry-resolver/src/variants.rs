@@ -64,7 +64,9 @@ pub(crate) fn downloads_for(
             continue;
         }
         match asset_for(&target.fields_of(entry), &target, context) {
-            Ok(Some(asset)) => found.extend(download(target, asset, release)),
+            Ok(Some(asset)) => found.extend(
+                download(target, asset, release).filter(|download| download.is_resolved(resolve)),
+            ),
             Ok(None) => {}
             Err(error) if may_be_for(&target, host) => return Err(error),
             Err(error) => first_error = first_error.or(Some(error)),
@@ -79,7 +81,7 @@ pub(crate) fn downloads_for(
 /// Whether an install on `host` may take the download of `target`, before
 /// the download is known. [`Download::is_for`] answers for a known one.
 fn may_be_for(target: &Target, host: &PlatformSelector) -> bool {
-    admits(&lockfile_targets(target, false), host)
+    admits(&lockfile_targets(target, Build::Unmarked), host)
 }
 
 impl Download {
@@ -88,8 +90,18 @@ impl Download {
         admits(&self.lockfile_targets(), host)
     }
 
+    /// Whether this download is for one of the `resolve` platforms, or
+    /// `resolve` is `None`.
+    fn is_resolved(&self, resolve: Option<&[PlatformSelector]>) -> bool {
+        resolve.is_none_or(|platforms| {
+            platforms
+                .iter()
+                .any(|platform| self.is_for(platform))
+        })
+    }
+
     fn lockfile_targets(&self) -> Vec<PlatformAssetTarget> {
-        lockfile_targets(&self.target, is_glibc_build(self.asset.file_name()))
+        lockfile_targets(&self.target, Build::of(self.asset.file_name()))
     }
 }
 
@@ -165,15 +177,15 @@ pub(crate) fn archive_of(format: Format) -> BinaryArchive {
 
 /// The lockfile marks only a musl build. A Linux download of an entry that
 /// does not tell the C libraries apart is offered to both, since most such
-/// programs are linked statically, unless it is a `glibc_build`.
-fn lockfile_targets(target: &Target, glibc_build: bool) -> Vec<PlatformAssetTarget> {
+/// programs are linked statically, unless it is a [`Build::Glibc`].
+fn lockfile_targets(target: &Target, build: Build) -> Vec<PlatformAssetTarget> {
     let with_libc = |libc: Option<&str>| PlatformAssetTarget {
         os: target.os().to_string(),
         cpu: target.cpu().to_string(),
         libc: libc.map(str::to_string),
     };
     match (target.goos, target.libc) {
-        ("linux", None) if !glibc_build => {
+        ("linux", None) if build == Build::Unmarked => {
             vec![with_libc(None), with_libc(Some(Libc::Musl.as_str()))]
         }
         (_, Some(Libc::Musl)) => vec![with_libc(Some(Libc::Musl.as_str()))],
@@ -181,13 +193,22 @@ fn lockfile_targets(target: &Target, glibc_build: bool) -> Vec<PlatformAssetTarg
     }
 }
 
-/// Whether `file_name` names a build linked against glibc, such as
-/// `tool-aarch64-unknown-linux-gnu.tar.gz`.
-fn is_glibc_build(file_name: &str) -> bool {
-    let file_name = file_name.to_ascii_lowercase();
-    ["linux-gnu", "-gnu.", "_gnu.", "glibc"]
-        .iter()
-        .any(|marker| file_name.contains(marker))
+/// The C library a download's file name says it is linked against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Build {
+    /// Linked against glibc, such as `tool-aarch64-unknown-linux-gnu.tar.gz`.
+    Glibc,
+    Unmarked,
+}
+
+impl Build {
+    fn of(file_name: &str) -> Self {
+        let file_name = file_name.to_ascii_lowercase();
+        let glibc = ["linux-gnu", "-gnu.", "_gnu.", "glibc"]
+            .iter()
+            .any(|marker| file_name.contains(marker));
+        if glibc { Self::Glibc } else { Self::Unmarked }
+    }
 }
 
 #[cfg(test)]

@@ -204,9 +204,13 @@ fn a_glibc_build_is_not_offered_to_musl() {
         cpu: "arm64".to_string(),
         libc: Some("musl".to_string()),
     };
+    dbg!(&found);
     assert!(
         !found
             .iter()
             .any(|download| download.is_for(&musl_arm64)),
     );
+    let for_musl_arm64 =
+        super::downloads_for(&tool, &release, &host("linux"), Some(&[musl_arm64])).unwrap();
+    assert_eq!(for_musl_arm64, []);
 }
