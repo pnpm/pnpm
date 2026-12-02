@@ -46,8 +46,7 @@ impl Response {
             headers.append(
                 HeaderName::try_from(name)
                     .map_err(|error| Error::new(Kind::Decode, error.to_string()))?,
-                // Accept non-ASCII values, as the native transport's parser does.
-                HeaderValue::from_bytes(value.as_bytes())
+                HeaderValue::from_bytes(&header_value_bytes(&value)?)
                     .map_err(|error| Error::new(Kind::Decode, error.to_string()))?,
             );
         }
@@ -139,4 +138,14 @@ impl Drop for Response {
             eprintln!("Failed to close HTTP response stream: {error}");
         }
     }
+}
+
+/// Recover the raw bytes of a header value received from `fetch`, which
+/// exposes each byte as one character in U+0000..=U+00FF.
+fn header_value_bytes(value: &str) -> Result<Vec<u8>> {
+    value
+        .chars()
+        .map(u8::try_from)
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|error| Error::new(Kind::Decode, error.to_string()))
 }
