@@ -951,13 +951,14 @@ async fn a_stable_lock_kept_for_another_channel_is_read_from_the_release_mirror(
 }
 
 const SHASUMS_FOR_ARM_AND_IA32: &str = "\
+d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4  node-v22.11.0-rc.1-linux-ppc64le.tar.gz
 ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v22.11.0-rc.1-linux-x64.tar.gz
 a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  node-v22.11.0-rc.1-linux-armv7l.tar.gz
 b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  node-v22.11.0-rc.1-win-x86.zip
 ";
 
 #[tokio::test]
-async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
+async fn arm_ia32_and_ppc64le_keep_the_archives_nodejs_names() {
     let mut server = mockito::Server::new_async().await;
     let _shasums = server
         .mock("GET", "/download/rc/v22.11.0-rc.1/SHASUMS256.txt")
@@ -970,7 +971,11 @@ async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
         format!("{}/download/rc/", server.url()),
     );
     resolver.platforms = refreshing(
-        vec![selector("linux", "arm", Some("glibc")), selector("win32", "ia32", None)],
+        vec![
+            selector("linux", "arm", Some("glibc")),
+            selector("win32", "ia32", None),
+            selector("linux", "ppc64", Some("glibc")),
+        ],
         false,
     );
     let result = resolver
@@ -982,7 +987,11 @@ async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
     platforms.sort();
     assert_eq!(
         platforms,
-        [("linux".to_string(), "armv7l".to_string()), ("win32".to_string(), "x86".to_string())],
+        [
+            ("linux".to_string(), "armv7l".to_string()),
+            ("linux".to_string(), "ppc64le".to_string()),
+            ("win32".to_string(), "x86".to_string()),
+        ],
     );
 }
 

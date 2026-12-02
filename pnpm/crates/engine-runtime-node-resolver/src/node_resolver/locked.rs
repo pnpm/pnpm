@@ -45,13 +45,13 @@ impl NodeResolver {
     }
 
     /// `variants` for the `resolve` platforms, whose CPUs are spelled as
-    /// nodejs.org names its archives (`armv7l`, and `x86` on Windows).
+    /// nodejs.org names its archives.
     pub(super) fn retain_variants(
         &self,
         variants: Vec<PlatformAssetResolution>,
     ) -> Vec<PlatformAssetResolution> {
         self.platforms.retain_named(variants, |platform| PlatformSelector {
-            cpu: get_normalized_arch(&platform.os, &platform.cpu, None),
+            cpu: archive_arch(&platform.os, &platform.cpu),
             ..platform.clone()
         })
     }
@@ -65,4 +65,14 @@ pub(super) fn locked_on_release_channel(version: &str, release_channel: &str) ->
         .is_ok_and(|locked| {
             locked.release_channel == "release" || locked.release_channel == release_channel
         })
+}
+
+/// The CPU name of nodejs.org's archive for `os` and `cpu`: `armv7l`, `x86`
+/// on Windows, and `ppc64le` on Linux, where nodejs.org publishes no
+/// big-endian build.
+fn archive_arch(os: &str, cpu: &str) -> String {
+    if os == "linux" && cpu == "ppc64" {
+        return "ppc64le".to_string();
+    }
+    get_normalized_arch(os, cpu, None)
 }
