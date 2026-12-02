@@ -139,10 +139,7 @@ use pnpm_global::{
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_package_is_installable::SupportedArchitectures;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    safe_read_package_json_from_dir,
-};
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::{

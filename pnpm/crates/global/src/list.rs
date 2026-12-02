@@ -372,7 +372,7 @@ fn child_frames(prefix: &str, last: bool, parent: bool) -> (String, String) {
 // --- helpers ---------------------------------------------------------------
 
 fn read_dep_manifest(dep: &ListedDep) -> Option<Value> {
-    crate::read_package_json(&dep.location)
+    crate::read_project_manifest(&dep.location)
 }
 
 fn repository_url(manifest: &Value) -> Option<String> {

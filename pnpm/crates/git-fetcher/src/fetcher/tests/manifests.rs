@@ -16,7 +16,7 @@ use super::{
 };
 
 #[tokio::test(flavor = "multi_thread")]
-async fn fetcher_handles_repo_without_package_json() {
+async fn fetcher_handles_repo_without_a_manifest() {
     let tmp = tempdir().unwrap();
     let (bare, commit) = make_bare_repo_without_manifest(tmp.path());
     let store_root = tempdir().unwrap();
@@ -197,6 +197,56 @@ async fn read_git_manifest_reads_the_name_from_the_checkout() {
     let manifest = dbg!(manifest).expect("repo root has a package.json");
     assert_eq!(manifest.get("name").and_then(Value::as_str), Some("pkg"));
     assert_eq!(manifest.get("version").and_then(Value::as_str), Some("1.0.0"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn read_git_manifest_reads_non_json_manifests_from_the_checkout() {
+    let tmp = tempdir().unwrap();
+    for (format, filename, contents, name) in [
+        ("yaml", "package.yaml", "name: yaml-pkg\nversion: 2.0.0\n", "yaml-pkg"),
+        ("json5", "package.json5", "{ name: 'json5-pkg', version: '2.0.0' }", "json5-pkg"),
+    ] {
+        let work = tmp
+            .path()
+            .join(format!("work-{format}"));
+        let bare = tmp
+            .path()
+            .join(format!("repo-{format}.git"));
+        std::fs::create_dir_all(&work).unwrap();
+        super::exec_git(&["init", "-q", "-b", "main"], Some(&work)).unwrap();
+        super::exec_git(&["config", "user.email", "test@example.invalid"], Some(&work)).unwrap();
+        super::exec_git(&["config", "user.name", "Test"], Some(&work)).unwrap();
+        std::fs::write(work.join(filename), contents).unwrap();
+        super::exec_git(&["add", "-A"], Some(&work)).unwrap();
+        super::exec_git(&["-c", "commit.gpgsign=false", "commit", "-q", "-m", "init"], Some(&work))
+            .unwrap();
+        let commit = super::exec_git(&["rev-parse", "HEAD"], Some(&work))
+            .unwrap()
+            .trim()
+            .to_string();
+        super::exec_git(
+            &["clone", "--bare", "-q", &work.to_string_lossy(), &bare.to_string_lossy()],
+            None,
+        )
+        .unwrap();
+        let repo = format!("file://{}", bare.to_string_lossy());
+
+        let manifest = read_git_manifest(GitManifestQuery {
+            source_cache: &crate::GitSourceCache::default(),
+            repo: &repo,
+            commit: &commit,
+            path: None,
+            git_shallow_hosts: &[],
+            git_bin: None,
+            git_config: &[],
+        })
+        .await
+        .expect("checkout should be readable")
+        .expect("repo root has a project manifest");
+
+        assert_eq!(manifest.get("name").and_then(Value::as_str), Some(name));
+        assert_eq!(manifest.get("version").and_then(Value::as_str), Some("2.0.0"));
+    }
 }
 
 /// `#path:/packages/foo` keeps its leading slash, which is rooted at

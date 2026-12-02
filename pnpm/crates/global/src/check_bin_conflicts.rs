@@ -2,7 +2,7 @@
 //! and the packages already installed globally.
 
 use crate::{
-    read_package_json,
+    read_project_manifest,
     scan::{
         GlobalPackageInfo,
         scan_global_packages,
@@ -137,7 +137,7 @@ fn check_installed_dep(
     installed: &InstalledBins<'_>,
     bins_to_skip: &mut HashSet<String>,
 ) -> Result<(), CheckGlobalBinConflictsError> {
-    let Some(manifest) = read_package_json(dep_dir) else { return Ok(()) };
+    let Some(manifest) = read_project_manifest(dep_dir) else { return Ok(()) };
     let manifest_name = manifest
         .get("name")
         .and_then(Value::as_str)

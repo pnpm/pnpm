@@ -33,7 +33,7 @@ pub use build_triggers::{
     manifest_requires_build,
     pkg_build_triggers,
     pkg_requires_build,
-    read_package_json_from_cas_paths,
+    read_project_manifest_from_cas_paths,
     requires_build_from_cas_paths,
     requires_build_from_files,
     stored_requires_build_needs_manifest_check,

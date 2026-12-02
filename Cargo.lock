@@ -5797,6 +5797,7 @@ dependencies = [
  "pnpm-testing-utils",
  "pnpm-which",
  "pretty_assertions",
+ "same-file",
  "serde_json",
  "tempfile",
  "tokio",

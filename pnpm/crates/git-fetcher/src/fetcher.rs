@@ -59,9 +59,8 @@ use pnpm_network::{
 };
 use pnpm_package_manifest::{
     normalize_bundled_manifest,
-    read_package_json_from_cas_paths,
+    read_project_manifest_from_cas_paths,
     requires_build_from_files,
-    safe_read_package_json_from_dir,
     safe_read_project_manifest_from_dir,
 };
 use pnpm_reporter::Reporter;
@@ -283,7 +282,7 @@ pub(crate) fn queue_files_index(
     requires_prepare: bool,
 ) {
     if let Some(writer) = writer {
-        let manifest = read_package_json_from_cas_paths(cas_paths);
+        let manifest = read_project_manifest_from_cas_paths(cas_paths);
         writer.queue(
             files_index_file.to_string(),
             PackageFilesIndex {
@@ -463,14 +462,14 @@ pub struct GitManifestQuery<'a> {
     pub git_config: &'a [String],
 }
 
-/// Read the `package.json` of the package a `Git` resolution points at.
+/// Read the manifest of the package a `Git` resolution points at.
 ///
 /// A git dep's specifier names a repo, not a package, so its name is
 /// only readable from a working tree. Unlike a git *host*, a plain repo
 /// serves no archive endpoint. The install-scoped source cache supplies the
 /// verified checkout without running package scripts.
 ///
-/// `None` when the package directory has no `package.json`, the caller
+/// `None` when the package directory has no manifest, the caller
 /// degrades rather than failing.
 ///
 /// Only the manifest is read: `prepare` / `prepublish` and the packlist
@@ -494,11 +493,11 @@ pub async fn read_git_manifest(
             .map_err(GitFetcherError::SharedSource)?;
         // Same guarded join the install pass uses: the sub-path is
         // repo-rooted, and a `path` that climbs out of the checkout
-        // must not reach `safe_read_package_json_from_dir`, which would
-        // happily read an arbitrary `package.json` off the host and
+        // must not reach `safe_read_project_manifest_from_dir`, which would
+        // happily read an arbitrary manifest off the host and
         // stamp its name onto this dep.
         let pkg_dir = safe_join_path(source.path(), query.path).map_err(GitFetcherError::Prepare)?;
-        safe_read_package_json_from_dir(&pkg_dir).map_err(GitFetcherError::ReadManifest)
+        safe_read_project_manifest_from_dir(&pkg_dir).map_err(GitFetcherError::ReadManifest)
     })
 }
 

@@ -187,11 +187,16 @@ fn read_manifest(
     let Some(files) = &package.files else {
         return read_directory_manifest(&directory());
     };
-    let Some(hash) = files.get("package.json") else {
+    let Some((basename, hash)) = PROJECT_MANIFEST_BASENAMES
+        .iter()
+        .find_map(|basename| Some((*basename, files.get(*basename)?)))
+    else {
         return Ok(serde_json::json!({}));
     };
     let path = pnpm_store_dir::loader_blob_path(&store.join("files"), hash)?;
-    pnpm_package_manifest::parse_manifest_bytes(&std::fs::read(path)?).map_err(io::Error::other)
+    let contents = std::fs::read_to_string(&path)?;
+    pnpm_package_manifest::parse_project_manifest(Path::new(basename), &contents)
+        .map_err(io::Error::other)
 }
 
 /// A package the store holds no files for is a directory on disk, such as a

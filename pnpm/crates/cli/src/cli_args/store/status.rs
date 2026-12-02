@@ -352,16 +352,19 @@ fn repair_legacy_git_build_flag(
         return Ok(());
     }
     let mut cas_paths = HashMap::new();
-    if let Some(file) = row.files.get("package.json") {
+    let manifest_file = pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES
+        .iter()
+        .find_map(|basename| Some((*basename, row.files.get(*basename)?)));
+    if let Some((basename, file)) = manifest_file {
         let path = store_dir
             .cas_file_path_by_mode(&file.digest, file.mode)
             .ok_or(())?;
         if !file_content_matches_digest(&path, &file.digest, &row.algo) {
             return Err(());
         }
-        cas_paths.insert("package.json".to_string(), path);
+        cas_paths.insert(basename.to_string(), path);
     }
-    let manifest = pnpm_package_manifest::read_package_json_from_cas_paths(&cas_paths);
+    let manifest = pnpm_package_manifest::read_project_manifest_from_cas_paths(&cas_paths);
     row.requires_build =
         Some(pnpm_package_manifest::requires_build_from_files(manifest.as_ref(), row.files.keys()));
     row.manifest = manifest;

@@ -27,13 +27,14 @@ use pnpm_executor::{
     run_lifecycle_hook,
 };
 use pnpm_network::redact_and_sanitize;
-use pnpm_package_manifest::safe_read_package_json_from_dir;
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
     PnpmLog,
     Reporter,
 };
+
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -48,6 +49,8 @@ use std::{
         PoisonError,
     },
 };
+mod temporary_package_json;
+use temporary_package_json::TemporaryPackageJson;
 
 /// Scripts to re-run after `<pm>-install` finishes. `prepare` itself
 /// runs automatically as part of `<pm>-install` (npm/yarn/pnpm fold it
@@ -116,7 +119,7 @@ pub fn prepare_package<Reporter: self::Reporter>(
 ) -> Result<PreparedPackage, PreparePackageError> {
     let pkg_dir = safe_join_path(git_root_dir, sub_dir)?;
     let manifest =
-        safe_read_package_json_from_dir(&pkg_dir).map_err(PreparePackageError::ReadManifest)?;
+        safe_read_project_manifest_from_dir(&pkg_dir).map_err(PreparePackageError::ReadManifest)?;
 
     let Some(manifest) = manifest else {
         return Ok(PreparedPackage { pkg_dir, should_be_built: false, ignored_build: false });
@@ -153,7 +156,7 @@ pub fn prepare_package<Reporter: self::Reporter>(
     let extra_env = prepare_env(opts.extra_env, opts.scripts.running_pnpm.pm_on_fail);
     let run_opts = opts.lifecycle_options(&dep_path, &pkg_dir, &extra_bin_paths, &extra_env);
 
-    run_install_and_prepublish::<Reporter>(pm, &run_opts, &manifest)?;
+    run_package_prepare::<Reporter>(pm, &run_opts, &pkg_dir, &manifest)?;
     remove_install_node_modules(&pkg_dir)?;
 
     Ok(PreparedPackage { pkg_dir, should_be_built: true, ignored_build: false })
@@ -265,6 +268,27 @@ fn run_install_and_prepublish<Reporter: self::Reporter>(
             .map_err(map_lifecycle_err)?;
     }
     Ok(())
+}
+
+fn run_package_prepare<Reporter: self::Reporter>(
+    pm: PreferredPm,
+    run_opts: &RunPostinstallHooks<'_>,
+    pkg_dir: &Path,
+    manifest: &Value,
+) -> Result<(), PreparePackageError> {
+    let package_json = TemporaryPackageJson::create_if_missing(pkg_dir, manifest)?;
+    let preparation = run_install_and_prepublish::<Reporter>(pm, run_opts, manifest);
+    finish_package_prepare(preparation, package_json.cleanup())
+}
+
+fn finish_package_prepare(
+    preparation: Result<(), PreparePackageError>,
+    cleanup: Result<(), PreparePackageError>,
+) -> Result<(), PreparePackageError> {
+    match preparation {
+        Err(error) => Err(error),
+        Ok(()) => cleanup,
+    }
 }
 
 /// Remove the install-time `node_modules` so the deps don't leak
