@@ -192,6 +192,25 @@ fn an_executable_with_no_recorded_target_is_not_replaced() {
     assert!(!fixture.is_recorded());
 }
 
+/// A directory stands in for an `.exe` that is in use: it can be neither
+/// replaced nor removed.
+#[test]
+fn a_link_of_pnpm_that_cannot_be_replaced_runs_the_new_target() {
+    let fixture = Fixture::new();
+    let old_target = ShimTarget::Executable("../old/tool.exe".into());
+    crate::write_native_shim_target(&fixture.bins, "tool", &old_target).unwrap();
+    fs::create_dir(fixture.executable()).unwrap();
+    fs::write(fixture.executable().join("in-use"), "").unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert_eq!(
+        fixture.recorded_target(),
+        Some(ShimTarget::Executable("../tool/bin/tool.exe".into())),
+    );
+    assert!(!fixture.bins.join(".pnpm-exe-link-v1-tool").exists());
+}
+
 impl Fixture {
     fn sync(&self, bin: &serde_json::Value) {
         let package = PackageBinSource::new(

@@ -201,7 +201,7 @@ pub(super) fn remove_native_executable(shim_path: &Path) -> Result<(), LinkBinsE
     if !has_record(files.bin_dir, files.name) {
         return Ok(());
     }
-    if files.remove_executable() {
+    if remove_unless_in_use(&files.executable) {
         remove_records(files.bin_dir, files.name)?;
     }
     Ok(())
@@ -250,17 +250,9 @@ impl<'a> NativeExecutableFiles<'a> {
         bin: &NativeExecutable<'_>,
         was_native_shim: bool,
     ) -> Result<(), LinkBinsError> {
-        let target = ShimTarget::Executable(bin.recorded_target.to_path_buf());
-        let previous = std::fs::read(&self.target_file).ok();
         // The target lands first, so that a native shim is never started
         // without it.
-        if previous.as_deref() != Some(target.encode().as_slice()) {
-            write_native_shim_target(self.bin_dir, self.name, &target)
-                .map_err(|error| LinkBinsError::WriteShim {
-                    path: self.target_file.clone(),
-                    error,
-                })?;
-        }
+        self.record_target(bin)?;
         if hard_link_executable(bin.native_shim_source, &self.executable).is_ok() {
             return remove_stale_bin(&self.link_record);
         }
@@ -268,12 +260,23 @@ impl<'a> NativeExecutableFiles<'a> {
         if was_native_shim && self.executable_is_present() {
             return Ok(());
         }
-        if self.remove_executable() {
+        if remove_unless_in_use(&self.executable) {
             return remove_records(self.bin_dir, self.name);
         }
         // The `.exe` is still a link of a target, which no native shim's
         // target may stand beside.
         remove_stale_bin(&self.target_file)
+    }
+
+    /// Record the target of `bin` as the one a link of pnpm runs.
+    fn record_target(&self, bin: &NativeExecutable<'_>) -> Result<(), LinkBinsError> {
+        let target = ShimTarget::Executable(bin.recorded_target.to_path_buf());
+        let previous = std::fs::read(&self.target_file).ok();
+        if previous.as_deref() == Some(target.encode().as_slice()) {
+            return Ok(());
+        }
+        write_native_shim_target(self.bin_dir, self.name, &target)
+            .map_err(|error| LinkBinsError::WriteShim { path: self.target_file.clone(), error })
     }
 
     /// Make the `.exe` a link of the target of `bin`.
@@ -289,25 +292,29 @@ impl<'a> NativeExecutableFiles<'a> {
         if hard_link_executable(bin.target_path, &self.executable).is_ok() {
             return remove_stale_bin(&self.target_file);
         }
-        if self.remove_executable() {
+        if remove_unless_in_use(&self.executable) {
             return remove_records(self.bin_dir, self.name);
         }
         // The `.exe` is what it was before, and so is what records it.
-        if had_record { Ok(()) } else { remove_stale_bin(&self.link_record) }
+        if !had_record {
+            remove_stale_bin(&self.link_record)?;
+        }
+        // A link of pnpm that stays runs the target of this install.
+        if self.target_file.exists() { self.record_target(bin) } else { Ok(()) }
     }
+}
 
-    /// Whether the `.exe` is gone. One that cannot be removed is reported
-    /// and left for the next install, as the module documentation explains.
-    fn remove_executable(&self) -> bool {
-        let Err(error) = remove_if_exists(&self.executable) else {
-            return true;
-        };
-        let executable = self.executable.display();
-        tracing::warn!(
-            "Could not update {executable}, which may be in use: {error}. Run the install again once it has exited.",
-        );
-        false
-    }
+/// Whether `executable` is gone. One that cannot be removed is reported and
+/// left for the next install, as the module documentation explains.
+pub(super) fn remove_unless_in_use(executable: &Path) -> bool {
+    let Err(error) = remove_if_exists(executable) else {
+        return true;
+    };
+    let executable = executable.display();
+    tracing::warn!(
+        "Could not update {executable}, which may be in use: {error}. Run the install again once it has exited.",
+    );
+    false
 }
 
 /// Whether `package_dir` holds no file but `executable`. The `package.json`

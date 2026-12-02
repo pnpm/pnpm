@@ -237,6 +237,21 @@ fn removing_a_bin_removes_its_executable_and_recorded_target() {
     assert_eq!(file_names(&bins), [] as [&str; 0]);
 }
 
+/// A directory stands in for an `.exe` that is in use.
+#[test]
+fn removing_a_bin_leaves_an_executable_that_cannot_be_removed() {
+    let root = tempdir().unwrap();
+    let bins = root.path().join(".bin");
+    fs::create_dir_all(bins.join("tool.exe")).unwrap();
+    fs::write(bins.join("tool.exe").join("in-use"), "").unwrap();
+    fs::write(bins.join(".pnpm-exe-link-v1-tool"), "").unwrap();
+    fs::write(bins.join("tool.cmd"), "shim").unwrap();
+
+    remove_bin(&bins.join("tool")).unwrap();
+
+    assert_eq!(file_names(&bins), [".pnpm-exe-link-v1-tool", "tool.exe"]);
+}
+
 #[test]
 fn pruning_removes_the_executable_of_an_unclaimed_bin() {
     let root = tempdir().unwrap();

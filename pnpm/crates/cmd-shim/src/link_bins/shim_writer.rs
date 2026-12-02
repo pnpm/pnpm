@@ -520,14 +520,32 @@ pub fn remove_bin(bin_path: &Path) -> io::Result<()> {
     if cfg!(windows) {
         remove_if_exists(&with_extension_appended(bin_path, "ps1"))?;
         remove_if_exists(&with_extension_appended(bin_path, "cmd"))?;
-        remove_if_exists(&with_extension_appended(bin_path, "exe"))?;
-        if let Some((bin_dir, name)) = bin_path
-            .parent()
-            .zip(bin_path.file_name().and_then(|name| name.to_str()))
-        {
-            for record in super::native_executable::record_file_names(name) {
-                remove_if_exists(&bin_dir.join(record))?;
-            }
+        remove_executable(bin_path)?;
+    }
+    Ok(())
+}
+
+/// Remove `<name>.exe` and what records it. A recorded one that is in use
+/// stays, with its record, and is not an error.
+fn remove_executable(bin_path: &Path) -> io::Result<()> {
+    use super::native_executable::{
+        has_record,
+        record_file_names,
+        remove_unless_in_use,
+    };
+    let executable = with_extension_appended(bin_path, "exe");
+    let Some((bin_dir, name)) = bin_path
+        .parent()
+        .zip(bin_path.file_name().and_then(|name| name.to_str()))
+    else {
+        return remove_if_exists(&executable);
+    };
+    if !has_record(bin_dir, name) {
+        return remove_if_exists(&executable);
+    }
+    if remove_unless_in_use(&executable) {
+        for record in record_file_names(name) {
+            remove_if_exists(&bin_dir.join(record))?;
         }
     }
     Ok(())

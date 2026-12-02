@@ -119,21 +119,9 @@ fn package(modules: &Path, name: &str, command: &str) -> PathBuf {
 fn deleted_windows_bins_preserve_outputs_owned_by_surviving_dotted_commands() {
     let provided = HashSet::from(["tool.cmd".to_owned(), "keep".to_owned()]);
     let removed = super::removal::removable_names("tool", &provided, true);
-    assert_eq!(
-        removed,
-        ["tool", "tool.ps1", "tool.exe", ".pnpm-shim-v1-tool-target", ".pnpm-exe-link-v1-tool"],
-    );
+    assert_eq!(removed, ["tool", "tool.ps1", "tool.exe"]);
     let removed = super::removal::removable_names("keep.cmd", &provided, true);
-    assert_eq!(
-        removed,
-        [
-            "keep.cmd.cmd",
-            "keep.cmd.ps1",
-            "keep.cmd.exe",
-            ".pnpm-shim-v1-keep.cmd-target",
-            ".pnpm-exe-link-v1-keep.cmd",
-        ],
-    );
+    assert_eq!(removed, ["keep.cmd.cmd", "keep.cmd.ps1", "keep.cmd.exe"]);
 }
 
 #[cfg_attr(not(windows), ignore = "only Windows bins get an `.exe`")]

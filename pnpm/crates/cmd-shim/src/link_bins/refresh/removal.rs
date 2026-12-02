@@ -7,7 +7,6 @@ use super::{
 use crate::link_bins::{
     native_executable::{
         has_record,
-        record_file_names,
         recorded_bin,
         remove_native_executable,
         remove_records,
@@ -22,8 +21,7 @@ pub(super) fn remove_unclaimed(
     provided: &HashSet<String>,
 ) -> Result<(), LinkBinsError> {
     for name in removable_names(name, provided, cfg!(windows)) {
-        let path = bins_dir.join(name);
-        remove_if_exists(&path).map_err(|error| LinkBinsError::RemoveStaleBin { path, error })?;
+        remove_bin_entry(bins_dir, bins_dir.join(name), provided)?;
     }
     Ok(())
 }
@@ -158,12 +156,6 @@ pub(super) fn removable_names(
         names.extend(["cmd", "ps1", "exe"].map(|extension| format!("{name}.{extension}")));
     }
     names.retain(|name| !is_claimed(name, provided, windows));
-    if names
-        .iter()
-        .any(|removable| removable.ends_with(".exe"))
-    {
-        names.extend(record_file_names(name));
-    }
     names
 }
 
