@@ -1,7 +1,6 @@
 use crate::{
     PROJECT_MANIFEST_BASENAMES,
     is_truthy,
-    parse_manifest,
     parse_project_manifest,
     safe_read_project_manifest_from_dir,
 };
@@ -192,16 +191,6 @@ pub fn read_project_manifest_from_cas_paths<CasPath: AsRef<Path>>(
         .find_map(|basename| Some((basename, cas_paths.get(*basename)?)))?;
     let contents = fs::read_to_string(path).ok()?;
     parse_project_manifest(Path::new(basename), &contents).ok()
-}
-
-/// The package's `package.json`, read from the store file `cas_paths` maps it
-/// to. `None` when the package has none, or it cannot be read or parsed.
-#[must_use]
-pub fn read_package_json_from_cas_paths<CasPath: AsRef<Path>>(
-    cas_paths: &HashMap<String, CasPath>,
-) -> Option<Value> {
-    let contents = fs::read_to_string(cas_paths.get("package.json")?).ok()?;
-    parse_manifest(&contents).ok()
 }
 
 /// Whether a package with this manifest and these files needs a build pass.

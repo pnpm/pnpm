@@ -32,20 +32,20 @@ impl TemporaryPackageJson {
         manifest: &Value,
     ) -> Result<Self, PreparePackageError> {
         let path = pkg_dir.join("package.json");
-        match fs::symlink_metadata(&path) {
-            Ok(_) => return Ok(Self { created_file: None }),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(PreparePackageError::Io(error)),
-        }
-
         let contents = serde_json::to_vec(manifest)
             .map_err(io::Error::other)
             .map_err(PreparePackageError::Io)?;
-        let mut file = fs::OpenOptions::new()
+        let mut file = match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
-            .map_err(PreparePackageError::Io)?;
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                return Ok(Self { created_file: None });
+            }
+            Err(error) => return Err(PreparePackageError::Io(error)),
+        };
         #[cfg(any(unix, windows))]
         let identity = create_file_identity(&file, &path)?;
         let mut package_json = Self {
