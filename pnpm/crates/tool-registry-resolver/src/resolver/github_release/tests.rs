@@ -308,3 +308,23 @@ async fn an_archive_is_downloaded_once_for_every_alias() {
     }
     download.assert_async().await;
 }
+
+/// Adding a tool matches assets with the alias it is added under, as
+/// resolution does: `wasm-opt` names no WebAssembly build.
+#[tokio::test]
+async fn the_selected_version_reads_asset_names_with_the_alias() {
+    let mut server = Server::new_async().await;
+    serve(&mut server, vec![("wasm-opt-linux-x86_64", b"x".to_vec(), None)]).await;
+    let resolver = ToolRegistryResolver::new(
+        Arc::new(ThrottledClient::new_for_installs()),
+        crate::GitHubAuth::Anonymous,
+    )
+    .with_sources(&server.url(), &format!("{}/registry", server.url()));
+    let spec = crate::spec::ToolSpec::parse("gh-release:acme/kit@^2").unwrap();
+    let version = resolver
+        .selected_version(&spec, Some("wasm-opt"), None)
+        .await
+        .unwrap();
+    assert_eq!(version, "2.0.0");
+    assert!(resolver.selected_version(&spec, None, None).await.is_err());
+}

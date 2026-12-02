@@ -407,7 +407,7 @@ async fn the_selected_version_is_found_without_a_download() {
         serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
     serve(&mut server, ENTRY, releases).await;
     let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
-    assert_eq!(resolver(&server).selected_version(&spec, None).await.unwrap(), "1.0.0");
+    assert_eq!(resolver(&server).selected_version(&spec, None, None).await.unwrap(), "1.0.0");
 }
 
 #[tokio::test]
@@ -575,7 +575,7 @@ async fn selected_version_and_resolve_share_registry_revision_entry_and_releases
 
     let resolver = resolver(&server);
     let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@^1.0.0").unwrap();
-    let version = resolver.selected_version(&spec, None).await.unwrap();
+    let version = resolver.selected_version(&spec, None, None).await.unwrap();
     assert_eq!(version, "1.3.0");
 
     let cloned = resolver.clone();

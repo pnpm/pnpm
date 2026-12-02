@@ -88,8 +88,10 @@ struct ToolRegistryCache {
     entries: CacheMap<String, Entry>,
     release_pages: CacheMap<(String, usize), Vec<Release>>,
     releases_by_tag: CacheMap<(String, String), Option<Release>>,
-    /// The hash and files of each `gh-release:` archive, by URL.
-    archive_listings: CacheMap<String, github_release::Listing>,
+    /// The hash and files of each `gh-release:` archive, by URL and the
+    /// checksum GitHub reports for it.
+    archive_listings: CacheMap<(String, Option<String>), github_release::Listing>,
+    archive_downloads: github_release::ArchiveDownloads,
 }
 
 struct CacheMap<Key, Value>(Mutex<HashMap<Key, Arc<OnceCell<Arc<Value>>>>>);
@@ -391,16 +393,18 @@ impl ToolRegistryResolver {
         Ok(())
     }
 
-    /// The version `spec` selects, with a download for at least one resolved platform.
+    /// The version `spec` selects, with a download for at least one resolved
+    /// platform. `alias` is the name the tool is added under.
     pub async fn selected_version(
         &self,
         spec: &ToolSpec<'_>,
+        alias: Option<&str>,
         cutoff: Option<Timestamp>,
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
         if spec.source == ToolSource::GitHubRelease {
-            let tool = (spec.name, spec.short_name());
+            let tool = (spec.name, alias.unwrap_or_else(|| spec.short_name()));
             self.matched_assets(tool, (&release, &version))
                 .map_err(boxed)?;
             return Ok(version);

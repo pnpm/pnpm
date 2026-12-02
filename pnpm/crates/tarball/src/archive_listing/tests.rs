@@ -110,3 +110,24 @@ fn a_zip_link_is_not_listed() {
     let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
     assert_eq!(files.unwrap(), [file("real-tool", true)]);
 }
+
+/// Extraction keeps the last entry of a path, so a link after a program
+/// replaces it. Two names that clean to one path stand in for a repeated
+/// name, which the zip writer refuses.
+#[test]
+fn a_zip_link_replaces_an_earlier_program_at_its_path() {
+    let mut buffer = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(Cursor::new(&mut buffer));
+        let options = zip::write::FileOptions::<()>::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .system(zip::System::Unix);
+        writer
+            .start_file("bin/tool", options.unix_permissions(0o755))
+            .unwrap();
+        writer.add_symlink("./bin/tool", "../elsewhere", options).unwrap();
+        writer.finish().unwrap();
+    }
+    let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
+    assert_eq!(files.unwrap(), []);
+}

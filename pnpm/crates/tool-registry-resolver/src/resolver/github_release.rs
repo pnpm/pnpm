@@ -5,10 +5,6 @@ use std::{
     sync::Arc,
 };
 
-use futures_util::{
-    StreamExt,
-    TryStreamExt,
-};
 use pnpm_github_releases::Release;
 use pnpm_lockfile::PlatformAssetResolution;
 use pnpm_network::ThrottledClient;
@@ -48,9 +44,19 @@ use crate::{
 /// The largest archive pnpm downloads to find a tool's program in.
 const MAX_ARCHIVE_BYTES: usize = 256 * 1024 * 1024;
 
-/// How many archives are downloaded at once. Each is held in memory while
-/// its files are listed.
+/// How many archives one resolver downloads at once, across all tools. Each
+/// is held in memory while its files are listed.
 const CONCURRENT_ARCHIVE_DOWNLOADS: usize = 2;
+
+/// The permits to download an archive, shared by every resolution of one
+/// resolver.
+pub(super) struct ArchiveDownloads(tokio::sync::Semaphore);
+
+impl Default for ArchiveDownloads {
+    fn default() -> Self {
+        Self(tokio::sync::Semaphore::new(CONCURRENT_ARCHIVE_DOWNLOADS))
+    }
+}
 
 /// An archive's hash and files.
 pub(super) type Listing = (Integrity, Vec<ArchiveFile>);
@@ -170,14 +176,13 @@ impl ToolRegistryResolver {
                 });
             archive.is_for_host |= is_for(target, &host);
         }
-        let listings: Vec<_> = archives
-            .into_iter()
-            .map(|(url, archive)| self.cached_listing(url, archive))
-            .collect();
-        futures_util::stream::iter(listings)
-            .buffer_unordered(CONCURRENT_ARCHIVE_DOWNLOADS)
-            .try_collect()
-            .await
+        let listings = futures_util::future::try_join_all(
+            archives
+                .into_iter()
+                .map(|(url, archive)| self.cached_listing(url, archive)),
+        )
+        .await?;
+        Ok(listings.into_iter().collect())
     }
 
     async fn cached_listing(
@@ -186,8 +191,13 @@ impl ToolRegistryResolver {
         archive: Archive,
     ) -> Result<(String, Arc<Listing>), ToolResolverError> {
         let cache = self.download_cache.as_deref().filter(|_| archive.is_for_host);
-        let listing = self.cache.archive_listings.get_or_try_init(url.clone(), || {
-            list_archive(&self.http_client, &url, &archive, cache)
+        let key = (url.clone(), archive.digest.clone());
+        let listing = self.cache.archive_listings.get_or_try_init(key, || async {
+            let _permit = self.cache.archive_downloads.0
+                .acquire()
+                .await
+                .expect("the archive download semaphore is never closed");
+            list_archive(&self.http_client, &url, &archive, cache).await
         })
         .await?;
         Ok((url, listing))
