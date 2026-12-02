@@ -117,6 +117,82 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
     assert!(program.exists());
 }
 
+/// A `gh-release:` archive is stored without its top-level directory, at
+/// the path its resolution recorded for the command.
+#[cfg(unix)]
+#[test]
+fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(SCRIPT.len() as u64);
+    header.set_mode(0o755);
+    // Written raw: `set_path` would drop the leading `./`, which extraction
+    // removes in place of the top-level directory.
+    let path = b"./kit-x86_64-unknown-linux-musl/kit-cli";
+    header.as_old_mut().name[..path.len()].copy_from_slice(path);
+    header.set_cksum();
+    tar.append(&header, SCRIPT.as_bytes()).unwrap();
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = archive.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    let manifest = json!({ "devDependencies": { "kit-cli": "gh-release:acme/kit@^2" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            ".": {
+                "devDependencies": {
+                    "kit-cli": {
+                        "specifier": "gh-release:acme/kit@^2",
+                        "version": "gh-release:acme/kit@2.0.0",
+                    },
+                },
+            },
+        },
+        "packages": {
+            "kit-cli@gh-release:acme/kit@2.0.0": {
+                "hasBin": true,
+                "version": "2.0.0",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
+                        "resolution": {
+                            "type": "binary",
+                            "archive": "tarball",
+                            "url": format!("{}/kit.tar.gz", server.url()),
+                            "integrity": integrity_of(&archive),
+                            "bin": { "kit-cli": "kit-x86_64-unknown-linux-musl/kit-cli" },
+                        },
+                    }],
+                },
+            },
+        },
+        "snapshots": { "kit-cli@gh-release:acme/kit@2.0.0": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
 #[test]
 fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool() {
     let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
@@ -278,8 +354,9 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
 
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let expected =
-            format!("The {field} field named 'tool' of package 'app' asks for an aqua tool");
+        let expected = format!(
+            "The {field} field named 'tool' of package 'app' asks for an aqua: or gh-release: tool",
+        );
         assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
         assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
     }
@@ -302,7 +379,8 @@ fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "tool is an aqua tool, which can only be a development dependency";
+    let expected =
+        "tool is an aqua: or gh-release: tool, which can only be a development dependency";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
     assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
     let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
@@ -323,7 +401,7 @@ fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua tool";
+    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua: or gh-release: tool";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
 }
 
@@ -352,7 +430,9 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            stderr.contains("depends on an aqua tool: 'tool@aqua:acme/tool@^1.2.0'"),
+            stderr.contains(
+                "depends on an aqua: or gh-release: tool: 'tool@aqua:acme/tool@^1.2.0'"
+            ),
             "{field}: stderr was:\n{stderr}",
         );
     }

@@ -8,7 +8,9 @@
 
 pub use registry_tool::{
     AQUA_PROTOCOL,
+    GH_RELEASE_PROTOCOL,
     RegistryToolRequest,
+    ToolSource,
 };
 
 mod registry_tool;

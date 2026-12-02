@@ -1,24 +1,54 @@
-//! The request for a tool of the aqua registry: `aqua:<name>@<selector>`.
+//! The request for a tool that pnpm installs from the files its publisher
+//! releases: `aqua:<name>@<selector>` or `gh-release:<owner>/<repo>@<selector>`.
 
 /// The protocol of a tool of the [aqua registry](https://github.com/aquaproj/aqua-registry).
 pub const AQUA_PROTOCOL: &str = "aqua:";
 
-/// A tool of the aqua registry that a specifier asks for.
+/// The protocol of a tool installed from the assets of a repository's GitHub
+/// releases, without a registry entry.
+pub const GH_RELEASE_PROTOCOL: &str = "gh-release:";
+
+/// Where a requested tool is described.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ToolSource {
+    /// An entry of the aqua registry names the tool's downloads.
+    Aqua,
+    /// The tool's downloads are found by the names of its release assets.
+    GitHubRelease,
+}
+
+impl ToolSource {
+    /// The protocol of a specifier of this source, with its trailing `:`.
+    #[must_use]
+    pub const fn protocol(self) -> &'static str {
+        match self {
+            Self::Aqua => AQUA_PROTOCOL,
+            Self::GitHubRelease => GH_RELEASE_PROTOCOL,
+        }
+    }
+}
+
+/// A tool that a specifier asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegistryToolRequest<'a> {
-    /// The tool's name in the registry, such as `jqlang/jq`.
+    pub source: ToolSource,
+    /// The tool's name in the registry, such as `jqlang/jq`, or the
+    /// `<owner>/<repo>` of a GitHub repository.
     pub name: &'a str,
     /// A semver range, a version, a tag, or nothing for the newest version.
     pub selector: &'a str,
 }
 
 impl<'a> RegistryToolRequest<'a> {
-    /// `None` when `bare_specifier` is not an `aqua:` specifier that names a
-    /// tool. A name has at least two segments of letters, digits, `.`, `_`,
-    /// and `-`.
+    /// `None` when `bare_specifier` is not an `aqua:` or `gh-release:`
+    /// specifier that names a tool. A name has segments of letters, digits,
+    /// `.`, `_`, and `-`: at least two for `aqua:`, and exactly two for
+    /// `gh-release:`.
     #[must_use]
     pub fn parse(bare_specifier: &'a str) -> Option<Self> {
-        let request = bare_specifier.strip_prefix(AQUA_PROTOCOL)?;
+        let (source, request) = [ToolSource::Aqua, ToolSource::GitHubRelease]
+            .into_iter()
+            .find_map(|source| Some((source, bare_specifier.strip_prefix(source.protocol())?)))?;
         let (name, selector) = request
             .split_once('@')
             .unwrap_or((request, ""));
@@ -28,7 +58,16 @@ impl<'a> RegistryToolRequest<'a> {
             };
             !segment.is_empty() && !segment.starts_with('.') && segment.chars().all(is_allowed)
         };
-        (name.contains('/') && name.split('/').all(is_segment)).then_some(Self { name, selector })
+        let segments = name.split('/').count();
+        let has_segment_count = match source {
+            ToolSource::Aqua => segments >= 2,
+            ToolSource::GitHubRelease => segments == 2,
+        };
+        (has_segment_count && name.split('/').all(is_segment)).then_some(Self {
+            source,
+            name,
+            selector,
+        })
     }
 
     /// The request of a command-line selector and the alias it gives the
@@ -38,11 +77,15 @@ impl<'a> RegistryToolRequest<'a> {
         if let Some(request) = Self::parse(selector) {
             return Some((None, request));
         }
-        let start = selector
-            .find(&format!("@{AQUA_PROTOCOL}"))
-            .filter(|start| *start > 0)?;
-        let alias = &selector[..start];
-        Some((Some(alias), Self::parse(&selector[start + 1..])?))
+        [ToolSource::Aqua, ToolSource::GitHubRelease]
+            .into_iter()
+            .find_map(|source| {
+                let start = selector
+                    .find(&format!("@{}", source.protocol()))
+                    .filter(|start| *start > 0)?;
+                let alias = &selector[..start];
+                Some((Some(alias), Self::parse(&selector[start + 1..])?))
+            })
     }
 
     /// The version part of the tool's lockfile key for `version`, without
@@ -68,7 +111,7 @@ impl<'a> RegistryToolRequest<'a> {
     /// The specifier that selects `selector` of this tool.
     #[must_use]
     pub fn with_selector(&self, selector: &str) -> String {
-        format!("{AQUA_PROTOCOL}{}@{selector}", self.name)
+        format!("{}{}@{selector}", self.source.protocol(), self.name)
     }
 }
 

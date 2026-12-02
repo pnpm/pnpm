@@ -113,6 +113,38 @@ Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 suc
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
 
+### Tools from GitHub releases
+
+The `gh-release:` protocol installs a command-line tool from the assets of a GitHub repository's releases, when the aqua registry has no entry for it.
+
+```sh
+pnpm add cargo-insta@gh-release:mitsuhiko/insta
+```
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "cargo-insta": "gh-release:mitsuhiko/insta@^1.43",
+    "wasm-pack": "gh-release:rustwasm/wasm-pack@^0.15"
+  }
+}
+```
+
+The entry has the form `"<alias>": "gh-release:<owner>/<repository>@<selector>"`. The selector is the same as for `aqua:`.
+
+pnpm picks the asset of each platform by its file name:
+
+* The name has to say the system (`linux`, `darwin`, `apple`, `macos`, `windows`, or `msvc`) and the architecture (`x86_64`, `amd64`, `x64`, `aarch64`, or `arm64`). A macOS build named `universal` or `all` serves both architectures.
+* On Linux, pnpm prefers a `musl` build to a `gnu` one, since a musl build runs on any C library.
+* Checksums, signatures, installers, and source archives are skipped.
+* If several assets fit one platform equally well, pnpm leaves that platform out of the lockfile. If it is the platform pnpm runs on, the install fails and lists the assets.
+
+The tool's command is the alias. pnpm downloads each platform's archive to find the program for it: the file named after the alias, or else the only program in the archive. A program released on its own is the command.
+
+Everything else works as for `aqua:`. The tool can only be a development dependency, and `pnpm-lock.yaml` records each platform's download URL, checksum, and program path, such as under `cargo-insta@gh-release:mitsuhiko/insta@1.49.0`. pnpm checks each download against the checksum GitHub reports for it. When GitHub reports none, pnpm records the checksum of its first download.
+
+Added in: v12.27.0
+
 ### Named registries
 
 A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:

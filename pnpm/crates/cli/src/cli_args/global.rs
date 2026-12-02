@@ -220,7 +220,7 @@ pub enum GlobalError {
     )]
     NoGlobalBinDir,
 
-    #[display("{selector} is a tool of the aqua registry, which cannot be installed globally yet")]
+    #[display("{selector} is an aqua: or gh-release: tool, which cannot be installed globally yet")]
     #[diagnostic(
         code(ERR_PNPM_GLOBAL_REGISTRY_TOOL_NOT_SUPPORTED),
         help("Add it to a project, or run it once with pnx.")

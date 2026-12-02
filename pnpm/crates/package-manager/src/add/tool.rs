@@ -1,4 +1,5 @@
-//! Adding a tool of the aqua registry: `pnpm add gh@aqua:cli/cli@2`.
+//! Adding a tool of the aqua registry or a GitHub release:
+//! `pnpm add gh@aqua:cli/cli@2`, `pnpm add cargo-insta@gh-release:mitsuhiko/insta`.
 
 use super::{
     AddError,
@@ -28,7 +29,7 @@ pub(super) async fn resolve_added_tool(
         inputs.resolution.tool_resolver(config, &inputs.owned.http_client_arc, mem_cache);
     let cutoff = super::registry::add_pick_policy(inputs, request.name)?.published_by;
     let version =
-        resolver.selected_version(&request, cutoff).await.map_err(AddError::ResolveTool)?;
+        resolver.selected_version(&request, alias, cutoff).await.map_err(AddError::ResolveTool)?;
     let requested = Some(request.selector).filter(|selector| !matches!(*selector, "" | "latest"));
     let selector = match version.parse::<node_semver::Version>() {
         Ok(version) => pnpm_resolving_npm_resolver::calc_version_range(

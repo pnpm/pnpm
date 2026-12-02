@@ -83,7 +83,7 @@ pub(crate) fn is_for(target: &Target, host: &PlatformSelector) -> bool {
         .any(|lockfile_target| lockfile_target.admits(host))
 }
 
-fn download(target: Target, asset: Asset, release: &Release) -> Option<Download> {
+pub(crate) fn download(target: Target, asset: Asset, release: &Release) -> Option<Download> {
     let (url, integrity) = match &asset.source {
         Source::Url(url) => (url.clone(), None),
         Source::ReleaseAsset(name) => {
@@ -137,7 +137,7 @@ pub fn variants(
     variants
 }
 
-fn archive_of(format: Format) -> BinaryArchive {
+pub(crate) fn archive_of(format: Format) -> BinaryArchive {
     match format {
         Format::TarGz => BinaryArchive::Tarball,
         Format::Zip => BinaryArchive::Zip,

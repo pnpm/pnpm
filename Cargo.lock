@@ -7185,6 +7185,7 @@ name = "pnpm-tool-registry-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
+ "flate2",
  "futures-util",
  "jiff 1.1.0",
  "miette 7.6.0",
@@ -7197,6 +7198,7 @@ dependencies = [
  "pnpm-lockfile",
  "pnpm-network",
  "pnpm-resolving-resolver-base",
+ "pnpm-tarball",
  "pnpm-tool-protocol",
  "pretty_assertions",
  "regex",
@@ -7205,8 +7207,10 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "ssri",
+ "tar",
  "text-block-macros",
  "tokio",
+ "zip",
 ]
 
 [[package]]

@@ -17,7 +17,8 @@ use pnpm_tool_protocol::{
     is_tool_specifier,
 };
 
-/// Raised by [`UnavailableToolResolver`] for a `runtime:`, `tool:`, or `aqua:` request.
+/// Raised by [`UnavailableToolResolver`] for a `runtime:`, `tool:`, `aqua:`, or
+/// `gh-release:` request.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display("Runtime provisioning is not enabled in this build for {alias}@{specifier}")]
 #[diagnostic(code(ERR_PNPM_RUNTIME_PROVISIONING_UNAVAILABLE))]
@@ -26,10 +27,10 @@ pub struct RuntimeProvisioningUnavailableError {
     pub specifier: String,
 }
 
-/// Stands in for the node, deno, bun, yarn, and aqua tool resolvers in a chain built
-/// without the `runtime-provisioning` feature. It must come before the
-/// named-registry and local-path resolvers, which would otherwise claim or
-/// misreport the request.
+/// Stands in for the node, deno, bun, yarn, and `aqua:` and `gh-release:`
+/// tool resolvers in a chain built without the `runtime-provisioning`
+/// feature. It must come before the named-registry and local-path resolvers,
+/// which would otherwise claim or misreport the request.
 pub struct UnavailableToolResolver;
 
 impl Resolver for UnavailableToolResolver {

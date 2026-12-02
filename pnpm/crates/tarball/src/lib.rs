@@ -8,6 +8,10 @@ pub use archive_integrity::{
     ArchiveIntegrity,
     IntegrityKind,
 };
+pub use archive_listing::{
+    ArchiveFile,
+    list_archive_files,
+};
 pub use archive_options::*;
 pub use archive_request::CacheHeaders;
 pub(crate) use body_hasher::BodyHasher;
@@ -67,11 +71,13 @@ pub use mem_cache::{
     MemCache,
     alias_available_cache_entry,
 };
+pub use pnpm_lockfile::BinaryArchive;
 pub use pnpm_network::RetryOpts;
 pub use prefetch::*;
 pub use zip_archive::*;
 
 mod archive_integrity;
+mod archive_listing;
 mod archive_options;
 mod archive_request;
 mod archive_retry;
