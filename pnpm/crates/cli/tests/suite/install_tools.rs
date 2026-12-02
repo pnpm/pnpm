@@ -255,6 +255,50 @@ fn an_install_unpacks_a_download_first_locked_as_a_program() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "kit-cli\n");
 }
 
+/// The slot of the global virtual store is found by the package and its
+/// download, which a corrected command or format leaves as they were.
+#[cfg(unix)]
+#[test]
+fn the_global_virtual_store_replaces_a_tool_whose_command_or_format_changed() {
+    let archive = programs_archive(&["kit-cli", "other"]);
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("workspace");
+    fs::create_dir(&workspace).unwrap();
+    let settings = "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: true\n";
+    fs::write(workspace.join("pnpm-workspace.yaml"), settings).unwrap();
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit")
+        .with_body(&archive)
+        .create();
+    let locked_as = |kind: &str, command: &str| {
+        json!({
+            "type": "binary",
+            "archive": kind,
+            "url": format!("{}/kit", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": command },
+        })
+    };
+    let locked = [
+        (locked_as("file", "kit-cli"), None),
+        (locked_as("tarball", "kit-cli"), Some("kit-cli\n")),
+        (locked_as("tarball", "other"), Some("other\n")),
+    ];
+    for (resolution, expected) in locked {
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        if let Some(expected) = expected {
+            let output =
+                Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+        }
+    }
+}
+
 /// A changed `ghReleaseTools` entry locks another download, or another
 /// program of the same archive, under the key the tool already has.
 #[cfg(unix)]
