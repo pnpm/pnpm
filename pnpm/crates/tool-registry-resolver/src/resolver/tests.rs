@@ -259,8 +259,19 @@ async fn resolution_targets_limit_hashing_and_required_targets_must_exist() {
     let missing =
         pnpm_lockfile::PlatformSelector { os: "freebsd".into(), cpu: "x64".into(), libc: None };
     let error = resolver(&server)
-        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .with_platforms(Some(vec![missing.clone()]), vec![missing.clone()])
         .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "acme/tool 1.0.0 has no download for required platform freebsd-x64",
+    );
+
+    let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
+    let error = resolver(&server)
+        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .selected_version(&spec, None, None)
         .await
         .unwrap_err();
     assert_eq!(
