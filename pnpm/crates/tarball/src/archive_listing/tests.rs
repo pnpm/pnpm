@@ -143,10 +143,10 @@ fn a_zip_path_with_windows_separators_is_one_path() {
             .compression_method(zip::CompressionMethod::Stored)
             .system(zip::System::Unix);
         writer
-            .start_file("bin\\tool", options.unix_permissions(0o755))
+            .start_file(r"bin\tool", options.unix_permissions(0o755))
             .unwrap();
         writer
-            .start_file("bin\\helper", options.unix_permissions(0o755))
+            .start_file(r"bin\helper", options.unix_permissions(0o755))
             .unwrap();
         writer.add_symlink("bin/tool", "../elsewhere", options).unwrap();
         writer.finish().unwrap();
