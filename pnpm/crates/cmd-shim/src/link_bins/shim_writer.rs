@@ -18,7 +18,6 @@ use super::{
     ShimTargetCache,
     chmod_tolerating_removal,
     io,
-    is_exe,
     is_node_bin_name,
     is_sh_shim_basedir_anchor_current,
     is_sh_shim_hardened,
@@ -27,7 +26,6 @@ use super::{
     link_node_bin,
     link_symlinked_executable,
     linking_paths::LinkingPaths,
-    remove_native_executable,
     symlink_already_points_at,
     target_requires_shim,
     windows_shim_policy::WindowsShimPolicy,
@@ -99,16 +97,8 @@ impl ShimSpec<'_> {
         }
     }
 
-    pub(super) fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
-        // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
-        // resolves `..` before crossing the junction through which it ran.
-        let package = self.shim_path.ancestors().nth(3);
-        if self.options.shared_package_shims
-            && package.is_some_and(|dir| !self.target_path.starts_with(dir))
-        {
-            return std::borrow::Cow::Borrowed(self.target_path);
-        }
-        std::borrow::Cow::Owned(shim_relative_target(self.target_path, self.shim_path))
+    fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
+        windows_target(self.target_path, self.shim_path, self.options)
     }
 
     fn sh_body(&self, runtime: Option<&ScriptRuntime>) -> Result<String, LinkBinsError> {
@@ -120,6 +110,21 @@ impl ShimSpec<'_> {
             self.relocatable_root(),
         ))
     }
+}
+
+/// How the Windows shims at `shim_path` name `target_path`.
+pub(super) fn windows_target<'target>(
+    target_path: &'target Path,
+    shim_path: &Path,
+    options: &LinkBinsOptions,
+) -> std::borrow::Cow<'target, Path> {
+    // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
+    // resolves `..` before crossing the junction through which it ran.
+    let package = shim_path.ancestors().nth(3);
+    if options.shared_package_shims && package.is_some_and(|dir| !target_path.starts_with(dir)) {
+        return std::borrow::Cow::Borrowed(target_path);
+    }
+    std::borrow::Cow::Owned(shim_relative_target(target_path, shim_path))
 }
 
 /// Write the canonical bin shim for `target_path` at `shim_path`,
@@ -210,7 +215,7 @@ where
     let current = existing_shim_is_current(existing_shim.as_deref(), &sh_body, &spec)
         && windows_shims_match::<Sys>(windows_shims.as_ref());
     if !current {
-        replace_stale_shims::<Sys>(&spec, &sh_body, windows_shims.as_ref())?;
+        replace_shims::<Sys>(spec.shim_path, &sh_body, windows_shims.as_ref())?;
     }
 
     chmod_tolerating_removal(spec.shim_path, Sys::ensure_executable)?;
@@ -402,23 +407,6 @@ where
         matches!(Sys::read_to_string(ps1_path), Ok(existing) if &existing == ps1_body)
     });
     cmd_ok && ps1_ok
-}
-
-/// [`replace_shims`], and the removal of the `.exe` the bin had for a target
-/// that was an executable.
-fn replace_stale_shims<Sys>(
-    spec: &ShimSpec<'_>,
-    sh_body: &str,
-    windows_shims: Option<&WindowsShims>,
-) -> Result<(), LinkBinsError>
-where
-    Sys: FsWrite,
-{
-    replace_shims::<Sys>(spec.shim_path, sh_body, windows_shims)?;
-    if cfg!(windows) && spec.options.native_shim_source.is_some() && !is_exe(spec.target_path) {
-        remove_native_executable(spec.shim_path)?;
-    }
-    Ok(())
 }
 
 /// Write every shim flavor, replacing whatever is there.

@@ -332,15 +332,19 @@ fn normalize_shim_name(name: &str) -> String {
 
 /// Cargo, rustc, and other callers of `CreateProcess` start a command by its
 /// `.exe`. The dependency ships a file beside its executable, so the `.exe`
-/// in `.bin` is pnpm's own, which runs the executable from where it is. The
-/// executable is a copy of pnpm, which is sure to run on the host.
-#[cfg(windows)]
+/// in `.bin` is pnpm's own, which runs the executable from where it is.
+#[cfg_attr(not(windows), ignore = "only Windows bins get an `.exe`")]
 #[test]
 fn an_executable_bin_gets_an_executable_beside_its_shims() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     let dependency = workspace.join("dependency");
     fs::create_dir(&dependency).unwrap();
-    fs::copy(assert_cmd::cargo::cargo_bin("pnpm"), dependency.join("tool.exe")).unwrap();
+    let node = Command::new("node")
+        .with_args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    let node = String::from_utf8(node.stdout).unwrap();
+    fs::copy(node.trim(), dependency.join("tool.exe")).unwrap();
     fs::write(dependency.join("data.txt"), "").unwrap();
     fs::write(
         dependency.join("package.json"),
@@ -361,11 +365,11 @@ fn an_executable_bin_gets_an_executable_beside_its_shims() {
     let bins = workspace.join("node_modules/.bin");
     assert!(bins.join("tool.cmd").is_file());
     let output = Command::new(bins.join("tool.exe"))
-        .with_arg("--version")
+        .with_args(["-p", "'ran the ' + 'target'"])
         .output()
         .unwrap();
     dbg!(&output);
     assert!(output.status.success());
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), pnpm_config::PNPM_VERSION);
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "ran the target");
     drop(root);
 }

@@ -127,6 +127,24 @@ fn deleted_windows_bins_preserve_outputs_owned_by_surviving_dotted_commands() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn pruning_a_recorded_target_keeps_the_command_named_like_its_executable() {
+    let bins = tempfile::tempdir().unwrap();
+    fs::write(bins.path().join(".pnpm-shim-v1-tool-target"), "exe:tool").unwrap();
+    fs::write(bins.path().join("tool.exe"), "#!/bin/sh\nbasedir=").unwrap();
+
+    crate::prune_stale_bins(bins.path(), &HashSet::from(["tool.exe".to_owned()])).unwrap();
+
+    assert!(bins.path().join("tool.exe").exists());
+    assert!(
+        !bins
+            .path()
+            .join(".pnpm-shim-v1-tool-target")
+            .exists(),
+    );
+}
+
 #[test]
 fn refreshing_an_alias_preserves_equal_rank_discovery_order() {
     let temp = tempfile::tempdir().unwrap();

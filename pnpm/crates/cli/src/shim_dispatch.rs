@@ -342,7 +342,7 @@ fn shim_package(target: &ShimTarget) -> Option<String> {
     match target {
         ShimTarget::Virtual(package) => Some(package.clone()),
         ShimTarget::Installed(path) => provider_of_target(path).map(|provider| provider.name),
-        ShimTarget::Executable(_) | ShimTarget::WithRustup { .. } => None,
+        ShimTarget::Executable(_) | ShimTarget::Linked(_) | ShimTarget::WithRustup { .. } => None,
     }
 }
 

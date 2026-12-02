@@ -186,7 +186,7 @@ pub(super) fn link_node_bin(
     _relocatable_root: Option<&Path>,
 ) -> Result<bool, LinkBinsError> {
     use std::fs;
-    if !super::is_exe(target_path) {
+    if !super::native_executable::is_exe(target_path) {
         return Ok(false);
     }
     let exe_path = with_extension_appended(shim_path, "exe");

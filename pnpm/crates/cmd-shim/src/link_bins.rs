@@ -424,10 +424,16 @@ where
         .par_iter()
         .try_for_each(|(command, pkg)| link_bin::<Sys>(command, pkg, &paths, options, cache))?;
 
+    if cfg!(windows)
+        && let Some(native_shim_source) = &options.native_shim_source
+    {
+        sync_native_executables(&to_link, &paths, options, native_shim_source)?;
+    }
+
     Ok(to_link.len() < chosen_count)
 }
 
-/// Write the shims of one bin, and its `.exe` where it gets one.
+/// Write the shims of one bin.
 fn link_bin<Sys>(
     command: &Command,
     pkg: &PackageBinSource,
@@ -464,21 +470,7 @@ where
             .as_ref()
             .filter(|_| !pkg.build_pending),
     };
-    write_shim::<Sys>(spec, cache)?;
-    if cfg!(windows)
-        && let Some(native_shim_source) = &options.native_shim_source
-        && is_exe(spec.target_path)
-        && !is_node_bin_name(spec.shim_path)
-    {
-        link_native_executable(&NativeExecutable {
-            shim_path: spec.shim_path,
-            target_path: spec.probe_path,
-            recorded_target: &spec.windows_target(),
-            package_dir: pkg.resolved_location.as_deref().unwrap_or(&pkg.location),
-            native_shim_source,
-        })?;
-    }
-    Ok(())
+    write_shim::<Sys>(spec, cache)
 }
 
 #[cfg(test)]
@@ -504,12 +496,7 @@ use executable::{
 };
 
 mod native_executable;
-use native_executable::{
-    NativeExecutable,
-    is_exe,
-    link_native_executable,
-    remove_native_executable,
-};
+use native_executable::sync_native_executables;
 
 mod conflicts;
 use conflicts::{

@@ -11,6 +11,7 @@
 //! - the raw target path (UTF-16 on Windows);
 //! - `pkg:<package>` for a shim with nothing installed behind it;
 //! - `exe:<path>` for an executable that is run as it is;
+//! - `link:<path>` for the executable the shim is a hard link of;
 //! - `rustup:<rustup directory>`, a NUL, and the target path for a target
 //!   that runs with rustup.
 

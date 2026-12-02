@@ -1,9 +1,17 @@
 use crate::{
+    Command,
+    LinkBinsOptions,
+    PackageBinSource,
     ShimTarget,
-    link_bins::native_executable::{
-        NativeExecutable,
-        link_native_executable,
-        remove_native_executable,
+    capabilities::DirCreation,
+    link_bins::{
+        linking_paths::LinkingPaths,
+        native_executable::{
+            NativeExecutable,
+            link_native_executable,
+            remove_native_executable,
+            sync_native_executables,
+        },
     },
     native_shim_target_path,
     read_native_shim_target,
@@ -91,7 +99,7 @@ fn the_only_file_of_a_package_is_linked_itself() {
     fixture.link(&fixture.pnpm);
 
     assert!(is_same_file(&fixture.executable(), &fixture.target));
-    assert!(fixture.recorded_target().is_some());
+    assert_eq!(fixture.recorded_target(), Some(ShimTarget::Linked("../tool/bin/tool.exe".into())));
 }
 
 #[test]
@@ -149,4 +157,81 @@ fn an_executable_with_no_recorded_target_is_not_removed() {
     remove_native_executable(&fixture.bins.join("tool")).unwrap();
 
     assert!(fixture.executable().exists());
+}
+
+/// The package is on one drive and pnpm on another, and the package has
+/// gained a file since its executable was linked as it is.
+#[test]
+fn a_link_of_the_target_does_not_survive_a_link_of_pnpm_that_cannot_be_made() {
+    let fixture = Fixture::new();
+    fixture.link(&fixture.pnpm);
+    fs::write(fixture.package.join("bin/tool.dll"), "library").unwrap();
+    let missing = fixture.root.path().join("missing/pnpm.exe");
+
+    fixture.link(&missing);
+
+    assert!(!fixture.executable().exists());
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+}
+
+#[test]
+fn an_executable_with_no_recorded_target_is_not_replaced() {
+    let fixture = Fixture::new();
+    fs::write(fixture.executable(), "not pnpm's").unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert_eq!(fs::read_to_string(fixture.executable()).unwrap(), "not pnpm's");
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+}
+
+impl Fixture {
+    fn sync(&self, bin: &serde_json::Value) {
+        let package = PackageBinSource::new(
+            self.package.clone(),
+            std::sync::Arc::new(serde_json::json!({"name": "tool", "bin": bin})),
+        );
+        let linked: Vec<_> = bin
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, path)| {
+                let command = Command {
+                    name: name.clone(),
+                    path: self.package.join(path.as_str().unwrap()),
+                    precalculated_runtime: None,
+                };
+                (command, &package)
+            })
+            .collect();
+        let options = LinkBinsOptions::default();
+        let paths = LinkingPaths::new(&self.bins, DirCreation::Unknown, &options).unwrap();
+        sync_native_executables(&linked, &paths, &options, &self.pnpm).unwrap();
+    }
+}
+
+#[test]
+fn a_target_that_stops_being_an_executable_loses_its_executable() {
+    let fixture = Fixture::new();
+    fixture.sync(&serde_json::json!({"tool": "bin/tool.exe"}));
+    assert!(fixture.executable().exists());
+
+    fixture.sync(&serde_json::json!({"tool": "cli.js"}));
+
+    assert!(!fixture.executable().exists());
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
+}
+
+#[test]
+fn a_command_named_like_the_executable_keeps_that_file() {
+    let fixture = Fixture::new();
+    fs::write(fixture.executable(), "the shim of the tool.exe command").unwrap();
+
+    fixture.sync(&serde_json::json!({"tool": "bin/tool.exe", "tool.exe": "cli.js"}));
+
+    assert_eq!(
+        fs::read_to_string(fixture.executable()).unwrap(),
+        "the shim of the tool.exe command",
+    );
+    assert!(!native_shim_target_path(&fixture.bins, "tool").exists());
 }

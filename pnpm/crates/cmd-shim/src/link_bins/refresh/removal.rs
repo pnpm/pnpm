@@ -61,21 +61,28 @@ pub fn prune_stale_bins_with<Sys: FsReadDir>(
             && !is_symlink_or_junction(bins_dir)
             && is_pnpm_bin_entry(&path)
         {
-            remove_bin_entry(bins_dir, path, windows)?;
+            remove_bin_entry(bins_dir, path, provided)?;
         }
     }
     Ok(())
 }
 
 /// Remove the entry `path` of `bins_dir`. The recorded target of an `.exe`
-/// is what marks it as pnpm's, so the `.exe` goes before it does.
-fn remove_bin_entry(bins_dir: &Path, path: PathBuf, windows: bool) -> Result<(), LinkBinsError> {
-    let recorded_for = path
+/// is what marks it as pnpm's, so the `.exe` goes before it does, unless a
+/// command in `provided` is named like it.
+fn remove_bin_entry(
+    bins_dir: &Path,
+    path: PathBuf,
+    provided: &HashSet<String>,
+) -> Result<(), LinkBinsError> {
+    let executable = path
         .file_name()
         .and_then(|name| name.to_str())
-        .and_then(crate::native_shim_name);
-    if windows && let Some(bin) = recorded_for {
-        let executable = bins_dir.join(format!("{bin}.exe"));
+        .and_then(crate::native_shim_name)
+        .map(|bin| format!("{bin}.exe"))
+        .filter(|executable| cfg!(windows) && !is_claimed(executable, provided, true));
+    if let Some(executable) = executable {
+        let executable = bins_dir.join(executable);
         remove_if_exists(&executable)
             .map_err(|error| LinkBinsError::RemoveStaleBin { path: executable, error })?;
     }
