@@ -91,11 +91,12 @@ async fn a_bound_tarball_is_not_served_after_a_refresh_removes_its_version() {
     let tmp = TempDir::new().unwrap();
     let app = router(config_for(&upstream.url(), tmp.path().to_path_buf()));
     let get_tarball = || {
-        app.clone().oneshot(
-            Request::get("/npm/foo/-/foo-1.0.0.tgz")
-                .body(Body::empty())
-                .unwrap(),
-        )
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
     };
     for _ in 0..3 {
         let response = get_tarball().await.unwrap();
