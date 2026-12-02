@@ -292,13 +292,16 @@ pub(super) fn upstream_package_generation(
     state.inner.locks.packages.generation(&upstream_package_key(namespace, name))
 }
 
-pub(super) fn invalidate_upstream_package(
-    state: &AppState,
+/// Retire what was derived from the package's cached document before a
+/// refresh or purge changes it. Hold the returned guard until the change is
+/// written.
+pub(super) fn invalidate_upstream_package<'state>(
+    state: &'state AppState,
     namespace: &str,
     name: &CanonicalPackageName,
-) {
+) -> crate::server::upstream_tarballs::InvalidateOnDrop<'state> {
     state.inner.locks.packages.advance_generation(&upstream_package_key(namespace, name));
-    state.inner.proxy.dists.tarball_dists.invalidate(namespace.to_owned(), name);
+    state.inner.proxy.dists.tarball_dists.invalidate_until_dropped(namespace.to_owned(), name)
 }
 
 fn upstream_package_key(namespace: &str, name: &CanonicalPackageName) -> String {

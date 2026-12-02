@@ -1,6 +1,9 @@
 pub(super) use self::{
     background_scan::BackgroundTarScans,
-    bound_dists::BoundTarballDists,
+    bound_dists::{
+        BoundTarballDists,
+        InvalidateOnDrop,
+    },
 };
 
 use self::background_scan::{

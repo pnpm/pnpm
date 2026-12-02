@@ -49,10 +49,10 @@ pub(in crate::server) async fn refresh_cached_packument(
     let Reconciliation { packument, eviction } =
         state.inner.packuments.workers.run(move || reconcile(previous.as_deref(), bytes, &package))
             .await??;
-    crate::server::upstream_packuments::invalidate_upstream_package(state, namespace, name);
+    let _rewrite =
+        crate::server::upstream_packuments::invalidate_upstream_package(state, namespace, name);
     evict_stale_upstream_blobs(state, namespace, name, eviction).await?;
     state.inner.storage.write_upstream_document(namespace, name, &packument.bytes).await?;
-    state.inner.proxy.dists.tarball_dists.invalidate(namespace.to_owned(), name);
     state.inner.proxy.packument_writes.commit_stored(namespace.to_owned(), name, fetch_seq);
     Ok(RefreshOutcome::Stored(packument))
 }

@@ -140,3 +140,22 @@ fn a_binding_answers_only_its_namespace_and_filename() {
             .is_none(),
     );
 }
+
+#[test]
+fn a_binding_stored_during_a_rewrite_is_dropped_with_its_guard() {
+    let dists = BoundTarballDists::default();
+    let rewrite = dists.invalidate_until_dropped("npmjs".to_owned(), &foo());
+    let epoch = dists.epoch();
+    dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_some(),
+    );
+    drop(rewrite);
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_none(),
+    );
+}

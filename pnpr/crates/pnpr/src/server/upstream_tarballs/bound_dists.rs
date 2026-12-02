@@ -24,9 +24,9 @@ const CAPACITY: usize = 64 * 1024;
 /// so a repeated request reads and parses no metadata.
 ///
 /// A package's bindings answer while its packument keeps the stamp they were
-/// read under. A refresh or purge calls [`Self::invalidate`] before it evicts
-/// blobs and again once the document is rewritten, so a version removed from
-/// the packument stops answering even if the rewrite keeps the stamp.
+/// read under. A refresh or purge holds an [`InvalidateOnDrop`] across its
+/// blob eviction and document rewrite, so a version removed from the
+/// packument stops answering even if the rewrite keeps the stamp.
 #[derive(Default)]
 pub(in super::super) struct BoundTarballDists {
     packages: Mutex<BoundedCache<(String, CanonicalPackageName), PackageBindings>>,
@@ -87,10 +87,38 @@ impl BoundTarballDists {
     }
 
     /// Drop every binding of the package.
-    pub(in super::super) fn invalidate(&self, namespace: String, name: &CanonicalPackageName) {
+    pub(super) fn invalidate(&self, namespace: String, name: &CanonicalPackageName) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
         self.invalidations.fetch_add(1, Ordering::AcqRel);
         packages.remove(&(namespace, name.clone()));
+    }
+
+    /// Drop every binding of the package now and again when the returned
+    /// guard drops.
+    pub(in super::super) fn invalidate_until_dropped(
+        &self,
+        namespace: String,
+        name: &CanonicalPackageName,
+    ) -> InvalidateOnDrop<'_> {
+        self.invalidate(namespace.clone(), name);
+        InvalidateOnDrop { dists: self, namespace, name: name.clone() }
+    }
+}
+
+/// Drops a package's bindings when dropped. A refresh or purge holds it until
+/// the package's document is rewritten or removed. The drop runs on every
+/// exit, including an error or a cancelled future, so a binding read from
+/// the old document in the meantime never survives.
+#[must_use = "dropping the guard at once skips the invalidation after the rewrite"]
+pub(in super::super) struct InvalidateOnDrop<'dists> {
+    dists: &'dists BoundTarballDists,
+    namespace: String,
+    name: CanonicalPackageName,
+}
+
+impl Drop for InvalidateOnDrop<'_> {
+    fn drop(&mut self) {
+        self.dists.invalidate(std::mem::take(&mut self.namespace), &self.name);
     }
 }
 
