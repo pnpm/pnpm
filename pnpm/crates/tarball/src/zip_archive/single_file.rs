@@ -191,6 +191,8 @@ pub struct IngestDownloadToStore<'a> {
     pub store: crate::ArchiveStoreContext<'a>,
     pub requester: &'a str,
     pub layout: DownloadLayout<'a>,
+    /// Entries of an archive layout to leave out of the store.
+    pub ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     pub store_projection: ArchiveStoreProjection<'a>,
 }
 
@@ -216,7 +218,6 @@ impl IngestDownloadToStore<'_> {
     }
 
     fn ingestion(&self) -> crate::ingestion::ArchiveIngestion<'_> {
-        const NO_FILTER: &Option<Arc<IgnoreEntryFilter>> = &None;
         crate::ingestion::ArchiveIngestion {
             store: &self.store,
             fetching: self.fetching,
@@ -229,7 +230,7 @@ impl IngestDownloadToStore<'_> {
                 file_count: None,
             },
             requester: self.requester,
-            ignore_file_pattern: NO_FILTER,
+            ignore_file_pattern: &self.ignore_file_pattern,
             progress_reported: &None,
             store_projection: self.store_projection,
             format: crate::ingestion::ArchiveFormat::Zip {

@@ -60,3 +60,27 @@ fn a_download_that_is_not_xz_is_rejected() {
     let error = extract_tar_xz(b"not xz", &store_dir, None, TarLimits::default());
     assert!(matches!(error, Err(TarballError::ReadTarballEntries(_))), "{error:?}");
 }
+
+#[test]
+fn an_archive_with_a_damaged_trailer_is_rejected() {
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
+    let archive = tar_xz(&[("tool-1.0.0/bin/tool", b"#!/bin/sh\n", 0o755)]);
+    let truncated = &archive[..archive.len() - 4];
+    let error = extract_tar_xz(truncated, &store_dir, None, TarLimits::default());
+    assert!(matches!(error, Err(TarballError::ReadTarballEntries(_))), "{error:?}");
+}
+
+#[test]
+fn ignored_entries_are_left_out() {
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
+    let archive = tar_xz(&[
+        ("tool-1.0.0/bin/tool", b"#!/bin/sh\n", 0o755),
+        ("tool-1.0.0/README.md", b"readme", 0o644),
+    ]);
+    let ignore: &crate::IgnoreEntryFilter = &|path: &str| path.ends_with("README.md");
+    let (paths, _) =
+        extract_tar_xz(&archive, &store_dir, Some(ignore), TarLimits::default()).unwrap();
+    assert_eq!(paths.keys().collect::<Vec<_>>(), ["bin/tool"]);
+}

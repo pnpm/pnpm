@@ -42,6 +42,7 @@ impl BinaryArchiveFetch<'_> {
             store: download.store.clone(),
             requester: download.requester,
             layout,
+            ignore_file_pattern: self.ignore_file_pattern,
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },

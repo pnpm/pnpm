@@ -49,6 +49,7 @@ pub(crate) use streaming::{
     STREAM_ENTRY_BUFFER_MAX,
     StreamedResource,
     body_chunk_channel,
+    drain_after_archive,
     extract_resource_stream,
     extract_tarball_entries_streaming,
     stream_extract_channel,
