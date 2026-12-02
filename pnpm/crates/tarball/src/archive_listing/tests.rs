@@ -52,6 +52,7 @@ fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
     assert_eq!(files.unwrap(), [file("tool-1.0.0/tool", true)]);
 }
 
+/// The archive records Unix modes on every host, as one built on Linux does.
 #[test]
 fn a_zip_keeps_its_paths_and_reads_unix_modes() {
     let mut buffer = Vec::new();
@@ -60,6 +61,7 @@ fn a_zip_keeps_its_paths_and_reads_unix_modes() {
         let options = |mode| {
             zip::write::FileOptions::<()>::default()
                 .compression_method(zip::CompressionMethod::Stored)
+                .system(zip::System::Unix)
                 .unix_permissions(mode)
         };
         writer

@@ -1,6 +1,9 @@
 //! The downloads of a `gh-release:` tool.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 use pnpm_github_releases::{
     Release,
@@ -186,7 +189,7 @@ async fn list_archive(
     let files = list_archive_files(&bytes, archive_of(archive.format), url)
         .map_err(|error| ToolResolverError::ListArchive {
             url: url.to_string(),
-            error: error.into(),
+            error: Arc::new(error),
         })?;
     if let Some(cache) = download_cache {
         cache(url, &integrity, bytes);

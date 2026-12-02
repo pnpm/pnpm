@@ -122,7 +122,7 @@ pub enum ToolResolverError {
     ListArchive {
         url: String,
         #[error(source)]
-        error: Arc<pnpm_tarball::TarballError>,
+        error: Arc<dyn std::error::Error + Send + Sync>,
     },
 
     #[diagnostic(transparent)]

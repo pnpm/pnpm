@@ -71,6 +71,7 @@ pub use mem_cache::{
     MemCache,
     alias_available_cache_entry,
 };
+pub use pnpm_lockfile::BinaryArchive;
 pub use pnpm_network::RetryOpts;
 pub use prefetch::*;
 pub use zip_archive::*;
