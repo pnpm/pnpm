@@ -46,7 +46,8 @@ impl Response {
             headers.append(
                 HeaderName::try_from(name)
                     .map_err(|error| Error::new(Kind::Decode, error.to_string()))?,
-                HeaderValue::try_from(value)
+                // Accept non-ASCII values, as the native transport's parser does.
+                HeaderValue::from_bytes(value.as_bytes())
                     .map_err(|error| Error::new(Kind::Decode, error.to_string()))?,
             );
         }
