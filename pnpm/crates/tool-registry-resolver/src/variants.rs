@@ -184,11 +184,12 @@ fn lockfile_targets(target: &Target, build: Build) -> Vec<PlatformAssetTarget> {
         cpu: target.cpu().to_string(),
         libc: libc.map(str::to_string),
     };
-    match (target.goos, target.libc) {
-        ("linux", None) if build == Build::Unmarked => {
+    match (target.goos, target.libc, build) {
+        ("linux", None, Build::Unmarked) => {
             vec![with_libc(None), with_libc(Some(Libc::Musl.as_str()))]
         }
-        (_, Some(Libc::Musl)) => vec![with_libc(Some(Libc::Musl.as_str()))],
+        ("linux", None, Build::Glibc) => vec![with_libc(None)],
+        (_, Some(Libc::Musl), _) => vec![with_libc(Some(Libc::Musl.as_str()))],
         _ => vec![with_libc(None)],
     }
 }
