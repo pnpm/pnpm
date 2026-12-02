@@ -131,3 +131,26 @@ fn a_zip_link_replaces_an_earlier_program_at_its_path() {
     let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
     assert_eq!(files.unwrap(), []);
 }
+
+/// A Windows separator names the same path as a forward slash, as
+/// extraction reads it.
+#[test]
+fn a_zip_path_with_windows_separators_is_one_path() {
+    let mut buffer = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(Cursor::new(&mut buffer));
+        let options = zip::write::FileOptions::<()>::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .system(zip::System::Unix);
+        writer
+            .start_file("bin\\tool", options.unix_permissions(0o755))
+            .unwrap();
+        writer
+            .start_file("bin\\helper", options.unix_permissions(0o755))
+            .unwrap();
+        writer.add_symlink("bin/tool", "../elsewhere", options).unwrap();
+        writer.finish().unwrap();
+    }
+    let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
+    assert_eq!(files.unwrap(), [file("bin/helper", true)]);
+}
