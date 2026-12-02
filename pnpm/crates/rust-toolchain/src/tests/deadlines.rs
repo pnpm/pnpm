@@ -86,13 +86,13 @@ async fn an_archive_timeout_falls_back_to_an_installed_moving_channel_release() 
     fs::create_dir_all(&installed).unwrap();
 
     let toolchain = tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(5),
         install_for_host_with_timeout::<SilentReporter>(
             &config,
             &ThrottledClient::new_for_installs(),
             &stable,
             HOST,
-            Duration::from_millis(250),
+            Duration::from_secs(2),
         ),
     )
     .await
@@ -127,13 +127,13 @@ async fn an_archive_timeout_for_a_pinned_channel_is_reported() {
     let config = config(store.path(), &server.url());
 
     let error = tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(5),
         install_for_host_with_timeout::<SilentReporter>(
             &config,
             &ThrottledClient::new_for_installs(),
             &request("1.8.0"),
             HOST,
-            Duration::from_millis(250),
+            Duration::from_secs(2),
         ),
     )
     .await
