@@ -19,7 +19,7 @@ export function createHostServices (configuration = {}) {
       switch (message.operation) {
       case 'network.request': return request(resources, message, options.signal)
       case 'upload.create': return createUpload(resources)
-      case 'upload.write': return writeUpload(resources.get(message.handle, 'upload'), message.bytes)
+      case 'upload.write': return writeUpload(resources.get(message.handle, 'upload'), message.binary)
       case 'upload.end': return resources.get(message.handle, 'upload').writer.close()
       case 'stream.read': return resources.get(message.handle, 'stream').read(message.maxBytes)
       case 'resource.close': return resources.close(message.handle)
@@ -29,7 +29,7 @@ export function createHostServices (configuration = {}) {
       case 'shell.spawn': return spawnShell(resources, message, {
         signal: options.signal, acquireDescriptor: configuration.acquireDescriptor,
       })
-      case 'process.write': return writeStdin(resources.get(message.handle, 'process'), message.bytes)
+      case 'process.write': return writeStdin(resources.get(message.handle, 'process'), message.binary)
       case 'process.endDetached':
         resources.get(message.handle, 'process').child.stdin?.end()
         return null

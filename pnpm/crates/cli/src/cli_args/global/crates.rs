@@ -32,7 +32,6 @@ use crate::{
 use bins::{
     check_bins_free,
     link_bins,
-    link_bins_with_rustup,
     remove_bin_slots,
 };
 use miette::{
@@ -291,21 +290,11 @@ impl GlobalInstallTarget<'_> {
     /// Whether every executable of `installed` is in its install directory
     /// and has its slot in the global bin directory.
     fn is_linked(&self, installed: &InstalledCrate) -> bool {
-        let runs_with_rustup = installed.record.rustup.is_some();
         installed.record.bins
             .iter()
             .all(|bin| {
-                let slot_is_whole = if runs_with_rustup {
-                    native_shim_is_installed(self.global_bin_dir, bin)
-                } else {
-                    // On Windows, the script a command prompt runs.
-                    !cfg!(windows)
-                        || self.global_bin_dir
-                            .join(format!("{bin}.cmd"))
-                            .is_file()
-                };
                 bin_slot_exists(self.global_bin_dir, bin)
-                    && slot_is_whole
+                    && native_shim_is_installed(self.global_bin_dir, bin)
                     && installed.link
                         .join(BIN_DIR)
                         .join(format!("{bin}{EXE_SUFFIX}"))
@@ -352,13 +341,10 @@ impl GlobalInstallTarget<'_> {
         let record = activation.record;
         let link = link_path(self.global_pkg_dir, &record.name);
         let previous_dir = previous.and_then(|previous| fs::canonicalize(&previous.link).ok());
-        // A bin that changes between a script and an executable is removed
-        // first: the two do not occupy the same files. What the slot holds
-        // says which it is, whatever the previous record says.
+        // A bin that was linked as scripts is removed first: scripts and a
+        // shim do not occupy the same files.
         let keeps_its_files = |bin: &&String| {
-            record.bins.contains(bin)
-                && native_shim_is_installed(self.global_bin_dir, bin)
-                    == record.rustup.is_some()
+            record.bins.contains(bin) && native_shim_is_installed(self.global_bin_dir, bin)
         };
         let stale_bins = previous
             .iter()
@@ -368,10 +354,7 @@ impl GlobalInstallTarget<'_> {
         pnpm_fs::force_symlink_dir(activation.install_dir, &link)
             .into_diagnostic()
             .wrap_err_with(|| format!("link {}", link.display()))?;
-        match &activation.rustup {
-            Some(rustup) => link_bins_with_rustup(self.global_bin_dir, &link, record, rustup),
-            None => link_bins(self.global_bin_dir, link, record),
-        }?;
+        link_bins(self.global_bin_dir, &link, record, activation.rustup.as_ref())?;
         if let Some(previous_dir) = previous_dir {
             let _ = fs::remove_dir_all(previous_dir);
         }

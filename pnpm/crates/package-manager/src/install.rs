@@ -54,6 +54,7 @@ pub use run::{
     FrozenVirtualStoreClean,
     InstallExecution,
     InstallLockfilePolicy,
+    MissingProjectOverrides,
     PreparedFrozenInstall,
     ResolutionInputs,
 };
@@ -502,9 +503,11 @@ pub enum ProjectMutation {
     /// runs. The edited projects run the uninstall stages, not the
     /// install stages.
     UninstallSome,
+    /// Link a dependency into one project and update workspace-wide overrides.
+    Link,
     /// A run that installs no project's manifest: the commands that
     /// only materialize what the lockfile already records
-    /// (`link`, `import`, `rebuild`).
+    /// (`import`, `rebuild`).
     NoInstall,
     /// Populate the store from the lockfile without resolving project inputs.
     Fetch,
@@ -513,7 +516,7 @@ pub enum ProjectMutation {
 impl ProjectMutation {
     #[must_use]
     pub(crate) fn uses_project_manifests(self) -> bool {
-        !matches!(self, Self::NoInstall | Self::Fetch)
+        !matches!(self, Self::Link | Self::NoInstall | Self::Fetch)
     }
 
     /// Whether this run is a full project install (pnpm's

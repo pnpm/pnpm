@@ -116,6 +116,7 @@ pub(super) fn build_resolved_lockfile<Reporter>(
             },
         },
         splice: FilteredSplice {
+            overrides: resolved.overrides.versions_overrider.as_deref(),
             merge_wanted_lockfile: install.lockfiles.merge_wanted,
             real_importer_ids: install.projects.real_ids,
             selected_importer_ids: spliced_selection(&install),
@@ -259,6 +260,7 @@ impl FreshLockfileManifestSettings<'_> {
 /// The previous run's lockfile, spliced back over the importers a
 /// filtered install did not resolve.
 pub(super) struct FilteredSplice<'a> {
+    overrides: Option<&'a crate::VersionsOverrider>,
     /// Intact prior lockfile used when splicing back unselected importers.
     merge_wanted_lockfile: Option<&'a Lockfile>,
     /// Every importer the workspace declares, and the subset this run
@@ -278,6 +280,7 @@ impl FilteredSplice<'_> {
                     real_importer_ids,
                     selected_importer_ids,
                     self.lockfile_dir,
+                    crate::OverriddenDependencyMatcher::missing_project_deletions(self.overrides),
                 )
                 .map_err(InstallWithFreshLockfileError::MergeFilteredWantedLockfile)
             }

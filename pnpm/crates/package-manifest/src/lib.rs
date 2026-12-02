@@ -60,7 +60,9 @@ pub use metadata::{
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,
     find_parent_publish_manifest,
+    linked_publish_directory,
     project_manifest_path,
+    publish_directory,
     published_name,
     publishes_from_directory,
     safe_read_project_manifest_from_dir,

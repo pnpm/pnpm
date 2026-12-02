@@ -179,7 +179,7 @@ impl InstallPackageBySnapshot<'_> {
         .await
     }
 
-    pub(in super::super) async fn fetch_binary<Reporter: self::Reporter>(
+    pub(crate) async fn fetch_binary<Reporter: self::Reporter>(
         &self,
         binary: &BinaryResolution,
         package_key: &PackageKey,
@@ -191,6 +191,7 @@ impl InstallPackageBySnapshot<'_> {
             &download,
             package_key,
             archive_filter_for(package_key),
+            self.fetching.tarball_mem_cache.map(Arc::as_ref),
         )
         .await
     }

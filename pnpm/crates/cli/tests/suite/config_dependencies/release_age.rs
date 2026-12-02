@@ -86,6 +86,32 @@ fn config_dependency_newer_than_minimum_release_age_is_rejected() {
     drop((root, mock_instance));
 }
 
+#[test]
+fn scoped_version_exclusion_admits_only_the_pinned_release() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    declare_config_dependency(&workspace, "^1.0.0");
+    set_minimum_release_age(&workspace, 100 * 365 * 24 * 60);
+    append_workspace_yaml_key(
+        &workspace,
+        "minimumReleaseAgeExclude",
+        "['@pnpm.e2e/bravo-*@1.0.1']",
+    );
+
+    pacquet_at(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(installed_bravo_dep_version(&workspace), "1.0.1");
+    pacquet_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    drop((root, mock_instance));
+}
+
 /// A config dependency is resolved and verified before any config
 /// dependency's `updateConfig` hook runs, so only `pnpm-workspace.yaml` can
 /// exempt it.

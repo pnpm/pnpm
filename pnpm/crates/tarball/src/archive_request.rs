@@ -191,7 +191,7 @@ async fn send_archive_request<'client>(
         reqwest::header::HeaderMap::new(),
     ) {
         let client =
-            http_client.acquire_for_url_with_priority(archive.package_url, options.priority).await;
+            http_client.acquire_for_url_with_priority(archive.package_url, options.priority).await?;
         return Ok((response.await, client));
     }
     let authorize =

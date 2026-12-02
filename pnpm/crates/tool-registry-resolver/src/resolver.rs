@@ -1,0 +1,403 @@
+//! The resolver of registry tools.
+
+pub use result::RESOLVED_VIA;
+
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
+};
+
+use jiff::Timestamp;
+use pnpm_github_releases::{
+    GITHUB_API_URL,
+    GitHubAuth,
+    GithubApi,
+    PAGE_SIZE,
+    Release,
+    SystemEnv,
+};
+use pnpm_lockfile::{
+    LockfileResolution,
+    VariationsResolution,
+};
+use pnpm_network::ThrottledClient;
+use pnpm_resolving_resolver_base::{
+    LatestInfo,
+    LatestQuery,
+    ResolveError,
+    ResolveFuture,
+    ResolveLatestFuture,
+    ResolveOptions,
+    ResolveResult,
+    Resolver,
+    WantedDependency,
+};
+use ssri::Integrity;
+use tokio::sync::OnceCell;
+
+use crate::{
+    entry::Entry,
+    error::ToolResolverError,
+    release::ReleaseError,
+    spec::ToolSpec,
+    variants::{
+        downloads_for,
+        variants,
+    },
+};
+
+mod hashing;
+mod releases;
+mod result;
+
+/// Where the registry's files are read from: `<url>/<revision>/pkgs/...`.
+pub const REGISTRY_URL: &str = "https://raw.githubusercontent.com/aquaproj/aqua-registry";
+
+/// The repository whose releases are the registry's revisions.
+const REGISTRY_REPOSITORY: &str = "aquaproj/aqua-registry";
+
+/// How many pages of a repository's releases are searched.
+const MAX_PAGES: usize = 5;
+
+pub(super) type DownloadCacheFn = dyn Fn(&str, &Integrity, Vec<u8>) + Send + Sync;
+type DownloadCache = Arc<DownloadCacheFn>;
+
+/// Resolves `<alias>@aqua:<name>@<selector>`, where `<name>` is a tool of
+/// the registry.
+#[derive(Clone)]
+pub struct ToolRegistryResolver {
+    http_client: Arc<ThrottledClient>,
+    github: GithubApi,
+    registry_url: String,
+    download_cache: Option<DownloadCache>,
+    cache: Arc<ToolRegistryCache>,
+    resolve_targets: Option<Vec<crate::PlatformSelector>>,
+    required_targets: Vec<crate::PlatformSelector>,
+    refresh_variants: bool,
+}
+
+#[derive(Default)]
+struct ToolRegistryCache {
+    /// The registry revision this resolver reads, chosen once.
+    registry_revision: OnceCell<String>,
+    entries: CacheMap<String, Entry>,
+    release_pages: CacheMap<(String, usize), Vec<Release>>,
+    releases_by_tag: CacheMap<(String, String), Option<Release>>,
+}
+
+struct CacheMap<Key, Value>(Mutex<HashMap<Key, Arc<OnceCell<Arc<Value>>>>>);
+
+impl<Key, Value> Default for CacheMap<Key, Value> {
+    fn default() -> Self {
+        Self(Mutex::new(HashMap::new()))
+    }
+}
+
+impl<Key: Eq + std::hash::Hash + Send + Sync, Value: Send + Sync> CacheMap<Key, Value> {
+    async fn get_or_try_init<Error, Fut>(
+        &self,
+        key: Key,
+        init: impl FnOnce() -> Fut + Send,
+    ) -> Result<Arc<Value>, Error>
+    where
+        Fut: std::future::Future<Output = Result<Value, Error>> + Send,
+    {
+        let cell = {
+            let mut map = self.0.lock().expect("tool registry cache lock poisoned");
+            Arc::clone(map.entry(key).or_default())
+        };
+        cell.get_or_try_init(|| async move { init().await.map(Arc::new) }).await
+            .map(Arc::clone)
+    }
+}
+
+impl ToolRegistryResolver {
+    /// `auth` says whether a GitHub token from the environment may
+    /// be sent to GitHub's API.
+    #[must_use]
+    pub fn new(http_client: Arc<ThrottledClient>, auth: GitHubAuth) -> Self {
+        Self {
+            refresh_variants: false,
+            resolve_targets: None,
+            required_targets: Vec::new(),
+            http_client,
+            github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
+            registry_url: REGISTRY_URL.to_string(),
+            download_cache: None,
+            cache: Arc::default(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_platforms(
+        mut self,
+        resolve: Option<Vec<crate::PlatformSelector>>,
+        required: Vec<crate::PlatformSelector>,
+    ) -> Self {
+        self.resolve_targets = resolve;
+        self.required_targets = required;
+        self
+    }
+
+    /// Refresh the downloads of a locked version after lockfile coverage changes.
+    #[must_use]
+    pub fn with_variant_refresh(mut self, refresh: bool) -> Self {
+        self.refresh_variants = refresh;
+        self
+    }
+
+    /// Read releases and the registry from other addresses. No credential
+    /// is sent to them.
+    #[must_use]
+    pub fn with_sources(mut self, github_api_url: &str, registry_url: &str) -> Self {
+        self.github = GithubApi::new::<SystemEnv>(github_api_url, GitHubAuth::Anonymous);
+        self.registry_url = registry_url.trim_end_matches('/').to_string();
+        self
+    }
+
+    /// Forward downloaded binary bytes to `cache` after computing their integrity.
+    #[must_use]
+    pub fn with_download_cache(
+        mut self,
+        cache: impl Fn(&str, &Integrity, Vec<u8>) + Send + Sync + 'static,
+    ) -> Self {
+        self.download_cache = Some(Arc::new(cache));
+        self
+    }
+}
+
+impl Resolver for ToolRegistryResolver {
+    fn resolve<'a>(
+        &'a self,
+        wanted_dependency: &'a WantedDependency,
+        opts: &'a ResolveOptions,
+    ) -> ResolveFuture<'a> {
+        Box::pin(self.resolve_impl(wanted_dependency, opts))
+    }
+
+    fn resolve_latest<'a>(
+        &'a self,
+        query: &'a LatestQuery,
+        opts: &'a ResolveOptions,
+    ) -> ResolveLatestFuture<'a> {
+        Box::pin(self.resolve_latest_impl(query, opts))
+    }
+}
+
+fn boxed(error: ToolResolverError) -> ResolveError {
+    Box::new(error)
+}
+
+impl ToolRegistryResolver {
+    async fn resolve_impl(
+        &self,
+        wanted_dependency: &WantedDependency,
+        opts: &ResolveOptions,
+    ) -> Result<Option<ResolveResult>, ResolveError> {
+        let Some(spec) = requested_tool(wanted_dependency) else {
+            return Ok(None);
+        };
+        let locked = opts.refresh.kept_runtime();
+        if !self.refresh_variants
+            && let Some((current, version)) = locked
+        {
+            if let LockfileResolution::Variations(variants) = &current.resolution {
+                self.check_required(&variants.variants, spec.name, version)?;
+            }
+            let kept = result::Resolved { version, resolution: current.resolution.clone() };
+            return Ok(Some(kept.into_result(wanted_dependency, &spec, None)));
+        }
+        let cutoff = opts.policy.published_by;
+        let entry = self.entry(&spec, cutoff).await?;
+        let release_spec = locked.map_or(spec, |(_, version)| ToolSpec {
+            selector: version
+                .rsplit('@')
+                .next()
+                .unwrap_or(version),
+            ..spec
+        });
+        let (release, version) =
+            self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
+        let entry = versioned(&entry, &spec, &release)?;
+        let variants = if opts.specifier.calc_specifier {
+            Vec::new()
+        } else {
+            self.variants(&spec, &entry, (&release, &version)).await?
+        };
+        let resolved = result::Resolved {
+            version: &version,
+            resolution: LockfileResolution::Variations(VariationsResolution { variants }),
+        };
+        let published_at = release.published_at.clone();
+        Ok(Some(resolved.into_result(wanted_dependency, &spec, published_at)))
+    }
+
+    async fn resolve_latest_impl(
+        &self,
+        query: &LatestQuery,
+        opts: &ResolveOptions,
+    ) -> Result<Option<LatestInfo>, ResolveError> {
+        let Some(spec) = requested_tool(&query.wanted_dependency) else {
+            return Ok(None);
+        };
+        let selector = if query.compatible { spec.selector } else { "latest" };
+        let spec = ToolSpec { selector, ..spec };
+        let cutoff = opts.policy.published_by;
+        let entry = self.entry(&spec, cutoff).await?;
+        let latest = match self.release(&spec, &entry, cutoff).await {
+            Ok((_, version)) => Some(version),
+            Err(
+                ToolResolverError::NoMatchingVersion { .. }
+                | ToolResolverError::NoMatureMatchingVersion { .. },
+            ) => None,
+            Err(error) => return Err(boxed(error)),
+        };
+        Ok(Some(LatestInfo {
+            latest_manifest: latest.map(|version| {
+                Arc::new(serde_json::json!({"name": spec.short_name(), "version": version}))
+            }),
+        }))
+    }
+
+    /// The registry's entry of the tool, at the revision this resolver reads.
+    async fn entry(
+        &self,
+        spec: &ToolSpec<'_>,
+        cutoff: Option<Timestamp>,
+    ) -> Result<Arc<Entry>, ResolveError> {
+        let revision =
+            self.cache.registry_revision.get_or_try_init(|| self.newest_registry_revision(cutoff))
+                .await?;
+        let url = format!("{}/{revision}/pkgs/{}/registry.yaml", self.registry_url, spec.name);
+        let name = spec.name;
+        self.cache.entries.get_or_try_init(url.clone(), || async move {
+            let yaml = self.github
+                .get(&self.http_client, &url)
+                .await
+                .map_err(ReleaseError::from)
+                .map_err(ToolResolverError::Release)
+                .map_err(boxed)?;
+            Entry::parse(&yaml)
+                .map_err(|reason| {
+                    boxed(ToolResolverError::Entry { name: name.to_string(), reason })
+                })
+        })
+        .await
+    }
+
+    /// The newest release of the registry that was published by `cutoff`, so
+    /// that a change to the registry waits as long as a new version of a
+    /// package does.
+    async fn newest_registry_revision(
+        &self,
+        cutoff: Option<Timestamp>,
+    ) -> Result<String, ResolveError> {
+        let is_allowed = |release: &&Release| match cutoff {
+            Some(cutoff) => release
+                .published_time()
+                .is_some_and(|published_at| published_at <= cutoff),
+            None => true,
+        };
+        for page in 1..=MAX_PAGES {
+            let releases = self.releases_page(REGISTRY_REPOSITORY, page).await.map_err(boxed)?;
+            if let Some(release) = releases.iter().find(is_allowed) {
+                return Ok(release.tag.clone());
+            }
+            if releases.len() < PAGE_SIZE {
+                break;
+            }
+        }
+        Err(boxed(ToolResolverError::NoRegistryRevision))
+    }
+
+    /// The lockfile variants of `release`, with a hash for each. `entry` holds
+    /// the fields of the release's version.
+    async fn variants(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        (release, version): (&Release, &str),
+    ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
+        let name = spec.name.to_string();
+        let mut downloads =
+            downloads_for(entry, release, &result::host(), self.resolve_targets.as_deref())
+                .map_err(|reason| {
+                    let version = version.to_string();
+                    boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
+                })?;
+        hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
+            .await
+            .map_err(boxed)?;
+        let variants = variants(&downloads, self.resolve_targets.as_deref());
+        self.check_required(&variants, &name, version)?;
+        if variants.is_empty() {
+            let version = version.to_string();
+            return Err(boxed(ToolResolverError::NoDownloads { name, version }));
+        }
+        Ok(variants)
+    }
+}
+
+impl ToolRegistryResolver {
+    fn check_required(
+        &self,
+        variants: &[pnpm_lockfile::PlatformAssetResolution],
+        name: &str,
+        version: &str,
+    ) -> Result<(), ResolveError> {
+        if let Some(target) = self.required_targets
+            .iter()
+            .find(|target| pnpm_lockfile::select_platform_variant(variants, target).is_none())
+        {
+            let suffix = target.libc
+                .as_deref()
+                .map(|libc| format!("-{libc}"))
+                .unwrap_or_default();
+            return Err(boxed(ToolResolverError::MissingRequiredTarget {
+                name: name.to_string(),
+                version: version.to_string(),
+                target: format!("{}-{}{suffix}", target.os, target.cpu),
+            }));
+        }
+        Ok(())
+    }
+
+    /// The version `spec` selects, with a download for at least one resolved platform.
+    pub async fn selected_version(
+        &self,
+        spec: &ToolSpec<'_>,
+        cutoff: Option<Timestamp>,
+    ) -> Result<String, ResolveError> {
+        let entry = self.entry(spec, cutoff).await?;
+        let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let entry = versioned(&entry, spec, &release)?;
+        let downloads =
+            downloads_for(&entry, &release, &result::host(), self.resolve_targets.as_deref())
+                .map_err(|reason| {
+                    let (name, version) = (spec.name.to_string(), version.clone());
+                    boxed(ToolResolverError::NotInstallable { name, version, reason })
+                })?;
+        if downloads.is_empty() {
+            let name = spec.name.to_string();
+            return Err(boxed(ToolResolverError::NoDownloads { name, version }));
+        }
+        Ok(version)
+    }
+}
+
+/// The fields of `entry` that apply to the version of `release`.
+fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<Entry, ResolveError> {
+    entry
+        .for_version(&release.tag)
+        .map_err(|reason| boxed(ToolResolverError::Entry { name: spec.name.to_string(), reason }))
+}
+
+fn requested_tool(wanted_dependency: &WantedDependency) -> Option<ToolSpec<'_>> {
+    ToolSpec::parse(wanted_dependency.bare_specifier.as_deref()?)
+}
+
+#[cfg(test)]
+mod tests;

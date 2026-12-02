@@ -843,6 +843,18 @@ jobs:
           test "$(command -v node-gyp)" = "$dist/node-gyp-bin/node-gyp"
           test "$npm_config_node_gyp" = "$dist/node_modules/node-gyp/bin/node-gyp.js"
           node-gyp --version
+          mkdir -p fixture/include/node headers
+          echo '/* fixture */' > fixture/include/node/example.h
+          tar -czf - fixture | node -e '
+            const { createRequire } = require("node:module")
+            const { pipeline } = require("node:stream/promises")
+            const tar = createRequire(process.env.npm_config_node_gyp)("tar")
+            pipeline(process.stdin, tar.extract({ cwd: "headers", strip: 1 })).catch(error => {
+              console.error(error)
+              process.exitCode = 1
+            })
+          '
+          cmp fixture/include/node/example.h headers/include/node/example.h
           SH
             "$smoke_dir/node_modules/pnpm/pnpm" run probe
           )
@@ -1227,7 +1239,7 @@ jobs:
         # scripts fetch them by these exact names. Draft so a maintainer
         # publishes it deliberately. The Tag workflow (update-latest.yml) moves
         # the "Latest" badge along with the npm `latest` dist-tag.
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5 # zizmor: ignore[superfluous-actions]
         with:
           draft: true
           prerelease: ${{ contains(needs.plan.outputs.rust_version, '-') }}
@@ -1830,7 +1842,7 @@ jobs:
         # byte-for-byte as attested there. Draft so a maintainer publishes it
         # deliberately; `make_latest: false` keeps a pnpr release off the
         # repository's "Latest" badge, which tracks the stable pnpm CLI.
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5 # zizmor: ignore[superfluous-actions]
         with:
           draft: true
           prerelease: ${{ contains(needs.plan.outputs.pnpr_version, '-') }}

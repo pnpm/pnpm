@@ -24,11 +24,11 @@ use crate::{
     entry::{
         EntryFields,
         EntryIo,
+        EntryPax,
     },
     error::TarError,
     header::BLOCK_SIZE,
     other,
-    pax::*,
 };
 
 /// A top-level representation of an archive file.
@@ -73,7 +73,7 @@ struct EntriesFields<'a> {
     read_header: bool,
     skipped_block: bool,
     /// The header fields that global PAX records have set so far.
-    global_pax_field_keys: HashSet<String>,
+    global_pax_field_keys: HashSet<&'static str>,
 }
 
 impl<R: Read> Archive<R> {
@@ -332,7 +332,7 @@ impl<'a, R: Read> Iterator for Entries<'a, R> {
 impl<'a> EntriesFields<'a> {
     fn next_entry_raw(
         &mut self,
-        pax_extensions: Option<&[u8]>,
+        pax_extensions: Option<&agreement::PaxHeader>,
     ) -> io::Result<Option<Entry<'a, io::Empty>>> {
         let mut header = Header::new_old();
         let read_like_node_tar = self.archive.inner.read_like_node_tar;
@@ -353,8 +353,9 @@ impl<'a> EntriesFields<'a> {
             // end of the archive.
             let block = header.as_bytes();
             if read_like_node_tar && agreement::is_null_block(block) {
-                // node-tar ends the archive at two null blocks in a row, and
-                // reads a header after a single one.
+                // node-tar ends the archive at two null blocks with only
+                // undecodable blocks between them, and reads a header after
+                // a single one.
                 if saw_null_block && !self.archive.inner.ignore_zeros {
                     self.archive.inner.ended_at_end_marker.set(true);
                     return self.end_of_input();
@@ -362,14 +363,14 @@ impl<'a> EntriesFields<'a> {
                 saw_null_block = true;
                 continue;
             }
-            saw_null_block = false;
             if read_like_node_tar {
-                // node-tar skips a block it cannot read as a header.
-                if !self.reads_as_node_tar_header(block, pax_extensions) {
-                    self.skipped_block = true;
-                    continue;
+                match self.read_node_tar_header(block, pax_extensions) {
+                    agreement::HeaderRead::Header => break,
+                    agreement::HeaderRead::ChecksumFailure => saw_null_block = false,
+                    agreement::HeaderRead::Undecodable => {}
                 }
-                break;
+                self.skipped_block = true;
+                continue;
             }
             if !block.iter().all(|byte| *byte == 0) {
                 break;
@@ -412,24 +413,19 @@ impl<'a> EntriesFields<'a> {
             || entry_type.is_pax_local_extensions()
             || entry_type.is_pax_global_extensions();
 
-        let mut pax_size: Option<u64> = None;
-        if let Some(pax_extensions_ref) = pax_extensions.filter(|_| !is_extension_header) {
-            pax_size = agreement::pax_size(pax_extensions_ref)?;
-
-            if let Some(pax_uid) = pax_extensions_value(pax_extensions_ref, PAX_UID) {
-                header.set_uid(pax_uid);
-            }
-
-            if let Some(pax_gid) = pax_extensions_value(pax_extensions_ref, PAX_GID) {
-                header.set_gid(pax_gid);
-            }
+        let pax = pax_extensions.filter(|_| !is_extension_header);
+        if let Some(uid) = pax.and_then(|fields| fields.uid) {
+            header.set_uid(uid);
+        }
+        if let Some(gid) = pax.and_then(|fields| fields.gid) {
+            header.set_gid(gid);
         }
 
         let file_pos = self.next;
         // If this exists, it must override the header size. Disagreement among
         // parsers allows construction of malicious archives that appear different
         // when parsed.
-        let mut size = match pax_size {
+        let mut size = match pax.and_then(|fields| fields.size) {
             Some(pax_size) => pax_size,
             None if self.archive.inner.read_like_node_tar => {
                 agreement::header_size(&header.as_old().size)
@@ -494,16 +490,14 @@ impl<'a> EntriesFields<'a> {
 
     /// Whether node-tar reads `block` as a header, rather than skipping it,
     /// with `pax_extensions` and the global PAX records pending.
-    fn reads_as_node_tar_header(
+    fn read_node_tar_header(
         &self,
         block: &[u8; BLOCK_SIZE as usize],
-        pax_extensions: Option<&[u8]>,
-    ) -> bool {
-        agreement::reads_as_header(block, |key| {
+        pax_extensions: Option<&agreement::PaxHeader>,
+    ) -> agreement::HeaderRead {
+        agreement::read_header(block, |key| {
             self.global_pax_field_keys.contains(key)
-                || pax_extensions.is_some_and(|records| {
-                    agreement::pax_field_keys(records).any(|set| set == key)
-                })
+                || pax_extensions.is_some_and(|pax| pax.header_keys.contains(key))
         })
     }
 
@@ -530,14 +524,6 @@ impl<'a> EntriesFields<'a> {
         Some(limit.map_or(node_tar_limit, |limit| limit.min(node_tar_limit)))
     }
 
-    fn keep_last_pax_records(&self, records: Vec<u8>) -> io::Result<Vec<u8>> {
-        if self.archive.inner.read_like_node_tar {
-            agreement::keep_last_pax_records(&records)
-        } else {
-            Ok(records)
-        }
-    }
-
     fn next_entry(&mut self) -> io::Result<Option<Entry<'a, io::Empty>>> {
         if self.raw {
             return self.next_entry_raw(None);
@@ -549,7 +535,7 @@ impl<'a> EntriesFields<'a> {
         let mut processed = 0;
         loop {
             processed += 1;
-            let entry = match self.next_entry_raw(pax_extensions.as_deref())? {
+            let entry = match self.next_entry_raw(pax_extensions.as_ref())? {
                 Some(entry) => entry,
                 None if processed > 1 => {
                     return Err(other(
@@ -581,13 +567,13 @@ impl<'a> EntriesFields<'a> {
                     ));
                 }
                 let mut fields = EntryFields::from(entry);
-                let records = fields.read_all()?;
-                let records = self.keep_last_pax_records(records)?;
-                agreement::check_pax_records(&records, true)?;
-                self.global_pax_field_keys.extend(
-                    agreement::pax_field_keys(&records).map(str::to_string),
-                );
-                fields.pax_extensions = Some(records);
+                let pax = agreement::PaxHeader::parse(
+                    &fields.read_all()?,
+                    true,
+                    self.archive.inner.read_like_node_tar,
+                )?;
+                self.global_pax_field_keys.extend(&pax.header_keys);
+                fields.pax_extensions = Some(EntryPax::Parsed(Box::new(pax)));
                 return Ok(Some(fields.into_entry()));
             }
 
@@ -633,9 +619,11 @@ impl<'a> EntriesFields<'a> {
                     ));
                 }
                 let records = EntryFields::from(entry).read_all()?;
-                let records = self.keep_last_pax_records(records)?;
-                agreement::check_pax_records(&records, false)?;
-                pax_extensions = Some(records);
+                pax_extensions = Some(agreement::PaxHeader::parse(
+                    &records,
+                    false,
+                    self.archive.inner.read_like_node_tar,
+                )?);
                 continue;
             }
 
@@ -651,22 +639,16 @@ impl<'a> EntriesFields<'a> {
                 return Ok(Some(fields.into_entry()));
             }
 
-            let has_long_and_pax_name = {
-                let pax_has = |key: &str| {
-                    pax_extensions
-                        .as_deref()
-                        .is_some_and(|records| {
-                            PaxExtensions::new(records)
-                                .any(|record| record.is_ok_and(|record| record.key() == Ok(key)))
-                        })
-                };
-                (gnu_longname.is_some() && pax_has(PAX_PATH))
-                    || (gnu_longlink.is_some() && pax_has(PAX_LINKPATH))
-            };
+            let has_long_and_pax_name = pax_extensions
+                .as_ref()
+                .is_some_and(|pax| {
+                    (gnu_longname.is_some() && pax.path.is_some())
+                        || (gnu_longlink.is_some() && pax.link_path.is_some())
+                });
             let mut fields = EntryFields::from(entry);
             fields.long_pathname = gnu_longname;
             fields.long_linkname = gnu_longlink;
-            fields.pax_extensions = pax_extensions;
+            fields.pax_extensions = pax_extensions.map(|pax| EntryPax::Parsed(Box::new(pax)));
             agreement::check_resolved_entry(
                 typeflag,
                 fields.size,

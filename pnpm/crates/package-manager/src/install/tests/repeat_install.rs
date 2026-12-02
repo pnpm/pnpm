@@ -164,6 +164,7 @@ async fn optimistic_repeat_install_skips_entire_pipeline_when_state_is_fresh() {
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
             kept_settings: None,
+            side_effects_cache_key: None,
         },
         vouched: &crate::install_state::validation::Vouched::All,
     });
@@ -314,6 +315,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
             kept_settings: None,
+            side_effects_cache_key: None,
         },
         vouched: &crate::install_state::validation::Vouched::All,
     });
@@ -452,6 +454,7 @@ async fn partial_install_disables_optimistic_short_circuit() {
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
             kept_settings: None,
+            side_effects_cache_key: None,
         },
         vouched: &crate::install_state::validation::Vouched::All,
     });

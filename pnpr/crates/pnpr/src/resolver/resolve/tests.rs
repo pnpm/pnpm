@@ -398,10 +398,15 @@ fn assert_workspace_link(lockfile: &Lockfile, importer: &str, alias: &str, expec
 
 #[test]
 fn allowed_picks_include_only_new_exact_exclusions() {
-    let requested = vec!["old-pkg@1.0.0".to_string(), "already-excluded".to_string()];
+    let requested =
+        vec!["@scope/tool-*@1.0.0 || 2.0.0".to_string(), "already-excluded".to_string()];
     let picks = super::newly_allowed_picks(
         Some(&requested),
-        &["old-pkg@1.0.0".to_string(), "new-pkg@2.0.0".to_string(), "already-excluded".to_string()],
+        &[
+            "@scope/tool-*@2.0.0 || 1.0.0".to_string(),
+            "new-pkg@2.0.0".to_string(),
+            "already-excluded".to_string(),
+        ],
     )
     .unwrap();
 

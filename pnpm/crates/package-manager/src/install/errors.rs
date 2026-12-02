@@ -71,6 +71,9 @@ pub enum InstallError {
     #[diagnostic(transparent)]
     StoreLock(#[error(source)] pnpm_store_dir::StoreLockError),
 
+    #[diagnostic(transparent)]
+    SideEffectsCacheKey(#[error(source)] pnpm_deps_restorer::SideEffectsCacheKeyError),
+
     /// A path named by the `pnpmfile` setting is not on disk. pnpm reports the
     /// same code and message from `requireHooks`.
     #[diagnostic(code(ERR_PNPM_PNPMFILE_NOT_FOUND))]
@@ -80,6 +83,12 @@ pub enum InstallError {
     )]
     #[diagnostic(code(ERR_PNPM_NO_LOCKFILE))]
     NoLockfile,
+
+    #[display(
+        "Cannot update {dependency} for missing project {project}. The lockfile does not record the project's name and version or the dependency's original range before overrides. Check out {project} or run the install in a full checkout."
+    )]
+    #[diagnostic(code(ERR_PNPM_MISSING_PROJECT_OVERRIDE))]
+    MissingProjectOverride { project: String, dependency: String },
 
     /// The command stops at the first failure, and the install of another
     /// workspace project, such as one this project depends on, failed before
@@ -535,6 +544,12 @@ pub enum InstallError {
     #[display("Cannot generate a pnpm-lock.yaml because lockfile is set to false")]
     #[diagnostic(code(ERR_PNPM_CONFIG_CONFLICT_LOCKFILE_ONLY_WITH_NO_LOCKFILE))]
     ConfigConflictLockfileOnlyWithNoLockfile,
+
+    #[display(
+        "supportedArchitectures.fetch target current ({host}) is outside supportedArchitectures.resolve"
+    )]
+    #[diagnostic(code(ERR_PNPM_UNSUPPORTED_PLATFORM))]
+    UncoveredFetchHost { host: String },
 
     /// `--force` was requested together with `frozenStore`. Force
     /// re-imports packages into the store, which `frozenStore` opens

@@ -248,6 +248,12 @@ pub fn load_install_pnpmfiles(
     }
 }
 
+#[cfg(feature = "runtime-provisioning")]
+pub(crate) type SharedToolResolver =
+    std::sync::Arc<pnpm_tool_registry_resolver::ToolRegistryResolver>;
+#[cfg(not(feature = "runtime-provisioning"))]
+pub(crate) type SharedToolResolver = std::sync::Arc<dyn pnpm_resolving_resolver_base::Resolver>;
+
 /// The pnpmfiles [`load_install_pnpmfiles`] would load, without loading them.
 #[must_use]
 pub fn find_install_pnpmfiles(

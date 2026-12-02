@@ -111,7 +111,10 @@ async fn is_staged(
     integrity: &str,
 ) -> Result<bool, StagingError> {
     let url = staging_url(registry, integrity)?;
-    let guard = client.acquire_for_url(&url).await;
+    let guard = client
+        .acquire_for_url(&url)
+        .await
+        .map_err(|error| staging_failure(registry, integrity.to_owned(), error.to_string()))?;
     let mut head = guard.head(&url);
     if let Some(authorization) = authorization {
         head = head.header("authorization", authorization);
@@ -146,7 +149,10 @@ async fn upload_archive(
     archive: &StagedArchive<'_>,
 ) -> Result<(), StagingError> {
     let url = staging_url(registry, &archive.integrity)?;
-    let guard = client.acquire_for_url(&url).await;
+    let guard = client
+        .acquire_for_url(&url)
+        .await
+        .map_err(|error| staging_failure(registry, archive.integrity.clone(), error.to_string()))?;
     let mut put = guard
         .put(&url)
         .header("content-type", "application/octet-stream")

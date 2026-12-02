@@ -142,6 +142,7 @@ struct PrefetchPlatform {
 }
 
 struct PrefetchRunPolicy {
+    resolve_platform: Option<pnpm_resolving_deps_resolver::OptionalPlatformFilter>,
     downloads: bool,
     custom_session: Option<Arc<CustomFetcherSession>>,
     tracked: Option<Arc<crate::PrefetchDownloads>>,
@@ -355,26 +356,46 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
         wanted_dependency: &WantedDependency,
         result: &ResolveResult,
     ) -> bool {
-        if !wanted_dependency.optional.unwrap_or(false) || !is_remote_tarball(&result.resolution) {
+        if !is_remote_tarball(&result.resolution) {
             return false;
         }
-        let manifest = crate::platform_manifest_from_resolve_result(
-            result,
-            wanted_dependency.alias.as_deref(),
-        );
+        self.ctx.policy.resolve_platform
+            .as_ref()
+            .is_some_and(|accepts| !accepts(result))
+            || (wanted_dependency.optional.unwrap_or(false)
+                && !self.ctx.platform.accepts(result, wanted_dependency.alias.as_deref()))
+    }
+}
+
+impl PrefetchPlatform {
+    fn accepts(&self, result: &ResolveResult, alias: Option<&str>) -> bool {
+        let manifest = crate::platform_manifest_from_resolve_result(result, alias);
         let manifest = crate::manifest_with_inferred_platform(&manifest);
-        !platform_is_supported(
+        platform_is_supported(
             WantedPlatformRef {
                 os: manifest.os.as_deref(),
                 cpu: manifest.cpu.as_deref(),
                 libc: manifest.libc.as_deref(),
             },
-            self.ctx.platform.supported_architectures.as_ref(),
-            self.ctx.platform.os,
-            self.ctx.platform.cpu,
-            self.ctx.platform.libc,
+            self.supported_architectures.as_ref(),
+            self.os,
+            self.cpu,
+            self.libc,
         )
     }
+}
+
+pub(crate) fn optional_platform_filter(
+    config: &Config,
+) -> Option<pnpm_resolving_deps_resolver::OptionalPlatformFilter> {
+    let targets = config.architecture_policy()?.resolve.as_ref()?;
+    let platform = PrefetchPlatform {
+        supported_architectures: Some(SupportedArchitectures::Platforms(targets.clone())),
+        os: pnpm_graph_hasher::host_platform(),
+        cpu: pnpm_graph_hasher::host_arch(),
+        libc: pnpm_graph_hasher::host_libc(),
+    };
+    Some(Arc::new(move |result| platform.accepts(result, None)))
 }
 
 impl OwnedFetchCtx {
@@ -441,6 +462,7 @@ fn owned_fetch_context(prefetch_ctx: &PrefetchContext<'_>) -> OwnedFetchCtx {
             libc: pnpm_graph_hasher::host_libc(),
         },
         policy: PrefetchRunPolicy {
+            resolve_platform: optional_platform_filter(config),
             downloads: *prefetch_downloads,
             custom_session: custom_fetcher_session.cloned(),
             tracked: tracked.cloned(),

@@ -41,7 +41,10 @@ impl Policy {
         Self(Arc::new(callback))
     }
     pub(crate) fn apply(&self, url: &Url, previous: &[Url]) -> Action {
-        (self.0)(Attempt { url, previous })
+        self.redirect(Attempt { url, previous })
+    }
+    pub fn redirect(&self, attempt: Attempt<'_>) -> Action {
+        (self.0)(attempt)
     }
 }
 impl Default for Policy {

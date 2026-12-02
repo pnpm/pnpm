@@ -229,11 +229,10 @@ pub struct PriorMaterialization<'a> {
     pub hoisted_locations: Option<&'a crate::HoistedLocations>,
     /// See [`crate::PriorLinkState::previously_skipped`].
     pub previously_skipped: &'a crate::SkippedSnapshots,
-    /// `allowBuilds` changed since the previous install: a build it
-    /// ignored may now be allowed, or one it ran may no longer be. The
-    /// hoisted linker then hands every package to the build phase, present
-    /// or not. See [`crate::PriorHoistedState::build_present_packages`].
-    pub allow_builds_changed: bool,
+    /// How the builds the previous install ran differ from the ones this
+    /// install runs. A rebuild turns [`crate::PresentBuilds::Kept`] into
+    /// [`crate::PresentBuilds::Rebuilt`].
+    pub present_builds: crate::PresentBuilds,
     /// See [`crate::PriorHoistedState::unbuilt_builds`].
     pub unbuilt_builds: &'a crate::UnbuiltBuilds,
     /// See [`crate::PruneStaleModules::prune_orphans`].
@@ -275,7 +274,12 @@ impl<'a> PriorMaterialization<'a> {
             hoisted_dependencies: self.hoisted_dependencies,
             hoisted_locations: self.hoisted_locations,
             rebuild: self.rebuild,
-            build_present_packages: self.rebuild.is_some() || self.allow_builds_changed,
+            present_builds: match self.present_builds {
+                crate::PresentBuilds::Kept if self.rebuild.is_some() => {
+                    crate::PresentBuilds::Rebuilt
+                }
+                present_builds => present_builds,
+            },
             unbuilt_builds: self.unbuilt_builds,
             previously_skipped: self.previously_skipped,
         }

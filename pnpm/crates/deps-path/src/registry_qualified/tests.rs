@@ -44,6 +44,7 @@ fn an_alias_shadows_a_case_insensitive_prefix_in_any_case() {
     assert!(shadows_reserved_version_prefix("PKG"));
     assert!(shadows_reserved_version_prefix("Pkg"));
     assert!(shadows_reserved_version_prefix("npm"));
+    assert!(shadows_reserved_version_prefix("aqua"));
     // `npm:` is read exactly, so `Npm:lodash` names a registry called `Npm`.
     assert!(!shadows_reserved_version_prefix("Npm"));
     assert!(!shadows_reserved_version_prefix("work"));

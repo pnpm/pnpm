@@ -145,3 +145,4 @@ mod readable_settings;
 mod no_proxy;
 
 mod side_effects_cache_exclude;
+mod side_effects_cache_key;

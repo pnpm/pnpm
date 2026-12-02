@@ -296,7 +296,7 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     );
     let skipped = crate::SkippedSnapshots::new();
     let logged_methods = AtomicU8::new(0);
-    let verified_files_cache = SharedVerifiedFilesCache::default();
+    let verified_files_cache = pnpm_store_dir::SharedVerifiedFilesCache::default();
 
     // Cold install: fetch the fixture, synthesize the manifest, queue the row.
     let cold_cas_paths = super::super::InstallPackageBySnapshot {
@@ -483,4 +483,127 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     );
 
     drop((store_tmp, archive_tmp));
+}
+
+#[tokio::test]
+async fn fetch_binary_resolution_to_cas_reuses_mem_cache_and_rejects_mismatch() {
+    let store_tmp = tempfile::tempdir().unwrap();
+    let config = leaked_offline_config("https://registry.test", store_tmp.path());
+    let (writer, writer_task) = pnpm_store_dir::StoreIndexWriter::spawn(&config.store_dir);
+    let http_client = pnpm_network::ThrottledClient::default();
+    let verified_files_cache = pnpm_store_dir::SharedVerifiedFilesCache::default();
+    let download = pnpm_tarball::IngestTarballToStore {
+        fetching: pnpm_tarball::ArchiveFetchOptions {
+            http_client: &http_client,
+            retry_opts: config.retry_opts(),
+            offline: true,
+            tar_limits: pnpm_tarball::TarLimits::default(),
+            auth_headers: &config.auth_headers,
+        },
+        package: pnpm_tarball::TarballPackage {
+            integrity_kind: pnpm_tarball::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: "",
+            id: "tool@aqua:acme/tool@1.0.0",
+        },
+        store: pnpm_tarball::ArchiveStoreContext {
+            dir: std::borrow::Cow::Borrowed(&config.store_dir),
+            index: None,
+            index_writer: Some(std::sync::Arc::clone(&writer)),
+            prefetched_cas_paths: None,
+            verify_integrity: true,
+            strict_pkg_content_check: false,
+            verified_files_cache,
+        },
+        requester: "/project",
+        ignore_file_pattern: None,
+        progress_reported: None,
+        store_projection: pnpm_tarball::ArchiveStoreProjection::RawArchive,
+    };
+
+    let mem_cache = pnpm_tarball::MemCache::new();
+    let package_key: PackageKey = "tool@aqua:acme/tool@1.0.0".parse().unwrap();
+
+    // Single-file binary served from MemCache without hitting the network.
+    let file_bytes = b"#!/bin/sh\necho ok\n".to_vec();
+    let file_integrity = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(&file_bytes)
+        .result();
+    let file_url = "https://example.invalid/tool";
+    mem_cache.insert_binary_download(file_url, &file_integrity, file_bytes);
+    let file_binary = BinaryResolution {
+        archive: BinaryArchive::File,
+        url: file_url.to_string(),
+        integrity: file_integrity.clone(),
+        bin: BinarySpec::Single("bin/tool".to_string()),
+        prefix: None,
+    };
+    let file_paths = crate::install_package_by_snapshot::runtime::fetch_binary_resolution_to_cas::<
+        pnpm_reporter::SilentReporter,
+    >(&file_binary, &download, &package_key, None, Some(&mem_cache))
+    .await
+    .expect("single-file binary should ingest from MemCache");
+    assert!(file_paths.contains_key("bin/tool"));
+    assert!(file_paths.contains_key("package.json"));
+
+    // Tarball binary served from MemCache without hitting the network.
+    let mut tar_buf = Vec::new();
+    {
+        let encoder = flate2::write::GzEncoder::new(&mut tar_buf, flate2::Compression::default());
+        let mut tar = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        let data = b"tarball-bin";
+        header.set_size(data.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, "tool-v1.0.0/bin/tool", data.as_slice()).unwrap();
+        tar.into_inner()
+            .unwrap()
+            .finish()
+            .unwrap();
+    }
+    let tar_integrity = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(&tar_buf)
+        .result();
+    let tar_url = "https://example.invalid/tool.tar.gz";
+    mem_cache.insert_binary_download(tar_url, &tar_integrity, tar_buf);
+    let tar_binary = BinaryResolution {
+        archive: BinaryArchive::Tarball,
+        url: tar_url.to_string(),
+        integrity: tar_integrity,
+        bin: BinarySpec::Single("bin/tool".to_string()),
+        prefix: None,
+    };
+    let tar_paths = crate::install_package_by_snapshot::runtime::fetch_binary_resolution_to_cas::<
+        pnpm_reporter::SilentReporter,
+    >(&tar_binary, &download, &package_key, None, Some(&mem_cache))
+    .await
+    .expect("tarball binary should ingest from MemCache");
+    assert!(tar_paths.contains_key("bin/tool"));
+    assert!(tar_paths.contains_key("package.json"));
+
+    // Tampered cached bytes must fail integrity verification.
+    let bad_url = "https://example.invalid/tampered";
+    mem_cache.insert_binary_download(bad_url, &file_integrity, b"tampered".to_vec());
+    let bad_binary = BinaryResolution {
+        archive: BinaryArchive::File,
+        url: bad_url.to_string(),
+        integrity: file_integrity,
+        bin: BinarySpec::Single("bin/tool".to_string()),
+        prefix: None,
+    };
+    let err = crate::install_package_by_snapshot::runtime::fetch_binary_resolution_to_cas::<
+        pnpm_reporter::SilentReporter,
+    >(&bad_binary, &download, &package_key, None, Some(&mem_cache))
+    .await
+    .expect_err("tampered cached bytes must fail integrity verification");
+    assert!(matches!(err, crate::InstallPackageBySnapshotError::DownloadTarball(_)));
+
+    drop(download);
+    drop(writer);
+    writer_task.await.unwrap().unwrap();
 }

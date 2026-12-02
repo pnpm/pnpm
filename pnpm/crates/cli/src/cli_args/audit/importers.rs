@@ -140,7 +140,7 @@ fn signature_package_for_key(
     integrity_target: pnpm_lockfile::IntegrityTarget,
     registries: &pnpm_lockfile::RegistryContext,
 ) -> Result<Option<signatures::SignaturePackage>, AuditError> {
-    if key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime {
+    if key.suffix.prefix().is_tool() {
         return Ok(None);
     }
     let Some(version) = key.suffix.registry_version() else {
@@ -229,9 +229,7 @@ fn record_graph_registries<'ctx>(
     seen: &mut HashMap<String, Option<&'ctx str>>,
 ) {
     for key in walk_reachable(graph, include, include.optional_dependencies) {
-        if key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime
-            || key.suffix.registry_version().is_none()
-        {
+        if key.suffix.prefix().is_tool() || key.suffix.registry_version().is_none() {
             continue;
         }
         let name = key.name.to_string();

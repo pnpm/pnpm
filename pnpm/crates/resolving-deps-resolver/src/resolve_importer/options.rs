@@ -134,6 +134,7 @@ pub struct ImporterResolutionInputs {
 
 #[derive(Default, Clone)]
 pub struct ManifestTransformHooks {
+    pub optional_platform_filter: Option<crate::OptionalPlatformFilter>,
     /// `readPackageHook` applied to every resolved manifest before
     /// downstream consumers see it. Today drives `packageExtensions`;
     /// see [`crate::ManifestHook`].
@@ -147,6 +148,17 @@ pub struct ManifestTransformHooks {
 }
 
 impl ManifestTransformHooks {
+    pub(crate) fn excludes_optional(
+        &self,
+        optional: bool,
+        result: &pnpm_resolving_resolver_base::ResolveResult,
+    ) -> bool {
+        optional
+            && self.optional_platform_filter
+                .as_ref()
+                .is_some_and(|accepts| !accepts(result))
+    }
+
     /// A resolved manifest as the resolver hands it on: [`Self::manifest_hook`],
     /// then the pnpmfile's `readPackage` with the context `hook_ctx` builds, then
     /// [`Self::overrides_hook`]. A lockfile check that compares a package's

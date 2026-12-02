@@ -248,6 +248,9 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
                 })
                 .collect()
         }
+        Some(SupportedArchitectures::Policy(policy)) => vec![
+            json!({"supportedArchitectures": policy, "host": SupportedArchitectures::default().host_platforms().iter().map(ToString::to_string).collect::<Vec<_>>()}),
+        ],
         Some(supported @ SupportedArchitectures::Platforms(_)) => {
             let named: Vec<String> = supported
                 .host_platforms()

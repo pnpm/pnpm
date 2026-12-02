@@ -12,15 +12,16 @@ repository.workspace = true
 
 [dependencies]
 pnpm-crypto-shasums-file = { workspace = true }
+pnpm-github-releases = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
 
 derive_more = { workspace = true }
+jiff = { workspace = true }
 miette = { workspace = true }
 node-semver = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
 ssri = { workspace = true }
 tokio = { workspace = true }

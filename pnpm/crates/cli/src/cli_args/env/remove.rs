@@ -235,7 +235,12 @@ fn is_native_shim_removed(
             };
             Ok(should_remove_dangling)
         }
-        Ok(None | Some(ShimTarget::Virtual(_) | ShimTarget::WithRustup { .. })) => Ok(false),
+        Ok(
+            None
+            | Some(
+                ShimTarget::Virtual(_) | ShimTarget::Executable(_) | ShimTarget::WithRustup { .. },
+            ),
+        ) => Ok(false),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(err) => Err(err),
     }

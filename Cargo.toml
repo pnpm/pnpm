@@ -16,6 +16,7 @@ repository = "https://github.com/pnpm/pnpm"
 # Crates
 pnpm-time = { path = "pnpm/crates/time" }
 pnpm-github-actions = { path = "pnpm/crates/github-actions" }
+pnpm-github-releases = { path = "pnpm/crates/github-releases" }
 pnpm-matcher = { path = "pnpm/crates/matcher" }
 pnpm-patching-config = { path = "pnpm/crates/patching-config" }
 pnpm-version-policy = { path = "pnpm/crates/version-policy" }
@@ -124,6 +125,7 @@ pnpm-resolving-resolver-base = { path = "pnpm/crates/resolving-resolver-base" }
 pnpm-resolving-tarball-resolver = { path = "pnpm/crates/resolving-tarball-resolver" }
 pnpm-semver-include-prerelease = { path = "pnpm/crates/semver-include-prerelease" }
 pnpm-tool-protocol = { path = "pnpm/crates/tool-protocol" }
+pnpm-tool-registry-resolver = { path = "pnpm/crates/tool-registry-resolver" }
 pnpm-versioning = { path = "pnpm/crates/versioning" }
 pnpm-workspace = { path = "pnpm/crates/workspace" }
 pnpm-workspace-manifest-writer = { path = "pnpm/crates/workspace-manifest-writer" }
@@ -284,6 +286,7 @@ rustc-hash = { version = "2.1.3" }
 rustls = { version = "0.23.46", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 serde-saphyr = { version = "2.2.0" }
+similar = { version = "2.7.0", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
 sha2 = { version = "0.10.9" }
@@ -297,7 +300,7 @@ spdx = { version = "0.13.7" }
 split-first-char = { version = "2.0.1" }
 ssri = { version = "9.2.0" }
 strum = { version = "0.28.0", features = ["derive"] }
-sysinfo = { version = "0.40.4" }
+sysinfo = { version = "0.40.5" }
 tabled = { version = "0.22.0", features = ["ansi"] }
 tar = { version = "0.4.46" }
 text-block-macros = { version = "0.2.0" }
@@ -316,7 +319,7 @@ unicode-security = "0.1.3"
 url = { version = "2.5.9" }
 walkdir = { version = "2.5.1" }
 webpki-root-certs = { version = "1.0.12" }
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_System_JobObjects",
   "Win32_System_Threading",

@@ -83,10 +83,12 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
         for key in super::HIDDEN_FROM_HOOKS {
             delta.remove(key);
         }
+        let kept_key = super::side_effects_cache_key::key_beside_cli_flag(config, delta);
         delta.retain(|key, _| {
             !config.cli_settings.contains(key)
                 && !config.cli_settings.contains(&pnpm_config::naming_cases::to_camel_case(key))
         });
+        super::side_effects_cache_key::restore_key(delta, kept_key);
         super::node_linker_aliases::drop_cli_linker_aliases(config, delta);
         super::map_policy_aliases::drop_cli_map_policies(config, delta);
     }
@@ -131,9 +133,10 @@ pub(super) fn apply_hook_delta(
     let execution_changes = hook_execution_changes(&delta)?;
     apply_registry_routing_changes(config, &delta)?;
 
-    let delta_settings = TrustedSettings::from_json(&delta)
+    let mut delta_settings = TrustedSettings::from_json(&delta)
         .into_diagnostic()
         .wrap_err("deserialize the updateConfig hook result")?;
+    delta_settings.keep_omitted_side_effects_cache_gates();
     record_explicit_setting_changes(config, &delta, &delta_settings);
     super::hook_added_overrides::record_hook_added_overrides(config, input, &delta);
     delta_settings.apply_to(config, base_dir);

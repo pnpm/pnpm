@@ -82,6 +82,7 @@ pub(super) async fn run<Reporter: self::Reporter>(
     config: &'static Config,
     dir: &Path,
 ) -> miette::Result<()> {
+    pnpm_deps_restorer::SideEffectsCacheKey::check(config)?;
     let lockfile_dir = config.lockfile_dir_for(dir).to_path_buf();
     let Some(lockfile) = Lockfile::load_wanted_from_dir(&lockfile_dir).into_diagnostic()? else {
         return report_untouched::<Reporter>(dir);

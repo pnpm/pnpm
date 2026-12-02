@@ -37,6 +37,7 @@ use super::{
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
+    SideEffectsCacheKeySettings,
     SmartDefault,
     StoreDir,
     StoreIndexFormat,
@@ -1058,6 +1059,12 @@ pub struct Config {
     /// global-virtual-store slot. The `sideEffectsCache.exclude` setting,
     /// for builds whose output depends on the environment they run in.
     pub side_effects_cache_exclude: Option<Vec<String>>,
+
+    /// `sideEffectsCache.key`, what the project adds to, or leaves out of,
+    /// the side-effects cache key of its dependency builds. Read it through
+    /// [`Config::side_effects_cache_key_env`] and
+    /// [`Config::side_effects_cache_exclude_node_version`].
+    pub side_effects_cache_key: Option<SideEffectsCacheKeySettings>,
 
     /// How many times pacquet retries a failed tarball fetch on transient
     /// errors before giving up. The `fetchRetries` setting (default `2`).

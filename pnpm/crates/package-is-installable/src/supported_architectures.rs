@@ -1,6 +1,8 @@
 //! Which platforms an install prepares for.
 
 pub mod platform;
+pub use policy::ArchitecturePolicy;
+mod policy;
 
 use platform::{
     Architecture,
@@ -39,6 +41,25 @@ pub enum SupportedArchitectures {
     Platforms(Vec<SupportedPlatform>),
     /// `supportedArchitectures: {os: [linux], cpu: [x64, arm64]}`.
     Axes(ArchitectureAxes),
+    Policy(ArchitecturePolicy),
+}
+
+impl SupportedArchitectures {
+    fn fetch_list(&self) -> &[SupportedPlatform] {
+        match self {
+            Self::Platforms(platforms) => platforms,
+            Self::Policy(policy) => policy.fetch_targets(),
+            Self::Axes(_) => &[],
+        }
+    }
+
+    #[must_use]
+    pub fn policy(&self) -> Option<&ArchitecturePolicy> {
+        match self {
+            Self::Policy(policy) => Some(policy),
+            _ => None,
+        }
+    }
 }
 
 /// The `os`, `cpu` and `libc` a package's own triple is evaluated
@@ -83,23 +104,12 @@ impl SupportedArchitectures {
         current_cpu: &str,
         current_libc: &str,
     ) -> Vec<NamedPlatform> {
-        let named = match self {
-            Self::Platforms(platforms) => platforms
-                .iter()
-                .filter_map(|platform| match platform {
-                    SupportedPlatform::Current => host(current_os, current_cpu, current_libc),
-                    SupportedPlatform::Named(named) => Some(named.clone()),
-                })
-                .collect(),
+        match self {
             Self::Axes(axes) => axes.cross(current_os, current_cpu, current_libc),
-        };
-        let mut platforms = Vec::with_capacity(named.len());
-        for platform in named {
-            if !platforms.contains(&platform) {
-                platforms.push(platform);
-            }
+            _ => SupportedPlatform::expand_with(self.fetch_list(), || {
+                host(current_os, current_cpu, current_libc)
+            }),
         }
-        platforms
     }
 }
 
@@ -121,6 +131,15 @@ impl SupportedArchitectures {
         current_libc: &str,
     ) -> Vec<&str> {
         match self {
+            Self::Policy(policy) => match &policy.resolve {
+                Some(targets)
+                    if targets.contains(&SupportedPlatform::Current)
+                        && host(current_os, current_cpu, current_libc).is_none() =>
+                {
+                    vec!["current"]
+                }
+                _ => Vec::new(),
+            },
             Self::Platforms(platforms) => platforms
                 .iter()
                 .filter(|platform| {
@@ -178,6 +197,51 @@ impl SupportedArchitectures {
             pnpm_detect_libc::host_target_arch(),
             pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
         )
+    }
+}
+
+impl SupportedPlatform {
+    /// Expand a list of platform tags for this host and remove duplicates.
+    #[must_use]
+    pub fn expand(targets: &[Self]) -> Vec<NamedPlatform> {
+        Self::expand_with(targets, || {
+            host(
+                pnpm_detect_libc::host_platform(),
+                pnpm_detect_libc::host_target_arch(),
+                pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
+            )
+        })
+    }
+
+    /// The names of `targets`, expanded for this host and sorted, as a
+    /// lockfile records the platforms it was resolved for.
+    #[must_use]
+    pub fn sorted_names(targets: &[Self]) -> Vec<String> {
+        let mut names: Vec<_> = Self::expand(targets)
+            .into_iter()
+            .map(|platform| platform.to_string())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn expand_with(
+        targets: &[Self],
+        current: impl Fn() -> Option<NamedPlatform>,
+    ) -> Vec<NamedPlatform> {
+        let mut platforms = Vec::new();
+        for target in targets {
+            let named = match target {
+                Self::Named(named) => Some(named.clone()),
+                Self::Current => current(),
+            };
+            if let Some(named) = named
+                && !platforms.contains(&named)
+            {
+                platforms.push(named);
+            }
+        }
+        platforms
     }
 }
 
@@ -295,7 +359,24 @@ impl<'de> Visitor<'de> for SupportedArchitecturesVisitor {
     }
 
     fn visit_map<Map: MapAccess<'de>>(self, map: Map) -> Result<Self::Value, Map::Error> {
-        ArchitectureAxes::deserialize(MapAccessDeserializer::new(map))
-            .map(SupportedArchitectures::Axes)
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Fields {
+            #[serde(flatten)]
+            axes: ArchitectureAxes,
+            #[serde(flatten)]
+            policy: ArchitecturePolicy,
+        }
+        let fields = Fields::deserialize(MapAccessDeserializer::new(map))?;
+        if fields.policy == ArchitecturePolicy::default() {
+            return Ok(SupportedArchitectures::Axes(fields.axes));
+        }
+        if fields.axes != ArchitectureAxes::default() {
+            return Err(de::Error::custom(
+                "supportedArchitectures cannot mix os, cpu or libc with resolve, fetch or required",
+            ));
+        }
+        fields.policy.validate().map_err(de::Error::custom)?;
+        Ok(SupportedArchitectures::Policy(fields.policy))
     }
 }

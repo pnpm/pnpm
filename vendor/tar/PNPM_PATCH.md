@@ -28,8 +28,13 @@ Upstream tests that build the rejected shapes now fail on purpose.
   node-tar's rules,
 - a block node-tar cannot read as a header, skipped,
 - a single zero block, followed by more headers,
+- two zero blocks with only blocks node-tar cannot decode between them, as
+  the end of the archive,
 - a sized directory,
-- a repeated PAX key.
+- a repeated PAX key,
+- single-line binary filesystem attributes, which pnpm skips.
+
+The [package extraction fixtures](../../pnpm/crates/tarball/fixtures/npm-compat) compare installed files with npm.
 
 An old GNU `N` header is read as a GNU long name.
 

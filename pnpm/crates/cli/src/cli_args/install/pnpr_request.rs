@@ -256,14 +256,13 @@ fn resolve_project(
 /// publishes from its own root. `linkDirectory` is forwarded verbatim; the
 /// server reads an absent flag and `true` as the same instruction.
 fn publish_config(manifest: &pnpm_package_manifest::PackageManifest) -> Option<PublishConfig> {
-    let config = manifest.value().get("publishConfig")?;
-    Some(PublishConfig {
-        directory: config
-            .get("directory")?
-            .as_str()?
-            .to_string(),
-        link_directory: config.get("linkDirectory").and_then(serde_json::Value::as_bool),
-    })
+    let directory = pnpm_package_manifest::publish_directory(manifest.value())?.to_string();
+    let link_directory = manifest
+        .value()
+        .get("publishConfig")?
+        .get("linkDirectory")
+        .and_then(serde_json::Value::as_bool);
+    Some(PublishConfig { directory, link_directory })
 }
 
 pub(super) fn resolve_projects_for_pnpr(

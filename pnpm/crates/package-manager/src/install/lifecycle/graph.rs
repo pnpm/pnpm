@@ -129,25 +129,15 @@ fn map_targets_to_projects(
         let importer_id = pnpm_workspace::importer_id_from_root_dir(workspace_root, project_dir);
         let snapshot_publish_dir = lockfile.importers
             .get(&importer_id)
-            .filter(|snapshot| snapshot.link_directory.unwrap_or(true))
-            .and_then(|snapshot| snapshot.publish_directory.as_deref());
-        for publish_dir in manifest_publish_dir(manifest).into_iter().chain(snapshot_publish_dir) {
+            .and_then(pnpm_lockfile::ProjectSnapshot::linked_publish_directory);
+        let manifest_publish_dir =
+            pnpm_package_manifest::linked_publish_directory(manifest.value());
+        for publish_dir in manifest_publish_dir.into_iter().chain(snapshot_publish_dir) {
             let normalized_publish = pnpm_fs::lexical_normalize(&project_dir.join(publish_dir));
             target_to_project.insert(normalized_publish, normalized_project_dir.clone());
         }
     }
     target_to_project
-}
-
-fn manifest_publish_dir(manifest: &PackageManifest) -> Option<&str> {
-    let publish_config = manifest.value().get("publishConfig")?;
-    let link_directory = publish_config
-        .get("linkDirectory")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true);
-    link_directory
-        .then(|| publish_config.get("directory").and_then(serde_json::Value::as_str))
-        .flatten()
 }
 
 /// Each project's `link:` dependencies on the other projects, read off the

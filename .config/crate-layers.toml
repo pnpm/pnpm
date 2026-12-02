@@ -29,6 +29,7 @@ crates = [
   "pnpm-ffi-webcontainer",
   "pnpm-fs",
   "pnpm-git-utils",
+  "pnpm-github-releases",
   "pnpm-graph-hasher",
   "pnpm-http",
   "pnpm-install-coordinator",
@@ -130,6 +131,7 @@ crates = [
   "pnpm-resolving-resolver-base",
   "pnpm-resolving-tarball-resolver",
   "pnpm-tarball",
+  "pnpm-tool-registry-resolver",
   "pnpm-workspace-projects-filter",
   "pnpm-workspace-task-scheduler",
   "pnpr-cargo",
@@ -315,7 +317,7 @@ pnpm-deps-path = 3
 pnpm-deps-restorer = 36
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
-pnpm-engine-pm-yarn-resolver = 6
+pnpm-engine-pm-yarn-resolver = 7
 pnpm-engine-runtime-bun-resolver = 8
 pnpm-engine-runtime-deno-resolver = 7
 pnpm-engine-runtime-node-resolver = 7
@@ -331,6 +333,7 @@ pnpm-fs-packlist = 3
 pnpm-git-fetcher = 12
 pnpm-git-utils = 1
 pnpm-github-actions = 8
+pnpm-github-releases = 3
 pnpm-global = 6
 pnpm-graph-hasher = 4
 pnpm-hooks = 5
@@ -353,7 +356,7 @@ pnpm-network-web-auth-testing = 3
 pnpm-pack = 13
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 63
+pnpm-package-manager = 64
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5
@@ -369,12 +372,12 @@ pnpm-registry-mock = 2
 pnpm-release-notes = 1
 pnpm-release-record = 2
 pnpm-reporter = 1
-pnpm-resolving-default-resolver = 12
+pnpm-resolving-default-resolver = 13
 pnpm-resolving-deps-resolver = 21
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
-pnpm-resolving-npm-resolver = 15
+pnpm-resolving-npm-resolver = 16
 pnpm-resolving-parse-wanted-dependency = 2
 pnpm-resolving-resolver-base = 6
 pnpm-resolving-tarball-resolver = 9
@@ -382,6 +385,7 @@ pnpm-rust-toolchain = 9
 pnpm-store-dir = 9
 pnpm-tarball = 9
 pnpm-testing-utils-registry = 5
+pnpm-tool-registry-resolver = 8
 pnpm-version-policy = 2
 pnpm-versioning = 4
 pnpm-wasm-host = 1
@@ -440,6 +444,7 @@ pnpm-executor = 2
 pnpm-exportable-manifest = 4
 pnpm-git-fetcher = 7
 pnpm-github-actions = 3
+pnpm-github-releases = 2
 pnpm-global = 2
 pnpm-hooks = 1
 pnpm-injected-deps-syncer = 5
@@ -473,6 +478,7 @@ pnpm-rust-toolchain = 5
 pnpm-store-dir = 2
 pnpm-tarball = 6
 pnpm-testing-utils-registry = 1
+pnpm-tool-registry-resolver = 3
 pnpm-versioning = 1
 pnpm-workspace = 2
 pnpm-workspace-manifest-writer = 4

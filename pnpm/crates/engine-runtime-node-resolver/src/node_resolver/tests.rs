@@ -23,10 +23,12 @@ use pnpm_network::{
 };
 use pnpm_resolving_resolver_base::{
     CurrentPkg,
+    ResolutionPolicyOptions,
     ResolutionRefreshOptions,
     ResolveOptions,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pretty_assertions::assert_eq;
@@ -285,7 +287,7 @@ async fn resolve_save_specifier_pins_the_picked_version() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -300,7 +302,14 @@ async fn resolve_save_specifier_pins_the_picked_version() {
     ];
     for (version_spec, prev_specifier, expected) in cases {
         assert_eq!(
-            resolver.resolve_save_specifier(version_spec, prev_specifier).await.unwrap(),
+            resolver
+                .resolve_save_specifier(
+                    version_spec,
+                    prev_specifier,
+                    &ResolutionPolicyOptions::default()
+                )
+                .await
+                .unwrap(),
             expected,
             "version_spec={version_spec:?}, prev_specifier={prev_specifier:?}",
         );
@@ -318,12 +327,15 @@ async fn resolve_save_specifier_errors_when_no_version_satisfies() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
 
-    let err = resolver.resolve_save_specifier("99", None).await.unwrap_err();
+    let err = resolver
+        .resolve_save_specifier("99", None, &ResolutionPolicyOptions::default())
+        .await
+        .unwrap_err();
     let code: &dyn miette::Diagnostic = &err;
     assert_eq!(
         code.code()
@@ -409,12 +421,102 @@ fn exact_release_versions_are_their_own_resolution() {
 #[tokio::test]
 async fn resolve_save_specifier_saves_an_exact_version_without_network() {
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         "http://127.0.0.1:9/download/release/".to_string(),
     );
 
-    assert_eq!(resolver.resolve_save_specifier("22.11.0", None).await.unwrap(), "runtime:22.11.0");
+    assert_eq!(
+        resolver
+            .resolve_save_specifier("22.11.0", None, &ResolutionPolicyOptions::default())
+            .await
+            .unwrap(),
+        "runtime:22.11.0",
+    );
+}
+
+#[tokio::test]
+async fn release_age_uses_the_whole_utc_release_day_for_an_exact_pin() {
+    let mut server = mockito::Server::new_async().await;
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v20.0.0","date":"2025-03-01"},
+        {"version":"v20.0.0-rc.1","date":"2025-02-01"}
+    ]"#,
+        )
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "release".to_string(),
+        format!("{}/", server.url()),
+    );
+    for selector in ["runtime:20.0.0", "runtime:20.0.0+build.1"] {
+        let wanted = WantedDependency {
+            alias: Some("node".to_string()),
+            bare_specifier: Some(selector.to_string()),
+            ..WantedDependency::default()
+        };
+        let mut opts = ResolveOptions::default();
+        opts.specifier.calc_specifier = true;
+        for (cutoff, immature) in [("2025-03-01T12:00:00Z", true), ("2025-03-02T00:00:00Z", false)]
+        {
+            opts.policy.published_by = Some(cutoff.parse().unwrap());
+            let result = resolver
+                .resolve(&wanted, &opts)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(result.id.as_str(), "node@runtime:20.0.0");
+            assert_eq!(result.policy_violation.is_some(), immature);
+        }
+    }
+}
+
+#[tokio::test]
+async fn fallback_cutoff_picks_the_lowest_eligible_runtime_and_checks_undated_rows_separately() {
+    let mut server = mockito::Server::new_async().await;
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v21.0.0"}, {"version":"v20.2.0","date":"2025-03-10"},
+        {"version":"v20.1.0","date":"2025-03-01","lts":"Iron"}, {"version":"v20.0.0","date":"2025-02-01","lts":"Iron"},
+        {"version":"v19.0.0","date":"2025-02-01"}
+    ]"#,
+        )
+        .create_async()
+        .await;
+    let mirror = format!("{}/", server.url());
+    let policy = ResolutionPolicyOptions {
+        published_by: Some("2025-01-01T00:00:00Z".parse().unwrap()),
+        fallback_published_by: Some("2025-03-05T00:00:00Z".parse().unwrap()),
+        ..ResolutionPolicyOptions::default()
+    };
+    let mut resolver = resolver();
+    for selector in ["^20", "lts", "iron"] {
+        let pick = resolver
+            .select_release(&mirror, selector, &policy)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(pick.version, "20.0.0", "selector: {selector}");
+        assert!(!pick.immature);
+    }
+    let pick = resolver
+        .select_release(&mirror, "^21", &policy)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pick.version, "21.0.0");
+    assert!(!pick.immature);
+    resolver.ignore_missing_time = false;
+    assert!(matches!(
+        resolver.select_release(&mirror, "^21", &policy).await,
+        Err(NodeResolverError::MissingReleaseDate { .. })
+    ));
 }
 
 /// An exact-version resolve skips the release index, so a nonexistent
@@ -437,7 +539,7 @@ async fn exact_resolve_of_a_nonexistent_version_raises_version_not_found() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -479,7 +581,7 @@ async fn exact_resolve_keeps_the_asset_error_when_the_version_exists() {
         .create_async()
         .await;
     let mut resolver = resolver();
-    resolver.node_download_mirrors.insert(
+    resolver.mirrors.node_download_mirrors.insert(
         "release".to_string(),
         format!("{}/download/release/", server.url()),
     );
@@ -711,4 +813,202 @@ async fn includes_win32_arm64_target_on_win_x64_variant_for_node_under_20() {
     assert_eq!(targets[0].cpu, "x64");
     assert_eq!(targets[1].os, "win32");
     assert_eq!(targets[1].cpu, "arm64");
+}
+
+const SHASUMS_FOR_THREE_PLATFORMS: &str = "\
+ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v22.11.0-rc.1-linux-x64.tar.gz
+a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  node-v22.11.0-rc.1-darwin-arm64.tar.gz
+b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  node-v22.11.0-rc.1-win-x64.zip
+";
+
+fn variant_platforms(resolution: &LockfileResolution) -> Vec<(String, String)> {
+    let LockfileResolution::Variations(variations) = resolution else {
+        panic!("a runtime resolves to variants, got {resolution:?}");
+    };
+    variations.variants
+        .iter()
+        .flat_map(|variant| &variant.targets)
+        .map(|target| (target.os.clone(), target.cpu.clone()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/rc/v22.11.0-rc.1/SHASUMS256.txt")
+        .with_status(200)
+        .with_body(SHASUMS_FOR_THREE_PLATFORMS)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    let platform = |os: &str, cpu: &str, libc: Option<&str>| pnpm_lockfile::PlatformSelector {
+        os: os.to_string(),
+        cpu: cpu.to_string(),
+        libc: libc.map(ToString::to_string),
+    };
+    resolver.platforms = pnpm_resolving_resolver_base::VariantPlatforms {
+        resolve: Some(vec![
+            platform("linux", "x64", Some("glibc")),
+            platform("win32", "x64", None),
+        ]),
+        refresh: false,
+        offline: false,
+    };
+    let mut opts = locked_node_opts(UpdateBehavior::Off, false);
+    let current = opts.refresh.current_pkg.as_mut().expect("locked runtime");
+    current.id = "node@runtime:22.11.0-rc.1".into();
+    current.version = Some("22.11.0-rc.1".to_string());
+    let wanted = WantedDependency {
+        alias: Some("node".to_string()),
+        bare_specifier: Some("runtime:rc/^22".to_string()),
+        ..WantedDependency::default()
+    };
+
+    let kept = resolver
+        .resolve(&wanted, &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(variant_platforms(&kept.resolution), Vec::<(String, String)>::new());
+
+    resolver.platforms.refresh = true;
+    let refreshed = resolver
+        .resolve(&wanted, &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refreshed.id.as_str(), "node@runtime:22.11.0-rc.1");
+    assert_eq!(
+        variant_platforms(&refreshed.resolution),
+        [("linux".to_string(), "x64".to_string()), ("win32".to_string(), "x64".to_string())],
+    );
+}
+
+fn selector(os: &str, cpu: &str, libc: Option<&str>) -> pnpm_lockfile::PlatformSelector {
+    pnpm_lockfile::PlatformSelector {
+        os: os.to_string(),
+        cpu: cpu.to_string(),
+        libc: libc.map(ToString::to_string),
+    }
+}
+
+fn refreshing(resolve: Vec<pnpm_lockfile::PlatformSelector>, offline: bool) -> VariantPlatforms {
+    VariantPlatforms { resolve: Some(resolve), refresh: true, offline }
+}
+
+fn locked_at(version: &str) -> ResolveOptions {
+    let mut opts = locked_node_opts(UpdateBehavior::Off, false);
+    let current = opts.refresh.current_pkg.as_mut().expect("locked runtime");
+    current.id = format!("node@runtime:{version}").into();
+    current.version = Some(version.to_string());
+    opts
+}
+
+fn wanted_node(spec: &str) -> WantedDependency {
+    WantedDependency {
+        alias: Some("node".to_string()),
+        bare_specifier: Some(spec.to_string()),
+        ..WantedDependency::default()
+    }
+}
+
+#[tokio::test]
+async fn an_offline_refresh_fails_without_a_request() {
+    let mut resolver = resolver();
+    resolver.platforms = refreshing(vec![selector("linux", "x64", Some("glibc"))], true);
+    let err = resolver
+        .resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0-rc.1"))
+        .await
+        .unwrap_err();
+    assert!(err.is::<pnpm_resolving_resolver_base::OfflineRuntimeRefreshError>(), "{err}");
+}
+
+#[tokio::test]
+async fn a_stable_lock_kept_for_another_channel_is_read_from_the_release_mirror() {
+    let mut server = mockito::Server::new_async().await;
+    let rc = server
+        .mock("GET", mockito::Matcher::Regex("^/download/rc/".to_string()))
+        .expect(0)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.mirrors.node_download_mirrors.insert(
+        "release".to_string(),
+        format!("{}/download/release/", server.url()),
+    );
+    resolver.platforms = refreshing(vec![selector("linux", "x64", Some("glibc"))], false);
+    let _ = resolver.resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0")).await;
+    rc.assert_async().await;
+}
+
+const SHASUMS_FOR_ARM_AND_IA32: &str = "\
+ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v22.11.0-rc.1-linux-x64.tar.gz
+a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  node-v22.11.0-rc.1-linux-armv7l.tar.gz
+b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  node-v22.11.0-rc.1-win-x86.zip
+";
+
+#[tokio::test]
+async fn arm_and_ia32_keep_the_armv7l_and_x86_archives() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/rc/v22.11.0-rc.1/SHASUMS256.txt")
+        .with_body(SHASUMS_FOR_ARM_AND_IA32)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.platforms = refreshing(
+        vec![selector("linux", "arm", Some("glibc")), selector("win32", "ia32", None)],
+        false,
+    );
+    let result = resolver
+        .resolve(&wanted_node("runtime:rc/^22"), &locked_at("22.11.0-rc.1"))
+        .await
+        .unwrap()
+        .unwrap();
+    let mut platforms = variant_platforms(&result.resolution);
+    platforms.sort();
+    assert_eq!(
+        platforms,
+        [("linux".to_string(), "armv7l".to_string()), ("win32".to_string(), "x86".to_string())],
+    );
+}
+
+const SHASUMS_WITH_WIN_X64_NODE_18_RC: &str = "\
+c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3  node-v18.20.0-rc.1-win-x64.zip
+ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  node-v18.20.0-rc.1-linux-x64.tar.gz
+";
+
+#[tokio::test]
+async fn win32_arm64_keeps_the_x64_archive_of_node_below_20() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/rc/v18.20.0-rc.1/SHASUMS256.txt")
+        .with_body(SHASUMS_WITH_WIN_X64_NODE_18_RC)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.mirrors.node_download_mirrors.insert(
+        "rc".to_string(),
+        format!("{}/download/rc/", server.url()),
+    );
+    resolver.platforms = refreshing(vec![selector("win32", "arm64", None)], false);
+    let result = resolver
+        .resolve(&wanted_node("runtime:rc/^18"), &locked_at("18.20.0-rc.1"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(variant_platforms(&result.resolution), [("win32".to_string(), "arm64".to_string())]);
 }

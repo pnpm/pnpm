@@ -210,6 +210,7 @@ new file mode 100644
             engine_name: engine,
             patch_file_hash: Some(patch_hash),
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     assert!(

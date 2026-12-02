@@ -166,6 +166,13 @@ pub fn platform_is_supported(
     current_libc: &str,
 ) -> bool {
     match supported {
+        Some(SupportedArchitectures::Policy(policy)) => policy.fetch
+            .as_deref()
+            .unwrap_or(&[SupportedPlatform::Current])
+            .iter()
+            .any(|platform| {
+                platform_allows(platform, wanted, current_os, current_cpu, current_libc)
+            }),
         Some(SupportedArchitectures::Platforms(platforms)) => platforms
             .iter()
             .any(|platform| {

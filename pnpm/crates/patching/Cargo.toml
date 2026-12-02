@@ -29,10 +29,13 @@ ssri = { workspace = true }
 [dev-dependencies]
 pnpm-fs = { workspace = true, features = ["test"] }
 pretty_assertions = { workspace = true }
+similar = { workspace = true }
 tempfile = { workspace = true }
 text-block-macros = { workspace = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
+# Without it, `similar` ignores diff deadlines on every wasm32 target.
+similar = { workspace = true, features = ["wasm32_web_time"] }
 tempfile = { workspace = true }
 
 [lints]

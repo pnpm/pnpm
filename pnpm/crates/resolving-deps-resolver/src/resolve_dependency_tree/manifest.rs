@@ -9,6 +9,7 @@ use pnpm_package_manifest::{
     is_truthy,
 };
 use pnpm_patching::get_patch_info;
+use pnpm_tool_protocol::RegistryToolRequest;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -52,6 +53,7 @@ use super::{
 /// configured.
 pub(super) async fn build_pkg_id_with_patch_hash(
     ctx: &TreeCtx,
+    wanted: &pnpm_resolving_resolver_base::WantedDependency,
     result: &pnpm_resolving_resolver_base::ResolveResult,
 ) -> Result<String, ResolveDependencyTreeError> {
     let raw_id = result.id.as_str();
@@ -63,7 +65,7 @@ pub(super) async fn build_pkg_id_with_patch_hash(
         }
         return Ok(link_pkg_id(ctx, target));
     }
-    let Some((name, mut version)) = pkg_name_and_version(result)? else {
+    let Some((name, mut version)) = pkg_name_and_version(wanted, result)? else {
         return Ok(raw_id.to_string());
     };
     let name_prefix = format!("{name}@");
@@ -91,8 +93,9 @@ pub(super) async fn build_pkg_id_with_patch_hash(
     Ok(format!("{prefixed}(patch_hash={})", patch.hash))
 }
 
-/// The name and version a package id is built from, or `None` when neither
-/// the resolver nor the manifest names the package.
+/// The name and version a package id is built from, or `None` when the
+/// resolver returned neither a name nor a manifest. A manifest without a
+/// `name` fails with `ERR_PNPM_MISSING_PACKAGE_NAME`.
 ///
 /// Resolvers that learn the name from the fetched manifest (git, tarball,
 /// directory) leave `name_ver` unset. The `name` is read from the manifest
@@ -102,19 +105,21 @@ pub(super) async fn build_pkg_id_with_patch_hash(
 /// `PkgNameVerPeer`'s `@`-split parser can't recover from (it finds the `@`
 /// inside the peer suffix first).
 fn pkg_name_and_version(
+    wanted: &pnpm_resolving_resolver_base::WantedDependency,
     result: &pnpm_resolving_resolver_base::ResolveResult,
 ) -> Result<Option<(String, String)>, ResolveDependencyTreeError> {
     if let Some(name_ver) = result.package.name_ver.as_ref() {
         return Ok(Some((name_ver.name.to_string(), name_ver.suffix.to_string())));
     }
-    let manifest_field = |field: &str| {
-        result.package.manifest
-            .as_deref()
-            .and_then(|manifest| manifest.get(field))
-            .and_then(serde_json::Value::as_str)
-    };
-    let Some(name) = manifest_field("name") else {
+    let Some(manifest) = result.package.manifest.as_deref() else {
         return Ok(None);
+    };
+    let manifest_field = |field: &str| manifest.get(field).and_then(serde_json::Value::as_str);
+    let Some(name) = manifest_field("name").filter(|name| !name.is_empty()) else {
+        let specifier = wanted.bare_specifier.as_deref().unwrap_or(result.id.as_str());
+        return Err(ResolveDependencyTreeError::MissingPackageName {
+            specifier: display_specifier(specifier),
+        });
     };
     if !is_valid_fetched_manifest_name(name) {
         return Err(ResolveDependencyTreeError::InvalidManifestName {
@@ -304,6 +309,13 @@ fn collect_deps(
         if bundled.contains(name.as_str()) {
             continue;
         }
+        if RegistryToolRequest::parse(range_str).is_some() {
+            return Err(ResolveDependencyTreeError::RegistryToolInDependency {
+                parent: parent.to_string(),
+                alias: name.clone(),
+                specifier: range_str.to_string(),
+            });
+        }
         out.push(DependencySpec {
             alias: name.clone(),
             bare_specifier: range_str.to_string(),
@@ -332,13 +344,43 @@ pub(super) fn extract_peer_dependencies(
     lockfile_dir: &std::path::Path,
 ) -> Result<PeerSet, ResolveDependencyTreeError> {
     let Some(manifest) = result.package.manifest.as_ref() else { return Ok(PeerSet::default()) };
-    let peer_set = PeerSet::from_manifest(manifest, |name| peer_shadowed.contains(name));
-    let Some(catalogs) = catalogs else { return Ok(peer_set) };
-    let declaring_dir = super::declaring_manifest_dir(lockfile_dir, result);
-    let anchor = catalog_anchor(catalogs_dir, declaring_dir.as_deref());
-    peer_set.try_map_taken_ranges(|name, range| {
-        resolve_catalog_specifier(name.to_string(), range, catalogs, anchor).map(|(_, range)| range)
-    })
+    let mut peer_set = PeerSet::from_manifest(manifest, |name| peer_shadowed.contains(name));
+    if let Some(catalogs) = catalogs {
+        let declaring_dir = super::declaring_manifest_dir(lockfile_dir, result);
+        let anchor = catalog_anchor(catalogs_dir, declaring_dir.as_deref());
+        peer_set = peer_set.try_map_taken_ranges(|name, range| {
+            resolve_catalog_specifier(name.to_string(), range, catalogs, anchor)
+                .map(|(_, range)| range)
+        })?;
+    }
+    // A peer the package's own dependency shadows is never installed, and
+    // that dependency is checked with the package's other children.
+    let peers = peer_set
+        .taken()
+        .iter()
+        .map(|(name, peer)| (name.as_str(), peer.version.as_str()));
+    reject_registry_tools(result, peers)?;
+    Ok(peer_set)
+}
+
+/// Reject a registry tool among what the package `result` resolved asks
+/// for. An auto-installed peer would otherwise put one in the project that
+/// depends on the package.
+pub(super) fn reject_registry_tools<'a>(
+    result: &pnpm_resolving_resolver_base::ResolveResult,
+    wanted: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<(), ResolveDependencyTreeError> {
+    let tool = wanted
+        .into_iter()
+        .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
+    match tool {
+        Some((alias, specifier)) => Err(ResolveDependencyTreeError::RegistryToolInDependency {
+            parent: render_parent(result),
+            alias: alias.to_string(),
+            specifier: specifier.to_string(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// `true` when the package has no `dependencies`, `optionalDependencies`,
@@ -480,6 +522,16 @@ const NON_EXOTIC_RESOLVED_VIA: &[&str] = &[
 
 pub(super) fn is_exotic_resolved_via(resolved_via: &str) -> bool {
     !NON_EXOTIC_RESOLVED_VIA.contains(&resolved_via)
+}
+
+/// A specifier for an error message. An HTTP URL also loses its fragment,
+/// which a git specifier needs to name its commit.
+fn display_specifier(specifier: &str) -> String {
+    if pnpm_network::has_http_scheme(specifier) {
+        pnpm_network::redact_url_for_display(specifier)
+    } else {
+        display_pkg_id(specifier)
+    }
 }
 
 /// A resolver id for an error message. A URL id of any scheme, such as

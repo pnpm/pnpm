@@ -359,6 +359,7 @@ impl Config {
         env_settings.settings.apply_tls_to(&mut bootstrap.tls);
         let saved_workspace_dir = self.workspace_dir.clone();
         env_settings.expand_home_prefixes::<Sys>();
+        env_settings.keep_omitted_side_effects_cache_gates();
         env_settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
         self.apply_remote_side_effects_cache_env::<Sys>();

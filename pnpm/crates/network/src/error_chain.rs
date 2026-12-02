@@ -29,12 +29,28 @@ pub fn walk_reqwest_chain(error: &reqwest::Error) -> String {
     out
 }
 
-/// Whether retrying `error` cannot change its outcome, so the retry loops
-/// fail the request at once: the server's TLS certificate failed
-/// verification (<https://github.com/pnpm/pnpm/issues/9134>), or a
+/// Keep the display-safe URL of a client configuration failure and remove request URLs.
+#[must_use]
+pub fn redact_request_error(mut error: reqwest::Error) -> reqwest::Error {
+    if error.is_builder()
+        && let Some(url) = error.url_mut()
+        && let Some(safe_url) = crate::auth::url_without_secrets(url.clone())
+    {
+        *url = safe_url;
+        return error;
+    }
+    error.without_url()
+}
+
+/// Whether retrying `error` cannot change its outcome: the client or request
+/// could not be built, the server's TLS certificate failed verification
+/// (<https://github.com/pnpm/pnpm/issues/9134>), or a
 /// [`GuardedDnsResolver`](crate::GuardedDnsResolver) refused the address.
 #[must_use]
 pub fn is_permanent_error(error: &reqwest::Error) -> bool {
+    if error.is_builder() {
+        return true;
+    }
     error_sources(error)
         .any(|error| {
             matches!(

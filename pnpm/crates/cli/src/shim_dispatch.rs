@@ -232,8 +232,13 @@ impl ShimLaunch {
             Self::Legacy => Some(dispatch_legacy_shim(argv.get(2..).unwrap_or_default())),
             Self::Native { name, bin_dir, target } => {
                 let invocation = ShimInvocation { name, bin_dir, target };
-                let settings = trusted_shim_settings();
                 let args = argv.get(1..).unwrap_or_default();
+                // Such a target needs none of the settings, and a build may
+                // start it once for each crate it links.
+                if target.belongs_to_no_package() {
+                    return Some(run_global_target(&invocation, args));
+                }
+                let settings = trusted_shim_settings();
                 Some(dispatch_target(&invocation, args, &settings.shims, &settings.state_dir))
             }
             Self::Broken(message) => {
@@ -337,8 +342,7 @@ fn shim_package(target: &ShimTarget) -> Option<String> {
     match target {
         ShimTarget::Virtual(package) => Some(package.clone()),
         ShimTarget::Installed(path) => provider_of_target(path).map(|provider| provider.name),
-        // Not a package, so no project provides another version of it.
-        ShimTarget::WithRustup { .. } => None,
+        ShimTarget::Executable(_) | ShimTarget::WithRustup { .. } => None,
     }
 }
 

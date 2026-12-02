@@ -212,6 +212,23 @@ async fn manifest_passes_through() {
 }
 
 #[tokio::test]
+async fn a_null_manifest_is_no_manifest() {
+    let adapter = CustomResolverAdapter::new(Arc::new(ScriptedResolver::answering(json!({
+        "id": "foo@1.0.0",
+        "resolution": { "tarball": "https://example.com/foo-1.0.0.tgz" },
+        "manifest": null,
+    }))));
+
+    let result = adapter
+        .resolve(&wanted("foo", "custom:foo"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .expect("resolved");
+
+    assert!(result.package.manifest.is_none());
+}
+
+#[tokio::test]
 async fn sends_upstream_payload_shapes() {
     let resolver = Arc::new(ScriptedResolver::answering(valid_response()));
     let adapter = CustomResolverAdapter::new(Arc::clone(&resolver) as Arc<dyn CustomResolver>);

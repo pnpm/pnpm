@@ -311,11 +311,7 @@ fn importer_opts(
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: crate::ManifestTransformHooks {
-            manifest_hook: None,
-            overrides_hook: None,
-            pnpmfile_hook: None,
-        },
+        hooks: crate::ManifestTransformHooks::default(),
     }
 }
 

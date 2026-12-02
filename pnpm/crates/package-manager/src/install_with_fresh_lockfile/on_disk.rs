@@ -441,8 +441,8 @@ impl<'a> super::FreshPriorInstall<'a> {
             hoisted_dependencies: self.hoisted_dependencies,
             hoisted_locations: self.hoisted_locations,
             rebuild: None,
-            // Rebuilds take the frozen path; a policy change rebuilds present packages here.
-            build_present_packages: self.allow_builds_changed,
+            // Rebuilds take the frozen path; changed builds rebuild present packages here.
+            present_builds: self.present_builds,
             unbuilt_builds: self.unbuilt_builds,
             previously_skipped: self.previously_skipped,
         }

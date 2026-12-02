@@ -6,6 +6,10 @@
 //! preinstall, which is skipped because the engine is installed with scripts
 //! disabled), and the caller links the bins + hash symlink.
 
+pub(crate) use engine_config::{
+    build_engine_base_config,
+    shared_engine_slot_config,
+};
 pub(crate) use native_binary::link_exe_platform_binary;
 pub(super) use native_binary::{
     exe_platform_pkg_dir_name,
@@ -29,11 +33,7 @@ use pnpm_cmd_shim::{
     Host as CmdShimHost,
     get_bins_from_package_manifest,
 };
-use pnpm_config::{
-    Config,
-    NodeLinker,
-    PackageManagerBootstrap,
-};
+use pnpm_config::Config;
 use pnpm_global::{
     GlobalPackageInfo,
     clean_orphaned_install_dirs,
@@ -432,7 +432,7 @@ pub(crate) async fn run_install<Reporter: self::Reporter + 'static>(
     supported_architectures: Option<SupportedArchitectures>,
     shared_engine_packages: Option<&[&str]>,
 ) -> miette::Result<()> {
-    let cfg = build_engine_install_config(
+    let cfg = engine_config::build_engine_install_config(
         base_config,
         install_dir,
         supported_architectures,
@@ -456,52 +456,6 @@ pub(crate) async fn run_install<Reporter: self::Reporter + 'static>(
 
 #[cfg(test)]
 mod tests;
-
-fn build_engine_install_config(
-    base_config: &Config,
-    install_dir: &Path,
-    supported_architectures: Option<SupportedArchitectures>,
-    shared_engine_packages: Option<&[&str]>,
-) -> Config {
-    let mut cfg = base_config.clone();
-    apply_package_manager_bootstrap(&mut cfg, &base_config.package_manager_bootstrap);
-    cfg.modules_dir = install_dir.join("node_modules");
-    cfg.install_state_dir = install_dir.join("node_modules").join(".pnpm");
-    cfg.enable_global_virtual_store = shared_engine_packages.is_some();
-    cfg.lockfile = true;
-    cfg.workspace_dir = Some(install_dir.to_path_buf());
-    cfg.supported_architectures = supported_architectures;
-    cfg.ignore_scripts = true;
-    cfg.dangerously_allow_all_builds = false;
-    cfg.strict_dep_builds = false;
-    cfg.allow_builds.clear();
-    cfg.disable_agent_skills();
-    if let Some(packages) = shared_engine_packages {
-        cfg.global_virtual_store_dir = base_config.store_dir.links();
-        for name in packages {
-            cfg.allow_builds.insert((*name).to_string(), true);
-        }
-    }
-    cfg.overrides = None;
-    cfg.package_extensions = None;
-    cfg.catalogs = None;
-    cfg.patched_dependencies = None;
-    cfg.node_linker = NodeLinker::Isolated;
-    cfg
-}
-
-/// Apply the trusted package-manager bootstrap registry/network/auth onto
-/// `cfg`, so the engine install can't be redirected by repo-controlled
-/// project settings. Mirrors the routing in
-/// [`crate::config_deps`]'s `for_package_manager` context.
-fn apply_package_manager_bootstrap(cfg: &mut Config, bootstrap: &PackageManagerBootstrap) {
-    cfg.registry.clone_from(&bootstrap.registry);
-    cfg.registries_by_scope.clone_from(&bootstrap.registries);
-    cfg.proxy.clone_from(&bootstrap.proxy);
-    cfg.tls.clone_from(&bootstrap.tls);
-    cfg.tls_by_uri.clone_from(&bootstrap.tls_by_uri);
-    cfg.auth_headers = std::sync::Arc::clone(&bootstrap.auth_headers);
-}
 
 pub(crate) fn package_dir(install_dir: &Path, package_name: &str) -> PathBuf {
     let mut package_dir = install_dir.join("node_modules");
@@ -528,4 +482,5 @@ fn finalize_engine_install(
     }
 }
 
+mod engine_config;
 mod native_binary;

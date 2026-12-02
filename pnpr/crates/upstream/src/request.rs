@@ -10,8 +10,10 @@ use super::{
     Result,
     ThrottledClient,
     ThrottledClientGuard,
+    UNPRIORITIZED,
     Upstream,
     http::read_upstream_error_body,
+    is_url_secure_for_credentials,
     redact_url_for_display,
     version_route_tarball_version,
 };
@@ -80,6 +82,27 @@ impl Upstream {
                     source: source.without_url(),
                 }
             })
+    }
+
+    pub(crate) fn request_headers(&self, url: &str) -> HeaderMap {
+        if self.is_same_origin(url) && is_url_secure_for_credentials(url) {
+            return self.http.headers.clone();
+        }
+        HeaderMap::new()
+    }
+
+    pub(super) async fn acquire_without_redirects(
+        &self,
+        url: &str,
+    ) -> Result<ThrottledClientGuard<'_>> {
+        self.http.client
+            .acquire_for_url_without_redirects_with_priority(url, UNPRIORITIZED)
+            .await
+            .map_err(|source| self.client_build_error(source))
+    }
+
+    pub(super) fn client_build_error(&self, source: reqwest::Error) -> RegistryError {
+        RegistryError::Upstream { url: self.base.clone(), source }
     }
 
     /// Body timeouts can reflect local scheduling delays after a healthy response head.

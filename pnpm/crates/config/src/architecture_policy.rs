@@ -1,0 +1,43 @@
+use crate::Config;
+use pnpm_lockfile::PlatformSelector;
+use pnpm_package_is_installable::{
+    ArchitecturePolicy,
+    NamedPlatform,
+    SupportedPlatform,
+};
+
+impl Config {
+    pub fn architecture_policy(&self) -> Option<&ArchitecturePolicy> {
+        self.supported_architectures.as_ref()?.policy()
+    }
+
+    /// `supportedArchitectures.resolve`, when it is set.
+    pub fn resolve_platforms(&self) -> Option<&[SupportedPlatform]> {
+        self.architecture_policy()?.resolve.as_deref()
+    }
+
+    pub fn tool_platforms(&self) -> (Option<Vec<PlatformSelector>>, Vec<PlatformSelector>) {
+        let Some(policy) = self.architecture_policy() else { return (None, Vec::new()) };
+        let selectors = |targets: &[SupportedPlatform]| {
+            SupportedPlatform::expand(targets)
+                .iter()
+                .map(Self::platform_selector)
+                .collect()
+        };
+        (
+            policy.resolve.as_deref().map(selectors),
+            policy.required
+                .as_deref()
+                .map(selectors)
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn platform_selector(platform: &NamedPlatform) -> PlatformSelector {
+        PlatformSelector {
+            os: platform.os().to_string(),
+            cpu: platform.cpu().to_string(),
+            libc: platform.libc().map(str::to_string),
+        }
+    }
+}

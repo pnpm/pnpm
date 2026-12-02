@@ -331,7 +331,7 @@ async fn is_version_published(
 ) -> miette::Result<bool> {
     let registry = registry_for(config, name);
     let url = package_endpoint_url(&registry, name).unwrap_or_else(|_| format!("{registry}{name}"));
-    let guard = client.acquire_for_url(&url).await;
+    let guard = client.acquire_for_url(&url).await.into_diagnostic()?;
     let request = guard
         .get(&url)
         .header(
@@ -378,10 +378,26 @@ async fn fetch_changelog(config: &Config, name: &str, pick: VersionPick<'_>) -> 
     };
     let tarball_url =
         tarball_url_of(config, &registry, name, &version, &*package.versions.get(&version)?);
-    let guard = client.acquire_for_url(&tarball_url).await;
-    let request = guard.get(&tarball_url);
-    let auth_header = auth_header_for_package(config, &tarball_url, name);
-    let response = apply_auth_and_otp(request, auth_header.as_deref(), None).send().await.ok()?;
+    let (_guard, response) = pnpm_network::PackageRequest {
+        url: &tarball_url,
+        package: name,
+        auth: &config.auth_headers,
+        headers: reqwest::header::HeaderMap::new(),
+        method: reqwest::Method::GET,
+        priority: pnpm_network::UNPRIORITIZED,
+    }
+    .send_once(&client)
+    .await
+    .inspect_err(|error| {
+        if error.is_builder() {
+            tracing::warn!(reason = %pnpm_network::walk_reqwest_chain(error), "Cannot configure the changelog download");
+        }
+    })
+    .ok()?;
+    changelog_from_response(response).await
+}
+
+async fn changelog_from_response(response: reqwest::Response) -> Option<String> {
     if !response.status().is_success() {
         return None;
     }

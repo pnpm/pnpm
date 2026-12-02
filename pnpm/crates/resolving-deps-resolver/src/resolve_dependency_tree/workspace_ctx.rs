@@ -392,8 +392,12 @@ pub(super) struct WorkspaceFinalizationState {
     pub(super) parents_by_id: Mutex<HashMap<Arc<str>, HashSet<Arc<str>>>>,
 }
 
+pub(crate) type LockedBranchFailures =
+    BTreeMap<(Arc<str>, String), super::ResolveDependencyTreeError>;
+
 #[derive(Default)]
 pub(super) struct WorkspaceResolutionPolicy {
+    pub(super) locked_branch_failures: Option<Mutex<LockedBranchFailures>>,
     pub(super) policy_violations:
         Mutex<Vec<pnpm_resolving_resolver_base::ResolutionPolicyViolation>>,
     pub(super) applied_patches: Mutex<HashSet<String>>,
@@ -557,6 +561,36 @@ impl WorkspaceTreeCtx {
             .into_iter()
             .map(|(pkg_id, (_, err))| (pkg_id, err))
             .collect()
+    }
+
+    pub(crate) fn with_platform_pruning(mut self) -> Self {
+        self.policy.locked_branch_failures = self.hooks.manifests
+            .optional_platform_filter
+            .as_ref()
+            .map(|_| Mutex::default());
+        self
+    }
+
+    pub(super) fn defer_locked_branch_failure(
+        &self,
+        parent: Option<&Arc<str>>,
+        alias: Option<&str>,
+        error: super::ResolveDependencyTreeError,
+    ) -> Result<(), super::ResolveDependencyTreeError> {
+        let Some((parent, failures)) = parent.zip(self.policy.locked_branch_failures.as_ref())
+        else {
+            return Err(error);
+        };
+        lock_recoverable(failures)
+            .insert((Arc::clone(parent), alias.unwrap_or_default().to_owned()), error);
+        Ok(())
+    }
+
+    pub(crate) fn take_locked_branch_failures(&self) -> LockedBranchFailures {
+        self.policy.locked_branch_failures
+            .as_ref()
+            .map(|failures| std::mem::take(&mut *lock_recoverable(failures)))
+            .unwrap_or_default()
     }
 
     pub(crate) fn skipped_optional_log(&self) -> Option<SkippedOptionalLogFn> {

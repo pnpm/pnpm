@@ -62,6 +62,7 @@ sideEffectsCache:
 * `write`: save a package's build output to the cache. Default **true**.
 * `remote`: reuse builds across machines; see below.
 * `exclude`: packages whose builds never go through the cache; see below.
+* `key`: what the cache key of a build depends on; see below.
 
 `sideEffectsCache: true` is the shorthand for reading and writing, and is what
 the setting meant before it grew a remote tier. Writing without reading
@@ -71,7 +72,12 @@ what a job that warms one for others wants.
 Since v12.2.0, the `--side-effects-cache` and `--no-side-effects-cache` flags, and
 `PNPM_CONFIG_SIDE_EFFECTS_CACHE`, toggle the **local** cache only. A remote tier
 declared under `sideEffectsCache.remote` is left in place, so a run can turn the
-local cache off without losing the shared one.
+local cache off without losing the shared one. Since v12.26.0, they also leave a
+`key` that an `updateConfig` hook returns in place.
+
+An object in `PNPM_CONFIG_SIDE_EFFECTS_CACHE` or in the result of an
+`updateConfig` hook that leaves out `read` or `write` keeps its current value.
+In `pnpm-workspace.yaml`, an omitted `read` or `write` is `true`.
 
 ### sideEffectsCacheReadonly
 
@@ -184,13 +190,121 @@ Declaring only `exclude` leaves `read` and `write` at their defaults, so the
 cache keeps working for every other package.
 
 Entries use the same patterns as
-[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude):
-a package name, a `@scope/*` wildcard, or `name@version` with one or more exact
-versions. A bare name covers every resolution of the package, git and tarball
+[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude),
+including scoped patterns with exact versions. A bare name covers every resolution of the package, git and tarball
 URLs included. A `name@version` entry covers registry versions only.
 
 A package that depends on a listed package gets a project-specific copy under
 the global virtual store as well, since its copy links to the listed package's.
+
+### sideEffectsCache.key
+
+Added in: v12.26.0
+
+* Default: **undefined**
+* Type: **Object**
+
+pnpm saves a build under a key that names the platform, the CPU architecture
+and the Node.js major that run the install, for example
+`linux;x64;node22`. A build script can target something else, such as
+Electron, or depend on a toolchain pnpm cannot see. `key` tells pnpm what the
+builds of the project depend on, so builds made for different targets get their
+own cache entries in one store.
+
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  key:
+    env:
+      - npm_config_runtime
+      - npm_config_target
+      - npm_config_arch
+      - npm_config_disturl
+    excludeNodeVersion: true
+```
+
+With neither field set, no cache key changes.
+
+Changing either field makes the next `pnpm install` replace the linked builds
+of packages that run a build. pnpm restores each build from the cache under the
+new key, or runs its build script.
+
+### sideEffectsCache.key.env
+
+* Type: **String[]**
+
+Environment variables whose values the builds depend on. pnpm hashes their
+names and values into the key of every build. Under the
+[global virtual store](../global-virtual-store.md), packages that build and
+the packages that depend on them get their own copies as well.
+
+- pnpm reads each variable from its own environment, with the `extraEnv` of an
+  `updateConfig` hook applied over it. That is the value an install script
+  receives.
+- An unset variable keys differently from an empty one. The order of the list
+  does not change the key.
+- pnpm stores only the hash, never the values.
+- On Windows, a name matches in any case.
+- A variable pnpm sets, extends or removes for install scripts fails with an
+  error, such as `NODE`, `NODE_OPTIONS`, `NODE_PATH`, `TMPDIR`, `INIT_CWD`, an
+  `npm_package_*` variable or a registry credential. `PATH` and
+  `npm_config_node_gyp` can be listed.
+
+A variable that misses a build input leaves builds that differ in it under one
+key, so pnpm can restore the wrong one. A variable the builds do not use costs
+extra builds.
+
+Some inputs have no variable of their own, or hold paths that differ between
+two checkouts of one project, such as a compiler path inside the workspace.
+Compute one value from them in an `updateConfig` hook, put it in a variable of
+your own, and list that variable:
+
+```js title=".pnpmfile.mjs"
+import { createHash } from 'node:crypto'
+
+export const hooks = {
+  updateConfig: (config) => {
+    const env = { ...process.env, ...config.extraEnv }
+    const digest = createHash('sha256')
+      .update(JSON.stringify([env.CC, env.CFLAGS]))
+      .digest('hex')
+    return { ...config, extraEnv: { ...config.extraEnv, NATIVE_BUILD_INPUTS: digest } }
+  },
+}
+```
+
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  key:
+    env:
+      - NATIVE_BUILD_INPUTS
+```
+
+### sideEffectsCache.key.excludeNodeVersion
+
+* Default: **false**
+* Type: **Boolean**
+
+`true` leaves the Node.js major out of the key, for a project whose builds
+target a runtime other than the Node.js that runs pnpm. The platform and the
+architecture stay in the key.
+
+:::warning
+
+With `excludeNodeVersion: true`, builds made under two Node.js majors share one
+cache entry. List the variables that name the runtime your builds target in
+`key.env`, as in the example above. Without them, sharing is right only when
+every native module of the project is built against an interface that every
+Node.js version you install under provides. Node-API counts only up to a
+version: a module built for Node-API 10 needs Node.js 22.14 or 23.6, and does
+not load in Node.js 18 or 23.0.
+
+:::
+
+A [remote tier](#sideeffectscacheremote) matches builds by platform tags without
+the Node.js major for such a project. Such a build never matches a project that
+keeps the Node.js major in its key.
+
+`pnpm dlx` and the installation of pnpm itself ignore `sideEffectsCache.key`.
 
 ### remoteCache
 

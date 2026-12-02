@@ -41,7 +41,7 @@ pub(super) fn set(
     {
         return Err(ConfigError::SetDeepKey.into());
     }
-    let key = validate_yaml_target_key(root, scope)?;
+    let key = target_key(root, scope, &input)?;
     let (dir, _) = get_config_file_info(&key, global, config, dir)?;
     let normalized;
     if key == "globalPackagesConfig" && pnpm_config::known_settings::is_known_setting_key(fields[0])
@@ -50,4 +50,18 @@ pub(super) fn set(
         fields[0] = &normalized;
     }
     update_nested_setting(&dir, scope, &key, fields, input)
+}
+
+/// The root key of a nested setting. A delete (JSON `null`) is normalized
+/// without the set-only checks so it can reach a hand-edited key pnpm
+/// refuses to set.
+fn target_key(
+    root: &str,
+    scope: YamlConfigTarget,
+    input: &SettingInput,
+) -> Result<String, ConfigError> {
+    if matches!(input, SettingInput::Json(value) if value.is_null()) {
+        return Ok(naming_cases::to_camel_case(root));
+    }
+    validate_yaml_target_key(root, scope)
 }

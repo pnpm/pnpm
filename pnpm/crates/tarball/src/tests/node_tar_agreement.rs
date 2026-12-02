@@ -127,6 +127,37 @@ fn reads_a_sized_directory_as_empty() {
 }
 
 #[test]
+fn retained_pax_records_match_the_fields_used_by_the_entry() {
+    let records = [
+        ("path", "package/original.txt"),
+        ("uid", "1000"),
+        ("gid", "42"),
+        ("uid", "1001"),
+        ("path", "package/final.txt"),
+        ("size", "3"),
+    ];
+    let tar = [pax(b'x', &records), file("placeholder", b"abc"), END.to_vec()].concat();
+    let mut archive = tar::Archive::new(tar.as_slice());
+    archive.set_read_like_node_tar(true);
+    let mut entries = archive.entries().unwrap();
+    let mut entry = entries.next().unwrap().unwrap();
+    assert_eq!(&*entry.path_bytes(), b"package/final.txt");
+    assert_eq!(entry.size(), 3);
+    assert_eq!(entry.header().uid().unwrap(), 1001);
+    assert_eq!(entry.header().gid().unwrap(), 42);
+    let retained: Vec<_> = entry
+        .pax_extensions()
+        .unwrap()
+        .unwrap()
+        .map(|record| {
+            let record = record.unwrap();
+            (record.key().unwrap(), record.value().unwrap())
+        })
+        .collect();
+    assert_eq!(retained, &records[2..]);
+}
+
+#[test]
 fn lets_the_last_duplicate_pax_record_win() {
     assert_index_js(&duplicate_pax_size_tar("512", "1536"), b"module.exports = 'benign';\n");
     assert_index_js(&duplicate_pax_size_tar("1536", "512"), b"module.exports = 'DIFFERENT';\n");
@@ -190,6 +221,35 @@ fn ignores_multiline_package_metadata_and_reads_the_next_record() {
         .err()
         .expect("strict reader accepted multiline metadata");
     assert!(error.to_string().contains("malformed PAX extended header record"));
+}
+
+fn tar_with_pax_bytes(key: &str, value: &[u8]) -> Vec<u8> {
+    let mut body = pax_record(key, &"a".repeat(value.len())).into_bytes();
+    let end = body.len() - 1;
+    body[end - value.len()..end].copy_from_slice(value);
+    body.extend_from_slice(pax_record("path", "package/index.js").as_bytes());
+    [
+        header("PaxHeader/x", body.len() as u64, b'x'),
+        padded(&body),
+        file("placeholder", b"contents"),
+        END.to_vec(),
+    ]
+    .concat()
+}
+
+#[test]
+fn ignores_binary_extended_attributes_and_applies_the_following_path() {
+    for value in [b"\xff\x00\x80".as_slice(), b"a\0b"] {
+        let tar = tar_with_pax_bytes("SCHILY.xattr.user.sample", value);
+        assert_index_js(&tar, b"contents");
+    }
+}
+
+#[test]
+fn refuses_non_text_path_and_multiline_binary_attribute() {
+    for key in ["path", "SCHILY.xattr.user.sample"] {
+        assert_refused(&tar_with_pax_bytes(key, b"\xff\n"), "not UTF-8");
+    }
 }
 
 #[test]
@@ -554,6 +614,27 @@ fn skips_a_header_with_a_number_node_tar_cannot_decode() {
     assert_index_js(&tar, BENIGN);
 
     let tar = [base(), pax(b'x', &[("uid", "1000")]), entry, END.to_vec()].concat();
+    assert_index_js(&tar, DIFFERENT);
+}
+
+/// node-tar keeps its zero-block state across a block it cannot build a
+/// header from, so the second zero block ends the archive.
+#[test]
+fn ends_at_two_zero_blocks_around_a_header_node_tar_cannot_decode() {
+    let mut undecodable = header("package/NOTES", 0, b'0');
+    undecodable[108..116].copy_from_slice(&[0x81, 0, 0, 0, 0, 0, 0, 0]);
+    seal(&mut undecodable);
+    let tar = [base(), vec![0; 512], undecodable, vec![0; 512], hidden(), END.to_vec()].concat();
+    assert_index_js(&tar, BENIGN);
+}
+
+/// node-tar builds a header from a block whose checksum does not match, which
+/// clears its zero-block state, so it reads on after the next zero block.
+#[test]
+fn reads_on_after_zero_blocks_around_a_header_with_a_bad_checksum() {
+    let mut bad_checksum = header("package/NOTES", 0, b'0');
+    bad_checksum[148..156].copy_from_slice(b"0000001\0");
+    let tar = [base(), vec![0; 512], bad_checksum, vec![0; 512], hidden(), END.to_vec()].concat();
     assert_index_js(&tar, DIFFERENT);
 }
 

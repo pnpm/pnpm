@@ -26,7 +26,10 @@ mod staging;
 use graph_hash::GvsHasher;
 use staging::new_staging_token;
 
-use crate::AllowBuildPolicy;
+use crate::{
+    AllowBuildPolicy,
+    SideEffectsCacheKey,
+};
 use pnpm_config::Config;
 use pnpm_graph_hasher::{
     format_global_virtual_store_path,
@@ -63,6 +66,9 @@ use std::{
 #[derive(Clone)]
 pub struct VirtualStoreLayout {
     engine_name: Option<String>,
+    /// [`SideEffectsCacheKey::env_hash`] of the install, which the
+    /// side-effects cache keys of its builds end with.
+    env_hash: Option<String>,
     /// Root containing every per-snapshot subdirectory:
     /// [`Config::virtual_store_dir`].
     ///
@@ -120,6 +126,10 @@ impl VirtualStoreLayout {
         self.engine_name.as_deref()
     }
 
+    pub(crate) fn env_hash(&self) -> Option<&str> {
+        self.env_hash.as_deref()
+    }
+
     /// Construct a layout that always uses the legacy
     /// `<root>/<flat-name>` shape, regardless of any
     /// `enable_global_virtual_store` setting on `Config`. Reserved
@@ -129,6 +139,7 @@ impl VirtualStoreLayout {
     pub fn legacy(root: impl Into<PathBuf>, virtual_store_dir_max_length: usize) -> Self {
         VirtualStoreLayout {
             engine_name: None,
+            env_hash: None,
             package_store_dir: root.into(),
             gvs_suffixes: None,
             virtual_store_dir_max_length,
@@ -205,9 +216,11 @@ impl VirtualStoreLayout {
     ) -> Self {
         let package_store_dir = config.virtual_store_dir().to_path_buf();
         let virtual_store_dir_max_length = config.virtual_store_dir_max_length as usize;
+        let cache_key = SideEffectsCacheKey::from_config(config);
         if !config.enable_global_virtual_store {
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
+                env_hash: cache_key.env_hash,
                 package_store_dir,
                 gvs_suffixes: None,
                 virtual_store_dir_max_length,
@@ -221,7 +234,7 @@ impl VirtualStoreLayout {
             engine,
             snapshots,
             packages,
-            BuildGating { policy: allow_build_policy, runs_builds: !config.ignore_scripts },
+            BuildGating::of(config, allow_build_policy, &cache_key),
             lockfile_dir,
             &selected_platform(config),
         )
@@ -255,11 +268,12 @@ impl VirtualStoreLayout {
             );
         };
         let platform = selected_platform(config);
+        let cache_key = SideEffectsCacheKey::from_config(config);
         let mut hasher = GvsHasher::new(
             snapshots,
             packages,
             engine,
-            BuildGating { policy: allow_build_policy, runs_builds: !config.ignore_scripts },
+            BuildGating::of(config, allow_build_policy, &cache_key),
             lockfile_dir,
             &platform,
         );
@@ -288,6 +302,7 @@ impl VirtualStoreLayout {
     ) -> Self {
         VirtualStoreLayout {
             engine_name: engine.map(str::to_owned),
+            env_hash: SideEffectsCacheKey::from_config(config).env_hash,
             package_store_dir: config.global_virtual_store_dir.clone(),
             gvs_suffixes: Some(Arc::new(gvs_suffixes)),
             virtual_store_dir_max_length: config.virtual_store_dir_max_length as usize,
@@ -312,19 +327,21 @@ impl VirtualStoreLayout {
         clippy::too_many_arguments,
         reason = "each input changes the slot paths the layout computes"
     )]
-    pub fn global(
+    pub fn global<'g>(
         package_store_dir: PathBuf,
         virtual_store_dir_max_length: usize,
-        engine: Option<&str>,
+        engine: Option<&'g str>,
         snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
-        packages: Option<&HashMap<PackageKey, PackageMetadata>>,
-        gating: BuildGating<'_>,
-        lockfile_dir: Option<&Path>,
+        packages: Option<&'g HashMap<PackageKey, PackageMetadata>>,
+        gating: BuildGating<'g>,
+        lockfile_dir: Option<&'g Path>,
         platform: &PlatformSelector,
     ) -> Self {
+        let env_hash = gating.cache_key.env_hash.clone();
         let Some(snapshots) = snapshots else {
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
+                env_hash,
                 package_store_dir,
                 gvs_suffixes: Some(Arc::default()),
                 virtual_store_dir_max_length,
@@ -336,6 +353,7 @@ impl VirtualStoreLayout {
             GvsHasher::new(snapshots, packages, engine, gating, lockfile_dir, platform);
         VirtualStoreLayout {
             engine_name: engine.map(str::to_owned),
+            env_hash,
             package_store_dir,
             gvs_suffixes: Some(Arc::new(hasher.suffixes(snapshots))),
             virtual_store_dir_max_length,
@@ -443,7 +461,7 @@ pub fn virtual_store_layout_for_lockfile(
     lockfile_dir: Option<&Path>,
 ) -> VirtualStoreLayout {
     let engine = config.enable_global_virtual_store
-        .then(|| crate::materialization_plan::lockfile_engine_name(&lockfile.importers))
+        .then(|| crate::materialization_plan::lockfile_engine_name(config, &lockfile.importers))
         .flatten();
     VirtualStoreLayout::new(
         config,

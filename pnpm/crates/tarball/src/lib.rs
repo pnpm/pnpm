@@ -454,6 +454,20 @@ impl<'a> IngestTarballToStore<'a> {
         self.load_or_fetch::<Reporter>(false).await.map(|cached| Arc::unwrap_or_clone(cached.files))
     }
 
+    /// Verify and publish an already downloaded tarball through the shared store lifecycle.
+    pub async fn run_with_buffer<Reporter: self::Reporter>(
+        &self,
+        buffer: Vec<u8>,
+    ) -> Result<pnpm_fs::CasPaths, TarballError> {
+        let ingestion = self.ingestion(false);
+        if let Some(cached) = ingestion.load_cache::<Reporter>().await? {
+            return Ok(Arc::unwrap_or_clone(cached.files));
+        }
+        let paths = ingestion.ingest_tarball_buffer(buffer).await?;
+        download::emit_progress_fetched::<Reporter>(self.package.id, self.requester, None);
+        Ok(paths)
+    }
+
     /// Execute a registry revision fetch without the in-memory cache.
     /// The network path performs exactly one GET and rejects redirects.
     pub async fn run_revision_addressed_without_mem_cache<Reporter: self::Reporter>(

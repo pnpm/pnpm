@@ -433,8 +433,7 @@ are part of the public contract, not implementation detail. See
   (`pnpm/scripts/pre-push-rust.sh`), which checks `rustfmt`, `taplo`, `cargo clippy` (with `--all-targets -D
   warnings`), `cargo doc` (with `RUSTDOCFLAGS=-D warnings`), and `cargo
   dylint`. Make sure your environment
-  can run cargo (the hook needs it) before pushing. With `rustup` on
-  `PATH` and `cargo-dylint` missing, the hook fails: `just init` installs it.
+  can run cargo (the hook needs it) before pushing. With `cargo-dylint` missing, the hook fails: `just init` installs it.
 
 ### Commit messages
 

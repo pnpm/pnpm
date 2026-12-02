@@ -470,7 +470,7 @@ fn for_installs_with_cert_but_no_key_skips_identity() {
 }
 
 #[test]
-fn for_installs_does_not_retain_per_registry_tls_material() {
+fn client_debug_omits_per_registry_tls_material() {
     use crate::RegistryTls;
     use std::collections::HashMap;
     const PRIVATE_KEY_MARKER: &str = "registry-private-key-marker";
@@ -490,11 +490,11 @@ fn for_installs_does_not_retain_per_registry_tls_material() {
     .expect("per-registry config builds");
 
     let debug = format!("{client:?}");
-    assert!(!debug.contains(PRIVATE_KEY_MARKER), "finished client retained TLS key: {debug}");
+    assert!(!debug.contains(PRIVATE_KEY_MARKER), "debug output contained TLS key");
 }
 
-#[test]
-fn for_installs_ignores_a_per_registry_ca_that_carries_no_certificate() {
+#[tokio::test]
+async fn for_installs_ignores_a_per_registry_ca_that_carries_no_certificate() {
     // Same tolerance as the top-level path: the override contributes
     // no trust anchor and the client still builds.
     use crate::RegistryTls;
@@ -505,13 +505,14 @@ fn for_installs_ignores_a_per_registry_ca_that_carries_no_certificate() {
         RegistryTls { ca: Some("not a pem".to_string()), ..RegistryTls::default() },
     );
     let per_registry = PerRegistryTls::from_map(map);
-    ThrottledClient::for_installs(
+    let client = ThrottledClient::for_installs(
         &ProxyConfig::default(),
         &TlsConfig::default(),
         &per_registry,
         &NetworkSettings::default(),
     )
-    .expect("unreadable per-registry CA is dropped, not fatal");
+    .expect("build default client");
+    client.acquire_for_url("https://bad.example.com/pkg").await.expect("unreadable CA is dropped");
 }
 
 #[test]

@@ -131,6 +131,7 @@ async fn release_assets(
     let response = http_client
         .acquire_for_url(&release_index_url)
         .await
+        .map_err(fetch_failed)?
         .get(&release_index_url)
         .send()
         .await
@@ -226,6 +227,10 @@ async fn fetch_sha256(
     let response = http_client
         .acquire_for_url(url)
         .await
+        .map_err(|error| ReadDenoAssetsError::GithubFailure {
+            url: url.to_string(),
+            error: Arc::new(error),
+        })?
         .get(url)
         .send()
         .await

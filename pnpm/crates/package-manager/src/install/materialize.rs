@@ -4,12 +4,12 @@ mod frozen;
 mod missing_projects;
 mod scope;
 use scope::{
-    allow_builds_changed_since,
     anchored_project_manifests,
     announce_headless_install,
     frozen_project_anchor_ids,
     importer_manifests_by_id,
     lockfile_specifier_manifests_by_id,
+    present_builds_since,
     previously_skipped,
     prior_unbuilt_builds,
     record_auto_dedupe_baseline,
@@ -95,8 +95,7 @@ pub(super) struct MaterializationModules<'a> {
     pub(super) prior_hoisted_dependencies: Option<&'a HoistedDependencies>,
     pub(super) prior_hoisted_locations: Option<&'a pnpm_deps_restorer::HoistedLocations>,
     pub(super) prune: pnpm_deps_restorer::PruneTreeOptions<'a>,
-    /// See [`pnpm_deps_restorer::PriorMaterialization::relink_every_slot_bin`].
-    pub(super) relink_every_slot_bin: bool,
+    pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
     pub(super) logged_methods: &'a AtomicU8,
 }
 
@@ -124,6 +123,7 @@ pub(super) struct MaterializationDownloads {
     pub(super) store_verification: Option<Arc<crate::StoreVerification>>,
     pub(super) http_client_arc: Arc<ThrottledClient>,
     pub(super) fetch_caches: Option<pnpm_deps_restorer::SharedFetchCaches>,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
 
 pub(super) struct MaterializationLockfiles<'a, 'install> {
@@ -235,12 +235,9 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             hoisted_locations: self.modules.prior_hoisted_locations,
             unbuilt_builds: prior_unbuilt_builds,
             previously_skipped,
-            allow_builds_changed: allow_builds_changed_since(
-                self.modules.modules_manifest,
-                self.install.context.config,
-            ),
+            present_builds: present_builds_since(&self.modules, self.install.context.config),
             prune: self.modules.prune,
-            relink_every_slot_bin: self.modules.relink_every_slot_bin,
+            relink_every_slot_bin: self.modules.prior_changes.moved,
         }
     }
 
@@ -340,6 +337,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 http_client_arc: self.downloads.http_client_arc,
                 meta_cache: self.lockfiles.verification.meta_cache,
                 fetch_caches: self.downloads.fetch_caches,
+                tool_resolver: self.downloads.tool_resolver,
             },
             projects: crate::install_with_fresh_lockfile::FreshProjectInputs {
                 lockfile_specifier_manifests: self.workspace
@@ -413,19 +411,6 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
         )
     }
 
-    /// See [`missing_projects::missing_project_manifests`]. Only a filtered
-    /// install keeps the importers of projects missing from disk.
-    fn missing_project_manifests(&self) -> Vec<(String, PackageManifest)> {
-        match (self.workspace.requested_importer_ids, self.lockfiles.merge_wanted) {
-            (Some(_), Some(lockfile)) => missing_projects::missing_project_manifests(
-                lockfile,
-                self.workspace.real_importer_ids,
-                self.workspace.workspace_root,
-            ),
-            _ => Vec::new(),
-        }
-    }
-
     /// The importers the fresh resolve resolves: the projects on disk and the
     /// projects missing from disk.
     fn importer_manifests<'m>(
@@ -461,7 +446,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             .take();
         let prior_unbuilt = prior_unbuilt_builds(self.modules.modules_manifest);
         let prior_skipped = previously_skipped(self.modules.modules_manifest);
-        let missing_projects = self.missing_project_manifests();
+        let missing_projects = self.missing_project_manifests()?;
         let fresh_result = InstallWithFreshLockfile {
             inputs: self.fresh_inputs(
                 &dependency_groups,

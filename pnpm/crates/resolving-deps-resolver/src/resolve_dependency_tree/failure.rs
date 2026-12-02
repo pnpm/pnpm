@@ -100,6 +100,9 @@ pub enum ResolveDependencyTreeError {
     #[diagnostic(transparent)]
     DependencyContext(#[error(source)] DependencyResolutionError),
 
+    #[display("{_0} does not support any platform in supportedArchitectures.resolve")]
+    ExcludedPlatform(#[error(not(source))] String),
+
     /// One of the resolver chain calls failed (network, parse, etc.).
     /// The inner error is the boxed type the resolver returned.
     #[display("Failed to resolve dependency: {_0}")]
@@ -229,6 +232,15 @@ pub enum ResolveDependencyTreeError {
         name: String,
     },
 
+    /// The manifest of a fetched package has no `name` once the manifest
+    /// hooks have run.
+    #[display("Can't install {specifier}: Missing package name")]
+    #[diagnostic(code(ERR_PNPM_MISSING_PACKAGE_NAME))]
+    MissingPackageName {
+        #[error(not(source))]
+        specifier: String,
+    },
+
     #[diagnostic(code(ERR_PNPM_PNPMFILE_FAIL))]
     PnpmfileHook(#[error(not(source))] pnpm_hooks::HookError),
 
@@ -251,6 +263,37 @@ pub enum ResolveDependencyTreeError {
         #[error(not(source))]
         dep_name: String,
         project_id: String,
+        specifier: String,
+    },
+
+    /// An importer lists an aqua tool outside `devDependencies`.
+    #[display(
+        "The {field} field named '{dep_name}' of package '{project_id}' asks for an aqua tool: '{specifier}'"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
+        help(
+            "An aqua tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know the aqua: protocol."
+        )
+    )]
+    RegistryToolOutsideDevDependencies {
+        #[error(not(source))]
+        dep_name: String,
+        project_id: String,
+        field: &'static str,
+        specifier: String,
+    },
+
+    /// A dependency's manifest asks for an aqua tool.
+    #[display("{parent} depends on an aqua tool: '{alias}@{specifier}'")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_IN_DEPENDENCY),
+        help("Only a project of the workspace can list an aqua tool, in its devDependencies.")
+    )]
+    RegistryToolInDependency {
+        #[error(not(source))]
+        parent: String,
+        alias: String,
         specifier: String,
     },
 

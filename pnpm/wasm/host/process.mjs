@@ -40,8 +40,9 @@ export async function spawnProcess (resources, options, { signal, acquireDescrip
 
 export async function writeStdin (resource, bytes) {
   if (resource.inputError) throw resource.inputError
-  if (!(bytes instanceof Uint8Array)) throw new TypeError('Process input must be a Uint8Array')
+  if (!ArrayBuffer.isView(bytes) || bytes.BYTES_PER_ELEMENT !== 1) throw new TypeError('Process input must be a Uint8Array')
   if (!resource.child.stdin) throw new Error('Process stdin is not piped')
+  bytes = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   await new Promise((resolve, reject) => {
     resource.child.stdin.write(bytes, error => error ? reject(error) : resolve())
   })

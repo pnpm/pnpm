@@ -29,10 +29,10 @@ use super::{
     TrustPolicy,
     Version,
     WantedDependency,
+    detect_min_release_age_violation,
     npm_tarball_url,
     redact_and_sanitize,
     release_policy::{
-        detect_min_release_age_violation,
         installable_under_policy,
         latest_allowed_by_policy,
     },

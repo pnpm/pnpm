@@ -231,7 +231,7 @@ async fn install_linked<Reporter: self::Reporter + 'static>(state: &State) -> mi
             [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional].into_iter(),
         );
         base_install.lockfile_policy.prefer_frozen = Some(false);
-        base_install.execution.mutation = ProjectMutation::NoInstall;
+        base_install.execution.mutation = ProjectMutation::Link;
         base_install.execution.installs_only = false;
         base_install.context.lockfile_path = Some(&lockfile_path);
         base_install

@@ -277,6 +277,10 @@ pub(crate) fn current_versions_from_importer(
 
 fn registry_version(spec: &pnpm_lockfile::ResolvedDependencySpec) -> Option<Version> {
     let ver = spec.version.ver_peer()?;
+    // A registry tool's version part names the tool before its version.
+    if let Some((_, version)) = ver.registry_tool() {
+        return version.parse().ok();
+    }
     ver.version_semver()
         .or_else(|| ver.registry_qualified().map(|(_, version)| version))
         .cloned()

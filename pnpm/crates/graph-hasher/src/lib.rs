@@ -27,10 +27,12 @@ pub use engine_name::{
     detect_node_major,
     detect_node_version,
     engine_name,
+    engine_name_without_node,
     host_arch,
     host_libc,
     host_platform,
 };
+pub use env_hash::calc_env_hash;
 pub use global_virtual_store_path::{
     BuildRequired,
     calc_global_virtual_store_path_with_subdeps,
@@ -48,6 +50,7 @@ pub use object_hasher::{
 
 mod dep_state;
 mod engine_name;
+mod env_hash;
 mod global_virtual_store_path;
 mod object_hasher;
 

@@ -138,7 +138,7 @@ impl PackageVersion {
         // Hold the semaphore permit across send + body consumption so the
         // socket-bound stays effective under concurrent fan-out. See the
         // doc comment on `ThrottledClientGuard`.
-        let guard = http_client.acquire_for_url(&url).await;
+        let guard = http_client.acquire_for_url(&url).await.map_err(network_error)?;
         let mut request = guard
             .get(&url)
             .header(

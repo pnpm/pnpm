@@ -19,18 +19,26 @@ use super::super::{
     verify_lockfile_eagerly,
 };
 
-/// Whether `allowBuilds` moved since the previous install in a way the
-/// hoisted linker must act on: a build it ignored is now allowed, or the
-/// approval set it ran under has changed. Read from the previous
-/// `.modules.yaml`; `false` on a first install.
-pub(super) fn allow_builds_changed_since(
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+/// See [`pnpm_deps_restorer::PriorMaterialization::present_builds`]. A
+/// moved `allowBuilds` is read from the previous `.modules.yaml`, and is
+/// never one on a first install.
+pub(super) fn present_builds_since(
+    modules: &super::MaterializationModules<'_>,
     config: &pnpm_config::Config,
-) -> bool {
-    modules_manifest.is_some_and(|modules| {
-        super::super::has_newly_allowed_ignored_builds(modules, config)
-            || super::super::recorded_allow_builds_differ(modules, config)
-    })
+) -> pnpm_deps_restorer::PresentBuilds {
+    let allow_builds_moved = modules.modules_manifest.is_some_and(|manifest| {
+        super::super::has_newly_allowed_ignored_builds(manifest, config)
+            || super::super::recorded_allow_builds_differ(manifest, config)
+    });
+    // An install that runs no builds keeps a build it could not replace;
+    // the state it records leaves the change to the next one.
+    if modules.prior_changes.side_effects_cache_key_changed && !config.ignore_scripts {
+        pnpm_deps_restorer::PresentBuilds::Replaced
+    } else if allow_builds_moved {
+        pnpm_deps_restorer::PresentBuilds::Rebuilt
+    } else {
+        pnpm_deps_restorer::PresentBuilds::Kept
+    }
 }
 /// The snapshots the previous install's `.modules.yaml` recorded as
 /// skipped, an optional dependency this host cannot use among them. Empty

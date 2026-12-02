@@ -1,17 +1,8 @@
-//! What the active `minimumReleaseAge` / `publishedBy` policy admits, and
-//! what it flags.
-//!
-//! Every reading of the cutoff lives here so the resolver's answers agree:
-//! a caller that filtered differently from the pick would misreport why a
-//! version was chosen, or point a user at a version pnpm would then refuse.
+//! Release-age eligibility for registry update hints and recommendations.
 
 use super::{
-    LockfileResolution,
-    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
     Package,
     PackageVersionPolicy,
-    PkgName,
-    ResolutionPolicyViolation,
     Timestamp,
     parse_packument_timestamp,
 };
@@ -23,7 +14,7 @@ use super::{
 /// being rewritten to an older mature version. Suppression requires
 /// positive evidence of immaturity: a missing or unparsable
 /// timestamp keeps the raw tag, matching
-/// [`detect_min_release_age_violation`], which likewise only flags a
+/// [`super::detect_min_release_age_violation`], which likewise only flags a
 /// version it can date.
 pub(super) fn latest_allowed_by_policy<'a>(
     meta: &'a Package,
@@ -48,7 +39,7 @@ fn policy_trusts(
 /// Whether the cutoff has positive evidence that `version` is too new.
 ///
 /// A version pnpm cannot date is not flagged, matching
-/// [`detect_min_release_age_violation`], which likewise only flags a version
+/// [`super::detect_min_release_age_violation`], which likewise only flags a version
 /// it can date. Reporting is what wants this direction: hiding an available
 /// version over metadata pnpm failed to read would be its own wrong answer.
 fn known_immature(
@@ -97,38 +88,4 @@ pub(super) fn installable_under_policy(
         meta.published_at(version).and_then(parse_packument_timestamp),
         Some(published_at) if published_at <= cutoff,
     )
-}
-
-/// Resolver-time `minimumReleaseAge` check. Returns a violation entry
-/// when the picked version's publish timestamp falls past the policy
-/// cutoff and isn't excluded by name/version.
-#[must_use]
-pub fn detect_min_release_age_violation(
-    name: &PkgName,
-    version: &str,
-    published_at: Option<&str>,
-    resolution: &LockfileResolution,
-    published_by: Option<Timestamp>,
-    published_by_exclude: Option<&PackageVersionPolicy>,
-) -> Option<ResolutionPolicyViolation> {
-    let cutoff = published_by?;
-    let timestamp = published_at?;
-    if published_by_exclude.is_some_and(|policy| policy.matches_version(&name.to_string(), version))
-    {
-        return None;
-    }
-    let parsed = parse_packument_timestamp(timestamp)?;
-    if parsed <= cutoff {
-        return None;
-    }
-    Some(ResolutionPolicyViolation {
-        name: name.clone(),
-        version: version.to_string(),
-        resolution: resolution.clone(),
-        code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
-        reason: format!(
-            "was published at {timestamp}, within the minimumReleaseAge cutoff ({cutoff})",
-            cutoff = pnpm_time::format_millis(cutoff),
-        ),
-    })
 }

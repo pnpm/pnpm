@@ -178,7 +178,7 @@ fn installed_package(
     key: &PackageKey,
     packages: &HashMap<PackageKey, PackageMetadata>,
 ) -> Option<InstalledPackage> {
-    if key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime {
+    if key.suffix.prefix().is_tool() {
         return None;
     }
     let version = key.suffix.registry_version()?;

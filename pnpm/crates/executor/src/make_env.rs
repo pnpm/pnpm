@@ -100,7 +100,11 @@ fn build_env_for_platform(
     //    cased spelling already present, such as the stamped
     //    `npm_config_node_gyp` default, which would otherwise race it at
     //    spawn time.
-    for (k, v) in opts.environment.extra_env {
+    // Sorted, so that on Windows the spelling of a name that sorts last
+    // wins, as in [`configured_env_value`].
+    let mut extra_env: Vec<_> = opts.environment.extra_env.iter().collect();
+    extra_env.sort_unstable_by_key(|(name, _)| *name);
+    for (k, v) in extra_env {
         if is_delegation_marker(k, is_windows) {
             continue;
         }
@@ -195,6 +199,68 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
             .any(|name| key.eq_ignore_ascii_case(name));
     }
     DROPPED.contains(&key)
+}
+
+/// Whether pnpm sets, replaces, or removes the variable `name` for every
+/// lifecycle script, so the value a script receives is not the one in
+/// pnpm's own environment: every name [`build_env`] drops from the parent
+/// environment or stamps per call, and `TMPDIR`, which pnpm replaces unless
+/// `unsafePerm` is set. `PATH` is not one: pnpm only prepends directories
+/// to it. Neither is `npm_config_node_gyp`, which pnpm fills in only when the
+/// environment leaves it unset.
+///
+/// On Windows a name matches in any case.
+#[must_use]
+pub fn is_script_reserved_env_name(name: &str) -> bool {
+    is_script_reserved_env_name_for_platform(name, cfg!(windows))
+}
+
+fn is_script_reserved_env_name_for_platform(name: &str, is_windows: bool) -> bool {
+    const STAMPED: [&str; 9] = [
+        "npm_lifecycle_event",
+        "npm_lifecycle_script",
+        "npm_node_execpath",
+        "npm_execpath",
+        "npm_config_user_agent",
+        VERIFY_DEPS_BEFORE_RUN_ENV,
+        "TMPDIR",
+        "INIT_CWD",
+        "PNPM_SCRIPT_SRC_DIR",
+    ];
+    let names_stamp = |stamp: &&str| {
+        if is_windows { name.eq_ignore_ascii_case(stamp) } else { name == *stamp }
+    };
+    is_stamping_key(name, is_windows) || STAMPED.iter().any(names_stamp)
+}
+
+/// The value of the variable `name` in pnpm's environment with `extra_env`
+/// applied over it, the value a lifecycle script inherits before pnpm's own
+/// stamps. On Windows a name matches an `extra_env` key in any case, as it
+/// matches the process environment, and of two spellings in `extra_env` the
+/// one that sorts last wins, as in [`build_env`].
+#[must_use]
+pub fn configured_env_value(extra_env: &HashMap<String, String>, name: &str) -> Option<String> {
+    configured_env_value_for_platform(extra_env, name, cfg!(windows), |name| {
+        std::env::var(name).ok()
+    })
+}
+
+fn configured_env_value_for_platform(
+    extra_env: &HashMap<String, String>,
+    name: &str,
+    is_windows: bool,
+    process_env: impl FnOnce(&str) -> Option<String>,
+) -> Option<String> {
+    let from_extra_env = if is_windows {
+        extra_env
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case(name))
+            .max_by_key(|(key, _)| *key)
+            .map(|(_, value)| value.clone())
+    } else {
+        extra_env.get(name).cloned()
+    };
+    from_extra_env.or_else(|| process_env(name))
 }
 
 /// Whether `key` names [`DEV_PREINSTALL_ALREADY_RAN_ENV`] or

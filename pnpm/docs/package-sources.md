@@ -70,6 +70,49 @@ pnx yarn@tool:4 --version
 
 `runtime:` is an alias of `tool:` and keeps working everywhere it worked before. `pnpm-lock.yaml` still records these entries with `runtime:`, such as `node@runtime:24.6.0`, so lockfiles stay readable by earlier pnpm versions.
 
+### Tools from their publishers
+
+Added in: v12.26.0 (pnpm v12 only)
+
+The `aqua:` protocol installs a command-line tool from the archive its publisher releases, such as jq, ripgrep, or the GitHub CLI. The tool is named as in the [aqua registry](https://github.com/aquaproj/aqua-registry), which records where each tool's releases are and which file belongs to which platform.
+
+```sh
+pnpm add aqua:jqlang/jq
+pnpm add gh@aqua:cli/cli@2
+pnx aqua:BurntSushi/ripgrep --version
+```
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "jq": "aqua:jqlang/jq@^1.8.2",
+    "gh": "aqua:cli/cli@^2.106.0"
+  }
+}
+```
+
+The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
+
+* `<name>` is the tool's name in the registry, which is usually `<owner>/<repository>`.
+* `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
+* `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
+
+`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
+
+A tool can only be a development dependency:
+
+* `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
+* A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
+
+`pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
+
+* The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
+* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
+
+Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
+
+pnpm installs a tool that is released as a program on its own, as a `.tar.gz` archive, or as a `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
+
 ### Named registries
 
 A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:

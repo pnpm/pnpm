@@ -177,7 +177,11 @@ impl PlanFixture {
             None,
             Some(&snapshots),
             Some(&packages),
-            crate::BuildGating { policy: None, runs_builds: true },
+            crate::BuildGating {
+                policy: None,
+                runs_builds: true,
+                cache_key: &crate::SideEffectsCacheKey::default(),
+            },
             None,
             &crate::host_platform_selector(),
         );
@@ -353,7 +357,11 @@ fn gvs_slot_missing_a_regular_child_link_survives() {
         None,
         Some(&snapshots),
         Some(&packages),
-        crate::BuildGating { policy: None, runs_builds: true },
+        crate::BuildGating {
+            policy: None,
+            runs_builds: true,
+            cache_key: &crate::SideEffectsCacheKey::default(),
+        },
         None,
         &crate::host_platform_selector(),
     );

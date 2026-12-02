@@ -6,6 +6,24 @@ use super::{
     Timestamp,
     Value,
 };
+use pnpm_text_sanitize::{
+    sanitize,
+    sanitize_inline,
+};
+use std::borrow::Cow;
+
+/// Replace the line breaks and tabs that `sanitize_inline` removes with
+/// spaces, so words in a multi-line registry string stay separated, then
+/// strip the terminal control and formatting characters.
+fn sanitize_inline_line(text: &str) -> Cow<'_, str> {
+    if !text.contains(['\n', '\r', '\t']) {
+        return sanitize_inline(text);
+    }
+    let flattened = text
+        .replace("\r\n", " ")
+        .replace(['\n', '\r', '\t'], " ");
+    Cow::Owned(sanitize_inline(&flattened).into_owned())
+}
 
 /// Render the selected `fields` of `info`. A single field unwraps to its
 /// value (raw for `--json`, plain for text); multiple fields render as a
@@ -42,9 +60,10 @@ pub(super) fn render_fields(info: &Value, fields: &[String], json: bool) -> Stri
         .iter()
         .map(|(field, value)| match value {
             Some(value @ (Value::Object(_) | Value::Array(_))) => {
-                format!("{field} = {}", serde_json::to_string(value).unwrap_or_default())
+                let json = serde_json::to_string(value).unwrap_or_default();
+                format!("{field} = {}", sanitize_inline_line(&json))
             }
-            Some(Value::String(string)) => format!("{field} = '{string}'"),
+            Some(Value::String(string)) => format!("{field} = '{}'", sanitize_inline_line(string)),
             other => format!("{field} = {}", format_field_value(other.as_ref())),
         })
         .collect::<Vec<_>>()
@@ -64,12 +83,15 @@ pub(super) fn get_nested_property(info: &Value, path: &str) -> Option<Value> {
 
 /// Stringify a single field value for text output: `null`/absent is empty,
 /// objects and arrays are pretty JSON, strings pass through, and scalars use
-/// their plain form.
+/// their plain form. Registry strings are sanitized here; `--json` prints
+/// the values untouched.
 pub(super) fn format_field_value(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
-        Some(value @ (Value::Object(_) | Value::Array(_))) => to_pretty(value),
-        Some(Value::String(string)) => string.clone(),
+        Some(value @ (Value::Object(_) | Value::Array(_))) => {
+            sanitize(&to_pretty(value)).into_owned()
+        }
+        Some(Value::String(string)) => sanitize(string).into_owned(),
         Some(other) => other.to_string(),
     }
 }
@@ -82,19 +104,20 @@ pub(super) fn render_summary(info: &Value, registry: &str) -> String {
     let mut lines: Vec<String> = vec![summary_header(info)];
 
     if let Some(description) = str_field(info, "description") {
-        lines.push(description.to_string());
+        lines.push(sanitize_inline_line(description).into_owned());
     }
     if let Some(homepage) = str_field(info, "homepage") {
-        lines.push(underline_blue(homepage));
+        lines.push(underline_blue(&sanitize_inline_line(homepage)));
     }
     if let Some(deprecated) = str_field(info, "deprecated") {
         lines.push(String::new());
-        lines.push(format!("{} - {deprecated}", red("DEPRECATED!")));
+        lines.push(format!("{} - {}", red("DEPRECATED!"), sanitize_inline_line(deprecated)));
     }
     if let Some(keywords) = array_field(info, "keywords") {
         let joined = keywords
             .iter()
             .filter_map(Value::as_str)
+            .map(sanitize_inline_line)
             .collect::<Vec<_>>()
             .join(", ");
         lines.push(String::new());
@@ -127,10 +150,12 @@ pub(super) fn render_summary(info: &Value, registry: &str) -> String {
 fn summary_header(info: &Value) -> String {
     let mut header: Vec<String> = Vec::new();
     if let (Some(name), Some(version)) = (str_field(info, "name"), str_field(info, "version")) {
+        let name = sanitize_inline_line(name);
+        let version = sanitize_inline_line(version);
         header.push(cyan(&format!("{name}@{version}")));
     }
     if let Some(license) = str_field(info, "license") {
-        header.push(green(license));
+        header.push(green(&sanitize_inline_line(license)));
     }
     match info.get("depsCount").and_then(Value::as_u64) {
         Some(count) => header.push(format!("deps: {}", cyan(&count.to_string()))),
@@ -148,13 +173,13 @@ fn dist_lines(info: &Value) -> Vec<String> {
     };
     let mut lines = vec![String::new(), bold("dist")];
     if let Some(tarball) = obj_str(dist, "tarball") {
-        lines.push(format!(".tarball: {}", underline_blue(tarball)));
+        lines.push(format!(".tarball: {}", underline_blue(&sanitize_inline_line(tarball))));
     }
     if let Some(shasum) = obj_str(dist, "shasum") {
-        lines.push(format!(".shasum: {}", green(shasum)));
+        lines.push(format!(".shasum: {}", green(&sanitize_inline_line(shasum))));
     }
     if let Some(integrity) = obj_str(dist, "integrity") {
-        lines.push(format!(".integrity: {}", green(integrity)));
+        lines.push(format!(".integrity: {}", green(&sanitize_inline_line(integrity))));
     }
     if let Some(unpacked_size) = dist.get("unpackedSize").and_then(Value::as_u64) {
         lines.push(format!(".unpackedSize: {}", blue(&format_bytes(unpacked_size))));
@@ -171,7 +196,10 @@ fn dependencies_lines(info: &Value) -> Vec<String> {
     }
     let entries: Vec<String> = dependencies
         .iter()
-        .map(|(name, version)| format!("{}: {}", blue(name), version.as_str().unwrap_or_default()))
+        .map(|(name, version)| {
+            let version = sanitize_inline_line(version.as_str().unwrap_or_default());
+            format!("{}: {version}", blue(&sanitize_inline_line(name)))
+        })
         .collect();
     vec![String::new(), "dependencies:".to_string(), entries.join(", ")]
 }
@@ -196,7 +224,8 @@ fn dist_tags_lines(info: &Value) -> Vec<String> {
     }
     let mut lines = vec![String::new(), bold("dist-tags:")];
     for (tag, version) in dist_tags {
-        lines.push(format!("{}: {}", blue(tag), version.as_str().unwrap_or_default()));
+        let version = sanitize_inline_line(version.as_str().unwrap_or_default());
+        lines.push(format!("{}: {version}", blue(&sanitize_inline_line(tag))));
     }
     lines
 }
@@ -223,7 +252,9 @@ pub(super) fn bin_summary(info: &Value) -> Vec<String> {
     if bins.is_empty() {
         return Vec::new();
     }
-    vec![String::new(), format!("bin: {}", cyan(&bins.join(", ")))]
+    let bins = bins.join(", ");
+    let bins = sanitize_inline_line(&bins);
+    vec![String::new(), format!("bin: {}", cyan(&bins))]
 }
 
 /// Build the `published <time> ago[ by <publisher>]` line. Needs the picked
@@ -261,7 +292,7 @@ pub(super) fn publisher(info: &Value) -> Option<String> {
             format!("{formatted} et al.")
         });
     }
-    str_field(info, "author").map(ToString::to_string)
+    str_field(info, "author").map(sanitize_inline_line).map(Cow::into_owned)
 }
 
 /// Format a `{ name, email }` person object as `name <email>` (blue name,
@@ -271,13 +302,14 @@ pub(super) fn format_person(person: &Value) -> String {
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or("");
+    let name = sanitize_inline_line(name);
     match person
         .get("email")
         .and_then(Value::as_str)
         .filter(|email| !email.is_empty())
     {
-        Some(email) => format!("{} <{}>", blue(name), dim(email)),
-        None => blue(name),
+        Some(email) => format!("{} <{}>", blue(&name), dim(&sanitize_inline_line(email))),
+        None => blue(&name),
     }
 }
 

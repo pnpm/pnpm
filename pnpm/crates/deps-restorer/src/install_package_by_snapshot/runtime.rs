@@ -1,4 +1,5 @@
 mod cached_manifest;
+mod single_file;
 
 use super::InstallPackageBySnapshotError;
 use pnpm_graph_hasher::{
@@ -109,7 +110,7 @@ pub fn runtime_platform_selector(supported: Option<&SupportedArchitectures>) -> 
                 .to_string(),
             libc: pick_supported(axes.libc.as_deref(), host.libc.as_deref()).map(str::to_string),
         },
-        None => host,
+        Some(SupportedArchitectures::Policy(_)) | None => host,
     }
 }
 
@@ -228,6 +229,8 @@ pub(crate) fn archive_filter_for(package_key: &PackageKey) -> Option<Arc<IgnoreE
 /// - [`BinaryArchive::Tarball`] uses [`IngestTarballToStore`]
 ///   with `package_unpacked_size: None` (binary archives don't
 ///   carry that hint).
+/// - [`BinaryArchive::File`] uses [`pnpm_tarball::IngestFileToStore`], which
+///   stores the download as one executable file.
 /// - [`BinaryArchive::Zip`] uses [`IngestZipArchiveToStore`]
 ///   with `archive_prefix: binary.prefix.as_deref()` so the runtime
 ///   archive's top-level wrapper (e.g.
@@ -238,6 +241,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     download: &IngestTarballToStore<'_>,
     package_key: &PackageKey,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
+    mem_cache: Option<&pnpm_tarball::MemCache>,
 ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
     let package_id = package_key.pkg_id();
 
@@ -258,16 +262,20 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     {
         return Ok(paths);
     }
+    let cached_bytes =
+        mem_cache.and_then(|cache| cache.take_binary_download(&binary.url, &binary.integrity));
     let fetch = BinaryArchiveFetch {
         binary,
         download,
         package_id: &package_id,
         ignore_file_pattern,
         manifest_bytes: &manifest_bytes,
+        cached_bytes,
     };
     match binary.archive {
         BinaryArchive::Tarball => fetch.tarball::<Reporter>().await,
         BinaryArchive::Zip => fetch.zip::<Reporter>().await,
+        BinaryArchive::File => fetch.file::<Reporter>().await,
     }
 }
 pub(super) struct BinaryArchiveFetch<'a> {
@@ -276,13 +284,14 @@ pub(super) struct BinaryArchiveFetch<'a> {
     package_id: &'a str,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     manifest_bytes: &'a [u8],
+    cached_bytes: Option<Vec<u8>>,
 }
 impl BinaryArchiveFetch<'_> {
     async fn tarball<Reporter: self::Reporter>(
         self,
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let download = self.download;
-        IngestTarballToStore {
+        let ingest = IngestTarballToStore {
             fetching: download.fetching,
             package: pnpm_tarball::TarballPackage {
                 integrity_kind: pnpm_tarball::IntegrityKind::Resource,
@@ -304,16 +313,18 @@ impl BinaryArchiveFetch<'_> {
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },
+        };
+        match self.cached_bytes {
+            Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
+            None => ingest.run_without_mem_cache::<Reporter>().await,
         }
-        .run_without_mem_cache::<Reporter>()
-        .await
         .map_err(InstallPackageBySnapshotError::DownloadTarball)
     }
     async fn zip<Reporter: self::Reporter>(
         self,
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let download = self.download;
-        IngestZipArchiveToStore {
+        let ingest = IngestZipArchiveToStore {
             fetching: download.fetching,
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: None,
@@ -331,9 +342,11 @@ impl BinaryArchiveFetch<'_> {
             store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
                 append_manifest: Some(self.manifest_bytes),
             },
+        };
+        match self.cached_bytes {
+            Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
+            None => ingest.run_without_mem_cache::<Reporter>().await,
         }
-        .run_without_mem_cache::<Reporter>()
-        .await
         .map_err(InstallPackageBySnapshotError::DownloadTarball)
     }
 }
@@ -358,9 +371,14 @@ pub(super) fn synthesize_runtime_manifest_bytes(
 ) -> Result<Vec<u8>, InstallPackageBySnapshotError> {
     let stripped = package_key.without_peer();
     let name = stripped.name.to_string();
+    // A registry tool's version part names the tool before its version.
+    let version = match stripped.suffix.registry_tool() {
+        Some((_, version)) => version.to_string(),
+        None => stripped.suffix.version().to_string(),
+    };
     let mut manifest = serde_json::json!({
         "name": name,
-        "version": stripped.suffix.version().to_string(),
+        "version": version,
         "bin": binary.bin,
     });
     if stripped.suffix.prefix() == Prefix::Runtime

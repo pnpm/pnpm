@@ -61,7 +61,10 @@ impl RunExecution<'_> {
             || self.workspace.dirs.workspace_dir.is_none()
             || !matches!(
                 self.install.execution.mutation,
-                crate::ProjectMutation::InstallSome | crate::ProjectMutation::InstallSelected,
+                crate::ProjectMutation::InstallSome
+                    | crate::ProjectMutation::InstallSelected
+                    | crate::ProjectMutation::UninstallSome
+                    | crate::ProjectMutation::Link,
             )
         {
             return;

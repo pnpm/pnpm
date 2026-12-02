@@ -236,6 +236,7 @@ fn options<'a>(
             frozen,
             symlinked: pnpm_lockfile::SymlinkedLockfile::Refuse,
             format: pnpm_lockfile::EnvDocumentFormat::V9,
+            resolve_platforms: None,
         },
     }
 }
@@ -403,3 +404,5 @@ mod streaming;
 mod server_type;
 
 mod release_age;
+
+mod resolve_platforms;

@@ -1,4 +1,5 @@
 mod no_runtime;
+mod resolve_platforms;
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -371,6 +372,72 @@ fn update_moves_a_devengines_runtime_range_onto_a_stable_pick() {
         lockfile.contains("specifier: runtime:^24.1.0"),
         "the lockfile specifier agrees with the manifest: {lockfile}",
     );
+}
+
+#[test]
+fn devengines_node_release_age_applies_to_install_update_and_outdated() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.2.0", "24.1.0", "24.0.0"];
+    let _assets = mock_node_assets(&mut server, &versions, None);
+    let _index = server
+        .mock("GET", "/index.json")
+        .with_body(
+            r#"[
+        {"version":"v24.2.0","date":"2025-03-10"},
+        {"version":"v24.1.0","date":"2025-03-01"},
+        {"version":"v24.0.0","date":"2025-02-01"}
+    ]"#,
+        )
+        .create();
+    let workspace = prepare_workspace(
+        &root,
+        &format!(
+            "referenceTime: '2025-03-10T12:00:00Z'\nminimumReleaseAge: 1440\nnodeDownloadMirrors:\n  rc: '{}/'\n",
+            server.url(),
+        ),
+    );
+    write_devengines_manifest(&workspace, "rc/^24.0.0", Some("download"));
+    command(&workspace)
+        .with_env("PNPM_CONFIG_REFERENCE_TIME", "2025-02-20T12:00:00Z")
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let outdated = command(&workspace)
+        .with_args(["outdated", "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(outdated.status.code(), Some(1), "{outdated:?}");
+    let report: Value = serde_json::from_slice(&outdated.stdout).unwrap();
+    assert_eq!(report["node"]["current"], "24.0.0");
+    assert_eq!(report["node"]["latest"], "24.1.0");
+
+    fs::remove_file(workspace.join("pnpm-lock.yaml")).unwrap();
+    for subcommand in ["install", "update"] {
+        command(&workspace)
+            .with_args([subcommand, "--lockfile-only"])
+            .assert()
+            .success();
+        let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+        assert!(lockfile.contains("version: runtime:24.1.0"), "{lockfile}");
+    }
+    write_devengines_manifest(&workspace, "rc/24.2.0", Some("download"));
+    let failure = command(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&failure.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_NO_MATURE_MATCHING_VERSION"), "{failure}");
+
+    let config_file = workspace.join("pnpm-workspace.yaml");
+    let config = fs::read_to_string(&config_file).unwrap();
+    fs::write(&config_file, format!("{config}minimumReleaseAgeStrict: false\n")).unwrap();
+    command(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let config = fs::read_to_string(config_file).unwrap();
+    assert!(config.contains("node@24.2.0"), "{config}");
 }
 
 #[test]
@@ -1556,14 +1623,18 @@ pub(crate) fn mock_node_releases(
         index = index.match_header("authorization", authorization);
     }
     let mut mocks = vec![index.create()];
+    mocks.extend(mock_node_assets(server, versions, authorization));
+    mocks
+}
+
+fn mock_node_assets(
+    server: &mut mockito::Server,
+    versions: &[&str],
+    authorization: Option<&str>,
+) -> Vec<mockito::Mock> {
+    let mut mocks = Vec::new();
     for version in versions {
-        let archive_name = node_archive_name(version, host_platform(), host_arch());
-        let archive = if host_platform() == "win32" {
-            let prefix = archive_name.strip_suffix(".zip").unwrap();
-            build_zip("node", "win32", Some(prefix), true)
-        } else {
-            build_tarball("node", version, true)
-        };
+        let (archive_name, archive) = host_node_archive(version);
         let digest = format!("{:x}", Sha256::digest(&archive));
         let mut shasums = server
             .mock("GET", format!("/v{version}/SHASUMS256.txt").as_str())
@@ -1583,6 +1654,18 @@ pub(crate) fn mock_node_releases(
         mocks.push(archive_mock.create());
     }
     mocks
+}
+
+/// The name and bytes of the Node.js `version` archive for this host.
+fn host_node_archive(version: &str) -> (String, Vec<u8>) {
+    let archive_name = node_archive_name(version, host_platform(), host_arch());
+    let archive = if host_platform() == "win32" {
+        let prefix = archive_name.strip_suffix(".zip").unwrap();
+        build_zip("node", "win32", Some(prefix), true)
+    } else {
+        build_tarball("node", version, true)
+    };
+    (archive_name, archive)
 }
 
 fn command(workspace: &Path) -> Command {

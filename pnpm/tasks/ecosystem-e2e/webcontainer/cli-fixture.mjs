@@ -10,6 +10,7 @@ if (process.argv[2] === '--matching-pin') await installWithMatchingPin(process.a
 else if (process.argv[2] === '--approval') createApprovalFixture()
 else if (process.argv[2] === '--frontend') createFrontendFixture()
 else if (process.argv[2] === '--assert-no-effects') assertUnsupportedCommandHasNoEffects(process.argv[3])
+else if (process.argv[2] === '--catalog-workflow') await runCatalogWorkflow(process.argv[3])
 else if (process.argv[2] === '--registry-workflow') await runRegistryWorkflow(process.argv[3])
 else if (process.argv[2] === '--store-status-mutation') assertStoreStatusDetectsMutation(process.argv[3])
 else if (process.argv[2] === '--cat-file') assertCatFileContents(process.argv[3])
@@ -17,12 +18,89 @@ else if (process.argv[2] === '--find-hash') assertFindHash(process.argv[3])
 else if (process.argv[2] === '--network-cert-fixtures') writeNetworkCertificateFixtures()
 else if (process.argv[2] === '--client-identity-config') writeClientIdentityConfig()
 else if (process.argv[2] === '--install-test-fixture') createInstallTestFixture()
+else if (process.argv[2] === '--install-test-no-script-fixtures') createInstallTestNoScriptFixtures()
+else if (process.argv[2] === '--patch-fixture') createPatchFixture()
 else if (process.argv[2] === '--link-fixture') createLinkFixture()
 else if (process.argv[2] === '--doctor') inspectDoctor(process.argv[3])
+else if (process.argv[2] === '--invalid-config-location') assertInvalidConfigLocation(process.argv[3])
+else if (process.argv[2] === '--invalid-pkg-arguments') assertInvalidPkgArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-list-arguments') assertInvalidListArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-path-arguments') assertInvalidPathArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-build-permission-arguments') assertInvalidBuildPermissionArguments(process.argv[3])
+else if (process.argv[2] === '--invalid-alias-arguments') assertInvalidAliasArguments(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
 else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
 else createWorkspaceFixture()
+
+async function runCatalogWorkflow (entry) {
+  const workspace = path.resolve('.catalog-audit')
+  const noWorkspace = path.resolve('.catalog-no-workspace')
+  const home = path.resolve('.catalog-audit-home')
+  mkdirSync(path.join(workspace, 'packages', 'app-a'), { recursive: true })
+  mkdirSync(path.join(workspace, 'packages', 'app-b'), { recursive: true })
+  mkdirSync(noWorkspace, { recursive: true })
+  mkdirSync(home, { recursive: true })
+  writeFileSync(path.join(workspace, 'pnpm-workspace.yaml'), '# catalog audit\npackages:\n  - packages/*\ncatalog:\n  retained: ^1.0.0\n')
+  writeFileSync(path.join(workspace, 'package.json'), JSON.stringify({
+    name: 'catalog-audit-root',
+    private: true,
+    devDependencies: { lodash: '^4.17.21' },
+  }))
+  for (const name of ['app-a', 'app-b']) {
+    writeFileSync(path.join(workspace, 'packages', name, 'package.json'), JSON.stringify({
+      name,
+      version: '1.0.0',
+      dependencies: { lodash: '^4.17.21', react: name === 'app-a' ? '^18.0.0' : '^19.0.0' },
+    }))
+  }
+  writeFileSync(path.join(noWorkspace, 'package.json'), JSON.stringify({ name: 'no-workspace', version: '1.0.0' }))
+
+  const env = {
+    ...process.env,
+    HOME: home,
+    PNPM_HOME: path.join(home, 'pnpm'),
+    XDG_CACHE_HOME: path.join(home, 'cache'),
+    XDG_CONFIG_HOME: path.join(home, 'config'),
+    XDG_DATA_HOME: path.join(home, 'data'),
+    npm_config_userconfig: '/dev/null',
+  }
+
+  try {
+    const migrate = await runPackageManager(entry, ['catalog', 'migrate'], workspace, env)
+    assert.equal(migrate.exitCode, 0, migrate.output)
+    assert.match(migrate.output, /react: \^18\.0\.0, \^19\.0\.0/)
+    assert.match(migrate.output, /Moved 1 dependency to the default catalog/)
+    const workspaceManifest = readFileSync(path.join(workspace, 'pnpm-workspace.yaml'), 'utf8')
+    assert.match(workspaceManifest, /^  retained: \^1\.0\.0$/m)
+    assert.match(workspaceManifest, /^  lodash: \^4\.17\.21$/m)
+    assert.equal(JSON.parse(readFileSync(path.join(workspace, 'package.json'), 'utf8')).devDependencies.lodash, 'catalog:')
+    for (const name of ['app-a', 'app-b']) {
+      const manifest = JSON.parse(readFileSync(path.join(workspace, 'packages', name, 'package.json'), 'utf8'))
+      assert.equal(manifest.dependencies.lodash, 'catalog:')
+      assert.equal(manifest.dependencies.react, name === 'app-a' ? '^18.0.0' : '^19.0.0')
+    }
+
+    const workspaceBeforeRepeat = snapshot(workspace)
+    const repeat = await runPackageManager(entry, ['catalog', 'migrate'], workspace, env)
+    assert.equal(repeat.exitCode, 0, repeat.output)
+    assert.deepEqual(snapshot(workspace), workspaceBeforeRepeat, 'a repeated migration changed the workspace')
+
+    mkdirSync(env.PNPM_HOME, { recursive: true })
+    const noWorkspaceBefore = snapshot(noWorkspace)
+    const pnpmHomeBefore = snapshot(env.PNPM_HOME)
+    const missingWorkspace = await runPackageManager(entry, ['catalog', 'migrate'], noWorkspace, env)
+    assert.equal(missingWorkspace.exitCode, 1, missingWorkspace.output)
+    assert.match(missingWorkspace.output, /ERR_PNPM_CATALOG_NO_WORKSPACE/)
+    assert.deepEqual(snapshot(noWorkspace), noWorkspaceBefore, 'a failed migration changed a non-workspace project')
+    assert.deepEqual(snapshot(env.PNPM_HOME), pnpmHomeBefore, 'a failed migration changed PNPM_HOME')
+    console.log('WebContainer catalog migrate success, conflict, idempotency and no-workspace cases passed')
+  } finally {
+    rmSync(workspace, { recursive: true, force: true })
+    rmSync(noWorkspace, { recursive: true, force: true })
+    rmSync(home, { recursive: true, force: true })
+  }
+}
 
 async function runRegistryWorkflow (entry) {
   const requests = []
@@ -52,7 +130,9 @@ async function runRegistryWorkflow (entry) {
     for await (const chunk of request) chunks.push(chunk)
     const body = Buffer.concat(chunks).toString()
     const pathname = request.url.split('?')[0]
-    requests.push({ method: request.method, url: request.url, authorization: request.headers.authorization, body })
+    const requestRecord = { method: request.method, url: request.url, authorization: request.headers.authorization, body }
+    requests.push(requestRecord)
+    response.once('finish', () => { requestRecord.statusCode = response.statusCode })
     if (request.method === 'GET' && pathname === '/redirect/-/ping') {
       response.writeHead(302, { location: `${redirectTarget}/-/ping` }).end()
     } else if (request.method === 'GET' && pathname === '/-/stage') {
@@ -144,20 +224,29 @@ async function runRegistryWorkflow (entry) {
       response.setHeader('content-type', 'application/json')
       response.end(JSON.stringify({ latest: '1.0.0', beta: '1.0.0' }))
     } else if (request.method === 'PUT' && pathname.startsWith('/-/package/webcontainer-publish-probe/dist-tags/')) {
-      response.writeHead(201).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(201).end()
     } else if (request.method === 'DELETE' && pathname.startsWith('/-/package/webcontainer-publish-probe/dist-tags/')) {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'PUT' && pathname === '/-/package/webcontainer-publish-probe/owners') {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'POST' && pathname === '/-/package/@fixture%2fwebcontainer-publish-probe/access') {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'PUT' && pathname === '/-/org/myscope/team') {
-      response.writeHead(201).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(201).end()
     } else if (request.method === 'PUT' && pathname === '/webcontainer-publish-probe') {
-      publishDocument = JSON.parse(body)
-      response.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else {
+        publishDocument = JSON.parse(body)
+        response.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      }
     } else if (request.method === 'DELETE' && pathname.startsWith('/webcontainer-publish-probe/-rev/')) {
-      response.writeHead(200).end()
+      if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
+      else response.writeHead(200).end()
     } else if (request.method === 'DELETE' && request.url === '/-/user/token/fixture-token') {
       if (request.headers.authorization !== 'Bearer fixture-token') response.writeHead(401).end('Unauthorized')
       else response.writeHead(204).end()
@@ -203,6 +292,15 @@ async function runRegistryWorkflow (entry) {
     const missingView = await runPackageManager(entry, ['view', 'missing-webcontainer-probe', '--registry', registry], project, env)
     assert.equal(missingView.exitCode, 1)
     assert.match(missingView.output, /ERR_PNPM_FETCH_404/)
+
+    const projectBeforeMissingAdd = snapshot(project)
+    const requestsBeforeMissingAdd = requests.length
+    const missingAdd = await runPackageManager(entry, ['add', 'missing-webcontainer-probe@1.0.0', '--registry', registry], project, env)
+    assert.equal(missingAdd.exitCode, 1, missingAdd.output)
+    assert.match(missingAdd.output, /ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR/)
+    assert.match(missingAdd.output, /HTTP status 404 Not Found/)
+    assert.deepEqual(snapshot(project), projectBeforeMissingAdd, 'add changed the project after the registry rejected the package')
+    assert.ok(requests.slice(requestsBeforeMissingAdd).some(request => request.method === 'GET' && request.url === '/missing-webcontainer-probe'), 'add did not query the mock registry for the missing package')
 
     const search = await runPackageManager(entry, ['search', 'webcontainer', '--json', '--registry', registry], project, env)
     assert.equal(search.exitCode, 0, search.output)
@@ -360,6 +458,9 @@ async function runRegistryWorkflow (entry) {
       if (args[0] === 'undeprecate') assert.equal(publishDocument?.versions?.['1.0.0']?.deprecated, '')
     }
 
+    const redeprecate = await runPackageManager(entry, ['deprecate', 'webcontainer-publish-probe@1.0.0', 'fixture retirement', '--registry', registry], project, env)
+    assert.equal(redeprecate.exitCode, 0, redeprecate.output)
+
     const unpublish = await runPackageManager(entry, ['unpublish', 'webcontainer-publish-probe', '--force', '--registry', registry], project, env)
     assert.equal(unpublish.exitCode, 0, unpublish.output)
     assert.ok(requests.some(request => request.method === 'DELETE' && request.url.startsWith('/webcontainer-publish-probe/-rev/')))
@@ -367,6 +468,31 @@ async function runRegistryWorkflow (entry) {
     const logout = await runPackageManager(entry, ['logout', '--registry', registry], project, env)
     assert.equal(logout.exitCode, 0, logout.output)
     assert.ok(requests.some(request => request.method === 'DELETE' && request.url === '/-/user/token/fixture-token' && request.authorization === 'Bearer fixture-token'))
+
+    const projectBeforeUnauthorizedMutations = snapshot(project)
+    const publishDocumentBeforeUnauthorizedMutations = structuredClone(publishDocument)
+    for (const args of [
+      ['dist-tag', 'add', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['dist-tags', 'add', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['dist-tag', 'rm', 'webcontainer-publish-probe', 'beta', '--registry', registry],
+      ['deprecate', 'webcontainer-publish-probe@1.0.0', 'unauthorized', '--registry', registry],
+      ['undeprecate', 'webcontainer-publish-probe@1.0.0', '--registry', registry],
+      ['unstar', 'webcontainer-publish-probe', '--registry', registry],
+      ['owner', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
+      ['owners', 'add', 'webcontainer-publish-probe', 'unauthorized-owner', '--registry', registry],
+      ['access', 'set', 'status=public', '@fixture/webcontainer-publish-probe', '--registry', registry],
+      ['unpublish', 'webcontainer-publish-probe', '--force', '--registry', registry],
+    ]) {
+      const requestCount = requests.length
+      const result = await runPackageManager(entry, args, project, env)
+      assert.notEqual(result.exitCode, 0, `${args.join(' ')} unexpectedly succeeded without credentials`)
+      assert.match(result.output, /(401|unauthorized|logged in|ERR_PNPM_.*AUTH)/i, `${args.join(' ')} failed for a reason other than missing credentials`)
+      const receivedUnauthorizedResponse = requests.slice(requestCount).some(request => request.authorization == null && request.statusCode === 401)
+      const rejectedBeforeRequest = /you must be logged in|not logged in/i.test(result.output)
+      assert.ok(receivedUnauthorizedResponse || rejectedBeforeRequest, `${args.join(' ')} was not rejected for missing credentials`)
+      assert.deepEqual(snapshot(project), projectBeforeUnauthorizedMutations, `${args.join(' ')} changed project files without credentials`)
+      assert.deepEqual(publishDocument, publishDocumentBeforeUnauthorizedMutations, `${args.join(' ')} changed published metadata without credentials`)
+    }
 
     const unauthorized = await runPackageManager(entry, ['whoami', '--registry', registry], project, env)
     assert.equal(unauthorized.exitCode, 1)
@@ -423,6 +549,8 @@ function assertStoreStatusDetectsMutation (entry) {
   const packageManifest = path.resolve('node_modules/.pnpm/chalk@4.1.2/node_modules/chalk/package.json')
   const original = readFileSync(packageManifest)
   try {
+    const unchanged = spawnSync(process.execPath, [entry, 'store', 'status'], { encoding: 'utf8' })
+    assert.equal(unchanged.status, 0, `${unchanged.stdout ?? ''}${unchanged.stderr ?? ''}`)
     writeFileSync(packageManifest, Buffer.concat([original, Buffer.from('\n')]))
     const result = spawnSync(process.execPath, [entry, 'store', 'status'], { encoding: 'utf8' })
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
@@ -638,6 +766,27 @@ function createInstallTestFixture () {
   }))
 }
 
+function createInstallTestNoScriptFixtures () {
+  for (const name of ['install-test', 'it']) {
+    const directory = path.resolve(name)
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(path.join(directory, 'package.json'), JSON.stringify({
+      name,
+      dependencies: { semver: '7.6.3' },
+      scripts: { test: "node -e \"console.log('install-test-fixture-script')\"" },
+    }))
+  }
+}
+
+function createPatchFixture () {
+  writeFileSync('package.json', JSON.stringify({
+    name: 'webcontainer-patch-audit',
+    version: '1.0.0',
+    private: true,
+    dependencies: { semver: '7.6.3' },
+  }))
+}
+
 function createLinkFixture () {
   mkdirSync('.link-audit', { recursive: true })
   writeFileSync('.link-audit/package.json', JSON.stringify({ name: 'link-audit', version: '1.0.0' }))
@@ -678,6 +827,89 @@ function inspectDoctor (entry) {
   const failures = report.checks.filter(check => check.status === 'fail').map(check => `${check.title}: ${check.detail}`)
   console.log(`doctor completed ${report.checks.length} offline checks with exit code ${result.status}; failed checks: ${failures.join('; ') || 'none'}`)
   assert.equal(result.status, 0, `${result.stderr}\n${failures.join('\n')}`)
+}
+
+function assertInvalidConfigLocation (entry) {
+  const commands = [
+    ['config', 'set', 'fetch-retries', '4', '--location', 'invalid'],
+    ['config', 'get', 'registry', '--location', 'invalid'],
+    ['config', 'delete', 'fetch-retries', '--location', 'invalid'],
+    ['config', 'list', '--location', 'invalid'],
+    ['c', 'get', 'registry', '--location', 'invalid'],
+  ]
+  const before = snapshot('.')
+  for (const args of commands) {
+    const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, 2, `${args.join(' ')} exited with ${result.status}: ${output}`)
+    assert.match(output, /invalid value|possible values/i, `${args.join(' ')} did not report an invalid location`)
+    assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting the location`)
+  }
+  console.log('config commands rejected invalid locations without changing project files')
+}
+
+function assertInvalidPkgArguments (entry) {
+  const commands = [
+    { args: ['pkg'], expected: /Usage:/, exitCode: 2 },
+    { args: ['pkg', 'get', 'invalid..property'], expected: /ERR_PNPM_PKG_INVALID_PROPERTY_PATH/, exitCode: 1 },
+    { args: ['pkg', 'delete', 'invalid..property'], expected: /ERR_PNPM_PKG_INVALID_PROPERTY_PATH/, exitCode: 1 },
+  ]
+  const before = snapshot('.')
+  for (const { args, expected, exitCode } of commands) {
+    const result = spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, exitCode, `${args.join(' ')} exited with ${result.status}: ${output}`)
+    assert.match(output, expected, `${args.join(' ')} did not report the expected input error`)
+    assert.deepEqual(snapshot('.'), before, `${args.join(' ')} changed project files after rejecting its arguments`)
+  }
+  console.log('pkg commands rejected missing and invalid arguments without changing project files')
+}
+
+function assertInvalidListArguments (entry) {
+  assertCommandsRejectInvalidOptions(entry, [['list'], ['ls'], ['ll'], ['la']], 'list')
+}
+
+function assertInvalidPathArguments (entry) {
+  assertCommandsRejectInvalidOptions(entry, [['root'], ['prefix'], ['bin']], 'project path')
+}
+
+function assertInvalidBuildPermissionArguments (entry) {
+  assertCommandsRejectInvalidOptions(entry, [
+    ['rebuild'],
+    ['rb'],
+    ['ignored-builds'],
+    ['approve-builds'],
+    ['permissions'],
+    ['permissions', 'approve'],
+    ['permissions', 'list'],
+    ['permissions', 'ls'],
+  ], 'build permission')
+}
+
+function assertInvalidAliasArguments (entry) {
+  assertCommandsRejectInvalidOptions(entry, [
+    ['i'],
+    ['licences', 'list'],
+    ['up'],
+    ['upgrade'],
+    ['rm'],
+    ['un'],
+    ['uni'],
+    ['uninstall'],
+  ], 'alias')
+}
+
+function assertCommandsRejectInvalidOptions (entry, commands, description) {
+  const before = snapshot('.')
+  for (const args of commands) {
+    const command = args.join(' ')
+    const result = spawnSync(process.execPath, [entry, ...args, '--webcontainer-invalid-option'], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    assert.equal(result.status, 2, `${command} exited with ${result.status}: ${output}`)
+    assert.match(output, /unexpected argument/, `${command} did not report the invalid option`)
+    assert.deepEqual(snapshot('.'), before, `${command} changed project files after rejecting its arguments`)
+  }
+  console.log(`${description} commands rejected invalid options without changing project files`)
 }
 
 function assertCommandRouting (entry, inventoryPath) {

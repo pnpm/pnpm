@@ -308,6 +308,40 @@ fn a_merged_lockfile_records_no_resolution_settings() {
     }
 }
 
+#[test]
+fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
+    let linux = OURS.replacen("importers:", "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  resolvePlatforms: [linux-x64]\nimporters:", 1);
+    let mac = linux.replace("[linux-x64]", "[darwin-arm64]");
+    for other in [&mac, THEIRS] {
+        assert_eq!(merged(&linux, other).settings.unwrap().resolve_platforms, Some(vec![]));
+    }
+    assert_eq!(
+        merged(&linux, &linux).settings.unwrap().resolve_platforms,
+        Some(vec!["linux-x64".into()]),
+    );
+}
+
+#[test]
+fn merged_env_platform_coverage_requires_resolution_only_when_the_sides_differ() {
+    let with_platforms = |platforms: Option<&[&str]>| {
+        let mut env = crate::EnvLockfile::create();
+        env.set_resolve_platforms(platforms.map(|platforms| {
+            platforms
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        }));
+        env
+    };
+    let linux = with_platforms(Some(&["linux-x64"]));
+    for other in [with_platforms(Some(&["darwin-arm64"])), with_platforms(None)] {
+        let merged = crate::merge_env_lockfile_changes(&linux, &other);
+        assert_eq!(merged.resolve_platforms(), Some([].as_slice()));
+    }
+    let merged = crate::merge_env_lockfile_changes(&linux, &linux);
+    assert_eq!(merged.resolve_platforms(), Some(["linux-x64".to_string()].as_slice()));
+}
+
 /// Entries pinning another hash cannot share a lockfile with ours, so the
 /// resolution after the merge resolves them again.
 #[test]

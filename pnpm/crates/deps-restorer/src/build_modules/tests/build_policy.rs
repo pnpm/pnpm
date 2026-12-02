@@ -825,6 +825,7 @@ fn using_side_effects_cache_skips_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let pkg_dir = virtual_store_dir
@@ -992,6 +993,7 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     // The overlay points `generated.txt` at a CAS path that doesn't
@@ -1087,6 +1089,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
         side_effects_cache_exclude: Some(vec![
             "java".to_string(),
             "@native/*".to_string(),
+            "@scope/tool-*@1.0.0".to_string(),
             "sharp@1.0.0 || 2.0.0".to_string(),
         ]),
         ..Config::default()
@@ -1099,6 +1102,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
         "java@https://user@example.com/java.tgz",
         "java@git+ssh://git@github.com/joeferner/node-java.git#0123456789abcdef",
         "@native/bindings@3.0.0",
+        "@scope/tool-linux@1.0.0",
         "sharp@2.0.0",
         "sharp@work:2.0.0",
     ] {
@@ -1107,6 +1111,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
     for dep_path in [
         "javascript@1.0.0",
         "@other/bindings@3.0.0",
+        "@scope/tool-linux@1.0.1",
         "sharp@3.0.0",
         "sharp@work:3.0.0",
         "sharp@https://user@example.com/sharp.tgz",

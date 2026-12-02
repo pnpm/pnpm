@@ -90,27 +90,16 @@ fn check_publish_directory(
     importer: &ProjectSnapshot,
     manifest: &PackageManifest,
 ) -> Result<(), StalenessReason> {
-    let manifest_publish_dir = manifest
-        .value()
-        .get("publishConfig")
-        .and_then(|publish_config| publish_config.get("directory"))
-        .and_then(|directory| directory.as_str())
-        .map(str::to_owned);
-    if importer.publish_directory != manifest_publish_dir {
+    let manifest_publish_dir = pnpm_package_manifest::publish_directory(manifest.value());
+    if importer.publish_directory.as_deref() != manifest_publish_dir {
         return Err(StalenessReason::PublishDirectoryMismatch {
             lockfile: importer.publish_directory.clone(),
-            manifest: manifest_publish_dir,
+            manifest: manifest_publish_dir.map(str::to_owned),
         });
     }
-    let lockfile_links_publish_directory =
-        importer.publish_directory.is_some() && importer.link_directory.unwrap_or(true);
-    let manifest_links_publish_directory = manifest_publish_dir.is_some()
-        && manifest
-            .value()
-            .get("publishConfig")
-            .and_then(|publish_config| publish_config.get("linkDirectory"))
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(true);
+    let lockfile_links_publish_directory = importer.linked_publish_directory().is_some();
+    let manifest_links_publish_directory =
+        pnpm_package_manifest::linked_publish_directory(manifest.value()).is_some();
     if lockfile_links_publish_directory != manifest_links_publish_directory {
         return Err(StalenessReason::LinkDirectoryMismatch {
             lockfile: lockfile_links_publish_directory,

@@ -249,7 +249,10 @@ impl TarballResolver {
         method: reqwest::Method,
         url: &str,
     ) -> Result<reqwest::Response, ResolveError> {
-        let client = self.http_client.acquire_for_url(url).await;
+        let client = self.http_client
+            .acquire_for_url(url)
+            .await
+            .map_err(|error| Box::new(NetworkError::new(url, error)) as ResolveError)?;
         client
             .request(method, url)
             .send()

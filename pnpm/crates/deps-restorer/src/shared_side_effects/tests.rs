@@ -656,7 +656,24 @@ mod restore {
         blobs: BTreeMap<String, Vec<u8>>,
         expected_downloads: usize,
     ) -> SideEffectsMapsBySnapshot {
-        let compatibility_tag = fixture_platform_tag();
+        apply_configured(
+            store_dir,
+            (manifest, blobs, expected_downloads),
+            &crate::SideEffectsCacheKey::default(),
+            |_| {},
+        )
+        .await
+    }
+
+    /// [`apply`] with `configure` applied to the config, and the artifact
+    /// tagged for the platform `cache_key` presents.
+    async fn apply_configured(
+        store_dir: &StoreDir,
+        (manifest, blobs, expected_downloads): (ArtifactManifest, BTreeMap<String, Vec<u8>>, usize),
+        cache_key: &crate::SideEffectsCacheKey,
+        configure: impl FnOnce(&mut Config),
+    ) -> SideEffectsMapsBySnapshot {
+        let compatibility_tag = platform_tag(cache_key);
 
         let mut server = mockito::Server::new_async().await;
         let handshake = server
@@ -700,7 +717,9 @@ mod restore {
             .create_async()
             .await;
 
-        let side_effects = apply_with_config(&config(&server.url(), store_dir)).await;
+        let mut config = config(&server.url(), store_dir);
+        configure(&mut config);
+        let side_effects = apply_with_config(&config).await;
 
         handshake.assert_async().await;
         resolve.assert_async().await;
@@ -710,17 +729,74 @@ mod restore {
 
     /// The tag a build of the fixture on this machine is published under.
     fn fixture_platform_tag() -> String {
-        let platform = super::super::artifact_platform(&importers())
-            .expect("the host compatibility floor must be readable on a supported platform");
+        let platform =
+            super::super::artifact_platform(&importers(), &crate::SideEffectsCacheKey::default())
+                .expect("the host compatibility floor must be readable on a supported platform");
         assert_eq!(
             platform.node_major(),
-            22,
+            Some(22),
             "the lockfile's Node pin, not the machine's Node, must decide the platform",
         );
-        platform
+        platform_tag(&crate::SideEffectsCacheKey::default())
+    }
+
+    fn platform_tag(cache_key: &crate::SideEffectsCacheKey) -> String {
+        super::super::artifact_platform(&importers(), cache_key)
+            .expect("the host compatibility floor must be readable on a supported platform")
             .supported_tags()
             .expect("supported tags")
             .swap_remove(0)
+    }
+
+    /// A project that sets `sideEffectsCache.key` presents tags without the
+    /// Node.js dimension, and files a restored build under its own local
+    /// key: the host part without the Node.js major, then the env hash.
+    #[tokio::test]
+    #[cfg_attr(
+        not(any(
+            all(
+                target_os = "linux",
+                target_env = "gnu",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            ),
+            all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64"))
+        )),
+        ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
+    )]
+    async fn a_restored_build_is_filed_under_the_configured_key() {
+        let store = tempfile::tempdir().expect("tempdir");
+        let store_dir = StoreDir::new(store.path());
+        let configure = |config: &mut Config| {
+            config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings {
+                env: Some(pnpm_config::ForEveryPackage(vec!["BUILD_TARGET".to_string()])),
+                exclude_node_version: Some(pnpm_config::ForEveryPackage(true)),
+            });
+            config.extra_env.insert("BUILD_TARGET".to_string(), "electron".to_string());
+        };
+        let mut configured = Config::new();
+        configure(&mut configured);
+        let cache_key = crate::SideEffectsCacheKey::from_config(&configured);
+        let env_hash = cache_key.env_hash.clone().expect("a listed variable");
+        assert!(!platform_tag(&cache_key).contains("-node"));
+
+        let side_effects = apply_configured(
+            &store_dir,
+            (built_manifest(), built_blobs(), 1),
+            &cache_key,
+            configure,
+        )
+        .await;
+
+        let snapshot_key: PackageKey = SNAPSHOT.parse().expect("snapshot key");
+        let maps = side_effects.get(&snapshot_key).expect("the snapshot must be restored");
+        let local_key = maps
+            .keys()
+            .next()
+            .expect("one cache key");
+        let host = pnpm_graph_hasher::engine_name_without_node(None, None);
+        assert!(local_key.starts_with(&format!("{host};format=2;")), "{local_key}");
+        assert!(local_key.ends_with(&format!(";env={env_hash}")), "{local_key}");
     }
 
     /// The candidate an install of the fixture asks the remote cache about.

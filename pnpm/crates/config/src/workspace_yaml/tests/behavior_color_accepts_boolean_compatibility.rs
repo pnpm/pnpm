@@ -687,8 +687,8 @@ fn axes(
 ) -> pnpm_package_is_installable::ArchitectureAxes {
     match supported {
         pnpm_package_is_installable::SupportedArchitectures::Axes(axes) => axes,
-        pnpm_package_is_installable::SupportedArchitectures::Platforms(platforms) => {
-            panic!("{platforms:?} was written as a mapping")
+        other => {
+            panic!("{other:?} was written as a mapping")
         }
     }
 }
@@ -715,6 +715,20 @@ supportedArchitectures:
     );
 }
 
+#[test]
+fn supported_architectures_rejects_mixed_forms_and_uncovered_targets() {
+    for value in [
+        "{ resolve: [linux-x64], os: [linux] }",
+        "{ resolve: [linux-x64], fetch: [darwin-arm64] }",
+        "{ resolve: [linux-x64], required: [linux-arm64] }",
+        "{ resolve: [] }",
+        "{ resolve: [linux-x64], fetc: [linux-x64] }",
+    ] {
+        let yaml = format!("supportedArchitectures: {value}");
+        let error = serde_saphyr::from_str::<WorkspaceSettings>(&yaml).unwrap_err();
+        assert!(error.to_string().contains("supportedArchitectures"), "{error}");
+    }
+}
 /// Refused rather than read as unset: a list that names no platform
 /// prepares for nothing.
 #[test]

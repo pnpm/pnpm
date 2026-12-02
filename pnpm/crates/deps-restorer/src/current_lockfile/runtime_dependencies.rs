@@ -3,7 +3,6 @@ use pnpm_lockfile::{
     ImporterDepVersion,
     Lockfile,
     PackageKey,
-    Prefix,
 };
 use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_manifest::DependencyGroup;
@@ -40,12 +39,10 @@ fn importer_runtime_dependency_alias(
         })
         .find_map(|(alias, dependency)| {
             let key = match &dependency.version {
-                ImporterDepVersion::Regular(version) if version.prefix() == Prefix::Runtime => {
+                ImporterDepVersion::Regular(version) if version.prefix().is_tool() => {
                     PackageKey::new(alias.clone(), version.clone())
                 }
-                ImporterDepVersion::Alias(version)
-                    if version.suffix.prefix() == Prefix::Runtime =>
-                {
+                ImporterDepVersion::Alias(version) if version.suffix.prefix().is_tool() => {
                     PackageKey::new(version.name.clone(), version.suffix.clone())
                 }
                 ImporterDepVersion::Regular(_)
@@ -79,7 +76,7 @@ fn snapshot_runtime_dependency_alias(
         .flat_map(|dependencies| dependencies.iter())
         .find_map(|(alias, dependency)| {
             let target = dependency.resolve(alias)?;
-            let runtime = target.suffix.prefix() == Prefix::Runtime;
+            let runtime = target.suffix.prefix().is_tool();
             let key = PackageKey::new(target.name, target.suffix);
             (runtime && !skipped.contains(&key)).then(|| alias.to_string())
         })

@@ -143,6 +143,7 @@ pnpm remove -g crate:ripgrep
 ```
 
 * `pnpm list -g` lists the crate as `crate:<name>`.
+* Each command is an executable in the global bin directory, `<name>.exe` on Windows. Cargo can run it as a subcommand and rustc as a linker.
 * `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release. If the crate was added with a requirement, that release becomes the new one.
 * A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables, unless the command is the crate's own from an earlier install. So does a package that brings a bin a crate holds.
 * `pnpm outdated -g` does not check crates.

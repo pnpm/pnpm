@@ -43,6 +43,8 @@ pub use make_env::{
     EnvOptions,
     VERIFY_DEPS_BEFORE_RUN_ENV,
     build_env,
+    configured_env_value,
+    is_script_reserved_env_name,
     package_manager_env,
 };
 pub use pnpm_executable::{

@@ -135,6 +135,7 @@ pub use workspace_yaml::{
     DEFAULT_PYPI_INDEX_URL,
     DEFAULT_PYTHON_DOWNLOAD_URL,
     DEFAULT_RUST_DIST_SERVER,
+    ForEveryPackage,
     GLOBAL_CONFIG_YAML_FILENAME,
     LoadWorkspaceYamlError,
     MachineSettings,
@@ -150,6 +151,7 @@ pub use workspace_yaml::{
     PythonSettings,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
+    SideEffectsCacheKeySettings,
     SkillsPermission,
     SkillsSettings,
     TaskSettings,
@@ -565,3 +567,5 @@ pub use home::home_dir;
 
 #[cfg(target_family = "wasm")]
 pub use pnpm_fs::home_dir;
+
+mod architecture_policy;

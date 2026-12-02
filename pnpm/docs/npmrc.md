@@ -341,6 +341,8 @@ The client certificate to send to the given registry:
 //registry.example.com/:cert=-----BEGIN CERTIFICATE-----...-----END CERTIFICATE-----
 ```
 
+pnpm validates a registry-specific client identity when it selects that registry for a request. An invalid identity for an unused registry does not prevent package manager updates. If a command cannot switch TLS settings when it follows a redirect, it rejects redirects to a destination with different TLS settings.
+
 ### &lt;URL&gt;&#58;certfile
 
 The path to a client certificate file for the given registry:

@@ -163,6 +163,7 @@ pub(super) struct DepStateHasher {
     graph: HashMap<PackageKey, pnpm_graph_hasher::DepsGraphNode<PackageKey>>,
     cache: pnpm_graph_hasher::DepsStateCache<PackageKey>,
     engine_name: String,
+    env_hash: Option<String>,
 }
 impl DepStateHasher {
     fn new(plan: &CandidatePlan<'_>, roots: &[PackageKey]) -> Self {
@@ -172,12 +173,18 @@ impl DepStateHasher {
         Self {
             graph,
             cache: pnpm_graph_hasher::DepsStateCache::new(),
-            engine_name: pnpm_graph_hasher::engine_name(plan.setup.node_major, None, None),
+            engine_name: plan.setup.engine_name.clone(),
+            env_hash: plan.setup.cache_key.env_hash.clone(),
         }
     }
 
     fn input_key(&self, snapshot_key: &PackageKey, patch_hash: Option<&str>) -> String {
-        pnpm_graph_hasher::calc_dep_state_input_key(&self.graph, snapshot_key, patch_hash)
+        pnpm_graph_hasher::calc_dep_state_input_key(
+            &self.graph,
+            snapshot_key,
+            patch_hash,
+            self.env_hash.as_deref(),
+        )
     }
 
     fn local_cache_key(&mut self, snapshot_key: &PackageKey, patch_hash: Option<&str>) -> String {
@@ -189,6 +196,7 @@ impl DepStateHasher {
                 engine_name: &self.engine_name,
                 patch_file_hash: patch_hash,
                 include_dep_graph_hash: true,
+                env_hash: self.env_hash.as_deref(),
             },
         )
     }

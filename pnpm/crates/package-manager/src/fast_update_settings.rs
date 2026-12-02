@@ -38,8 +38,44 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
         integrity_target: (config.lockfile_integrity_target
             != pnpm_lockfile::IntegrityTarget::Resource)
             .then_some(config.lockfile_integrity_target),
+        resolve_platforms: resolve_platforms(config),
         resolution: resolution_settings_from_config(config),
     }
+}
+
+pub(crate) fn resolve_platforms(config: &Config) -> Option<Vec<String>> {
+    config.architecture_policy()?.resolve_platform_names()
+}
+
+pub(crate) fn platform_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    if lockfile.settings.as_ref().and_then(|settings| settings.resolve_platforms.as_ref())
+        != resolve_platforms(config).as_ref()
+    {
+        return Some(pnpm_lockfile::StalenessReason::ResolvePlatformsChanged);
+    }
+    let required = config.architecture_policy()?.required.as_ref()?;
+    let platforms = pnpm_package_is_installable::SupportedPlatform::expand(required);
+    for (key, package) in lockfile.packages.as_ref()? {
+        if key.suffix.registry_tool().is_none() {
+            continue;
+        }
+        let pnpm_lockfile::LockfileResolution::Variations(variants) = &package.resolution else {
+            continue;
+        };
+        for platform in &platforms {
+            let selector = Config::platform_selector(platform);
+            if pnpm_lockfile::select_platform_variant(&variants.variants, &selector).is_none() {
+                return Some(pnpm_lockfile::StalenessReason::MissingRequiredPlatform {
+                    package: key.to_string(),
+                    platform: platform.to_string(),
+                });
+            }
+        }
+    }
+    None
 }
 
 /// The resolution settings the lockfile records, all unset unless
@@ -138,6 +174,11 @@ fn changed_settings(
         changed.push(ChangedSetting::IntegrityTarget);
     }
     // Unrecorded settings are dropped on write rather than compared.
+    if recorded.and_then(|settings| settings.resolve_platforms.as_ref())
+        != settings.resolve_platforms.as_ref()
+    {
+        changed.push(ChangedSetting::ResolutionSettings);
+    }
     if settings.resolution != ResolutionSettings::default()
         && recorded.map(|recorded| &recorded.resolution) != Some(&settings.resolution)
     {

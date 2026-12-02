@@ -367,10 +367,13 @@ impl ResolverChainInputs<'_> {
             Arc::clone(self.fetching.http_client),
             Arc::clone(self.fetching.auth_headers),
         );
-        node_resolver.node_download_mirrors.clone_from(&self.config.node_download_mirrors);
-        node_resolver.mirror = self.config.tool_mirror(Tool::Node).map(ToString::to_string);
-        node_resolver.channel_mirrors = self.config.tool_channel_mirrors(Tool::Node);
+        node_resolver.mirrors = pnpm_engine_runtime_node_resolver::NodeMirrors {
+            mirror: self.config.tool_mirror(Tool::Node).map(ToString::to_string),
+            channel_mirrors: self.config.tool_channel_mirrors(Tool::Node),
+            node_download_mirrors: self.config.node_download_mirrors.clone(),
+        };
         node_resolver.offline = self.config.offline;
+        node_resolver.ignore_missing_time = self.config.minimum_release_age_ignore_missing_time;
         node_resolver.cache_dir = Some(self.config.cache_dir.clone());
         node_resolver
     }

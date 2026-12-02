@@ -264,7 +264,10 @@ impl Reader<'_> {
         let url = self.registry
             .join(path)
             .map_err(|error| self.unread(error.to_string()))?;
-        let guard = self.client.acquire_for_url(&url).await;
+        let guard = self.client
+            .acquire_for_url(&url)
+            .await
+            .map_err(|error| self.unread(error.to_string()))?;
         let mut request = guard.get(&url).header("accept", "application/json");
         if let Some(authorization) = self.authorization {
             request = request.header("authorization", authorization);

@@ -178,9 +178,10 @@ impl<'install> DirCloneCache<'install> {
                 engine,
                 snapshots,
                 packages,
-                gating: crate::BuildGating {
+                gating: CanonicalGating {
                     policy: allow_build_policy,
                     runs_builds: !config.ignore_scripts,
+                    cache_key: crate::SideEffectsCacheKey::from_config(config),
                 },
                 lockfile_dir,
                 platform: crate::virtual_store_layout::selected_platform(config),
@@ -413,9 +414,17 @@ struct CanonicalLayoutInputs<'install> {
     engine: EngineNameSource,
     snapshots: Option<&'install HashMap<PackageKey, SnapshotEntry>>,
     packages: Option<&'install HashMap<PackageKey, PackageMetadata>>,
-    gating: crate::BuildGating<'install>,
+    gating: CanonicalGating<'install>,
     lockfile_dir: Option<&'install Path>,
     platform: PlatformSelector,
+}
+
+/// A [`crate::BuildGating`] that owns its cache key, which the layout is
+/// built from on a worker thread after construction.
+struct CanonicalGating<'install> {
+    policy: Option<&'install AllowBuildPolicy>,
+    runs_builds: bool,
+    cache_key: crate::SideEffectsCacheKey,
 }
 
 impl CanonicalLayoutInputs<'_> {
@@ -430,7 +439,11 @@ impl CanonicalLayoutInputs<'_> {
             engine.as_deref(),
             self.snapshots,
             self.packages,
-            self.gating,
+            crate::BuildGating {
+                policy: self.gating.policy,
+                runs_builds: self.gating.runs_builds,
+                cache_key: &self.gating.cache_key,
+            },
             self.lockfile_dir,
             &self.platform,
         )

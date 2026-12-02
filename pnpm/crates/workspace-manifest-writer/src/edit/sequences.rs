@@ -72,7 +72,7 @@ fn item_layout(text: &str, key: &str, current: &[String]) -> Option<ItemLayout> 
     let (indent, item_idxs) = item_lines(&all, key_idx + 1..block_end_idx, current)?;
     let block_items_end = blank_run_start(
         text,
-        all.get(leading_comment_start(&all, key_idx + 1, block_end_idx))
+        all.get(leading_comment_start(&all, key_idx + 1, block_end_idx, None))
             .map(|line| line.start)
             .unwrap_or(text.len()),
     );

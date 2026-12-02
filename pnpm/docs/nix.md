@@ -121,6 +121,32 @@ Why `configurePhase` runs these commands:
 
 `manifests` must hold every file pnpm reads its settings from, because the registry settings decide the tarball URLs. Add any file that `pnpm-workspace.yaml` [includes](./config-includes.md). The files land in the Nix store, which every user of the machine can read, so keep credentials out of them.
 
+## Development shells
+
+A Nix development shell pins the compiler and the C library that native
+modules build with. pnpm's side-effects cache key does not see them, so two
+shells that share a store can restore each other's builds. List the variable
+that names the shell's compiler wrapper in
+[`sideEffectsCache.key.env`](./settings/build.md#sideeffectscachekeyenv):
+
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  key:
+    env:
+      - NIX_CC
+```
+
+- `NIX_CC` names the store path of the compiler wrapper, which covers the
+  compiler, the C library and the linker. One toolchain has the same store path
+  on every machine.
+- A project whose native modules link other libraries of the shell also lists
+  the variables that name them, such as `NIX_LDFLAGS`.
+- Each toolchain gets its own cache entries. After a change to the shell,
+  `pnpm install` restores the build made with the new toolchain, or builds it
+  once.
+- An install outside the shell has no `NIX_CC`. It never restores a build made
+  in a shell.
+
 ## Getting pnpm
 
 When `pkgs.pnpm` is older than v12.19.0, use the static Linux build that pnpm publishes to npm. This one is for x64. The ARM build is `@pnpm/exe.linux-arm64-musl`.

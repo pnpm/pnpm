@@ -17,6 +17,7 @@ runtime-provisioning = [
   "dep:pnpm-engine-runtime-bun-resolver",
   "dep:pnpm-engine-runtime-deno-resolver",
   "dep:pnpm-engine-runtime-node-resolver",
+  "dep:pnpm-tool-registry-resolver",
   "pnpm-resolving-default-resolver/runtime-provisioning",
 ]
 shell-emulator = [
@@ -41,6 +42,7 @@ pnpm-deps-path = { workspace = true }
 pnpm-deps-restorer = { workspace = true }
 pnpm-time = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
+pnpm-tool-registry-resolver = { workspace = true, optional = true }
 pnpm-workspace-projects-graph = { workspace = true }
 pnpm-directory-fetcher = { workspace = true }
 pnpm-engine-pm-yarn-resolver = { workspace = true, optional = true }

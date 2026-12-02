@@ -459,6 +459,15 @@ pub struct WorkspaceStateSettings {
     /// Which global-virtual-store slots are project-scoped depends on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_effects_cache_exclude: Option<Vec<String>>,
+    /// `sideEffectsCache.key.excludeNodeVersion`, recorded only while
+    /// `true`. It changes the cache keys and slots of built packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effects_cache_exclude_node_version: Option<bool>,
+    /// The hash of the variables `sideEffectsCache.key.env` lists,
+    /// recorded only when it lists any. A changed value means the linked
+    /// builds were made for another target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effects_cache_env_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust_policy_ignore_after: Option<u64>,
     /// The directory a configured `virtualStoreDir` resolves to, recorded

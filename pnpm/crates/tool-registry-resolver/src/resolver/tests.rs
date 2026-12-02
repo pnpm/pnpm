@@ -1,0 +1,688 @@
+use std::sync::Arc;
+
+use mockito::{
+    Matcher,
+    Server,
+    ServerGuard,
+};
+use pnpm_lockfile::{
+    BinaryArchive,
+    LockfileResolution,
+};
+use pnpm_network::ThrottledClient;
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    LatestQuery,
+    ResolveOptions,
+    ResolveResult,
+    Resolver,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block_fnl;
+
+use super::ToolRegistryResolver;
+
+const DIGEST: &str = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+const ENTRY: &str = text_block_fnl! {
+    "packages:"
+    "  - type: github_release"
+    "    repo_owner: acme"
+    "    repo_name: tool"
+    "    asset: tool-{{.OS}}-{{.Arch}}"
+    "    format: raw"
+};
+
+fn asset(server: &ServerGuard, name: &str, digest: Option<&str>) -> serde_json::Value {
+    serde_json::json!({
+        "name": name,
+        "browser_download_url": format!("{}/download/{name}", server.url()),
+        "digest": digest,
+    })
+}
+
+fn platform_assets(server: &ServerGuard, digest: Option<&str>) -> Vec<serde_json::Value> {
+    ["linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64.exe"]
+        .iter()
+        .map(|platform| asset(server, &format!("tool-{platform}"), digest))
+        .collect()
+}
+
+/// Serve the registry at two revisions, the entry of `acme/tool` at both,
+/// and `releases` as that repository's releases. Returns the mock of the
+/// entry at the older revision.
+async fn serve(
+    server: &mut ServerGuard,
+    entry: &str,
+    releases: serde_json::Value,
+) -> mockito::Mock {
+    let registry = serde_json::json!([
+        {"tag_name": "v4.2.0", "published_at": "2026-03-01T00:00:00Z"},
+        {"tag_name": "v4.1.0", "published_at": "2026-01-01T00:00:00Z"},
+    ]);
+    let page = Matcher::Regex("page=1$".to_string());
+    server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(page.clone())
+        .with_body(registry.to_string())
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(page)
+        .with_body(releases.to_string())
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/registry/v4.2.0/pkgs/acme/tool/registry.yaml")
+        .with_body(entry)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/registry/v4.1.0/pkgs/acme/tool/registry.yaml")
+        .with_body(entry)
+        .create_async()
+        .await
+}
+
+fn resolver(server: &ServerGuard) -> ToolRegistryResolver {
+    let registry = format!("{}/registry", server.url());
+    ToolRegistryResolver::new(
+        Arc::new(ThrottledClient::new_for_installs()),
+        crate::GitHubAuth::FromEnv,
+    )
+    .with_sources(&server.url(), &registry)
+}
+
+fn wanted(specifier: &str) -> WantedDependency {
+    WantedDependency {
+        alias: Some("tool".to_string()),
+        bare_specifier: Some(specifier.to_string()),
+        ..WantedDependency::default()
+    }
+}
+
+async fn resolve(server: &ServerGuard, specifier: &str, opts: &ResolveOptions) -> ResolveResult {
+    resolver(server)
+        .resolve(&wanted(specifier), opts)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+async fn failure(server: &ServerGuard, specifier: &str, opts: &ResolveOptions) -> String {
+    resolver(server)
+        .resolve(&wanted(specifier), opts)
+        .await
+        .unwrap_err()
+        .to_string()
+}
+
+fn two_releases(server: &ServerGuard) -> serde_json::Value {
+    serde_json::json!([
+        {
+            "tag_name": "v1.3.0",
+            "published_at": "2026-02-15T00:00:00Z",
+            "assets": platform_assets(server, Some(DIGEST)),
+        },
+        {
+            "tag_name": "v1.2.0",
+            "published_at": "2025-12-01T00:00:00Z",
+            "assets": platform_assets(server, Some(DIGEST)),
+        },
+    ])
+}
+
+#[tokio::test]
+async fn a_range_resolves_to_the_newest_release_with_a_hash_for_every_platform() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    serve(&mut server, ENTRY, releases).await;
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
+    assert_eq!(result.alias.as_deref(), Some("tool"));
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^1.0.0"));
+    assert_eq!(result.package.published_at.as_deref(), Some("2026-02-15T00:00:00Z"));
+    let manifest = result.package.manifest.unwrap();
+    assert_eq!(manifest["name"], "tool");
+    assert_eq!(manifest["version"], "1.3.0");
+    assert!(manifest["bin"]["tool"].is_string(), "{manifest}");
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("a tool resolves to variations");
+    };
+    assert_eq!(variations.variants.len(), 5);
+    for variant in &variations.variants {
+        let LockfileResolution::Binary(binary) = &variant.resolution else {
+            panic!("a variant is a binary resolution");
+        };
+        assert_eq!(binary.archive, BinaryArchive::File);
+        assert!(binary.url.contains("/download/tool-"), "{}", binary.url);
+        assert!(binary.integrity.to_string().starts_with("sha256-"));
+    }
+}
+
+#[tokio::test]
+async fn a_release_newer_than_the_cutoff_is_passed_over() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+    let message = failure(&server, "aqua:acme/tool@^1.3.0", &opts).await;
+    assert!(
+        message.contains("acme/tool 1.3.0 matches ^1.3.0 but was released too recently"),
+        "{message}",
+    );
+}
+
+#[tokio::test]
+async fn the_registry_is_read_at_a_revision_the_cutoff_allows() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    let old = serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    resolve(&server, "aqua:acme/tool@1.2.0", &opts).await;
+    old.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_selector_no_release_matches_is_an_error() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    serve(&mut server, ENTRY, releases).await;
+    let message = failure(&server, "aqua:acme/tool@^2.0.0", &ResolveOptions::default()).await;
+    assert_eq!(message, "No release of acme/tool matches ^2.0.0");
+    let prereleases = serde_json::json!([{"tag_name": "v3.0.0-rc.1"}]);
+    let mut server = Server::new_async().await;
+    serve(&mut server, ENTRY, prereleases).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
+    assert_eq!(message, "No release of acme/tool matches latest");
+}
+
+#[tokio::test]
+async fn every_platform_download_is_hashed_when_the_release_reports_no_digest() {
+    let mut server = Server::new_async().await;
+    let releases =
+        serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
+    serve(&mut server, ENTRY, releases).await;
+    let downloads = server
+        .mock("GET", Matcher::Regex("^/download/tool-".to_string()))
+        .with_body("test")
+        .expect(5)
+        .create_async()
+        .await;
+    let result = resolve(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("a tool resolves to variations");
+    };
+    downloads.assert_async().await;
+    assert_eq!(variations.variants.len(), 5);
+    assert_eq!(
+        variations.variants[0].resolution
+            .integrity()
+            .unwrap()
+            .to_string(),
+        "sha256-n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=",
+    );
+}
+
+#[tokio::test]
+async fn resolution_targets_limit_hashing_and_required_targets_must_exist() {
+    let mut server = Server::new_async().await;
+    let releases =
+        serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
+    serve(&mut server, ENTRY, releases).await;
+    let archive = server
+        .mock("GET", "/download/tool-darwin-arm64")
+        .with_body("test")
+        .expect(1)
+        .create_async()
+        .await;
+    let target =
+        pnpm_lockfile::PlatformSelector { os: "darwin".into(), cpu: "arm64".into(), libc: None };
+    let selected = resolver(&server).with_platforms(Some(vec![target.clone()]), vec![target]);
+    let result = selected
+        .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    let LockfileResolution::Variations(variants) = result.resolution else {
+        panic!("expected tool variants")
+    };
+    assert_eq!(variants.variants.len(), 1);
+    archive.assert_async().await;
+
+    let missing =
+        pnpm_lockfile::PlatformSelector { os: "freebsd".into(), cpu: "x64".into(), libc: None };
+    let error = resolver(&server)
+        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "acme/tool 1.0.0 has no download for required platform freebsd-x64",
+    );
+}
+
+#[tokio::test]
+async fn a_tool_pnpm_cannot_install_is_an_error_that_names_the_reason() {
+    let mut server = Server::new_async().await;
+    let entry = "packages:\n  - type: go_install\n    repo_owner: acme\n    repo_name: tool\n";
+    let releases = two_releases(&server);
+    serve(&mut server, entry, releases).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
+    assert_eq!(
+        message,
+        "acme/tool 1.3.0 cannot be installed: tools of type go_install are not supported",
+    );
+}
+
+#[tokio::test]
+async fn a_release_without_the_files_the_entry_names_is_an_error() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v1.0.0", "assets": []}]);
+    serve(&mut server, ENTRY, releases).await;
+    let message = failure(&server, "aqua:acme/tool", &ResolveOptions::default()).await;
+    assert!(message.contains("has no download pnpm can verify"), "{message}");
+}
+
+#[tokio::test]
+async fn a_specifier_that_names_no_registry_tool_is_left_to_other_resolvers() {
+    let server = Server::new_async().await;
+    for specifier in ["tool:24", "tool:acme/tool@1", "^1.0.0", "npm:acme@1"] {
+        let result =
+            resolver(&server).resolve(&wanted(specifier), &ResolveOptions::default()).await;
+        assert!(result.unwrap().is_none(), "{specifier}");
+    }
+    // A Node.js release channel has a slash in it, as an aqua name does.
+    let node = WantedDependency {
+        alias: Some("node".to_string()),
+        bare_specifier: Some("tool:rc/24.1.0".to_string()),
+        ..WantedDependency::default()
+    };
+    let result = resolver(&server).resolve(&node, &ResolveOptions::default()).await;
+    assert!(result.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v1.3.0"},
+        {"tag_name": "v1.2.0", "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions::default();
+    opts.refresh.current_pkg = Some(CurrentPkg {
+        id: "tool@aqua:acme/tool@1.2.0".to_string().into(),
+        name: Some("tool".to_string()),
+        version: Some("1.2.0".to_string()),
+        resolution: LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {
+            variants: Vec::new(),
+        }),
+        published_at: None,
+        manifest: None,
+    });
+    let result = resolver(&server)
+        .with_variant_refresh(true)
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+    let LockfileResolution::Variations(variants) = result.resolution else {
+        panic!("expected variants")
+    };
+    assert_eq!(variants.variants.len(), 5);
+}
+
+#[tokio::test]
+async fn a_locked_tool_is_kept_without_a_request() {
+    let server = Server::new_async().await;
+    let resolution = LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {
+        variants: Vec::new(),
+    });
+    let mut opts = ResolveOptions::default();
+    opts.refresh.current_pkg = Some(CurrentPkg {
+        id: "tool@aqua:acme/tool@1.2.0".to_string().into(),
+        name: Some("tool".to_string()),
+        version: Some("1.2.0".to_string()),
+        resolution,
+        published_at: None,
+        manifest: None,
+    });
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+}
+
+#[tokio::test]
+async fn the_latest_version_ignores_the_range_unless_asked_to_keep_it() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v2.0.0"}, {"tag_name": "v1.3.0"}]);
+    serve(&mut server, ENTRY, releases).await;
+    let latest = |compatible| LatestQuery {
+        wanted_dependency: wanted("aqua:acme/tool@^1.0.0"),
+        compatible,
+        current_version: None,
+    };
+    let version = |info: pnpm_resolving_resolver_base::LatestInfo| {
+        info.latest_manifest.unwrap()["version"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let resolver = resolver(&server);
+    let opts = ResolveOptions::default();
+    assert_eq!(
+        version(
+            resolver
+                .resolve_latest(&latest(false), &opts)
+                .await
+                .unwrap()
+                .unwrap()
+        ),
+        "2.0.0",
+    );
+    assert_eq!(
+        version(
+            resolver
+                .resolve_latest(&latest(true), &opts)
+                .await
+                .unwrap()
+                .unwrap()
+        ),
+        "1.3.0",
+    );
+}
+
+#[tokio::test]
+async fn the_selected_version_is_found_without_a_download() {
+    let mut server = Server::new_async().await;
+    let releases =
+        serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
+    serve(&mut server, ENTRY, releases).await;
+    let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
+    assert_eq!(resolver(&server).selected_version(&spec, None).await.unwrap(), "1.0.0");
+}
+
+#[tokio::test]
+async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_for_it() {
+    let mut server = Server::new_async().await;
+    let releases = two_releases(&server);
+    serve(&mut server, ENTRY, releases).await;
+    let aliased = WantedDependency {
+        alias: Some("anything".to_string()),
+        bare_specifier: Some("aqua:acme/tool@^1.0.0".to_string()),
+        ..WantedDependency::default()
+    };
+    let result = resolver(&server)
+        .resolve(&aliased, &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
+    assert_eq!(result.alias.as_deref(), Some("anything"));
+    assert_eq!(result.package.manifest.unwrap()["name"], "tool");
+}
+
+/// `count` releases of the registry, all published after the cutoff the
+/// tests use.
+fn new_registry_releases(count: usize) -> String {
+    let releases: Vec<_> = (0..count)
+        .map(|index| {
+            serde_json::json!({
+                "tag_name": format!("v5.{index}.0"),
+                "published_at": "2026-03-01T00:00:00Z",
+            })
+        })
+        .collect();
+    serde_json::Value::Array(releases).to_string()
+}
+
+async fn serve_registry_page(server: &mut ServerGuard, page: usize, body: String) {
+    server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(Matcher::Regex(format!("page={page}$")))
+        .with_body(body)
+        .create_async()
+        .await;
+}
+
+#[tokio::test]
+async fn a_registry_revision_the_cutoff_allows_is_looked_for_on_older_pages() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(100)).await;
+    let old = serde_json::json!([{"tag_name": "v4.1.0", "published_at": "2026-01-01T00:00:00Z"}]);
+    serve_registry_page(&mut server, 2, old.to_string()).await;
+    server
+        .mock("GET", "/registry/v4.1.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .expect(1)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=1$".to_string()))
+        .with_body(two_releases(&server).to_string())
+        .create_async()
+        .await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "aqua:acme/tool", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+}
+
+#[tokio::test]
+async fn no_registry_revision_newer_than_the_cutoff_allows_is_read() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(3)).await;
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let message = failure(&server, "aqua:acme/tool", &opts).await;
+    assert_eq!(message, "The aqua registry has no release that pnpm may read");
+}
+
+#[tokio::test]
+async fn a_failed_request_for_the_latest_version_is_an_error() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(1)).await;
+    server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Any)
+        .with_status(403)
+        .create_async()
+        .await;
+    let query = LatestQuery {
+        wanted_dependency: wanted("aqua:acme/tool@^1.0.0"),
+        compatible: false,
+        current_version: None,
+    };
+    let failure = resolver(&server)
+        .resolve_latest(&query, &ResolveOptions::default())
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(failure.contains("403"), "{failure}");
+}
+
+#[tokio::test]
+async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
+    let mut server = Server::new_async().await;
+    serve_registry_page(&mut server, 1, new_registry_releases(1)).await;
+    server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .create_async()
+        .await;
+    let newer: Vec<_> = (0..100)
+        .map(|index| serde_json::json!({"tag_name": format!("v9.{index}.0")}))
+        .collect();
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=[1-5]$".to_string()))
+        .with_body(serde_json::Value::Array(newer).to_string())
+        .expect(5)
+        .create_async()
+        .await;
+    let old = serde_json::json!({
+        "tag_name": "v1.0.0",
+        "assets": platform_assets(&server, Some(DIGEST)),
+    });
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.0.0")
+        .with_body(old.to_string())
+        .create_async()
+        .await;
+    let result = resolve(&server, "aqua:acme/tool@1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.0.0");
+    let message = failure(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(message, "No release of acme/tool matches ^1.0.0");
+}
+
+#[tokio::test]
+async fn selected_version_and_resolve_share_registry_revision_entry_and_releases() {
+    let mut server = Server::new_async().await;
+    let reg_mock = server
+        .mock("GET", "/repos/aquaproj/aqua-registry/releases")
+        .match_query(Matcher::Any)
+        .with_body(new_registry_releases(1))
+        .expect(1)
+        .create_async()
+        .await;
+    let entry_mock = server
+        .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
+        .with_body(ENTRY)
+        .expect(1)
+        .create_async()
+        .await;
+    let releases_mock = server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Any)
+        .with_body(two_releases(&server).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let resolver = resolver(&server);
+    let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@^1.0.0").unwrap();
+    let version = resolver.selected_version(&spec, None).await.unwrap();
+    assert_eq!(version, "1.3.0");
+
+    let cloned = resolver.clone();
+    let result = cloned
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.3.0");
+
+    reg_mock.assert_async().await;
+    entry_mock.assert_async().await;
+    releases_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn hashing_stores_downloaded_bytes_in_mem_cache() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {
+            "tag_name": "v1.3.0",
+            "published_at": "2026-02-15T00:00:00Z",
+            "assets": platform_assets(&server, None),
+        },
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let payload = b"compiled-tool-binary";
+    let download_mock = server
+        .mock("GET", Matcher::Regex("^/download/tool-".to_string()))
+        .with_body(payload.as_slice())
+        .expect(5)
+        .create_async()
+        .await;
+
+    let cached_downloads = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
+    let sink = Arc::clone(&cached_downloads);
+    let resolver = resolver(&server)
+        .with_download_cache(move |url, integrity, bytes| {
+            sink.lock()
+                .unwrap()
+                .insert((url.to_string(), integrity.to_string()), bytes);
+        });
+    let result = resolver
+        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .unwrap();
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("a tool resolves to variations");
+    };
+    let host = crate::resolver::result::host();
+    let host_variant = variations.variants
+        .iter()
+        .find_map(|variant| {
+            let LockfileResolution::Binary(binary) = &variant.resolution else {
+                return None;
+            };
+            let matches_host = variant.targets
+                .iter()
+                .any(|target| target.os == host.os && target.cpu == host.cpu);
+            matches_host.then_some(binary)
+        })
+        .expect("host variant must be present");
+
+    let cached = cached_downloads
+        .lock()
+        .unwrap()
+        .remove(&(host_variant.url.clone(), host_variant.integrity.to_string()))
+        .expect("downloaded bytes should be cached for store ingestion");
+    assert_eq!(cached, payload);
+    assert!(
+        cached_downloads
+            .lock()
+            .unwrap()
+            .is_empty(),
+        "only host download should be buffered",
+    );
+    download_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn hash_with_limit_drops_buffer_when_download_exceeds_limit() {
+    let mut server = Server::new_async().await;
+    let payload = b"0123456789abcdef";
+    let download_mock = server
+        .mock("GET", "/download/large-tool")
+        .with_body(payload.as_slice())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let cached_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&cached_count);
+    let cache_fn = move |_: &str, _: &ssri::Integrity, _: Vec<u8>| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    };
+    let client = ThrottledClient::new_for_installs();
+    let url = format!("{}/download/large-tool", server.url());
+    let integrity = crate::resolver::hashing::hash_with_limit(&client, Some(&cache_fn), &url, 4)
+        .await
+        .unwrap();
+
+    let expected = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(payload)
+        .result();
+    assert_eq!(integrity, expected);
+    assert_eq!(cached_count.load(std::sync::atomic::Ordering::SeqCst), 0);
+    download_mock.assert_async().await;
+}

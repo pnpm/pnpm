@@ -16,9 +16,10 @@ function stubbedCheckout (context, { rustup = true, cargoDylint = true } = {}) {
   const bin = path.join(dir, 'bin')
   fs.mkdirSync(bin)
   const record = path.join(dir, 'dylint-env')
+  const direct = path.join(dir, 'dylint-direct')
   const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\nexit 0\n`, { mode: 0o755 })
   stub('cargo', `if [ "$1" = dylint ]; then env | grep '^GIT_' > '${record}'; fi`)
-  if (cargoDylint) stub('cargo-dylint', '')
+  if (cargoDylint) stub('cargo-dylint', `echo "$*" > '${direct}'`)
   if (rustup) stub('rustup', '')
   stub('typos', '')
   stub('taplo', '')
@@ -27,7 +28,7 @@ function stubbedCheckout (context, { rustup = true, cargoDylint = true } = {}) {
   fs.mkdirSync(path.join(dir, 'pnpm/scripts'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'pnpm/scripts/rustfmt.mjs'), '')
   fs.copyFileSync(path.join(path.dirname(SCRIPT), 'cargo-dylint.mjs'), path.join(dir, 'pnpm/scripts/cargo-dylint.mjs'))
-  return { dir, bin, record }
+  return { dir, bin, record, direct }
 }
 
 test('runs cargo dylint without the git variables a hook inherits', { skip: process.platform === 'win32' }, (context) => {
@@ -49,8 +50,8 @@ test('runs cargo dylint without the git variables a hook inherits', { skip: proc
   assert.equal(fs.readFileSync(record, 'utf8'), '')
 })
 
-test('skips cargo dylint when rustup is not on PATH', { skip: process.platform === 'win32' }, (context) => {
-  const { dir, bin, record } = stubbedCheckout(context, { rustup: false })
+test('runs cargo-dylint directly when rustup is not on PATH', { skip: process.platform === 'win32' }, (context) => {
+  const { dir, bin, record, direct } = stubbedCheckout(context, { rustup: false })
 
   const result = spawnSync('bash', [SCRIPT], {
     cwd: dir,
@@ -59,11 +60,11 @@ test('skips cargo dylint when rustup is not on PATH', { skip: process.platform =
   })
 
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stderr, /skipping dylint check/)
+  assert.equal(fs.readFileSync(direct, 'utf8').trim(), 'dylint --all -- --all-targets --workspace')
   assert.equal(fs.existsSync(record), false)
 })
 
-test('fails when rustup is on PATH and cargo-dylint is not', { skip: process.platform === 'win32' }, (context) => {
+test('fails when cargo-dylint is not on PATH', { skip: process.platform === 'win32' }, (context) => {
   const { dir, bin, record } = stubbedCheckout(context, { cargoDylint: false })
 
   const result = spawnSync('bash', [SCRIPT], {

@@ -7,7 +7,8 @@
 //! bin name reads the sidecar and dispatches; there is no shell between
 //! the caller and the target, so the target inherits the caller's
 //! environment untouched. The sidecar holds the raw target path (UTF-16 on
-//! Windows), `pkg:<package>` for a shim with nothing installed behind it, or
+//! Windows), `pkg:<package>` for a shim with nothing installed behind it,
+//! `exe:<path>` for an executable that belongs to no package, or
 //! `rustup:<rustup directory>`, a NUL, and the target path for a target that
 //! runs with rustup.
 //!
@@ -17,6 +18,8 @@
 //! `--shim <name> <shim> <target> -- <args...>`. An executable installed in
 //! that dispatcher slot continues to serve the protocol and migrates the bin
 //! directory before dispatching the target.
+
+pub(crate) use target::ShimTarget;
 
 use super::{
     dispatch_target,
@@ -28,7 +31,6 @@ use miette::{
     IntoDiagnostic as _,
 };
 use pnpm_cmd_shim::is_safe_bin_name;
-use pnpm_package_name::is_valid_old_npm_package_name;
 use std::{
     ffi::{
         OsStr,
@@ -45,83 +47,10 @@ use std::{
 
 const TARGET_FILE_PREFIX: &str = ".pnpm-shim-v1-";
 const TARGET_FILE_SUFFIX: &str = "-target";
-const VIRTUAL_TARGET_PREFIX: &str = "pkg:";
-const RUSTUP_TARGET_PREFIX: &str = "rustup:";
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
 const LEGACY_TARGET_MARKER: &str = "# cmd-shim-target=";
 const MAX_LEGACY_SHIM_BYTES: u64 = 64 * 1024;
-
-/// What a shim runs when the project it is launched in provides nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ShimTarget {
-    /// The bin file of the globally installed package.
-    Installed(PathBuf),
-    /// Nothing is installed globally; the shim exists for `package` so a
-    /// project pinning or depending on it decides what runs.
-    Virtual(String),
-    /// An executable that runs with the rustup pnpm installed in `rustup`:
-    /// its proxies first on `PATH`, and its home as the rustup home.
-    WithRustup { rustup: PathBuf, target: PathBuf },
-}
-
-impl ShimTarget {
-    pub(crate) fn virtual_package(&self) -> Option<&str> {
-        match self {
-            ShimTarget::Virtual(package) => Some(package),
-            ShimTarget::Installed(_) | ShimTarget::WithRustup { .. } => None,
-        }
-    }
-
-    fn encode(&self) -> Vec<u8> {
-        match self {
-            ShimTarget::Installed(path) => encode_os(path.as_os_str()),
-            ShimTarget::Virtual(package) => {
-                encode_os(OsStr::new(&format!("{VIRTUAL_TARGET_PREFIX}{package}")))
-            }
-            ShimTarget::WithRustup { rustup, target } => [
-                encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)),
-                encode_os(rustup.as_os_str()),
-                encode_os(OsStr::new("\0")),
-                encode_os(target.as_os_str()),
-            ]
-            .concat(),
-        }
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        // The two paths of a rustup target are split as they were encoded,
-        // so a path that is not text is read back as it was written.
-        if let Some(paths) =
-            bytes.strip_prefix(encode_os(OsStr::new(RUSTUP_TARGET_PREFIX)).as_slice())
-        {
-            let (rustup, target) = split_at_nul(paths)?;
-            return Some(ShimTarget::WithRustup {
-                rustup: decode_os(rustup)?.into(),
-                target: decode_os(target)?.into(),
-            });
-        }
-        let raw = decode_os(bytes)?;
-        if let Some(package) = raw
-            .to_str()
-            .and_then(|raw| raw.strip_prefix(VIRTUAL_TARGET_PREFIX))
-        {
-            return is_valid_old_npm_package_name(package)
-                .then(|| ShimTarget::Virtual(package.to_string()));
-        }
-        Some(ShimTarget::Installed(PathBuf::from(raw)))
-    }
-
-    /// The target a legacy shell shim recorded in its trailer and passes
-    /// in its `--shim` invocation.
-    fn from_legacy_marker(value: &str) -> Option<Self> {
-        if let Some(package) = value.strip_prefix(VIRTUAL_TARGET_PREFIX) {
-            return is_valid_old_npm_package_name(package)
-                .then(|| ShimTarget::Virtual(package.to_string()));
-        }
-        Some(ShimTarget::Installed(PathBuf::from(value)))
-    }
-}
 
 pub(crate) fn install_native_shim(
     bin_dir: &Path,
@@ -475,62 +404,6 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
 }
 
-fn is_nul(character: &[u8]) -> bool {
-    character.iter().all(|&byte| byte == 0)
-}
-
-/// `encoded` on either side of its first NUL, which no path holds. A
-/// character is one byte on Unix and two on Windows.
-fn split_at_nul(encoded: &[u8]) -> Option<(&[u8], &[u8])> {
-    let width = encode_os(OsStr::new("\0")).len();
-    let nul = encoded.chunks(width).position(is_nul)? * width;
-    Some((&encoded[..nul], encoded.get(nul + width..)?))
-}
-
-#[cfg(any(unix, target_os = "wasi"))]
-fn encode_os(value: &OsStr) -> Vec<u8> {
-    #[cfg(unix)]
-    use std::os::unix::ffi::OsStrExt as _;
-    #[cfg(target_os = "wasi")]
-    use std::os::wasi::ffi::OsStrExt as _;
-    value.as_bytes().to_vec()
-}
-
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "The Windows twin decodes UTF-16 from a borrow, and both twins share one signature."
-    )
-)]
-#[cfg(any(unix, target_os = "wasi"))]
-fn decode_os(bytes: &[u8]) -> Option<OsString> {
-    #[cfg(unix)]
-    use std::os::unix::ffi::OsStringExt as _;
-    #[cfg(target_os = "wasi")]
-    use std::os::wasi::ffi::OsStringExt as _;
-    Some(OsString::from_vec(bytes.to_vec()))
-}
-
-#[cfg(windows)]
-fn encode_os(value: &OsStr) -> Vec<u8> {
-    use std::os::windows::ffi::OsStrExt as _;
-    value
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect()
-}
-
-#[cfg(windows)]
-fn decode_os(bytes: &[u8]) -> Option<OsString> {
-    use std::os::windows::ffi::OsStringExt as _;
-    let (units, remainder) = bytes.as_chunks::<2>();
-    let wide = units
-        .iter()
-        .map(|&unit| u16::from_le_bytes(unit))
-        .collect::<Vec<_>>();
-    remainder.is_empty().then(|| OsString::from_wide(&wide))
-}
-
+mod target;
 #[cfg(target_os = "wasi")]
 mod wasm_shim;

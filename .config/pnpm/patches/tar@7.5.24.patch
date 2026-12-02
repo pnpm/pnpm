@@ -1,0 +1,58 @@
+diff --git a/dist/commonjs/unpack.js b/dist/commonjs/unpack.js
+index 0e9f861..e4a3b86 100644
+--- a/dist/commonjs/unpack.js
++++ b/dist/commonjs/unpack.js
+@@ -729,6 +729,15 @@ const callSync = (fn) => {
+ };
+ class UnpackSync extends Unpack {
+     sync = true;
++    // Every entry is settled before the next one is read, so there is
++    // nothing pending to wait for. The [ONERROR] and [SKIP] handlers that
++    // UnpackSync inherits still call [UNPEND](), which would otherwise
++    // drive the counter below zero and keep the stream from ever ending
++    // (GHSA-25mm-r35j-6hgm).
++    [PEND]() { }
++    [UNPEND]() {
++        this[MAYBECLOSE]();
++    }
+     [MAKEFS](er, entry) {
+         return super[MAKEFS](er, entry, () => { });
+     }
+@@ -773,7 +782,7 @@ class UnpackSync extends Unpack {
+             }
+             // not a dir entry, have to remove it
+             const [er] = callSync(() => node_fs_1.default.rmdirSync(String(entry.absolute)));
+-            this[MAKEFS](er, entry);
++            return this[MAKEFS](er, entry);
+         }
+         // not a dir, and not reusable.
+         // don't remove if it's the cwd, since we want that error.
+diff --git a/dist/esm/unpack.js b/dist/esm/unpack.js
+index 3bbdad9..dcab33f 100644
+--- a/dist/esm/unpack.js
++++ b/dist/esm/unpack.js
+@@ -689,6 +689,15 @@ const callSync = (fn) => {
+ };
+ export class UnpackSync extends Unpack {
+     sync = true;
++    // Every entry is settled before the next one is read, so there is
++    // nothing pending to wait for. The [ONERROR] and [SKIP] handlers that
++    // UnpackSync inherits still call [UNPEND](), which would otherwise
++    // drive the counter below zero and keep the stream from ever ending
++    // (GHSA-25mm-r35j-6hgm).
++    [PEND]() { }
++    [UNPEND]() {
++        this[MAYBECLOSE]();
++    }
+     [MAKEFS](er, entry) {
+         return super[MAKEFS](er, entry, () => { });
+     }
+@@ -733,7 +742,7 @@ export class UnpackSync extends Unpack {
+             }
+             // not a dir entry, have to remove it
+             const [er] = callSync(() => fs.rmdirSync(String(entry.absolute)));
+-            this[MAKEFS](er, entry);
++            return this[MAKEFS](er, entry);
+         }
+         // not a dir, and not reusable.
+         // don't remove if it's the cwd, since we want that error.

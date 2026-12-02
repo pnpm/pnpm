@@ -55,7 +55,7 @@ pub(super) fn exotic_resolved_via(
 }
 
 fn missing_metadata_exotic_via(bare_key: &PackageKey) -> Option<&'static str> {
-    if bare_key.suffix.prefix() == Prefix::Runtime {
+    if bare_key.suffix.prefix().is_tool() {
         return Some("url");
     }
     match bare_key.suffix.version() {

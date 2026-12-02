@@ -16,6 +16,8 @@ use super::{
     selector::AddSelector,
     workspace_specifier::workspace_save_specifier,
 };
+#[cfg(feature = "runtime-provisioning")]
+use crate::resolution_policy::create_configured_node_resolver;
 use crate::{
     CatalogModeDep,
     decide_catalog_outcome,
@@ -25,10 +27,6 @@ use crate::{
     },
 };
 use pnpm_catalogs_types::Catalogs;
-#[cfg(feature = "runtime-provisioning")]
-use pnpm_config::Tool;
-#[cfg(feature = "runtime-provisioning")]
-use pnpm_engine_runtime_node_resolver::NodeResolver;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -38,10 +36,16 @@ use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
+use pnpm_tool_protocol::RegistryToolRequest;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
     pub(super) manifest_specifier: String,
+    /// Whether the dependency is an `aqua:` tool. The manifest specifier
+    /// does not tell when catalog mode saves it as `catalog:`.
+    pub(super) is_tool: bool,
     pub(super) updated_catalogs: Catalogs,
     pub(super) warnings: Vec<LogEvent>,
     pub(super) types_selector: Option<String>,
@@ -72,6 +76,7 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
+    let is_tool = RegistryToolRequest::parse(&bare_specifier).is_some();
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
@@ -92,6 +97,7 @@ pub(super) async fn resolve_added_dependency(
     Ok(ResolvedAddedDependency {
         package_name: package_name.to_string(),
         manifest_specifier,
+        is_tool,
         updated_catalogs,
         warnings,
         types_selector,
@@ -216,6 +222,11 @@ pub(super) async fn bare_save_specifier(
     if let Some(ProtocolSelector::Npm { name, spec }) = npm_alias_target(package_selector)? {
         return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
             .await;
+    }
+    // `AddSelector::parse` already resolved a registry tool to the specifier
+    // it saves.
+    if let Some(spec) = explicit_spec.filter(|spec| RegistryToolRequest::parse(spec).is_some()) {
+        return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(
         package_name,
@@ -372,17 +383,18 @@ pub(super) async fn resolve_node_runtime_specifier(
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<String, AddError> {
     let config = inputs.add.config;
-    let mut node_resolver = NodeResolver::new_with_auth(
+    let node_resolver = create_configured_node_resolver(
+        config,
         std::sync::Arc::clone(&inputs.owned.http_client_arc),
-        std::sync::Arc::clone(&config.auth_headers),
     );
-    node_resolver.node_download_mirrors.clone_from(&config.node_download_mirrors);
-    node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
-    node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
-    node_resolver.offline = config.offline;
-    node_resolver.cache_dir = Some(config.cache_dir.clone());
+    let pick_policy = super::registry::add_pick_policy(inputs, "node")?;
+    let policy = ResolutionPolicyOptions {
+        published_by: pick_policy.published_by,
+        published_by_exclude: pick_policy.published_by_exclude,
+        ..ResolutionPolicyOptions::default()
+    };
     node_resolver
-        .resolve_save_specifier(version_spec, prev_specifier)
+        .resolve_save_specifier(version_spec, prev_specifier, &policy)
         .await
         .map_err(AddError::ResolveRuntimeSpec)
 }

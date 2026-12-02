@@ -451,16 +451,9 @@ pub(crate) fn hoisted_bin_path(
 /// output of that directory, not its project root, so a copy is patched
 /// from there once the script that builds it has run.
 pub fn publish_source_dir(pkg_root_dir: &Path, manifest: Option<&serde_json::Value>) -> PathBuf {
-    let publish_config = manifest.and_then(|manifest| manifest.get("publishConfig"));
-    let publish_dir = publish_config
-        .and_then(|config| config.get("directory"))
-        .and_then(serde_json::Value::as_str);
-    let link_directory = publish_config
-        .and_then(|config| config.get("linkDirectory"))
-        .and_then(serde_json::Value::as_bool);
-    match publish_dir {
-        Some(publish_dir) if link_directory.unwrap_or(true) => pkg_root_dir.join(publish_dir),
-        _ => pkg_root_dir.to_path_buf(),
+    match manifest.and_then(pnpm_package_manifest::linked_publish_directory) {
+        Some(publish_dir) => pkg_root_dir.join(publish_dir),
+        None => pkg_root_dir.to_path_buf(),
     }
 }
 

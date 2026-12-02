@@ -13,6 +13,7 @@ use crate::cli_args::view::render::{
     parse_date,
     published_info,
     publisher,
+    to_pretty,
 };
 use jiff::Timestamp;
 use miette::Diagnostic;
@@ -20,6 +21,15 @@ use serde_json::{
     Value,
     json,
 };
+
+#[test]
+fn missing_manifest_reports_missing_package_name() {
+    let root = tempfile::tempdir().unwrap();
+    let child = root.path().join("child");
+    std::fs::create_dir(&child).unwrap();
+    let error = nearest_manifest_name([child.as_path(), root.path()]).unwrap_err();
+    assert_eq!(error.code().unwrap().to_string(), "ERR_PNPM_MISSING_PACKAGE_NAME");
+}
 
 #[test]
 fn invalid_project_names_report_format_neutral_diagnostic() {
@@ -32,7 +42,7 @@ fn invalid_project_names_report_format_neutral_diagnostic() {
         std::fs::create_dir(&project).unwrap();
         for content in [r#"{"version":"1.0.0"}"#, r#"{"name":""}"#, r#"{"name":42}"#] {
             std::fs::write(project.join(basename), content).unwrap();
-            let error = nearest_manifest_name(&project).unwrap_err();
+            let error = nearest_manifest_name(project.ancestors()).unwrap_err();
             assert_eq!(error.code().unwrap().to_string(), "ERR_PNPM_INVALID_PACKAGE_JSON");
             assert_eq!(
                 error.to_string(),
@@ -53,13 +63,13 @@ fn nearest_project_name_uses_alternative_manifests_and_precedence() {
     let child = project.join("src");
     std::fs::create_dir_all(&child).unwrap();
     std::fs::write(project.join("package.yaml"), "name: yaml\n").unwrap();
-    assert_eq!(nearest_manifest_name(&child).unwrap(), "yaml");
+    assert_eq!(nearest_manifest_name(child.ancestors()).unwrap(), "yaml");
     std::fs::write(project.join("package.json5"), "{name: 'json5'}").unwrap();
-    assert_eq!(nearest_manifest_name(&child).unwrap(), "json5");
+    assert_eq!(nearest_manifest_name(child.ancestors()).unwrap(), "json5");
     std::fs::write(project.join("package.json"), r#"{"name":"json"}"#).unwrap();
-    assert_eq!(nearest_manifest_name(&child).unwrap(), "json");
+    assert_eq!(nearest_manifest_name(child.ancestors()).unwrap(), "json");
     std::fs::write(project.join("package.json"), "{ invalid:").unwrap();
-    let error = nearest_manifest_name(&child).unwrap_err();
+    let error = nearest_manifest_name(child.ancestors()).unwrap_err();
     eprintln!("ERROR: {error}");
     assert!(error.to_string().contains("package.json"));
 }
@@ -305,6 +315,172 @@ fn format_person_renders_name_and_optional_email() {
 
     let without_email = format_person(&json!({ "name": "bob" }));
     assert!(without_email.contains("bob") && !without_email.contains('<'), "{without_email}");
+}
+
+/// Every registry-derived string the summary renders, each carrying a
+/// terminal payload.
+fn hostile_info() -> Value {
+    json!({
+        "name": "hostile\u{1b}[31m",
+        "version": "1.0.0\u{1b}]0;ver\u{7}",
+        "license": "MIT\u{202e}",
+        "description": "desc start\nsecond line\u{1b}[2K\u{7}\u{202e}\u{200b}desc end",
+        "homepage": "https://example.test/\u{1b}]8;;x\u{7}\u{202e}",
+        "deprecated": "old\u{7}package",
+        "keywords": ["key\u{1b}[31m", "word\u{202e}"],
+        "bin": { "cli\u{1b}[31m": "cli.js" },
+        "dist": {
+            "tarball": "https://example.test/a.tgz\u{1b}[2K",
+            "shasum": "abc\u{202e}",
+            "integrity": "sha512-\u{200b}xyz",
+            "unpackedSize": 1234
+        },
+        "dependencies": { "dep\u{1b}[31m": "^1.0.0\u{202e}" },
+        "maintainers": [{ "name": "alice\u{1b}[31m", "email": "alice@example.test\u{7}" }],
+        "_npmUser": { "name": "bob\u{202e}", "email": "bob@example.test\u{1b}[0m" },
+        "depsCount": 1,
+        "versionsCount": 3,
+        "distTags": { "latest": "1.0.0", "next\u{1b}[31m": "2.0.0\u{202e}" },
+        "time": { "1.0.0\u{1b}]0;ver\u{7}": "2015-01-01T00:00:00.000Z" }
+    })
+}
+
+/// Raw control characters other than the summary's own line breaks, and the
+/// format characters a terminal would interpret.
+fn assert_terminal_safe(text: &str) {
+    for ch in text.chars() {
+        assert!(
+            !(matches!(ch, '\u{202E}' | '\u{200B}') || ch.is_control() && ch != '\n'),
+            "rendered output leaked {ch:?}: {text:?}",
+        );
+    }
+}
+
+#[test]
+fn render_summary_strips_terminal_payloads_from_every_field() {
+    let raw = render_summary(&hostile_info(), "https://registry.example/");
+    // A terminal may add its own color escapes, so check the payloads that
+    // are not part of an ANSI sequence before stripping color.
+    assert!(
+        !raw.contains('\u{7}') && !raw.contains('\u{202e}') && !raw.contains('\u{200b}'),
+        "summary leaked a terminal payload: {raw:?}",
+    );
+    let out = console::strip_ansi_codes(&raw);
+    assert_terminal_safe(&out);
+    for needle in [
+        "hostile",
+        "desc start",
+        "second line",
+        "desc end",
+        "DEPRECATED!",
+        "oldpackage",
+        "keywords:",
+        "key",
+        "word",
+        "bin:",
+        "cli",
+        ".tarball:",
+        ".shasum:",
+        ".integrity:",
+        "dependencies:",
+        "dep",
+        "maintainers:",
+        "alice",
+        "alice@example.test",
+        "dist-tags:",
+        "next",
+        "published ",
+        "bob",
+        "bob@example.test",
+    ] {
+        assert!(out.contains(needle), "summary lost {needle:?}: {out}");
+    }
+}
+
+#[test]
+fn published_info_sanitizes_a_string_author() {
+    let info = json!({
+        "version": "1.0.0",
+        "author": "Jane\u{202e} Doe",
+        "time": { "1.0.0": "2015-01-01T00:00:00.000Z" }
+    });
+    let line = published_info(&info).unwrap();
+    assert!(line.contains("Jane Doe"), "{line:?}");
+    assert!(!line.contains('\u{202e}'), "{line:?}");
+}
+
+#[test]
+fn single_field_text_keeps_line_breaks_and_strips_control_characters() {
+    for (fields, expected) in [
+        (vec!["description".to_string()], "desc start\nsecond line"),
+        (
+            vec!["description".to_string(), "homepage".to_string()],
+            "description = 'desc start second line",
+        ),
+    ] {
+        let out = render_fields(&hostile_info(), &fields, false);
+        assert_terminal_safe(&out);
+        assert!(out.contains(expected), "{fields:?} lost {expected:?}: {out}");
+    }
+}
+
+#[test]
+fn multi_line_registry_strings_keep_their_words_separated() {
+    let info = json!({
+        "name": "pkg",
+        "version": "1.0.0",
+        "description": "Install\nthis package",
+        "deprecated": "use\tother\r\npackage"
+    });
+
+    let summary = render_summary(&info, "https://r.example/");
+    assert!(summary.contains("Install this package"), "{summary}");
+    assert!(summary.contains("use other package"), "{summary}");
+
+    let fields = ["description".to_string(), "deprecated".to_string()];
+    let multi = render_fields(&info, &fields, false);
+    assert!(multi.contains("description = 'Install this package'"), "{multi}");
+    assert!(multi.contains("deprecated = 'use other package'"), "{multi}");
+}
+
+#[test]
+fn object_and_array_fields_strip_terminal_payloads() {
+    let info = json!({
+        "dist": {
+            "tarball": "https://example.test/a.tgz\u{1b}[2K",
+            "shasum": "abc\u{7}def",
+            "nested": { "key\u{202e}": "value\u{200b}" }
+        },
+        "keywords": ["one\u{1b}[31m", "two\u{7}"]
+    });
+
+    // A single object field renders as pretty JSON, whose line breaks stay.
+    // serde_json escapes C0 characters to printable `\u001b` text before the
+    // sanitizer runs, so the sanitizer's job here is the raw format characters.
+    let single = render_fields(&info, &["dist".to_string()], false);
+    assert_terminal_safe(&single);
+    assert!(single.contains('\n'), "pretty JSON keeps its line breaks: {single:?}");
+    assert!(single.contains(r#""tarball": "https://example.test/a.tgz\u001b[2K""#), "{single}");
+    assert!(single.contains(r#""shasum": "abc\u0007def""#), "{single}");
+    assert!(single.contains(r#""key": "value""#), "{single}");
+
+    let fields = ["dist".to_string(), "keywords".to_string()];
+    let multi = render_fields(&info, &fields, false);
+    assert_terminal_safe(&multi);
+    assert!(multi.contains("dist = {") && multi.contains("keywords = ["), "{multi}");
+    assert!(multi.contains(r#""tarball":"https://example.test/a.tgz\u001b[2K""#), "{multi}");
+    assert!(multi.contains(r#""one\u001b[31m""#) && multi.contains(r#""two\u0007""#), "{multi}");
+}
+
+#[test]
+fn json_output_is_byte_exact_and_escapes_control_characters() {
+    let info = hostile_info();
+    let out = render_fields(&info, &["description".to_string()], true);
+    assert_eq!(out, to_pretty(info.get("description").unwrap()));
+    assert!(out.contains(r"\u001b") && out.contains(r"\u0007"), "{out}");
+    assert!(!out.contains('\u{1b}') && !out.contains('\u{7}'), "{out}");
+    // `--json` prints the value as fetched, so a bidi character stays.
+    assert!(out.contains('\u{202e}'), "{out}");
 }
 
 #[tokio::test]

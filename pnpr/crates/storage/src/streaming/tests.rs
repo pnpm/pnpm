@@ -325,7 +325,7 @@ async fn download_stages_nothing_when_the_expected_integrity_mismatches() {
 
 async fn throttled_response(url: String) -> pnpm_network::ThrottledResponse {
     let client = pnpm_network::ThrottledClient::new_for_installs();
-    let guard = client.acquire_for_url(&url).await;
+    let guard = client.acquire_for_url(&url).await.expect("registry client");
     let response = guard.get(url).send().await.unwrap();
     guard.retain_for_body(response, Duration::from_secs(30))
 }

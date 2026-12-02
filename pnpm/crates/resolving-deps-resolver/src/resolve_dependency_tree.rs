@@ -35,6 +35,7 @@ pub(crate) use tree_ctx::{
     resolves_from_declaring_manifest,
 };
 
+pub(crate) use workspace_ctx::LockedBranchFailures;
 pub use workspace_ctx::WorkspaceTreeCtx;
 
 pub(crate) use catalogs::resolve_catalog_specifiers;
