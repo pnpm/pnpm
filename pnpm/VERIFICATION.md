@@ -34,6 +34,8 @@ cargo creusot -p <crate>        # one crate
 
 A run writes these at the repository root, all ignored by git: `verif/` holds the generated Coma, `why3find.proofs/` the prover each goal took, and `.why3find/` the prover cache. `why3find.json` configures the provers and is committed.
 
+Prove a new or changed proof cold before pushing it: remove `target/creusot`, `verif/`, `why3find.proofs` and `.why3find`, then run `just creusot`. CI has only the hints in `why3find.proofs` that its own earlier runs left, so a goal a local run found once by search can fail there. Halving `time` in `why3find.json` for that run shows the goals close to the limit.
+
 ## How a crate is verified
 
 - **The whole crate is translated.** Creusot proves every function of the crate it is pointed at, and a `PartialEq` impl, a `serde` derive, or an `async fn` there each needs Creusot support of its own. So verified code lives in a small crate with no I/O, which the crates that do I/O depend on.
@@ -58,11 +60,6 @@ A fact about one value travels in the value's type, not in a precondition that e
 - A fact that relates several values, such as a key being a name and a suffix joined by `@`, stays a `#[requires]`, since no one argument can carry it.
 
 `KeyName` and `Scope` in `pnpm-pkg-name-split` are examples, and so is `StronglyConnectedComponents`.
-
-## Writing proofs
-
-- The `utf8` module of `pnpm-creusot-models` holds the lemmas that relate a `str`'s byte offsets to the characters its contracts speak of.
-- Prove a new or changed proof cold before pushing it: remove `target/creusot`, `verif/`, `why3find.proofs` and `.why3find`, then run `just creusot`. `why3find.proofs` is not committed, so CI meets a new goal without the hint an earlier local run left, and a goal the solvers found once by search can fail there. Halving `time` in `why3find.json` for that run shows the goals close to the limit.
 
 ## What is trusted
 
