@@ -37,7 +37,19 @@ fn write_manifest(dir: &Path, manifest: &serde_json::Value) {
     fs::write(dir.join("package.json"), serde_json::to_string(manifest).unwrap()).unwrap();
 }
 
-fn opts<'a>(allow: bool, ignore_scripts: bool) -> PreparePackageOptions<'a> {
+fn opts<'a>() -> PreparePackageOptions<'a> {
+    opts_with_policy(false, false)
+}
+
+fn opts_allowing_builds<'a>() -> PreparePackageOptions<'a> {
+    opts_with_policy(true, false)
+}
+
+fn opts_ignoring_scripts<'a>() -> PreparePackageOptions<'a> {
+    opts_with_policy(true, true)
+}
+
+fn opts_with_policy<'a>(allow_builds: bool, ignore_scripts: bool) -> PreparePackageOptions<'a> {
     static EMPTY_BIN_PATHS: &[std::path::PathBuf] = &[];
     PreparePackageOptions {
         scripts: crate::PrepareScriptOptions {
@@ -49,7 +61,7 @@ fn opts<'a>(allow: bool, ignore_scripts: bool) -> PreparePackageOptions<'a> {
             npm_execpath: None,
             running_pnpm: crate::RunningPnpm::default(),
         },
-        allow_build: Box::new(move |_dep_path| allow.then_some(true)),
+        allow_build: Box::new(move |_dep_path| allow_builds.then_some(true)),
         pkg_resolution_id: "https://example.com/x.tgz",
 
         extra_bin_paths: EMPTY_BIN_PATHS,
@@ -142,8 +154,7 @@ fn package_requires_prepare_true_when_main_missing_and_prepublish_set() {
 #[test]
 fn prepare_returns_should_be_built_false_when_no_manifest() {
     let dir = tempdir().unwrap();
-    let received =
-        prepare_package::<SilentReporter>(&opts(false, false), dir.path(), None).unwrap();
+    let received = prepare_package::<SilentReporter>(&opts(), dir.path(), None).unwrap();
     assert!(!received.should_be_built);
     assert_eq!(received.pkg_dir, dir.path());
 }
@@ -154,7 +165,7 @@ fn prepare_returns_should_be_built_false_when_manifest_has_no_scripts() {
     write_manifest(dir.path(), &json!({ "name": "x", "version": "0.0.0" }));
 
     let PreparedPackage { pkg_dir, should_be_built, .. } =
-        prepare_package::<SilentReporter>(&opts(false, false), dir.path(), None).unwrap();
+        prepare_package::<SilentReporter>(&opts(), dir.path(), None).unwrap();
     assert!(!should_be_built);
     assert_eq!(pkg_dir, dir.path());
 }
@@ -175,7 +186,7 @@ fn prepare_runs_scripts_from_alternate_manifests() {
         fs::write(dir.path().join(filename), manifest).unwrap();
 
         let result =
-            prepare_package::<SilentReporter>(&opts(true, false), dir.path(), None).unwrap();
+            prepare_package::<SilentReporter>(&opts_allowing_builds(), dir.path(), None).unwrap();
 
         assert!(result.should_be_built, "{filename} scripts should require preparation");
         assert!(!result.ignored_build);
@@ -221,7 +232,7 @@ fn prepare_keeps_package_json_created_by_a_script() {
     )
     .unwrap();
 
-    prepare_package::<SilentReporter>(&opts(true, false), dir.path(), None).unwrap();
+    prepare_package::<SilentReporter>(&opts_allowing_builds(), dir.path(), None).unwrap();
 
     let generated_manifest = fs::read(dir.path().join("package.json")).unwrap();
     let generated_manifest: serde_json::Value =
@@ -243,7 +254,7 @@ fn prepare_ignore_scripts_short_circuits_without_spawn() {
     );
 
     let PreparedPackage { should_be_built, .. } =
-        prepare_package::<SilentReporter>(&opts(true, true), dir.path(), None).unwrap();
+        prepare_package::<SilentReporter>(&opts_ignoring_scripts(), dir.path(), None).unwrap();
     assert!(should_be_built, "ignore_scripts still reports should_be_built");
 }
 
@@ -258,7 +269,7 @@ fn prepare_rejects_when_build_is_undecided() {
         }),
     );
 
-    let err = prepare_package::<SilentReporter>(&opts(false, false), dir.path(), None).unwrap_err();
+    let err = prepare_package::<SilentReporter>(&opts(), dir.path(), None).unwrap_err();
     match err {
         PreparePackageError::NotAllowed { name, version, .. } => {
             assert_eq!(name, "naughty");
@@ -283,7 +294,7 @@ fn prepare_rejection_suggests_the_allow_builds_key_the_gate_checked() {
     );
     let checked = Arc::new(Mutex::new(Vec::<String>::new()));
     let recorder = Arc::clone(&checked);
-    let mut opts = opts(false, false);
+    let mut opts = opts();
     opts.allow_build = Box::new(move |dep_path| {
         recorder
             .lock()
@@ -324,7 +335,7 @@ fn prepare_rejection_keeps_resolution_id_credentials_out_of_the_diagnostic() {
             "scripts": { "prepare": "tsc" },
         }),
     );
-    let mut opts = opts(false, false);
+    let mut opts = opts();
     opts.pkg_resolution_id =
         "git+https://s3cr3t-token:hunter2@github.com/foo/bar.git#0123456789abcdef";
 
@@ -461,7 +472,7 @@ fn explicitly_denied_preparation_keeps_source_without_running_scripts() {
         }),
     );
     fs::write(dir.path().join("index.js"), "module.exports = 42").unwrap();
-    let mut options = opts(false, false);
+    let mut options = opts();
     options.allow_build = Box::new(|_| Some(false));
     let result = prepare_package::<SilentReporter>(&options, dir.path(), None).unwrap();
     dbg!(&result);
@@ -482,7 +493,8 @@ fn prepare_scripts_run_with_strict_dep_builds_off() {
             },
         }),
     );
-    let result = prepare_package::<SilentReporter>(&opts(true, false), dir.path(), None).unwrap();
+    let result =
+        prepare_package::<SilentReporter>(&opts_allowing_builds(), dir.path(), None).unwrap();
     dbg!(&result);
     assert_eq!(fs::read_to_string(result.pkg_dir.join("strict-dep-builds.txt")).unwrap(), "false");
 }
@@ -499,7 +511,7 @@ fn prepare_scripts_run_with_the_install_pm_on_fail() {
             },
         }),
     );
-    let mut options = opts(true, false);
+    let mut options = opts_allowing_builds();
     options.scripts.running_pnpm.pm_on_fail = Some("ignore");
     let result = prepare_package::<SilentReporter>(&options, dir.path(), None).unwrap();
     dbg!(&result);
@@ -528,7 +540,7 @@ fn a_pinned_pnpm_is_prepared_by_the_running_pnpm_unless_pm_on_fail_is_download()
             "scripts": { "prepare": "exit 0" },
         }),
     );
-    let mut options = opts(true, false);
+    let mut options = opts_allowing_builds();
     options.scripts.running_pnpm.execpath = Some(&running_pnpm);
     options.scripts.running_pnpm.pm_on_fail = Some("ignore");
     let result = prepare_package::<SilentReporter>(&options, dir.path(), None).unwrap();
