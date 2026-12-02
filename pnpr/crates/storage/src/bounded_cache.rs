@@ -40,6 +40,17 @@ impl<Key: Clone + Eq + Hash, Value> BoundedCache<Key, Value> {
         self.entries.get(key).map(|entry| &entry.value)
     }
 
+    /// Remove and return the value stored for `key`.
+    pub fn remove<Query>(&mut self, key: &Query) -> Option<Value>
+    where
+        Key: Borrow<Query>,
+        Query: Eq + Hash + ?Sized,
+    {
+        let removed = self.entries.remove(key)?;
+        self.weight -= removed.weight;
+        Some(removed.value)
+    }
+
     /// Number of entries currently retained.
     #[must_use]
     pub fn len(&self) -> usize {

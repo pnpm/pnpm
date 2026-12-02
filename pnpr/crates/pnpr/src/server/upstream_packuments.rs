@@ -298,6 +298,7 @@ pub(super) fn invalidate_upstream_package(
     name: &CanonicalPackageName,
 ) {
     state.inner.locks.packages.advance_generation(&upstream_package_key(namespace, name));
+    state.inner.proxy.dists.tarball_dists.invalidate(namespace, name);
 }
 
 fn upstream_package_key(namespace: &str, name: &CanonicalPackageName) -> String {

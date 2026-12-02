@@ -198,8 +198,9 @@ pub(super) async fn bind_tarball_to_packument(
     filename: &str,
     ttl: Duration,
 ) -> Result<Option<TarballDist>, RegistryError> {
-    let generation =
-        crate::server::upstream_packuments::upstream_package_generation(state, namespace, name);
+    let current_generation =
+        || crate::server::upstream_packuments::upstream_package_generation(state, namespace, name);
+    let generation = current_generation();
     let stamp = if upstream.caches() {
         state.inner.storage.fresh_upstream_document_stamp(namespace, name, ttl).await?
     } else {
@@ -207,13 +208,15 @@ pub(super) async fn bind_tarball_to_packument(
     };
     let bound = &state.inner.proxy.dists.tarball_dists;
     if let Some(stamp) = stamp
-        && let Some(dist) = bound.get(namespace, name, filename, stamp, generation)
+        && let Some(dist) = bound.get(namespace, name, filename, stamp)
     {
         return Ok(Some(dist));
     }
     let dist = read_tarball_dist(state, upstream, namespace, name, filename, ttl).await?;
     if let (Some(stamp), Some(dist)) = (stamp, &dist) {
-        bound.put(namespace.to_owned(), name, filename.to_owned(), stamp, generation, dist);
+        bound.put(namespace.to_owned(), name, filename.to_owned(), stamp, dist, || {
+            current_generation() == generation
+        });
     }
     Ok(dist)
 }

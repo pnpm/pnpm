@@ -19,58 +19,121 @@ fn stamp(size: u64) -> DocumentStamp {
     DocumentStamp { modified: SystemTime::UNIX_EPOCH + Duration::from_secs(1), size }
 }
 
-fn bound(stamp_size: u64, generation: u64) -> BoundTarballDists {
-    let dists = BoundTarballDists::default();
-    let dist = TarballDist {
-        version: "1.0.0".to_owned(),
+fn dist(version: &str) -> TarballDist {
+    TarballDist {
+        version: version.to_owned(),
         route: pnpr_upstream::UpstreamTarballRoute::Archive,
-        integrity: ssri::Integrity::from(b"foo"),
+        integrity: ssri::Integrity::from(version.as_bytes()),
         unpacked_size: None,
-    };
+    }
+}
+
+fn bound(stamp_size: u64) -> BoundTarballDists {
+    let dists = BoundTarballDists::default();
     dists.put(
         "npmjs".to_owned(),
         &foo(),
         FILENAME.to_owned(),
         stamp(stamp_size),
-        generation,
-        &dist,
+        &dist("1.0.0"),
+        || true,
     );
     dists
 }
 
-#[test]
-fn a_binding_answers_while_its_packument_is_unchanged() {
-    let dists = bound(1, 7);
-    let dist = dists.get("npmjs", &foo(), FILENAME, stamp(1), 7);
-    assert_eq!(dist.map(|dist| dist.version).as_deref(), Some("1.0.0"));
+fn version(dist: Option<TarballDist>) -> Option<String> {
+    dist.map(|dist| dist.version)
 }
 
 #[test]
-fn a_rewritten_packument_or_invalidated_package_retires_the_binding() {
-    let dists = bound(1, 7);
+fn a_binding_answers_while_its_packument_is_unchanged() {
+    let dists = bound(1);
+    let found = dists.get("npmjs", &foo(), FILENAME, stamp(1));
+    assert_eq!(version(found).as_deref(), Some("1.0.0"));
+}
+
+#[test]
+fn a_rewritten_packument_retires_the_binding() {
+    let dists = bound(1);
     assert!(
         dists
-            .get("npmjs", &foo(), FILENAME, stamp(2), 7)
-            .is_none(),
+            .get("npmjs", &foo(), FILENAME, stamp(2))
+            .is_none()
+    );
+}
+
+#[test]
+fn invalidating_the_package_retires_the_binding_even_under_the_same_stamp() {
+    let dists = bound(1);
+    dists.invalidate("npmjs", &foo());
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_none()
+    );
+}
+
+#[test]
+fn a_read_that_overlapped_an_invalidation_stores_nothing() {
+    let dists = BoundTarballDists::default();
+    dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), || false);
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_none()
+    );
+}
+
+#[test]
+fn bindings_of_one_packument_accumulate() {
+    let dists = bound(1);
+    dists.put(
+        "npmjs".to_owned(),
+        &foo(),
+        "foo-1.0.1.tgz".to_owned(),
+        stamp(1),
+        &dist("1.0.1"),
+        || true,
+    );
+    assert_eq!(version(dists.get("npmjs", &foo(), FILENAME, stamp(1))).as_deref(), Some("1.0.0"));
+    let newer = dists.get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1));
+    assert_eq!(version(newer).as_deref(), Some("1.0.1"));
+}
+
+#[test]
+fn a_binding_under_a_newer_stamp_replaces_the_older_bindings() {
+    let dists = bound(1);
+    dists.put(
+        "npmjs".to_owned(),
+        &foo(),
+        "foo-1.0.1.tgz".to_owned(),
+        stamp(2),
+        &dist("1.0.1"),
+        || true,
     );
     assert!(
         dists
-            .get("npmjs", &foo(), FILENAME, stamp(1), 8)
-            .is_none(),
+            .get("npmjs", &foo(), FILENAME, stamp(2))
+            .is_none()
+    );
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_none()
     );
 }
 
 #[test]
 fn a_binding_answers_only_its_namespace_and_filename() {
-    let dists = bound(1, 7);
+    let dists = bound(1);
     assert!(
         dists
-            .get("private", &foo(), FILENAME, stamp(1), 7)
-            .is_none(),
+            .get("private", &foo(), FILENAME, stamp(1))
+            .is_none()
     );
     assert!(
         dists
-            .get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1), 7)
-            .is_none(),
+            .get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1))
+            .is_none()
     );
 }

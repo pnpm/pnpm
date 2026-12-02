@@ -6,25 +6,29 @@ use pnpr_storage::{
     BoundedCache,
     DocumentStamp,
 };
-use std::sync::Mutex;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+};
 
-/// Bindings kept before the oldest are dropped.
+/// Bindings kept before the oldest packages' bindings are dropped.
 const CAPACITY: usize = 64 * 1024;
 
 /// The dists tarball requests bound from a fresh cached upstream packument,
-/// so a repeated request reads and parses no metadata. A binding answers
-/// while the packument keeps the stamp and its package the generation it was
-/// read under. A refresh or purge changes one of them, so a version removed
-/// from the packument stops answering.
+/// so a repeated request reads and parses no metadata.
+///
+/// A package's bindings answer while its packument keeps the stamp they were
+/// read under. A refresh or purge calls [`Self::invalidate`] before it evicts
+/// blobs or rewrites the document, so a version removed from the packument
+/// stops answering even if the rewrite keeps the stamp.
 #[derive(Default)]
 pub(in super::super) struct BoundTarballDists {
-    entries: Mutex<BoundedCache<(String, CanonicalPackageName, String), BoundDist>>,
+    packages: Mutex<BoundedCache<(String, CanonicalPackageName), PackageBindings>>,
 }
 
-struct BoundDist {
+struct PackageBindings {
     stamp: DocumentStamp,
-    generation: u64,
-    dist: TarballDist,
+    dists: HashMap<String, TarballDist>,
 }
 
 impl BoundTarballDists {
@@ -34,31 +38,46 @@ impl BoundTarballDists {
         name: &CanonicalPackageName,
         filename: &str,
         stamp: DocumentStamp,
-        generation: u64,
     ) -> Option<TarballDist> {
-        let entries = self.entries.lock().expect("bound tarball dists lock poisoned");
-        let bound = entries.get(&(namespace.to_owned(), name.clone(), filename.to_owned()))?;
-        (bound.stamp == stamp && bound.generation == generation).then(|| {
-            bound.dist.clone()
-        })
+        let packages = self.packages.lock().expect("bound tarball dists lock poisoned");
+        let bindings = packages.get(&(namespace.to_owned(), name.clone()))?;
+        if bindings.stamp != stamp {
+            return None;
+        }
+        bindings.dists.get(filename).cloned()
     }
 
+    /// Store a binding read under `stamp`. `unchanged` reports whether the
+    /// package was left uninvalidated since the read began. It runs under the
+    /// cache lock, so a read that overlapped [`Self::invalidate`] stores
+    /// nothing.
     pub(super) fn put(
         &self,
         namespace: String,
         name: &CanonicalPackageName,
         filename: String,
         stamp: DocumentStamp,
-        generation: u64,
         dist: &TarballDist,
+        unchanged: impl FnOnce() -> bool,
     ) {
-        let mut entries = self.entries.lock().expect("bound tarball dists lock poisoned");
-        entries.insert(
-            (namespace, name.clone(), filename),
-            BoundDist { stamp, generation, dist: dist.clone() },
-            1,
-            CAPACITY,
-        );
+        let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
+        if !unchanged() {
+            return;
+        }
+        let key = (namespace, name.clone());
+        let mut bindings = packages
+            .remove(&key)
+            .filter(|bindings| bindings.stamp == stamp)
+            .unwrap_or_else(|| PackageBindings { stamp, dists: HashMap::new() });
+        bindings.dists.insert(filename, dist.clone());
+        let weight = bindings.dists.len();
+        packages.insert(key, bindings, weight, CAPACITY);
+    }
+
+    /// Drop every binding of the package.
+    pub(in super::super) fn invalidate(&self, namespace: &str, name: &CanonicalPackageName) {
+        let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
+        packages.remove(&(namespace.to_owned(), name.clone()));
     }
 }
 

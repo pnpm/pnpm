@@ -31,3 +31,15 @@ fn oversized_entries_do_not_evict_existing_values() {
     assert_eq!(cache.get(&"large"), None);
     assert_eq!(cache.get(&"small"), Some(&()));
 }
+
+#[test]
+fn a_removed_entry_frees_its_weight() {
+    let mut cache = BoundedCache::default();
+    cache.insert("first", 1, 6, 10);
+    assert_eq!(cache.remove(&"first"), Some(1));
+    assert_eq!(cache.remove(&"first"), None);
+    cache.insert("second", 2, 6, 10);
+    cache.insert("first", 3, 4, 10);
+    assert_eq!(cache.get(&"first"), Some(&3));
+    assert_eq!(cache.get(&"second"), Some(&2));
+}
