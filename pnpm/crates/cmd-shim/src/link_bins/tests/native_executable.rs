@@ -273,3 +273,23 @@ fn a_command_named_like_a_recorded_executable_takes_the_file_over() {
     );
     assert!(!fixture.is_recorded());
 }
+
+/// A record that is a symlink is replaced, not written through.
+#[cfg(unix)]
+#[test]
+fn a_record_that_is_a_dangling_symlink_is_not_followed() {
+    let fixture = Fixture::new();
+    let outside = fixture.root.path().join("outside");
+    let record = fixture.bins.join(".pnpm-exe-link-v1-tool");
+    std::os::unix::fs::symlink(&outside, &record).unwrap();
+
+    fixture.link(&fixture.pnpm);
+
+    assert!(!outside.exists());
+    assert!(
+        record
+            .symlink_metadata()
+            .unwrap()
+            .is_file(),
+    );
+}

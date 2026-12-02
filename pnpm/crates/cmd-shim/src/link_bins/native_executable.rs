@@ -280,8 +280,11 @@ impl<'a> NativeExecutableFiles<'a> {
     fn link_target(&self, bin: &NativeExecutable<'_>) -> Result<(), LinkBinsError> {
         let had_record = self.link_record.exists();
         if !had_record {
-            std::fs::write(&self.link_record, bin.recorded_target.as_os_str().as_encoded_bytes())
-                .map_err(|error| LinkBinsError::WriteShim { path: self.link_record.clone(), error })?;
+            pnpm_fs::write_atomic(
+                &self.link_record,
+                bin.recorded_target.as_os_str().as_encoded_bytes(),
+            )
+            .map_err(|error| LinkBinsError::WriteShim { path: self.link_record.clone(), error })?;
         }
         if hard_link_executable(bin.target_path, &self.executable).is_ok() {
             return remove_stale_bin(&self.target_file);
