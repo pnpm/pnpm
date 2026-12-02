@@ -168,3 +168,45 @@ fn a_platform_the_tool_cannot_be_installed_on_fails_only_on_that_platform() {
         Err(AssetError::UnsupportedType("cargo".to_string())),
     );
 }
+
+#[test]
+fn a_glibc_build_is_not_offered_to_musl() {
+    let tool = entry(serde_json::json!({
+        "type": "github_release",
+        "repo_name": "tool",
+        "asset": "tool-{{.Arch}}-unknown-linux-{{.OS}}.tar.gz",
+        "format": "tar.gz",
+        "supported_envs": ["linux"],
+        "replacements": {"amd64": "x86_64", "arm64": "aarch64"},
+        "overrides": [
+            {"goarch": "amd64", "replacements": {"linux": "musl"}},
+            {"goarch": "arm64", "replacements": {"linux": "gnu"}},
+        ],
+    }));
+    let release = release(&[
+        ("tool-x86_64-unknown-linux-musl.tar.gz", Some(DIGEST)),
+        ("tool-aarch64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+    ]);
+    let found = downloads(&tool, &release, &host("linux")).unwrap();
+    let variants = variants(&found, None);
+    let targets: Vec<Vec<_>> = variants
+        .iter()
+        .map(|variant| {
+            variant.targets
+                .iter()
+                .map(|target| (target.cpu.as_str(), target.libc.as_deref()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(targets, [vec![("x64", None), ("x64", Some("musl"))], vec![("arm64", None)]]);
+    let musl_arm64 = PlatformSelector {
+        os: "linux".to_string(),
+        cpu: "arm64".to_string(),
+        libc: Some("musl".to_string()),
+    };
+    assert!(
+        !found
+            .iter()
+            .any(|download| download.is_for(&musl_arm64))
+    );
+}

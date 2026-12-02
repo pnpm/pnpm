@@ -41,7 +41,7 @@ pub(super) async fn hash_downloads(
             .entry(download.url.clone())
             .or_insert(DistinctDownload { optional: true, is_host: false });
         entry.optional &= matches!(download.asset.source, crate::asset::Source::Url(_));
-        entry.is_host |= crate::variants::is_for(&download.target, &host);
+        entry.is_host |= download.is_for(&host);
     }
     let results = futures_util::future::try_join_all(
         urls.into_iter()
