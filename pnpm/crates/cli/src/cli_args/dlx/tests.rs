@@ -65,6 +65,7 @@ impl<'a> CacheKeyInputs<'a> {
             allow_build: &[],
             supported_architectures: None,
             engine: None,
+            release_tools: None,
             policy: CachePolicyInputs::default(),
         }
     }
@@ -299,6 +300,27 @@ fn create_cache_key_changes_with_package_extensions() {
         "extension selector order decides precedence on overlapping selectors and must change the key",
     );
     assert_ne!(key_with(&forward), key_with(&different), "different extensions must differ");
+}
+
+/// A cached install of a `gh-release:` tool holds the asset and the command
+/// one workspace's `ghReleaseTools` named.
+#[test]
+fn create_cache_key_changes_with_release_tools() {
+    let pkgs = ["gh-release:acme/kit".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let base = create_cache_key(&CacheKeyInputs::new(&pkgs, &registries));
+    let key_with = |tools: serde_json::Value| {
+        let tools = serde_json::from_value(tools).expect("ghReleaseTools");
+        create_cache_key(&CacheKeyInputs {
+            release_tools: Some(&tools),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    let named = key_with(serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
+    let renamed = key_with(serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}-static"}}));
+    assert_eq!(base, key_with(serde_json::json!({})));
+    assert_ne!(base, named);
+    assert_ne!(named, renamed);
 }
 
 #[test]

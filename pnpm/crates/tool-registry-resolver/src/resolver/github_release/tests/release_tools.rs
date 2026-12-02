@@ -147,6 +147,63 @@ async fn an_override_names_the_asset_of_the_platforms_it_is_for() {
     );
 }
 
+/// The asset has no extension to read the format from.
+#[tokio::test]
+async fn a_declared_format_applies_to_an_asset_found_by_name() {
+    let mut server = Server::new_async().await;
+    let archive = tar_gz("kit", &[("kit-cli", 0o755)]);
+    serve(&mut server, vec![("kit-linux-amd64", archive, None)]).await;
+    let entry = serde_json::json!({"format": "tar.gz"});
+    let variants = variants(resolve(&server, entry).await.unwrap());
+    let LockfileResolution::Binary(binary) = &variants[0].resolution else {
+        panic!("a variant is a binary resolution");
+    };
+    assert_eq!(binary.archive, pnpm_lockfile::BinaryArchive::Tarball);
+    assert_eq!(binary.bin, BinarySpec::Map([("kit-cli".into(), "kit-cli".into())].into()));
+}
+
+/// As for an asset found by name: a musl host cannot run the program.
+#[tokio::test]
+async fn a_named_asset_linked_against_glibc_is_locked_for_glibc_only() {
+    let mut server = Server::new_async().await;
+    let assets = ["kit-x86_64-unknown-linux-gnu", "kit-aarch64-unknown-linux-musl"];
+    serve(
+        &mut server,
+        assets
+            .map(|name| (name, name.as_bytes().to_vec(), None))
+            .into(),
+    )
+    .await;
+    let entry = serde_json::json!({
+        "asset": "kit-{{.Arch}}-unknown-linux-{{.OS}}",
+        "replacements": {"amd64": "x86_64", "arm64": "aarch64"},
+        "overrides": [
+            {"goarch": "amd64", "replacements": {"linux": "gnu"}},
+            {"goarch": "arm64", "replacements": {"linux": "musl"}},
+        ],
+        "supported_envs": ["linux"],
+    });
+    let mut libcs: Vec<(String, Vec<Option<String>>)> =
+        variants(resolve(&server, entry).await.unwrap())
+            .into_iter()
+            .map(|variant| {
+                let libcs = variant.targets
+                    .iter()
+                    .map(|target| target.libc.clone())
+                    .collect();
+                (variant.targets[0].cpu.clone(), libcs)
+            })
+            .collect();
+    libcs.sort();
+    assert_eq!(
+        libcs,
+        [
+            ("arm64".to_string(), vec![None, Some("musl".to_string())]),
+            ("x64".to_string(), vec![None]),
+        ],
+    );
+}
+
 #[tokio::test]
 async fn listed_files_are_the_commands_and_no_archive_is_downloaded() {
     let mut server = Server::new_async().await;
@@ -269,10 +326,29 @@ async fn a_locked_tool_keeps_its_downloads_while_its_entry_is_unchanged() {
     assert_eq!(variants(result), []);
 }
 
+/// A newer release also matches the range, so a fresh resolution would
+/// pick it.
 #[tokio::test]
 async fn a_locked_tool_whose_entry_changed_keeps_its_version_and_resolves_its_downloads_again() {
     let mut server = Server::new_async().await;
-    serve_programs(&mut server, ("none", "none")).await;
+    let url = server.url();
+    let release = |tag: &str| {
+        serde_json::json!({
+            "tag_name": tag,
+            "assets": [{
+                "name": "kit-linux-amd64",
+                "browser_download_url": format!("{url}/download/{tag}/kit-linux-amd64"),
+                "digest": sha256(tag.as_bytes()),
+            }],
+        })
+    };
+    let releases = serde_json::json!([release("v2.1.0"), release("v2.0.0")]);
+    server
+        .mock("GET", "/repos/acme/kit/releases")
+        .match_query(Matcher::Regex("page=1$".to_string()))
+        .with_body(releases.to_string())
+        .create_async()
+        .await;
     let entry = serde_json::json!({"asset": "kit-{{.OS}}-{{.Arch}}"});
     let result = resolver(&server, entry)
         .with_changed_release_tools(BTreeSet::from(["acme/kit".to_string()]))
@@ -281,5 +357,12 @@ async fn a_locked_tool_whose_entry_changed_keeps_its_version_and_resolves_its_do
         .unwrap()
         .unwrap();
     assert_eq!(result.id.to_string(), "kit-cli@gh-release:acme/kit@2.0.0");
-    assert_eq!(variants(result).len(), 6);
+    let variants = variants(result);
+    let [variant] = variants.as_slice() else {
+        panic!("the release has one asset: {variants:?}");
+    };
+    let LockfileResolution::Binary(binary) = &variant.resolution else {
+        panic!("a variant is a binary resolution");
+    };
+    assert!(binary.url.ends_with("/download/v2.0.0/kit-linux-amd64"), "{}", binary.url);
 }

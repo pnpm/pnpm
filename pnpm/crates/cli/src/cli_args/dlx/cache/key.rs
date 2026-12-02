@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use pnpm_config::{
     Config,
     PackageExtension,
+    ReleaseToolEntry,
     TrustPolicy,
 };
 use pnpm_crypto_hash::create_short_hash;
@@ -23,6 +24,9 @@ pub(in crate::cli_args::dlx) struct CacheKeyInputs<'a> {
     pub allow_build: &'a [AllowBuildSelector<'a>],
     pub supported_architectures: Option<&'a SupportedArchitectures>,
     pub engine: Option<&'a str>,
+    /// `ghReleaseTools`, which decides what a `gh-release:` tool downloads
+    /// and which program is its command.
+    pub release_tools: Option<&'a BTreeMap<String, ReleaseToolEntry>>,
     pub policy: CachePolicyInputs<'a>,
 }
 
@@ -114,8 +118,8 @@ pub(in crate::cli_args::dlx) struct TrustPolicyInput<'a> {
 
 /// Build the `dlx` cache key from the sorted package specs, sorted
 /// registries, normalized `--allow-build` selectors, each non-empty
-/// `supportedArchitectures` axis, active resolution/security policies, and
-/// the Node.js engine name.
+/// `supportedArchitectures` axis, the `ghReleaseTools` entries, active
+/// resolution/security policies, and the Node.js engine name.
 ///
 /// Keys on the raw specs (after `catalog:` expansion) and uses
 /// [`create_short_hash`]; the `dlx` caches are not shared across major CLI
@@ -136,6 +140,9 @@ pub(in crate::cli_args::dlx) fn create_cache_key(inputs: &CacheKeyInputs<'_>) ->
         args.push(json!({ "allowBuild": normalized_allow }));
     }
     args.extend(architecture_key_inputs(inputs.supported_architectures));
+    if let Some(release_tools) = inputs.release_tools.filter(|tools| !tools.is_empty()) {
+        args.push(json!({ "ghReleaseTools": release_tools }));
+    }
     args.extend(policy_key_inputs(&inputs.policy));
     // `null` when no `node` is found, which still differs from a key that
     // records no engine at all.

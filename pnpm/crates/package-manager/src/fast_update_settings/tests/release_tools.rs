@@ -91,6 +91,19 @@ fn an_entry_that_is_edited_added_or_removed_changes_the_locked_tool() {
     }
 }
 
+/// A lockfile merge records an empty hash for a repository its sides
+/// disagree on, which no entry hashes to, nor the absence of one.
+#[test]
+fn a_hash_a_merge_left_empty_changes_the_locked_tool() {
+    let configured = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
+    for current in [&configured, &config(json!(null))] {
+        let mut locked = locked_under(current);
+        locked.settings.as_mut().unwrap().gh_release_tools =
+            Some([("acme/kit".to_string(), String::new())].into());
+        assert_eq!(changed_release_tools(&locked, current), repositories(&["acme/kit"]));
+    }
+}
+
 #[test]
 fn an_entry_of_a_repository_without_a_locked_tool_changes_nothing() {
     let recorded = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
@@ -103,17 +116,35 @@ fn an_entry_of_a_repository_without_a_locked_tool_changes_nothing() {
 }
 
 #[test]
-fn a_lockfile_without_release_tools_records_the_entries_without_a_resolution() {
+fn an_entry_no_locked_tool_reads_is_recorded_without_a_resolution() {
     let manifest = manifest(json!({ "dependencies": { "foo": "^1.0.0" } }));
     let manifests = [(PathBuf::from("/project"), &manifest)];
-    let config = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
-    let settings = lockfile_settings_from_config(&config);
+    let kit = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
+    let settings = lockfile_settings_from_config(&kit);
 
     let updated =
         try_fast_update_settings(&lockfile(super::PEERLESS_LOCKFILE), &settings, &manifests)
-            .expect("no locked tool reads the entry");
+            .expect("the lockfile locks no tool");
     assert_eq!(updated.settings.as_ref(), Some(&settings));
 
-    let with_tool = try_fast_update_settings(&lockfile(TOOL_LOCKFILE), &settings, &manifests);
-    assert_eq!(with_tool, None);
+    let with_other = config(json!({
+        "acme/kit": {"asset": "kit-{{.OS}}"},
+        "acme/other": {"asset": "other-{{.OS}}"},
+    }));
+    let settings = lockfile_settings_from_config(&with_other);
+    let updated = try_fast_update_settings(&locked_under(&kit), &settings, &manifests)
+        .expect("the locked tool is of another repository");
+    assert_eq!(updated.settings.as_ref(), Some(&settings));
+}
+
+#[test]
+fn an_entry_a_locked_tool_reads_needs_a_resolution() {
+    let manifest = manifest(json!({ "devDependencies": { "kit": "gh-release:acme/kit@^2" } }));
+    let manifests = [(PathBuf::from("/project"), &manifest)];
+    let kit = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
+    let settings = lockfile_settings_from_config(&kit);
+    for recorded in [&config(json!(null)), &config(json!({"acme/kit": {"asset": "kit"}}))] {
+        let updated = try_fast_update_settings(&locked_under(recorded), &settings, &manifests);
+        assert_eq!(updated, None);
+    }
 }

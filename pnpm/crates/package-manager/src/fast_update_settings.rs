@@ -67,12 +67,19 @@ fn differing_release_tools(
 /// and get their downloads resolved again. An entry of a repository no
 /// locked tool is from changes nothing.
 pub(crate) fn changed_release_tools(lockfile: &Lockfile, config: &Config) -> BTreeSet<String> {
+    let current = crate::install_state::settings::release_tool_hashes(config);
+    locked_repositories_with_another_hash(lockfile, current.as_ref())
+}
+
+/// The repositories of the `gh-release:` tools `lockfile` locks whose
+/// recorded `ghReleaseTools` hash is not the one in `current`.
+fn locked_repositories_with_another_hash(
+    lockfile: &Lockfile,
+    current: Option<&BTreeMap<String, String>>,
+) -> BTreeSet<String> {
     let recorded =
         lockfile.settings.as_ref().and_then(|settings| settings.gh_release_tools.as_ref());
-    let mut changed = differing_release_tools(
-        recorded,
-        crate::install_state::settings::release_tool_hashes(config).as_ref(),
-    );
+    let mut changed = differing_release_tools(recorded, current);
     if !changed.is_empty() {
         let locked: HashSet<&str> = locked_release_tool_repositories(lockfile).collect();
         changed.retain(|repository| locked.contains(repository.as_str()));
@@ -207,7 +214,8 @@ pub(crate) fn apply_settings_update(
     if !changed
         .iter()
         .all(|setting| {
-            setting_cannot_affect_lockfile(*setting, candidate, manifests, &workspace_package_names)
+            let recording = (&*candidate, settings);
+            setting_cannot_affect_lockfile(*setting, recording, manifests, &workspace_package_names)
         })
     {
         return false;
@@ -290,9 +298,11 @@ fn integrity_target_changed(
         != settings.integrity_target()
 }
 
+/// Whether recording `settings` on `lockfile` in place of what it records
+/// for `setting` leaves the lockfile what a resolution would write.
 fn setting_cannot_affect_lockfile(
     setting: ChangedSetting,
-    lockfile: &Lockfile,
+    (lockfile, settings): (&Lockfile, &LockfileSettings),
     manifests: &[(PathBuf, &PackageManifest)],
     workspace_package_names: &HashSet<String>,
 ) -> bool {
@@ -311,13 +321,12 @@ fn setting_cannot_affect_lockfile(
         // Only a resolution under the recorded values may record them, and
         // only a resolution rewrites every hash for another target.
         ChangedSetting::ResolutionSettings | ChangedSetting::IntegrityTarget => false,
-        ChangedSetting::GhReleaseTools => has_no_release_tools(lockfile),
+        // An entry only says what the tools of its repository download.
+        ChangedSetting::GhReleaseTools => {
+            let current = settings.gh_release_tools.as_ref();
+            locked_repositories_with_another_hash(lockfile, current).is_empty()
+        }
     }
-}
-
-/// `ghReleaseTools` only says what a `gh-release:` tool downloads.
-fn has_no_release_tools(lockfile: &Lockfile) -> bool {
-    locked_release_tool_repositories(lockfile).next().is_none()
 }
 
 /// The peer settings only change how peer dependencies are

@@ -2,6 +2,12 @@
 //! they are found by the names of its release assets and the files of its
 //! archives, except for what `ghReleaseTools` names.
 
+pub use described::{
+    asset_with_commands,
+    assets_for,
+    lists_commands,
+};
+
 use std::collections::BTreeMap;
 
 use derive_more::{
@@ -22,16 +28,17 @@ use crate::{
         Source,
         format_of_name,
         has_extension,
-        listed_commands,
-        named_download,
     },
-    entry::Entry,
     platform::{
         Libc,
         PLATFORMS,
         Target,
     },
 };
+
+mod described;
+#[cfg(test)]
+mod tests;
 
 /// Why a release's assets do not give a tool's downloads.
 #[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
@@ -115,11 +122,14 @@ const OTHER_ARCHITECTURES: [&str; 15] = [
 /// asset. A target no asset is built for is left out. On Linux a musl build
 /// is preferred, since it runs on any C library.
 ///
+/// A target with a format takes an asset whose name gives it that format
+/// when one does, and the asset chosen for it is read in that format.
+///
 /// `tool_names`, the repository's and the command's, are not read for a
 /// platform: `wasm-pack` names no WebAssembly build.
 pub fn release_assets<'a>(
     release: &'a Release,
-    targets: impl IntoIterator<Item = Target>,
+    targets: impl IntoIterator<Item = (Target, Option<Format>)>,
     tool_names: &[&str],
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let named: Vec<NamedAsset<'a>> = release.assets
@@ -131,93 +141,12 @@ pub fn release_assets<'a>(
         .collect();
     targets
         .into_iter()
-        .filter_map(|target| asset_for_target(&named, target))
+        .filter_map(|(target, format)| asset_for_target(&named, target, format))
         .collect()
 }
 
 /// A platform, the release asset built for it, and the asset's format.
 pub type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
-
-/// The asset of `release` for each of `targets`: the one `entry` names for
-/// the target, or else the one [`release_assets`] finds by name. `entry` is
-/// the tool's entry at the release's version.
-pub fn assets_for<'a>(
-    release: &'a Release,
-    targets: impl IntoIterator<Item = Target>,
-    (entry, tool_names): (&Entry, &[&str]),
-) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
-    let (named, guessed): (Vec<_>, Vec<_>) = targets
-        .into_iter()
-        .filter(|target| target.is_supported_by(entry))
-        .map(|target| (target, target.fields_of(entry)))
-        .partition(|(_, fields)| fields.text("asset").is_some());
-    let guessed = guessed.into_iter().map(|(target, _)| target);
-    named
-        .iter()
-        .map(|(target, fields)| named_asset(release, *target, fields))
-        .chain(release_assets(release, guessed, tool_names))
-        .collect()
-}
-
-/// The asset of `release` that `entry` names for `target`. `entry` holds
-/// the fields `ghReleaseTools` gives the tool on `target`, `asset` among
-/// them.
-fn named_asset<'a>(
-    release: &'a Release,
-    target: Target,
-    entry: &Entry,
-) -> Result<MatchedAsset<'a>, (Target, ReleaseAssetError)> {
-    let platform = platform_name(&target);
-    let (name, format) = named_download(entry, &target, entry.version_context(&release.tag))
-        .map_err(|reason| {
-            (target, ReleaseAssetError::Entry { target: platform.clone(), reason })
-        })?;
-    match release.assets
-        .iter()
-        .find(|asset| asset.name == name)
-    {
-        Some(asset) => Ok((target, asset, format)),
-        None => Err((target, ReleaseAssetError::MissingAsset { target: platform, asset: name })),
-    }
-}
-
-/// Whether `entry` names the tool's commands, so that they are not looked
-/// for in the archive.
-#[must_use]
-pub fn lists_commands(entry: &Entry) -> bool {
-    entry.items("files").next().is_some()
-}
-
-/// The download of a matched asset of `release`, with the commands `entry`
-/// lists for the asset's platform. When it lists none, the command is
-/// `command`, whose program is found in `files`, the files of the archive.
-pub fn asset_with_commands(
-    (target, asset, format): (&Target, &ReleaseAsset, Format),
-    (entry, release): (&Entry, &Release),
-    command: &str,
-    files: &[ArchiveFile],
-) -> Result<Asset, ReleaseAssetError> {
-    let fields = target.fields_of(entry);
-    if lists_commands(&fields) {
-        asset_with_listed_commands((target, asset, format), &fields, &release.tag)
-    } else {
-        asset_with_command((target, asset, format), command, files)
-    }
-}
-
-/// The download of a matched asset, with the commands `entry` lists in
-/// `files`. `entry` holds the fields `ghReleaseTools` gives the tool on the
-/// asset's platform, and `tag` is the release's.
-fn asset_with_listed_commands(
-    (target, asset, format): (&Target, &ReleaseAsset, Format),
-    entry: &Entry,
-    tag: &str,
-) -> Result<Asset, ReleaseAssetError> {
-    let commands =
-        listed_commands(entry, target, entry.version_context(tag), (&asset.name, format))
-            .map_err(|reason| ReleaseAssetError::Entry { target: platform_name(target), reason })?;
-    Ok(Asset { source: Source::ReleaseAsset(asset.name.clone()), format, commands })
-}
 
 fn platform_name(target: &Target) -> String {
     format!("{}-{}", target.os(), target.cpu())
@@ -228,6 +157,7 @@ type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
 fn asset_for_target<'a>(
     named: &[NamedAsset<'a>],
     target: Target,
+    declared: Option<Format>,
 ) -> Option<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let matching: Vec<&NamedAsset<'a>> = named
         .iter()
@@ -235,6 +165,7 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
+    let matching = in_format(matching, declared);
     let best = matching
         .iter()
         .map(|(_, _, platform)| preference(platform))
@@ -255,7 +186,21 @@ fn asset_for_target<'a>(
     };
     let libc =
         (target.goos == "linux" && platform.libc == Some(Libc::Glibc)).then_some(Libc::Glibc);
-    Some(Ok((Target { libc, ..target }, *asset, *format)))
+    Some(Ok((Target { libc, ..target }, *asset, declared.unwrap_or(*format))))
+}
+
+/// The assets of `matching` whose names give them the `declared` format, or
+/// all of them when none does: the one chosen is then read in that format.
+fn in_format<'n, 'a>(
+    matching: Vec<&'n NamedAsset<'a>>,
+    declared: Option<Format>,
+) -> Vec<&'n NamedAsset<'a>> {
+    let named_so: Vec<&NamedAsset<'a>> = matching
+        .iter()
+        .copied()
+        .filter(|(_, format, _)| Some(*format) == declared)
+        .collect();
+    if named_so.is_empty() { matching } else { named_so }
 }
 
 /// Every platform pnpm locks a tool for, each once: the C library of a Linux
@@ -290,11 +235,7 @@ fn preference(platform: &NamedPlatform) -> u8 {
 
 fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
     let text = platform_text(name, tool_names);
-    let tokens = Tokens(
-        text.split(|character: char| !character.is_ascii_alphanumeric())
-            .filter(|token| !token.is_empty())
-            .collect(),
-    );
+    let tokens = Tokens::of(&text);
     if tokens.has_any(&INSTALLERS) {
         return None;
     }
@@ -345,6 +286,17 @@ fn without_word(text: &str, word: &str) -> String {
 }
 
 struct Tokens<'a>(Vec<&'a str>);
+
+impl<'a> Tokens<'a> {
+    /// The words of `text`, which is a [`platform_text`].
+    fn of(text: &'a str) -> Self {
+        Tokens(
+            text.split(|character: char| !character.is_ascii_alphanumeric())
+                .filter(|token| !token.is_empty())
+                .collect(),
+        )
+    }
+}
 
 impl Tokens<'_> {
     fn has_any(&self, names: &[&str]) -> bool {
@@ -470,6 +422,3 @@ fn program_path(
             .collect()),
     }
 }
-
-#[cfg(test)]
-mod tests;

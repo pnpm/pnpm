@@ -213,7 +213,7 @@ const ARCHIVE_SUFFIXES: [&str; 25] = [
 const UNSUPPORTED_SUFFIXES: [&str; 9] =
     [".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".xz", ".bz2", ".zst", ".dmg"];
 
-fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
+pub(crate) fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
     let unsupported = |format: &str| Err(AssetError::UnsupportedFormat(format.to_string()));
     match entry.text("format") {
         Some("tar.gz" | "tgz") => Ok(Format::TarGz),

@@ -50,26 +50,32 @@ pub(super) fn merge_settings(
             Some(Vec::new())
         },
         project_scoped_optional_peers: None,
-        gh_release_tools: agreed_release_tools(ours, theirs),
+        gh_release_tools: merged_release_tools(ours, theirs),
         resolution: crate::ResolutionSettings::default(),
         ..settings
     })
 }
 
-/// The `ghReleaseTools` hashes both sides record. A repository they
-/// disagree on is left out, so the next install resolves its tools again.
-fn agreed_release_tools(
+/// The `ghReleaseTools` hash of each repository either side records. A
+/// repository the sides disagree on, or that only one of them records, gets
+/// an empty hash. No entry hashes to it, so the next install resolves the
+/// repository's tools again whatever the configuration says about it.
+fn merged_release_tools(
     ours: Option<&LockfileSettings>,
     theirs: Option<&LockfileSettings>,
 ) -> Option<BTreeMap<String, String>> {
-    let ours = ours?.gh_release_tools.as_ref()?;
-    let theirs = theirs?.gh_release_tools.as_ref()?;
-    let agreed: BTreeMap<String, String> = ours
+    let empty = BTreeMap::new();
+    let ours = recorded_release_tools(ours).unwrap_or(&empty);
+    let theirs = recorded_release_tools(theirs).unwrap_or(&empty);
+    let merged: BTreeMap<String, String> = ours
         .iter()
-        .filter(|(repository, hash)| theirs.get(*repository) == Some(*hash))
-        .map(|(repository, hash)| (repository.clone(), hash.clone()))
+        .chain(theirs)
+        .map(|(repository, hash)| {
+            let agreed = ours.get(repository) == theirs.get(repository);
+            (repository.clone(), if agreed { hash.clone() } else { String::new() })
+        })
         .collect();
-    (!agreed.is_empty()).then_some(agreed)
+    (!merged.is_empty()).then_some(merged)
 }
 
 pub(super) fn merge_catalogs(
@@ -158,4 +164,10 @@ pub(super) fn merge_time(
             (!merged.is_empty()).then_some(merged)
         }
     }
+}
+
+fn recorded_release_tools(
+    settings: Option<&LockfileSettings>,
+) -> Option<&BTreeMap<String, String>> {
+    settings?.gh_release_tools.as_ref()
 }
