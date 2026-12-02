@@ -9,6 +9,7 @@ on:
       - '.vale.ini'
       - '.config/vale/**'
       - '.github/scripts/lint-prose.mjs'
+      - '.github/scripts/lint-prose.test.mjs'
       - '.github/workflows/prose.yml'
       - '.github/actions/dev-tools/**'
       - '.config/tools/**'
@@ -35,6 +36,8 @@ jobs:
           install: false
       - name: Install Vale
         uses: $/.github/actions/dev-tools
+      - name: Test the prose lint script
+        run: node --test .github/scripts/lint-prose.test.mjs
       - name: Fetch the base commit
         if: github.event_name == 'pull_request'
         env:
