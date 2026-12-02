@@ -389,7 +389,10 @@ async fn a_locked_tool_whose_entry_changed_keeps_its_version_and_resolves_its_do
         .with_body(releases.to_string())
         .create_async()
         .await;
-    let entry = serde_json::json!({"asset": "kit-{{.OS}}-{{.Arch}}"});
+    let entry = serde_json::json!({
+        "asset": "kit-{{.OS}}-{{.Arch}}",
+        "supported_envs": ["linux/amd64"],
+    });
     let result = resolver(&server, entry)
         .with_changed_release_tools(BTreeSet::from(["acme/kit".to_string()]))
         .resolve(&wanted(), &locked())
