@@ -513,7 +513,7 @@ fn build_approval_help(name: &str, resolution_id: &str) -> String {
         || redact_and_sanitize(name) != name
     {
         return format!(
-            "{instruction} pnpm cannot safely display this key. Its format is <package-name>@<resolved-source>, including the commit and any subdirectory for a Git checkout."
+            "{instruction} pnpm cannot safely display this key. Its format is <package-name>@<resolved-source>, including the commit and any subdirectory for a Git checkout.",
         );
     }
     let key = Value::String(format!("{name}@{resolution_id}"));
