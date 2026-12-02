@@ -298,7 +298,7 @@ snapshots:
 				"cspell": "catalog:",
 				"eslint": "catalog:",
 				"eslint-plugin-regexp": "catalog:",
-				"node": "runtime:26.14.0",
+				"node": "runtime:26.13.1",
 				"typescript": "catalog:",
 			},
 		},
@@ -6076,7 +6076,7 @@ snapshots:
 			},
 		},
 
-		"node@runtime:26.14.0": {
+		"node@runtime:26.13.1": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
@@ -6086,9 +6086,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-8NQvATQyemyC6UgLqm1JM41enBR+So4UAeQm/P9LbwE=",
+							"integrity": "sha256-ZeVfsT3W2dQ+JhNSbnKssb/8svPxhVmNe3bnjsI3rQM=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-aix-ppc64.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-aix-ppc64.tar.gz",
 						},
 						"targets": [
 							{
@@ -6103,9 +6103,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-HGWqp9TxqG40SPCcU26kX24j4u9HI5Du4IDpqN65of4=",
+							"integrity": "sha256-rsJRTqHOsrpSRV6exlmG9nSaBt11nl2ypy5oiWaMlzU=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -6120,9 +6120,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-vrg3AtorF87wOptxTs53bM3EzEJMIdZAPk9dEtmnTOg=",
+							"integrity": "sha256-gruWB4okylC5yaOPI3nmvm2HFx/NQA/BTIk0s7zpbi8=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-darwin-x64.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-darwin-x64.tar.gz",
 						},
 						"targets": [
 							{
@@ -6137,9 +6137,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-IGEhZyMnZjuLQdc6OnK9QS9OXTNqrVXL2zq+SvBnh8c=",
+							"integrity": "sha256-gKMws1QVOCh43xjUGvvRBuqJv7O+AIfWYI4omhTFzH0=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-arm64.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -6154,9 +6154,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-2KC3GOH+2ZXX1mxcDkaK+b7IPL+gOtZYkkKNcLN2cek=",
+							"integrity": "sha256-+Vi7pelENE1N2HMF67q6Vc21vlghGiT09qEqaua9Fu4=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-ppc64le.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-ppc64le.tar.gz",
 						},
 						"targets": [
 							{
@@ -6171,9 +6171,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-0VRJrq5qgF5TWZG856gz3Od7GacYovBJYm6kSrp5C3A=",
+							"integrity": "sha256-8rrre+iCFpfnA4RGvY0GrxZMDo3LxAQ5r+hB3Gjm2N4=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-s390x.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-s390x.tar.gz",
 						},
 						"targets": [
 							{
@@ -6188,9 +6188,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-qiNipwYNONaOQu7JK2BEEXpEexQ1BT0NenMlhFIPx18=",
+							"integrity": "sha256-uqI7bs2FVYBL96TocC8WNyA5FqENKG0+4W/Oi/Vje4M=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64-musl.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -6206,9 +6206,9 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-p/qSBMPyGGneDj5mWK2PvRGa3pneNz1XkcO3Kn80NBw=",
+							"integrity": "sha256-UYZ03itiFyil5EhvX7O30pALs8xKqXlp7apGPbmfl3g=",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64.tar.gz",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64.tar.gz",
 						},
 						"targets": [
 							{
@@ -6223,10 +6223,10 @@ snapshots:
 							"bin": {
 								"node": "node.exe",
 							},
-							"integrity": "sha256-CsBksEH+ASyo+V7pfwIfHZU4uwG4kdBpomoYdNGhfCA=",
-							"prefix": "node-v26.14.0-win-arm64",
+							"integrity": "sha256-GB6+QxuQeHETqeT8gNOM6G03iIo1OgOG3kTShy5Iy5c=",
+							"prefix": "node-v26.13.1-win-arm64",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-win-arm64.zip",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-arm64.zip",
 						},
 						"targets": [
 							{
@@ -6241,10 +6241,10 @@ snapshots:
 							"bin": {
 								"node": "node.exe",
 							},
-							"integrity": "sha256-OobiXN2/jWaSifkRMMWbprDUoPRyalodhfJupQgGkgw=",
-							"prefix": "node-v26.14.0-win-x64",
+							"integrity": "sha256-4u3adb+wiWVHBc9loTtYkzv9X1cUjo69qRb1iiR08fc=",
+							"prefix": "node-v26.13.1-win-x64",
 							"type": "binary",
-							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-win-x64.zip",
+							"url": "https://nodejs.org/download/release/v26.13.1/node-v26.13.1-win-x64.zip",
 						},
 						"targets": [
 							{
@@ -6259,9 +6259,27 @@ snapshots:
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-/J3B/lA9AWc4QVRI6FFNFjottjK6EKlhhb/GGPQBUgw=",
+							"integrity": "sha256-QmhOfxgw756q3QQGcsukG7r/lUnYNGAGmfku4e5bH7E=",
 							"type": "binary",
-							"url": "https://unofficial-builds.nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64-musl.tar.gz",
+							"url": "https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-arm64-musl.tar.gz",
+						},
+						"targets": [
+							{
+								"cpu": "arm64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+					{
+						"resolution": {
+							"archive": "tarball",
+							"bin": {
+								"node": "bin/node",
+							},
+							"integrity": "sha256-BL+e0+MuoTnJr1L23QaHn/b4iAVVoKoRg+8tFWwOAtM=",
+							"type": "binary",
+							"url": "https://unofficial-builds.nodejs.org/download/release/v26.13.1/node-v26.13.1-linux-x64-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -6273,7 +6291,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "26.14.0",
+			"version": "26.13.1",
 			"hasBin": true,
 		},
 
