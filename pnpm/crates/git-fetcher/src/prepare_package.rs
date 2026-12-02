@@ -26,7 +26,6 @@ use pnpm_executor::{
     RunPostinstallHooks,
     run_lifecycle_hook,
 };
-use pnpm_network::redact_and_sanitize;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_reporter::{
     LogEvent,
@@ -495,29 +494,8 @@ pub fn resolve_package_build_permission(
     Err(PreparePackageError::NotAllowed {
         name: name.to_string(),
         version: version.to_string(),
-        help: build_approval_help(name, pkg_resolution_id),
+        help: crate::error::build_approval_help(name, pkg_resolution_id),
     })
-}
-
-fn build_approval_help(name: &str, resolution_id: &str) -> String {
-    // A resolution ID encodes an scp-style remote with an HTTPS prefix.
-    // The literal SSH account is part of the approval key.
-    let check_id = resolution_id
-        .strip_prefix("git+https://git@")
-        .or_else(|| resolution_id.strip_prefix("git+ssh://git@"))
-        .map(|remote| format!("ssh://{remote}"))
-        .unwrap_or_else(|| resolution_id.to_owned());
-    let instruction = r#"Add the exact resolved package key to "allowBuilds" in your project's pnpm-workspace.yaml to allow it to run scripts."#;
-    if resolution_id.contains('?')
-        || redact_and_sanitize(&check_id) != check_id
-        || redact_and_sanitize(name) != name
-    {
-        return format!(
-            "{instruction} pnpm cannot safely display this key. Its format is <package-name>@<resolved-source>, including the commit and any subdirectory for a Git checkout.",
-        );
-    }
-    let key = Value::String(format!("{name}@{resolution_id}"));
-    format!("{instruction} For example:\nallowBuilds:\n  {key}: true")
 }
 
 /// Decide whether the package needs building.
