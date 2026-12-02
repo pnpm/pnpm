@@ -812,6 +812,33 @@ test('importIndexedDir() puts the link back when the package cannot be moved int
   expectCheckoutUntouched(checkout)
 })
 
+test('importIndexedDir() fails when the package cannot replace a link to a directory with the same files', () => {
+  const { src, newDir, checkout, filenames } = linkedCheckout()
+  fs.rmSync(path.join(checkout, '.git'), { recursive: true })
+  fs.copyFileSync(path.join(src, 'package.json'), path.join(checkout, 'package.json'))
+
+  const realRenameSync = fs.renameSync.bind(fs)
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    const movesPackageIntoVacatedTarget = newPath === newDir && !fs.existsSync(newDir) &&
+      !fs.lstatSync(oldPath).isSymbolicLink()
+    if (movesPackageIntoVacatedTarget) {
+      throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' })
+    }
+    realRenameSync(oldPath, newPath)
+  })
+  try {
+    expect(() => {
+      importIndexedDir(linkingImporter, newDir, filenames, { keepModulesDir: true })
+    }).toThrow('EIO')
+  } finally {
+    renameSpy.mockRestore()
+  }
+
+  expect(fs.lstatSync(newDir).isSymbolicLink()).toBe(true)
+  expect(fs.readdirSync(path.dirname(newDir)).sort()).toEqual(['checkout', 'dest', 'src'])
+  expect(fs.readdirSync(checkout).sort()).toEqual(['node_modules', 'package.json'])
+})
+
 test('importIndexedDir() leaves a replaced link it cannot unlink, without touching what it points to', () => {
   const { newDir, checkout, filenames } = linkedCheckout()
 
