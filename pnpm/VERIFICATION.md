@@ -61,18 +61,8 @@ A fact about one value travels in the value's type, not in a precondition that e
 
 ## Writing proofs
 
-- Import from `creusot_std::prelude` by name. Its glob also brings a `vec!` that conflicts with the standard one.
-- Mark a predicate that is a conjunction `inline`, so Why3 proves each conjunct as its own goal.
-- `proof_assert!` keeps only its last expression as a fact. When it calls a lemma, end it with the lemma's conclusion.
-- `str` methods take byte offsets and the contracts speak of characters. `to_bytes` relates the two, and `injective_to_bytes` shows that two strings with equal bytes are equal. The `utf8` module of `pnpm-creusot-models` holds the lemmas that relate them. Its `ascii_byte` shows that an ASCII byte is a whole character, so a scan of `as_bytes`, such as the one in `pnpm-env-placeholders`, can slice the `str` wherever it finds one. The lemmas of `pnpm-pkg-name-split` show where a `str` sliced at the byte length of a substring is cut.
-- Pearlite has no byte literals. Name the byte as a `const`, which the program and its contracts then share.
-- The solvers rarely find an existential witness. Name it with `creusot_std::logic::such_that` and pass it to a lemma whose conclusion is the goal for that witness, as `glob_witness` in `pnpm-star-glob` does. Where the program changes the witness step by step, wrap `exists` in a named predicate with lemmas for each step, as `stacked` in `pnpm-strongly-connected-components` does.
-- After a `Vec::push`, assert against a `snapshot!` taken before it that the earlier elements are unchanged. Inside a larger goal, the solvers miss that step, and with it every fact about those elements.
+- The `utf8` module of `pnpm-creusot-models` holds the lemmas that relate a `str`'s byte offsets to the characters its contracts speak of.
 - Prove a new or changed proof cold before pushing it: remove `target/creusot`, `verif/`, `why3find.proofs` and `.why3find`, then run `just creusot`. `why3find.proofs` is not committed, so CI meets a new goal without the hint an earlier local run left, and a goal the solvers found once by search can fail there. Halving `time` in `why3find.json` for that run shows the goals close to the limit.
-- A run records each goal's result in `why3find.proofs`, a failure included, and a later run that replays a recorded failure can fail a goal that now proves. After a run that is meant to fail, such as one checking that a contract is not vacuous, delete the crate's entries there.
-- Creusot does not know what a string literal holds, so `text == ".."` proves nothing about `text`. Classify the string by its characters instead, as `segment_kind` in `pnpm-relative-path` does with `split_first_char`.
-- A proof over a generic `T: OrdLogic` has the laws of `PartialOrdLogic` from its `<` and `<=`, but the totality law `lt_log_total` only once the goal names an item of `OrdLogic` itself. Name `cmp_log` in a postcondition, as `past` in `pnpm-intervals` does.
-- Re-associating `concat` is a step the solvers can miss. Cite `Seq::concat_assoc` for it rather than leaving it to search.
 
 ## What is trusted
 
