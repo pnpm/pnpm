@@ -288,7 +288,7 @@ fn a_file_name_is_the_release_asset_name_or_the_last_url_segment() {
     let with = |source: Source| Asset { source, format: Format::File, commands: BTreeMap::new() };
     assert_eq!(
         with(Source::ReleaseAsset("tool-linux-gnu".to_string())).file_name(),
-        "tool-linux-gnu"
+        "tool-linux-gnu",
     );
     let url = "https://example.com/v1/tool-linux-gnu.tar.gz?raw=1#top".to_string();
     assert_eq!(with(Source::Url(url)).file_name(), "tool-linux-gnu.tar.gz");

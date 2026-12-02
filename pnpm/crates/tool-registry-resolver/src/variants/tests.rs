@@ -207,6 +207,6 @@ fn a_glibc_build_is_not_offered_to_musl() {
     assert!(
         !found
             .iter()
-            .any(|download| download.is_for(&musl_arm64))
+            .any(|download| download.is_for(&musl_arm64)),
     );
 }
