@@ -202,16 +202,13 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
-/// A changed `ghReleaseTools` entry locks another download, or another
-/// program of the same archive, under the key the tool already has.
+/// A `.tar.gz` archive of programs under `kit/`, each printing its name.
 #[cfg(unix)]
-#[test]
-fn an_install_replaces_a_tool_whose_locked_download_or_command_changed() {
+fn programs_archive(names: &[&str]) -> Vec<u8> {
     use std::io::Write;
-    let program = |output: &str| format!("#!/bin/sh\necho {output}\n");
     let mut tar = tar::Builder::new(Vec::new());
-    for name in ["first", "second"] {
-        let body = program(name);
+    for name in names {
+        let body = format!("#!/bin/sh\necho {name}\n");
         let mut header = tar::Header::new_gnu();
         header.set_size(body.len() as u64);
         header.set_mode(0o755);
@@ -223,7 +220,49 @@ fn an_install_replaces_a_tool_whose_locked_download_or_command_changed() {
     archive
         .write_all(&tar.into_inner().unwrap())
         .unwrap();
-    let archive = archive.finish().unwrap();
+    archive.finish().unwrap()
+}
+
+/// A corrected `format` locks the download the store already holds as a
+/// program, now as an archive to unpack.
+#[cfg(unix)]
+#[test]
+fn an_install_unpacks_a_download_first_locked_as_a_program() {
+    let archive = programs_archive(&["first"]);
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit")
+        .with_body(&archive)
+        .create();
+    let locked_as = |kind: &str, command: &str| {
+        json!({
+            "type": "binary",
+            "archive": kind,
+            "url": format!("{}/kit", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": command },
+        })
+    };
+    for resolution in [locked_as("file", "kit-cli"), locked_as("tarball", "first")] {
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+    }
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "first\n");
+}
+
+/// A changed `ghReleaseTools` entry locks another download, or another
+/// program of the same archive, under the key the tool already has.
+#[cfg(unix)]
+#[test]
+fn an_install_replaces_a_tool_whose_locked_download_or_command_changed() {
+    let program = |output: &str| format!("#!/bin/sh\necho {output}\n");
+    let archive = programs_archive(&["first", "second"]);
     let root = tempfile::tempdir().unwrap();
     let workspace = prepare_workspace(&root, "");
     let mut server = mockito::Server::new();
