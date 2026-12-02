@@ -36,6 +36,7 @@ pub(super) fn merge_settings(
                 .or(theirs.peers_suffix_max_length),
             integrity_target: ours.integrity_target,
             resolve_platforms: ours.resolve_platforms.clone(),
+            gh_release_tools: None,
             resolution: crate::ResolutionSettings::default(),
         }),
     };
@@ -49,9 +50,26 @@ pub(super) fn merge_settings(
             Some(Vec::new())
         },
         project_scoped_optional_peers: None,
+        gh_release_tools: agreed_release_tools(ours, theirs),
         resolution: crate::ResolutionSettings::default(),
         ..settings
     })
+}
+
+/// The `ghReleaseTools` hashes both sides record. A repository they
+/// disagree on is left out, so the next install resolves its tools again.
+fn agreed_release_tools(
+    ours: Option<&LockfileSettings>,
+    theirs: Option<&LockfileSettings>,
+) -> Option<BTreeMap<String, String>> {
+    let ours = ours?.gh_release_tools.as_ref()?;
+    let theirs = theirs?.gh_release_tools.as_ref()?;
+    let agreed: BTreeMap<String, String> = ours
+        .iter()
+        .filter(|(repository, hash)| theirs.get(*repository) == Some(*hash))
+        .map(|(repository, hash)| (repository.clone(), hash.clone()))
+        .collect();
+    (!agreed.is_empty()).then_some(agreed)
 }
 
 pub(super) fn merge_catalogs(

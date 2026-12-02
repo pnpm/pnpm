@@ -13,6 +13,19 @@ use crate::{
 };
 
 impl StalenessReason {
+    /// [`StalenessReason::setting_name`] for the reasons that compare a hash
+    /// the lockfile records of a setting.
+    pub(super) fn hashed_setting_name(&self) -> Option<&'static str> {
+        match self {
+            StalenessReason::PackageExtensionsChecksumChanged { .. } => {
+                Some("packageExtensionsChecksum")
+            }
+            StalenessReason::PnpmfileChecksumChanged { .. } => Some("pnpmfileChecksum"),
+            StalenessReason::GhReleaseToolsChanged { .. } => Some("ghReleaseTools"),
+            _ => None,
+        }
+    }
+
     /// [`StalenessReason::setting_name`] for the reasons that compare a key of
     /// the lockfile's `settings:` block.
     pub(super) fn settings_block_key(&self) -> Option<&'static str> {

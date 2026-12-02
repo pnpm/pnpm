@@ -1,5 +1,6 @@
-//! The downloads of a `gh-release:` tool, found by the names of its release
-//! assets and the files of its archives, since no registry entry names them.
+//! The downloads of a `gh-release:` tool. No registry entry names them, so
+//! they are found by the names of its release assets and the files of its
+//! archives, except for what `ghReleaseTools` names.
 
 use std::collections::BTreeMap;
 
@@ -16,11 +17,15 @@ use pnpm_tarball::ArchiveFile;
 use crate::{
     asset::{
         Asset,
+        AssetError,
         Format,
         Source,
         format_of_name,
         has_extension,
+        listed_commands,
+        named_download,
     },
+    entry::Entry,
     platform::{
         Libc,
         PLATFORMS,
@@ -44,6 +49,14 @@ pub enum ReleaseAssetError {
         command: String,
         #[error(not(source))]
         programs: String,
+    },
+    #[display("the release has no asset named {asset}, which ghReleaseTools names for {target}")]
+    MissingAsset { target: String, asset: String },
+    #[display("ghReleaseTools cannot be applied to {target}: {reason}")]
+    Entry {
+        target: String,
+        #[error(source)]
+        reason: AssetError,
     },
 }
 
@@ -125,6 +138,91 @@ pub fn release_assets<'a>(
 /// A platform, the release asset built for it, and the asset's format.
 pub type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
 
+/// The asset of `release` for each of `targets`: the one `entry` names for
+/// the target, or else the one [`release_assets`] finds by name. `entry` is
+/// the tool's entry at the release's version.
+pub fn assets_for<'a>(
+    release: &'a Release,
+    targets: impl IntoIterator<Item = Target>,
+    (entry, tool_names): (&Entry, &[&str]),
+) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
+    let (named, guessed): (Vec<_>, Vec<_>) = targets
+        .into_iter()
+        .filter(|target| target.is_supported_by(entry))
+        .map(|target| (target, target.fields_of(entry)))
+        .partition(|(_, fields)| fields.text("asset").is_some());
+    let guessed = guessed.into_iter().map(|(target, _)| target);
+    named
+        .iter()
+        .map(|(target, fields)| named_asset(release, *target, fields))
+        .chain(release_assets(release, guessed, tool_names))
+        .collect()
+}
+
+/// The asset of `release` that `entry` names for `target`. `entry` holds
+/// the fields `ghReleaseTools` gives the tool on `target`, `asset` among
+/// them.
+fn named_asset<'a>(
+    release: &'a Release,
+    target: Target,
+    entry: &Entry,
+) -> Result<MatchedAsset<'a>, (Target, ReleaseAssetError)> {
+    let platform = platform_name(&target);
+    let (name, format) = named_download(entry, &target, entry.version_context(&release.tag))
+        .map_err(|reason| {
+            (target, ReleaseAssetError::Entry { target: platform.clone(), reason })
+        })?;
+    match release.assets
+        .iter()
+        .find(|asset| asset.name == name)
+    {
+        Some(asset) => Ok((target, asset, format)),
+        None => Err((target, ReleaseAssetError::MissingAsset { target: platform, asset: name })),
+    }
+}
+
+/// Whether `entry` names the tool's commands, so that they are not looked
+/// for in the archive.
+#[must_use]
+pub fn lists_commands(entry: &Entry) -> bool {
+    entry.items("files").next().is_some()
+}
+
+/// The download of a matched asset of `release`, with the commands `entry`
+/// lists for the asset's platform. When it lists none, the command is
+/// `command`, whose program is found in `files`, the files of the archive.
+pub fn asset_with_commands(
+    (target, asset, format): (&Target, &ReleaseAsset, Format),
+    (entry, release): (&Entry, &Release),
+    command: &str,
+    files: &[ArchiveFile],
+) -> Result<Asset, ReleaseAssetError> {
+    let fields = target.fields_of(entry);
+    if lists_commands(&fields) {
+        asset_with_listed_commands((target, asset, format), &fields, &release.tag)
+    } else {
+        asset_with_command((target, asset, format), command, files)
+    }
+}
+
+/// The download of a matched asset, with the commands `entry` lists in
+/// `files`. `entry` holds the fields `ghReleaseTools` gives the tool on the
+/// asset's platform, and `tag` is the release's.
+fn asset_with_listed_commands(
+    (target, asset, format): (&Target, &ReleaseAsset, Format),
+    entry: &Entry,
+    tag: &str,
+) -> Result<Asset, ReleaseAssetError> {
+    let commands =
+        listed_commands(entry, target, entry.version_context(tag), (&asset.name, format))
+            .map_err(|reason| ReleaseAssetError::Entry { target: platform_name(target), reason })?;
+    Ok(Asset { source: Source::ReleaseAsset(asset.name.clone()), format, commands })
+}
+
+fn platform_name(target: &Target) -> String {
+    format!("{}-{}", target.os(), target.cpu())
+}
+
 type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
 
 fn asset_for_target<'a>(
@@ -147,7 +245,7 @@ fn asset_for_target<'a>(
         .collect();
     let [(asset, format, platform)] = preferred.as_slice() else {
         let error = ReleaseAssetError::Ambiguous {
-            target: format!("{}-{}", target.os(), target.cpu()),
+            target: platform_name(&target),
             candidates: preferred
                 .iter()
                 .map(|(asset, _, _)| asset.name.clone())
@@ -306,7 +404,7 @@ impl Tokens<'_> {
 /// The download of `asset` for `target`, whose command `command` is the
 /// program in `files`, the files of the archive. A program released on its
 /// own is stored under the command's name.
-pub fn asset_with_command(
+fn asset_with_command(
     (target, asset, format): (&Target, &ReleaseAsset, Format),
     command: &str,
     files: &[ArchiveFile],

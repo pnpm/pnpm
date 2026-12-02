@@ -13,6 +13,8 @@ use pnpm_package_manifest::{
 };
 use std::{
     collections::{
+        BTreeMap,
+        BTreeSet,
         HashMap,
         HashSet,
     },
@@ -39,8 +41,71 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
             != pnpm_lockfile::IntegrityTarget::Resource)
             .then_some(config.lockfile_integrity_target),
         resolve_platforms: resolve_platforms(config),
+        gh_release_tools: crate::install_state::settings::release_tool_hashes(config),
         resolution: resolution_settings_from_config(config),
     }
+}
+
+/// The repositories whose `ghReleaseTools` entry differs between the
+/// `recorded` hashes and the `current` ones.
+fn differing_release_tools(
+    recorded: Option<&BTreeMap<String, String>>,
+    current: Option<&BTreeMap<String, String>>,
+) -> BTreeSet<String> {
+    let empty = BTreeMap::new();
+    let (recorded, current) = (recorded.unwrap_or(&empty), current.unwrap_or(&empty));
+    recorded
+        .keys()
+        .chain(current.keys())
+        .filter(|repository| recorded.get(*repository) != current.get(*repository))
+        .cloned()
+        .collect()
+}
+
+/// The repositories whose `gh-release:` tools `lockfile` locked with another
+/// `ghReleaseTools` entry than `config` has. Their tools keep their version
+/// and get their downloads resolved again. An entry of a repository no
+/// locked tool is from changes nothing.
+pub(crate) fn changed_release_tools(lockfile: &Lockfile, config: &Config) -> BTreeSet<String> {
+    let recorded =
+        lockfile.settings.as_ref().and_then(|settings| settings.gh_release_tools.as_ref());
+    let mut changed = differing_release_tools(
+        recorded,
+        crate::install_state::settings::release_tool_hashes(config).as_ref(),
+    );
+    if !changed.is_empty() {
+        let locked: HashSet<&str> = locked_release_tool_repositories(lockfile).collect();
+        changed.retain(|repository| locked.contains(repository.as_str()));
+    }
+    changed
+}
+
+/// The `<owner>/<repo>` of each `gh-release:` tool `lockfile` locks.
+fn locked_release_tool_repositories(lockfile: &Lockfile) -> impl Iterator<Item = &str> {
+    lockfile.packages
+        .iter()
+        .flatten()
+        .filter(|(key, _)| key.suffix.prefix() == pnpm_lockfile::Prefix::GhRelease)
+        .filter_map(|(key, _)| Some(key.suffix.registry_tool()?.0))
+}
+
+/// Why the downloads `lockfile` records for its tools are not the ones an
+/// install under `config` records.
+pub(crate) fn tool_downloads_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    platform_drift(lockfile, config).or_else(|| release_tools_drift(lockfile, config))
+}
+
+pub(crate) fn release_tools_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    let repositories: Vec<String> = changed_release_tools(lockfile, config).into_iter().collect();
+    (!repositories.is_empty()).then_some(pnpm_lockfile::StalenessReason::GhReleaseToolsChanged {
+        repositories,
+    })
 }
 
 pub(crate) fn resolve_platforms(config: &Config) -> Option<Vec<String>> {
@@ -109,6 +174,7 @@ pub(crate) enum ChangedSetting {
     InjectWorkspacePackages,
     IntegrityTarget,
     ResolutionSettings,
+    GhReleaseTools,
 }
 
 /// Whether the lockfile's recorded `settings` block drifted from the
@@ -184,6 +250,10 @@ fn changed_settings(
     {
         changed.push(ChangedSetting::ResolutionSettings);
     }
+    let recorded_tools = recorded.and_then(|recorded| recorded.gh_release_tools.as_ref());
+    if recorded_tools != settings.gh_release_tools.as_ref() {
+        changed.push(ChangedSetting::GhReleaseTools);
+    }
     changed
 }
 
@@ -241,7 +311,13 @@ fn setting_cannot_affect_lockfile(
         // Only a resolution under the recorded values may record them, and
         // only a resolution rewrites every hash for another target.
         ChangedSetting::ResolutionSettings | ChangedSetting::IntegrityTarget => false,
+        ChangedSetting::GhReleaseTools => has_no_release_tools(lockfile),
     }
+}
+
+/// `ghReleaseTools` only says what a `gh-release:` tool downloads.
+fn has_no_release_tools(lockfile: &Lockfile) -> bool {
+    locked_release_tool_repositories(lockfile).next().is_none()
 }
 
 /// The peer settings only change how peer dependencies are

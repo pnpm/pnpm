@@ -24,13 +24,15 @@ use super::{
 };
 use crate::{
     asset::Format,
+    entry::Entry,
     error::ToolResolverError,
     platform::Target,
     release_assets::{
         MatchedAsset,
         all_targets,
-        asset_with_command,
-        release_assets,
+        asset_with_commands,
+        assets_for,
+        lists_commands,
     },
     variants::{
         Download,
@@ -63,18 +65,19 @@ pub(super) type Listing = (Integrity, Vec<ArchiveFile>);
 
 impl ToolRegistryResolver {
     /// The lockfile variants of the `gh-release:` tool `name` at `release`,
-    /// whose command is `command`. An archive is downloaded to find the
-    /// command's program in it.
+    /// whose command is `command` unless `entry` lists its commands. An
+    /// archive is downloaded to find the command's program in it.
     pub(super) async fn release_asset_variants(
         &self,
         tool: (&str, &str),
+        entry: &Entry,
         (release, version): (&Release, &str),
     ) -> Result<Vec<PlatformAssetResolution>, ResolveError> {
         let matched = self
-            .matched_assets(tool, (release, version))
+            .matched_assets(tool, entry, (release, version))
             .map_err(boxed)?;
         let mut downloads = self
-            .release_downloads(&matched, tool, (release, version))
+            .release_downloads(&matched, (tool, entry), (release, version))
             .await
             .map_err(boxed)?;
         hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
@@ -89,18 +92,21 @@ impl ToolRegistryResolver {
         Ok(variants)
     }
 
-    /// The asset of `release` for each resolved platform that has one. A
-    /// platform whose assets are ambiguous is left out, unless it is the
-    /// host's. No asset at all is an error.
+    /// The asset of `release` for each resolved platform that has one: the
+    /// asset `entry` names for the platform, or else the one its name says
+    /// is built for it. A platform without one asset is left out, unless it
+    /// is the host's. No asset at all is an error.
     pub(super) fn matched_assets<'a>(
         &self,
         (name, command): (&str, &str),
+        entry: &Entry,
         (release, version): (&'a Release, &str),
     ) -> Result<Vec<MatchedAsset<'a>>, ToolResolverError> {
         let host = result::host();
+        let tool = (entry, &tool_names(name, command)[..]);
         let mut matched = Vec::new();
         let (mut host_error, mut other_error) = (None, None);
-        for found in release_assets(release, self.release_targets(), &tool_names(name, command)) {
+        for found in assets_for(release, self.release_targets(), tool) {
             match found {
                 Ok(asset) => matched.push(asset),
                 Err((target, reason)) if is_for(&target, &host) => {
@@ -120,24 +126,25 @@ impl ToolRegistryResolver {
         }
     }
 
-    /// The download of each of `matched`, with the command's program, and a
-    /// hash for each archive.
+    /// The download of each of `matched`, with its commands, and a hash for
+    /// each archive that was downloaded to find the command's program.
     async fn release_downloads(
         &self,
         matched: &[MatchedAsset<'_>],
-        (name, command): (&str, &str),
+        ((name, command), entry): ((&str, &str), &Entry),
         (release, version): (&Release, &str),
     ) -> Result<Vec<Download>, ToolResolverError> {
-        let listings = self.list_archives(matched).await?;
+        let listings = self.list_archives(matched, entry).await?;
         let mut downloads = Vec::new();
         for (target, asset, format) in matched {
             let listing = listings.get(&asset.url).map(Arc::as_ref);
             let files = listing.map(|(_, files)| files.as_slice()).unwrap_or_default();
-            let asset = asset_with_command((target, asset, *format), command, files)
-                .map_err(|reason| {
-                    let (name, version) = (name.to_string(), version.to_string());
-                    ToolResolverError::ReleaseAssets { name, version, reason }
-                })?;
+            let asset =
+                asset_with_commands((target, asset, *format), (entry, release), command, files)
+                    .map_err(|reason| {
+                        let (name, version) = (name.to_string(), version.to_string());
+                        ToolResolverError::ReleaseAssets { name, version, reason }
+                    })?;
             let mut found = download(*target, asset, release).expect("the asset is the release's");
             found.integrity = listing.map(|(integrity, _)| integrity.clone()).or(found.integrity);
             downloads.push(found);
@@ -157,18 +164,21 @@ impl ToolRegistryResolver {
             .collect()
     }
 
-    /// Download each distinct archive of `matched`, check it against the
-    /// checksum GitHub reports, and list its files, once per resolver. The
-    /// host's archive is handed to the download cache, so the install does not
-    /// fetch it again.
+    /// Download each distinct archive of `matched` whose commands `entry`
+    /// does not list, check it against the checksum GitHub reports, and list
+    /// its files, once per resolver. The host's archive is handed to the
+    /// download cache, so the install does not fetch it again.
     async fn list_archives(
         &self,
         matched: &[MatchedAsset<'_>],
+        entry: &Entry,
     ) -> Result<BTreeMap<String, Arc<Listing>>, ToolResolverError> {
         let host = result::host();
         let mut archives: BTreeMap<String, Archive> = BTreeMap::new();
         for (target, asset, format) in matched {
-            if matches!(format, Format::File | Format::Gz) {
+            if matches!(format, Format::File | Format::Gz)
+                || lists_commands(&target.fields_of(entry))
+            {
                 continue;
             }
             let archive = archives

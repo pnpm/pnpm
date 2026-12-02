@@ -37,6 +37,7 @@ pub use sections::{
     PeerDependencyRules,
     PnpmfileSetting,
     PythonSettings,
+    ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
     SideEffectsCacheKeySettings,

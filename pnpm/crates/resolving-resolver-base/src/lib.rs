@@ -74,6 +74,13 @@ pub use registries::{
     RegistryDeclaration,
     RegistryPrefixes,
 };
+pub use release_tool::{
+    ReleaseToolArchitecture,
+    ReleaseToolEntry,
+    ReleaseToolFile,
+    ReleaseToolOverride,
+    ReleaseToolSystem,
+};
 pub use resolve::{
     CurrentPkg,
     DependencyManifest,
@@ -132,6 +139,7 @@ mod policy;
 mod preferred_versions;
 mod publish_time;
 mod registries;
+mod release_tool;
 mod resolve;
 mod unsupported_protocol;
 mod variant_platforms;

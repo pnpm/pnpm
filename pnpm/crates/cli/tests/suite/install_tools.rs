@@ -63,6 +63,42 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
         .unwrap();
 }
 
+/// A project that depends on `gh-release:acme/kit@^2` as `kit-cli`, with a
+/// lockfile that pins it to `resolution`, for the host only.
+fn write_release_tool_project(workspace: &Path, resolution: &serde_json::Value) {
+    let manifest = json!({ "devDependencies": { "kit-cli": "gh-release:acme/kit@^2" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            ".": {
+                "devDependencies": {
+                    "kit-cli": {
+                        "specifier": "gh-release:acme/kit@^2",
+                        "version": "gh-release:acme/kit@2.0.0",
+                    },
+                },
+            },
+        },
+        "packages": {
+            "kit-cli@gh-release:acme/kit@2.0.0": {
+                "hasBin": true,
+                "version": "2.0.0",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
+                        "resolution": resolution,
+                    }],
+                },
+            },
+        },
+        "snapshots": { "kit-cli@gh-release:acme/kit@2.0.0": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+}
+
 fn integrity_of(bytes: &[u8]) -> String {
     ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha256)
@@ -146,43 +182,16 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
         .with_body(&archive)
         .expect(1)
         .create();
-    let manifest = json!({ "devDependencies": { "kit-cli": "gh-release:acme/kit@^2" } });
-    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
-    let lockfile = json!({
-        "lockfileVersion": "9.0",
-        "importers": {
-            ".": {
-                "devDependencies": {
-                    "kit-cli": {
-                        "specifier": "gh-release:acme/kit@^2",
-                        "version": "gh-release:acme/kit@2.0.0",
-                    },
-                },
-            },
-        },
-        "packages": {
-            "kit-cli@gh-release:acme/kit@2.0.0": {
-                "hasBin": true,
-                "version": "2.0.0",
-                "resolution": {
-                    "type": "variations",
-                    "variants": [{
-                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
-                        "resolution": {
-                            "type": "binary",
-                            "archive": "tarball",
-                            "url": format!("{}/kit.tar.gz", server.url()),
-                            "integrity": integrity_of(&archive),
-                            "bin": { "kit-cli": "kit-x86_64-unknown-linux-musl/kit-cli" },
-                        },
-                    }],
-                },
-            },
-        },
-        "snapshots": { "kit-cli@gh-release:acme/kit@2.0.0": {} },
-    });
-    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
-        .unwrap();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "kit-x86_64-unknown-linux-musl/kit-cli" },
+        }),
+    );
 
     command(&workspace)
         .with_args(["install", "--frozen-lockfile"])
@@ -191,6 +200,99 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
 
     let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
+/// A changed `ghReleaseTools` entry locks another download, or another
+/// program of the same archive, under the key the tool already has.
+#[cfg(unix)]
+#[test]
+fn an_install_replaces_a_tool_whose_locked_download_or_command_changed() {
+    use std::io::Write;
+    let program = |output: &str| format!("#!/bin/sh\necho {output}\n");
+    let mut tar = tar::Builder::new(Vec::new());
+    for name in ["first", "second"] {
+        let body = program(name);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(body.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, format!("kit/{name}"), body.as_bytes())
+            .unwrap();
+    }
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = archive.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .create();
+    server
+        .mock("GET", "/kit")
+        .with_body(program("alone"))
+        .create();
+    let from_archive = |command: &str| {
+        json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": command },
+        })
+    };
+    let alone = json!({
+        "type": "binary",
+        "archive": "file",
+        "url": format!("{}/kit", server.url()),
+        "integrity": integrity_of(program("alone").as_bytes()),
+        "bin": { "kit-cli": "kit-cli" },
+    });
+
+    let locked = [
+        (from_archive("first"), "first\n"),
+        (from_archive("second"), "second\n"),
+        (alone, "alone\n"),
+    ];
+    for (resolution, expected) in locked {
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    }
+}
+
+/// The lockfile was written without the entry `ghReleaseTools` now has for
+/// the tool's repository.
+#[test]
+fn frozen_install_reports_a_changed_release_tool_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace =
+        prepare_workspace(&root, "ghReleaseTools:\n  acme/kit:\n    asset: kit-{{.OS}}\n");
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "file",
+            "url": "https://example.invalid/kit",
+            "integrity": integrity_of(SCRIPT.as_bytes()),
+            "bin": { "kit-cli": "kit-cli" },
+        }),
+    );
+    let output = command(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
+    assert!(stderr.contains("ghReleaseTools"), "{stderr}");
 }
 
 #[test]

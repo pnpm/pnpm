@@ -257,6 +257,27 @@ pub(crate) fn format_of_name(file_name: &str) -> Result<Format, AssetError> {
     }
 }
 
+/// The file name and the format of the download `entry` names for `target`.
+pub(crate) fn named_download(
+    entry: &Entry,
+    target: &Target,
+    context: VersionContext<'_>,
+) -> Result<(String, Format), AssetError> {
+    let (_, file_name) = source_of(entry, target, &asset_fields(entry, target, context))?;
+    let format = format_of(entry, &file_name)?;
+    Ok((file_name, format))
+}
+
+/// The commands `entry` lists in `files`, in the download named `file_name`.
+pub(crate) fn listed_commands(
+    entry: &Entry,
+    target: &Target,
+    context: VersionContext<'_>,
+    (file_name, format): (&str, Format),
+) -> Result<BTreeMap<String, String>, AssetError> {
+    commands_of(entry, target, (file_name, format), asset_fields(entry, target, context))
+}
+
 /// The name of the one command of an entry that lists no `files`.
 fn default_command(entry: &Entry) -> &str {
     let name = entry

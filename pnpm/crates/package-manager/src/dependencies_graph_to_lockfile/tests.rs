@@ -93,6 +93,7 @@ fn single_importer_opts<'a>(
         time: BTreeMap::new(),
         settings: pnpm_lockfile::LockfileSettings {
             resolve_platforms: None,
+            gh_release_tools: None,
             auto_install_peers,
             dedupe_peers: None,
             exclude_links_from_lockfile,

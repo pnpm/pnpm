@@ -1617,6 +1617,11 @@ pub struct Config {
     /// [`WorkspaceSettings::package_extensions`]: crate::workspace_yaml::WorkspaceSettings::package_extensions
     pub package_extensions: Option<IndexMap<String, workspace_yaml::PackageExtension>>,
 
+    /// `ghReleaseTools` from `pnpm-workspace.yaml`: what a `gh-release:`
+    /// tool downloads and which commands it has, by `<owner>/<repo>`. An
+    /// empty map is `None`.
+    pub gh_release_tools: Option<BTreeMap<String, workspace_yaml::ReleaseToolEntry>>,
+
     /// `packageConfigs` from `pnpm-workspace.yaml`, flattened to the
     /// `project name → settings` lookup
     /// [`Self::anchor_dedicated_project`] reads. Empty maps collapse

@@ -95,6 +95,9 @@ nodeDownloadMirrors:
   release: https://workspace.example/release/
   nightly: https://workspace.example/nightly/
   rc: https://workspace.example/rc/
+ghReleaseTools:
+  acme/kit:
+    asset: kit-{{.OS}}
 ",
     );
     let evil_cert = workspace.path().join("evil-cert.pem");
@@ -167,6 +170,8 @@ key=-----BEGIN PRIVATE KEY-----\\nevil-key\\n-----END PRIVATE KEY-----\n\
     assert!(config.trust_lockfile);
     assert_eq!(config.fetch_retries, 5);
     assert_eq!(config.fetch_timeout, 12345);
+    let release_tools = config.gh_release_tools.as_ref().expect("ghReleaseTools inherited");
+    assert_eq!(release_tools["acme/kit"].asset.as_deref(), Some("kit-{{.OS}}"));
     assert_eq!(
         config.node_download_mirrors.get("release").map(String::as_str),
         Some("https://workspace.example/release/"),

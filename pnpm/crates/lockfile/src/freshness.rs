@@ -108,6 +108,11 @@ pub enum StalenessReason {
     ResolvePlatformsChanged,
     #[display("{package} has no locked download for required platform {platform}")]
     MissingRequiredPlatform { package: String, platform: String },
+    #[display("ghReleaseTools has changed for {}", repositories.join(", "))]
+    GhReleaseToolsChanged {
+        #[error(not(source))]
+        repositories: Vec<String>,
+    },
 
     /// A catalog entry recorded in the lockfile's `catalogs:` snapshot
     /// no longer matches the current workspace catalog config. This is
@@ -381,9 +386,9 @@ impl StalenessReason {
             StalenessReason::MissingRequiredPlatform { .. } => None,
             StalenessReason::CatalogsChanged { .. } => Some("catalogs"),
             StalenessReason::OverridesChanged { .. } => Some("overrides"),
-            StalenessReason::PackageExtensionsChecksumChanged { .. } => {
-                Some("packageExtensionsChecksum")
-            }
+            StalenessReason::PackageExtensionsChecksumChanged { .. }
+            | StalenessReason::PnpmfileChecksumChanged { .. }
+            | StalenessReason::GhReleaseToolsChanged { .. } => self.hashed_setting_name(),
             StalenessReason::IgnoredOptionalDependenciesChanged { .. } => {
                 Some("ignoredOptionalDependencies")
             }
@@ -396,7 +401,6 @@ impl StalenessReason {
             | StalenessReason::PeersSuffixMaxLengthChanged { .. }
             | StalenessReason::InjectWorkspacePackagesChanged { .. }
             | StalenessReason::IntegrityTargetChanged { .. } => self.settings_block_key(),
-            StalenessReason::PnpmfileChecksumChanged { .. } => Some("pnpmfileChecksum"),
             StalenessReason::ResolutionSettingChanged { setting, .. } => {
                 Some(setting.lockfile_key())
             }
