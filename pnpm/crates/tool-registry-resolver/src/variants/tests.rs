@@ -2,6 +2,7 @@ use super::variants;
 use crate::{
     asset::AssetError,
     entry::Entry,
+    platform::Libc,
 };
 use pnpm_github_releases::Release;
 use pnpm_lockfile::{
@@ -238,7 +239,7 @@ fn a_glibc_build_picked_for_a_musl_target_is_left_out() {
     let found = downloads(&tool, &release, &host("linux")).unwrap();
     let targets: Vec<_> = found
         .iter()
-        .map(|download| (download.target.goarch, download.target.libc.map(|libc| libc.as_str())))
+        .map(|download| (download.target.goarch, download.target.libc.map(Libc::as_str)))
         .collect();
     assert_eq!(
         targets,
