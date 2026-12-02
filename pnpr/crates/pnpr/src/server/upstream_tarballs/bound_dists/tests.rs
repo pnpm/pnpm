@@ -36,7 +36,7 @@ fn bound(stamp_size: u64) -> BoundTarballDists {
         FILENAME.to_owned(),
         stamp(stamp_size),
         &dist("1.0.0"),
-        dists.epoch(),
+        dists.epoch("npmjs", &foo()),
     );
     dists
 }
@@ -76,14 +76,35 @@ fn invalidating_the_package_retires_the_binding_even_under_the_same_stamp() {
 #[test]
 fn a_read_that_overlapped_an_invalidation_stores_nothing() {
     let dists = BoundTarballDists::default();
-    let epoch = dists.epoch();
-    let bar = CanonicalPackageName::parse("bar", pnpr_package_name::Ecosystem::Npm).unwrap();
-    dists.invalidate("npmjs".to_owned(), &bar);
+    let epoch = dists.epoch("npmjs", &foo());
+    dists.invalidate("npmjs".to_owned(), &foo());
     dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
     assert!(
         dists
             .get("npmjs", &foo(), FILENAME, stamp(1))
             .is_none(),
+    );
+}
+
+#[test]
+fn an_invalidation_of_an_unrelated_package_does_not_reject_a_read() {
+    let dists = BoundTarballDists::default();
+    let epoch = dists.epoch("npmjs", &foo());
+    let unrelated = (0..64)
+        .map(|index| {
+            CanonicalPackageName::parse(&format!("bar{index}"), pnpr_package_name::Ecosystem::Npm)
+                .unwrap()
+        })
+        .find(|bar| {
+            dists.invalidate("npmjs".to_owned(), bar);
+            dists.epoch("npmjs", &foo()) == epoch
+        });
+    assert!(unrelated.is_some());
+    dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
+    assert!(
+        dists
+            .get("npmjs", &foo(), FILENAME, stamp(1))
+            .is_some(),
     );
 }
 
@@ -96,7 +117,7 @@ fn bindings_of_one_packument_accumulate() {
         "foo-1.0.1.tgz".to_owned(),
         stamp(1),
         &dist("1.0.1"),
-        dists.epoch(),
+        dists.epoch("npmjs", &foo()),
     );
     assert_eq!(version(dists.get("npmjs", &foo(), FILENAME, stamp(1))).as_deref(), Some("1.0.0"));
     let newer = dists.get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1));
@@ -112,7 +133,7 @@ fn a_binding_under_a_newer_stamp_replaces_the_older_bindings() {
         "foo-1.0.1.tgz".to_owned(),
         stamp(2),
         &dist("1.0.1"),
-        dists.epoch(),
+        dists.epoch("npmjs", &foo()),
     );
     assert!(
         dists
@@ -145,7 +166,7 @@ fn a_binding_answers_only_its_namespace_and_filename() {
 fn a_binding_stored_during_a_rewrite_is_dropped_with_its_guard() {
     let dists = BoundTarballDists::default();
     let rewrite = dists.invalidate_until_dropped("npmjs".to_owned(), &foo());
-    let epoch = dists.epoch();
+    let epoch = dists.epoch("npmjs", &foo());
     dists.put("npmjs".to_owned(), &foo(), FILENAME.to_owned(), stamp(1), &dist("1.0.0"), epoch);
     assert!(
         dists

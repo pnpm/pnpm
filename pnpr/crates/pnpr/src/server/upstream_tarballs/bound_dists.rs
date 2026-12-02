@@ -8,6 +8,10 @@ use pnpr_storage::{
 };
 use std::{
     collections::HashMap,
+    hash::{
+        BuildHasher,
+        RandomState,
+    },
     sync::{
         Mutex,
         atomic::{
@@ -20,6 +24,11 @@ use std::{
 /// Bindings kept before the oldest packages' bindings are dropped.
 const CAPACITY: usize = 64 * 1024;
 
+/// Invalidation counters. A put is rejected by an invalidation of any package
+/// sharing its counter, so more counters mean fewer bindings lost to an
+/// unrelated refresh.
+const INVALIDATION_STRIPES: usize = 1024;
+
 /// The dists tarball requests bound from a fresh cached upstream packument,
 /// so a repeated request reads and parses no metadata.
 ///
@@ -27,11 +36,21 @@ const CAPACITY: usize = 64 * 1024;
 /// read under. A refresh or purge holds an [`InvalidateOnDrop`] across its
 /// blob eviction and document rewrite, so a version removed from the
 /// packument stops answering even if the rewrite keeps the stamp.
-#[derive(Default)]
 pub(in super::super) struct BoundTarballDists {
     packages: Mutex<BoundedCache<(String, CanonicalPackageName), PackageBindings>>,
-    /// Advanced by every [`Self::invalidate`], of any package.
-    invalidations: AtomicU64,
+    /// Advanced by every [`Self::invalidate`] of a package hashing to the stripe.
+    invalidations: Box<[AtomicU64]>,
+    hasher: RandomState,
+}
+
+impl Default for BoundTarballDists {
+    fn default() -> Self {
+        Self {
+            packages: Mutex::default(),
+            invalidations: (0..INVALIDATION_STRIPES).map(|_| AtomicU64::new(0)).collect(),
+            hasher: RandomState::new(),
+        }
+    }
 }
 
 struct PackageBindings {
@@ -55,14 +74,14 @@ impl BoundTarballDists {
         bindings.dists.get(filename).cloned()
     }
 
-    /// The invalidation count to pass to [`Self::put`], taken before the
-    /// packument read.
-    pub(super) fn epoch(&self) -> u64 {
-        self.invalidations.load(Ordering::Acquire)
+    /// The package's invalidation count to pass to [`Self::put`], taken
+    /// before the packument read.
+    pub(super) fn epoch(&self, namespace: &str, name: &CanonicalPackageName) -> u64 {
+        self.invalidations(namespace, name).load(Ordering::Acquire)
     }
 
-    /// Store a binding read under `stamp`. A read that overlapped any
-    /// [`Self::invalidate`] since `epoch` stores nothing.
+    /// Store a binding read under `stamp`. A read that overlapped an
+    /// [`Self::invalidate`] of the package since `epoch` stores nothing.
     pub(super) fn put(
         &self,
         namespace: String,
@@ -73,7 +92,7 @@ impl BoundTarballDists {
         epoch: u64,
     ) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
-        if self.invalidations.load(Ordering::Acquire) != epoch {
+        if self.invalidations(&namespace, name).load(Ordering::Acquire) != epoch {
             return;
         }
         let key = (namespace, name.clone());
@@ -89,8 +108,15 @@ impl BoundTarballDists {
     /// Drop every binding of the package.
     pub(super) fn invalidate(&self, namespace: String, name: &CanonicalPackageName) {
         let mut packages = self.packages.lock().expect("bound tarball dists lock poisoned");
-        self.invalidations.fetch_add(1, Ordering::AcqRel);
+        self.invalidations(&namespace, name).fetch_add(1, Ordering::AcqRel);
         packages.remove(&(namespace, name.clone()));
+    }
+
+    fn invalidations(&self, namespace: &str, name: &CanonicalPackageName) -> &AtomicU64 {
+        let hash = self.hasher.hash_one((namespace, name.as_str()));
+        let stripe = usize::try_from(hash % INVALIDATION_STRIPES as u64)
+            .expect("a stripe index below INVALIDATION_STRIPES fits in usize");
+        &self.invalidations[stripe]
     }
 
     /// Drop every binding of the package now and again when the returned

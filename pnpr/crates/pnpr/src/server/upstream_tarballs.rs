@@ -202,7 +202,7 @@ pub(super) async fn bind_tarball_to_packument(
     ttl: Duration,
 ) -> Result<Option<TarballDist>, RegistryError> {
     let bound = &state.inner.proxy.dists.tarball_dists;
-    let epoch = bound.epoch();
+    let epoch = bound.epoch(namespace, name);
     let stamp = if upstream.caches() {
         state.inner.storage.fresh_upstream_document_stamp(namespace, name, ttl).await?
     } else {
