@@ -11,7 +11,7 @@ import { makeEmptyDirSync } from 'make-empty-dir'
 import { fastPathTemp as pathTemp } from 'path-temp'
 
 import { copyInternalSymlink, type SymlinkDirs } from './copyInternalSymlink.js'
-import { makeFileMapDirs } from './dirUtils.js'
+import { makeFileMapDirs, unlinkIfLink } from './dirUtils.js'
 import {
   getUniqueFileMap,
   moveOrMergeModulesDirs,
@@ -98,6 +98,9 @@ function importWithStaging (dirImport: IndexedDirImport): void {
         symlinks: opts.symlinks,
       }
     )
+    // A link at the target is replaced, not followed: the `node_modules` behind
+    // it belongs to the link's target.
+    unlinkIfLink(newDir)
     if (opts.keepModulesDir) {
       moveOrMergeModulesDirs(path.join(newDir, 'node_modules'), path.join(stage, 'node_modules'))
     }

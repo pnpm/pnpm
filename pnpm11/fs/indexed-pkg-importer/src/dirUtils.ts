@@ -38,6 +38,25 @@ function dirFitsAt (dir: string): boolean {
   }
 }
 
+/**
+ * Removes `target` when it is a symbolic link or a junction, and reports
+ * whether it was one. What the link points to is not read or removed.
+ *
+ * Links are kept away from the recursive removal because Node.js on Windows
+ * falls back to removing a junction's contents through it when unlinking the
+ * junction fails with EPERM (`fixWinEPERMSync` in `lib/internal/fs/rimraf.js`).
+ */
+export function unlinkIfLink (target: string): boolean {
+  try {
+    if (!lstatWithRetry(target).isSymbolicLink()) return false
+    unlinkWithRetry(target)
+    return true
+  } catch (err) {
+    if (isError(err) && 'code' in err && err.code === 'ENOENT') return false
+    throw err
+  }
+}
+
 export function clearDirBlockingFile (dest: string): void {
   let stats
   try {

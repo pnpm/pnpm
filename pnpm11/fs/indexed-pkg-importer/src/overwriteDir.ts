@@ -5,6 +5,8 @@ import { isError } from '@pnpm/error'
 import { rimrafSync } from '@zkochan/rimraf'
 import { fastPathTemp as pathTemp } from 'path-temp'
 
+import { unlinkIfLink } from './dirUtils.js'
+
 /**
  * Move `stage` onto `newDir`, replacing an existing entry at `newDir` by
  * moving it aside first instead of deleting it in place.
@@ -105,7 +107,7 @@ function backupAndRemoveTargetAfterFailedDisplace (
         throw copyErr
       }
       try {
-        rimrafSync(newDir)
+        removeDirentSync(newDir)
       } catch (removeErr: unknown) {
         // `newDir` may be partly deleted; copy the missing entries back from
         // `aside`, and keep `aside` on disk if even that fails.
@@ -135,6 +137,12 @@ function restoreOrRemoveAside (aside: string, newDir: string): void {
 
 function removeQuietly (target: string): void {
   try {
-    rimrafSync(target)
+    removeDirentSync(target)
   } catch {}
+}
+
+function removeDirentSync (target: string): void {
+  if (!unlinkIfLink(target)) {
+    rimrafSync(target)
+  }
 }

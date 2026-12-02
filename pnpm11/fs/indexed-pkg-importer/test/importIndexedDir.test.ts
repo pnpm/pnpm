@@ -733,6 +733,107 @@ test('overwriteDirSync() keeps the displaced directory on disk if both swap and 
   expect(fs.readFileSync(path.join(movedAsidePath!, 'package.json'), 'utf8')).toBe('{"name":"old"}')
 })
 
+function linkedCheckout (): { src: string, newDir: string, checkout: string, filenames: Map<string, string> } {
+  const tmp = tempDir()
+  const src = path.join(tmp, 'src')
+  const newDir = path.join(tmp, 'dest')
+  const checkout = path.join(tmp, 'checkout')
+  fs.mkdirSync(src)
+  fs.writeFileSync(path.join(src, 'package.json'), '{"name":"fresh"}')
+  fs.mkdirSync(path.join(checkout, '.git'), { recursive: true })
+  fs.writeFileSync(path.join(checkout, '.git/config'), 'config')
+  fs.mkdirSync(path.join(checkout, 'node_modules/dep'), { recursive: true })
+  fs.writeFileSync(path.join(checkout, 'node_modules/dep/index.js'), 'dep')
+  fs.symlinkSync(checkout, newDir, 'junction')
+  return { src, newDir, checkout, filenames: new Map([['package.json', path.join(src, 'package.json')]]) }
+}
+
+function expectCheckoutUntouched (checkout: string): void {
+  expect(fs.readdirSync(checkout).sort()).toEqual(['.git', 'node_modules'])
+  expect(fs.readFileSync(path.join(checkout, '.git/config'), 'utf8')).toBe('config')
+  expect(fs.readFileSync(path.join(checkout, 'node_modules/dep/index.js'), 'utf8')).toBe('dep')
+}
+
+// Records the links handed to the recursive removal, which `unlinkIfLink`
+// exists to keep away from it.
+function spyOnRecursiveRemovalOfLinks (): { links: string[], restore: () => void } {
+  const links: string[] = []
+  const realRmSync = fs.rmSync.bind(fs)
+  const rmSpy = jest.spyOn(fs, 'rmSync').mockImplementation((target, opts) => {
+    if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      links.push(String(target))
+    }
+    realRmSync(target, opts)
+  })
+  return { links, restore: () => rmSpy.mockRestore() }
+}
+
+test.each([false, true])('importIndexedDir() replaces a link at the target without touching what it points to (keepModulesDir=%s)', (keepModulesDir) => {
+  const { newDir, checkout, filenames } = linkedCheckout()
+
+  const recursiveRemoval = spyOnRecursiveRemovalOfLinks()
+  try {
+    importIndexedDir(linkingImporter, newDir, filenames, { keepModulesDir })
+  } finally {
+    recursiveRemoval.restore()
+  }
+
+  expect(recursiveRemoval.links).toEqual([])
+  expect(fs.lstatSync(newDir).isSymbolicLink()).toBe(false)
+  expect(fs.readdirSync(newDir)).toEqual(['package.json'])
+  expectCheckoutUntouched(checkout)
+})
+
+test('importIndexedDir() fails when the link at the target cannot be unlinked, leaving what it points to in place', () => {
+  const { newDir, checkout, filenames } = linkedCheckout()
+
+  const realUnlinkSync = fs.unlinkSync.bind(fs)
+  const unlinkSpy = jest.spyOn(fs, 'unlinkSync').mockImplementation((target) => {
+    if (target === newDir) {
+      throw Object.assign(new Error('EPERM: operation not permitted, unlink'), { code: 'EPERM' })
+    }
+    realUnlinkSync(target)
+  })
+  const recursiveRemoval = spyOnRecursiveRemovalOfLinks()
+  try {
+    expect(() => {
+      importIndexedDir(linkingImporter, newDir, filenames, { keepModulesDir: true })
+    }).toThrow('EPERM')
+  } finally {
+    unlinkSpy.mockRestore()
+    recursiveRemoval.restore()
+  }
+
+  expect(recursiveRemoval.links).toEqual([])
+  expect(fs.lstatSync(newDir).isSymbolicLink()).toBe(true)
+  expect(fs.readdirSync(path.dirname(newDir)).sort()).toEqual(['checkout', 'dest', 'src'])
+  expectCheckoutUntouched(checkout)
+})
+
+test.each([true, false])('overwriteDirSync() replaces a link at newDir without touching what it points to (movable aside=%s)', (movableAside) => {
+  const { src: stage, newDir, checkout } = linkedCheckout()
+
+  const realRenameSync = fs.renameSync.bind(fs)
+  const renameSpy = jest.spyOn(fs, 'renameSync').mockImplementation((oldPath, newPath) => {
+    if (!movableAside && oldPath === newDir) {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' })
+    }
+    realRenameSync(oldPath, newPath)
+  })
+  const recursiveRemoval = spyOnRecursiveRemovalOfLinks()
+  try {
+    overwriteDirSync(stage, newDir)
+  } finally {
+    renameSpy.mockRestore()
+    recursiveRemoval.restore()
+  }
+
+  expect(recursiveRemoval.links).toEqual([])
+  expect(fs.readdirSync(path.dirname(newDir)).sort()).toEqual(['checkout', 'dest'])
+  expect(fs.readFileSync(path.join(newDir, 'package.json'), 'utf8')).toBe('{"name":"fresh"}')
+  expectCheckoutUntouched(checkout)
+})
+
 test('importIndexedDir() omits a dangling link under the imported policy', () => {
   const tmp = tempDir()
   const src = path.join(tmp, 'src')
