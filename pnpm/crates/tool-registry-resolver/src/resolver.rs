@@ -248,8 +248,7 @@ impl ToolRegistryResolver {
         match spec.source {
             ToolSource::Aqua => self.variants(spec, entry, release).await,
             ToolSource::GitHubRelease => {
-                let command =
-                    wanted_dependency.alias.as_deref().unwrap_or_else(|| spec.short_name());
+                let command = result::package_name(spec, wanted_dependency);
                 self.release_asset_variants((spec.name, command), release).await
             }
         }

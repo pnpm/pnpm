@@ -155,13 +155,13 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
                 "devDependencies": {
                     "kit-cli": {
                         "specifier": "gh-release:acme/kit@^2",
-                        "version": "kit@gh-release:acme/kit@2.0.0",
+                        "version": "gh-release:acme/kit@2.0.0",
                     },
                 },
             },
         },
         "packages": {
-            "kit@gh-release:acme/kit@2.0.0": {
+            "kit-cli@gh-release:acme/kit@2.0.0": {
                 "hasBin": true,
                 "version": "2.0.0",
                 "resolution": {
@@ -179,7 +179,7 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
                 },
             },
         },
-        "snapshots": { "kit@gh-release:acme/kit@2.0.0": {} },
+        "snapshots": { "kit-cli@gh-release:acme/kit@2.0.0": {} },
     });
     fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
         .unwrap();

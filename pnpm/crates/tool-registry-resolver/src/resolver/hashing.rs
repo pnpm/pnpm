@@ -91,33 +91,44 @@ pub(super) async fn hash_with_limit(
     url: &str,
     max_cached_bytes: usize,
 ) -> Result<Integrity, ToolResolverError> {
-    let retained = download_cache.map(|_| max_cached_bytes);
-    let (integrity, bytes) = read_hashed(http_client, url, retained).await?;
+    let retention = match download_cache {
+        Some(_) => Retention::IfAtMost(max_cached_bytes),
+        None => Retention::Nothing,
+    };
+    let (integrity, bytes) = read_hashed(http_client, url, retention).await?;
     if let (Some(cache), Some(bytes)) = (download_cache, bytes) {
         cache(url, &integrity, bytes);
     }
     Ok(integrity)
 }
 
-/// The file at `url` and its hash. The file may not be larger than
-/// `max_bytes`.
+/// The file at `url` and its hash. Reading stops with an error once the file
+/// is larger than `max_bytes`.
 pub(super) async fn download_with_hash(
     http_client: &ThrottledClient,
     url: &str,
     max_bytes: usize,
 ) -> Result<(Integrity, Vec<u8>), ToolResolverError> {
-    match read_hashed(http_client, url, Some(max_bytes)).await? {
-        (integrity, Some(bytes)) => Ok((integrity, bytes)),
-        (_, None) => Err(ToolResolverError::ArchiveTooLarge { url: url.to_string(), max_bytes }),
-    }
+    let (integrity, bytes) = read_hashed(http_client, url, Retention::All(max_bytes)).await?;
+    Ok((integrity, bytes.unwrap_or_default()))
 }
 
-/// The hash of the file at `url`, with its bytes when it is no larger than
-/// `max_retained_bytes`.
+/// Which bytes of a download [`read_hashed`] keeps.
+#[derive(Clone, Copy)]
+enum Retention {
+    Nothing,
+    /// The whole file when it is no larger than the limit. A larger file is
+    /// still read to its end and hashed.
+    IfAtMost(usize),
+    /// The whole file. A file larger than the limit is an error.
+    All(usize),
+}
+
+/// The hash of the file at `url`, with the bytes `retention` keeps.
 async fn read_hashed(
     http_client: &ThrottledClient,
     url: &str,
-    max_retained_bytes: Option<usize>,
+    retention: Retention,
 ) -> Result<(Integrity, Option<Vec<u8>>), ToolResolverError> {
     let failed =
         |error| ToolResolverError::Download { url: url.to_string(), error: Arc::new(error) };
@@ -129,15 +140,22 @@ async fn read_hashed(
         .and_then(reqwest::Response::error_for_status)
         .map_err(failed)?;
     let mut hasher = IntegrityOpts::new().algorithm(Algorithm::Sha256);
-    let mut bytes = max_retained_bytes.map(|_| Vec::new());
+    let mut bytes = (!matches!(retention, Retention::Nothing)).then(Vec::new);
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
         hasher.input(&chunk);
-        if let (Some(buffer), Some(max)) = (&mut bytes, max_retained_bytes) {
-            if buffer.len().saturating_add(chunk.len()) <= max {
+        let Some(buffer) = &mut bytes else {
+            continue;
+        };
+        match retention {
+            Retention::IfAtMost(max) | Retention::All(max)
+                if buffer.len().saturating_add(chunk.len()) <= max =>
+            {
                 buffer.extend_from_slice(&chunk);
-            } else {
-                bytes = None;
             }
+            Retention::All(max_bytes) => {
+                return Err(ToolResolverError::ArchiveTooLarge { url: url.to_string(), max_bytes });
+            }
+            Retention::IfAtMost(_) | Retention::Nothing => bytes = None,
         }
     }
     Ok((hasher.result(), bytes))

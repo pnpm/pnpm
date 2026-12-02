@@ -166,7 +166,6 @@ impl ToolRegistryResolver {
     }
 }
 
-/// An archive of a release, and whether the host installs it.
 struct Archive<'a> {
     /// The checksum GitHub reports, `sha256:<hex>`.
     digest: Option<&'a str>,

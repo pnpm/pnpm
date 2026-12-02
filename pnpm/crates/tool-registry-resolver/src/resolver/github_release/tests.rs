@@ -157,7 +157,7 @@ async fn the_command_is_found_in_each_platform_archive() {
     )
     .await;
     let result = resolve(&server, "kit-cli").await.unwrap();
-    assert_eq!(result.id.to_string(), "kit@gh-release:acme/kit@2.0.0");
+    assert_eq!(result.id.to_string(), "kit-cli@gh-release:acme/kit@2.0.0");
     assert_eq!(result.normalized_bare_specifier.as_deref(), Some("gh-release:acme/kit@^2"));
     assert_eq!(
         variants(result),
@@ -185,4 +185,27 @@ async fn a_release_without_an_asset_for_a_known_platform_is_an_error() {
     serve(&mut server, vec![("kit-source.tar.gz", tar_gz("kit", &[]), None)]).await;
     let error = resolve(&server, "kit-cli").await.unwrap_err();
     assert!(error.contains("has no asset built for a platform"), "{error}");
+}
+
+/// The command is the alias, so it is part of the package's identity: two
+/// aliases of one release lock two packages.
+#[tokio::test]
+async fn each_alias_locks_its_own_command() {
+    let mut server = Server::new_async().await;
+    let archive = tar_gz("kit", &[("first", 0o755), ("second", 0o755)]);
+    serve(&mut server, vec![("kit-linux-amd64.tar.gz", archive, None)]).await;
+    for alias in ["first", "second"] {
+        let result = resolve(&server, alias).await.unwrap();
+        assert_eq!(result.id.to_string(), format!("{alias}@gh-release:acme/kit@2.0.0"));
+        let LockfileResolution::Variations(variations) = result.resolution else {
+            panic!("a tool resolves to variations");
+        };
+        let LockfileResolution::Binary(binary) = &variations.variants[0].resolution else {
+            panic!("a variant is a binary resolution");
+        };
+        let BinarySpec::Map(commands) = &binary.bin else {
+            panic!("a tool names its commands");
+        };
+        assert_eq!(commands[alias], alias);
+    }
 }

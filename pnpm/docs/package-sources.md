@@ -141,7 +141,7 @@ pnpm picks the asset of each platform by its file name:
 
 The tool's command is the alias. pnpm downloads each platform's archive to find the program for it: the file named after the alias, or else the only program in the archive. A program released on its own is the command.
 
-Everything else works as for `aqua:`. The tool can only be a development dependency, and `pnpm-lock.yaml` records each platform's download URL, checksum, and program path, such as under `insta@gh-release:mitsuhiko/insta@1.49.0`. pnpm checks each download against the checksum GitHub reports for it.
+Everything else works as for `aqua:`. The tool can only be a development dependency, and `pnpm-lock.yaml` records each platform's download URL, checksum, and program path, such as under `cargo-insta@gh-release:mitsuhiko/insta@1.49.0`. pnpm checks each download against the checksum GitHub reports for it. When GitHub reports none, pnpm records the checksum of its first download.
 
 Added in: v12.27.0
 

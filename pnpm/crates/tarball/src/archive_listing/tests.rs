@@ -83,3 +83,21 @@ fn a_zip_keeps_its_paths_and_reads_unix_modes() {
 fn a_program_is_not_an_archive() {
     assert_eq!(list_archive_files(b"\x7fELF", BinaryArchive::File, "u").unwrap(), []);
 }
+
+#[test]
+fn a_zip_link_is_not_listed() {
+    let mut buffer = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(Cursor::new(&mut buffer));
+        let options = zip::write::FileOptions::<()>::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .system(zip::System::Unix);
+        writer.add_symlink("bin/tool", "../real-tool", options).unwrap();
+        writer
+            .start_file("real-tool", options.unix_permissions(0o755))
+            .unwrap();
+        writer.finish().unwrap();
+    }
+    let files = list_archive_files(&buffer, BinaryArchive::Zip, "u");
+    assert_eq!(files.unwrap(), [file("real-tool", true)]);
+}

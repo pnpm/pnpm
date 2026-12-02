@@ -75,6 +75,8 @@ const OTHER_SYSTEMS: [&str; 11] = [
     "wasi",
     "emscripten",
 ];
+/// Words of a release's installer programs, which are not the tool.
+const INSTALLERS: [&str; 2] = ["setup", "installer"];
 const AMD64: [&str; 2] = ["amd64", "x64"];
 const ARM64: [&str; 2] = ["arm64", "aarch64"];
 const UNIVERSAL: [&str; 3] = ["universal", "universal2", "all"];
@@ -186,27 +188,55 @@ fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
             .filter(|token| !token.is_empty())
             .collect(),
     );
+    if tokens.has_any(&INSTALLERS) {
+        return None;
+    }
     let goos = tokens.system()?;
-    let (goarchs, is_universal) = tokens.architectures(goos)?;
+    let goarchs = tokens.architectures(goos)?;
+    let is_universal = goarchs.len() > 1;
     let libc = tokens.libc();
     let is_fallback = is_universal || (goos == "windows" && libc == Some(Libc::Glibc));
     Some(NamedPlatform { goos, goarchs, libc, is_fallback })
 }
 
 /// The lowercase name without the tool's names, with `x86_64` spelled as
-/// one token.
+/// one token. A tool name is removed only where delimiters surround it, and
+/// the longest first, so `x` leaves `linux` whole and `wasm-pack` goes
+/// before `pack`.
 fn platform_text(name: &str, tool_names: &[&str]) -> String {
-    let mut text = name.to_ascii_lowercase();
-    for tool_name in tool_names
+    let mut tool_names: Vec<String> = tool_names
         .iter()
         .filter(|tool_name| !tool_name.is_empty())
-    {
-        text = text.replace(&tool_name.to_ascii_lowercase(), "-");
+        .map(|tool_name| tool_name.to_ascii_lowercase())
+        .collect();
+    tool_names.sort_by_key(|tool_name| std::cmp::Reverse(tool_name.len()));
+    let mut text = name.to_ascii_lowercase();
+    for tool_name in &tool_names {
+        text = without_word(&text, tool_name);
     }
     text.replace("x86_64", "amd64").replace("x86-64", "amd64")
 }
 
-/// The words of an asset name.
+/// `text` with each occurrence of `word` that no letter or digit adjoins
+/// replaced by a delimiter.
+fn without_word(text: &str, word: &str) -> String {
+    let is_boundary = |character: Option<char>| {
+        character.is_none_or(|character| !character.is_ascii_alphanumeric())
+    };
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(word) {
+        let end = start + word.len();
+        let before = rest[..start].chars().next_back();
+        let after = rest[end..].chars().next();
+        result.push_str(&rest[..start]);
+        result.push_str(if is_boundary(before) && is_boundary(after) { "-" } else { word });
+        rest = &rest[end..];
+    }
+    result.push_str(rest);
+    result
+}
+
 struct Tokens<'a>(Vec<&'a str>);
 
 impl Tokens<'_> {
@@ -233,19 +263,17 @@ impl Tokens<'_> {
         }
     }
 
-    /// The architectures a build for `goos` runs on, and whether it is a
+    /// The architectures a build for `goos` runs on: one, or both for a
     /// universal macOS build.
-    fn architectures(&self, goos: &str) -> Option<(Vec<&'static str>, bool)> {
+    fn architectures(&self, goos: &str) -> Option<Vec<&'static str>> {
         let goarchs: Vec<&'static str> = [("amd64", &AMD64), ("arm64", &ARM64)]
             .into_iter()
             .filter(|(_, names)| self.has_any(&names[..]))
             .map(|(goarch, _)| goarch)
             .collect();
         match goarchs.as_slice() {
-            [_] if !self.has_any(&OTHER_ARCHITECTURES) => Some((goarchs, false)),
-            [] if goos == "darwin" && self.has_any(&UNIVERSAL) => {
-                Some((vec!["amd64", "arm64"], true))
-            }
+            [_] if !self.has_any(&OTHER_ARCHITECTURES) => Some(goarchs),
+            [] if goos == "darwin" && self.has_any(&UNIVERSAL) => Some(vec!["amd64", "arm64"]),
             _ => None,
         }
     }
@@ -310,17 +338,22 @@ fn program_path(
         if is_windows { file_name(file).ends_with(".exe") } else { file.executable }
     };
     let wanted = if is_windows { format!("{command}.exe") } else { command.to_string() };
-    let named: Vec<&ArchiveFile> = files
-        .iter()
-        .filter(|file| file_name(file) == wanted.to_ascii_lowercase())
-        .collect();
+    let is_named = |file: &&ArchiveFile| file_name(file) == wanted.to_ascii_lowercase();
     let programs: Vec<&ArchiveFile> = files
         .iter()
         .filter(is_program)
         .collect();
-    match (named.as_slice(), programs.as_slice()) {
-        ([file], _) | ([], [file]) => Ok(file.path.clone()),
-        (_, programs) => Err(programs
+    let named_programs: Vec<&ArchiveFile> = programs
+        .iter()
+        .copied()
+        .filter(is_named)
+        .collect();
+    // An archive made on Windows marks no file as a program, so a file named
+    // after the command is taken when nothing is marked.
+    let named_files: Vec<&ArchiveFile> = files.iter().filter(is_named).collect();
+    match (named_programs.as_slice(), programs.as_slice(), named_files.as_slice()) {
+        ([file], _, _) | ([], [file], _) | ([], [], [file]) => Ok(file.path.clone()),
+        (_, programs, _) => Err(programs
             .iter()
             .map(|file| file.path.clone())
             .collect()),

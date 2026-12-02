@@ -36,7 +36,7 @@ impl Resolved<'_> {
         spec: &ToolSpec<'_>,
         published_at: Option<String>,
     ) -> ResolveResult {
-        let name = spec.short_name();
+        let name = package_name(spec, wanted_dependency);
         let version = self.version
             .rsplit('@')
             .next()
@@ -63,6 +63,20 @@ impl Resolved<'_> {
                 ..Default::default()
             },
         }
+    }
+}
+
+/// The name a tool is locked and installed under. An `aqua:` tool's commands
+/// come from the registry, so it is named after its registry name. A
+/// `gh-release:` tool's command is the alias, which therefore has to be part
+/// of the package's identity.
+pub(super) fn package_name<'a>(
+    spec: &ToolSpec<'a>,
+    wanted_dependency: &'a WantedDependency,
+) -> &'a str {
+    match (spec.source, wanted_dependency.alias.as_deref()) {
+        (ToolSource::GitHubRelease, Some(alias)) => alias,
+        _ => spec.short_name(),
     }
 }
 

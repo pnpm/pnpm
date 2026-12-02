@@ -85,7 +85,11 @@ fn list_zip_files(buffer: &[u8], url: &str) -> Result<Vec<ArchiveFile>, TarballE
         let Some(path) = zip_entry_path(&entry, url, None, None)? else {
             continue;
         };
-        let mode = entry.unix_mode().unwrap_or(0o644) & 0o777;
+        let mode = entry.unix_mode().unwrap_or(0o644);
+        // Extraction stores a link's target as file content.
+        if mode & 0o170_000 == 0o120_000 {
+            continue;
+        }
         let executable = file_mode::is_executable(pnpm_fs::FileMode::from_mode(mode));
         files.push(ArchiveFile { path, executable });
     }

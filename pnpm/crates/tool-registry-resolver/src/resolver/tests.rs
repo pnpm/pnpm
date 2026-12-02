@@ -686,3 +686,22 @@ async fn hash_with_limit_drops_buffer_when_download_exceeds_limit() {
     assert_eq!(cached_count.load(std::sync::atomic::Ordering::SeqCst), 0);
     download_mock.assert_async().await;
 }
+
+#[tokio::test]
+async fn an_archive_larger_than_the_limit_is_an_error() {
+    let mut server = Server::new_async().await;
+    server
+        .mock("GET", "/download/large-archive")
+        .with_body(b"0123456789abcdef".as_slice())
+        .create_async()
+        .await;
+    let client = ThrottledClient::new_for_installs();
+    let url = format!("{}/download/large-archive", server.url());
+    let error = crate::resolver::hashing::download_with_hash(&client, &url, 4)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, crate::error::ToolResolverError::ArchiveTooLarge { max_bytes: 4, .. }),
+        "{error}",
+    );
+}

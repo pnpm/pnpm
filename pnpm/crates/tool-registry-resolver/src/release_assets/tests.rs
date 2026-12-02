@@ -211,3 +211,30 @@ fn a_program_released_on_its_own_is_stored_under_the_command_name() {
     assert_eq!(command_path("linux", Format::File, &[]).unwrap(), "tool");
     assert_eq!(command_path("windows", Format::Gz, &[]).unwrap(), "tool.exe");
 }
+
+/// A tool name is removed only as a whole word: the alias `x` leaves
+/// `linux` and `x86_64` intact, and `wasm-pack` is removed before `pack`.
+#[test]
+fn a_tool_name_is_removed_only_as_a_whole_word() {
+    let short = release("v1", &["x-linux-x86_64.tar.gz"]);
+    assert_eq!(chosen(&short, &["x", "x"]), pairs(&[("linux-amd64", "x-linux-x86_64.tar.gz")]));
+    let overlapping = release("v1", &["wasm-pack-linux-x86_64.tar.gz"]);
+    assert_eq!(
+        chosen(&overlapping, &["pack", "wasm-pack"]),
+        pairs(&[("linux-amd64", "wasm-pack-linux-x86_64.tar.gz")]),
+    );
+}
+
+#[test]
+fn an_installer_program_is_not_the_tool() {
+    let release = release("v1", &["tool-windows-amd64.zip", "tool-windows-amd64-setup.exe"]);
+    assert_eq!(chosen(&release, &["tool"]), pairs(&[("windows-amd64", "tool-windows-amd64.zip")]));
+}
+
+#[test]
+fn a_file_named_after_the_command_is_taken_only_when_no_program_is_marked() {
+    let files = [file("completions/tool", false), file("bin/actual", true)];
+    assert_eq!(command_path("linux", Format::TarGz, &files).unwrap(), "bin/actual");
+    let files = [file("README.md", false), file("dir/tool", false)];
+    assert_eq!(command_path("linux", Format::Zip, &files).unwrap(), "dir/tool");
+}
