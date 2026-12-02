@@ -73,7 +73,6 @@ A fact about one value travels in the value's type, not in a precondition that e
 - Creusot does not know what a string literal holds, so `text == ".."` proves nothing about `text`. Classify the string by its characters instead, as `segment_kind` in `pnpm-relative-path` does with `split_first_char`.
 - A proof over a generic `T: OrdLogic` has the laws of `PartialOrdLogic` from its `<` and `<=`, but the totality law `lt_log_total` only once the goal names an item of `OrdLogic` itself. Name `cmp_log` in a postcondition, as `past` in `pnpm-intervals` does.
 - Re-associating `concat` is a step the solvers can miss. Cite `Seq::concat_assoc` for it rather than leaving it to search.
-- `cargo creusot --dry-run-why3find` prints the `why3find` command it runs. Run that command with `-X` and the failed `.coma` file to print the goal and its context.
 
 ## What is trusted
 
