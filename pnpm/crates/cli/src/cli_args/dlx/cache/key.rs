@@ -9,6 +9,10 @@ use pnpm_config::{
 };
 use pnpm_crypto_hash::create_short_hash;
 use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    ToolSource,
+};
 use serde_json::{
     Value,
     json,
@@ -24,8 +28,8 @@ pub(in crate::cli_args::dlx) struct CacheKeyInputs<'a> {
     pub allow_build: &'a [AllowBuildSelector<'a>],
     pub supported_architectures: Option<&'a SupportedArchitectures>,
     pub engine: Option<&'a str>,
-    /// `ghReleaseTools`, which decides what a `gh-release:` tool downloads
-    /// and which program is its command.
+    /// `ghReleaseTools`, which decides what a requested `gh-release:` tool
+    /// downloads and which program is its command.
     pub release_tools: Option<&'a BTreeMap<String, ReleaseToolEntry>>,
     pub policy: CachePolicyInputs<'a>,
 }
@@ -118,8 +122,9 @@ pub(in crate::cli_args::dlx) struct TrustPolicyInput<'a> {
 
 /// Build the `dlx` cache key from the sorted package specs, sorted
 /// registries, normalized `--allow-build` selectors, each non-empty
-/// `supportedArchitectures` axis, the `ghReleaseTools` entries, active
-/// resolution/security policies, and the Node.js engine name.
+/// `supportedArchitectures` axis, the `ghReleaseTools` entries of the
+/// requested tools, active resolution/security policies, and the Node.js
+/// engine name.
 ///
 /// Keys on the raw specs (after `catalog:` expansion) and uses
 /// [`create_short_hash`]; the `dlx` caches are not shared across major CLI
@@ -140,7 +145,8 @@ pub(in crate::cli_args::dlx) fn create_cache_key(inputs: &CacheKeyInputs<'_>) ->
         args.push(json!({ "allowBuild": normalized_allow }));
     }
     args.extend(architecture_key_inputs(inputs.supported_architectures));
-    if let Some(release_tools) = inputs.release_tools.filter(|tools| !tools.is_empty()) {
+    let release_tools = requested_release_tools(inputs);
+    if !release_tools.is_empty() {
         args.push(json!({ "ghReleaseTools": release_tools }));
     }
     args.extend(policy_key_inputs(&inputs.policy));
@@ -148,6 +154,24 @@ pub(in crate::cli_args::dlx) fn create_cache_key(inputs: &CacheKeyInputs<'_>) ->
     // records no engine at all.
     args.push(json!({ "engine": inputs.engine }));
     create_short_hash(&serde_json::to_string(&args).expect("serialize cache key inputs"))
+}
+
+/// The `ghReleaseTools` entries of the repositories the requested packages
+/// name with `gh-release:`. No other entry reaches the install: a tool
+/// cannot be a dependency of a package.
+fn requested_release_tools<'a>(
+    inputs: &CacheKeyInputs<'a>,
+) -> BTreeMap<&'a str, &'a ReleaseToolEntry> {
+    let Some(release_tools) = inputs.release_tools else {
+        return BTreeMap::new();
+    };
+    inputs.pkgs
+        .iter()
+        .filter_map(|pkg| RegistryToolRequest::from_selector(pkg))
+        .filter(|(_, request)| request.source == ToolSource::GitHubRelease)
+        .filter_map(|(_, request)| release_tools.get_key_value(request.name))
+        .map(|(repository, entry)| (repository.as_str(), entry))
+        .collect()
 }
 
 /// Canonicalize `--allow-build` selectors: when the same package name is

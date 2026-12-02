@@ -303,24 +303,33 @@ fn create_cache_key_changes_with_package_extensions() {
 }
 
 /// A cached install of a `gh-release:` tool holds the asset and the command
-/// one workspace's `ghReleaseTools` named.
+/// one workspace's `ghReleaseTools` named. An entry of a repository no
+/// requested tool is from decides nothing about the install.
 #[test]
-fn create_cache_key_changes_with_release_tools() {
-    let pkgs = ["gh-release:acme/kit".to_string()];
+fn create_cache_key_changes_with_the_release_tool_entries_of_the_requested_tools() {
     let registries = regs("https://registry.npmjs.org/");
-    let base = create_cache_key(&CacheKeyInputs::new(&pkgs, &registries));
-    let key_with = |tools: serde_json::Value| {
+    let key_of = |pkg: &str, tools: serde_json::Value| {
+        let pkgs = [pkg.to_string()];
         let tools = serde_json::from_value(tools).expect("ghReleaseTools");
         create_cache_key(&CacheKeyInputs {
             release_tools: Some(&tools),
             ..CacheKeyInputs::new(&pkgs, &registries)
         })
     };
-    let named = key_with(serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
-    let renamed = key_with(serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}-static"}}));
-    assert_eq!(base, key_with(serde_json::json!({})));
-    assert_ne!(base, named);
-    assert_ne!(named, renamed);
+    let named = serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}"}});
+    let renamed = serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}-static"}});
+    let with_other = serde_json::json!({
+        "acme/kit": {"asset": "kit-{{.OS}}"},
+        "acme/other": {"asset": "other-{{.OS}}"},
+    });
+    for tool in ["gh-release:acme/kit", "kit-cli@gh-release:acme/kit@^2"] {
+        let base = key_of(tool, serde_json::json!({}));
+        assert_ne!(base, key_of(tool, named.clone()), "{tool}");
+        assert_ne!(key_of(tool, named.clone()), key_of(tool, renamed.clone()), "{tool}");
+        assert_eq!(key_of(tool, named.clone()), key_of(tool, with_other.clone()), "{tool}");
+    }
+    let unrelated = key_of("cowsay", serde_json::json!({}));
+    assert_eq!(unrelated, key_of("cowsay", with_other));
 }
 
 #[test]
