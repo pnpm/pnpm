@@ -97,7 +97,7 @@ pub fn lowered(low: Seq<usize>, later: Seq<usize>, node: Int, bound: Int) -> boo
 
 /// Each list in `lists` holds exactly the nodes `labels` gives its index,
 /// each once.
-#[logic(open)]
+#[logic(open, inline)]
 pub fn listed(labels: Seq<usize>, lists: Seq<Vec<usize>>) -> bool {
     pearlite! {
         (forall<component, position> 0 <= component && component < lists.len()
