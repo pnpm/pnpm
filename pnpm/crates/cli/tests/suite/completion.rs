@@ -301,7 +301,9 @@ fn completion_server_completes_ci_aliases() {
 
 #[test]
 fn completion_server_completes_clean_install_alias() {
+    let project = TempDir::new().unwrap();
     let output = pacquet()
+        .with_current_dir(project.path())
         .with_args(["completion-server", "--", "pnpm", "clean-install"])
         .output()
         .expect("run pnpm completion-server");
@@ -312,7 +314,9 @@ fn completion_server_completes_clean_install_alias() {
 
 #[test]
 fn completion_server_completes_ic_alias() {
+    let project = TempDir::new().unwrap();
     let output = pacquet()
+        .with_current_dir(project.path())
         .with_args(["completion-server", "--", "pnpm", "ic"])
         .output()
         .expect("run pnpm completion-server");
@@ -323,7 +327,9 @@ fn completion_server_completes_ic_alias() {
 
 #[test]
 fn completion_server_completes_install_clean_alias() {
+    let project = TempDir::new().unwrap();
     let output = pacquet()
+        .with_current_dir(project.path())
         .with_args(["completion-server", "--", "pnpm", "install-clean"])
         .output()
         .expect("run pnpm completion-server");
@@ -334,7 +340,9 @@ fn completion_server_completes_install_clean_alias() {
 
 #[test]
 fn completion_server_filters_command_prefixes() {
+    let project = TempDir::new().unwrap();
     let output = pacquet()
+        .with_current_dir(project.path())
         .with_args(["completion-server", "--", "pnpm", "inst"])
         .output()
         .expect("run pnpm completion-server");

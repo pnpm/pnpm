@@ -12,6 +12,9 @@ on:
     paths:
       - 'pnpm/**/*.rs'
       - 'pnpr/**/*.rs'
+      - '.config/tools/**'
+      - '.github/actions/dev-tools/**'
+      - '.github/workflows/pacquet-codecov.yml'
   push:
     branches:
       - main
@@ -68,11 +71,6 @@ jobs:
       - name: Install Rust Toolchain
         uses: $/.github/actions/rustup
 
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: cargo-llvm-cov
-
       - name: Install Python for ecosystem tests
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7.1.0  v6
         with:
@@ -114,6 +112,9 @@ jobs:
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           install: false
+
+      - name: Install cargo-llvm-cov
+        uses: $/.github/actions/dev-tools
 
       - name: Cache pnpm
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

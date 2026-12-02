@@ -4,6 +4,7 @@
   "scripts": {
     "bump": "node .github/scripts/bump.mjs",
     "prepare": "node .config/githooks/install.mjs",
+    "install:tools": "pn --dir .config/tools install --frozen-lockfile",
     "lint": "pn spellcheck && pn lint:meta && pn check:versioning && pn lint:ts",
     "spellcheck": "cspell \"**/*.ts\" \"**/README.md\" \".changeset/*.md\" --no-progress",
     "lint:prose": "node .github/scripts/lint-prose.mjs",

@@ -1,0 +1,11 @@
+lockfile:
+  format: v13
+  includeResolutionSettings: true
+
+minimumReleaseAge: 1440 # At least a day
+
+# The pnpm version that package.json pins. .config/pnpm/policies.yaml exempts
+# the repository's own packages the same way.
+minimumReleaseAgeExclude:
+  - '@pnpm/*'
+  - pnpm
