@@ -549,7 +549,6 @@ async fn fetch_binary_resolution_to_cas_reuses_mem_cache_and_rejects_mismatch() 
     assert!(file_paths.contains_key("bin/tool"));
     assert!(file_paths.contains_key("package.json"));
 
-    // Gzipped single-file binary is stored decompressed.
     let gz_bytes = {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         std::io::Write::write_all(&mut encoder, b"gzipped-bin").unwrap();

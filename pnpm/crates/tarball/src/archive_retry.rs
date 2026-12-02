@@ -123,7 +123,7 @@ fn retry_error_code(err: &TarballError) -> Option<&'static str> {
         TarballError::OffAllowlist { .. } => "ERR_PNPM_REGISTRY_OFF_ALLOWLIST",
         TarballError::Checksum(_) => "ERR_PNPM_TARBALL_INTEGRITY",
         TarballError::DecodeGzip(_) => "ERR_PNPM_TARBALL_GZIP",
-        TarballError::DecodeXz { .. } => "ERR_PNPM_TARBALL_XZ",
+        TarballError::DecompressDownload { .. } => "ERR_PNPM_TARBALL_DECOMPRESS",
         TarballError::ReadTarballEntries(_) => "ERR_PNPM_TARBALL_TAR",
         TarballError::ParseBundledManifest { .. } => "ERR_PNPM_TARBALL_EXTRACT",
         TarballError::ReadLocalTarball { .. } => "ERR_PNPM_TARBALL_FILE",

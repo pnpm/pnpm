@@ -19,11 +19,8 @@ use pnpm_reporter::Reporter;
 use pnpm_store_dir::{
     PackageFilesIndex,
     StoreDir,
-};
-use zune_inflate::{
-    DeflateDecoder,
-    DeflateOptions,
-    errors::DecodeErrorStatus,
+    WriteCasFileFromReaderError,
+    WrittenFile,
 };
 
 /// The mode a single-file download is stored with.
@@ -101,46 +98,41 @@ impl OwnedDownloadLayout {
             Self::GzFile { path } => {
                 store_gzipped_file(buffer, (package_url, path), store_dir, limits)
             }
-            Self::TarXz => super::tar_xz::extract_tar_xz(
-                (buffer, package_url),
-                store_dir,
-                ignore_file_pattern,
-                limits,
-            ),
+            Self::TarXz => {
+                super::tar_xz::extract_tar_xz(buffer, store_dir, ignore_file_pattern, limits)
+            }
         }
     }
 }
 
-/// Store the decompressed `buffer` in the CAS as the executable file `path`.
+/// Store the decompressed `buffer` in the CAS as the executable file `path`,
+/// streaming every gzip member through without holding the program in
+/// memory.
 pub(super) fn store_gzipped_file(
     buffer: &[u8],
     (package_url, path): (&str, &str),
     store_dir: &StoreDir,
     limits: TarLimits,
 ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
-    let program = gunzip(buffer, limits)?;
-    store_single_file(&program, package_url, path, store_dir, limits)
-}
-
-/// Decompress a gzipped program, refusing to inflate past the payload
-/// ceiling of `limits`.
-fn gunzip(buffer: &[u8], limits: TarLimits) -> Result<Vec<u8>, TarballError> {
+    let path = program_path(path)
+        .ok_or_else(|| outside_package(package_url.to_string(), path.to_string()))?;
     let max_payload = limits.max_payload();
-    let mut options = DeflateOptions::default()
-        .set_confirm_checksum(true)
-        .set_limit(usize::try_from(max_payload).unwrap_or(usize::MAX));
-    let size_hint = crate::extract::gzip_isize_hint(buffer);
-    if let Some(size) = crate::extract::bounded_gzip_size_hint(size_hint) {
-        options = options.set_size_hint(size);
-    }
-    DeflateDecoder::new_with_options(buffer, options)
-        .decode_gzip()
-        .map_err(|error| match error.error {
-            DecodeErrorStatus::OutputLimitExceeded(..) => {
+    let mut program =
+        crate::BoundedReader::new(flate2::read::MultiGzDecoder::new(buffer), max_payload);
+    let written = store_dir
+        .write_cas_file_from_reader(&mut program, true, None)
+        .map_err(|error| match error {
+            WriteCasFileFromReaderError::Read(error)
+                if error.kind() == std::io::ErrorKind::FileTooLarge =>
+            {
                 TarballError::ArchiveLimit(crate::ArchiveLimit::Payload(max_payload))
             }
-            _ => TarballError::DecodeGzip(error),
-        })
+            WriteCasFileFromReaderError::Read(source) => {
+                TarballError::DecompressDownload { url: package_url.to_string(), source }
+            }
+            WriteCasFileFromReaderError::Write(error) => TarballError::WriteCasFile(error),
+        })?;
+    Ok(index_program(path, written))
 }
 
 /// Store `buffer` in the CAS as the executable file `path`.
@@ -151,22 +143,8 @@ pub(super) fn store_single_file(
     store_dir: &StoreDir,
     limits: TarLimits,
 ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
-    let segments = crate::extract::archive_entry_segments(path)
-        .map(|segments| {
-            segments
-                .into_iter()
-                .filter(|segment| *segment != ".")
-                .collect::<Vec<_>>()
-        })
-        .filter(|segments| !segments.is_empty());
-    let Some(segments) = segments else {
-        return Err(TarballError::PathTraversal {
-            url: package_url.to_string(),
-            entry_path: path.to_string(),
-            reason: "the path of a single-file download is absolute or escapes the package",
-        });
-    };
-    let path = segments.join("/");
+    let path = program_path(path)
+        .ok_or_else(|| outside_package(package_url.to_string(), path.to_string()))?;
     let size = buffer.len() as u64;
     crate::extract::TarBudget::new(limits).announce_file(size)?;
     let written = write_zip_entry_to_cas(
@@ -177,10 +155,32 @@ pub(super) fn store_single_file(
         store_dir,
         true,
     )?;
+    Ok(index_program(path, written))
+}
+
+/// `path` in its clean form, or `None` when it is absolute or leaves the
+/// package.
+fn program_path(path: &str) -> Option<String> {
+    let segments = crate::extract::archive_entry_segments(path)?
+        .into_iter()
+        .filter(|segment| *segment != ".")
+        .collect::<Vec<_>>();
+    (!segments.is_empty()).then(|| segments.join("/"))
+}
+
+fn outside_package(url: String, entry_path: String) -> TarballError {
+    TarballError::PathTraversal {
+        url,
+        entry_path,
+        reason: "the path of a single-file download is absolute or escapes the package",
+    }
+}
+
+fn index_program(path: String, written: WrittenFile) -> (pnpm_fs::CasPaths, PackageFilesIndex) {
     let info = written.index_entry(EXECUTABLE_MODE, checked_now());
     let mut extracted = ExtractedEntries::with_capacity(1);
     extracted.insert(path, (written.file, info));
-    Ok((extracted.cas_paths, extracted.files_index))
+    (extracted.cas_paths, extracted.files_index)
 }
 
 /// Fetch a release download and store it by its [`DownloadLayout`].

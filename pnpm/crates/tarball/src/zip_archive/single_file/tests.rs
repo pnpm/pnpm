@@ -70,6 +70,16 @@ fn a_gzipped_download_is_stored_decompressed() {
 }
 
 #[test]
+fn every_member_of_a_gzipped_download_is_stored() {
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
+    let download = [gzip(b"#!/bin/sh\n"), gzip(b"echo ok\n")].concat();
+    let (paths, _) =
+        store_gzipped_file(&download, (URL, "tool"), &store_dir, TarLimits::default()).unwrap();
+    assert_eq!(std::fs::read(&paths["tool"].path).unwrap(), b"#!/bin/sh\necho ok\n");
+}
+
+#[test]
 fn a_gzipped_download_may_not_inflate_past_the_payload_limit() {
     let directory = tempdir().unwrap();
     let store_dir = StoreDir::from(directory.path().to_path_buf());
@@ -86,5 +96,5 @@ fn a_download_that_is_not_gzip_is_rejected() {
     let directory = tempdir().unwrap();
     let store_dir = StoreDir::from(directory.path().to_path_buf());
     let error = store_gzipped_file(b"not gzip", (URL, "tool"), &store_dir, TarLimits::default());
-    assert!(matches!(error, Err(TarballError::DecodeGzip(_))), "{error:?}");
+    assert!(matches!(error, Err(TarballError::DecompressDownload { .. })), "{error:?}");
 }

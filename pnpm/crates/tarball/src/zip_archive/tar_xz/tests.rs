@@ -1,7 +1,4 @@
-use super::{
-    extract_tar_xz,
-    unxz,
-};
+use super::extract_tar_xz;
 use crate::{
     ArchiveLimit,
     TarLimits,
@@ -11,8 +8,6 @@ use pnpm_store_dir::StoreDir;
 use pretty_assertions::assert_eq;
 use std::io::Write;
 use tempfile::tempdir;
-
-const URL: &str = "https://example.test/tool-linux-amd64.tar.xz";
 
 fn tar_xz(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
     let mut tar = tar::Builder::new(Vec::new());
@@ -38,8 +33,7 @@ fn the_entries_are_stored_without_the_top_level_directory() {
         ("tool-1.0.0/bin/tool", b"#!/bin/sh\n", 0o755),
         ("tool-1.0.0/README.md", b"readme", 0o644),
     ]);
-    let (paths, index) =
-        extract_tar_xz((&archive, URL), &store_dir, None, TarLimits::default()).unwrap();
+    let (paths, index) = extract_tar_xz(&archive, &store_dir, None, TarLimits::default()).unwrap();
     let mut keys = paths.keys().collect::<Vec<_>>();
     keys.sort();
     assert_eq!(keys, ["README.md", "bin/tool"]);
@@ -49,12 +43,12 @@ fn the_entries_are_stored_without_the_top_level_directory() {
 
 #[test]
 fn an_archive_may_not_decode_past_the_limit() {
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
     let archive = tar_xz(&[("tool/big", &vec![0; 64 * 1024], 0o644)]);
-    let mut limits = TarLimits::new(1024);
-    limits.max_non_payload = 1024;
-    let error = unxz(&archive, URL, limits);
+    let error = extract_tar_xz(&archive, &store_dir, None, TarLimits::new(1024));
     assert!(
-        matches!(error, Err(TarballError::ArchiveLimit(ArchiveLimit::Payload(2048)))),
+        matches!(error, Err(TarballError::ArchiveLimit(ArchiveLimit::Payload(1024)))),
         "{error:?}",
     );
 }
@@ -63,6 +57,6 @@ fn an_archive_may_not_decode_past_the_limit() {
 fn a_download_that_is_not_xz_is_rejected() {
     let directory = tempdir().unwrap();
     let store_dir = StoreDir::from(directory.path().to_path_buf());
-    let error = extract_tar_xz((b"not xz", URL), &store_dir, None, TarLimits::default());
-    assert!(matches!(error, Err(TarballError::DecodeXz { .. })), "{error:?}");
+    let error = extract_tar_xz(b"not xz", &store_dir, None, TarLimits::default());
+    assert!(matches!(error, Err(TarballError::ReadTarballEntries(_))), "{error:?}");
 }
