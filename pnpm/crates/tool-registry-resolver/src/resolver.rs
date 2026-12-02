@@ -417,6 +417,7 @@ impl ToolRegistryResolver {
                     boxed(ToolResolverError::NotInstallable { name, version, reason })
                 })?;
         if downloads.is_empty() {
+            self.check_required(&[], spec.name, &version)?;
             let name = spec.name.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
         }

@@ -36,7 +36,7 @@ use crate::{
         Download,
         archive_of,
         download,
-        is_for,
+        may_be_for,
         variants,
     },
 };
@@ -103,7 +103,7 @@ impl ToolRegistryResolver {
         for found in release_assets(release, self.release_targets(), &tool_names(name, command)) {
             match found {
                 Ok(asset) => matched.push(asset),
-                Err((target, reason)) if is_for(&target, &host) => {
+                Err((target, reason)) if may_be_for(&target, &host) => {
                     host_error = host_error.or(Some(reason));
                 }
                 Err((_, reason)) => other_error = other_error.or(Some(reason)),
@@ -151,7 +151,7 @@ impl ToolRegistryResolver {
                 self.resolve_targets
                     .as_deref()
                     .is_none_or(|platforms| {
-                        platforms.iter().any(|platform| is_for(target, platform))
+                        platforms.iter().any(|platform| may_be_for(target, platform))
                     })
             })
             .collect()
@@ -178,7 +178,7 @@ impl ToolRegistryResolver {
                     format: *format,
                     is_for_host: false,
                 });
-            archive.is_for_host |= is_for(target, &host);
+            archive.is_for_host |= may_be_for(target, &host);
         }
         let listings = futures_util::future::try_join_all(
             archives

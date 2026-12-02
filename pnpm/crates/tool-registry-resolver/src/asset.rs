@@ -64,6 +64,24 @@ pub struct Asset {
     pub commands: BTreeMap<String, String>,
 }
 
+impl Asset {
+    /// The name of the downloaded file: the release asset's name, or the
+    /// last segment of the URL's path.
+    #[must_use]
+    pub fn file_name(&self) -> &str {
+        match &self.source {
+            Source::ReleaseAsset(name) => name,
+            Source::Url(url) => {
+                let path = url
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap_or(url);
+                path.rsplit('/').next().unwrap_or(path)
+            }
+        }
+    }
+}
+
 /// The download of `entry` for `target`, or `None` when the entry does not
 /// list the target. `entry` holds the fields of one version on `target`.
 pub fn asset_for(

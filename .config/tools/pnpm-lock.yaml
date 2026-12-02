@@ -349,11 +349,6 @@ snapshots:
 								"cpu": "arm64",
 								"os": "linux",
 							},
-							{
-								"cpu": "arm64",
-								"libc": "musl",
-								"os": "linux",
-							},
 						],
 					},
 					{
