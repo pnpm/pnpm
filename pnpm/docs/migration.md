@@ -52,3 +52,7 @@ By default, pnpm links dependencies from the [global virtual store](./global-vir
 ### A filter that matches no project fails
 
 [`failIfNoMatch`](./workspaces.md#failifnomatch) is on by default. A command exits with code 1 when its `--filter` or `--filter-prod` selectors match no project. If a script expects such a command to succeed, pass `--no-fail-if-no-match` to it or set `failIfNoMatch: false` in `pnpm-workspace.yaml`. A recursive command without a filter that selects no project still succeeds, even with `--fail-if-no-match`.
+
+### `pnpm-lock.yaml` uses the `v13` format
+
+pnpm 13 writes `pnpm-lock.yaml` in the [`v13` format](./settings/store.md#lockfileformat), and a regular install converts a `v9` lockfile. Older pnpm versions may fail to read the converted lockfile, so update pnpm everywhere the project installs, CI included. pnpm 13 fails on `lockfile.format: v9`, so delete it from `pnpm-workspace.yaml`. Update tools that parse the lockfile to read the new format.
