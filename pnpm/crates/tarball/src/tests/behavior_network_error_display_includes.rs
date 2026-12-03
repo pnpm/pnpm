@@ -508,6 +508,21 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
         .await
         .expect_err("a different synthesized manifest must not reuse the legacy row");
     assert!(matches!(error, TarballError::NoOfflineTarball { .. }));
+
+    let as_bare_program = IngestTarballToStore {
+        store_projection: ArchiveStoreProjection::Package {
+            append_manifest: Some(crate::SynthesizedManifest {
+                bytes: manifest,
+                archive: pnpm_lockfile::BinaryArchive::File,
+            }),
+        },
+        ..ingest(manifest)
+    };
+    let error = as_bare_program
+        .run_without_mem_cache::<SilentReporter>()
+        .await
+        .expect_err("an unpacked archive must not be reused as the download stored as it is");
+    assert!(matches!(error, TarballError::NoOfflineTarball { .. }));
     drop(store_dir);
 }
 
