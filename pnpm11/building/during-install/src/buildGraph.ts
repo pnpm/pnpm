@@ -47,7 +47,7 @@ interface GraphWalkFrame<NodeId extends string> {
 interface GraphWalk<NodeId extends string> {
   graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>
   walked: Set<NodeId>
-  postorder: NodeId[]
+  visitOrder: NodeId[]
   frames: Array<GraphWalkFrame<NodeId>>
 }
 
@@ -61,21 +61,21 @@ export function buildGraph<NodeId extends string> (
 }
 
 /**
- * Returns the nodes reachable from `entryNodes` in postorder, dependencies before dependents.
+ * Returns the nodes reachable from `entryNodes` in post-order, dependencies before dependents.
  * Nodes missing from `graph` are already in node_modules and are skipped.
  */
 function walkGraph<NodeId extends string> (
   graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>,
   entryNodes: NodeId[]
 ): NodeId[] {
-  const walk: GraphWalk<NodeId> = { graph, walked: new Set(), postorder: [], frames: [] }
+  const walk: GraphWalk<NodeId> = { graph, walked: new Set(), visitOrder: [], frames: [] }
   for (const entry of entryNodes) {
     enterNode(walk, entry)
     while (walk.frames.length > 0) {
       stepWalk(walk)
     }
   }
-  return walk.postorder
+  return walk.visitOrder
 }
 
 function enterNode<NodeId extends string> (walk: GraphWalk<NodeId>, depPath: NodeId): void {
@@ -91,7 +91,7 @@ function stepWalk<NodeId extends string> (walk: GraphWalk<NodeId>): void {
     enterNode(walk, frame.children[frame.nextChildIndex++])
     return
   }
-  walk.postorder.push(frame.depPath)
+  walk.visitOrder.push(frame.depPath)
   walk.frames.pop()
 }
 
