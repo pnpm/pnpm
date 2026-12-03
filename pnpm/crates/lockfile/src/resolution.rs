@@ -1,9 +1,11 @@
 pub use git_hosted::is_git_hosted_tarball_url;
 pub use platform_selection::{
+    ByteOrder,
     PlatformSelector,
     node_archive_cpu,
     retain_platform_variants,
     select_platform_variant,
+    selector_cpu,
 };
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
 pub use registry::{

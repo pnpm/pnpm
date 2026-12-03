@@ -136,7 +136,11 @@ pub fn host_target_arch() -> &'static str {
     }
     #[cfg(not(target_family = "wasm"))]
     {
-        std::env::consts::ARCH
+        match std::env::consts::ARCH {
+            // Rust's `target_arch` is `powerpc64` for both POWER byte orders.
+            "powerpc64" if cfg!(target_endian = "little") => "powerpc64le",
+            arch => arch,
+        }
     }
 }
 

@@ -91,7 +91,7 @@ fn the_host_is_read_from_the_architecture_that_names_it_exactly() {
         host.host_platforms(),
         host.platforms(
             pnpm_detect_libc::host_platform(),
-            std::env::consts::ARCH,
+            pnpm_detect_libc::host_target_arch(),
             pnpm_detect_libc::detect().map_or("unknown", |libc| libc.as_str()),
         ),
     );

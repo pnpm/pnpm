@@ -2,6 +2,7 @@ use super::{
     BinaryArchive,
     BinaryResolution,
     BinarySpec,
+    ByteOrder,
     DirectoryResolution,
     GitResolution,
     LockfileFormError,
@@ -25,6 +26,7 @@ use super::{
     registry_server_type,
     revision_registry_tarball_url,
     select_platform_variant,
+    selector_cpu,
 };
 use crate::serialize_yaml;
 use pretty_assertions::assert_eq;
