@@ -4,6 +4,7 @@ import fs from 'fs'
 import http from 'http'
 import { type AddressInfo } from 'net'
 import path from 'path'
+import zlib from 'zlib'
 import { afterEach, expect, test } from '@jest/globals'
 import * as tar from 'tar'
 import tempy from 'tempy'
@@ -34,6 +35,7 @@ afterEach(async () => {
 
 test('node-gyp installs the headers of a tarball that matches its checksum', async () => {
   const headersTarball = await createHeadersTarball()
+  expect(zlib.gunzipSync(headersTarball).includes(`node-v${NODE_VERSION}/include/node/node.h`)).toBe(true)
   const distUrl = await serveDist({ headersTarball, shasums: shasumsOf(headersTarball) })
   const dirs = createInstallDirs()
 
