@@ -88,7 +88,7 @@ fn a_newer_sign_in_of_the_account_renews_the_write_window() {
         .unwrap()
         .token;
 
-    assert!(state.renew_session_writes(&session, &proof));
+    assert_eq!(state.renew_session_writes(&session, &proof).as_deref(), Some("alice"));
     let renewed = state.session_limits(&session).unwrap();
     assert!(renewed.writes_until.is_some());
     assert_eq!(
@@ -100,7 +100,7 @@ fn a_newer_sign_in_of_the_account_renews_the_write_window() {
         [grant],
     );
     assert!(state.session(&proof).is_err(), "a proof renews one session");
-    assert!(!state.renew_session_writes(&session, &proof));
+    assert_eq!(state.renew_session_writes(&session, &proof), None);
 }
 
 #[test]
@@ -111,11 +111,11 @@ fn only_a_writable_session_of_the_same_account_renews() {
     end_write_windows(&state);
     let other_account = sign_in(&state, "bob", DAY);
 
-    assert!(!state.renew_session_writes(&session, &other_account));
-    assert!(!state.renew_session_writes(&session, &stale_proof));
-    assert!(!state.renew_session_writes(&session, &session));
-    assert!(!state.renew_session_writes(&session, "pnpr_oidc_unknown"));
-    assert!(!state.renew_session_writes(&session, "123456"));
+    assert_eq!(state.renew_session_writes(&session, &other_account), None);
+    assert_eq!(state.renew_session_writes(&session, &stale_proof), None);
+    assert_eq!(state.renew_session_writes(&session, &session), None);
+    assert_eq!(state.renew_session_writes(&session, "pnpr_oidc_unknown"), None);
+    assert_eq!(state.renew_session_writes(&session, "123456"), None);
     assert_eq!(state.session_limits(&session).unwrap().writes_until, None);
     assert!(state.session(&other_account).is_ok(), "a refused proof stays valid");
 }
@@ -161,7 +161,7 @@ fn answering_a_challenge_at_the_account_limit_keeps_the_challenged_session() {
         .token;
 
     assert!(state.session(&next_to_expire).is_err(), "another session made room");
-    assert!(state.renew_session_writes(&challenged, &proof));
+    assert!(state.renew_session_writes(&challenged, &proof).is_some());
 }
 
 #[test]

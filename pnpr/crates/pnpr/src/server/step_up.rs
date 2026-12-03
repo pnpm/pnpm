@@ -47,22 +47,23 @@ const PROOF_HEADER: &str = "npm-otp";
 /// Refuse `request` when the browser session `raw` can only read and the
 /// request [needs a recent sign-in](needs_recent_sign_in). The refusal is the
 /// challenge. A request that proves a newer sign-in of the same account
-/// renews the session and passes. `Ok` holds whether it did.
+/// renews the session and passes. `Ok` then holds the account ID of the
+/// renewed session.
 ///
 /// The path is checked first, so a read costs no session lookup here.
 pub(super) fn require_writable_session(
     state: &AppState,
     raw: &str,
     request: &Request,
-) -> Result<bool, Response> {
+) -> Result<Option<String>, Response> {
     if !needs_recent_sign_in(request.method(), request.uri().path()) {
-        return Ok(false);
+        return Ok(None);
     }
     let oidc = &state.inner.identity.oidc;
     let can_only_read =
         oidc.session_limits(raw).is_some_and(|limits| limits.writes_until.is_none());
     if !can_only_read {
-        return Ok(false);
+        return Ok(None);
     }
     let proof = request
         .headers()
@@ -70,10 +71,10 @@ pub(super) fn require_writable_session(
         .map(HeaderValue::to_str)
         .and_then(Result::ok)
         .map(str::trim);
-    if proof.is_some_and(|proof| oidc.renew_session_writes(raw, proof)) {
-        return Ok(true);
-    }
-    Err(challenge(state, raw, request))
+    proof
+        .and_then(|proof| oidc.renew_session_writes(raw, proof))
+        .map(Some)
+        .ok_or_else(|| challenge(state, raw, request))
 }
 
 /// Whether a session must have signed in recently to make the request: every
@@ -91,7 +92,7 @@ fn needs_recent_sign_in(method: &Method, path: &str) -> bool {
         return false;
     }
     let path = strip_registry_prefix(strip_npm_base(path));
-    !signs_in_or_out(method, path) && !stages_archive(path)
+    !signs_in_or_out(method, path) && !stages_archive(method, path)
 }
 
 /// `path` without the npm base, when it is under it.
@@ -118,11 +119,13 @@ fn signs_in_or_out(method: &Method, path: &str) -> bool {
     }
 }
 
-/// Whether `path` is one archive under [`ARCHIVES_ROUTE`].
-fn stages_archive(path: &str) -> bool {
-    path.strip_prefix(ARCHIVES_ROUTE)
-        .and_then(|archive| archive.strip_prefix('/'))
-        .is_some_and(is_one_segment)
+/// Whether the request uploads one archive under [`ARCHIVES_ROUTE`].
+fn stages_archive(method: &Method, path: &str) -> bool {
+    *method == Method::PUT
+        && path
+            .strip_prefix(ARCHIVES_ROUTE)
+            .and_then(|archive| archive.strip_prefix('/'))
+            .is_some_and(is_one_segment)
 }
 
 fn is_one_segment(tail: &str) -> bool {

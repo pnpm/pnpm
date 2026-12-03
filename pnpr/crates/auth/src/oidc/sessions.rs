@@ -117,11 +117,11 @@ impl OidcState {
 
     /// Let the session `raw` write again on the strength of `proof`, a
     /// session its account signed in to since. `raw` takes the write window
-    /// and team grants of `proof`, and `proof` is revoked. Returns whether
-    /// `raw` was renewed.
-    pub fn renew_session_writes(&self, raw: &str, proof: &str) -> bool {
+    /// and team grants of `proof`, and `proof` is revoked. Returns the
+    /// account ID when `raw` was renewed.
+    pub fn renew_session_writes(&self, raw: &str, proof: &str) -> Option<String> {
         if !proof.starts_with(SESSION_PREFIX) {
-            return false;
+            return None;
         }
         let now = Timestamp::now().as_second();
         let session_hash = super::super::sha256_hex(raw.as_bytes());
@@ -138,13 +138,13 @@ impl OidcState {
                 .zip(sessions.get(&proof_hash))
                 .is_some_and(|(session, proof)| proves(session, proof));
         if !renews {
-            return false;
+            return None;
         }
         let proof = sessions.remove(&proof_hash).expect("the proof was just read");
         let session = sessions.get_mut(&session_hash).expect("the session was just read");
         session.writes_until = proof.writes_until.min(session.expires);
         session.user.teams = proof.user.teams;
-        true
+        Some(session.user.user_id.clone())
     }
 
     pub fn revoke_session(&self, raw: &str) -> bool {

@@ -90,6 +90,26 @@ impl Registry {
             .unwrap()
     }
 
+    /// Ask for a token as the holder of `session` with `proof` of a newer
+    /// sign-in. Returns the response and the renewal's audit record.
+    async fn renew(&self, session: &str, proof: &str) -> (Response, String) {
+        let log = self.directory.path().join("audit.log");
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(std::fs::File::create(&log).unwrap())
+            .finish();
+        let response = {
+            let _default = tracing::subscriber::set_default(subscriber);
+            self.create_token(session, Some(proof), "{}").await
+        };
+        let audit = std::fs::read_to_string(&log).unwrap();
+        let renewal = audit
+            .lines()
+            .find(|line| line.contains("auth.session_renew"))
+            .unwrap_or_else(|| panic!("no renewal record in {audit}"));
+        (response, renewal.to_string())
+    }
+
     /// Ask for a token as the holder of `session`, proving a newer sign-in
     /// with `proof`.
     async fn create_token(
@@ -168,6 +188,7 @@ fn every_other_write_needs_a_recent_sign_in() {
 fn a_path_that_resembles_an_exempt_route_needs_a_recent_sign_in() {
     let lookalikes = [
         (Method::PUT, "/-/pnpr/v0/publish/archives/"),
+        (Method::DELETE, "/-/pnpr/v0/publish/archives/sha512-abc"),
         (Method::PUT, "/-/pnpr/v0/publish/archives/sha512-abc/more"),
         (Method::PUT, "/-/pnpr/v0/compiler-cache/cache/-/pnpr/v0/publish/archives/key"),
         (Method::PUT, "/npm/pkg/-/user/token"),
@@ -235,26 +256,30 @@ async fn a_newer_sign_in_of_the_account_lets_the_session_write_again() {
     }
 
     let proof = registry.session(&registry.account, Some(HOUR));
-    let log = registry.directory.path().join("audit.log");
-    let subscriber = tracing_subscriber::fmt()
-        .with_ansi(false)
-        .with_writer(std::fs::File::create(&log).unwrap())
-        .finish();
-    let renewed = {
-        let _default = tracing::subscriber::set_default(subscriber);
-        registry.create_token(&session, Some(&proof), "{}").await
-    };
+    let (renewed, renewal) = registry.renew(&session, &proof).await;
     assert_eq!(renewed.status(), StatusCode::OK);
-    let audit = std::fs::read_to_string(&log).unwrap();
-    let renewal = audit
-        .lines()
-        .find(|line| line.contains("auth.session_renew"))
-        .unwrap_or_else(|| panic!("no renewal record in {audit}"));
     assert!(renewal.contains(&registry.account), "{renewal}");
+    assert!(renewal.contains(r#"actor="alice""#), "{renewal}");
     let again = registry.create_token(&session, None, "{}").await;
     assert_eq!(again.status(), StatusCode::OK, "the session stays writable");
     let whoami = Request::get("/-/whoami").header(header::AUTHORIZATION, bearer(&proof));
     assert_eq!(registry.send(whoami, "").await.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// The renewal takes effect before the account is looked up, so its record
+/// must not depend on that lookup.
+#[tokio::test]
+async fn a_renewal_is_audited_when_its_account_cannot_be_resolved() {
+    let registry = Registry::start().await;
+    let session = registry.session(&registry.account, None);
+    let proof = registry.session(&registry.account, Some(HOUR));
+    registry.state.inner.identity.auth.users.delete_user(&registry.account).await.unwrap();
+
+    let (refused, renewal) = registry.renew(&session, &proof).await;
+
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    assert!(renewal.contains(&registry.account), "{renewal}");
+    assert!(renewal.contains(r#"actor="-""#), "{renewal}");
 }
 
 #[tokio::test]
