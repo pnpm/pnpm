@@ -79,14 +79,15 @@ impl PlatformAssetTarget {
 /// `armv7l`, `x86` on Windows, and `ppc64le` on Linux. Node.js runtime
 /// variants name their targets' CPUs this way.
 ///
-/// Node.js names both POWER byte orders `ppc64`, and nodejs.org publishes
-/// no big-endian Linux build, so a big-endian pnpm keeps `ppc64`.
+/// Node.js names both POWER byte orders `ppc64`, and a selector carries no
+/// byte order, so Linux `ppc64` is taken as little-endian, the only one
+/// nodejs.org publishes.
 #[must_use]
 pub fn node_archive_cpu<'cpu>(os: &str, cpu: &'cpu str) -> &'cpu str {
     match (os, cpu) {
         (_, "arm") => "armv7l",
         ("win32", "ia32") => "x86",
-        ("linux", "ppc64") if cfg!(target_endian = "little") => "ppc64le",
+        ("linux", "ppc64") => "ppc64le",
         _ => cpu,
     }
 }
