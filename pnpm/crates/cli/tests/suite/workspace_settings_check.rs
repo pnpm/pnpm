@@ -418,9 +418,10 @@ fn config_list_warns_but_succeeds_under_a_satisfied_pin() {
     );
 }
 
-/// A `--global` command ignores the caller project's `pnpm-workspace.yaml`
-/// and never hardens an unrecognized key in the global `pnpm-workspace.yaml`
-/// into an error, even under a satisfied pin.
+/// A `--global` command reads neither the caller project's
+/// `pnpm-workspace.yaml` nor the pnpm home's, so an unrecognized key in
+/// either cannot fail it, even under a satisfied pin. The pnpm home's file
+/// is reported as ignored.
 #[test]
 fn a_global_command_warns_under_a_satisfied_pin() {
     let CommandTempCwd {
@@ -441,9 +442,10 @@ fn a_global_command_warns_under_a_satisfied_pin() {
 
     assert_success(&output);
     let stderr = stderr(&output);
-    assert_contains(
-        &stderr,
-        r#"[WARN] The following settings in pnpm-workspace.yaml are not recognized by this version of pnpm and were ignored: "minimumReleaseAg" (did you mean "minimumReleaseAge"?)."#,
+    assert_contains(&stderr, "pnpm-workspace.yaml is ignored.");
+    assert!(
+        !stderr.contains("minimumReleaseAg"),
+        "the pnpm home's file must not be read: {stderr}"
     );
     assert!(
         !stderr.contains("projectUnknownKey"),
