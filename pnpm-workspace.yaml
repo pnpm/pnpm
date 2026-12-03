@@ -55,6 +55,8 @@ versioning:
   lanes:
     '@pnpm/pnpr': alpha
     '@pnpm/pnpr-ui': alpha
+    pnpm: alpha
+    '@pnpm/napi': alpha
 
 cargo:
   enabled: true
