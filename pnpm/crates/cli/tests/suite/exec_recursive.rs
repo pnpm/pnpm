@@ -725,7 +725,7 @@ fn recursive_exec_fails_when_a_hook_filter_matches_nothing() {
         output.status.code(),
         Some(1),
         "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output.stderr),
     );
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("No projects matched the filters in"), "stdout: {stdout}");
