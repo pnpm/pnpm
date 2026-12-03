@@ -61,6 +61,23 @@ A fact about one value travels in the value's type, not in a precondition that e
 
 `KeyName` and `Scope` in `pnpm-pkg-name-split` are examples, and so is `StronglyConnectedComponents`.
 
+## Explicit proof steps
+
+An explicit proof step is a `proof_assert!` or a lemma call that states a fact the provers would otherwise have to find. why3find tries each goal whole, with every prover at the `fast` limit and then at the `time` limit, before it splits the goal with the `tactics` in `why3find.json`. A clause the provers cannot see at once costs all of those attempts. A step that states the clause first is a goal proved at the first attempt, and it adds proof text to the code.
+
+Keep the steps a change adds only if, together, they cut the cold proving time of the Coma files they touch by at least 20%. CI proves a changed goal without a hint, so this is the time a commit that changes one of those proofs spends. A crate's cold run is a poor measure. It proves its files in parallel, which spreads the saving across the cores, and two cold runs of one version can differ by more than the saving.
+
+To measure:
+
+1. List the touched Coma files, including any that a new lemma adds. Pick unchanged files of similar size in the same crate as controls.
+2. After checking out a version, run `cargo creusot -p <crate> --only coma` untimed. It rebuilds the crate and writes its Coma.
+3. Prove each touched and control file alone: delete its `why3find.proofs` entry, then time `cargo creusot -p <crate> --no-cache <pattern>`.
+4. Run three passes per version, in the order before, after, after, before, before, after.
+5. Keep the steps if:
+   - after subtracting the controls' change, the sum of the touched files' median times falls by at least 20%;
+   - every pass of the new version proves the touched files in less total time than every pass of the old one;
+   - no touched file's median time rose.
+
 ## What is trusted
 
 - Every contract and logic axiom in `pnpm-creusot-models`, and the `std` contracts in `creusot-std`.
