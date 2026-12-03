@@ -120,7 +120,10 @@ pub(super) async fn end_account_sessions(
 ///
 /// - Before, so the sessions end even when the change or the second removal
 ///   fails, and a failure of this removal changes nothing.
-/// - After, so a sign-in that finished while the change ran ends too.
+/// - After, so a sign-in that finished while the change ran ends too. This
+///   removal runs whatever `change` returned, because a change that reports
+///   an error may have stored the password. Its own failure is logged and
+///   does not fail a change that succeeded.
 ///
 /// Callers validate the new password first, so a refused one ends no
 /// session.
@@ -130,8 +133,15 @@ pub(super) async fn end_sessions_around(
     change: impl Future<Output = Result<(), RegistryError>>,
 ) -> Result<(), RegistryError> {
     end_account_sessions(state, user_id).await?;
-    change.await?;
-    end_account_sessions(state, user_id).await
+    let changed = change.await;
+    if let Err(error) = end_account_sessions(state, user_id).await {
+        tracing::error!(
+            %error,
+            user_id,
+            "could not end the sessions signed in during a password change",
+        );
+    }
+    changed
 }
 
 /// Read the sessions when their stored generation moved. Reports whether

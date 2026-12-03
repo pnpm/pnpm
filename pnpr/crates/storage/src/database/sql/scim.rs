@@ -314,6 +314,25 @@ fn external_id(attributes: &Map<String, Value>) -> Option<&str> {
     attributes.get("externalId").and_then(Value::as_str)
 }
 
+/// Whether the directory binds `subject` to the account `user_id` and the
+/// account is active.
+pub(super) fn binds_active_user(
+    connection: &dyn Connection,
+    user_id: &str,
+    subject: &str,
+) -> Result<bool> {
+    let Some(mut row) = connection.query_optional(
+        "SELECT attributes FROM scim_users WHERE user_id = ?1 AND active = 1 AND removed = 0",
+        params![user_id],
+    )?
+    else {
+        return Ok(false);
+    };
+    let stored_raw: String = row.get(0)?;
+    let stored = decode_attributes(user_id, &stored_raw)?;
+    Ok(external_id(&stored) == Some(subject))
+}
+
 /// Whether writing `user` moves it off the [`external_id`] it is stored
 /// with. A session ends with the binding that issued it, so such a write
 /// removes the user's sessions.

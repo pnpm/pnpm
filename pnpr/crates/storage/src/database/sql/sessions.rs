@@ -12,6 +12,7 @@ use super::{
     },
     batch::WriteTransaction,
     records::advance_record_generation,
+    scim::binds_active_user,
     to_generation,
     transactions::Freshness,
 };
@@ -20,7 +21,6 @@ use pnpr_error::{
     RegistryError,
     Result,
 };
-use serde_json::Value;
 
 const COLUMNS: &str =
     "session_key, user_id, provider, issuer, subject, scim_bound, expires_at, writes_until, teams";
@@ -137,7 +137,10 @@ impl Storage {
                 });
             }
             let transaction = WriteTransaction::begin(connection)?;
-            if session.binding.through_scim && !scim_binds(&*transaction, &session)? {
+            let binding = &session.binding;
+            if binding.through_scim
+                && !binds_active_user(&*transaction, &session.user_id, &binding.subject)?
+            {
                 return Ok(None);
             }
             transaction.execute("DELETE FROM sessions WHERE expires_at <= ?1", params![now])?;
@@ -316,28 +319,6 @@ fn unexpired(connection: &dyn Connection, key: &str, now: i64) -> Result<Option<
         )?
         .map(session_from_row)
         .transpose()
-}
-
-/// Whether the SCIM directory binds the subject of `session` to its account
-/// and the account is active.
-fn scim_binds(connection: &dyn Connection, session: &StoredSession) -> Result<bool> {
-    let Some(mut row) = connection.query_optional(
-        "SELECT attributes FROM scim_users WHERE user_id = ?1 AND active = 1 AND removed = 0",
-        params![&session.user_id],
-    )?
-    else {
-        return Ok(false);
-    };
-    let attributes: String = row.get(0)?;
-    let bound = serde_json::from_str::<Value>(&attributes)
-        .ok()
-        .and_then(|attributes| {
-            attributes
-                .get("externalId")?
-                .as_str()
-                .map(str::to_owned)
-        });
-    Ok(bound.as_deref() == Some(session.binding.subject.as_str()))
 }
 
 fn insert_session(connection: &dyn Connection, session: &StoredSession) -> Result<()> {

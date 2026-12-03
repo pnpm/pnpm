@@ -30,6 +30,7 @@ use pnpr_auth::{
     },
 };
 use pnpr_config::oidc::OidcTeamGrant;
+use pnpr_error::RegistryError;
 use std::{
     net::SocketAddr,
     sync::{
@@ -385,6 +386,24 @@ async fn a_password_change_ends_the_sessions_from_before_and_during_it() {
     let after = replica.sign_in(&deployment.alice).await;
     assert!(replica.authenticates(&after).await);
     assert!(!deployment.start().authenticates(&during).await);
+}
+
+/// A change that reports an error may have stored the password, so the
+/// sign-in that finished during it ends all the same.
+#[tokio::test]
+async fn a_password_change_that_fails_still_ends_the_sessions_from_during_it() {
+    let deployment = Deployment::new().await;
+    let replica = deployment.start();
+    let mut during = String::new();
+
+    let change = async {
+        during = replica.sign_in(&deployment.alice).await;
+        Err(RegistryError::NotFound)
+    };
+    let changed = end_sessions_around(&replica.state, &deployment.alice, change).await;
+
+    assert!(matches!(changed, Err(RegistryError::NotFound)), "{changed:?}");
+    assert!(!replica.authenticates(&during).await);
 }
 
 /// A one-time password is no session, so it is refused without a write

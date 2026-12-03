@@ -12,10 +12,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     scim_bound BIGINT NOT NULL,
     expires_at BIGINT NOT NULL,
     writes_until BIGINT NOT NULL,
-    teams LONGTEXT NOT NULL
+    teams LONGTEXT NOT NULL,
+    INDEX sessions_by_account (user_id),
+    INDEX sessions_by_expiry (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
-CREATE INDEX sessions_by_account ON sessions (user_id);
-CREATE INDEX sessions_by_expiry ON sessions (expires_at);
 
 -- The generation of the last change to `sessions`, so a replica rereads
 -- them only after one.
