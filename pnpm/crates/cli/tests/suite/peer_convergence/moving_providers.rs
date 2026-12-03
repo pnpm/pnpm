@@ -237,14 +237,14 @@ fn assert_updated_consumer_provider(lockfile: &Lockfile, sources: OptionalPeerSo
     let bridge = snapshots[&consumer].dependencies.as_ref().unwrap()[&bridge_name]
         .resolve(&bridge_name)
         .unwrap();
-    if sources == OptionalPeerSources::OwnDependencies {
-        assert!(snapshots[&bridge].optional_dependencies.is_none(), "{bridge}");
-        return;
+    let optional = snapshots[&bridge].optional_dependencies.as_ref();
+    match sources {
+        OptionalPeerSources::OwnDependencies => assert!(optional.is_none(), "{bridge}"),
+        OptionalPeerSources::Workspace => {
+            let provider = optional.unwrap()[&provider_name].resolve(&provider_name).unwrap();
+            assert_eq!(provider.without_peer().to_string(), "cycle-provider@2.0.0");
+        }
     }
-    let provider = snapshots[&bridge].optional_dependencies.as_ref().unwrap()[&provider_name]
-        .resolve(&provider_name)
-        .unwrap();
-    assert_eq!(provider.without_peer().to_string(), "cycle-provider@2.0.0");
 }
 
 fn cycle_registry(root: &Path) -> TestRegistry {
@@ -536,13 +536,16 @@ fn assert_optional_candidate_child(lockfile: &Lockfile, sources: OptionalPeerSou
         .resolved_key(&consumer_name)
         .unwrap();
     let snapshots = lockfile.snapshots.as_ref().unwrap();
-    if sources == OptionalPeerSources::OwnDependencies {
-        assert!(snapshots[&consumer].optional_dependencies.is_none(), "{consumer}");
-        return;
-    }
-    let candidate = snapshots[&consumer].optional_dependencies.as_ref().unwrap()[&candidate_name]
-        .resolve(&candidate_name)
-        .unwrap();
+    let optional = snapshots[&consumer].optional_dependencies.as_ref();
+    let candidate = match sources {
+        OptionalPeerSources::OwnDependencies => {
+            assert!(optional.is_none(), "{consumer}");
+            return;
+        }
+        OptionalPeerSources::Workspace => {
+            optional.unwrap()[&candidate_name].resolve(&candidate_name).unwrap()
+        }
+    };
     assert_eq!(candidate.without_peer().to_string(), "optional-candidate@2.0.0");
     let provider = snapshots[&candidate].dependencies.as_ref().unwrap()[&provider_name]
         .resolve(&provider_name)
