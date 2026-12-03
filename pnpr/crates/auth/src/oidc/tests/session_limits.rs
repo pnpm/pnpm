@@ -176,6 +176,33 @@ fn stored_sessions_older_than_the_ones_applied_are_left_out() {
     assert!(state.session("pnpr_oidc_a").is_ok());
 }
 
+/// The stored sessions at a generation reflect every change up to it, so a
+/// sign-in from before them that arrives later is one the store has ended.
+#[test]
+fn a_change_older_than_the_stored_sessions_applied_adds_nothing() {
+    let state = state();
+    state.admit_session(record("pnpr_oidc_a", "alice"), 3);
+    state.end_stored_sessions(&keys(&["pnpr_oidc_a"]), 4);
+    assert!(state.replace_stored_sessions(Vec::new(), 4));
+
+    state.admit_session(record("pnpr_oidc_a", "alice"), 3);
+    state.admit_session(record("pnpr_oidc_late", "alice"), 4);
+
+    assert!(state.session("pnpr_oidc_a").is_err());
+    assert!(state.session("pnpr_oidc_late").is_err());
+    state.admit_session(record("pnpr_oidc_new", "alice"), 5);
+    assert!(state.session("pnpr_oidc_new").is_ok());
+}
+
+/// Applying the same stored sessions twice keeps them.
+#[test]
+fn stored_sessions_applied_again_at_their_generation_are_kept() {
+    let state = state();
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_a", "alice")], 4));
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_a", "alice")], 4));
+    assert!(state.session("pnpr_oidc_a").is_ok());
+}
+
 #[test]
 fn revoking_an_account_here_drops_only_its_sessions() {
     let state = state();
@@ -183,8 +210,20 @@ fn revoking_an_account_here_drops_only_its_sessions() {
     state.admit_session(record("pnpr_oidc_a2", "alice"), 2);
     state.admit_session(record("pnpr_oidc_b", "bob"), 3);
 
+    assert!(state.replace_stored_sessions(Vec::new(), 0));
+    assert_eq!(state.stored_generation(), Some(0));
+
     assert_eq!(state.revoke_user_sessions("alice"), 2);
 
     assert!(state.session("pnpr_oidc_a").is_err());
     assert!(state.session("pnpr_oidc_b").is_ok());
+    // The store has not confirmed the removal, so its sessions are read
+    // whether or not their generation moved.
+    assert_eq!(state.stored_generation(), None);
+    assert_eq!(state.revoke_user_sessions("carol"), 0);
+    let restored = vec![record("pnpr_oidc_a2", "alice"), record("pnpr_oidc_b", "bob")];
+    assert!(state.replace_stored_sessions(restored, 3));
+    assert_eq!(state.stored_generation(), Some(3));
+    assert!(state.session("pnpr_oidc_a2").is_ok(), "the store still holds it");
+    assert!(state.session("pnpr_oidc_a").is_err());
 }

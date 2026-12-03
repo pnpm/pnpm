@@ -114,7 +114,8 @@ impl OidcState {
 
     /// Stop holding the browser sessions of `user_id` on this process,
     /// returning how many there were. For the paths that react to a change
-    /// of the SCIM directory, whose write removes the stored sessions.
+    /// of the SCIM directory, whose write removes the stored sessions. The
+    /// stored sessions applied next restore any that the store still holds.
     pub fn revoke_user_sessions(&self, user_id: &str) -> usize {
         self.browser.sessions
             .lock()

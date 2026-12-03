@@ -40,8 +40,13 @@ pub(super) struct HeldSessions {
     /// until stored sessions at least that new are applied. A session of the
     /// account from before it is not held.
     account_ends: HashMap<String, u64>,
-    /// The generation of the stored sessions last applied.
+    /// The generation of the stored sessions last applied. They reflect
+    /// every change the store committed up to it.
     stored_at: Option<u64>,
+    /// Whether sessions were dropped without a change of the store behind
+    /// it, and no stored sessions were applied since. The store decides
+    /// which of them stay ended.
+    is_unconfirmed: bool,
 }
 
 struct Held {
@@ -75,7 +80,15 @@ impl HeldSessions {
     pub(super) fn forget_account(&mut self, user_id: &str) -> usize {
         let before = self.len();
         self.entries.retain(|_, held| !held.is_of(user_id));
-        before - self.len()
+        let forgotten = before - self.len();
+        self.is_unconfirmed |= forgotten > 0;
+        forgotten
+    }
+
+    /// Whether the stored sessions last applied reflect a change the store
+    /// committed at `generation`, which then has nothing to add here.
+    fn reflects(&self, generation: u64) -> bool {
+        self.stored_at.is_some_and(|stored_at| generation <= stored_at)
     }
 
     fn is_newer_than_held(&self, key: &str, generation: u64) -> bool {
@@ -88,20 +101,30 @@ impl HeldSessions {
         let ended_since = self.account_ends
             .get(&record.user.user_id)
             .is_some_and(|ended_at| *ended_at > generation);
-        if ended_since || !self.is_newer_than_held(&record.key, generation) {
+        if self.reflects(generation)
+            || ended_since
+            || !self.is_newer_than_held(&record.key, generation)
+        {
             return;
         }
+        self.hold(record, generation);
+    }
+
+    fn hold(&mut self, record: SessionRecord, generation: u64) {
         let key = record.key.clone();
         self.entries.insert(key, Held { session: Some(record.into()), generation });
     }
 
     fn end(&mut self, key: &str, generation: u64) {
-        if self.is_newer_than_held(key, generation) {
+        if !self.reflects(generation) && self.is_newer_than_held(key, generation) {
             self.entries.insert(key.to_string(), Held { session: None, generation });
         }
     }
 
     fn end_account(&mut self, user_id: &str, generation: u64) {
+        if self.reflects(generation) {
+            return;
+        }
         self.entries.retain(|_, held| !held.is_of(user_id) || held.generation > generation);
         let ended_at = self.account_ends.entry(user_id.to_string()).or_default();
         *ended_at = (*ended_at).max(generation);
@@ -114,12 +137,18 @@ impl HeldSessions {
         if self.stored_at.is_some_and(|stored_at| generation < stored_at) {
             return false;
         }
+        // What stays is newer than `stored` and wins over it.
         self.entries.retain(|_, held| held.generation > generation);
         self.account_ends.retain(|_, ended_at| *ended_at > generation);
         for record in stored {
-            self.admit(record, generation);
+            let is_superseded = self.entries.contains_key(&record.key)
+                || self.account_ends.contains_key(&record.user.user_id);
+            if !is_superseded {
+                self.hold(record, generation);
+            }
         }
         self.stored_at = Some(generation);
+        self.is_unconfirmed = false;
         true
     }
 }
@@ -152,9 +181,13 @@ impl OidcState {
     }
 
     /// The generation of the stored sessions last
-    /// [applied](Self::replace_stored_sessions). `None` before the first.
+    /// [applied](Self::replace_stored_sessions), while they are still what
+    /// decides the sessions held. `None` before the first, and after
+    /// [`Self::revoke_user_sessions`] dropped sessions, which leaves the
+    /// store to say which of them ended.
     pub fn stored_generation(&self) -> Option<u64> {
-        self.held().stored_at
+        let held = self.held();
+        held.stored_at.filter(|_| !held.is_unconfirmed)
     }
 
     /// Hold `record`, which the store accepted at `generation`.

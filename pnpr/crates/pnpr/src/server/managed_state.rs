@@ -182,11 +182,16 @@ async fn reload_managed_state(state: AppState, _reload: OwnedMutexGuard<()>) {
 /// the browser sessions. Reports whether every one of them was read.
 async fn reload_records(state: &AppState) -> bool {
     let managed = &state.inner.identity.managed;
-    let directory = async {
-        match &managed.scim {
+    // The sessions are read after the directory is. A directory change ends
+    // sessions here on its own, and sessions read before the change would
+    // bring them back.
+    let identities = async {
+        let directory_read = match &managed.scim {
             Some(scim) => reload_directory(state, scim).await,
             None => true,
-        }
+        };
+        let sessions_read = reload_sessions(state).await;
+        directory_read && sessions_read
     };
     let registries = async {
         match &managed.graph {
@@ -195,10 +200,9 @@ async fn reload_records(state: &AppState) -> bool {
         }
     };
     let teams = reload_teams(state);
-    let sessions = reload_sessions(state);
-    let (registries_read, scim_read, teams_read, sessions_read) =
-        tokio::join!(registries, directory, teams, sessions);
-    registries_read && scim_read && teams_read && sessions_read
+    let (registries_read, identities_read, teams_read) =
+        tokio::join!(registries, identities, teams);
+    registries_read && identities_read && teams_read
 }
 
 /// Bound refresh reads without cancelling writes whose commit outcome could be unknown.
