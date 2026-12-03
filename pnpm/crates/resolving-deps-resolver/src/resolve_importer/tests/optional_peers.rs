@@ -574,10 +574,23 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
         ("peer-c".to_string(), "1.0.0".to_string()),
         fake_result("peer-c", "1.0.0", serde_json::json!({ "name": "peer-c", "version": "1.0.0" })),
     );
-    let (_tmp, manifest) = fake_manifest(serde_json::json!({ "abc": "1.0.0" }));
+    table.insert(
+        ("provider".to_string(), "1.0.0".to_string()),
+        fake_result(
+            "provider",
+            "1.0.0",
+            serde_json::json!({
+                "name": "provider",
+                "version": "1.0.0",
+                "dependencies": { "peer-c": "1.0.0" },
+            }),
+        ),
+    );
+    let (_tmp, manifest) =
+        fake_manifest(serde_json::json!({ "abc": "1.0.0", "provider": "1.0.0" }));
 
-    // A sibling importer already resolved the peer, so the optional
-    // hoist would have a version to pick.
+    // `provider` resolves the peer, so the optional hoist would have a
+    // version to pick.
     let seeded_preferred_versions = || {
         let mut selectors = VersionSelectors::new();
         selectors.insert(
@@ -591,7 +604,7 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
         peers: crate::ImporterPeerOptions {
             explicitly_requested_direct_dependencies: HashSet::default(),
             auto_install_peers: false,
-            dedupe_peer_dependents: crate::PeerDependentsDedupe::Off,
+            dedupe_peer_dependents: false,
             ..default_opts().peers
         },
         resolution: crate::ImporterResolutionInputs {
@@ -608,7 +621,7 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(direct, ["abc"]);
+    assert_eq!(direct, ["abc", "provider"]);
     assert_eq!(
         result.peers_result.direct_dependencies_by_alias.get("abc"),
         Some(&DepPath::from("abc@1.0.0".to_string())),
@@ -620,7 +633,7 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
         peers: crate::ImporterPeerOptions {
             explicitly_requested_direct_dependencies: HashSet::default(),
             auto_install_peers: false,
-            dedupe_peer_dependents: crate::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
             ..default_opts().peers
         },
         resolution: crate::ImporterResolutionInputs {

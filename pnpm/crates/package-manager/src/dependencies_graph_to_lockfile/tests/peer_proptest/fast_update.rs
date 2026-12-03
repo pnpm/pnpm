@@ -225,8 +225,8 @@ fn removing_required_peer_dependent_releases_optional_provider() {
             vec![empty.clone(), dependent(false)],
             vec![dependent(true), empty],
         ],
-        importers: vec![vec![Edge { target: 2, major: 1 }], vec![Edge { target: 1, major: 2 }]],
+        importers: vec![vec![], vec![Edge { target: 2, major: 1 }, Edge { target: 1, major: 2 }]],
     };
     let settings = Settings::default();
-    assert!(!check_update(workspace, settings, (Mutation::Remove, 1, 0)));
+    assert!(!check_update(workspace, settings, (Mutation::Remove, 1, 1)));
 }

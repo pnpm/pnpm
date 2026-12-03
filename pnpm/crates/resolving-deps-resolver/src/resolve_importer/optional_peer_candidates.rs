@@ -23,10 +23,7 @@ use super::{
     },
     resolve_direct_dependency_detached,
 };
-use crate::{
-    ParentChain,
-    peer_dependents_dedupe::OptionalPeerScope,
-};
+use crate::ParentChain;
 use futures_util::future;
 use node_semver::Version;
 use pipe_trait::Pipe;
@@ -354,8 +351,8 @@ impl ImporterHoistState {
         RequiredPeerPicker::new(candidate_peers, detached, reachability)
     }
 
-    /// The preferred versions a missing optional peer may be hoisted at,
-    /// limited by [`OptionalPeerScope`].
+    /// The preferred versions a missing optional peer may be hoisted at:
+    /// only those the importer's own dependencies resolve.
     fn optional_peer_preferred_versions(
         &self,
         provided_peer_versions: &HashMap<String, String>,
@@ -366,12 +363,7 @@ impl ImporterHoistState {
             names,
             |_, _, entry| entry.weight() != EXISTING_VERSION_SELECTOR_WEIGHT,
         );
-        match self.policy.peers.dedupe_peer_dependents.optional_peer_scope() {
-            OptionalPeerScope::Project => {
-                self.retain_own_closure_versions(&mut preferred, provided_peer_versions);
-            }
-            OptionalPeerScope::Workspace => {}
-        }
+        self.retain_own_closure_versions(&mut preferred, provided_peer_versions);
         preferred
     }
 

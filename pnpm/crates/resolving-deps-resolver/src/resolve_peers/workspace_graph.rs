@@ -10,7 +10,7 @@ use super::{
     },
 };
 use crate::{
-    PeerDependentsDedupe,
+    collapse_guard::UnboundOptionalPeers,
     dedupe_injected_deps::dedupe_injected_deps,
     dedupe_peer_dependents::{
         PeerSuffixes,
@@ -19,7 +19,6 @@ use crate::{
     },
     dependencies_graph::DependenciesGraph,
     node_id::NodeId,
-    peer_dependents_dedupe::UnboundOptionalPeers,
 };
 use pnpm_deps_path::{
     DepPath,
@@ -42,18 +41,13 @@ impl FinishedWorkspaceGraph {
     pub(super) fn dedupe_peer_dependents(
         &mut self,
         peers_suffix_max_length: usize,
-        dedupe: PeerDependentsDedupe,
         importers: &[&ImporterPeerInput],
     ) {
-        if !dedupe.dedupes() {
-            return;
-        }
         let unbound_optional_peers = self.unbound_optional_peers(importers);
         let remapped = dedupe_peer_dependents(
             &mut self.graph,
             &mut self.direct_dependencies_by_importer,
             &PeerSuffixes { peer_ids: &self.peer_ids, max_length: peers_suffix_max_length },
-            dedupe,
             unbound_optional_peers,
         );
         for path in self.paths_by_node_id.values_mut() {
@@ -95,9 +89,10 @@ pub(super) fn finish_workspace_graph(
     walker: &mut Walker<'_>,
     importers: &[&ImporterPeerInput],
     lockfile_dir: &Path,
-    dedupe: PeerDependentsDedupe,
+    dedupe_peer_dependents: bool,
 ) -> FinishedWorkspaceGraph {
-    let recording = if dedupe.dedupes() { PeerIdRecording::Record } else { PeerIdRecording::Skip };
+    let recording =
+        if dedupe_peer_dependents { PeerIdRecording::Record } else { PeerIdRecording::Skip };
     let paths = walker.build_final_dep_paths(recording);
     let mut graph = walker.build_final_graph(&paths.by_node_id);
     paths.record_bindings(&mut graph);

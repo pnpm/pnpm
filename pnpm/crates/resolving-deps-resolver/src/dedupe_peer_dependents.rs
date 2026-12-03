@@ -35,7 +35,11 @@ mod unbound_optional_peers;
 use cycles::collapse_cycles;
 
 use crate::{
-    PeerDependentsDedupe,
+    collapse_guard::{
+        CollapseGuard,
+        OptionalPeerScope,
+        UnboundOptionalPeers,
+    },
     dedupe_injected_deps::{
         DirectByImporter,
         prune_unreachable,
@@ -45,11 +49,6 @@ use crate::{
         node_deps_count,
     },
     dependencies_graph::DependenciesGraph,
-    peer_dependents_dedupe::{
-        CollapseGuard,
-        OptionalPeerScope,
-        UnboundOptionalPeers,
-    },
 };
 
 /// Collapse peer-dependent duplicate variants in `graph` into their
@@ -63,22 +62,14 @@ pub(crate) fn dedupe_peer_dependents(
     graph: &mut DependenciesGraph,
     direct_by_importer: &mut DirectByImporter,
     peer_suffixes: &PeerSuffixes<'_>,
-    dedupe: PeerDependentsDedupe,
     mut unbound_optional_peers: UnboundOptionalPeers,
 ) -> HashMap<DepPath, DepPath> {
-    if !dedupe.dedupes() {
-        return HashMap::default();
-    }
     let duplicates = collect_duplicates(graph);
     if duplicates.is_empty() {
         return HashMap::default();
     }
-    let dep_paths_map = deduplicate_all(
-        graph,
-        duplicates,
-        dedupe.optional_peer_scope(),
-        &mut unbound_optional_peers,
-    );
+    let dep_paths_map =
+        deduplicate_all(graph, duplicates, OptionalPeerScope::Project, &mut unbound_optional_peers);
     if dep_paths_map.is_empty() {
         return HashMap::default();
     }

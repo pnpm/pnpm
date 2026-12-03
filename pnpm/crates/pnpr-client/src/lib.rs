@@ -213,8 +213,10 @@ pub struct ResolutionSettings {
     pub dedupe_peers: Option<bool>,
     pub exclude_links_from_lockfile: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
-    /// Whether `projectScopedOptionalPeers` takes effect for the client,
-    /// which it does only while `dedupePeerDependents` is on.
+    /// Whether a missing optional peer may come only from the project's own
+    /// dependencies. pnpm always sends `Some(true)`: a server that also
+    /// serves clients with the cross-project rule applies it only on
+    /// request, and the applied-policies echo rejects one that does not.
     pub project_scoped_optional_peers: Option<bool>,
     /// The client's `resolutionMode`. The server picks versions the way
     /// the client would, instead of falling back to its own default.

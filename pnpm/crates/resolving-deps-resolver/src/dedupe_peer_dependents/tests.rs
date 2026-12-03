@@ -5,14 +5,13 @@ use super::{
     deduplicate_dep_paths,
 };
 use crate::{
-    PeerDependentsDedupe,
+    collapse_guard::{
+        OptionalPeerScope,
+        UnboundOptionalPeers,
+    },
     dependencies_graph::{
         DependenciesGraph,
         DependenciesGraphNode,
-    },
-    peer_dependents_dedupe::{
-        OptionalPeerScope,
-        UnboundOptionalPeers,
     },
     resolve_peers::split_peer_suffix_segments,
 };
@@ -189,7 +188,6 @@ fn rewrites_importer_direct_dep_and_prunes_orphan() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -249,7 +247,6 @@ fn does_not_collapse_across_incompatible_peer_versions() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -305,7 +302,6 @@ fn a_consumers_child_edge_follows_the_collapse() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -340,7 +336,6 @@ fn incompatible_variants_do_not_collapse() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -399,7 +394,6 @@ fn parent_collapses_when_its_child_carries_a_peer_suffix_the_other_lacks() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -481,7 +475,6 @@ fn does_not_collapse_peer_dependents_across_different_peer_versions() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -530,7 +523,6 @@ fn a_twin_kept_by_the_tie_break_is_renamed_after_the_surviving_peer() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -587,7 +579,6 @@ fn a_hashed_suffix_is_hashed_again_from_the_renamed_peers() {
         &mut graph,
         &mut direct,
         &PeerSuffixes { peer_ids: &peer_ids, max_length },
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -648,7 +639,6 @@ fn a_name_at_version_peer_is_not_renamed() {
         &mut graph,
         &mut direct,
         &PeerSuffixes { peer_ids: &peer_ids, max_length: 1000 },
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -713,7 +703,6 @@ fn a_consumer_renamed_onto_an_existing_key_merges_its_children() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -767,7 +756,6 @@ fn a_package_id_ending_in_parentheses_is_not_read_as_peers() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -845,7 +833,6 @@ fn a_rename_merge_picks_the_child_whose_peers_the_consumer_provides() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -928,7 +915,6 @@ fn a_parent_merge_sees_the_transitive_peers_of_a_merged_child() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
 
@@ -1000,7 +986,6 @@ fn check_cycle_deduplication(size: usize, count: usize) {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
     assert_eq!(direct["bare"]["alpha"], direct["bound"]["alpha"]);
@@ -1030,7 +1015,6 @@ fn a_parent_of_a_cycle_waits_for_the_cyclic_variants_to_settle() {
         &mut graph,
         &mut direct,
         &suffixes(&peer_ids),
-        PeerDependentsDedupe::On,
         UnboundOptionalPeers::default(),
     );
     let parent = &direct["bare"]["ancestor"];

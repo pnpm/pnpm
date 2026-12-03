@@ -278,7 +278,7 @@ fn importer_options(importer: &WorkspaceImporter<'_>) -> ResolveImporterOptions 
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
             dedupe_peers: true,
-            dedupe_peer_dependents: pnpm_resolving_deps_resolver::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
         },
         links: pnpm_resolving_deps_resolver::PeerLinkOptions {
             exclude_links_from_lockfile: false,
@@ -307,7 +307,7 @@ fn workspace_options() -> WorkspaceResolveOptions {
         peers: pnpm_resolving_deps_resolver::WorkspacePeerResolutionOptions {
             dedupe_peers: true,
             dedupe_injected_deps: true,
-            dedupe_peer_dependents: pnpm_resolving_deps_resolver::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
             resolve_peers_from_workspace_root: false,
             exclude_links_from_lockfile: false,
             lockfile_dir: PathBuf::from("/workspace"),

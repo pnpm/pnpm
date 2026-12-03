@@ -167,7 +167,6 @@ pub(crate) fn check_lockfile_settings_drift(
             package_extensions_checksum: package_extensions_checksum.as_deref(),
             ignored_optional_dependencies: config.ignored_optional_dependencies.as_deref(),
             patched_dependencies: patched_dependency_hashes.as_ref(),
-            project_scoped_optional_peers: config.project_scoped_optional_peers_take_effect(),
             resolution: resolution_settings_check(
                 config,
                 opts.pnpmfile_checksum,

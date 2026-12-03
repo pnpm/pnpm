@@ -552,7 +552,7 @@ async fn auto_install_skips_optional_peers_without_preferred_versions() {
 }
 
 #[tokio::test]
-async fn optional_peer_prefers_a_sibling_provider_over_a_lockfile_only_version() {
+async fn optional_peer_is_not_hoisted_from_a_sibling_or_a_lockfile_only_version() {
     let mut table = HashMap::default();
     table.insert(
         ("abc".to_string(), "1.0.0".to_string()),
@@ -610,10 +610,7 @@ async fn optional_peer_prefers_a_sibling_provider_over_a_lockfile_only_version()
         .await
         .unwrap();
 
-    assert_eq!(
-        result.peers_result.direct_dependencies_by_alias.get("peer-c"),
-        Some(&DepPath::from("peer-c@1.0.0")),
-    );
+    assert_eq!(result.peers_result.direct_dependencies_by_alias.get("peer-c"), None);
 }
 
 /// TS: `should return the intersection of two compatible ranges`

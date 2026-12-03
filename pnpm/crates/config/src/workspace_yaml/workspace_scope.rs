@@ -113,7 +113,6 @@ define_workspace_only_groups! {
         ignore_compatibility_db,
         add_missing_peer_types,
         resolve_peers_from_workspace_root,
-        project_scoped_optional_peers,
         hoisting_limits,
         external_dependencies,
         catalog_mode,

@@ -7,6 +7,7 @@ use super::{
 use crate::cli_args::install::pnpr_request::{
     BenchmarkRegistryRewrite,
     check_pnpr_applied_settings,
+    resolution_settings,
     rewrite_resolution_registry,
 };
 use clap::Parser;
@@ -355,20 +356,12 @@ fn pnpr_lockfile_resolved_without_add_missing_peer_types_is_rejected() {
 }
 
 #[test]
-fn pnpr_lockfile_resolved_without_project_scoped_optional_peers_is_rejected() {
-    let enabled = pnpm_config::Config {
-        project_scoped_optional_peers: true,
-        ..pnpm_config::Config::default()
-    };
-    let applied = pnpm_lockfile::LockfileSettings {
-        project_scoped_optional_peers: Some(true),
-        ..pnpm_lockfile::LockfileSettings::default()
-    };
-    let without_dedupe = pnpm_config::Config { dedupe_peer_dependents: false, ..enabled.clone() };
-
-    assert!(check_pnpr_applied_settings(&enabled, None).is_err());
-    assert!(check_pnpr_applied_settings(&enabled, Some(&applied)).is_ok());
-    assert!(check_pnpr_applied_settings(&without_dedupe, None).is_ok());
+fn pnpr_request_asks_for_project_scoped_optional_peers() {
+    for dedupe_peer_dependents in [false, true] {
+        let config =
+            pnpm_config::Config { dedupe_peer_dependents, ..pnpm_config::Config::default() };
+        assert_eq!(resolution_settings(&config).project_scoped_optional_peers, Some(true));
+    }
 }
 
 #[test]
