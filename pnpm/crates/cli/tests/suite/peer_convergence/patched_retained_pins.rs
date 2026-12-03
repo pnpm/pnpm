@@ -56,7 +56,7 @@ fn patched_packages_retain_optional_peer_versions() {
             let bound = bundle.is_some().then_some("1.0.0");
             assert_eq!(
                 peer_provider_version(&initial, "packages/app", "consumer").as_deref(),
-                bound
+                bound,
             );
             fixture.project(
                 "second",
@@ -84,7 +84,7 @@ fn patched_packages_retain_optional_peer_versions() {
 
             assert_eq!(
                 peer_provider_version(&changed, "packages/new", "receiver").as_deref(),
-                bound
+                bound,
             );
         }
     }
