@@ -108,7 +108,7 @@ impl Config {
 /// The top-level keys of a YAML mapping, in file order, or `None` when
 /// `text` is not one.
 fn top_level_keys(text: &str) -> Option<Vec<String>> {
-    serde_saphyr::from_str::<indexmap::IndexMap<String, serde::de::IgnoredAny>>(text)
-        .ok()
-        .map(|mapping| mapping.into_keys().collect())
+    let mapping =
+        serde_saphyr::from_str::<indexmap::IndexMap<String, serde::de::IgnoredAny>>(text).ok()?;
+    Some(mapping.into_keys().collect())
 }
