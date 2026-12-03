@@ -252,9 +252,7 @@ fn locked_optional_peers_do_not_split_an_unbound_project() {
         );
         let direct = &result.direct_dependencies_by_importer["0"];
         assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
-        if !dedupe {
-            assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"));
-        }
+        assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"), "dedupe: {dedupe}");
         assert_eq!(
             result.direct_dependencies_by_importer["1"]["middle"],
             DepPath::from("middle@1.0.0(peer@1.0.0)"),

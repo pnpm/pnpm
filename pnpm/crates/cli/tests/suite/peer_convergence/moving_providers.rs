@@ -198,16 +198,34 @@ fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize
     );
     install();
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_updated_consumer_provider(&changed, bundle.is_some());
+    assert_updated_consumer_provider(&changed, OptionalPeerSources::of(bundle));
     install();
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reinstalled);
     assert_eq!(changed, reinstalled, "{bundle:?}, {format}, {suffix_length}");
 }
 
+/// Where the pnpm under test takes a missing optional peer from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OptionalPeerSources {
+    /// pnpm v11: any project in the workspace.
+    Workspace,
+    /// pnpm: the project's own dependencies.
+    OwnDependencies,
+}
+
+impl OptionalPeerSources {
+    fn of(bundle: Option<&OsStr>) -> Self {
+        match bundle {
+            Some(_) => OptionalPeerSources::Workspace,
+            None => OptionalPeerSources::OwnDependencies,
+        }
+    }
+}
+
 /// Only other projects install `cycle-provider`. pnpm v11 binds the optional
 /// peer to one of them, pnpm leaves it unbound.
-fn assert_updated_consumer_provider(lockfile: &Lockfile, v11: bool) {
+fn assert_updated_consumer_provider(lockfile: &Lockfile, sources: OptionalPeerSources) {
     let consumer_name = "cycle-consumer".parse().unwrap();
     let bridge_name = "cycle-bridge".parse().unwrap();
     let provider_name = "cycle-provider".parse().unwrap();
@@ -219,7 +237,7 @@ fn assert_updated_consumer_provider(lockfile: &Lockfile, v11: bool) {
     let bridge = snapshots[&consumer].dependencies.as_ref().unwrap()[&bridge_name]
         .resolve(&bridge_name)
         .unwrap();
-    if !v11 {
+    if sources == OptionalPeerSources::OwnDependencies {
         assert!(snapshots[&bridge].optional_dependencies.is_none(), "{bridge}");
         return;
     }
@@ -491,7 +509,7 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&first, &repeated);
     assert_eq!(first, repeated, "first change: {bundle:?}, {format}");
-    assert_optional_candidate_child(&first, bundle.is_some());
+    assert_optional_candidate_child(&first, OptionalPeerSources::of(bundle));
     fixture.write_root_manifest(
         "root",
         ManifestDeps {
@@ -509,7 +527,7 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
 
 /// Only `packages/a` installs `optional-candidate`. pnpm v11 binds the
 /// root's optional peer to it, pnpm leaves it unbound.
-fn assert_optional_candidate_child(lockfile: &Lockfile, v11: bool) {
+fn assert_optional_candidate_child(lockfile: &Lockfile, sources: OptionalPeerSources) {
     let consumer_name = "optional-consumer".parse().unwrap();
     let candidate_name = "optional-candidate".parse().unwrap();
     let provider_name = "added-provider".parse().unwrap();
@@ -518,7 +536,7 @@ fn assert_optional_candidate_child(lockfile: &Lockfile, v11: bool) {
         .resolved_key(&consumer_name)
         .unwrap();
     let snapshots = lockfile.snapshots.as_ref().unwrap();
-    if !v11 {
+    if sources == OptionalPeerSources::OwnDependencies {
         assert!(snapshots[&consumer].optional_dependencies.is_none(), "{consumer}");
         return;
     }

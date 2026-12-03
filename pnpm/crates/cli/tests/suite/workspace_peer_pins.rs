@@ -185,7 +185,14 @@ fn optional_peer_stays_unbound_when_the_root_aliases_the_workspace_provider() {
     for command in ["install", "dedupe"] {
         fixture.run([command]);
         let peer = optional_workspace_peer_path(&fixture);
-        assert!(fs::symlink_metadata(&peer).is_err(), "{}", peer.display());
+        assert!(
+            matches!(
+                fs::symlink_metadata(&peer),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            ),
+            "{}",
+            peer.display(),
+        );
     }
 }
 

@@ -21,7 +21,7 @@ A version that only another workspace project installs does not count. For examp
 
 pnpm skips that version if installing it would leave the project with an unmet peer dependency. This covers the version's own peers, the required peers that pnpm would install with it, and their peers in turn. `dedupePeerDependents` does not give the skipped peer back to the project by sharing another project's instance of the package that declares it.
 
-pnpm also resolves optional peers this way when `autoInstallPeers` is `false` and [`dedupePeerDependents`](#dedupepeerdependents) is `true`. To stop it, set both settings to `false`.
+pnpm also resolves optional peers this way when `autoInstallPeers` is `false` and [`dedupePeerDependents`](#dedupepeerdependents) is `true`. To stop pnpm from installing a missing optional peer this way, set both settings to `false`.
 
 When selecting a workspace provider for a new project, pnpm prefers compatible optional peer versions already pinned in the lockfile.
 
@@ -49,7 +49,7 @@ Only semver ranges can be joined. Conflicting paths, aliases, or tags leave the 
 * Default: **true**
 * Type: **Boolean**
 
-When this setting is set to `true`, packages with peer dependencies will be deduplicated after peers resolution. pnpm does not deduplicate a package into an instance that resolves an optional peer the project's own dependencies don't install.
+When this setting is set to `true`, packages with peer dependencies will be deduplicated after peers resolution. pnpm does not deduplicate a package into an instance that resolves an optional peer the project could not get by the rules in [Optional peer dependencies](#optional-peer-dependencies).
 
 This setting also lets pnpm resolve missing required peers using compatible versions available elsewhere in the workspace, including transitive dependencies of other projects. Required peers can be resolved this way even when `autoInstallPeers` is `false`. A required peer satisfied this way is not reported as missing. With `autoInstallPeers: false`, [`pnpm peers check`](../cli/peers.md) reports a separate advisory when the project and its dependency ancestors do not declare a provider.
 
