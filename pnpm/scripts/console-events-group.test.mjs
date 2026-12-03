@@ -55,12 +55,14 @@ test('every console-events pattern matches a test in the suite', () => {
   }
 })
 
-test('every suite file with a private console has its tests in the console-events group', () => {
+test('every test of a suite file with a private console is in the console-events group', () => {
   const patterns = testPatterns()
   const consoleFiles = suiteFiles().filter(file => file.tests.length > 0 && file.source.includes('PrivateConsole'))
   assert.ok(consoleFiles.length > 0, 'no suite file uses PrivateConsole')
   for (const { file, tests } of consoleFiles) {
-    assert.ok(tests.some(name => patterns.some(pattern => pattern.test(name))),
-      `${file} uses PrivateConsole, but none of its tests is in the console-events group`)
+    for (const name of tests) {
+      assert.ok(patterns.some(pattern => pattern.test(name)),
+        `${file} uses PrivateConsole, but its test ${name} is not in the console-events group`)
+    }
   }
 })
