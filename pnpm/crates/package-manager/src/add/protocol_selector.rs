@@ -116,5 +116,6 @@ pub(super) async fn resolve_jsr_save_specifier(
     Ok(range.map(|picked| SaveSpecifier {
         specifier: format!("jsr:{}", picked.range),
         picked: Some(PickedPackage { name: spec.npm_pkg_name.clone(), version: picked.version }),
+        origin: super::specifier::SaveOrigin::Other,
     }))
 }

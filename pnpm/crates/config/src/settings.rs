@@ -1895,6 +1895,8 @@ pub struct Config {
     pub save_peer: bool,
 
     /// Add available `DefinitelyTyped` packages to `devDependencies` when adding packages.
+    /// The `saveTypes` setting (default `true`).
+    #[default = true]
     pub save_types: bool,
 
     /// Whether the configured registry returns the per-version `time`

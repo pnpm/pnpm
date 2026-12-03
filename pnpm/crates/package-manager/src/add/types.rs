@@ -22,18 +22,22 @@ use std::sync::Arc;
 
 pub(super) async fn resolve_types_selector(
     package_name: &str,
-    specifier: &str,
+    saved: &super::specifier::SaveSpecifier,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<String>, AddError> {
-    if !inputs.add.save_types || package_name.starts_with("@types/") {
+    if !inputs.add.save_types
+        || inputs.add.config.offline
+        || matches!(saved.origin, super::specifier::SaveOrigin::Workspace)
+        || package_name.starts_with("@types/")
+    {
         return Ok(None);
     }
     let types_alias = types_package_name(package_name);
     if types_already_requested(&types_alias, manifest, inputs) {
         return Ok(None);
     }
-    let Some(specifier) = catalog_specifier(package_name, specifier, inputs) else {
+    let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
         return Ok(None);
     };
     let preferred_versions = inputs.preferred_versions(manifest);
