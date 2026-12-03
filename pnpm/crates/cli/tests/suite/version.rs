@@ -1801,7 +1801,15 @@ fn recursive_with_an_empty_selection_bumps_nothing() {
 
     let output = pacquet_recursive_version(
         &workspace,
-        &["-r", "--filter", "no-such-package", "version", "minor", "--no-git-checks"],
+        &[
+            "-r",
+            "--filter",
+            "no-such-package",
+            "version",
+            "minor",
+            "--no-git-checks",
+            "--no-fail-if-no-match",
+        ],
     );
 
     assert!(!output.status.success(), "an empty selection must fail");

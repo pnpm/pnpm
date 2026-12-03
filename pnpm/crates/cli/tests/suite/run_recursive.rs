@@ -792,6 +792,7 @@ fn recursive_run_reports_a_filter_that_matched_nothing() {
     let output = pacquet
         .with_arg("--filter")
         .with_arg("'**'")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("build")
         .output()
         .expect("run pacquet");
@@ -820,6 +821,7 @@ fn recursive_run_command_reports_a_filter_that_matched_nothing() {
         .with_arg("-r")
         .with_arg("--filter")
         .with_arg("does-not-exist")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("run")
         .with_arg("build")
         .output()
@@ -844,6 +846,7 @@ fn recursive_run_silent_suppresses_no_match_notice() {
             .with_arg("-r")
             .with_arg("--filter")
             .with_arg("does-not-exist")
+            .with_arg("--no-fail-if-no-match")
             .with_arg(flag)
             .with_arg("run")
             .with_arg("build")

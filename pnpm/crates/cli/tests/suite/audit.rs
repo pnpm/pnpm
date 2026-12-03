@@ -694,6 +694,7 @@ fn audit_filter_matching_no_project_skips_the_audit() {
         .with_arg("audit")
         .with_arg("--filter")
         .with_arg("no-such-project")
+        .with_arg("--no-fail-if-no-match")
         .output()
         .expect("run pacquet audit");
 

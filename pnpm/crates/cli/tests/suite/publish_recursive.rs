@@ -66,9 +66,9 @@ fn clear_ci<Command: CommandExtra>(command: Command, workspace: &Path) -> Comman
         .with_env("XDG_CONFIG_HOME", workspace)
 }
 
-/// A `--filter` that matches no project narrows the workspace to nothing, so
-/// recursive publish exits 0 without publishing or writing a summary, an
-/// empty selection is a no-op.
+/// Under `--no-fail-if-no-match`, a `--filter` that matches no project
+/// narrows the workspace to nothing, so recursive publish exits 0 without
+/// publishing or writing a summary, an empty selection is a no-op.
 #[test]
 fn recursive_publish_filter_no_match_is_a_noop() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -81,6 +81,7 @@ fn recursive_publish_filter_no_match_is_a_noop() {
         .with_arg("-r")
         .with_arg("publish")
         .with_arg("--filter=does-not-exist")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("--no-git-checks")
         .assert()
         .success();
@@ -486,10 +487,11 @@ fn recursive_batch_publish_reports_an_unsupported_registry() {
 
 /// A bare `--filter` (no `-r`) puts `publish` into recursive mode, the shape
 /// `release.yml` drives
-/// publishing with (`pn publish --filter=<pkg>`). A filter that matches no
-/// project is then a recursive no-op (exit 0); without the promotion this
-/// would fall through to the single-package path and fail for lack of a
-/// `package.json` in the workspace-root cwd.
+/// publishing with (`pn publish --filter=<pkg>`). Under
+/// `--no-fail-if-no-match`, a filter that matches no project is then a
+/// recursive no-op (exit 0); without the promotion this would fall through
+/// to the single-package path and fail for lack of a `package.json` in the
+/// workspace-root cwd.
 #[test]
 fn filter_without_recursive_flag_enters_recursive_publish() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -501,6 +503,7 @@ fn filter_without_recursive_flag_enters_recursive_publish() {
     pacquet
         .with_arg("publish")
         .with_arg("--filter=does-not-exist")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("--no-git-checks")
         .assert()
         .success();

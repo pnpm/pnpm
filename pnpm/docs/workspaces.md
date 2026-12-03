@@ -372,7 +372,7 @@ ignoreWorkspaceRootCheck: true
 
 ### failIfNoMatch
 
-* Default: **false**
+* Default: **true**
 * Type: **Boolean**
 
 When set to `true`, the CLI will exit with a non-zero code if no packages match the provided filters.
@@ -382,3 +382,7 @@ For example, the following command will exit with a non-zero code because `bad-p
 ```sh
 pnpm --filter=bad-pkg-name test
 ```
+
+Since v13.0.0, this setting is on by default. It applies only to `--filter` and `--filter-prod` selectors. A recursive command without a filter that selects no project, such as `pnpm -r run build` in a workspace whose only project is the root, still exits with code 0.
+
+Set it to `false` to let a filter that matches nothing exit with code 0.

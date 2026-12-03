@@ -1489,6 +1489,7 @@ pub struct Config {
     /// letting the command run over an empty selection. Universal
     /// `--fail-if-no-match` / `--no-fail-if-no-match` flag,
     /// `pnpm-workspace.yaml` key, and `PNPM_CONFIG_FAIL_IF_NO_MATCH`.
+    #[default = true]
     pub fail_if_no_match: bool,
 
     /// `includeWorkspaceRoot`: whether a recursive command also runs on

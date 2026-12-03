@@ -25,7 +25,10 @@ pub use summary::{
     count_failures,
     write_recursive_summary,
 };
-pub use unmatched::UnmatchedFilters;
+pub use unmatched::{
+    IMPLICIT_INSTALL_FILTER,
+    UnmatchedFilters,
+};
 
 mod dependencies;
 mod execution_args;
@@ -248,7 +251,7 @@ pub fn select_recursive_projects_deferring_no_match<'a>(
     let root_selector = auto_exclude_root.root_selector(config, prefix);
 
     if config.filter.is_empty() && config.filter_prod.is_empty() && root_selector.is_none() {
-        return Ok(unnarrowed_selection(all, config, prefix));
+        return Ok((unnarrowed_selection(all), None));
     }
 
     let selectors = parse_configured_selectors(config, root_selector.as_deref(), prefix);
@@ -275,19 +278,13 @@ pub fn select_recursive_projects_deferring_no_match<'a>(
 
 /// Every project, for a run no selector narrowed. `all` already is the full
 /// graph, so the sort has nothing to resolve edges through.
-fn unnarrowed_selection<'a>(
-    all: ProjectGraph<GraphPkg<'a>>,
-    config: &Config,
-    prefix: &Path,
-) -> (RecursiveSelection<'a>, Option<UnmatchedFilters>) {
-    let unmatched = unmatched_filters(all.len(), all.len(), config, prefix);
-    let selection = RecursiveSelection {
+fn unnarrowed_selection(all: ProjectGraph<GraphPkg<'_>>) -> RecursiveSelection<'_> {
+    RecursiveSelection {
         selected: all,
         all: None,
         prod_all: None,
         prod_only_selected: HashSet::new(),
-    };
-    (selection, unmatched)
+    }
 }
 
 /// Assemble the selected graph in `selected_projects` order, taking prod-pruned

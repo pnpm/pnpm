@@ -615,11 +615,11 @@ fn recursive_exec_diff_selector_selects_changed_projects() {
     drop(root);
 }
 
-/// A `--filter` that matches no project is a no-op: recursive exec exits
-/// 0, prints pnpm's empty-selection notice, and writes no summary even
-/// with `--report-summary`, matching pnpm's main-dispatch exit-0 for an
-/// empty selection, rather than erroring on `--resume-from` or emitting
-/// an empty summary.
+/// Under `--no-fail-if-no-match`, a `--filter` that matches no project is
+/// a no-op: recursive exec exits 0, prints pnpm's empty-selection notice,
+/// and writes no summary even with `--report-summary`, matching pnpm's
+/// main-dispatch exit-0 for an empty selection, rather than erroring on
+/// `--resume-from` or emitting an empty summary.
 #[test]
 fn recursive_exec_filter_no_match_is_a_noop() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -629,6 +629,7 @@ fn recursive_exec_filter_no_match_is_a_noop() {
         .with_arg("-r")
         .with_arg("--filter")
         .with_arg("does-not-exist")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("exec")
         .with_arg("--report-summary")
         .with_args(marker_args("ran.txt"))
@@ -666,6 +667,7 @@ fn recursive_exec_silent_suppresses_no_match_notice() {
             .with_arg("-r")
             .with_arg("--filter")
             .with_arg("does-not-exist")
+            .with_arg("--no-fail-if-no-match")
             .with_arg(flag)
             .with_arg("exec")
             .with_args(marker_args("ran.txt"))
@@ -674,6 +676,28 @@ fn recursive_exec_silent_suppresses_no_match_notice() {
         let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
         assert!(!stdout.contains("No projects matched the filters in"), "stdout: {stdout}");
     }
+
+    drop(root);
+}
+
+/// `failIfNoMatch` is on by default but judges only the selectors the user
+/// gave. A recursive exec in a workspace whose only project is the root
+/// leaves the root out and selects nothing, and still exits 0.
+#[test]
+fn recursive_exec_without_a_filter_selecting_nothing_succeeds() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: []\n")
+        .expect("write pnpm-workspace.yaml");
+    fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string())
+        .expect("write root package.json");
+
+    pacquet
+        .with_arg("-r")
+        .with_arg("exec")
+        .with_args(marker_args("ran.txt"))
+        .assert()
+        .success();
+    assert!(!workspace.join("ran.txt").exists(), "the root project is left out");
 
     drop(root);
 }
