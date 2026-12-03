@@ -494,7 +494,7 @@ fn open_local_file_sync(path: &Path) -> Result<std::fs::File, TarballError> {
     Ok(file)
 }
 
-fn stream_check_integrity(
+pub(crate) fn stream_check_integrity(
     path: &Path,
     file: &mut std::fs::File,
     integrity: &Integrity,

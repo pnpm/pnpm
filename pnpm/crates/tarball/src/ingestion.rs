@@ -19,6 +19,7 @@ use crate::{
         emit_progress_fetched,
         fetch_and_extract_archive_with_retry,
         fetch_local_tarball_with_sha1,
+        store_index_cache_key,
     },
     emit_progress_found_in_store,
     load_cached_cas_paths,
@@ -195,7 +196,7 @@ impl ArchiveIngestion<'_> {
             let cached = load_legacy_synthesized_cas_paths::<Reporter>(
                 self.store.index.clone(),
                 &self.store.dir,
-                &package_integrity.to_string(),
+                package_integrity,
                 self.package.id,
                 self.store.verify_integrity,
                 Arc::clone(&self.store.verified_files_cache),
@@ -216,21 +217,7 @@ impl ArchiveIngestion<'_> {
     }
 
     fn cache_key(&self) -> Option<String> {
-        let integrity = self.package.integrity?;
-        Some(self.index_key(&integrity.to_string()))
-    }
-
-    /// The store index key of this archive's row under `integrity`.
-    fn index_key(&self, integrity: &str) -> String {
-        let mut key = self.store_projection.store_index_key(integrity, self.package.id);
-        if let ArchiveFormat::Zip {
-            layout: BufferedLayout::Download(layout),
-            ..
-        } = self.format
-        {
-            key.push_str(layout.store_index_key_suffix());
-        }
-        key
+        store_index_cache_key(self.package.integrity, self.package.id, self.store_projection)
     }
 
     pub(crate) async fn fetch<Reporter: self::Reporter>(
@@ -403,10 +390,10 @@ impl ArchiveIngestion<'_> {
     ) -> Result<(), TarballError> {
         match self.store_projection {
             ArchiveStoreProjection::Package { append_manifest } => {
-                if let Some(manifest_bytes) = append_manifest {
+                if let Some(manifest) = append_manifest {
                     apply_append_manifest(
                         &self.store.dir,
-                        manifest_bytes,
+                        manifest.bytes,
                         cas_paths,
                         pkg_files_idx,
                     )?;
@@ -425,8 +412,11 @@ impl ArchiveIngestion<'_> {
         integrity: &ArchiveIntegrity,
         mut pkg_files_idx: PackageFilesIndex,
     ) {
-        let index_key = self.index_key(&integrity.resource.to_string());
-        let alias = integrity.tag_row(&mut pkg_files_idx, |tar| self.index_key(&tar.to_string()));
+        let index_key =
+            self.store_projection.store_index_key(&integrity.resource.to_string(), self.package.id);
+        let alias = integrity.tag_row(&mut pkg_files_idx, |tar| {
+            self.store_projection.store_index_key(&tar.to_string(), self.package.id)
+        });
         self.queue_index_row(index_key, pkg_files_idx, alias);
     }
 

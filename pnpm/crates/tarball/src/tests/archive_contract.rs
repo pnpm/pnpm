@@ -429,7 +429,9 @@ async fn formats_share_projection_offline_replay_and_missing_blob_validation() {
         for projection in [
             ArchiveStoreProjection::RawArchive,
             ArchiveStoreProjection::Package {
-                append_manifest: Some(br#"{"name":"fixture","version":"1.0.0"}"#),
+                append_manifest: Some(super::tarball_manifest(
+                    br#"{"name":"fixture","version":"1.0.0"}"#,
+                )),
             },
         ] {
             eprintln!("container={container:?}, projection={projection:?}");

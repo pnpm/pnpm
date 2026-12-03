@@ -39,23 +39,6 @@ pub enum DownloadLayout<'a> {
     TarXz,
 }
 
-impl DownloadLayout<'_> {
-    /// What the store index key of a download in this layout ends with.
-    ///
-    /// A download stored as it is, or only decompressed, is accepted
-    /// whatever its bytes hold. Its row is therefore kept apart from the row
-    /// of the same bytes unpacked as an archive, which a later install of
-    /// the corrected layout must not be served.
-    #[must_use]
-    pub fn store_index_key_suffix(self) -> &'static str {
-        match self {
-            Self::File { .. } => "\tprogram",
-            Self::GzFile { .. } => "\tgz-program",
-            Self::TarXz => "",
-        }
-    }
-}
-
 /// What the verified bytes of a buffered download are.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum BufferedLayout<'a> {

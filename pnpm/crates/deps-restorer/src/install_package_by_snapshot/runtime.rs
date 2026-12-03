@@ -313,9 +313,7 @@ impl BinaryArchiveFetch<'_> {
             // Cold-batch self.binary tarball download: emits `fetched`
             // directly, so no network-fetched tracking is needed.
             progress_reported: None,
-            store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
-                append_manifest: Some(self.manifest_bytes),
-            },
+            store_projection: store_projection(self.manifest_bytes, self.binary),
         };
         match self.cached_bytes {
             Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
@@ -342,9 +340,7 @@ impl BinaryArchiveFetch<'_> {
             archive_prefix: self.binary.prefix.as_deref(),
             ignore_file_pattern: self.ignore_file_pattern,
 
-            store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
-                append_manifest: Some(self.manifest_bytes),
-            },
+            store_projection: store_projection(self.manifest_bytes, self.binary),
         };
         match self.cached_bytes {
             Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
@@ -363,24 +359,43 @@ pub fn binary_store_index_key(
     Ok(binary_manifest_index_key(&manifest, binary, &package_key.pkg_id()))
 }
 
+/// Each store index key the install of a project may have written the row
+/// of `binary` under: [`binary_store_index_key`], and the key an earlier
+/// pnpm used for the same manifest, which named no layout.
+pub fn installed_binary_store_index_keys(
+    package_key: &PackageKey,
+    binary: &BinaryResolution,
+) -> Result<[String; 2], InstallPackageBySnapshotError> {
+    let manifest = synthesize_runtime_manifest_bytes(package_key, binary)?;
+    let (integrity, package_id) = (binary.integrity.to_string(), package_key.pkg_id());
+    Ok([
+        binary_manifest_index_key(&manifest, binary, &package_id),
+        pnpm_tarball::store_index_key_without_layout(&manifest, &integrity, &package_id),
+    ])
+}
+
 /// The store index key of the row that holds `binary` with `manifest` as
-/// its `package.json`: [`manifest_index_key`], ending with what the
-/// download's layout adds to it.
+/// its `package.json`.
 fn binary_manifest_index_key(
     manifest: &[u8],
     binary: &BinaryResolution,
     package_id: &str,
 ) -> String {
-    let mut key = manifest_index_key(manifest, &binary.integrity.to_string(), package_id);
-    if let Some(layout) = download::layout(binary) {
-        key.push_str(layout.store_index_key_suffix());
-    }
-    key
+    store_projection(manifest, binary).store_index_key(&binary.integrity.to_string(), package_id)
 }
 
-fn manifest_index_key(manifest: &[u8], integrity: &str, package_id: &str) -> String {
-    pnpm_tarball::ArchiveStoreProjection::Package { append_manifest: Some(manifest) }
-        .store_index_key(integrity, package_id)
+/// How the download of `binary` is projected into the store: as a package
+/// with `manifest` as its `package.json`, unpacked as the resolution says.
+fn store_projection<'a>(
+    manifest: &'a [u8],
+    binary: &BinaryResolution,
+) -> pnpm_tarball::ArchiveStoreProjection<'a> {
+    pnpm_tarball::ArchiveStoreProjection::Package {
+        append_manifest: Some(pnpm_tarball::SynthesizedManifest {
+            bytes: manifest,
+            archive: binary.archive,
+        }),
+    }
 }
 /// Serialize the synthesized runtime `package.json` to bytes.
 pub(super) fn synthesize_runtime_manifest_bytes(

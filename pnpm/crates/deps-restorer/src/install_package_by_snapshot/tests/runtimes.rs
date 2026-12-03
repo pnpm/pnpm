@@ -220,8 +220,13 @@ async fn installing_a_runtime_persists_the_synthesized_manifest_into_the_store_i
 }
 
 #[tokio::test]
-async fn offline_reinstall_upgrades_a_cached_runtime_without_a_license() {
-    for key in [LegacyRuntimeKey::Manifest, LegacyRuntimeKey::Plain] {
+async fn offline_reinstall_takes_over_a_runtime_row_under_an_earlier_key() {
+    for key in [
+        LegacyRuntimeKey::WithoutLayout,
+        LegacyRuntimeKey::Manifest,
+        LegacyRuntimeKey::ManifestBesideUnusableCurrentRow,
+        LegacyRuntimeKey::Plain,
+    ] {
         assert_runtime_offline_reinstall(Some(key)).await;
     }
 }
@@ -233,7 +238,12 @@ async fn frozen_runtime_cache_reuses_its_seeded_manifest() {
 
 #[derive(Clone, Copy)]
 enum LegacyRuntimeKey {
+    /// The current manifest, under the key from before it named a layout.
+    WithoutLayout,
     Manifest,
+    /// The row under the current key is still there, without the
+    /// `package.json` it names.
+    ManifestBesideUnusableCurrentRow,
     Plain,
     FrozenManifest,
 }
@@ -244,7 +254,6 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
         StoreIndex,
         StoreIndexWriter,
     };
-    use pnpm_tarball::ArchiveStoreProjection;
     use std::sync::atomic::AtomicU8;
 
     let archive_tmp = tempfile::tempdir().expect("tempdir");
@@ -356,10 +365,9 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     let LockfileResolution::Binary(binary) = &metadata.resolution else {
         unreachable!("the fixture uses a binary resolution")
     };
-    let manifest_bytes = synthesize_runtime_manifest_bytes(&package_key, binary)
-        .expect("synthesize the runtime manifest");
-    let index_key = ArchiveStoreProjection::Package { append_manifest: Some(&manifest_bytes) }
-        .store_index_key(&integrity.to_string(), &package_key.without_peer().to_string());
+    let index_key =
+        crate::install_package_by_snapshot::runtime::binary_store_index_key(&package_key, binary)
+            .expect("the key of the runtime row");
     let row = StoreIndex::open_in(&config.store_dir)
         .expect("open the store index")
         .get(&index_key)
@@ -377,28 +385,44 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     );
 
     if let Some(legacy_key) = legacy_key {
+        let current = synthesize_runtime_manifest_bytes(&package_key, binary)
+            .expect("synthesize the runtime manifest");
         let previous = serde_json::to_vec(&serde_json::json!({
             "name": "node", "version": "22.0.0", "bin": { "node": "bin/node" },
         }))
         .unwrap();
-        let previous_key = match legacy_key {
-            LegacyRuntimeKey::Manifest | LegacyRuntimeKey::FrozenManifest => {
-                ArchiveStoreProjection::Package { append_manifest: Some(&previous) }
-                    .store_index_key(&integrity.to_string(), &package_key.pkg_id())
-            }
-            LegacyRuntimeKey::Plain => {
-                pnpm_store_dir::store_index_key(&integrity.to_string(), &package_key.pkg_id())
-            }
+        let without_layout = |manifest: &[u8]| {
+            pnpm_tarball::store_index_key_without_layout(
+                manifest,
+                &integrity.to_string(),
+                &package_key.pkg_id(),
+            )
         };
-        let written = config.store_dir.write_cas_file(&previous, false).unwrap();
-        let mut previous_row = row;
-        previous_row.files.insert("package.json".into(), written.index_entry(0o644, None));
+        // The key an earlier pnpm filed the row under, and the `package.json`
+        // it generated into the row when that is not the current one.
+        let (earlier_key, generated) = match legacy_key {
+            LegacyRuntimeKey::WithoutLayout => (without_layout(&current), None),
+            LegacyRuntimeKey::Manifest
+            | LegacyRuntimeKey::ManifestBesideUnusableCurrentRow
+            | LegacyRuntimeKey::FrozenManifest => (without_layout(&previous), Some(&previous)),
+            LegacyRuntimeKey::Plain => (
+                pnpm_store_dir::store_index_key(&integrity.to_string(), &package_key.pkg_id()),
+                Some(&previous),
+            ),
+        };
+        let mut earlier_row = row;
+        if let Some(generated) = generated {
+            let written = config.store_dir.write_cas_file(generated, false).unwrap();
+            earlier_row.files.insert("package.json".into(), written.index_entry(0o644, None));
+            std::fs::remove_file(&cold_cas_paths.cas_paths["package.json"]).unwrap();
+        }
         let mut index = StoreIndex::open_in(&config.store_dir).unwrap();
-        index.set(&previous_key, &previous_row).unwrap();
-        index
-            .delete_many(std::slice::from_ref(&index_key))
-            .unwrap();
-        std::fs::remove_file(&cold_cas_paths.cas_paths["package.json"]).unwrap();
+        index.set(&earlier_key, &earlier_row).unwrap();
+        if !matches!(legacy_key, LegacyRuntimeKey::ManifestBesideUnusableCurrentRow) {
+            index
+                .delete_many(std::slice::from_ref(&index_key))
+                .unwrap();
+        }
     }
 
     // Warm reinstall, nodeRuntime.ts's `rimraf node_modules` + offline
@@ -671,12 +695,11 @@ fn offline_binary_download<'a>(
     }
 }
 
-/// An earlier pnpm wrote the row of a bare program under a key without the
-/// download's layout. That key is also the one of the same bytes unpacked
-/// as an archive, whose program is not the download.
+/// An earlier pnpm wrote the row of every layout under a key without the
+/// layout. A bare program's row is told from the row of the same bytes
+/// unpacked as an archive by its program, which is the download itself.
 #[tokio::test]
-async fn a_bare_program_row_under_a_key_without_its_layout_is_adopted_only_when_it_is_the_download()
-{
+async fn a_row_under_a_key_without_a_layout_is_adopted_only_for_the_layout_that_wrote_it() {
     use crate::install_package_by_snapshot::runtime::{
         binary_store_index_key,
         fetch_binary_resolution_to_cas,
@@ -720,9 +743,11 @@ async fn a_bare_program_row_under_a_key_without_its_layout_is_adopted_only_when_
 
     let key = binary_store_index_key(&package_key, &binary).unwrap();
     let manifest = synthesize_runtime_manifest_bytes(&package_key, &binary).unwrap();
-    let key_without_layout =
-        pnpm_tarball::ArchiveStoreProjection::Package { append_manifest: Some(&manifest) }
-            .store_index_key(&binary.integrity.to_string(), &package_key.pkg_id());
+    let key_without_layout = pnpm_tarball::store_index_key_without_layout(
+        &manifest,
+        &binary.integrity.to_string(),
+        &package_key.pkg_id(),
+    );
     assert_ne!(key, key_without_layout);
 
     let mut index = StoreIndex::open_in(&config.store_dir).unwrap();
@@ -761,4 +786,22 @@ async fn a_bare_program_row_under_a_key_without_its_layout_is_adopted_only_when_
         let index = StoreIndex::open_in(&config.store_dir).unwrap();
         assert_eq!(index.get(&key).unwrap().is_some(), is_adopted);
     }
+
+    // The bare-program row is still under the key without a layout, which an
+    // earlier pnpm also read for the same download locked as an archive.
+    let as_tarball = BinaryResolution { archive: BinaryArchive::Tarball, ..binary.clone() };
+    let (writer, writer_task) = StoreIndexWriter::spawn(&config.store_dir);
+    let index = StoreIndex::shared_readonly_in(&config.store_dir);
+    let download = offline_binary_download(config, &http_client, index, &writer);
+    let fetched = fetch_binary_resolution_to_cas::<pnpm_reporter::SilentReporter>(
+        &as_tarball,
+        &download,
+        &package_key,
+        None,
+        None,
+    )
+    .await;
+    drop((download, writer));
+    writer_task.await.unwrap().unwrap();
+    assert!(fetched.is_err(), "the bare program is not served as the unpacked archive");
 }

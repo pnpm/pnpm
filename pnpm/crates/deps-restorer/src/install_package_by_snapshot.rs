@@ -5,6 +5,7 @@ pub(crate) use runtime::{
 pub use runtime::{
     binary_store_index_key,
     host_platform_selector,
+    installed_binary_store_index_keys,
     runtime_platform_selector,
 };
 pub use tarball_resolution::{
