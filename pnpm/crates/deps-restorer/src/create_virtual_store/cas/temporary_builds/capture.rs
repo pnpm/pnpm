@@ -54,13 +54,9 @@ fn insert(
     let base = &fetched.cas_paths_by_pkg_id.as_ref().expect("fetched packages")
         [&super::super::cas_paths_key(key)]
         .cas_paths;
-    // See `partition::EmptyBuilds::Restore`.
-    let overlay = if diff.is_empty() {
-        Some((**base).clone().into())
-    } else {
+    if let Some(overlay) =
         pnpm_store_dir::side_effects_overlay(&context.config.store_dir, &cache_key, &diff, base)
-    };
-    if let Some(overlay) = overlay {
+    {
         overlays.insert(cache_key.clone(), overlay);
         Arc::make_mut(fetched.side_effects.diffs.entry(key.clone()).or_default())
             .insert(cache_key, diff);

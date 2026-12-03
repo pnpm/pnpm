@@ -64,8 +64,7 @@ pub(super) fn build<Reporter: self::Reporter>(
         placed: false,
     };
     let slot = PlacedPackage { placed: slot.is_placed()?, ..slot };
-    let rerun = Rerun::of(context, candidate, (snapshot_key, cache_key));
-    if slot.placed && !rerun.builds_placed() {
+    if slot.placed && !rebuilds_placed(context, candidate) {
         slot.discard_staging();
         return already_placed::<Reporter>(context, snapshot_key, candidate);
     }
@@ -82,7 +81,7 @@ pub(super) fn build<Reporter: self::Reporter>(
         );
         return already_placed::<Reporter>(context, snapshot_key, candidate);
     }
-    build_and_place::<Reporter>(context, (snapshot_key, cache_key), candidate, (&slot, rerun))
+    build_and_place::<Reporter>(context, (snapshot_key, cache_key), candidate, &slot)
 }
 
 /// Build the package in this install's staging directory and place it.
@@ -90,7 +89,7 @@ fn build_and_place<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
     (snapshot_key, cache_key): (&PackageKey, Option<&str>),
     candidate: &BuildCandidate<'_>,
-    (slot, rerun): (&PlacedPackage, Rerun),
+    slot: &PlacedPackage,
 ) -> Result<(), BuildModulesError> {
     let optional = context.graph.snapshots.get(snapshot_key).is_some_and(|entry| entry.optional);
     if reject_frozen_store_build::<Reporter>(
@@ -105,15 +104,12 @@ fn build_and_place<Reporter: self::Reporter>(
     )? {
         return Ok(());
     }
-    if slot.placed && side_effects::rebuild_found_empty_row(context, snapshot_key, cache_key) {
-        return already_placed::<Reporter>(context, snapshot_key, candidate);
-    }
     if !slot.staged()? {
         return Ok(());
     }
     let built = build_staged::<Reporter>(context, snapshot_key, candidate, &slot.staging)
         .inspect_err(|_| slot.discard_staging())?;
-    settle_built(context, (snapshot_key, cache_key), candidate, (slot, rerun), built)
+    settle_built(context, (snapshot_key, cache_key), candidate, slot, built)
 }
 
 /// Place what the build left in staging, then cache it. `built` is `None`
@@ -122,7 +118,7 @@ fn settle_built(
     context: &BuildOneSnapshot<'_>,
     (snapshot_key, cache_key): (&PackageKey, Option<&str>),
     candidate: &BuildCandidate<'_>,
-    (slot, rerun): (&PlacedPackage, Rerun),
+    slot: &PlacedPackage,
     built: Option<bool>,
 ) -> Result<(), BuildModulesError> {
     let Some(has_side_effects) = built else {
@@ -134,10 +130,6 @@ fn settle_built(
         }
         return Ok(());
     };
-    if slot.placed && !rerun.replaces_placed() {
-        slot.discard_staging();
-        return Ok(());
-    }
     slot.place_staged(if slot.placed { WhenPlaced::Replace } else { WhenPlaced::Keep })?;
     // Only once the package is placed, so a cache row always names a placed
     // package, and no install imports it into a slot a build still places.
@@ -156,56 +148,16 @@ fn settle_built(
     Ok(())
 }
 
-/// Why a placed package is built again.
-#[derive(Clone, Copy)]
-enum Rerun {
-    No,
-    /// The build changed nothing in its package, so its effect lies
-    /// outside it, and every install runs it (pnpm/pnpm#14717). The
-    /// placed package stays.
-    OutsideEffects,
-    /// A rebuild, or a package whose source is a local directory, which
-    /// can change without the lockfile changing. The build replaces the
-    /// placed package.
-    Replace,
-}
-
-impl Rerun {
-    /// Whether a placed package is built again.
-    fn builds_placed(self) -> bool {
-        match self {
-            Rerun::No => false,
-            Rerun::OutsideEffects | Rerun::Replace => true,
-        }
-    }
-
-    /// Whether the build replaces the placed package.
-    fn replaces_placed(self) -> bool {
-        match self {
-            Rerun::No | Rerun::OutsideEffects => false,
-            Rerun::Replace => true,
-        }
-    }
-
-    fn of(
-        context: &BuildOneSnapshot<'_>,
-        candidate: &BuildCandidate<'_>,
-        (snapshot_key, cache_key): (&PackageKey, Option<&str>),
-    ) -> Self {
-        let from_a_local_directory = context.graph.packages
+/// Whether a placed package is built again, replacing it: a rebuild, or a
+/// package whose source is a local directory, which can change without the
+/// lockfile changing.
+fn rebuilds_placed(context: &BuildOneSnapshot<'_>, candidate: &BuildCandidate<'_>) -> bool {
+    candidate.force_rebuild
+        || context.graph.packages
             .and_then(|packages| packages.get(&candidate.metadata_key))
             .is_none_or(|metadata| {
                 matches!(metadata.resolution, pnpm_lockfile::LockfileResolution::Directory(_))
-            });
-        if candidate.force_rebuild || from_a_local_directory {
-            return Self::Replace;
-        }
-        if cache_key.is_some_and(|key| context.cache.side_effects.has_empty_row(snapshot_key, key))
-        {
-            return Self::OutsideEffects;
-        }
-        Self::No
-    }
+            })
 }
 
 /// The slot already holds the package, from this install or another.

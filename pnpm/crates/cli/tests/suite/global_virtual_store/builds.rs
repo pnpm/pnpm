@@ -303,13 +303,12 @@ fn gvs_successful_build_creates_package_directory_with_build_artifacts() {
     drop((root, mock_instance));
 }
 
-/// An install into a fresh `node_modules` runs the build of a slot an earlier
-/// install built when the side-effects cache has nothing to restore for it.
-/// The postinstall writes only into the installing project, so the
-/// side-effects cache row it leaves is empty
-/// ([pnpm/pnpm#17526](https://github.com/pnpm/pnpm/issues/17526)).
+/// An install into a fresh `node_modules` reuses a slot an earlier install
+/// built, even when the build changed no files in its package. The
+/// postinstall writes only into the installing project, so the
+/// side-effects cache row it leaves is empty.
 #[test]
-fn gvs_reinstall_builds_a_built_slot_with_nothing_cached() {
+fn gvs_reinstall_reuses_a_built_slot_whose_build_changed_no_package_files() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
@@ -334,15 +333,23 @@ fn gvs_reinstall_builds_a_built_slot_with_nothing_cached() {
     );
     let hook = workspace.join("hook-installed");
 
-    for install in ["first", "second"] {
-        pacquet(&workspace)
-            .with_arg("install")
-            .assert()
-            .success();
-        assert!(hook.exists(), "the {install} install did not run the postinstall");
-        fs::remove_file(&hook).expect("remove the postinstall output");
-        fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    }
+    pacquet(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(hook.exists(), "the first install did not run the postinstall");
+    fs::remove_file(&hook).expect("remove the postinstall output");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+
+    pacquet(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(!hook.exists(), "the second install ran the postinstall");
+    assert!(
+        workspace.join("node_modules/hook-installer/package.json").is_file(),
+        "the second install did not link the package",
+    );
 
     drop((root, mock_instance));
 }

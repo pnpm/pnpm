@@ -994,10 +994,8 @@ mod restore {
         assert_eq!(std::fs::read(restored).expect("read restored"), built_bytes());
     }
 
-    /// An artifact that names no files is a build whose whole effect landed
-    /// outside the package directory. See `SideEffectsDiff::is_empty` for
-    /// why it must leave the snapshot unbuilt rather than stand in for the
-    /// build.
+    /// An artifact that names no files is a build that changed nothing in
+    /// its package. It restores the package's own files.
     #[tokio::test]
     #[cfg_attr(
         not(any(
@@ -1011,18 +1009,16 @@ mod restore {
         )),
         ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
     )]
-    async fn an_artifact_with_nothing_to_restore_leaves_the_snapshot_unbuilt() {
+    async fn an_artifact_with_no_changes_restores_the_package_files() {
         let store = tempfile::tempdir().expect("tempdir");
         let store_dir = StoreDir::new(store.path());
         let empty = ArtifactManifest { added: Vec::new(), deleted: Vec::new() };
 
         let side_effects = apply(&store_dir, empty, BTreeMap::new(), 0).await;
 
-        let snapshot_key: PackageKey = SNAPSHOT.parse().expect("snapshot key");
-        assert!(
-            !side_effects.contains_key(&snapshot_key),
-            "an empty artifact must not count as built: {side_effects:?}",
-        );
+        let overlay = restored_overlay(&side_effects);
+        assert!(!overlay.files.contains_key(BUILT_FILE), "{:?}", overlay.files);
+        assert!(overlay.symlinks.is_empty(), "{:?}", overlay.symlinks);
     }
 
     /// A symlink travels as an added entry whose blob is its target, and the
@@ -1130,10 +1126,8 @@ mod restore {
         .expect("publish");
     }
 
-    /// A build that changed nothing inside its package is not shared: a
-    /// consumer could restore nothing from it, and would skip its own build
-    /// for nothing. The built diff that follows proves the endpoint is
-    /// reachable, so the silence above is the guard and not the harness.
+    /// A build that changed nothing inside its package is shared like any
+    /// other, with no blobs to upload.
     #[tokio::test]
     #[cfg_attr(
         not(any(
@@ -1147,45 +1141,25 @@ mod restore {
         )),
         ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
     )]
-    async fn a_diff_with_nothing_to_restore_is_not_published() {
+    async fn a_diff_with_no_changes_is_published() {
         let store = tempfile::tempdir().expect("tempdir");
         let store_dir = StoreDir::new(store.path());
         let mut server = mockito::Server::new_async().await;
         let config = publishing_config(&server.url(), &store_dir);
-        let uploads = accept_blob_uploads(&mut server).await;
-
-        let untouched = server
-            .mock("PUT", "/-/pnpr/v0/artifacts")
+        let uploads = server
+            .mock("PUT", mockito::Matcher::Regex("^/-/pnpr/v0/artifacts/blobs/".into()))
             .expect(0)
             .create_async()
             .await;
-        let empty = SideEffectsDiff { added: None, deleted: None, remote_origin: None };
-        publish(config.clone(), store_dir.clone(), empty).await;
-        untouched.assert_async().await;
-        untouched.remove_async().await;
-
         let published = server
             .mock("PUT", "/-/pnpr/v0/artifacts")
             .expect(1)
             .create_async()
             .await;
-        store_dir
-            .write_cas_file(built_bytes(), true)
-            .expect("seed the built file");
-        let built = SideEffectsDiff {
-            added: Some(HashMap::from([(
-                BUILT_FILE.to_string(),
-                CafsFileInfo {
-                    checked_at: None,
-                    digest: pnpm_pnpr_client::blob_id(&integrity_of(built_bytes())).unwrap(),
-                    mode: BUILT_MODE,
-                    size: built_bytes().len() as u64,
-                },
-            )])),
-            deleted: None,
-            remote_origin: None,
-        };
-        publish(config, store_dir, built).await;
+        let empty = SideEffectsDiff { added: None, deleted: None, remote_origin: None };
+
+        publish(config, store_dir, empty).await;
+
         published.assert_async().await;
         uploads.assert_async().await;
     }

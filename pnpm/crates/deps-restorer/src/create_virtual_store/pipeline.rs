@@ -162,11 +162,6 @@ impl<'a> CreateVirtualStore<'a> {
             allow_build_policy: self.ctx.allow_build_policy,
             known_requires_build: self.selection.known_requires_build,
             known_bins: self.selection.known_bins,
-            empty_builds: if self.ctx.config.node_linker == NodeLinker::Loaded {
-                partition::EmptyBuilds::Restore
-            } else {
-                partition::EmptyBuilds::Rerun
-            },
         }
     }
 

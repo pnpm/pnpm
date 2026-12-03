@@ -591,12 +591,10 @@ fn no_side_effects_yields_none() {
     assert!(result.side_effects_maps.is_none());
 }
 
-/// An empty row is a build whose whole effect landed outside the package
-/// directory. See `side_effects_overlay` for why it must not count as a cache hit.
-///
-/// Regression for <https://github.com/pnpm/pnpm/issues/14717>.
+/// A build that changed no files in its package is a cache hit that
+/// restores the package's own files.
 #[test]
-fn side_effects_overlay_with_nothing_to_restore_drops_cache_key_entry() {
+fn side_effects_overlay_with_no_changes_restores_the_base_files() {
     let tmp = tempdir().unwrap();
     let store_dir = StoreDir::new(tmp.path());
     let base_digest = sha512_hex(b"base");
@@ -614,12 +612,14 @@ fn side_effects_overlay_with_nothing_to_restore_drops_cache_key_entry() {
         tar_integrity: None,
     };
     let result = build_file_maps_from_index(&store_dir, entry);
-    let maps = result.side_effects_maps.expect("a configured cache stays `Some`");
-    assert!(!maps.contains_key("k1"), "an empty row is not a build to restore: {maps:?}");
+    let overlay = result.side_effects_maps
+        .expect("a configured cache stays `Some`")
+        .remove("k1")
+        .expect("an empty row is a cache hit");
+    assert_eq!(overlay.files.keys().collect::<Vec<_>>(), ["a.js"]);
+    assert!(overlay.symlinks.is_empty(), "{overlay:?}");
 }
 
-/// The empty-row drop keys off having nothing to restore, not off `added`
-/// alone: a build that only removes files is still reproducible from its row.
 #[test]
 fn side_effects_overlay_with_only_deletions_keeps_cache_key_entry() {
     let tmp = tempdir().unwrap();

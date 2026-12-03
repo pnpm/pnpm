@@ -186,27 +186,22 @@ fn assert_symlinks_restored(hoisted: bool) {
     drop((root, mock_instance));
 }
 
-/// A build whose whole effect lands outside the package directory, such as
-/// a git-hook installer, leaves the side-effects cache nothing to restore.
-/// Such a row must not count as a cache hit: skipping the scripts would
-/// put nothing in their place, so the effect would never happen.
-///
-/// Regression for <https://github.com/pnpm/pnpm/issues/14717>.
+/// A build that changes no files in its package, such as a git-hook
+/// installer, leaves an empty side-effects cache row. A reinstall takes it
+/// as a cache hit and restores the package's own files.
 #[test]
-fn a_build_with_nothing_to_restore_runs_on_every_install() {
-    assert_build_runs_on_every_install("1.0.0");
+fn a_build_that_changes_no_package_files_runs_once() {
+    assert_build_runs_once("1.0.0");
 }
 
-/// The 1.1.0 fixture ships an executable file. Off Unix the rehash cannot
-/// record that bit, which must not count as build output.
-///
-/// Regression for <https://github.com/pnpm/pnpm/issues/15667>.
+/// The 1.1.0 fixture ships an executable file, which the restored package
+/// keeps.
 #[test]
-fn a_build_with_nothing_to_restore_runs_on_every_install_when_the_package_ships_an_executable() {
-    assert_build_runs_on_every_install("1.1.0");
+fn a_build_that_changes_no_package_files_runs_once_when_the_package_ships_an_executable() {
+    assert_build_runs_once("1.1.0");
 }
 
-fn assert_build_runs_on_every_install(version: &str) {
+fn assert_build_runs_once(version: &str) {
     let CommandTempCwd {
         pacquet,
         root,
@@ -234,9 +229,8 @@ fn assert_build_runs_on_every_install(version: &str) {
     .expect("write package.json");
 
     // The package's postinstall appends one byte here, so the file's length
-    // is the number of installs that actually ran it. It lives outside the
-    // workspace, which is the whole point: nothing the script does is
-    // inside the package, so the recorded diff is empty.
+    // is the number of installs that ran it. It lives outside the
+    // workspace, so the recorded diff is empty.
     let log = root.path().join("outside-log");
     fs::write(&log, "").expect("create the log");
     let runs = || fs::read_to_string(&log).expect("read the log").len();
@@ -257,10 +251,15 @@ fn assert_build_runs_on_every_install(version: &str) {
         assert!(output.status.success(), "install must succeed: {output:?}");
         assert_eq!(
             runs(),
-            install,
-            "install {install} must run the postinstall again, since the cache has nothing to \
-             restore in its place:\n{}",
+            1,
+            "install {install} must restore the build from the cache:\n{}",
             String::from_utf8_lossy(&output.stdout),
+        );
+        assert!(
+            workspace
+                .join("node_modules/@pnpm.e2e/postinstall-writes-outside-package/package.json")
+                .is_file(),
+            "install {install} must restore the package",
         );
     }
 

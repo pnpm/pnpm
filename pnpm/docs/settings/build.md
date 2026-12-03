@@ -36,12 +36,23 @@ Use and cache the results of (pre/post)install hooks.
 
 When a pre/post install script modify the contents of a package (e.g. build output), pnpm saves the modified package in the global store. On future installs on the same machine, pnpm reuses this cached, prebuilt version, which makes installs faster.
 
+Since v13.0.0, pnpm also caches a build that changes no files in its package.
+Other installs on the machine then reuse the package without running its
+scripts.
+
 :::note
 
-You may want to disable this setting if:
+pnpm cannot cache what a script does outside the package directory. A git hook
+installer, for example, writes into the project's `.git` directory, so after
+the first project on the machine installs it, other projects do not get their
+hooks. List such packages in
+[`sideEffectsCache.exclude`](#sideeffectscacheexclude):
 
-1. The install scripts modify files *outside* the package directory (pnpm cannot track or cache these changes).
-1. The scripts perform side effects that are unrelated to building the package.
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  exclude:
+    - simple-git-hooks
+```
 
 :::
 
@@ -172,7 +183,8 @@ Added in: v12.14.0
 * Type: **String[]**
 
 Packages whose build depends on something pnpm cannot include in the cache key,
-such as the system libraries a native addon links against. pnpm builds a listed package in
+such as the system libraries a native addon links against, or whose build
+writes outside the package, such as a git hook installer. pnpm builds a listed package in
 every project and never restores or saves its build through the side-effects
 cache, locally or on a [`remoteCache`](#remotecache) server. Under the
 [global virtual store](../global-virtual-store.md), each project gets its own

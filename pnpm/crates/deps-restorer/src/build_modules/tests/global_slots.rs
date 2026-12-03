@@ -141,7 +141,7 @@ fn a_cached_build_is_placed_and_reported() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: Some(&overlays), rows: None },
+            side_effects: crate::CachedSideEffects { overlays: Some(&overlays) },
             engine_name: Some(engine),
             read: true,
             write: false,
@@ -267,7 +267,7 @@ new file mode 100644
         BuildModules {
             cache: crate::BuildCacheContext {
                 captured: None,
-                side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+                side_effects: crate::CachedSideEffects { overlays: None },
                 engine_name: None,
                 read: false,
                 write: false,

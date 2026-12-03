@@ -66,10 +66,7 @@ fn cache<'a>(
     let config = context.config;
     crate::BuildCacheContext {
         captured: Some(captured),
-        side_effects: crate::CachedSideEffects {
-            overlays: Some(&fetched.side_effects.maps),
-            rows: Some(&fetched.side_effects.diffs),
-        },
+        side_effects: crate::CachedSideEffects { overlays: Some(&fetched.side_effects.maps) },
         engine_name: context.linker.layout.engine_name(),
         read: true,
         write: true,

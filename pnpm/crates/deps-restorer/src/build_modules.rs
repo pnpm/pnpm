@@ -609,11 +609,7 @@ impl BuildModules<'_> {
             has_engine_name: self.cache.engine_name.is_some(),
             can_write_store: self.cache.store.is_some(),
             has_packages: self.graph.packages.is_some(),
-            // A rebuild that skips cached builds also reads the empty rows
-            // the overlays leave out.
-            has_cache_rows: self.cache.side_effects.has_overlays()
-                || (self.rebuild.is_some_and(|rebuild| rebuild.skip_if_has_side_effects_cache)
-                    && self.cache.side_effects.has_rows()),
+            has_cache_rows: self.cache.side_effects.has_overlays(),
         });
         let graph = cache_gate_active.then(|| {
             // Every requires-build snapshot is a root, including the ones

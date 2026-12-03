@@ -197,7 +197,7 @@ fn frozen_backstop_run(
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: false,
             write: false,
