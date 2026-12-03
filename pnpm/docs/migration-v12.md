@@ -1,0 +1,38 @@
+---
+id: migration-v12
+title: Migrating from pnpm 12
+---
+
+pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnpm 12. This page lists the steps and the behavior changes that can need action.
+
+## Steps
+
+1. If the project uses pnpm 11 or older, upgrade it to pnpm 12 first.
+2. Update pnpm. In a project that pins pnpm through `packageManager` or `devEngines.packageManager`, run this in the workspace root to update the pin as well:
+
+   ```sh
+   pnpm self-update 13
+   ```
+
+   If you install pnpm 13 another way, also update the pin. Otherwise pnpm 13 runs the pinned pnpm 12.
+3. Run `pnpm install`.
+4. Read the [behavior changes](#behavior-changes) below and act on those that apply to your project.
+5. Commit the updated `package.json` and `pnpm-lock.yaml`.
+
+## Behavior changes
+
+### `_auth` tokens no longer route packages
+
+Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.
+
+### A relative `storeDir` in the global `config.yaml` fails
+
+pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.
+
+### pnpm caches builds that change no package files
+
+pnpm caches a dependency build that changes no files in its package. Other installs on the machine reuse the package without running its scripts. A build whose effect lands outside its package, such as a git hook installer, now runs only in the first project on the machine that installs it. List such packages in [`sideEffectsCache.exclude`](./settings/build.md#sideeffectscacheexclude).
+
+### Optional peers come only from the project
+
+A project gets a missing optional peer only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies it, even with `dedupePeerDependents: true`. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`. A lockfile from pnpm 12 keeps such peers until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.

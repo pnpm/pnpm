@@ -250,7 +250,7 @@
       "type": "category",
       "label": "Advanced",
       "items": [
-        "migration-v11",
+        "migration-v12",
         "migration",
         "errors",
         "logos",
