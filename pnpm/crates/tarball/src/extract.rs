@@ -24,8 +24,6 @@ pub(crate) use limits::{
     clean_archive_entry_path,
     oversized_manifest_error,
 };
-#[cfg(test)]
-pub(crate) use manifest::PLACEHOLDER_PACKAGE_JSON;
 pub use manifest::{
     TarInspection,
     inspect_tar,

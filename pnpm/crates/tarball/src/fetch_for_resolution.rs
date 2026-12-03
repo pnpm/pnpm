@@ -17,14 +17,14 @@ use crate::{
         ArchiveVerification,
         IntegrityKind,
     },
+    cas_manifest::{
+        read_resolution_manifest,
+        subdir_manifest_path,
+    },
     claim_cache_entry,
     download::{
         AttemptedFetch,
         fetch_and_extract_conditional,
-    },
-    local_tarball::{
-        read_resolution_manifest,
-        subdir_manifest_path,
     },
     package_mem_cache_key,
     wait_for_cached_tarball,

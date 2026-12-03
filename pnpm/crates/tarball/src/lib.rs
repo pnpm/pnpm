@@ -16,6 +16,10 @@ pub use archive_options::*;
 pub use archive_request::CacheHeaders;
 pub(crate) use body_hasher::BodyHasher;
 pub use bounded_reader::BoundedReader;
+pub use cas_manifest::{
+    read_cas_package_json,
+    read_subdir_manifest,
+};
 pub use download::*;
 pub use error::*;
 pub use extract::{
@@ -83,6 +87,7 @@ mod archive_request;
 mod archive_retry;
 mod body_hasher;
 mod bounded_reader;
+mod cas_manifest;
 mod content_coding;
 mod download;
 mod error;
