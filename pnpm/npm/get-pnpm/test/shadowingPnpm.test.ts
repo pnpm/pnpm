@@ -134,6 +134,28 @@ describe('findShadowingPnpm', () => {
       assert.match(renderShadowingPnpmWarning(shadowing!, home), /"pnpm" in Command Prompt/)
     }
   })
+
+  test('prefers the earlier Command Prompt match when both lookups find a shim', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const quoted = path.join(root, 'quoted shim')
+    const other = path.join(root, 'other shim')
+    const bin = path.join(home, 'bin')
+    const executable = writeExecutable(quoted, 'pnpm.cmd')
+    writeExecutable(other, 'pnpm.cmd')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `"${quoted}";${other};${bin}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }), {
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+      commandPromptOnly: true,
+    })
+  })
 })
 
 describe('detectInstallOrigin', () => {

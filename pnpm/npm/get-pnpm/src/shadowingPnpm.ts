@@ -80,10 +80,12 @@ export function findShadowingPnpm (
   const platform = opts.platform ?? process.platform
   const directories = opts.pathEnv.split(platform === 'win32' ? ';' : ':')
   const shadowing = findShadowingExecutable(lookUpAll(directories, platform, opts.pathExt), pnpmHome)
-  if (shadowing != null || platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing
+  if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing
 
   const commandPrompt = findShadowingExecutable(lookUpAll(splitWindowsPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
-  return commandPrompt == null ? undefined : { ...commandPrompt, commandPromptOnly: true }
+  if (commandPrompt == null) return shadowing
+  if (commandPrompt.executable === shadowing?.executable && commandPrompt.binOnPath === shadowing.binOnPath) return shadowing
+  return { ...commandPrompt, commandPromptOnly: true }
 }
 
 function findShadowingExecutable ([executable, ...others]: string[], pnpmHome: string): ShadowingPnpm | undefined {
