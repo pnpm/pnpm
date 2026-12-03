@@ -67,16 +67,13 @@ impl Config {
         if !manifest.is_file() {
             return;
         }
-        let config_file = self.config_dir
-            .as_deref()
-            .map_or_else(
-                || GLOBAL_CONFIG_YAML_FILENAME.to_string(),
-                |dir| {
-                    dir.join(GLOBAL_CONFIG_YAML_FILENAME)
-                        .display()
-                        .to_string()
-                },
-            );
+        let config_file = match self.config_dir.as_deref() {
+            Some(dir) => dir
+                .join(GLOBAL_CONFIG_YAML_FILENAME)
+                .display()
+                .to_string(),
+            None => GLOBAL_CONFIG_YAML_FILENAME.to_string(),
+        };
         self.npmrc_warnings.push(format!(
             "{} is ignored. Move the settings of global packages under globalPackagesConfig in {config_file}, and machine settings such as storeDir to its top level.",
             manifest.display(),

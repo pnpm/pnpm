@@ -203,7 +203,6 @@ impl Config {
         // only the CLI-seeded value suppresses the search.
         self.workspace_search_skipped = self.ignore_workspace;
         let workspace_yaml = self.resolve_workspace_yaml::<Sys>(start_dir)?;
-        self.warn_about_pnpm_home_workspace_yaml::<Sys>(start_dir);
 
         let AuthSources { mut npmrc_auth, trusted_auth } = self.read_auth_sources::<Sys>(
             start_dir,
