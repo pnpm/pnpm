@@ -24,6 +24,10 @@ export interface ShadowingPnpm {
    * once the directory is added ahead of `executable`.
    */
   binOnPath: boolean
+  /**
+   * Whether only Command Prompt gets this answer. It reads a quoted PATH
+   * entry as a directory, and PowerShell skips one.
+   */
   commandPromptOnly?: boolean
 }
 
@@ -82,7 +86,7 @@ export function findShadowingPnpm (
   const shadowing = findShadowingExecutable(lookUpAll(directories, platform, opts.pathExt), pnpmHome)
   if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing
 
-  const commandPrompt = findShadowingExecutable(lookUpAll(splitWindowsPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
+  const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
   if (commandPrompt == null) return shadowing
   if (commandPrompt.executable === shadowing?.executable && commandPrompt.binOnPath === shadowing.binOnPath) return shadowing
   return { ...commandPrompt, commandPromptOnly: true }
@@ -131,7 +135,7 @@ export function detectInstallOrigin (executable: string): InstallOrigin {
     'unknown'
 }
 
-/** Every `pnpm` on `pathEnv`, in lookup order, the way the shell would find them. */
+/** Every `pnpm` in `directories`, in lookup order, the way the shell would find them. */
 function lookUpAll (directories: string[], platform: NodeJS.Platform, pathExt: string | undefined): string[] {
   const names = platform === 'win32'
     ? (pathExt ?? process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean).map((ext) => `pnpm${ext}`)
@@ -145,7 +149,8 @@ function lookUpAll (directories: string[], platform: NodeJS.Platform, pathExt: s
   })
 }
 
-function splitWindowsPath (pathEnv: string): string[] {
+/** The directories Command Prompt reads from `pathEnv`. It drops the quotes and keeps a `;` between them. */
+function splitCommandPromptPath (pathEnv: string): string[] {
   const directories: string[] = []
   let directory = ''
   let quoted = false

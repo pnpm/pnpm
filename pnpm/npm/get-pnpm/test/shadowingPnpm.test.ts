@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -22,6 +23,12 @@ function writeExecutable (dir: string, name: string, contents = ''): string {
 
 function pathEnv (dirs: string[]): string {
   return dirs.join(path.delimiter)
+}
+
+/** The environment with `pathValue` as its only PATH, however Windows spells the variable. */
+function withPath (pathValue: string): NodeJS.ProcessEnv {
+  const others = Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')
+  return { ...Object.fromEntries(others), PATH: pathValue }
 }
 
 describe('findShadowingPnpm', () => {
@@ -155,6 +162,54 @@ describe('findShadowingPnpm', () => {
       binOnPath: true,
       commandPromptOnly: true,
     })
+  })
+
+  test('reports a plain warning when a quoted Windows PATH directory changes nothing', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const other = path.join(root, 'other shim')
+    const bin = path.join(home, 'bin')
+    const executable = writeExecutable(other, 'pnpm.cmd')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `${other};"${path.join(root, 'no shim')}";${bin}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }), {
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+    })
+  })
+
+  // Holds the lookup to what the shells do with a quoted directory.
+  describe('on Windows', { skip: process.platform !== 'win32' }, () => {
+    for (const name of ['existing shim', 'existing;shim']) {
+      test(`Command Prompt runs the pnpm in a quoted "${name}" directory, and PowerShell skips it`, () => {
+        const root = tempRoot()
+        const home = path.join(root, 'home')
+        const bin = path.join(home, 'bin')
+        writeExecutable(bin, 'pnpm.cmd', '@echo own\r\n')
+        const executable = writeExecutable(path.join(root, name), 'pnpm.cmd', '@echo shadowing\r\n')
+        const system32 = path.join(process.env.SystemRoot!, 'System32')
+        const quotedPath = `"${path.dirname(executable)}";${bin};${system32}`
+        const runPnpm = (shell: string, args: string[]): string =>
+          execFileSync(shell, [...args, 'pnpm'], { cwd: root, env: withPath(quotedPath), encoding: 'utf8' }).trim()
+
+        assert.equal(runPnpm(path.join(system32, 'cmd.exe'), ['/d', '/c']), 'shadowing')
+        assert.equal(
+          runPnpm(path.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command']),
+          'own'
+        )
+        assert.deepEqual(findShadowingPnpm(home, { pathEnv: quotedPath }), {
+          executable,
+          origin: 'unknown',
+          binOnPath: true,
+          commandPromptOnly: true,
+        })
+      })
+    }
   })
 })
 
