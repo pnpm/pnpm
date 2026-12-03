@@ -132,10 +132,6 @@ pub struct LockfileSettings {
     /// [`Self::dedupe_peers`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add_missing_peer_types: Option<bool>,
-    /// Recorded as `Some(true)` while `projectScopedOptionalPeers` takes
-    /// effect, omitted otherwise, like [`Self::dedupe_peers`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_scoped_optional_peers: Option<bool>,
     /// `injectWorkspacePackages` recorded by the install that wrote
     /// this lockfile. `false` round-trips as a missing key, the key
     /// is stripped on save so historic v9 lockfiles (which never

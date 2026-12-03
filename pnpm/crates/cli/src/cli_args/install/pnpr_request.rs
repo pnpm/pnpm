@@ -130,13 +130,15 @@ pub(super) fn resolve_projects_options(
 }
 
 /// The client's settings that shape the lockfile the server resolves.
-fn resolution_settings(config: &pnpm_config::Config) -> pnpm_pnpr_client::ResolutionSettings {
+pub(super) fn resolution_settings(
+    config: &pnpm_config::Config,
+) -> pnpm_pnpr_client::ResolutionSettings {
     pnpm_pnpr_client::ResolutionSettings {
         auto_install_peers: Some(config.auto_install_peers),
         dedupe_peers: Some(config.dedupe_peers),
         exclude_links_from_lockfile: Some(config.exclude_links_from_lockfile),
         add_missing_peer_types: Some(config.add_missing_peer_types),
-        project_scoped_optional_peers: Some(config.project_scoped_optional_peers_take_effect()),
+        project_scoped_optional_peers: Some(true),
         resolution_mode: config.resolution_mode,
         dependency_graph: pnpm_pnpr_client::DependencyGraphSettings {
             inject_workspace_packages: config.inject_workspace_packages,
@@ -158,17 +160,6 @@ fn resolution_settings(config: &pnpm_config::Config) -> pnpm_pnpr_client::Resolu
 )]
 pub(super) struct AddMissingPeerTypesIgnoredByPnpr;
 
-/// `projectScopedOptionalPeers` took effect, but the lockfile the pnpr
-/// server returned was resolved without it, like
-/// [`AddMissingPeerTypesIgnoredByPnpr`].
-#[derive(Debug, Display, Error, Diagnostic)]
-#[display("The pnpr server resolved the lockfile without the projectScopedOptionalPeers setting.")]
-#[diagnostic(
-    code(ERR_PNPM_PNPR_SERVER_IGNORED_PROJECT_SCOPED_OPTIONAL_PEERS),
-    help("Upgrade the pnpr server, or set projectScopedOptionalPeers to false.")
-)]
-pub(super) struct ProjectScopedOptionalPeersIgnoredByPnpr;
-
 /// Reject a server lockfile resolved without a setting the request sent.
 pub(super) fn check_pnpr_applied_settings(
     config: &pnpm_config::Config,
@@ -176,11 +167,6 @@ pub(super) fn check_pnpr_applied_settings(
 ) -> miette::Result<()> {
     if config.add_missing_peer_types && !pnpm_lockfile::recorded_add_missing_peer_types(returned) {
         return Err(AddMissingPeerTypesIgnoredByPnpr.into());
-    }
-    if config.project_scoped_optional_peers_take_effect()
-        && !pnpm_lockfile::recorded_project_scoped_optional_peers(returned)
-    {
-        return Err(ProjectScopedOptionalPeersIgnoredByPnpr.into());
     }
     Ok(())
 }

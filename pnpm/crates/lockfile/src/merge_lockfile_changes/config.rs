@@ -13,8 +13,8 @@ use super::{
 };
 
 /// A merged graph is no resolution's output, so it records no
-/// [`crate::ResolutionSettings`] and no `projectScopedOptionalPeers`, and
-/// the next install that expects them re-resolves it.
+/// [`crate::ResolutionSettings`], and the next install that expects them
+/// re-resolves it.
 pub(super) fn merge_settings(
     ours: Option<&LockfileSettings>,
     theirs: Option<&LockfileSettings>,
@@ -29,7 +29,6 @@ pub(super) fn merge_settings(
             exclude_links_from_lockfile: ours.exclude_links_from_lockfile
                 || theirs.exclude_links_from_lockfile,
             add_missing_peer_types: ours.add_missing_peer_types.or(theirs.add_missing_peer_types),
-            project_scoped_optional_peers: None,
             inject_workspace_packages: ours.inject_workspace_packages
                 || theirs.inject_workspace_packages,
             peers_suffix_max_length: ours.peers_suffix_max_length
@@ -49,7 +48,6 @@ pub(super) fn merge_settings(
         } else {
             Some(Vec::new())
         },
-        project_scoped_optional_peers: None,
         gh_release_tools: merged_release_tools(ours, theirs),
         resolution: crate::ResolutionSettings::default(),
         ..settings

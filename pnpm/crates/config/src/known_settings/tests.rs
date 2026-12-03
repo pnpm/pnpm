@@ -65,6 +65,15 @@ fn annotates_a_setting_from_another_pnpm_version() {
 }
 
 #[test]
+fn annotates_a_setting_removed_after_pnpm_v12() {
+    assert!(!is_known_setting_key("projectScopedOptionalPeers"));
+    assert_eq!(
+        annotate_unknown_setting("projectScopedOptionalPeers"),
+        r#""projectScopedOptionalPeers" (a pnpm v12 setting)"#,
+    );
+}
+
+#[test]
 fn annotates_an_unmatchable_key_bare() {
     assert_eq!(annotate_unknown_setting("zzzXqjWv"), r#""zzzXqjWv""#);
 }
@@ -126,7 +135,12 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
     let mut rust_untyped_and_v11: Vec<&str> = UNTYPED_WORKSPACE_SETTING_KEYS
         .iter()
         .copied()
-        .chain(SETTINGS_OF_OTHER_PNPM_VERSIONS.iter().map(|(key, _)| *key))
+        .chain(
+            SETTINGS_OF_OTHER_PNPM_VERSIONS
+                .iter()
+                .filter(|(_, version)| *version == "pnpm v11")
+                .map(|(key, _)| *key),
+        )
         .collect();
     rust_untyped_and_v11.sort_unstable();
     assert_eq!(rust_untyped_and_v11, ts_untyped);
@@ -159,7 +173,15 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
         "keys in both KNOWN_SETTING_KEYS and SETTINGS_OF_OTHER_PNPM_VERSIONS",
     );
 
-    for key in &v11_other_versions {
+    let removed_after_v12: Vec<&str> = SETTINGS_OF_OTHER_PNPM_VERSIONS
+        .iter()
+        .filter(|(_, version)| *version == "pnpm v12")
+        .map(|(key, _)| *key)
+        .collect();
+    for key in v11_other_versions
+        .iter()
+        .filter(|key| !removed_after_v12.contains(&key.as_str()))
+    {
         assert!(
             is_known_setting_key(key),
             "{key} is listed in unknownSettings.ts SETTINGS_OF_OTHER_PNPM_VERSIONS but is not known to v12",

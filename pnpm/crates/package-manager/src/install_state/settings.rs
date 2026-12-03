@@ -204,11 +204,6 @@ impl SettingsComparison<'_> {
             "addMissingPeerTypes",
             recorded.add_missing_peer_types != live.add_missing_peer_types,
         );
-        return_drift_if!(
-            self,
-            "projectScopedOptionalPeers",
-            recorded.project_scoped_optional_peers != live.project_scoped_optional_peers,
-        );
         return_drift_if!(self, "autoDedupe", recorded.auto_dedupe != live.auto_dedupe);
         return_drift_if!(self, "dev", recorded.dev != live.dev);
         None
@@ -446,7 +441,6 @@ fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
         reference_time: config.reference_time
             .filter(|_| config.reference_time_applies())
             .map(|time| time.to_string()),
-        project_scoped_optional_peers: config.project_scoped_optional_peers.then_some(true),
         registry_prefixes: recorded_registry_prefixes(config),
         default_registry: recorded_default_registry(config),
         registry_routes: Some(recorded_registry_routes(config)),

@@ -3,11 +3,11 @@ use super::{
     dedupe_injected_deps,
 };
 use crate::{
+    collapse_guard::UnboundOptionalPeers,
     dependencies_graph::{
         DependenciesGraph,
         DependenciesGraphNode,
     },
-    peer_dependents_dedupe::UnboundOptionalPeers,
 };
 use pnpm_deps_path::DepPath;
 use pnpm_lockfile::{

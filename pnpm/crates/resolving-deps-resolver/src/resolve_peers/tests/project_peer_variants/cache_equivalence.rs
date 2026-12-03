@@ -4,7 +4,6 @@ use super::{
     build_projects,
     resolve_with_cache_oracle,
 };
-use crate::PeerDependentsDedupe;
 use rustc_hash::FxHashSet as HashSet;
 use std::{
     collections::BTreeMap,
@@ -40,7 +39,7 @@ fn check_contexts(providers: usize, flags: usize) {
                 importer
             })
             .collect();
-        for dedupe in [PeerDependentsDedupe::Off, PeerDependentsDedupe::On] {
+        for dedupe in [false, true] {
             let mut tree = tree.clone();
             let result = resolve_with_cache_oracle(
                 &mut tree,
@@ -58,8 +57,7 @@ fn check_contexts(providers: usize, flags: usize) {
                     )
                 })
                 .collect();
-            let expected =
-                expected_by_dedupe.entry(dedupe.dedupes()).or_insert_with(|| by_project.clone());
+            let expected = expected_by_dedupe.entry(dedupe).or_insert_with(|| by_project.clone());
             assert_eq!(
                 &by_project, expected,
                 "providers={providers}, optional={optional}, default_dependency={default_dependency}, nested_provider={nested_provider}, order={order:?}, dedupe={dedupe:?}",

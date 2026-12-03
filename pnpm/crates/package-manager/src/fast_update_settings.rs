@@ -30,9 +30,6 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
         dedupe_peers: config.dedupe_peers.then_some(true),
         exclude_links_from_lockfile: config.exclude_links_from_lockfile,
         add_missing_peer_types: config.add_missing_peer_types.then_some(true),
-        project_scoped_optional_peers: config
-            .project_scoped_optional_peers_take_effect()
-            .then_some(true),
         inject_workspace_packages: config.inject_workspace_packages,
         peers_suffix_max_length: (config.peers_suffix_max_length
             != pnpm_config::default_peers_suffix_max_length())
@@ -176,7 +173,6 @@ pub(crate) enum ChangedSetting {
     DedupePeers,
     ExcludeLinksFromLockfile,
     AddMissingPeerTypes,
-    ProjectScopedOptionalPeers,
     PeersSuffixMaxLength,
     InjectWorkspacePackages,
     IntegrityTarget,
@@ -272,13 +268,9 @@ fn changed_flags<'a>(
     settings: &'a LockfileSettings,
 ) -> impl Iterator<Item = ChangedSetting> + 'a {
     type RecordedFlag = fn(Option<&LockfileSettings>) -> bool;
-    let flags: [(ChangedSetting, RecordedFlag); 4] = [
+    let flags: [(ChangedSetting, RecordedFlag); 3] = [
         (ChangedSetting::DedupePeers, pnpm_lockfile::recorded_dedupe_peers),
         (ChangedSetting::AddMissingPeerTypes, pnpm_lockfile::recorded_add_missing_peer_types),
-        (
-            ChangedSetting::ProjectScopedOptionalPeers,
-            pnpm_lockfile::recorded_project_scoped_optional_peers,
-        ),
         (
             ChangedSetting::InjectWorkspacePackages,
             pnpm_lockfile::recorded_inject_workspace_packages,
@@ -310,7 +302,6 @@ fn setting_cannot_affect_lockfile(
         ChangedSetting::AutoInstallPeers
         | ChangedSetting::DedupePeers
         | ChangedSetting::AddMissingPeerTypes
-        | ChangedSetting::ProjectScopedOptionalPeers
         | ChangedSetting::PeersSuffixMaxLength => has_no_peer_dependencies(lockfile, manifests),
         ChangedSetting::ExcludeLinksFromLockfile => {
             has_no_linked_dependencies(lockfile, manifests, workspace_package_names)

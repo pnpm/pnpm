@@ -103,11 +103,11 @@ fn dedupe_preserves_auto_installed_peer_with_a_newer_major_in_another_importer()
     drop((root, npmrc_info));
 }
 
-/// The root's optional peer is satisfied by the copy `packages/a` installs,
-/// so the root walks that copy's subtree again. Its `foo: *` edge must keep
-/// the version install gave it: <https://github.com/pnpm/pnpm/issues/16447>.
+/// Only `packages/a` installs the root's optional peer, so the root leaves
+/// it unbound, and `dedupe` keeps the lockfile install wrote:
+/// <https://github.com/pnpm/pnpm/issues/16447>.
 #[test]
-fn dedupe_check_passes_after_install_with_a_star_dependency_under_a_hoisted_optional_peer() {
+fn dedupe_check_passes_after_install_with_an_optional_peer_another_project_installs() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
@@ -150,13 +150,13 @@ fn dedupe_check_passes_after_install_with_a_star_dependency_under_a_hoisted_opti
     let installed = fs::read_to_string(&lockfile_path).expect("read installed lockfile");
     eprintln!("installed lockfile:\n{installed}");
     assert!(
-        importer_version(
+        !importer_version(
             &read_lockfile(&lockfile_path),
             ".",
             "@pnpm.e2e/has-optional-requires-any-foo-peer",
         )
-        .contains("@pnpm.e2e/requires-any-foo@1.0.0"),
-        "the root must bind its optional peer to the copy packages/a installs",
+        .contains("@pnpm.e2e/requires-any-foo@"),
+        "the root must not bind its optional peer to the copy packages/a installs",
     );
 
     pacquet_at(&workspace)
@@ -1581,7 +1581,8 @@ fn dedupe_in_workspace_with_circular_peer_dependencies_terminates_promptly_and_d
     let host = "@pnpm.e2e/circular-peer-host";
     let deduped = "1.0.0(@pnpm.e2e/peer-c@2.0.0)";
     assert_eq!(importer_version(&lockfile, "packages/pkg-a", host), deduped);
-    assert_eq!(importer_version(&lockfile, "packages/pkg-b", host), deduped);
+    // `pkg-b` does not install `peer-c`.
+    assert_eq!(importer_version(&lockfile, "packages/pkg-b", host), "1.0.0");
     assert_eq!(
         importer_version(&lockfile, "packages/pkg-a", "@pnpm.e2e/dep-of-pkg-with-1-dep"),
         "100.0.0",

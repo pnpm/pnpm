@@ -736,32 +736,6 @@ fn the_server_keys_a_registry_by_the_client_s_prefix() {
     assert_eq!(server.registries_by_prefix, client.registries_by_prefix);
 }
 
-#[test]
-fn intern_config_keys_project_scoped_optional_peers() {
-    use super::super::intern_config;
-    use pnpm_store_dir::StoreDir;
-
-    let configs = Mutex::new(HashMap::new());
-    let store_dir = StoreDir::new(PathBuf::from("/tmp/pnpr-scoped-peers-store"));
-    let cache_dir = PathBuf::from("/tmp/pnpr-scoped-peers-cache");
-    let request = |project_scoped_optional_peers| ResolveRequest {
-        registry: Some("https://a.test/".to_string()),
-        project_scoped_optional_peers: Some(project_scoped_optional_peers),
-        ..ResolveRequest::default()
-    };
-    let intern = |request: &ResolveRequest| {
-        intern_config(&configs, &store_dir, &cache_dir, request, 10, usize::MAX)
-            .expect("intern config")
-    };
-
-    assert!(intern(&request(true)).project_scoped_optional_peers);
-    assert!(!intern(&request(false)).project_scoped_optional_peers);
-    assert_ne!(
-        resolution_cache_key(&request(true)).expect("resolution cache key"),
-        resolution_cache_key(&request(false)).expect("resolution cache key"),
-    );
-}
-
 #[tokio::test]
 async fn active_config_admission_follows_detached_work_and_recovers() {
     use pnpr_fixtures::MockConfigPresets;
@@ -837,6 +811,8 @@ fn every_request_field_is_keyed_or_listed_as_unkeyed() {
         "nodeVersion",
         "os",
         "arch",
+        // The server always applies the project-scoped optional-peer rule.
+        "projectScopedOptionalPeers",
     ];
     let error = serde_json::from_str::<ResolveRequest>(r#"{"\u0000":0}"#)
         .expect_err("an unknown field is refused")

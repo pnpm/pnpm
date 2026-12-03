@@ -80,7 +80,6 @@ pub use parent_pkg_aliases::{
     declared_peer_dependencies,
     own_dependency_names,
 };
-pub use peer_dependents_dedupe::PeerDependentsDedupe;
 pub use peer_provider::{
     DependencyOverrider,
     HoistPeersOptions,
@@ -179,6 +178,7 @@ pub use resolved_tree::{
     lockfile_peer_blocks,
 };
 
+mod collapse_guard;
 mod dedupe_injected_deps;
 mod dedupe_peer_dependents;
 mod dep_path_compatibility;
@@ -187,7 +187,6 @@ mod link_target;
 mod lockfile_reuse;
 mod node_id;
 mod parent_pkg_aliases;
-mod peer_dependents_dedupe;
 mod peer_provider;
 mod resolve_dependency_tree;
 mod resolve_importer;

@@ -15,15 +15,13 @@ The version picked is the highest one satisfying the peer range. Since an automa
 
 #### Optional peer dependencies
 
-pnpm installs a missing optional peer dependency only if a version of it that satisfies the optional peer range is already installed. In that case, pnpm resolves the optional peer to that version.
+pnpm installs a missing optional peer dependency only if the project's own dependencies already install a version of it that satisfies the optional peer range. In that case, pnpm resolves the optional peer to that version. The workspace root's dependencies also count if [`resolvePeersFromWorkspaceRoot`](#resolvepeersfromworkspaceroot) is `true`.
 
-When [`dedupePeerDependents`](#dedupepeerdependents) is `true`, that version can come from any project in the workspace, including another project's `devDependencies`. For example, if one project depends on `webpack` and another has `webpack-cli` in its `devDependencies`, both projects get the `webpack` instance that has `webpack-cli` as its optional peer.
-
-When `dedupePeerDependents` is `false`, or [`projectScopedOptionalPeers`](#projectscopedoptionalpeers) is `true`, that version must come from the project's own dependencies. The workspace root's dependencies also count if [`resolvePeersFromWorkspaceRoot`](#resolvepeersfromworkspaceroot) is `true`.
+A version that only another workspace project installs does not count. For example, if one project depends on `webpack` and another has `webpack-cli` in its `devDependencies`, only the second project gets a `webpack` instance that has `webpack-cli` as its optional peer.
 
 pnpm skips that version if installing it would leave the project with an unmet peer dependency. This covers the version's own peers, the required peers that pnpm would install with it, and their peers in turn. `dedupePeerDependents` does not give the skipped peer back to the project by sharing another project's instance of the package that declares it.
 
-pnpm also resolves optional peers this way when `autoInstallPeers` is `false` and `dedupePeerDependents` is `true`. To stop it, set both settings to `false`.
+pnpm also resolves optional peers this way when `autoInstallPeers` is `false` and [`dedupePeerDependents`](#dedupepeerdependents) is `true`. To stop pnpm from installing a missing optional peer this way, set both settings to `false`.
 
 When selecting a workspace provider for a new project, pnpm prefers compatible optional peer versions already pinned in the lockfile.
 
@@ -51,9 +49,9 @@ Only semver ranges can be joined. Conflicting paths, aliases, or tags leave the 
 * Default: **true**
 * Type: **Boolean**
 
-When this setting is set to `true`, packages with peer dependencies will be deduplicated after peers resolution.
+When this setting is set to `true`, packages with peer dependencies will be deduplicated after peers resolution. pnpm does not deduplicate a package into an instance that resolves an optional peer the project could not get by the rules in [Optional peer dependencies](#optional-peer-dependencies).
 
-This setting also lets pnpm resolve missing required and optional peers using compatible versions available elsewhere in the workspace, including transitive dependencies of other projects. Required peers can be resolved this way even when `autoInstallPeers` is `false`. A required peer satisfied this way is not reported as missing. With `autoInstallPeers: false`, [`pnpm peers check`](../cli/peers.md) reports a separate advisory when the project and its dependency ancestors do not declare a provider.
+This setting also lets pnpm resolve missing required peers using compatible versions available elsewhere in the workspace, including transitive dependencies of other projects. Required peers can be resolved this way even when `autoInstallPeers` is `false`. A required peer satisfied this way is not reported as missing. With `autoInstallPeers: false`, [`pnpm peers check`](../cli/peers.md) reports a separate advisory when the project and its dependency ancestors do not declare a provider.
 
 To prevent this workspace-wide peer reuse, set both `autoInstallPeers` and `dedupePeerDependents` to `false`. Dependencies of the workspace root can still provide peers when [`resolvePeersFromWorkspaceRoot`](#resolvepeersfromworkspaceroot) is enabled.
 
@@ -75,22 +73,9 @@ project2
     esbuild
 ```
 
-This makes sense because `webpack` is used in two projects, and one of the projects doesn't have `esbuild`, so the two projects cannot share the same instance of `webpack`. However, this is not what most developers expect, especially since in a hoisted `node_modules`, there would only be one instance of `webpack`. Therefore, with the default `dedupePeerDependents: true`, pnpm deduplicates `webpack` when it has no conflicting peer dependencies (explanation at the end). Both projects use the same `webpack` instance, which is the one that has `esbuild` resolved:
+`project1` keeps the `webpack` instance without `esbuild`, because its own dependencies don't install `esbuild`.
 
-```text
-node_modules
-  .pnpm
-    webpack@1.0.0_esbuild@1.0.0
-project1
-  node_modules
-    webpack -> ../../node_modules/.pnpm/webpack@1.0.0_esbuild@1.0.0/node_modules/webpack
-project2
-  node_modules
-    webpack -> ../../node_modules/.pnpm/webpack@1.0.0_esbuild@1.0.0/node_modules/webpack
-    esbuild
-```
-
-**What are conflicting peer dependencies?** By conflicting peer dependencies we mean a scenario like the following one:
+pnpm also does not deduplicate a package whose peer dependencies conflict across projects:
 
 ```text
 node_modules
@@ -109,23 +94,6 @@ project2
 ```
 
 In this case, we cannot dedupe `webpack` as `webpack` has `react` in its peer dependencies and `react` is resolved from two different versions in the context of the two projects.
-
-### projectScopedOptionalPeers
-
-Added in: v12.19.0
-
-* Default: **false**
-* Type: **Boolean**
-
-When `true`, a project gets a missing optional peer dependency only if the project's own dependencies already install a version of it. The workspace root's dependencies also count if [`resolvePeersFromWorkspaceRoot`](#resolvepeersfromworkspaceroot) is `true`. A version that only another workspace project installs does not count.
-
-[`dedupePeerDependents`](#dedupepeerdependents) keeps working for everything else. It still deduplicates packages across projects, unless deduplicating would give a project an optional peer its own dependencies don't install. Required peers are not affected.
-
-In the [`dedupePeerDependents`](#dedupepeerdependents) example, `project1` keeps the `webpack` instance without `esbuild`.
-
-This setting has no effect when `dedupePeerDependents` is `false`, because optional peers are already resolved only from the project's own dependencies then.
-
-Changing this setting changes the lockfile. pnpm records it in the lockfile's `settings` while it takes effect, so the next install resolves the lockfile again.
 
 ### dedupePeers
 

@@ -219,6 +219,9 @@ For npm requests, `appliedPolicies` includes `autoInstallPeers`, `dedupePeers`,
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`,
 `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. Exclusion lists default to
 `[]`. Unset ages and an inactive trust policy are `null`.
+`projectScopedOptionalPeers` is always `true`: the server installs a missing
+optional peer only from a version the requesting project's own dependencies
+resolve.
 The verification endpoint echoes the same shape; clients check its verification
 policies without comparing resolution settings.
 Upgrade the pnpr server before upgrading clients that require this echo.

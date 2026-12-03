@@ -37,6 +37,21 @@ fn an_unrecognized_workspace_setting_warns_without_a_pin() {
 }
 
 #[test]
+fn a_removed_pnpm_v12_setting_warns_without_a_pin() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_plain_manifest(&workspace);
+    write_workspace_yaml(&workspace, "projectScopedOptionalPeers: true\npackages:\n  - .\n");
+
+    let output = run(pacquet, root.path(), &["install", "--lockfile-only"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#"[WARN] The following settings in pnpm-workspace.yaml are not recognized by this version of pnpm and were ignored: "projectScopedOptionalPeers" (a pnpm v12 setting)."#,
+    );
+}
+
+#[test]
 fn an_unrecognized_workspace_setting_fails_when_the_running_pnpm_is_the_pinned_version() {
     let CommandTempCwd {
         pacquet,

@@ -34,13 +34,13 @@ use pnpm_deps_path::{
 };
 
 use crate::{
-    dep_path_compatibility::is_compatible_and_has_more_deps,
-    dependencies_graph::DependenciesGraph,
-    peer_dependents_dedupe::{
+    collapse_guard::{
         CollapseGuard,
         OptionalPeerScope,
         UnboundOptionalPeers,
     },
+    dep_path_compatibility::is_compatible_and_has_more_deps,
+    dependencies_graph::DependenciesGraph,
 };
 
 /// Per-importer direct deps map keyed by lockfile importer id (`"."`
