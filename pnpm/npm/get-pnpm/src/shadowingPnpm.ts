@@ -84,12 +84,19 @@ export function findShadowingPnpm (
   if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing == null ? [] : [shadowing]
 
   const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
-  if (commandPrompt?.executable === shadowing?.executable && commandPrompt?.binOnPath === shadowing?.binOnPath) {
-    return shadowing == null ? [] : [shadowing]
+  return mergeWindowsShadowingResults(commandPrompt, shadowing)
+}
+
+function mergeWindowsShadowingResults (
+  commandPrompt: ShadowingPnpm | undefined,
+  powerShell: ShadowingPnpm | undefined
+): ShadowingPnpm[] {
+  if (commandPrompt?.executable === powerShell?.executable && commandPrompt?.binOnPath === powerShell?.binOnPath) {
+    return powerShell == null ? [] : [powerShell]
   }
   const matches: ShadowingPnpm[] = []
   if (commandPrompt != null) matches.push({ ...commandPrompt, shell: 'Command Prompt' })
-  if (shadowing != null) matches.push({ ...shadowing, shell: 'PowerShell' })
+  if (powerShell != null) matches.push({ ...powerShell, shell: 'PowerShell' })
   return matches
 }
 
