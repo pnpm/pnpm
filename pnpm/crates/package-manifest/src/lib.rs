@@ -33,7 +33,7 @@ pub use build_triggers::{
     manifest_requires_build,
     pkg_build_triggers,
     pkg_requires_build,
-    read_package_json_from_cas_paths,
+    read_project_manifest_from_cas_paths,
     requires_build_from_cas_paths,
     requires_build_from_files,
     stored_requires_build_needs_manifest_check,
@@ -60,7 +60,9 @@ pub use metadata::{
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,
     find_parent_publish_manifest,
+    linked_publish_directory,
     project_manifest_path,
+    publish_directory,
     published_name,
     publishes_from_directory,
     safe_read_project_manifest_from_dir,
@@ -88,6 +90,7 @@ pub use runtime::{
 pub use serialization::{
     parse_manifest,
     parse_manifest_bytes,
+    parse_project_manifest,
     safe_read_package_json_from_dir,
 };
 pub use truthiness::is_truthy;

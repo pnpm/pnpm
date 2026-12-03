@@ -95,7 +95,7 @@ use crate::{
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
-    safe_read_package_json_from_dir,
+    safe_read_project_manifest_from_dir,
 };
 use pnpm_resolving_resolver_base::{
     PreferredVersions,
@@ -133,9 +133,10 @@ where
     // the shared ctx and can't mutate it after the fact.
     let workspace = Arc::new(
         WorkspaceTreeCtx::default()
-            .with_manifest_hook(opts.hooks.manifest_hook.clone())
-            .with_overrides_hook(opts.hooks.overrides_hook.clone())
-            .with_pnpmfile_hook(opts.hooks.pnpmfile_hook.clone())
+            .with_hooks(crate::WorkspaceResolveHooks {
+                manifests: opts.hooks.clone(),
+                ..Default::default()
+            })
             .with_auto_install_peers(opts.peers.auto_install_peers),
     );
     resolve_importer_with_workspace(
@@ -313,7 +314,16 @@ impl SeededImporter {
         .await?;
         self.seeds.parent_pkg_aliases.extend(direct.iter().map(|dep| dep.alias.clone()));
         self.ctx.resolve_new_direct_deps_as_subdeps();
-        let locked = LockedPeers::for_importer(&self.ctx, &self.importer_id, &self.retained);
+        let retained = direct
+            .iter()
+            .filter_map(|dep| {
+                let alias = dep.alias.parse().ok()?;
+                self.retained
+                    .contains(&alias)
+                    .then(|| (alias, Arc::clone(&dep.id)))
+            })
+            .collect();
+        let locked = LockedPeers::for_importer(&self.ctx, &self.importer_id, retained);
         Ok(ImporterHoistState::assemble(
             self.importer_id,
             self.ctx,

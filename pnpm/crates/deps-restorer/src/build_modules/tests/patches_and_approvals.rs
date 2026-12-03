@@ -210,6 +210,7 @@ new file mode 100644
             engine_name: engine,
             patch_file_hash: Some(patch_hash),
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     assert!(
@@ -220,7 +221,7 @@ new file mode 100644
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: Some(engine),
             read: true,
             write: true,
@@ -295,7 +296,7 @@ new file mode 100644
 /// A patch in the `patches` map gets applied to the extracted
 /// package dir before postinstall hooks run.
 ///
-/// Drives `BuildModules` with a single `requires_build=false`
+/// Drives [`BuildModules`] with a single `requires_build=false`
 /// snapshot (no postinstall scripts), `dangerouslyAllowAllBuilds: true`
 /// (irrelevant, no scripts to allow), and a patch that creates
 /// `patched.txt`. After the run, `patched.txt` must exist on disk
@@ -361,7 +362,7 @@ new file mode 100644
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: false,
             write: false,
@@ -471,7 +472,7 @@ async fn missing_patch_file_path_errors_with_diagnostic() {
     let err = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: false,
             write: false,

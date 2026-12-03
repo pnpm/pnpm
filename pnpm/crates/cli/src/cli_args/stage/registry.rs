@@ -213,6 +213,7 @@ async fn stage_mutation(
         .map(reqwest::header::HeaderValue::to_str)
         .and_then(Result::ok)
         .map(str::to_owned);
+    let notices = pnpm_network::npm_notices(response.headers());
     let body = read_limited_body(response, STAGE_ERROR_BODY_LIMIT).await
         .map_err(|source| {
             StageHttpError::Request(Box::new(request_failed_error(action.to_owned(), source)))
@@ -221,7 +222,7 @@ async fn stage_mutation(
         && let Some(challenge) = parse_stage_otp_challenge(www_authenticate.as_deref(), &body.bytes)
     {
         context.require_otp_registry()?;
-        return Err(StageHttpError::Otp { challenge });
+        return Err(StageHttpError::Otp { challenge: challenge.with_notices(notices) });
     }
     Err(StageHttpError::Registry(StageRegistryError::new(
         action,
@@ -339,7 +340,7 @@ fn parse_stage_otp_challenge(www_authenticate: Option<&str>, body: &[u8]) -> Opt
     if !has_web_auth_urls && !header_mentions_otp {
         return None;
     }
-    Some(OtpChallenge { body: Some(OtpErrorBody { auth_url, done_url }) })
+    Some(OtpChallenge { body: Some(OtpErrorBody { auth_url, done_url }), notices: Vec::new() })
 }
 
 fn request_failed(action: String, source: impl std::fmt::Display) -> miette::Report {

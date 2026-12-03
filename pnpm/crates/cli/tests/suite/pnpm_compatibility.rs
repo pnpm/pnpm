@@ -321,12 +321,8 @@ fn install_then_compare_gvs(
     assert_eq!(&pacquet_gvs_paths, &pnpm_gvs_paths);
 }
 
-/// Pure-JS GVS parity: a package with one transitive dep, no install
-/// scripts. With `allowBuilds` left at the GVS default of `{}`
-/// (it defaults to `{}` whenever `enableGlobalVirtualStore` is on) every
-/// snapshot hashes with `engine = null`, so the GVS slot tree is
-/// engine-agnostic and the comparison is independent of the host
-/// Node.js / OS / arch the test runs on.
+/// A bin-free graph shares its slots across shim formats. Without approved
+/// builds, the graph hashes independently of the host engine.
 #[test]
 fn same_global_virtual_store_layout_pure_js() {
     let CommandTempCwd {
@@ -345,7 +341,7 @@ fn same_global_virtual_store_layout_pure_js() {
         workspace.join("package.json"),
         serde_json::json!({
             "dependencies": {
-                "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0",
+                "@pnpm.e2e/pkg-with-1-dep": "100.0.0",
             },
         })
         .to_string(),
@@ -363,26 +359,10 @@ fn same_global_virtual_store_layout_pure_js() {
     drop((root, mock_instance));
 }
 
-/// Engine-included GVS parity: `pre-and-postinstall-scripts-example`
-/// has install scripts and is explicitly approved via `allowBuilds`,
-/// so it lands in the built-dependency set and its GVS hash
-/// includes the `ENGINE_NAME` string.
-/// Pacquet's
-/// [`calc_graph_node_hash`](../../../../graph-hasher/src/global_virtual_store_path.rs)
-/// must produce the same engine-included digest, or pnpm and pacquet
-/// would split the same approved-build package across two slot
-/// directories.
-///
-/// The in-repo pnpm v11 is required: a built package's slot hashes the
-/// `built` field, which released versions leave out.
-///
-/// Scripts run on both sides (neither install uses `--ignore-scripts`),
-/// if pnpm skipped scripts while pacquet ran them the slot trees would
-/// diverge on the script-generated `generated-by-*.js` files even
-/// though the hash itself agreed.
+/// A bin-free package with an approved build shares its engine-specific slot across versions.
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run with --run-ignored all in the convergence job"]
-fn same_global_virtual_store_layout_with_approved_postinstall() {
+fn same_global_virtual_store_layout_with_approved_install_script() {
     let CommandTempCwd {
         pacquet,
         pnpm,
@@ -394,7 +374,7 @@ fn same_global_virtual_store_layout_with_approved_postinstall() {
 
     enable_gvs_in_workspace_yaml(
         &workspace,
-        "allowBuilds:\n  '@pnpm.e2e/pre-and-postinstall-scripts-example': true\n",
+        "allowBuilds:\n  '@pnpm.e2e/install-script-example': true\n",
     );
 
     eprintln!("Creating package.json...");
@@ -402,21 +382,20 @@ fn same_global_virtual_store_layout_with_approved_postinstall() {
         workspace.join("package.json"),
         serde_json::json!({
             "dependencies": {
-                "@pnpm.e2e/pre-and-postinstall-scripts-example": "1.0.0",
+                "@pnpm.e2e/install-script-example": "1.0.0",
             },
         })
         .to_string(),
     )
     .expect("write package.json");
 
-    install_then_compare_gvs(
-        pnpm,
-        pacquet,
-        &store_dir,
-        &workspace.join("node_modules"),
-        &[], // scripts must run on both sides; see fn doc above
-    );
+    install_then_compare_gvs(pnpm, pacquet, &store_dir, &workspace.join("node_modules"), &[]);
 
+    assert!(
+        workspace
+            .join("node_modules/@pnpm.e2e/install-script-example/generated-by-install.js")
+            .is_file(),
+    );
     drop((root, mock_instance));
 }
 
@@ -603,10 +582,11 @@ fn read_normalized_workspace_state(workspace: &Path) -> Option<NormalizedWorkspa
 
 fn differential_snapshot(workspace: &Path, shared_lockfile: bool) -> DifferentialSnapshot {
     let mut resolver = TreeView::new(workspace);
-    let mut tree = BTreeMap::from([(".".to_string(), resolver.project(workspace, true))]);
+    let mut tree =
+        BTreeMap::from([(".".to_string(), resolver.project(workspace, DependencyGroups::All))]);
     for project in DIFFERENTIAL_PROJECTS {
         let dir = workspace.join("packages").join(project);
-        tree.insert(project.to_string(), resolver.project(&dir, true));
+        tree.insert(project.to_string(), resolver.project(&dir, DependencyGroups::All));
     }
     DifferentialSnapshot {
         tree,

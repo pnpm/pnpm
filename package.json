@@ -4,6 +4,7 @@
   "scripts": {
     "bump": "node .github/scripts/bump.mjs",
     "prepare": "node .config/githooks/install.mjs",
+    "install:tools": "pn --dir .config/tools install --frozen-lockfile",
     "lint": "pn spellcheck && pn lint:meta && pn check:versioning && pn lint:ts",
     "spellcheck": "cspell \"**/*.ts\" \"**/README.md\" \".changeset/*.md\" --no-progress",
     "lint:prose": "node .github/scripts/lint-prose.mjs",
@@ -49,16 +50,16 @@
     "eslint-plugin-regexp": "catalog:",
     "typescript": "catalog:"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.26.0",
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.23.0",
+      "version": "12.26.0",
       "onFail": "download"
     },
     "runtime": {
       "name": "node",
-      "version": "26.13.1",
+      "version": "26.14.0",
       "onFail": "download"
     }
   }

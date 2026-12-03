@@ -51,6 +51,16 @@ impl RunMode {
             options.rebuild.as_ref(),
         );
         reject_conflicting_store_config(install.context.config)?;
+        if !install.execution.lockfile_only
+            && !install.execution.dry_run
+            && let Some(host) = owned.projects.supported_architectures
+                .as_ref()
+                .or(install.context.config.supported_architectures.as_ref())
+                .and_then(|architectures| architectures.policy())
+                .and_then(pnpm_package_is_installable::ArchitecturePolicy::uncovered_fetch_host)
+        {
+            return Err(InstallError::UncoveredFetchHost { host });
+        }
         Ok(Self {
             lockfile_only,
             // `--dry-run` resolves but never materializes, so it borrows the
@@ -134,7 +144,7 @@ fn reject_lockfile_only_without_lockfile(
 /// outside the `lockfile: false` conflict (pnpm accepts that combination and
 /// writes nothing), and never turns a rebuild (which runs against an
 /// already-materialized `node_modules`) into a silent no-op.
-fn effective_lockfile_only(
+pub(super) fn effective_lockfile_only(
     config: &Config,
     lockfile_only: bool,
     rebuild: Option<&crate::RebuildOptions>,

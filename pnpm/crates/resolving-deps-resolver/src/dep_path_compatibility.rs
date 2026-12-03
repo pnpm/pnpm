@@ -8,13 +8,13 @@ use pnpm_deps_path::DepPath;
 use rustc_hash::FxHashSet as HashSet;
 
 use crate::{
+    collapse_guard::{
+        CollapseGuard,
+        OptionalPeerScope,
+    },
     dependencies_graph::{
         DependenciesGraph,
         DependenciesGraphNode,
-    },
-    peer_dependents_dedupe::{
-        CollapseGuard,
-        OptionalPeerScope,
     },
 };
 

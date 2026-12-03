@@ -145,8 +145,6 @@ fn a_bare_package_manager_request_beside_its_purl_keeps_its_own_meaning() {
 #[test]
 fn add_refuses_a_cargo_or_python_dependency_by_naming_its_ecosystem() {
     for (selector, target, message) in [
-        ("crate:serde", "--global", "Cargo dependencies cannot be installed globally"),
-        ("pkg:cargo/serde", "--global", "Cargo dependencies cannot be installed globally"),
         ("pypi:requests", "--global", "Python dependencies cannot be installed globally"),
         ("pkg:pypi/requests", "--global", "Python dependencies cannot be installed globally"),
         ("crate:serde", "--config", "Cargo dependencies cannot be configuration dependencies"),

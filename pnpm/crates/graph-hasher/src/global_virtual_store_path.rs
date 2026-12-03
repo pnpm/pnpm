@@ -1,5 +1,21 @@
 //! Global-virtual-store directory naming, the GVS hash computation
 //! and path formatting.
+//!
+//! Inputs to a package slot:
+//!
+//! - Package files come from the resolved source, selected platform variant
+//!   and patch. Their identities belong in the graph node's full package ID.
+//! - Dependency links and bin targets come from alias-to-child edges, including
+//!   resolved peers. A local directory carries its checkout identity and an
+//!   external `link:` carries its resolved path through every ancestor.
+//! - Project bin paths belong in project shims and the process environment.
+//!   A shared shim references the physical store. Nodes that contribute bins
+//!   or bundled dependencies identify the shim format in their package ID.
+//! - Built packages and their dependents include the build decision, the
+//!   engine, and the hash of the project's `sideEffectsCache.key.env`.
+//!   Builds excluded from the side-effects cache carry the project identity.
+//!   Other builds can reuse output across checkouts even when a script reads
+//!   workspace files or tools outside its declared dependency graph.
 
 use crate::{
     HashEncoding,
@@ -55,6 +71,9 @@ use std::{
 /// shares a path with the pristine package that an install not running
 /// the build imports. An install under `ignoreScripts` passes `false`.
 ///
+/// A snapshot that hashes its engine also hashes
+/// [`BuildRequired::env_hash`] when one is set.
+///
 /// `project` scopes the slot to one project instead of sharing it
 /// across every project in the store.
 pub fn calc_graph_node_hash<Key>(
@@ -68,17 +87,21 @@ pub fn calc_graph_node_hash<Key>(
 where
     Key: Clone + Eq + std::hash::Hash,
 {
-    let NodeHashFields { engine: engine_value, built } =
-        node_hash_fields(dep_path, engine, build_required);
+    let NodeHashFields {
+        engine: engine_value,
+        built,
+        env_hash,
+    } = node_hash_fields(dep_path, engine, build_required);
     let deps_hash = calc_dep_graph_hash(graph, cache, dep_path);
     // The object-hash serialization of
-    // `{ engine, deps }`, plus `built` and `project` when they apply, with
+    // `{ engine, deps }`, plus `built`, `env` and `project` when they apply, with
     // `sort = false`: keys stay in the order written here, which is the
     // order `hash_object_without_sorting` reads them out of a
     // `preserve_order` `serde_json` map.
     let mut buf = Vec::with_capacity(256);
     buf.extend_from_slice(b"object:");
-    let field_count = 2 + usize::from(built) + usize::from(project.is_some());
+    let field_count =
+        2 + usize::from(built) + usize::from(env_hash.is_some()) + usize::from(project.is_some());
     buf.extend_from_slice(field_count.to_string().as_bytes());
     buf.push(b':');
     serialize_str(&mut buf, "engine");
@@ -96,6 +119,12 @@ where
         serialize_str(&mut buf, "built");
         buf.extend_from_slice(b":bool:true,");
     }
+    if let Some(env_hash) = env_hash {
+        serialize_str(&mut buf, "env");
+        buf.push(b':');
+        serialize_str(&mut buf, env_hash);
+        buf.push(b',');
+    }
     if let Some(project) = project {
         serialize_str(&mut buf, "project");
         buf.push(b':');
@@ -112,6 +141,9 @@ pub struct BuildRequired<'a, Key> {
     pub dep_paths: Option<&'a HashSet<Key>>,
     /// Whether the install runs the builds. `false` under `ignoreScripts`.
     pub builds_run: bool,
+    /// See [`crate::CalcDepStateOptions::env_hash`]. Hashed only into the
+    /// snapshots that hash their engine.
+    pub env_hash: Option<&'a str>,
 }
 
 // Implemented by hand: deriving would require `Key: Copy`.
@@ -129,12 +161,14 @@ struct NodeHashFields<'e> {
     engine: Option<&'e str>,
     /// Whether the payload holds `built: true`.
     built: bool,
+    /// `None` leaves `env` out of the payload.
+    env_hash: Option<&'e str>,
 }
 
 fn node_hash_fields<'e, Key>(
     dep_path: &Key,
     engine: Option<&'e str>,
-    build_required: BuildRequired<'_, Key>,
+    build_required: BuildRequired<'e, Key>,
 ) -> NodeHashFields<'e>
 where
     Key: Eq + std::hash::Hash,
@@ -144,6 +178,7 @@ where
     NodeHashFields {
         engine: engine.filter(|_| include_engine),
         built: gated && build_required.builds_run,
+        env_hash: build_required.env_hash.filter(|_| include_engine),
     }
 }
 

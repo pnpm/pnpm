@@ -26,9 +26,44 @@ fn engine_only_key() {
             engine_name: "darwin;arm64;node20",
             patch_file_hash: None,
             include_dep_graph_hash: false,
+            env_hash: None,
         },
     );
     assert_eq!(result, "darwin;arm64;node20;format=2");
+}
+
+#[test]
+fn env_hash_appended_after_patch() {
+    let graph: HashMap<String, DepsGraphNode<String>> = HashMap::new();
+    let mut cache = HashMap::new();
+    let result = calc_dep_state(
+        &graph,
+        &mut cache,
+        &"foo@1.0.0".to_string(),
+        &CalcDepStateOptions {
+            engine_name: "linux;x64",
+            patch_file_hash: Some("sha256-abc"),
+            include_dep_graph_hash: false,
+            env_hash: Some("envhash"),
+        },
+    );
+    assert_eq!(result, "linux;x64;format=2;patch=sha256-abc;env=envhash");
+}
+
+#[test]
+fn input_key_appends_env_hash_only_when_set() {
+    let mut graph: HashMap<String, DepsGraphNode<String>> = HashMap::new();
+    graph.insert(
+        "x@1.0.0".to_string(),
+        DepsGraphNode { full_pkg_id: "x@1.0.0:sha512-x".to_string(), children: IndexMap::new() },
+    );
+    let root = "x@1.0.0".to_string();
+    let without = calc_dep_state_input_key(&graph, &root, None, None);
+    assert!(!without.contains(";env="), "{without}");
+    assert_eq!(
+        calc_dep_state_input_key(&graph, &root, None, Some("envhash")),
+        format!("{without};env=envhash"),
+    );
 }
 
 #[test]
@@ -43,6 +78,7 @@ fn patch_appended_without_dep_graph_hash() {
             engine_name: "linux;x64;node22",
             patch_file_hash: Some("sha256-abc"),
             include_dep_graph_hash: false,
+            env_hash: None,
         },
     );
     assert_eq!(result, "linux;x64;node22;format=2;patch=sha256-abc");
@@ -67,6 +103,7 @@ fn dep_graph_hash_for_leaf_uses_id_and_empty_deps() {
             engine_name: "darwin;arm64;node20",
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let parts: Vec<&str> = result.split(';').collect();
@@ -90,6 +127,7 @@ fn cache_makes_repeat_calls_byte_equal() {
         engine_name: "darwin;arm64;node20",
         patch_file_hash: None,
         include_dep_graph_hash: true,
+        env_hash: None,
     };
     let first = calc_dep_state(&graph, &mut cache, &"leaf@1.0.0".to_string(), &opts);
     let second = calc_dep_state(&graph, &mut cache, &"leaf@1.0.0".to_string(), &opts);
@@ -135,6 +173,7 @@ fn diamond_graph_resolves_consistently() {
             engine_name: "darwin;arm64;node20",
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     assert_eq!(cache.len(), 4, "expected 4 cache entries for diamond, got {cache:#?}");
@@ -161,6 +200,7 @@ fn cyclic_graph_terminates_and_is_stable() {
         engine_name: "darwin;arm64;node20",
         patch_file_hash: None,
         include_dep_graph_hash: true,
+        env_hash: None,
     };
     let h1 = calc_dep_state(&graph, &mut cache, &"a@1.0.0".to_string(), &opts);
     let h2 = calc_dep_state(&graph, &mut cache, &"a@1.0.0".to_string(), &opts);
@@ -183,6 +223,7 @@ fn dep_graph_and_patch_concatenate_in_upstream_order() {
             engine_name: "darwin;arm64;node20",
             patch_file_hash: Some("patchhex"),
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let deps_pos = result.find(";deps=").expect("deps section present");
@@ -197,7 +238,7 @@ fn shared_input_key_excludes_engine_and_includes_patch() {
         "x@1.0.0".to_string(),
         DepsGraphNode { full_pkg_id: "x@1.0.0:sha512-x".to_string(), children: IndexMap::new() },
     );
-    let key = calc_dep_state_input_key(&graph, &"x@1.0.0".to_string(), Some("patchhex"));
+    let key = calc_dep_state_input_key(&graph, &"x@1.0.0".to_string(), Some("patchhex"), None);
     let deps_hash = hash_object(&serde_json::json!({
         "id": "x@1.0.0:sha512-x",
         "deps": {},
@@ -211,6 +252,7 @@ fn shared_input_key_rejects_a_missing_root() {
     calc_dep_state_input_key(
         &HashMap::<String, DepsGraphNode<String>>::new(),
         &"missing@1.0.0".to_string(),
+        None,
         None,
     );
 }
@@ -243,11 +285,11 @@ fn shared_input_keys_isolate_cyclic_roots() {
     let root_b = hash_object(&serde_json::json!({ "member": label_b, "component": component }));
 
     assert_eq!(
-        calc_dep_state_input_key(&graph, &"a@1.0.0".to_string(), None),
+        calc_dep_state_input_key(&graph, &"a@1.0.0".to_string(), None, None),
         format!("dependency-side-effects:v1:deps={root_a}"),
     );
     assert_eq!(
-        calc_dep_state_input_key(&graph, &"b@1.0.0".to_string(), None),
+        calc_dep_state_input_key(&graph, &"b@1.0.0".to_string(), None, None),
         format!("dependency-side-effects:v1:deps={root_b}"),
     );
 }
@@ -347,6 +389,7 @@ fn dep_states(
         engine_name: "darwin;arm64;node20",
         patch_file_hash: None,
         include_dep_graph_hash: true,
+        env_hash: None,
     };
     let mut states: Vec<(String, String)> = query_order
         .iter()

@@ -21,7 +21,6 @@ use super::{
     tree_node,
 };
 
-use crate::PeerDependentsDedupe;
 use rustc_hash::FxHashSet as HashSet;
 
 type ProjectDependencies<'a> = &'a [(&'a str, &'a str)];
@@ -85,7 +84,7 @@ fn build_projects(
 fn resolve_projects(
     projects: &[ProjectDependencies<'_>],
     packages: &[PackageShape<'_>],
-    dedupe: PeerDependentsDedupe,
+    dedupe: bool,
 ) -> WorkspaceResolvePeersResult {
     let (mut tree, importers) = build_projects(projects, packages);
     resolve_with_cache_oracle(
@@ -134,7 +133,7 @@ fn project_peer_provider_keeps_its_nested_peer_variant() {
             ),
         );
     }
-    for dedupe in [PeerDependentsDedupe::Off, PeerDependentsDedupe::On] {
+    for dedupe in [false, true] {
         for shift in 0..3 {
             let mut tree = tree.clone();
             let mut importers = importers.clone();
@@ -170,7 +169,7 @@ fn unbound_optional_peer_dedupes_consistently_across_dependency_paths() {
             ("middle", &[], &[("inner", "inner@1.0.0")]),
             ("outer", &[], &[("middle", "middle@1.0.0")]),
         ],
-        PeerDependentsDedupe::On,
+        true,
     );
     let direct = &result.direct_dependencies_by_importer["0"];
     assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
@@ -189,7 +188,7 @@ fn unbound_optional_peer_dedupes_consistently_with_different_parent_variants() {
             ("middle", &[], &[("inner", "inner@1.0.0")]),
             ("outer", &[], &[("middle", "middle@1.0.0")]),
         ],
-        PeerDependentsDedupe::On,
+        true,
     );
     let direct = &result.direct_dependencies_by_importer["0"];
     assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
@@ -236,7 +235,7 @@ fn locked_optional_peers_do_not_split_an_unbound_project() {
             );
         }
     }
-    for dedupe in [PeerDependentsDedupe::Off, PeerDependentsDedupe::On] {
+    for dedupe in [false, true] {
         let mut tree = tree.clone();
         let result = resolve_with_cache_oracle(
             &mut tree,
@@ -253,12 +252,7 @@ fn locked_optional_peers_do_not_split_an_unbound_project() {
         );
         let direct = &result.direct_dependencies_by_importer["0"];
         assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
-        match dedupe {
-            PeerDependentsDedupe::Off => {
-                assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"));
-            }
-            PeerDependentsDedupe::On | PeerDependentsDedupe::OnWithProjectScopedOptionalPeers => {}
-        }
+        assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"), "dedupe: {dedupe}");
         assert_eq!(
             result.direct_dependencies_by_importer["1"]["middle"],
             DepPath::from("middle@1.0.0(peer@1.0.0)"),
@@ -271,7 +265,7 @@ fn locked_optional_peers_do_not_split_an_unbound_project() {
 }
 
 #[test]
-fn project_scoped_optional_peer_stays_unbound_across_mutual_peer_cycle() {
+fn optional_peer_stays_unbound_across_mutual_peer_cycle() {
     let result = resolve_projects(
         &[
             &[("x", "x@1.0.0"), ("w", "w@1.0.0"), ("v", "v@1.0.0")],
@@ -288,7 +282,7 @@ fn project_scoped_optional_peer_stays_unbound_across_mutual_peer_cycle() {
             ("v", &[("t", "*", true), ("u", "*", true)], &[]),
             ("u-carrier", &[], &[("u", "u@1.0.0"), ("v", "v@1.0.0")]),
         ],
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
+        true,
     );
     let app = &result.direct_dependencies_by_importer["1"];
     let app_x = &result.graph[&app["x"]];
@@ -313,7 +307,7 @@ fn cyclic_peer_variant_stays_distinct_when_dependent_has_same_named_ordinary_chi
             ("w@2.0.0", &[], &[]),
             ("w@3.0.0", &[], &[]),
         ],
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
+        true,
     );
     let first_y = &result.graph[&result.direct_dependencies_by_importer["0"]["y"]];
     let second_y = &result.graph[&result.direct_dependencies_by_importer["1"]["y"]];
@@ -339,7 +333,7 @@ fn cyclic_peer_propagation_does_not_mark_unresolved_own_peer_as_resolved() {
             ("w", &[("q", "*", true)], &[]),
             ("q", &[], &[]),
         ],
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
+        true,
     );
     let first_y = &result.graph[&result.direct_dependencies_by_importer["0"]["y"]];
     assert!(!first_y.edges.resolved_peer_names.contains("w"));
@@ -359,7 +353,7 @@ fn peerless_version_of_cycle_member_keeps_its_external_context() {
             ("middle", &[("bridge", "^1", false)], &[]),
             ("bridge", &[("source", "*", true)], &[]),
         ],
-        PeerDependentsDedupe::On,
+        true,
     );
     let first = &result.direct_dependencies_by_importer["0"]["middle"];
     let second = &result.direct_dependencies_by_importer["1"]["middle"];

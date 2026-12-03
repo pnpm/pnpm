@@ -163,16 +163,38 @@ The value follows these rules:
 * `authToken` is the only credential field. It is a bearer token.
 * `authToken` can reference an environment variable as `${NAME}`.
 
-Each entry also routes packages to its URL. `"@"` makes the URL the default
-registry, and `"@org"` sends `@org/*` packages there. The priority of this
-routing depends on where the entry comes from:
+Entries from `pnpm_config__auth` also route packages to their URL:
 
-1. `--registry` and `--@scope:registry` on the command line win.
-2. Entries from `pnpm_config__auth` override the `registry` and `registries`
-   settings. CI can use this to force a proxy registry.
-3. Entries from the global `config.yaml` apply only where no `registry` or
-   `registries` setting chooses a registry. The token is still sent to its own
-   URL.
+* `"@org"` sends `@org/*` packages there.
+* `"@"` makes the URL the default registry, unless a `registries` entry routes
+  a scope to that URL.
+
+These routes override the `registry` and `registries` settings, so CI can use
+them to force a proxy registry. Only `--registry` and `--@scope:registry` on
+the command line win over them. `PNPM_CONFIG_REGISTRY` replaces only the
+default route. If the variable holds several `"@"` entries
+and a setting names the default registry, pnpm keeps the entry for that
+registry, or the setting if no entry matches.
+
+Entries in the global `config.yaml` only authenticate. To resolve packages from
+the registry a token is for, declare it under
+[`registries`](./registries.md#scopes) in the same file:
+
+```yaml title="config.yaml"
+registries:
+  https://npm.example.com/:
+    scopes: ["@", "@org"]
+_auth:
+  https://npm.example.com:
+    "@":
+      authToken: npm-token
+```
+
+These routes also apply to `pnpm self-update` and to the download of the pnpm
+version a project pins.
+
+Before v13, entries in the global `config.yaml` also routed packages wherever
+no `registry` or `registries` setting chose a registry.
 
 From v12.1.0 to v12.15.0, `pnpm login` saved tokens here. Since v12.16.0 it
 saves them in `auth.ini` and removes the token it replaces from `_auth`.
@@ -340,6 +362,8 @@ The client certificate to send to the given registry:
 ```ini
 //registry.example.com/:cert=-----BEGIN CERTIFICATE-----...-----END CERTIFICATE-----
 ```
+
+pnpm validates a registry-specific client identity when it selects that registry for a request. An invalid identity for an unused registry does not prevent package manager updates. If a command cannot switch TLS settings when it follows a redirect, it rejects redirects to a destination with different TLS settings.
 
 ### &lt;URL&gt;&#58;certfile
 

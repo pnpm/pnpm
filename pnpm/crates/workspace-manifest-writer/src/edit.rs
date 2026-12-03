@@ -395,7 +395,10 @@ fn remove_mapping_entries(text: &str, path: &[&str], keys: &[String]) -> String 
         .rev()
         .filter(|entry| keys.contains(&entry.key))
     {
-        out.replace_range(entry.line_start..entry.block_end, "");
+        let entry_indent = structural_indent(&text[entry.line_start..entry.line_end]).unwrap_or(0);
+        out.replace_range(entry.removal.clone(), "");
+        let orphaned = orphaned_separator(&out, entry.removal.start, entry_indent);
+        out.replace_range(orphaned, "");
     }
     out
 }
@@ -536,4 +539,5 @@ use spacing::{
     blank_run_start,
     blanks_belong_to_kept_scalar,
     ends_with_blank_line,
+    orphaned_separator,
 };

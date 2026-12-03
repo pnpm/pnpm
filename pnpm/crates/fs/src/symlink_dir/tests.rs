@@ -366,7 +366,7 @@ fn windows_native_path_is_borrowed_unchanged() {
 /// behind (tar can't round-trip a Windows reparse point). The child link
 /// can't be created through the dangling junction, and `create_dir_all`
 /// can't rebuild the slot because the junction still occupies it (it
-/// fails with `AlreadyExists`, os error 183). `force_symlink_dir` must
+/// fails with `AlreadyExists`, os error 183). [`force_symlink_dir`] must
 /// remove the dangling reparse point, rebuild a real directory, and still
 /// produce a working link.
 #[cfg(windows)]

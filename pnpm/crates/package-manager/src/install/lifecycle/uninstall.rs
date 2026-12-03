@@ -27,6 +27,7 @@ pub(in crate::install) fn project_script_stages(
         ProjectMutation::InstallSome | ProjectMutation::Deploy => &PROJECT_INSTALL_STAGES,
         ProjectMutation::InstallWorkspace
         | ProjectMutation::InstallSelected
+        | ProjectMutation::Link
         | ProjectMutation::NoInstall
         | ProjectMutation::Fetch => {
             if include_dev {

@@ -65,6 +65,7 @@ impl<'a> CacheKeyInputs<'a> {
             allow_build: &[],
             supported_architectures: None,
             engine: None,
+            release_tools: None,
             policy: CachePolicyInputs::default(),
         }
     }
@@ -299,6 +300,58 @@ fn create_cache_key_changes_with_package_extensions() {
         "extension selector order decides precedence on overlapping selectors and must change the key",
     );
     assert_ne!(key_with(&forward), key_with(&different), "different extensions must differ");
+}
+
+/// A cached install of a `gh-release:` tool holds the asset and the command
+/// one workspace's `ghReleaseTools` named. An entry of a repository no
+/// requested tool is from decides nothing about the install.
+#[test]
+fn create_cache_key_changes_with_the_release_tool_entries_of_the_requested_tools() {
+    let registries = regs("https://registry.npmjs.org/");
+    let key_of = |pkg: &str, tools: serde_json::Value| {
+        let pkgs = [pkg.to_string()];
+        let tools = serde_json::from_value(tools).expect("ghReleaseTools");
+        create_cache_key(&CacheKeyInputs {
+            release_tools: Some(&tools),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    let named = serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}"}});
+    let renamed = serde_json::json!({"acme/kit": {"asset": "kit-{{.OS}}-static"}});
+    let with_other = serde_json::json!({
+        "acme/kit": {"asset": "kit-{{.OS}}"},
+        "acme/other": {"asset": "other-{{.OS}}"},
+    });
+    for tool in ["gh-release:acme/kit", "kit-cli@gh-release:acme/kit@^2"] {
+        let base = key_of(tool, serde_json::json!({}));
+        assert_ne!(base, key_of(tool, named.clone()), "{tool}");
+        assert_ne!(key_of(tool, named.clone()), key_of(tool, renamed.clone()), "{tool}");
+        assert_eq!(key_of(tool, named.clone()), key_of(tool, with_other.clone()), "{tool}");
+    }
+    let unrelated = key_of("cowsay", serde_json::json!({}));
+    assert_eq!(unrelated, key_of("cowsay", with_other));
+}
+
+/// An override can point the requested tool at another repository, whose
+/// entry then decides the install.
+#[test]
+fn create_cache_key_holds_every_release_tool_entry_under_overrides() {
+    let pkgs = ["kit@gh-release:acme/original@^2".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let overrides = IndexMap::from([("kit".to_string(), "gh-release:acme/fork@^2".to_string())]);
+    let key_of = |fork_asset: &str| {
+        let tools = serde_json::json!({"acme/fork": {"asset": fork_asset}});
+        let tools = serde_json::from_value(tools).expect("ghReleaseTools");
+        create_cache_key(&CacheKeyInputs {
+            release_tools: Some(&tools),
+            policy: CachePolicyInputs {
+                overrides: Some(&overrides),
+                ..CachePolicyInputs::default()
+            },
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    assert_ne!(key_of("kit-{{.OS}}"), key_of("kit-{{.OS}}-static"));
 }
 
 #[test]

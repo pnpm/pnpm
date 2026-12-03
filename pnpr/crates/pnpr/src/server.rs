@@ -13,7 +13,9 @@ pub use lifecycle::{
 };
 pub(crate) use local_registry::LocalRegistry;
 pub(crate) use metrics::{
+    ResolutionFootprint,
     ServerMetrics,
+    TarballRoute,
     serve_metrics,
 };
 pub(crate) use registry_graph::{
@@ -185,6 +187,7 @@ use revision_tarballs::serve_revision_tarball;
 mod upstream_tarballs;
 use upstream_tarballs::{
     BackgroundTarScans,
+    BoundTarballDists,
     TarballOrigin,
     UpstreamTarball,
     cached_upstream_tarball,
@@ -261,6 +264,7 @@ mod grant_admin;
 mod grant_directory;
 mod staged;
 mod staged_archives;
+mod step_up;
 mod striped_locks;
 mod team_access;
 mod team_directory;

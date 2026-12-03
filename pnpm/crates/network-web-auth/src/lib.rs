@@ -29,6 +29,7 @@ pub use generate_qr_code::{
     GenerateQrCodeError,
     generate_qr_code,
 };
+pub use npm_notices::report_npm_notices;
 pub use poll_for_web_auth_token::{
     WebAuthFetchOptions,
     WebAuthFetchResponse,
@@ -56,6 +57,7 @@ mod capabilities;
 mod format_auth_url_message;
 mod generate_qr_code;
 mod global_log;
+mod npm_notices;
 mod poll_for_web_auth_token;
 mod prompt_browser_open;
 mod web_auth_timeout_error;

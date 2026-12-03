@@ -16,6 +16,7 @@ use super::{
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
 };
+use pnpm_package_is_installable::SupportedPlatform;
 
 #[tokio::test]
 async fn records_optional_subdeps_with_platform_fields() {
@@ -139,7 +140,7 @@ async fn resolves_package_manager_dependencies_graph() {
             "yarn".to_string(),
             SpecifierAndResolution { specifier: "1.0.0".to_string(), version: "1.0.0".to_string() },
         );
-    assert!(!is_package_manager_resolved(&env_with_extra_pm_dep, "^11.0.0", "11.0.0",));
+    assert!(!is_package_manager_resolved(&env_with_extra_pm_dep, "^11.0.0", "11.0.0"));
 }
 
 #[tokio::test]
@@ -305,4 +306,133 @@ async fn rejects_optional_subdep_with_non_exact_version() {
         matches!(error, ConfigDepError::OptionalNotExact { .. }),
         "unexpected error: {error:?}",
     );
+}
+
+fn platforms(names: &[&str]) -> Vec<SupportedPlatform> {
+    names
+        .iter()
+        .map(|name| name.parse::<SupportedPlatform>())
+        .map(Result::unwrap)
+        .collect()
+}
+
+fn recorded_subdep_platforms(env: &EnvLockfile) -> Vec<String> {
+    let parent_key: PackageKey = "@pnpm.e2e/support-different-architectures@1.0.0".parse().unwrap();
+    let mut platforms: Vec<_> = env.snapshots[&parent_key].optional_dependencies
+        .iter()
+        .flatten()
+        .map(|(name, version)| {
+            let key: PackageKey = format!("{name}@{version}").parse().unwrap();
+            let metadata = &env.packages[&key];
+            let field = |values: Option<&[String]>| values.unwrap_or_default().join(",");
+            format!(
+                "{}-{}{}",
+                field(metadata.os.as_deref()),
+                field(metadata.cpu.as_deref()),
+                metadata.libc
+                    .as_deref()
+                    .map(|libc| format!("-{}", libc.join(",")))
+                    .unwrap_or_default(),
+            )
+        })
+        .collect();
+    platforms.sort();
+    platforms
+}
+
+async fn install_support_different_architectures(
+    harness: &super::Harness,
+    root: &std::path::Path,
+    resolve: Option<&[SupportedPlatform]>,
+    frozen: bool,
+) -> Result<(), ConfigDepError> {
+    let (resolver, _cache) = build_resolver(&harness.registry_url);
+    let mut config_deps = BTreeMap::new();
+    config_deps.insert(
+        "@pnpm.e2e/support-different-architectures".to_string(),
+        clean_spec("1.0.0"),
+    );
+    let mut opts = options(harness, root, frozen);
+    opts.lockfile.resolve_platforms = resolve;
+    resolve_and_install_config_deps::<SilentReporter>(&config_deps, &resolver, &opts).await
+}
+
+#[tokio::test]
+async fn config_dependencies_record_the_optional_subdeps_of_the_resolve_platforms() {
+    let harness = harness();
+    let root = TempDir::new().unwrap();
+    let install = |resolve, frozen| {
+        install_support_different_architectures(&harness, root.path(), resolve, frozen)
+    };
+
+    let linux = platforms(&["linux-x64"]);
+    install(Some(&linux), false).await.unwrap();
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    let linux_only = recorded_subdep_platforms(&env);
+    assert!(!linux_only.is_empty());
+    assert!(
+        linux_only
+            .iter()
+            .all(|platform| platform.starts_with("linux-x64")),
+        "{linux_only:?}",
+    );
+    assert_eq!(env.resolve_platforms(), Some(SupportedPlatform::sorted_names(&linux).as_slice()));
+
+    let widened = platforms(&["linux-x64", "darwin-arm64"]);
+    let error = install(Some(&widened), true).await.unwrap_err();
+    assert!(matches!(error, ConfigDepError::FrozenLockfileOutdated { .. }), "{error:?}");
+    install(Some(&widened), false).await.unwrap();
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    let with_darwin = recorded_subdep_platforms(&env);
+    assert!(
+        with_darwin
+            .iter()
+            .any(|platform| platform.starts_with("darwin-arm64")),
+        "{with_darwin:?}",
+    );
+    assert!(with_darwin.len() > linux_only.len(), "{with_darwin:?}");
+
+    install(None, false).await.unwrap();
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    assert_eq!(recorded_subdep_platforms(&env).len(), 8);
+    assert!(env.settings.is_none());
+}
+
+/// The pinned pnpm runs on every machine, so it keeps every platform.
+#[tokio::test]
+async fn package_manager_dependencies_ignore_the_resolve_platforms() {
+    let harness = harness();
+    let root = TempDir::new().unwrap();
+    let platform = |name: &str, os: &str, cpu: &str| serde_json::json!({ "name": name, "version": "12.0.0", "os": [os], "cpu": [cpu] });
+    let resolver = FixtureResolver::new()
+        .package(serde_json::json!({
+            "name": "pnpm",
+            "version": "12.0.0",
+            "bin": { "pnpm": "pnpm" },
+            "optionalDependencies": {
+                "@pnpm/exe.linux-x64": "12.0.0",
+                "@pnpm/exe.win32-x64": "12.0.0",
+            },
+        }))
+        .package(platform("@pnpm/exe.linux-x64", "linux", "x64"))
+        .package(platform("@pnpm/exe.win32-x64", "win32", "x64"));
+    let linux = platforms(&["linux-x64"]);
+    let mut opts = options(&harness, root.path(), false);
+    opts.lockfile.resolve_platforms = Some(&linux);
+
+    resolve_package_manager_integrities(
+        pnpm_engine_packages("12.0.0"),
+        "^12.0.0",
+        "12.0.0",
+        &resolver,
+        &opts,
+        false,
+    )
+    .await
+    .unwrap();
+
+    let env = EnvLockfile::read(root.path()).unwrap().expect("env lockfile written");
+    let win32: PackageKey = "@pnpm/exe.win32-x64@12.0.0".parse().unwrap();
+    assert!(env.packages.contains_key(&win32));
+    assert_eq!(env.resolve_platforms(), None);
 }

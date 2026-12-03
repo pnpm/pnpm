@@ -110,6 +110,7 @@ use crate::{
     package_specifier::{
         EcosystemPackageSpecifier,
         PackageSpecifierPlan,
+        take_crate_groups,
     },
 };
 use miette::Context;
@@ -120,10 +121,10 @@ use std::path::{
 };
 
 pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {
-    let ecosystem_packages = route_package_specifiers(&mut args)?;
     if args.target.global {
         return add_global(ctx, args);
     }
+    let ecosystem_packages = route_package_specifiers(&mut args)?;
     let config_dependencies = args.parse_config_dependencies()?;
     let dir = ctx.locations.dir;
     let cli_dir = ctx.locations.cli_dir;
@@ -194,7 +195,12 @@ fn prepare_add_config(
     Ok((config_root, recursive_sort))
 }
 
-fn add_global<'a>(ctx: &RunCtx<'a>, args: AddArgs) -> miette::Result<CommandFuture<'a>> {
+fn add_global<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {
+    // A comma groups what a global add installs together, so the crates are
+    // taken as groups before the selectors are read one by one.
+    let (crates, others) = take_crate_groups(std::mem::take(&mut args.package_names))?;
+    args.package_names = others;
+    route_package_specifiers(&mut args)?;
     let config = (ctx.loaders.global_packages_config)()?;
     args.install.lockfile_dir.apply_to_global(config)?;
     args.apply_cli_config(config);
@@ -203,7 +209,7 @@ fn add_global<'a>(ctx: &RunCtx<'a>, args: AddArgs) -> miette::Result<CommandFutu
     Ok(Box::pin(async move {
         apply_global_update_config(config).await?;
         let update_check = update_notifier::spawn(config, reporter_emit(reporter));
-        let installed = Box::pin(args.run_global::<CliReporter>(config, dir)).await;
+        let installed = Box::pin(args.run_global::<CliReporter>(config, &crates, dir)).await;
         update_notifier::settle(update_check);
         installed
     }))
@@ -232,16 +238,11 @@ fn check_specifier_combination(args: &AddArgs, plan: &PackageSpecifierPlan) -> m
     check_non_npm_targets(args, plan)
 }
 
-/// A Cargo or Python specifier has no global install and no
-/// configuration-dependency form, however its selector spelled it.
+/// A Python specifier has no global install, and neither it nor a Cargo one
+/// has a configuration-dependency form, however its selector spelled it.
 fn check_non_npm_targets(args: &AddArgs, plan: &PackageSpecifierPlan) -> miette::Result<()> {
-    if args.target.global {
-        if plan.has_cargo() {
-            return Err(miette::miette!("Cargo dependencies cannot be installed globally"));
-        }
-        if plan.has_python() {
-            return Err(miette::miette!("Python dependencies cannot be installed globally"));
-        }
+    if args.target.global && plan.has_python() {
+        return Err(miette::miette!("Python dependencies cannot be installed globally"));
     }
     if args.target.config {
         if plan.has_cargo() {

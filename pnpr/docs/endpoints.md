@@ -37,6 +37,12 @@ When a supplied token is invalid, the explanation is "Invalid authentication
 token" and the challenge includes `error="invalid_token"`. Missing credentials
 produce an "Authentication required" explanation.
 
+A write from a browser session that [can no longer write](oidc.md#session-lifetime)
+gets a `401` with `WWW-Authenticate: otp`. Its body holds the `authUrl` and
+`doneUrl` of a web login, and its `npm-notice` header the code to enter there.
+The request passes when it is repeated with the token from `doneUrl` in an
+`npm-otp` header.
+
 ## Always available
 
 | Method | Path | Description |
@@ -153,6 +159,8 @@ Resolve responses no longer carry a separate capability header.
 lockfile metadata while retaining compatible locked versions, including for a
 filtered install.
 
+For release-age and trust exclusions, the server accepts the same [versioned package patterns as pnpm](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude).
+
 The server refuses a request that has a field it does not know. The `400`
 response carries the code `ERR_PNPR_UNSUPPORTED_REQUEST_FIELD`, because an
 ignored field could be a setting that changes the resolution. The same applies
@@ -211,6 +219,9 @@ For npm requests, `appliedPolicies` includes `autoInstallPeers`, `dedupePeers`,
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`,
 `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. Exclusion lists default to
 `[]`. Unset ages and an inactive trust policy are `null`.
+`projectScopedOptionalPeers` is always `true`: the server installs a missing
+optional peer only from a version the requesting project's own dependencies
+resolve.
 The verification endpoint echoes the same shape; clients check its verification
 policies without comparing resolution settings.
 Upgrade the pnpr server before upgrading clients that require this echo.
@@ -782,7 +793,7 @@ resolver-only server that exposes no registry surface.
 | `GET` | `/-/whoami` | Returns `{"username": ...}` for the authenticated caller. |
 | `GET` | `/-/npm/v1/user` | npm profile endpoint. Returns the authenticated username and placeholder profile fields. |
 | `POST` | `/-/npm/v1/user` | Change the authenticated user's password. Accepts `{"password":{"old":"current-password","new":"new-password"}}`. Revokes the account's existing bearer tokens. Also revokes browser sessions on the serving replica. |
-| `POST` | `/-/npm/v1/tokens` | Creates a bearer token for the authenticated caller. Personal tokens use the `pnpr_` prefix with a base62 payload and CRC-32 checksum. An account with a password must send it as `password`. For an account without one, the caller must authenticate with a browser session or a token, and the new token expires no later than the calling session or token and stays within its CIDR whitelist. Accepts `kind` (`"classic"` or `"granular"`), `readonly` (`true` or `false`) or `packages_and_scopes_permission` (`"read-only"` or `"read-write"`), `cidr_whitelist`, `name`, `expires` (positive integer days or an RFC 3339 timestamp), and `expires_in` (positive integer seconds). Without `expires` or `expires_in`, the token expires after [`auth.tokens.defaultLifetime`](configuration.md#auth). The token expires no later than `auth.tokens.maxLifetime` allows. Unsupported package, scope, organization, and stage-only restrictions return `400`. Expired tokens are rejected at lookup and swept from storage on startup and hourly. |
+| `POST` | `/-/npm/v1/tokens` | Creates a bearer token for the authenticated caller. Personal tokens use the `pnpr_` prefix with a base62 payload and CRC-32 checksum. An account with a password must send it as `password`. For an account without one, the caller must authenticate with a browser session or a token, and the new token expires no later than the calling session or token and stays within its CIDR whitelist. A token that is not read-only expires no later than the calling session [can write](oidc.md#session-lifetime). Accepts `kind` (`"classic"` or `"granular"`), `readonly` (`true` or `false`) or `packages_and_scopes_permission` (`"read-only"` or `"read-write"`), `cidr_whitelist`, `name`, `expires` (positive integer days or an RFC 3339 timestamp), and `expires_in` (positive integer seconds). Without `expires` or `expires_in`, the token expires after [`auth.tokens.defaultLifetime`](configuration.md#auth). The token expires no later than `auth.tokens.maxLifetime` allows. Unsupported package, scope, organization, and stage-only restrictions return `400`. Expired tokens are rejected at lookup and swept from storage on startup and hourly. |
 | `GET` | `/-/npm/v1/tokens` | Lists bearer tokens for the authenticated caller in npm-compatible shape. The server records a token's last use at most once a minute. |
 | `DELETE` | `/-/npm/v1/tokens/token/{key}` | Revokes one of the caller's tokens by listing-side token key. |
 | `DELETE` | `/-/user/token/{token}` | npm logout endpoint. Revokes the raw bearer token in the path when it belongs to the authenticated caller. |

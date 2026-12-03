@@ -22,7 +22,7 @@ export async function request (resources, options, signal) {
   const timer = setTimeout(() => controller.abort(new Error('HTTP request timed out')), timeoutMs)
   const pending = resources.add({ kind: 'request', close: () => controller.abort() })
   try {
-    const body = options.bodyHandle == null ? options.body : resources.get(options.bodyHandle, 'upload').readable
+    const body = options.bodyHandle == null ? options.binary : resources.get(options.bodyHandle, 'upload').readable
     const response = await fetch(url, {
       method: options.method ?? 'GET',
       headers: options.headers,

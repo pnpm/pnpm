@@ -189,17 +189,58 @@ async fn authenticate_caller(
         }
     }
 
-    let resolved = resolve_caller(&state, header.as_deref(), &method, &path, client_ip).await;
+    run_as_resolved_caller(&state, header.as_deref(), request, next, client_ip).await
+}
+
+/// Run the rest of the stack for the caller that `header` resolves to. A
+/// browser session past its write window is first
+/// [held to reads](super::step_up::require_writable_session).
+async fn run_as_resolved_caller(
+    state: &AppState,
+    header: Option<&str>,
+    mut request: Request,
+    next: Next,
+    client_ip: Option<IpAddr>,
+) -> Response {
+    let renewed = match header
+        .and_then(token_credentials)
+        .map(|raw| super::step_up::require_writable_session(state, &raw, &request))
+    {
+        Some(Err(challenge)) => return challenge,
+        Some(Ok(renewed)) => renewed,
+        None => None,
+    };
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let resolved = resolve_caller(state, header, &method, &path, client_ip).await;
+    if let Some(account_id) = &renewed {
+        audit_session_renewal(
+            account_id,
+            resolved
+                .as_ref()
+                .ok()
+                .map(|resolved| &resolved.0),
+        );
+    }
     let caller = match resolved.and_then(|resolved| {
-        refuse_deprovisioned(&state, &resolved.0)?;
+        refuse_deprovisioned(state, &resolved.0)?;
         Ok(resolved)
     }) {
         Ok(resolved) => attach_caller(&mut request, resolved),
-        Err(err) => return token_failure_response(err.into_response(), header.as_deref()),
+        Err(err) => return token_failure_response(err.into_response(), header),
     };
     let mut response = next.run(request).await;
     response.extensions_mut().insert(caller);
-    token_failure_response(response, header.as_deref())
+    token_failure_response(response, header)
+}
+
+/// Record that the browser session of `account_id` was renewed for writes.
+/// The renewal already took effect, so the record does not wait on
+/// `identity`, which is absent when the account could not be resolved.
+fn audit_session_renewal(account_id: &str, identity: Option<&Identity>) {
+    let name = identity.and_then(Identity::username).unwrap_or(crate::audit::Actor::NONE.name);
+    let actor = crate::audit::Actor { id: account_id, name };
+    crate::audit!(actor, "auth.session_renew", "browser session renewed for writes");
 }
 
 async fn check_request_schema(state: &AppState, path: &str) -> Result<(), RegistryError> {

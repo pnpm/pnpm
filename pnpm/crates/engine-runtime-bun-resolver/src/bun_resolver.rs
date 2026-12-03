@@ -24,6 +24,7 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     Resolver,
     UpdateBehavior,
+    VariantPlatforms,
     WantedDependency,
 };
 use pnpm_tool_protocol::{
@@ -62,11 +63,18 @@ pub struct BunResolver {
     pub npm_resolver: Arc<dyn Resolver>,
     /// `tools.bun.mirror`: where Bun's releases are downloaded from.
     pub mirror: Option<String>,
+    pub platforms: VariantPlatforms,
 }
 
 impl BunResolver {
     pub fn new(http_client: Arc<ThrottledClient>, npm_resolver: Arc<dyn Resolver>) -> Self {
-        Self { http_client, npm_resolver, mirror: None }
+        Self { http_client, npm_resolver, mirror: None, platforms: VariantPlatforms::default() }
+    }
+
+    #[must_use]
+    pub fn with_platforms(mut self, platforms: VariantPlatforms) -> Self {
+        self.platforms = platforms;
+        self
     }
 
     /// Download Bun's releases from `tools.bun.mirror` rather than from
@@ -107,10 +115,17 @@ impl BunResolver {
         };
         let version_spec = normalize_runtime_spec(version_spec);
         if let Some((current, version)) = opts.refresh.kept_runtime() {
+            let resolution = if self.platforms.refreshes("bun", version)? {
+                LockfileResolution::Variations(VariationsResolution {
+                    variants: self.read_assets(version).await?,
+                })
+            } else {
+                current.resolution.clone()
+            };
             return Ok(Some(bun_resolve_result(
                 wanted_dependency,
                 current.id.clone(),
-                current.resolution.clone(),
+                resolution,
                 version,
                 None,
                 None,
@@ -122,9 +137,7 @@ impl BunResolver {
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
-            read_bun_assets(&self.http_client, self.mirror.as_deref(), &version)
-                .await
-                .map_err(|err| Box::new(BunResolverError::ReadAssets(err)) as ResolveError)?
+            self.read_assets(&version).await?
         };
         Ok(Some(bun_resolve_result(
             wanted_dependency,
@@ -134,6 +147,16 @@ impl BunResolver {
             Some(format!("{RUNTIME_PROTOCOL}{normalized_spec}")),
             policy_violation,
         )))
+    }
+
+    async fn read_assets(
+        &self,
+        version: &str,
+    ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
+        let variants = read_bun_assets(&self.http_client, self.mirror.as_deref(), version)
+            .await
+            .map_err(|err| Box::new(BunResolverError::ReadAssets(err)) as ResolveError)?;
+        Ok(self.platforms.retain(variants))
     }
 
     async fn resolve_npm_version_and_spec(

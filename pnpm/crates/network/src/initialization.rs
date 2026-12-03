@@ -101,7 +101,7 @@ impl ThrottledClient {
     /// Returns [`ProxyError::InvalidProxy`](crate::proxy::ProxyError::InvalidProxy) when either configured
     /// proxy URL fails to parse even after the auto-`http://` prefix
     /// retry (the `ERR_PNPM_INVALID_PROXY` code), or [`TlsError`](crate::tls::TlsError) when
-    /// the client identity PEM is malformed. Unreadable CA material is
+    /// the default client identity PEM is malformed. Scoped identities are validated on first use. Unreadable CA material is
     /// not an error; see [`TlsError`](crate::tls::TlsError) for where that line sits.
     pub fn for_installs(
         proxy: &ProxyConfig,
@@ -189,6 +189,11 @@ impl ThrottledClient {
         let proxy_routing = resolve_proxy_routing(proxy)?;
         let extra_ca_certs = load_node_extra_ca_certs();
 
+        let default_tls = Arc::new(tls.clone());
+        let routes = Arc::new(crate::redirect_guard::RedirectTls {
+            default: Arc::clone(&default_tls),
+            scoped: per_registry.map(|settings| Arc::new(merge_tls(tls, settings))),
+        });
         let inputs = Arc::new(OwnedClientInputs {
             settings: settings.clone(),
             https: proxy_routing.https.clone(),
@@ -196,13 +201,11 @@ impl ThrottledClient {
             no_proxy: Arc::clone(&proxy_routing.no_proxy),
             extra_ca_certs,
             redirect_guard: redirect_guard.cloned(),
+            redirect_tls: (!per_registry.is_empty()).then(|| Arc::clone(&routes)),
             dns_resolver,
         });
-        let default_clients = ClientSet::build(&inputs, tls)?;
-        // Build one client set per per-registry override.
-        let per_registry = per_registry.try_map(|override_| {
-            ClientSet::build(&inputs, &merge_tls(tls, override_))
-        })?;
+        let default_clients = ClientSet::build(&inputs, default_tls)?;
+        let per_registry = routes.scoped.map(|tls| ClientSet::lazy(&inputs, Arc::clone(tls)));
 
         Ok(Self::from_client_pairs(default_clients, per_registry, proxy_routing, settings))
     }

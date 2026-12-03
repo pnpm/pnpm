@@ -31,13 +31,17 @@ pnpm store add express@4
 
 It also takes package tarballs or directories of tarballs that were downloaded
 some other way, searching directories recursively for `.tgz`, `.tar.gz`, and
-`.tar` archives. This prepares the store for an install without network access,
-such as a sandboxed build that downloads its sources ahead of time:
+`.tar` archives. A symlink to an archive is followed wherever it points. A
+symlinked directory is searched only if it points inside the directory. This
+prepares the store for an install without network access, such as a sandboxed build that downloads its sources ahead of time:
 
 ```sh
 pnpm store add ./tarballs
 pnpm install --offline --frozen-lockfile
 ```
+
+If a tarball fails to fetch or extract, the warning identifies the archive and
+gives the cause. With `--reporter=ndjson`, the warning includes a `tarball` field.
 
 An install takes a package from such a tarball when its lockfile entry pins
 that tarball. The entry's `integrity` can be the tarball's sha512 or sha1, or the
@@ -104,6 +108,19 @@ not fail the install. A project installed by an earlier pnpm version is not
 registered until it is installed again. Pruning stops if a registered
 project's `pylock.toml` cannot be parsed.
 
+Since v12.25.0, `pnpm store prune` removes the Python environments in the store
+that no project uses. A project keeps the environment its `.venv` links to. If
+the project directory no longer exists, pnpm keeps its newest environment, since
+a moved project still links to it. Environments created by an earlier pnpm
+version are kept until the project is installed again.
+
+Since v12.25.0, `pnpm store prune` also removes the Cargo crates in the store
+that no Cargo workspace links. Unless `frozenStore` is enabled, an install
+registers each Cargo workspace in the store. Only crates that pnpm added to the
+store since v12.25.0 are removed, because a workspace installed by an earlier
+pnpm version may still link the others. A workspace keeps every crate it has
+linked, including the crates its `Cargo.lock` no longer uses.
+
 `pnpm store prune` fails with `ERR_PNPM_FROZEN_STORE_WRITE` when
 [`frozenStore`](../settings/store.md#frozenstore) is enabled.
 
@@ -117,7 +134,7 @@ Without the global virtual store, an install with `--frozen-store` or `enableMod
 
 `pnpm store prune` removes the directory-clone cache used by local installs on macOS. Installed packages remain available, and later installs recreate the cache as needed. The cache requires the store and project to be on the same volume. A frozen store uses per-file imports when its cache is missing.
 
-When the [global virtual store] is enabled, `pnpm store prune` also performs mark-and-sweep garbage collection on its `links/` directory. It walks the registered projects to find the packages still in use and removes the rest. If no registered project links into `links/`, prune leaves it unchanged.
+When the [global virtual store] is enabled, `pnpm store prune` also performs mark-and-sweep garbage collection on its `links/` directory. It walks the registered projects to find the packages still in use and removes the rest, including every package once all registered projects are deleted. If the store has no `projects` directory, prune leaves `links/` unchanged. An install that uses the global virtual store fails if it cannot register the project, unless the store is frozen.
 
 Pruning stops if a dependency link cannot be read.
 

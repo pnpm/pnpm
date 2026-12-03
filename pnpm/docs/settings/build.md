@@ -36,12 +36,23 @@ Use and cache the results of (pre/post)install hooks.
 
 When a pre/post install script modify the contents of a package (e.g. build output), pnpm saves the modified package in the global store. On future installs on the same machine, pnpm reuses this cached, prebuilt version, which makes installs faster.
 
+Since v13.0.0, pnpm also caches a build that changes no files in its package.
+Other installs on the machine then reuse the package without running its
+scripts.
+
 :::note
 
-You may want to disable this setting if:
+pnpm cannot cache what a script does outside the package directory. A git hook
+installer, for example, writes into the project's `.git` directory, so after
+the first project on the machine installs it, other projects do not get their
+hooks. List such packages in
+[`sideEffectsCache.exclude`](#sideeffectscacheexclude):
 
-1. The install scripts modify files *outside* the package directory (pnpm cannot track or cache these changes).
-1. The scripts perform side effects that are unrelated to building the package.
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  exclude:
+    - simple-git-hooks
+```
 
 :::
 
@@ -62,6 +73,7 @@ sideEffectsCache:
 * `write`: save a package's build output to the cache. Default **true**.
 * `remote`: reuse builds across machines; see below.
 * `exclude`: packages whose builds never go through the cache; see below.
+* `key`: what the cache key of a build depends on; see below.
 
 `sideEffectsCache: true` is the shorthand for reading and writing, and is what
 the setting meant before it grew a remote tier. Writing without reading
@@ -71,7 +83,12 @@ what a job that warms one for others wants.
 Since v12.2.0, the `--side-effects-cache` and `--no-side-effects-cache` flags, and
 `PNPM_CONFIG_SIDE_EFFECTS_CACHE`, toggle the **local** cache only. A remote tier
 declared under `sideEffectsCache.remote` is left in place, so a run can turn the
-local cache off without losing the shared one.
+local cache off without losing the shared one. Since v12.26.0, they also leave a
+`key` that an `updateConfig` hook returns in place.
+
+An object in `PNPM_CONFIG_SIDE_EFFECTS_CACHE` or in the result of an
+`updateConfig` hook that leaves out `read` or `write` keeps its current value.
+In `pnpm-workspace.yaml`, an omitted `read` or `write` is `true`.
 
 ### sideEffectsCacheReadonly
 
@@ -168,7 +185,8 @@ Added in: v12.14.0
 * Type: **String[]**
 
 Packages whose build depends on something pnpm cannot include in the cache key,
-such as the system libraries a native addon links against. pnpm builds a listed package in
+such as the system libraries a native addon links against, or whose build
+writes outside the package, such as a git hook installer. pnpm builds a listed package in
 every project and never restores or saves its build through the side-effects
 cache, locally or on a [`remoteCache`](#remotecache) server. Under the
 [global virtual store](../global-virtual-store.md), each project gets its own
@@ -186,13 +204,121 @@ Declaring only `exclude` leaves `read` and `write` at their defaults, so the
 cache keeps working for every other package.
 
 Entries use the same patterns as
-[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude):
-a package name, a `@scope/*` wildcard, or `name@version` with one or more exact
-versions. A bare name covers every resolution of the package, git and tarball
+[`minimumReleaseAgeExclude`](./dependency-resolution.md#minimumreleaseageexclude),
+including scoped patterns with exact versions. A bare name covers every resolution of the package, git and tarball
 URLs included. A `name@version` entry covers registry versions only.
 
 A package that depends on a listed package gets a project-specific copy under
 the global virtual store as well, since its copy links to the listed package's.
+
+### sideEffectsCache.key
+
+Added in: v12.26.0
+
+* Default: **undefined**
+* Type: **Object**
+
+pnpm saves a build under a key that names the platform, the CPU architecture
+and the Node.js major that run the install, for example
+`linux;x64;node22`. A build script can target something else, such as
+Electron, or depend on a toolchain pnpm cannot see. `key` tells pnpm what the
+builds of the project depend on, so builds made for different targets get their
+own cache entries in one store.
+
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  key:
+    env:
+      - npm_config_runtime
+      - npm_config_target
+      - npm_config_arch
+      - npm_config_disturl
+    excludeNodeVersion: true
+```
+
+With neither field set, no cache key changes.
+
+Changing either field makes the next `pnpm install` replace the linked builds
+of packages that run a build. pnpm restores each build from the cache under the
+new key, or runs its build script.
+
+### sideEffectsCache.key.env
+
+* Type: **String[]**
+
+Environment variables whose values the builds depend on. pnpm hashes their
+names and values into the key of every build. Under the
+[global virtual store](../global-virtual-store.md), packages that build and
+the packages that depend on them get their own copies as well.
+
+- pnpm reads each variable from its own environment, with the `extraEnv` of an
+  `updateConfig` hook applied over it. That is the value an install script
+  receives.
+- An unset variable keys differently from an empty one. The order of the list
+  does not change the key.
+- pnpm stores only the hash, never the values.
+- On Windows, a name matches in any case.
+- A variable pnpm sets, extends or removes for install scripts fails with an
+  error, such as `NODE`, `NODE_OPTIONS`, `NODE_PATH`, `TMPDIR`, `INIT_CWD`, an
+  `npm_package_*` variable or a registry credential. `PATH` and
+  `npm_config_node_gyp` can be listed.
+
+A variable that misses a build input leaves builds that differ in it under one
+key, so pnpm can restore the wrong one. A variable the builds do not use costs
+extra builds.
+
+Some inputs have no variable of their own, or hold paths that differ between
+two checkouts of one project, such as a compiler path inside the workspace.
+Compute one value from them in an `updateConfig` hook, put it in a variable of
+your own, and list that variable:
+
+```js title=".pnpmfile.mjs"
+import { createHash } from 'node:crypto'
+
+export const hooks = {
+  updateConfig: (config) => {
+    const env = { ...process.env, ...config.extraEnv }
+    const digest = createHash('sha256')
+      .update(JSON.stringify([env.CC, env.CFLAGS]))
+      .digest('hex')
+    return { ...config, extraEnv: { ...config.extraEnv, NATIVE_BUILD_INPUTS: digest } }
+  },
+}
+```
+
+```yaml title="pnpm-workspace.yaml"
+sideEffectsCache:
+  key:
+    env:
+      - NATIVE_BUILD_INPUTS
+```
+
+### sideEffectsCache.key.excludeNodeVersion
+
+* Default: **false**
+* Type: **Boolean**
+
+`true` leaves the Node.js major out of the key, for a project whose builds
+target a runtime other than the Node.js that runs pnpm. The platform and the
+architecture stay in the key.
+
+:::warning
+
+With `excludeNodeVersion: true`, builds made under two Node.js majors share one
+cache entry. List the variables that name the runtime your builds target in
+`key.env`, as in the example above. Without them, sharing is right only when
+every native module of the project is built against an interface that every
+Node.js version you install under provides. Node-API counts only up to a
+version: a module built for Node-API 10 needs Node.js 22.14 or 23.6, and does
+not load in Node.js 18 or 23.0.
+
+:::
+
+A [remote tier](#sideeffectscacheremote) matches builds by platform tags without
+the Node.js major for such a project. Such a build never matches a project that
+keeps the Node.js major in its key.
+
+`pnpm dlx` and the installation of pnpm itself ignore `sideEffectsCache.key`.
 
 ### remoteCache
 
@@ -310,11 +436,13 @@ This setting allows the checking of the state of dependencies before running scr
 - `error` - Throws an error if `node_modules` is not up to date.
 - `false` - Disables dependency checks.
 
+A missing lockfile also counts as not up to date. `pnpm install` restores it from the installed dependencies.
+
 Changing [`trustLockfile`](./dependency-resolution.md#trustlockfile) alone does not trigger a dependency reinstall before a script runs. An explicit `pnpm install` verifies the lockfile when that setting is off.
 
 When the command is filtered, for example `pnpm --filter foo run build`, the check covers the selected projects and the workspace projects they depend on, and the install it runs is filtered the same way.
 
-After a frozen or filtered install has handled a scope registry change for the selected projects, the next command can reuse that install. Run an unfiltered `pnpm install --no-frozen-lockfile` to resolve dependencies under the new registry settings.
+After a scope changes registries, a frozen install keeps the locked packages. A filtered command that would resolve dependencies checks whether its selected projects have already been resolved against the new registry. Run an unfiltered `pnpm install --no-frozen-lockfile` to update every project.
 
 ### strictDepBuilds
 
@@ -361,6 +489,8 @@ allowBuilds:
   'bar@git+https://github.com/org/bar.git#abc123': true
 ```
 
+If the build approval error shows a quoted key, copy it into [`permissions`](#permissions). For an SSH remote, keep the `git@` username in the key.
+
 The repository form lets a trusted git dependency keep running its build scripts across branch updates without re-approving each new commit. The key is the package name, followed by `@` and the git URL, with no `#<ref>` suffix. Matching is exact, so `git+ssh://` and `git+https://` URLs for the same repository are separate keys.
 
 The repository form also approves git-hosted packages that pnpm downloads as a tarball rather than clones, such as `github:` dependencies, which are fetched from `codeload.github.com`. A `foo@git+https://github.com/org/foo.git` entry approves `foo` whether pnpm clones the repository or downloads a tarball. GitLab and Bitbucket tarball downloads are matched the same way. A specific resolved commit can also be approved or denied by its full tarball dep path.
@@ -375,7 +505,7 @@ During install, dependencies with ignored builds that are not yet listed in `per
 
 :::info Migrating from older settings
 
-To migrate these settings automatically, run `pnpx codemod run pnpm-v10-to-v11` from the [Migrating from v10 to v11](../migration.md) guide.
+To migrate these settings automatically, run `pnpx codemod run pnpm-v10-to-v11` from the [Migrating from v10](https://pnpm.io/12.x/migration) guide in the pnpm 12 docs.
 
 The following settings have been removed in v11 and replaced by `allowBuilds`: `onlyBuiltDependencies`, `onlyBuiltDependenciesFile`, `neverBuiltDependencies`, `ignoredBuiltDependencies`, and `ignoreDepScripts`.
 

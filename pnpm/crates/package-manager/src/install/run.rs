@@ -3,6 +3,7 @@ pub(crate) use fast_path::{
     register_workspace_in_store,
 };
 pub(crate) use manifests::hook_one_manifest;
+pub use missing_project_overrides::MissingProjectOverrides;
 pub(crate) use validate_frozen::PreparedFrozenRun;
 pub use validate_frozen::{
     FrozenVirtualStoreClean,
@@ -54,6 +55,7 @@ mod custom_fetcher_reuse;
 mod execution;
 mod manifest_validation;
 mod materialization_inputs;
+mod missing_project_overrides;
 mod mode;
 mod store_fetch;
 use mode::{
@@ -104,6 +106,26 @@ impl<'a, DependencyGroupList> Install<'a, DependencyGroupList>
 where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
+    pub(crate) async fn run_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        tool_resolver: Option<crate::SharedToolResolver>,
+    ) -> Result<(), InstallError> {
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(
+            InstallRunOptions::default(),
+            tool_resolver,
+        ))
+        .await
+    }
+
+    pub(crate) async fn run_selected_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        selection: super::WorkspaceInstallSelection<'_>,
+        tool_resolver: Option<crate::SharedToolResolver>,
+    ) -> Result<(), InstallError> {
+        let options = InstallRunOptions { selection: Some(selection), ..Default::default() };
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, tool_resolver)).await
+    }
+
     /// Runs the install, then the passes over what it wrote: deleting the
     /// per-branch lockfiles it has just folded into the wanted lockfile,
     /// and pruning the `pnpm-workspace.yaml` exclude entries that lockfile
@@ -116,6 +138,16 @@ where
         self,
         options: InstallRunOptions<'a, '_>,
     ) -> Result<(), InstallError> {
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, None)).await
+    }
+
+    async fn run_inner_with_tool_resolver<Reporter: self::Reporter + 'static>(
+        self,
+        options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<crate::SharedToolResolver>,
+    ) -> Result<(), InstallError> {
+        pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
+            .map_err(InstallError::SideEffectsCacheKey)?;
         let store_lock = lock_store(self.context.config)?;
         let mut time_machine_exclusions = super::TimeMachineExclusions::empty();
         // The branch lockfiles become disposable only once the merge has
@@ -141,6 +173,7 @@ where
         let prune_excludes = self.prunes_workspace_excludes(&options);
         let result = Box::pin(self.run_inner_and_cleanup::<Reporter>(
             options,
+            tool_resolver,
             branch_lockfiles_to_clean,
             prune_excludes,
             &mut time_machine_exclusions,
@@ -154,13 +187,26 @@ where
     async fn run_inner_and_cleanup<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<crate::SharedToolResolver>,
         branch_lockfiles_to_clean: Option<PathBuf>,
         prune_excludes: bool,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
-        let outcome =
-            Box::pin(self.run_inner_impl::<Reporter>(options, time_machine_exclusions)).await?;
+        let record_state = options.save.workspace_state
+            && config.shares_one_lockfile()
+            && crate::PrunedInstallExclusions::enabled(config)
+            && !mode::effective_lockfile_only(
+                config,
+                self.execution.lockfile_only,
+                options.rebuild.as_ref(),
+            );
+        let outcome = Box::pin(self.run_inner_impl::<Reporter>(
+            options,
+            tool_resolver,
+            time_machine_exclusions,
+        ))
+        .await?;
         if let Some(lockfile_dir) = branch_lockfiles_to_clean {
             Lockfile::clean_git_branch_lockfiles(&lockfile_dir)
                 .map_err(InstallError::CleanGitBranchLockfiles)?;
@@ -168,8 +214,19 @@ where
         if prune_excludes
             && let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome
         {
-            post_install_prune(config, Some(&workspace_manifest_dir), manifest)
+            let installed = record_state
+                .then(|| {
+                    super::InstalledWorkspaceState::from_project(
+                        config.lockfile_dir_for(&workspace_manifest_dir),
+                        config,
+                    )
+                })
+                .flatten();
+            let pruned = post_install_prune(config, Some(&workspace_manifest_dir), manifest)
                 .map_err(InstallError::WriteWorkspaceManifest)?;
+            if let Some(installed) = installed {
+                installed.record_pruned_exclusions::<Reporter>(config, &pruned);
+            }
         }
         Ok(())
     }
@@ -213,6 +270,7 @@ where
                     discovered_workspace: self.projects.discovered_workspace,
                 },
                 resolution: self.resolution,
+                tool_resolver: None,
             },
         )
     }
@@ -220,9 +278,11 @@ where
     async fn run_inner_impl<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
+        tool_resolver: Option<crate::SharedToolResolver>,
         time_machine_exclusions: &mut super::TimeMachineExclusions,
     ) -> Result<InstallRunOutcome, InstallError> {
         let (install, mut owned) = self.split();
+        owned.tool_resolver = tool_resolver;
         install.context.http_client.set_warning_handler(
             pnpm_reporter::emit_global_warning::<Reporter>,
         );

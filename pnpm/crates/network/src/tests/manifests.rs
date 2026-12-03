@@ -97,6 +97,7 @@ fn node_extra_ca_certs_do_not_hide_an_empty_system_trust_store() {
         no_proxy: Arc::new(NoProxyMatcher::from(None)),
         extra_ca_certs: crate::certificates::parse_ca_bundle(TEST_CA_PEM.as_bytes()),
         redirect_guard: None,
+        redirect_tls: None,
         dns_resolver: native_dns_resolver(),
     };
     let variant = ClientVariant { forbid_redirects: false, decode_content: true };

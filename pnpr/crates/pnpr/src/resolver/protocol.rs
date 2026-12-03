@@ -221,7 +221,12 @@ pub struct ResolveRequest {
     pub exclude_links_from_lockfile: Option<bool>,
     #[serde(default)]
     pub add_missing_peer_types: Option<bool>,
+    /// Sent by clients that ask for the project-scoped optional-peer rule.
     #[serde(default)]
+    #[expect(
+        dead_code,
+        reason = "The server always applies the rule, so the value changes nothing."
+    )]
     pub project_scoped_optional_peers: Option<bool>,
     /// The client's `injectWorkspacePackages`.
     #[serde(default)]
@@ -408,7 +413,7 @@ impl AppliedPolicies {
             dedupe_peers: settings.dedupe_peers,
             exclude_links_from_lockfile: settings.exclude_links_from_lockfile,
             add_missing_peer_types: settings.add_missing_peer_types,
-            project_scoped_optional_peers: settings.project_scoped_optional_peers,
+            project_scoped_optional_peers: true,
             frozen_lockfile: request.frozen_lockfile,
             resolution_mode,
             minimum_release_age: request.minimum_release_age,

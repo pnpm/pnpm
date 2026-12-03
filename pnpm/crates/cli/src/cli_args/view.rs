@@ -6,6 +6,8 @@
 //! field arguments, only those fields are printed; otherwise a formatted
 //! summary (or, with `--json`, the whole assembled info object) is shown.
 
+pub(super) use node::node_mirror;
+
 use crate::cli_args::{
     registry_client::{
         build_registry_client,
@@ -27,6 +29,11 @@ use derive_more::{
 };
 use jiff::Timestamp;
 use miette::Diagnostic;
+use node::{
+    NodeView,
+    fetch_node_view,
+    node_runtime_specifier,
+};
 use owo_colors::{
     OwoColorize,
     Stream,
@@ -127,9 +134,14 @@ impl ViewArgs {
     pub async fn run(self, config: &Config, dir: &Path) -> miette::Result<String> {
         let package_spec = match self.params.first() {
             Some(spec) => spec.clone(),
-            None => nearest_manifest_name(dir)?,
+            None => nearest_manifest_name(dir.ancestors())?,
         };
         let fields = self.params.get(1..).unwrap_or(&[]);
+
+        if let Some(specifier) = node_runtime_specifier(&package_spec) {
+            let NodeView { info, mirror } = fetch_node_view(config, &specifier).await?;
+            return Ok(self.render(&info, fields, &mirror));
+        }
 
         let FetchedPackage { meta, picked, registry } =
             fetch_package_metadata(config, self.registry.as_deref(), &package_spec, "view").await?;
@@ -143,14 +155,19 @@ impl ViewArgs {
                 info.insert(RELEASE_NOTES_FIELD.to_owned(), notes);
             }
         }
+        Ok(self.render(&info, fields, &registry))
+    }
 
+    /// The requested `fields`, a JSON dump, or the formatted summary naming
+    /// `source`, the registry or mirror `info` came from.
+    fn render(&self, info: &Value, fields: &[String], source: &str) -> String {
         if !fields.is_empty() {
-            return Ok(render_fields(&info, fields, self.json));
+            return render_fields(info, fields, self.json);
         }
         if self.json {
-            return Ok(to_pretty(&info));
+            return to_pretty(info);
         }
-        Ok(render_summary(&info, &registry))
+        render_summary(info, source)
     }
 }
 
@@ -186,21 +203,16 @@ impl ViewArgs {
     }
 }
 
-/// Find the nearest project manifest's `name`, searching upward from
-/// `start_dir`. A missing manifest is [`ViewError::MissingPackageName`]; a
-/// present-but-invalid manifest (parse error, non-object body, or no `name`)
-/// is [`ViewError::InvalidPackageJson`].
-fn nearest_manifest_name(start_dir: &Path) -> Result<String, ViewError> {
-    let mut dir = start_dir;
-    loop {
+/// Read the first manifest in nearest-to-farthest order.
+fn nearest_manifest_name<'a>(
+    directories: impl IntoIterator<Item = &'a Path>,
+) -> Result<String, ViewError> {
+    for dir in directories {
         if let Some(name) = manifest_name(dir)? {
             return Ok(name);
         }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => return Err(ViewError::MissingPackageName),
-        }
     }
+    Err(ViewError::MissingPackageName)
 }
 
 /// The non-empty `name` of the manifest in `dir`. A body that is not an
@@ -392,4 +404,5 @@ fn pick_view_version(
     })
 }
 
+mod node;
 mod render;

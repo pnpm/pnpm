@@ -37,6 +37,7 @@ use super::{
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
+    SideEffectsCacheKeySettings,
     SmartDefault,
     StoreDir,
     StoreIndexFormat,
@@ -814,7 +815,7 @@ pub struct Config {
 
     /// `hoistingLimits` from `pnpm-workspace.yaml`. Controls how far
     /// dependencies are hoisted under `nodeLinker: hoisted`. See
-    /// [`HoistingLimits`] for the `none` / `workspaces` /
+    /// [`HoistingLimits`] for the `none` / `projects` /
     /// `dependencies` semantics. Default [`HoistingLimits::None`]
     /// (hoist as far as possible). Translated into the hoister's
     /// per-locator border map by `crate::get_hoisting_limits` in
@@ -915,14 +916,6 @@ pub struct Config {
     /// projects in the workspace use the same versions of the peer dependencies.
     #[default = true]
     pub resolve_peers_from_workspace_root: bool,
-
-    /// When `true`, a missing optional peer is installed only if the
-    /// project's own dependencies, or the workspace root's direct
-    /// dependencies under [`Self::resolve_peers_from_workspace_root`],
-    /// already resolve a matching version. Versions that only other
-    /// workspace projects resolve still steer which version is picked.
-    /// `dedupePeerDependents: false` implies it.
-    pub project_scoped_optional_peers: bool,
 
     /// When `true`, reject exotic (git, tarball, file, ...) dependencies
     /// reached transitively from the importer. Direct deps remain
@@ -1058,6 +1051,12 @@ pub struct Config {
     /// global-virtual-store slot. The `sideEffectsCache.exclude` setting,
     /// for builds whose output depends on the environment they run in.
     pub side_effects_cache_exclude: Option<Vec<String>>,
+
+    /// `sideEffectsCache.key`, what the project adds to, or leaves out of,
+    /// the side-effects cache key of its dependency builds. Read it through
+    /// [`Config::side_effects_cache_key_env`] and
+    /// [`Config::side_effects_cache_exclude_node_version`].
+    pub side_effects_cache_key: Option<SideEffectsCacheKeySettings>,
 
     /// How many times pacquet retries a failed tarball fetch on transient
     /// errors before giving up. The `fetchRetries` setting (default `2`).
@@ -1610,6 +1609,11 @@ pub struct Config {
     /// [`WorkspaceSettings::package_extensions`]: crate::workspace_yaml::WorkspaceSettings::package_extensions
     pub package_extensions: Option<IndexMap<String, workspace_yaml::PackageExtension>>,
 
+    /// `ghReleaseTools` from `pnpm-workspace.yaml`: what a `gh-release:`
+    /// tool downloads and which commands it has, by `<owner>/<repo>`. An
+    /// empty map is `None`.
+    pub gh_release_tools: Option<BTreeMap<String, workspace_yaml::ReleaseToolEntry>>,
+
     /// `packageConfigs` from `pnpm-workspace.yaml`, flattened to the
     /// `project name → settings` lookup
     /// [`Self::anchor_dedicated_project`] reads. Empty maps collapse
@@ -1982,8 +1986,11 @@ pub struct Config {
     /// [`config_types::is_ini_config_key`](crate::config_types::is_ini_config_key) holds: `registry`, `@scope:registry`,
     /// `//host/:_authToken`, `username`, `ca`, ...), post-`${VAR}` substitution
     /// and merged across sources. The raw auth-config map, consumed by
-    /// `pnpm config get` / `pnpm config list`.
-    pub raw_auth_config: BTreeMap<String, String>,
+    /// `pnpm config get` / `pnpm config list` and passed to pnpmfile hooks.
+    ///
+    /// Each value is a string, except `ca`: an array when more than one
+    /// `ca` or `ca[]` entry is in effect, so no CA is hidden.
+    pub raw_auth_config: BTreeMap<String, serde_json::Value>,
 
     /// The global pnpm config directory (`<configDir>`), where `config.yaml`
     /// and `auth.ini` live. `None` when it cannot be determined. Consumed by

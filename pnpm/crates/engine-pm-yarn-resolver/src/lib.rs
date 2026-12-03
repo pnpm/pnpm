@@ -13,6 +13,7 @@
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;
 
+pub use pnpm_github_releases::GitHubAuth;
 pub use read_yarn_releases::{
     ReadYarnReleasesError,
     YarnRelease,

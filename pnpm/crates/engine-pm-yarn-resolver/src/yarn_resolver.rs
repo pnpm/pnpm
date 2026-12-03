@@ -7,6 +7,12 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_github_releases::{
+    GITHUB_API_URL,
+    GitHubAuth,
+    GithubApi,
+    SystemEnv,
+};
 use pnpm_lockfile::{
     LockfileResolution,
     VariationsResolution,
@@ -59,11 +65,7 @@ pub enum YarnResolverError {
 /// nothing here goes through a registry.
 pub struct YarnResolver {
     pub http_client: Arc<ThrottledClient>,
-    /// Whether the release fetch may carry a GitHub token. Turned off when
-    /// the project relaxed certificate verification: `strict-ssl` is aimed at
-    /// the registry it installs from, and spending it on a credential for
-    /// GitHub would take the setting somewhere it was never pointed.
-    pub authenticate: bool,
+    github: GithubApi,
     /// The release list, fetched at most once per resolver. One command
     /// can resolve Yarn more than once (a resolve and a latest probe, or
     /// several importers pinning it) and the list is one unconditional
@@ -73,14 +75,19 @@ pub struct YarnResolver {
 }
 
 impl YarnResolver {
-    pub fn new(http_client: Arc<ThrottledClient>, authenticate: bool) -> Self {
-        Self { http_client, authenticate, releases: tokio::sync::OnceCell::new() }
+    #[must_use]
+    pub fn new(http_client: Arc<ThrottledClient>, auth: GitHubAuth) -> Self {
+        Self {
+            http_client,
+            github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
+            releases: tokio::sync::OnceCell::new(),
+        }
     }
 
     async fn releases(&self) -> Result<&[YarnRelease], ReadYarnReleasesError> {
         self.releases
             .get_or_try_init(|| async {
-                fetch_yarn_releases(&self.http_client, self.authenticate).await.map(Arc::new)
+                fetch_yarn_releases(&self.http_client, &self.github).await.map(Arc::new)
             })
             .await
             .map(|releases| releases.as_slice())
@@ -210,10 +217,11 @@ fn normalized_yarn_spec(
 pub async fn resolve_yarn_version(
     http_client: &ThrottledClient,
     version_spec: &str,
-    authenticate: bool,
+    auth: GitHubAuth,
 ) -> Result<String, YarnResolverError> {
-    let releases = fetch_yarn_releases(http_client, authenticate).await
-        .map_err(YarnResolverError::ReadReleases)?;
+    let github = GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth);
+    let releases =
+        fetch_yarn_releases(http_client, &github).await.map_err(YarnResolverError::ReadReleases)?;
     pick_release(&releases, version_spec)
         .map(|release| release.version.clone())
         .ok_or_else(|| YarnResolverError::ResolutionFailure {

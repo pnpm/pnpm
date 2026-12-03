@@ -115,6 +115,7 @@ async fn max_entries_enforced() {
                     expires: now + WEB_LOGIN_TTL.as_secs() as i64,
                     poll_hash: format!("poll_hash_{index}"),
                     code_hash: format!("code_hash_{index}"),
+                    renews: None,
                 },
             );
         }

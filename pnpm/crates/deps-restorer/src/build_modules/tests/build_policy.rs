@@ -168,7 +168,7 @@ fn build_modules_collects_ignored_builds() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -250,7 +250,7 @@ fn mutated_slots_is_false_when_every_build_is_ignored() {
     let output = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -332,7 +332,7 @@ fn mutated_slots_is_true_when_a_script_runs() {
     let output = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -413,7 +413,7 @@ fn ignore_scripts_skips_build_without_collecting_ignored() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -490,7 +490,7 @@ fn cached_requires_build_false_skips_package_dir_probe() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -582,7 +582,7 @@ fn build_modules_collects_ignored_builds_under_concurrency() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -671,7 +671,7 @@ fn build_modules_excludes_explicit_deny_from_ignored() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -741,7 +741,7 @@ fn build_modules_excludes_explicit_deny_from_ignored() {
 /// once via the WRITE path, then consumed. Pacquet doesn't have a
 /// WRITE path yet ([#421]'s slice (B)), so we hand-craft the same
 /// state directly: a `side_effects_maps_by_snapshot` entry whose
-/// cache key matches what `BuildModules` will compute via
+/// cache key matches what [`BuildModules`] will compute via
 /// `calc_dep_state`. With that in place, the gate skips the build
 /// even though the package's `postinstall` would have failed,
 /// observable via the absence of a `pnpm:lifecycle` event for the
@@ -825,6 +825,7 @@ fn using_side_effects_cache_skips_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let pkg_dir = virtual_store_dir
@@ -850,10 +851,7 @@ fn using_side_effects_cache_skips_rebuild() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects {
-                overlays: Some(&side_effects_maps),
-                rows: None,
-            },
+            side_effects: crate::CachedSideEffects { overlays: Some(&side_effects_maps) },
             engine_name: Some(engine),
             read: true,
             write: false,
@@ -992,6 +990,7 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     // The overlay points `generated.txt` at a CAS path that doesn't
@@ -1016,10 +1015,7 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects {
-                overlays: Some(&side_effects_maps),
-                rows: None,
-            },
+            side_effects: crate::CachedSideEffects { overlays: Some(&side_effects_maps) },
             engine_name: Some(engine),
             read: true,
             write: false,
@@ -1087,6 +1083,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
         side_effects_cache_exclude: Some(vec![
             "java".to_string(),
             "@native/*".to_string(),
+            "@scope/tool-*@1.0.0".to_string(),
             "sharp@1.0.0 || 2.0.0".to_string(),
         ]),
         ..Config::default()
@@ -1099,6 +1096,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
         "java@https://user@example.com/java.tgz",
         "java@git+ssh://git@github.com/joeferner/node-java.git#0123456789abcdef",
         "@native/bindings@3.0.0",
+        "@scope/tool-linux@1.0.0",
         "sharp@2.0.0",
         "sharp@work:2.0.0",
     ] {
@@ -1107,6 +1105,7 @@ fn side_effects_cache_exclude_keeps_the_named_builds_out_of_the_cache() {
     for dep_path in [
         "javascript@1.0.0",
         "@other/bindings@3.0.0",
+        "@scope/tool-linux@1.0.1",
         "sharp@3.0.0",
         "sharp@work:3.0.0",
         "sharp@https://user@example.com/sharp.tgz",

@@ -186,6 +186,7 @@ impl<'a> FrozenInputs<'a> {
                 supported_architectures: install.platform.supported_architectures,
                 known_requires_build,
                 known_bins: None,
+                rebuild: install.prior.rebuild,
             },
             ctx,
 
@@ -515,6 +516,9 @@ pub(super) async fn plan_engine_name(
     importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
     needs_deferred_probe: bool,
 ) -> EngineNamePlan {
+    if let Some(name) = crate::materialization_plan::engine_name_without_node(config) {
+        return EngineNamePlan { name: Some(name), deferred: None, pending_slot: None };
+    }
     let host_node = match host_detection {
         crate::materialization_plan::HostDetection::Pending { probes_node: true, .. } => {
             let name = crate::materialization_plan::engine_name_from_runtime_pin(importers);
@@ -533,7 +537,7 @@ pub(super) async fn plan_engine_name(
         }
     };
     let (name, deferred) = crate::materialization_plan::resolve_engine_name(
-        config.enable_global_virtual_store,
+        config,
         importers,
         host_node.as_ref(),
         needs_deferred_probe,

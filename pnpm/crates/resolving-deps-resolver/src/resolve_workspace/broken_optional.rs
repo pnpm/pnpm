@@ -4,6 +4,8 @@
 //! during the walk keeps the outcome the same whichever occurrence of a
 //! shared package walked its children.
 
+pub(super) mod platforms;
+
 use crate::{
     NodeId,
     ResolveDependencyTreeError,
@@ -394,19 +396,24 @@ fn left_out_packages(
     importers: &[ImporterPeerInput],
     broken: &HashMap<Arc<str>, Arc<str>>,
 ) -> HashSet<Arc<str>> {
-    let mut below_broken = reachable(tree, broken.keys().cloned());
+    let mut below_broken = reachable(tree, broken.keys().cloned(), |_| true);
     let still_reached = reachable(
         tree,
         importers
             .iter()
             .flat_map(|importer| importer.direct.iter())
             .map(|dep| Arc::clone(&dep.id)),
+        |_| true,
     );
     below_broken.retain(|id| !still_reached.contains(id));
     below_broken
 }
 
-fn reachable(tree: &ResolvedTree, roots: impl Iterator<Item = Arc<str>>) -> HashSet<Arc<str>> {
+fn reachable(
+    tree: &ResolvedTree,
+    roots: impl Iterator<Item = Arc<str>>,
+    follow: impl Fn(&ChildEdge) -> bool,
+) -> HashSet<Arc<str>> {
     let mut seen: HashSet<Arc<str>> = HashSet::default();
     let mut pending: Vec<Arc<str>> = roots.collect();
     while let Some(id) = pending.pop() {
@@ -417,6 +424,7 @@ fn reachable(tree: &ResolvedTree, roots: impl Iterator<Item = Arc<str>>) -> Hash
             .get(&id)
             .into_iter()
             .flat_map(|edges| edges.iter())
+            .filter(|edge| follow(edge))
         {
             pending.push(Arc::clone(&edge.pkg_id));
         }

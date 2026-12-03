@@ -1,6 +1,8 @@
 //! Normalises the `(platform, arch)` pair into the directory-name
 //! shape nodejs.org publishes for.
 
+use pnpm_lockfile::node_archive_cpu;
+
 /// Translate the `(platform, arch)` pair pnpm sees at install time into
 /// the directory-name shape nodejs.org actually publishes for.
 ///
@@ -16,13 +18,7 @@ pub fn get_normalized_arch(platform: &str, arch: &str, node_version: Option<&str
     {
         return "x64".to_string();
     }
-    if platform == "win32" && arch == "ia32" {
-        return "x86".to_string();
-    }
-    if arch == "arm" {
-        return "armv7l".to_string();
-    }
-    arch.to_string()
+    node_archive_cpu(platform, arch).to_string()
 }
 
 pub(crate) fn node_major(version: &str) -> Option<u32> {

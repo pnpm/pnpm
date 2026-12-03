@@ -61,7 +61,7 @@ fn rebuild_selection_runs_only_selected_scripts() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: false,
             write: false,

@@ -45,18 +45,37 @@ pub fn safe_read_project_manifest_from_dir(
     Ok(None)
 }
 
-/// Whether `manifest` at `project_dir` sets `publishConfig.directory` to a
-/// path that lexically normalizes to `normalized_target`.
+/// `publishConfig.directory` of `manifest`, relative to the project.
+#[must_use]
+pub fn publish_directory(manifest: &Value) -> Option<&str> {
+    manifest
+        .get("publishConfig")?
+        .get("directory")?
+        .as_str()
+}
+
+/// The [`publish_directory`] that stands in for the project when another
+/// project links or injects it. `None` when `publishConfig.linkDirectory` is
+/// `false`.
+#[must_use]
+pub fn linked_publish_directory(manifest: &Value) -> Option<&str> {
+    let links_publish_directory = manifest
+        .get("publishConfig")?
+        .get("linkDirectory")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    links_publish_directory.then(|| publish_directory(manifest)).flatten()
+}
+
+/// Whether `manifest` at `project_dir` sets [`publish_directory`] to a path
+/// that lexically normalizes to `normalized_target`.
 #[must_use]
 pub fn publishes_from_directory(
     project_dir: &Path,
     manifest: &Value,
     normalized_target: &Path,
 ) -> bool {
-    manifest
-        .get("publishConfig")
-        .and_then(|config| config.get("directory"))
-        .and_then(Value::as_str)
+    publish_directory(manifest)
         .is_some_and(|dir| pnpm_fs::lexical_normalize(&project_dir.join(dir)) == normalized_target)
 }
 

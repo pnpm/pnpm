@@ -117,12 +117,14 @@ act on, wherever it came from, including `.npmrc`, the command line, and the
 built-in defaults. A setting nobody set is absent from the object rather than
 present as `null`.
 
-Two entries describe registry routing and credentials:
+These entries describe registry routing and credentials:
 
 * `registriesByScope` maps a scope (`@acme`, or `default` for the main
   registry) to the registry URL packages of that scope are fetched from.
   Rewriting the map redirects those fetches, except for the routes given on
   the command line.
+* `registriesByPrefix` maps each configured [registry prefix](./registries.md#prefix)
+  to its registry URL. The hook receives this map when at least one prefix is configured.
 * `configByUri` maps a registry URI to its credentials.
 
 #### Registry routing
@@ -147,6 +149,24 @@ export const hooks = {
 
 To preserve existing scope routes while changing one route, spread
 `...config.registriesByScope` into the returned map before the overrides.
+
+Returning `registriesByPrefix` replaces the configured prefix routes. To
+redirect the `work:` prefix and keep the others, spread
+`...config.registriesByPrefix` before overriding `work`.
+
+```js title=".pnpmfile.mjs"
+export const hooks = {
+  updateConfig (config) {
+    return {
+      ...config,
+      registriesByPrefix: {
+        ...config.registriesByPrefix,
+        work: 'https://registry.example.com/',
+      },
+    }
+  },
+}
+```
 
 A returned `registries` key is the [`registries` setting](settings/dependency-resolution.md#registries),
 not the routing map. It merges per key with existing configuration. Returning

@@ -263,7 +263,7 @@ impl VersionsOverrider {
         Arc::new(cloned)
     }
 
-    fn has_applicable_override(&self, value: &Value) -> bool {
+    pub(crate) fn has_applicable_override(&self, value: &Value) -> bool {
         let applicable_parent_scoped = self.applicable_parent_scoped(value);
         [
             DependencyGroup::Prod,

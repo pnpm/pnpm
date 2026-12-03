@@ -123,6 +123,7 @@ fn materialization_failure_on_incomplete_slot_is_fatal() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     // Overlay points at a non-existent CAS blob, so materialization fails.
@@ -146,10 +147,7 @@ fn materialization_failure_on_incomplete_slot_is_fatal() {
     let result = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects {
-                overlays: Some(&side_effects_maps),
-                rows: None,
-            },
+            side_effects: crate::CachedSideEffects { overlays: Some(&side_effects_maps) },
             engine_name: Some(engine),
             read: true,
             write: false,
@@ -238,10 +236,7 @@ fn side_effects_cache_disabled_bypasses_the_gate() {
     let err = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects {
-                overlays: Some(&side_effects_maps),
-                rows: None,
-            },
+            side_effects: crate::CachedSideEffects { overlays: Some(&side_effects_maps) },
             engine_name: Some("darwin;arm64;node20"),
             read: false,
             write: false,
@@ -301,7 +296,7 @@ fn side_effects_cache_disabled_bypasses_the_gate() {
 /// A postinstall script does not modify the original sources added
 /// to the store.
 ///
-/// After a successful postinstall, `BuildModules` re-CAFS the
+/// After a successful postinstall, [`BuildModules`] re-CAFS the
 /// built directory, diffs against the pristine `PackageFilesIndex.files`
 /// row pre-seeded in the store, and queues a mutation so the row's
 /// `side_effects[cache_key]` carries the post-build files that
@@ -418,13 +413,14 @@ async fn write_path_populates_side_effects_row() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
 
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: Some(engine),
             read: true,
             write: true,

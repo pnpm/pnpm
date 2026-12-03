@@ -212,9 +212,9 @@ pub struct WorkspacePeerSettings {
     pub dedupe_injected_deps: bool,
     /// The peer-dependent dedupe pass: peer-suffixed variants of one
     /// package that are a subset of a larger compatible variant collapse
-    /// into it. Maps to `dedupePeerDependents` and
-    /// `projectScopedOptionalPeers`.
-    pub dedupe_peer_dependents: crate::PeerDependentsDedupe,
+    /// into it, except into one that resolves an optional peer it lacks.
+    /// Maps to `dedupePeerDependents`.
+    pub dedupe_peer_dependents: bool,
     /// When true, non-root importers can resolve peers from the workspace
     /// root's direct dependencies. Maps to the
     /// `resolvePeersFromWorkspaceRoot` setting.
@@ -447,7 +447,7 @@ pub fn resolve_peers_workspace(
 
 #[derive(Clone, Copy)]
 struct FinishDedupeSettings {
-    peer_dependents: crate::PeerDependentsDedupe,
+    peer_dependents: bool,
     injected_deps: bool,
 }
 
@@ -475,11 +475,9 @@ fn finish_resolved_workspace_peers(
             ..Default::default()
         };
     }
-    finished.dedupe_peer_dependents(
-        walker.opts.peers_suffix_max_length,
-        dedupe.peer_dependents,
-        importers,
-    );
+    if dedupe.peer_dependents {
+        finished.dedupe_peer_dependents(walker.opts.peers_suffix_max_length, importers);
+    }
     if walker.traversal.snapshot_budget.poll_cancelled() {
         return WorkspaceResolvePeersResult {
             abort: Some(PeerWalkAbort::Cancelled),

@@ -537,18 +537,31 @@ fn key_for_inputs_with_selection(
     lockfile_dir: &Path,
     lockfile_selection: &WantedLockfileSelection,
 ) -> miette::Result<String> {
-    let storage = tempfile::tempdir().unwrap();
-    let cache = TaskCache::open(storage.path(), workspace_root)?;
-    let node = task_node_at(project);
     let mut settings = TaskSettings::default();
     settings.inputs = inputs;
     settings.outputs = Some(vec!["dist/**".to_string()]);
-    let environment = HashMap::new();
+    key_for_settings(
+        (workspace_root, project),
+        &settings,
+        (lockfile_dir, lockfile_selection),
+        &HashMap::new(),
+    )
+}
+
+fn key_for_settings(
+    (workspace_root, project): (&Path, &Path),
+    settings: &TaskSettings,
+    (lockfile_dir, lockfile_selection): (&Path, &WantedLockfileSelection),
+    environment: &HashMap<String, String>,
+) -> miette::Result<String> {
+    let storage = tempfile::tempdir().unwrap();
+    let cache = TaskCache::open(storage.path(), workspace_root)?;
+    let node = task_node_at(project);
     let script_bodies = vec![("build".to_string(), "echo build".to_string())];
     Ok(cache
         .compute_task_key(&TaskKeyInputs {
             node: &node,
-            settings: Some(&settings),
+            settings: Some(settings),
             lockfile_dir,
             lockfile_selection,
             dependency_keys: &[],
@@ -556,11 +569,50 @@ fn key_for_inputs_with_selection(
             environment: TaskKeyEnvironment {
                 shell_emulator: false,
                 script_shell: None,
-                variables: &environment,
+                variables: environment,
             },
             script_bodies: &script_bodies,
         })?
         .expect("cache key is available"))
+}
+
+/// A listed `env` name takes its value from `extraEnv`, spelled in any case
+/// on Windows, as a script's environment does. The whole key also hashes
+/// each `extraEnv` entry under its own spelling, so this reads the `env:`
+/// component alone.
+#[test]
+fn a_listed_env_name_reads_extra_env_as_a_script_does() {
+    let project = tempfile::tempdir().unwrap();
+    let node = task_node_at(project.path());
+    let mut settings = TaskSettings::default();
+    settings.env = Some(vec!["PNPM_TEST_TASK_TARGET".to_string()]);
+    // Both spellings, so the lookup never falls back to the process
+    // environment. On Windows the spelling that sorts last wins.
+    let variables = HashMap::from([
+        ("PNPM_TEST_TASK_TARGET".to_string(), "node".to_string()),
+        ("pnpm_test_task_target".to_string(), "electron".to_string()),
+    ]);
+    let script_bodies = Vec::new();
+    let components = super::inputs::environment_components(&TaskKeyInputs {
+        node: &node,
+        settings: Some(&settings),
+        lockfile_dir: project.path(),
+        lockfile_selection: &WantedLockfileSelection::default(),
+        dependency_keys: &[],
+        sibling_outputs: &[],
+        environment: TaskKeyEnvironment {
+            shell_emulator: false,
+            script_shell: None,
+            variables: &variables,
+        },
+        script_bodies: &script_bodies,
+    });
+    let listed = components
+        .iter()
+        .find(|component| component.starts_with("env:"))
+        .expect("the listed name has a component");
+    let expected = if cfg!(windows) { "electron" } else { "node" };
+    assert_eq!(listed, &format!("env:PNPM_TEST_TASK_TARGET=Some({expected:?})"));
 }
 
 #[test]

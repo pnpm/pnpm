@@ -59,9 +59,8 @@ use pnpm_network::{
 };
 use pnpm_package_manifest::{
     normalize_bundled_manifest,
-    read_package_json_from_cas_paths,
+    read_project_manifest_from_cas_paths,
     requires_build_from_files,
-    safe_read_package_json_from_dir,
     safe_read_project_manifest_from_dir,
 };
 use pnpm_reporter::Reporter;
@@ -129,27 +128,20 @@ impl GitFetcher<'_> {
     }
 
     fn run_sync<Reporter: self::Reporter>(self) -> Result<GitFetchOutput, GitFetcherError> {
-        let temp = tempfile::tempdir().map_err(GitFetcherError::Io)?;
-        let temp_location = temp.path();
-        self.copy_source(temp_location)?;
-
-        let prepared =
-            prepare_package::<Reporter>(&self.prepare_options(), temp_location, self.source.path)
-                .map_err(|err| wrap_prepare_error(self.source.repo, err))?;
-        if prepared.ignored_build {
-            tracing::warn!(
-                target: "pacquet::git_fetcher",
-                repo = %self.source.repo,
-                "the git-hosted package fetched from {} has to be built but the build scripts were ignored",
-                self.source.repo,
-            );
+        let PreparedCheckout { checkout, prepared } = PrepareGitCheckout {
+            scripts: self.scripts,
+            source: self.source,
+            allow_build: self.allow_build,
+            package_id: self.package_id,
+            package_name: self.package_name,
         }
+        .run::<Reporter>()?;
 
         // Delete `.git` before computing CAS contents so the resulting
         // files-index is git-history-free. Ignore `NotFound` in case
         // `prepare_package` already wiped it on the rare manifests that
         // do so themselves.
-        let dot_git = temp_location.join(".git");
+        let dot_git = checkout.path().join(".git");
         if let Err(err) = fs::remove_dir_all(&dot_git)
             && err.kind() != std::io::ErrorKind::NotFound
         {
@@ -178,6 +170,54 @@ impl GitFetcher<'_> {
 
         Ok(GitFetchOutput { cas_paths, built: prepared.should_be_built })
     }
+}
+
+/// Check out one git resolution into a temporary directory and run
+/// [`crate::prepare_package()`] on it. [`GitFetcher`] imports the result
+/// into the store; `pnpm pack <git spec>` packs it.
+pub struct PrepareGitCheckout<'a> {
+    pub scripts: crate::PrepareScriptOptions<'a>,
+    pub source: crate::GitSource<'a>,
+    /// See [`GitFetcher::allow_build`].
+    pub allow_build: AllowBuildRef<'a>,
+    /// See [`GitFetcher::package_id`].
+    pub package_id: &'a str,
+    /// See [`GitFetcher::package_name`].
+    pub package_name: &'a str,
+}
+
+/// Output of [`PrepareGitCheckout::run`].
+#[derive(Debug)]
+pub struct PreparedCheckout {
+    /// The checkout, `.git` included, so scripts the caller runs later can
+    /// still read the repository. Dropping it deletes the files, so it has to
+    /// outlive every use of [`Self::prepared`].
+    pub checkout: tempfile::TempDir,
+    pub prepared: crate::PreparedPackage,
+}
+
+impl PrepareGitCheckout<'_> {
+    /// Blocking: runs the git CLI and the package's lifecycle scripts.
+    pub fn run<Reporter: self::Reporter>(&self) -> Result<PreparedCheckout, GitFetcherError> {
+        let checkout = tempfile::tempdir().map_err(GitFetcherError::Io)?;
+        let temp_location = checkout.path();
+        self.copy_source(temp_location)?;
+
+        let prepared =
+            prepare_package::<Reporter>(&self.prepare_options(), temp_location, self.source.path)
+                .map_err(|err| wrap_prepare_error(self.source.repo, err))?;
+        if prepared.ignored_build {
+            let repo = redact_and_sanitize(self.source.repo);
+            tracing::warn!(
+                target: "pacquet::git_fetcher",
+                repo = %repo,
+                "the git-hosted package fetched from {repo} has to be built but the build scripts were ignored",
+            );
+        }
+
+        Ok(PreparedCheckout { checkout, prepared })
+    }
+
     fn copy_source(&self, temp_location: &Path) -> Result<(), GitFetcherError> {
         let source = self.source.cache
             .get(&self.source)
@@ -201,10 +241,8 @@ impl GitFetcher<'_> {
 
         Ok(())
     }
-}
 
-impl<'a> GitFetcher<'a> {
-    fn prepare_options(&self) -> PreparePackageOptions<'a> {
+    fn prepare_options(&self) -> PreparePackageOptions<'_> {
         let allow_build = self.allow_build;
         PreparePackageOptions {
             scripts: self.scripts,
@@ -244,7 +282,7 @@ pub(crate) fn queue_files_index(
     requires_prepare: bool,
 ) {
     if let Some(writer) = writer {
-        let manifest = read_package_json_from_cas_paths(cas_paths);
+        let manifest = read_project_manifest_from_cas_paths(cas_paths);
         writer.queue(
             files_index_file.to_string(),
             PackageFilesIndex {
@@ -424,14 +462,14 @@ pub struct GitManifestQuery<'a> {
     pub git_config: &'a [String],
 }
 
-/// Read the `package.json` of the package a `Git` resolution points at.
+/// Read the manifest of the package a `Git` resolution points at.
 ///
 /// A git dep's specifier names a repo, not a package, so its name is
 /// only readable from a working tree. Unlike a git *host*, a plain repo
 /// serves no archive endpoint. The install-scoped source cache supplies the
 /// verified checkout without running package scripts.
 ///
-/// `None` when the package directory has no `package.json`, the caller
+/// `None` when the package directory has no manifest, the caller
 /// degrades rather than failing.
 ///
 /// Only the manifest is read: `prepare` / `prepublish` and the packlist
@@ -455,11 +493,11 @@ pub async fn read_git_manifest(
             .map_err(GitFetcherError::SharedSource)?;
         // Same guarded join the install pass uses: the sub-path is
         // repo-rooted, and a `path` that climbs out of the checkout
-        // must not reach `safe_read_package_json_from_dir`, which would
-        // happily read an arbitrary `package.json` off the host and
+        // must not reach `safe_read_project_manifest_from_dir`, which would
+        // happily read an arbitrary manifest off the host and
         // stamp its name onto this dep.
         let pkg_dir = safe_join_path(source.path(), query.path).map_err(GitFetcherError::Prepare)?;
-        safe_read_package_json_from_dir(&pkg_dir).map_err(GitFetcherError::ReadManifest)
+        safe_read_project_manifest_from_dir(&pkg_dir).map_err(GitFetcherError::ReadManifest)
     })
 }
 

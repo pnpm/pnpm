@@ -10,6 +10,7 @@ use super::{
     update_shell_config,
     wrap_section,
 };
+use pnpm_cmd_shim::pwsh_quote;
 use std::{
     ffi::OsString,
     path::{
@@ -54,21 +55,6 @@ pub(super) fn render_pwsh_settings(dir: &str, opts: &AddDirToEnvPathOpts) -> Str
     format!(
         "{prefix}if (($env:PATH -split ':')[{index}] -cne {entry}) {{\n  $env:PATH = {path_value}\n}}",
     )
-}
-
-/// Wrap `value` in PowerShell single quotes, doubling every quote character,
-/// so PowerShell treats it as a literal with no expansion. PowerShell also
-/// treats typographic apostrophes as string delimiters.
-pub(in crate::cli_args::setup) fn pwsh_quote(value: &str) -> String {
-    let mut quoted = String::from('\'');
-    for character in value.chars() {
-        quoted.push(character);
-        if matches!(character, '\'' | '‘'..='‛') {
-            quoted.push(character);
-        }
-    }
-    quoted.push('\'');
-    quoted
 }
 
 /// The profile pwsh loads for every host: `profile.ps1` under

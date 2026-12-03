@@ -236,10 +236,12 @@
         "continuous-integration",
         "supply-chain-security",
         "typescript",
+        "electron",
         "git",
         "git-worktrees",
         "docker",
         "podman",
+        "nix",
         "production",
         "only-allow-pnpm"
       ]
@@ -248,7 +250,6 @@
       "type": "category",
       "label": "Advanced",
       "items": [
-        "migration-v11",
         "migration",
         "errors",
         "logos",

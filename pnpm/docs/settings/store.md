@@ -18,6 +18,9 @@ sidebar_label: "Store & lockfile"
 
 The location where all the packages are saved on the disk.
 
+pnpm resolves a relative path in `pnpm-workspace.yaml` against the workspace root.
+In the [global `config.yaml`](../configuring.md#global-configuration), the path must be absolute or start with `~/`.
+
 The store should be always on the same disk on which installation is happening,
 so there will be one store per disk. If there is a home directory on the current
 disk, then the store is created inside it. If there is no home on the disk,

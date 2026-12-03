@@ -656,7 +656,24 @@ mod restore {
         blobs: BTreeMap<String, Vec<u8>>,
         expected_downloads: usize,
     ) -> SideEffectsMapsBySnapshot {
-        let compatibility_tag = fixture_platform_tag();
+        apply_configured(
+            store_dir,
+            (manifest, blobs, expected_downloads),
+            &crate::SideEffectsCacheKey::default(),
+            |_| {},
+        )
+        .await
+    }
+
+    /// [`apply`] with `configure` applied to the config, and the artifact
+    /// tagged for the platform `cache_key` presents.
+    async fn apply_configured(
+        store_dir: &StoreDir,
+        (manifest, blobs, expected_downloads): (ArtifactManifest, BTreeMap<String, Vec<u8>>, usize),
+        cache_key: &crate::SideEffectsCacheKey,
+        configure: impl FnOnce(&mut Config),
+    ) -> SideEffectsMapsBySnapshot {
+        let compatibility_tag = platform_tag(cache_key);
 
         let mut server = mockito::Server::new_async().await;
         let handshake = server
@@ -700,7 +717,9 @@ mod restore {
             .create_async()
             .await;
 
-        let side_effects = apply_with_config(&config(&server.url(), store_dir)).await;
+        let mut config = config(&server.url(), store_dir);
+        configure(&mut config);
+        let side_effects = apply_with_config(&config).await;
 
         handshake.assert_async().await;
         resolve.assert_async().await;
@@ -710,17 +729,74 @@ mod restore {
 
     /// The tag a build of the fixture on this machine is published under.
     fn fixture_platform_tag() -> String {
-        let platform = super::super::artifact_platform(&importers())
-            .expect("the host compatibility floor must be readable on a supported platform");
+        let platform =
+            super::super::artifact_platform(&importers(), &crate::SideEffectsCacheKey::default())
+                .expect("the host compatibility floor must be readable on a supported platform");
         assert_eq!(
             platform.node_major(),
-            22,
+            Some(22),
             "the lockfile's Node pin, not the machine's Node, must decide the platform",
         );
-        platform
+        platform_tag(&crate::SideEffectsCacheKey::default())
+    }
+
+    fn platform_tag(cache_key: &crate::SideEffectsCacheKey) -> String {
+        super::super::artifact_platform(&importers(), cache_key)
+            .expect("the host compatibility floor must be readable on a supported platform")
             .supported_tags()
             .expect("supported tags")
             .swap_remove(0)
+    }
+
+    /// A project that sets `sideEffectsCache.key` presents tags without the
+    /// Node.js dimension, and files a restored build under its own local
+    /// key: the host part without the Node.js major, then the env hash.
+    #[tokio::test]
+    #[cfg_attr(
+        not(any(
+            all(
+                target_os = "linux",
+                target_env = "gnu",
+                any(target_arch = "x86_64", target_arch = "aarch64")
+            ),
+            all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+            all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64"))
+        )),
+        ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
+    )]
+    async fn a_restored_build_is_filed_under_the_configured_key() {
+        let store = tempfile::tempdir().expect("tempdir");
+        let store_dir = StoreDir::new(store.path());
+        let configure = |config: &mut Config| {
+            config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings {
+                env: Some(pnpm_config::ForEveryPackage(vec!["BUILD_TARGET".to_string()])),
+                exclude_node_version: Some(pnpm_config::ForEveryPackage(true)),
+            });
+            config.extra_env.insert("BUILD_TARGET".to_string(), "electron".to_string());
+        };
+        let mut configured = Config::new();
+        configure(&mut configured);
+        let cache_key = crate::SideEffectsCacheKey::from_config(&configured);
+        let env_hash = cache_key.env_hash.clone().expect("a listed variable");
+        assert!(!platform_tag(&cache_key).contains("-node"));
+
+        let side_effects = apply_configured(
+            &store_dir,
+            (built_manifest(), built_blobs(), 1),
+            &cache_key,
+            configure,
+        )
+        .await;
+
+        let snapshot_key: PackageKey = SNAPSHOT.parse().expect("snapshot key");
+        let maps = side_effects.get(&snapshot_key).expect("the snapshot must be restored");
+        let local_key = maps
+            .keys()
+            .next()
+            .expect("one cache key");
+        let host = pnpm_graph_hasher::engine_name_without_node(None, None);
+        assert!(local_key.starts_with(&format!("{host};format=2;")), "{local_key}");
+        assert!(local_key.ends_with(&format!(";env={env_hash}")), "{local_key}");
     }
 
     /// The candidate an install of the fixture asks the remote cache about.
@@ -918,10 +994,6 @@ mod restore {
         assert_eq!(std::fs::read(restored).expect("read restored"), built_bytes());
     }
 
-    /// An artifact that names no files is a build whose whole effect landed
-    /// outside the package directory. See `SideEffectsDiff::is_empty` for
-    /// why it must leave the snapshot unbuilt rather than stand in for the
-    /// build.
     #[tokio::test]
     #[cfg_attr(
         not(any(
@@ -935,18 +1007,16 @@ mod restore {
         )),
         ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
     )]
-    async fn an_artifact_with_nothing_to_restore_leaves_the_snapshot_unbuilt() {
+    async fn an_artifact_with_no_changes_restores_the_package_files() {
         let store = tempfile::tempdir().expect("tempdir");
         let store_dir = StoreDir::new(store.path());
         let empty = ArtifactManifest { added: Vec::new(), deleted: Vec::new() };
 
         let side_effects = apply(&store_dir, empty, BTreeMap::new(), 0).await;
 
-        let snapshot_key: PackageKey = SNAPSHOT.parse().expect("snapshot key");
-        assert!(
-            !side_effects.contains_key(&snapshot_key),
-            "an empty artifact must not count as built: {side_effects:?}",
-        );
+        let overlay = restored_overlay(&side_effects);
+        assert!(!overlay.files.contains_key(BUILT_FILE), "{:?}", overlay.files);
+        assert!(overlay.symlinks.is_empty(), "{:?}", overlay.symlinks);
     }
 
     /// A symlink travels as an added entry whose blob is its target, and the
@@ -1054,10 +1124,6 @@ mod restore {
         .expect("publish");
     }
 
-    /// A build that changed nothing inside its package is not shared: a
-    /// consumer could restore nothing from it, and would skip its own build
-    /// for nothing. The built diff that follows proves the endpoint is
-    /// reachable, so the silence above is the guard and not the harness.
     #[tokio::test]
     #[cfg_attr(
         not(any(
@@ -1071,45 +1137,25 @@ mod restore {
         )),
         ignore = "the remote side-effects cache only serves glibc Linux, macOS, and Windows on x64 and arm64"
     )]
-    async fn a_diff_with_nothing_to_restore_is_not_published() {
+    async fn a_diff_with_no_changes_is_published() {
         let store = tempfile::tempdir().expect("tempdir");
         let store_dir = StoreDir::new(store.path());
         let mut server = mockito::Server::new_async().await;
         let config = publishing_config(&server.url(), &store_dir);
-        let uploads = accept_blob_uploads(&mut server).await;
-
-        let untouched = server
-            .mock("PUT", "/-/pnpr/v0/artifacts")
+        let uploads = server
+            .mock("PUT", mockito::Matcher::Regex("^/-/pnpr/v0/artifacts/blobs/".into()))
             .expect(0)
             .create_async()
             .await;
-        let empty = SideEffectsDiff { added: None, deleted: None, remote_origin: None };
-        publish(config.clone(), store_dir.clone(), empty).await;
-        untouched.assert_async().await;
-        untouched.remove_async().await;
-
         let published = server
             .mock("PUT", "/-/pnpr/v0/artifacts")
             .expect(1)
             .create_async()
             .await;
-        store_dir
-            .write_cas_file(built_bytes(), true)
-            .expect("seed the built file");
-        let built = SideEffectsDiff {
-            added: Some(HashMap::from([(
-                BUILT_FILE.to_string(),
-                CafsFileInfo {
-                    checked_at: None,
-                    digest: pnpm_pnpr_client::blob_id(&integrity_of(built_bytes())).unwrap(),
-                    mode: BUILT_MODE,
-                    size: built_bytes().len() as u64,
-                },
-            )])),
-            deleted: None,
-            remote_origin: None,
-        };
-        publish(config, store_dir, built).await;
+        let empty = SideEffectsDiff { added: None, deleted: None, remote_origin: None };
+
+        publish(config, store_dir, empty).await;
+
         published.assert_async().await;
         uploads.assert_async().await;
     }

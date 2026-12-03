@@ -1,4 +1,9 @@
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+};
+
+use serde_json::Value;
 
 use super::{
     Config,
@@ -134,23 +139,16 @@ fn merge_auth_sources(sources: impl IntoIterator<Item = Option<NpmrcAuth>>) -> N
     merged
 }
 
-/// Record what `settings` declares about registry routing, before
+/// Record whether `settings` declares the default registry, before
 /// [`WorkspaceSettings::apply_to`] consumes it.
 pub(super) fn note_declared_registries(
     declared: &mut crate::npmrc_auth::DeclaredRegistries,
     settings: &WorkspaceSettings,
 ) {
-    declared.registry |= settings.registry.is_some();
-    let Some(entries) = settings.registries.as_ref() else {
-        return;
-    };
-    for scope in crate::workspace_yaml::registries::routed_scopes(entries) {
-        if scope == crate::workspace_yaml::registries::DEFAULT_REGISTRY_SCOPE {
-            declared.registry = true;
-        } else {
-            declared.scopes.insert(scope);
-        }
-    }
+    declared.registry |= settings.registry.is_some()
+        || settings.registries
+            .as_ref()
+            .is_some_and(crate::workspace_yaml::registries::routes_default_registry);
 }
 
 fn npm_registry_urls(settings: &WorkspaceSettings) -> impl Iterator<Item = &String> {
@@ -227,6 +225,25 @@ fn is_dlx_stripped_npmrc_key(key: &str) -> bool {
     ) || [":ca", ":cafile", ":cert", ":certfile", ":key", ":keyfile"]
         .iter()
         .any(|suffix| key.ends_with(suffix))
+}
+
+/// [`NpmrcAuth::raw_ini_config`] keeps only the last value of each key, so
+/// `ca` comes from the inline CA list, which keeps every entry and merges
+/// across sources the same way.
+fn raw_auth_config(auth: &mut NpmrcAuth) -> BTreeMap<String, Value> {
+    let mut raw: BTreeMap<String, Value> = std::mem::take(&mut auth.raw_ini_config)
+        .into_iter()
+        .map(|(key, value)| (key, Value::String(value)))
+        .collect();
+    if auth.tls.ca.len() > 1 {
+        let entries = auth.tls.ca
+            .iter()
+            .cloned()
+            .map(Value::String)
+            .collect();
+        raw.insert("ca".to_string(), Value::Array(entries));
+    }
+    raw
 }
 
 fn clear_dlx_untrusted_project_npmrc(auth: &mut NpmrcAuth) {
@@ -399,7 +416,7 @@ impl Config {
         // Retain the merged raw `.npmrc` / `auth.ini` config keys for
         // `pnpm config get` / `pnpm config list` before the structured fields
         // are consumed below.
-        self.raw_auth_config = std::mem::take(&mut npmrc_auth.raw_ini_config);
+        self.raw_auth_config = raw_auth_config(&mut npmrc_auth);
 
         npmrc_auth.move_warnings_to(self);
         let trusted_auth = merge_auth_sources(trusted_sources);

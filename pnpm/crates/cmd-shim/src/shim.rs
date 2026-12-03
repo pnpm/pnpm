@@ -5,8 +5,10 @@ pub use pnpm_package_manifest::{
     parse_shebang_from_bytes,
 };
 pub use powershell::generate_pwsh_shim;
+pub(crate) use powershell::generate_pwsh_shim_for_target;
 pub use quoting::{
     cmd_escape,
+    pwsh_quote,
     sh_single_quote,
 };
 pub(crate) use relocatable::{
@@ -143,11 +145,25 @@ pub fn generate_cmd_shim(
     node_path: &[String],
     batch: CmdShimBatch,
 ) -> String {
-    let cmd_target_rel = cmd_escape(&relative_target_windows(target_path, shim_path));
-    let quoted_target = if Path::new(&cmd_target_rel).is_absolute() {
-        format!(r#""{cmd_target_rel}""#)
+    generate_cmd_shim_for_target(
+        &shim_relative_target(target_path, shim_path),
+        runtime,
+        node_path,
+        batch,
+    )
+}
+
+pub(crate) fn generate_cmd_shim_for_target(
+    target: &Path,
+    runtime: Option<&ScriptRuntime>,
+    node_path: &[String],
+    batch: CmdShimBatch,
+) -> String {
+    let cmd_target = cmd_escape(&target.to_string_lossy().replace('/', r"\"));
+    let quoted_target = if target.is_absolute() {
+        format!(r#""{cmd_target}""#)
     } else {
-        format!(r#""%~dp0\{cmd_target_rel}""#)
+        format!(r#""%~dp0\{cmd_target}""#)
     };
 
     let runs_target_directly = runtime.is_none_or(|runtime| runtime.prog.is_none());
@@ -157,15 +173,11 @@ pub fn generate_cmd_shim(
     }
 
     let mut cmd = String::from("@SETLOCAL\r\n");
-
-    let cmd_node_path = cmd_escape(&normalize_node_path_env_var(node_path, cfg!(windows)).win32);
-    if !cmd_node_path.is_empty() {
-        write!(
-            cmd,
-            "@IF NOT DEFINED NODE_PATH (\r\n  @SET \"NODE_PATH={cmd_node_path}\"\r\n) ELSE (\r\n  @SET \"NODE_PATH={cmd_node_path};%NODE_PATH%\"\r\n)\r\n",
-        )
-        .unwrap();
+    if cmd_target.contains('!') {
+        cmd.push_str("@SETLOCAL DisableDelayedExpansion\r\n");
     }
+
+    write_cmd_node_path(&mut cmd, node_path);
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args }) => {
@@ -185,6 +197,17 @@ pub fn generate_cmd_shim(
     }
 
     with_utf8_codepage(cmd)
+}
+
+fn write_cmd_node_path(cmd: &mut String, node_path: &[String]) {
+    let cmd_node_path = cmd_escape(&normalize_node_path_env_var(node_path, cfg!(windows)).win32);
+    if !cmd_node_path.is_empty() {
+        write!(
+            cmd,
+            "@IF NOT DEFINED NODE_PATH (\r\n  @SET \"NODE_PATH={cmd_node_path}\"\r\n) ELSE (\r\n  @SET \"NODE_PATH={cmd_node_path};%NODE_PATH%\"\r\n)\r\n",
+        )
+        .unwrap();
+    }
 }
 
 /// Whether a `.cmd` shim's batch context is still active while its target
@@ -224,7 +247,17 @@ pub enum CmdShimBatch {
 /// and the line restores the caller's code page itself, since nothing after it
 /// runs.
 fn generate_batchless_cmd_shim(quoted_target: &str, args: &str) -> String {
-    let target_command = format!("{quoted_target} {args} %*");
+    // The target runs after GOTO restores the caller's delayed-expansion mode.
+    // Percent expansion supplies the caret only when that mode will consume it.
+    let (escape_setup, target_command) = if quoted_target.contains('!') {
+        let target = quoted_target.replace('^', "%_PNPM_ESC%^").replace('!', "%_PNPM_ESC%!");
+        (
+            "@IF \"!\"==\"\" (SET \"_PNPM_ESC=^\") ELSE SET \"_PNPM_ESC=\"\r\n@SETLOCAL DisableDelayedExpansion\r\n",
+            format!("{target} {args} %*"),
+        )
+    } else {
+        ("", format!("{quoted_target} {args} %*"))
+    };
     let restore_codepage = if target_command.is_ascii() {
         ""
     } else {
@@ -232,7 +265,7 @@ fn generate_batchless_cmd_shim(quoted_target: &str, args: &str) -> String {
     };
     let mut cmd = format!(
         "@SETLOCAL\r\n\
-         @SET \"_PNPM_RESTORE_TITLE=\"\r\n\
+         {escape_setup}@SET \"_PNPM_RESTORE_TITLE=\"\r\n\
          @SETLOCAL EnableDelayedExpansion\r\n\
          @SET \"_PNPM_CMDLINE=!CMDCMDLINE:/c=!\"\r\n\
          @IF \"!_PNPM_CMDLINE!\"==\"!CMDCMDLINE!\" (ENDLOCAL & SET \"_PNPM_RESTORE_TITLE=1\") ELSE ENDLOCAL\r\n\
@@ -275,15 +308,9 @@ fn insert_utf8_codepage_switch(cmd: &mut String) {
     );
 }
 
-/// Compute the Windows-style relative path from `shim_path`'s parent
-/// directory to `target_path`. The `.cmd` shim uses backslashes, so we
-/// convert the lexical-relative result. Falls back to the absolute path
-/// if the relative computation fails. Same shape as
-/// [`relative_target`] but with the slash direction flipped.
-fn relative_target_windows(target_path: &Path, shim_path: &Path) -> String {
+pub(crate) fn shim_relative_target(target_path: &Path, shim_path: &Path) -> PathBuf {
     let shim_dir = shim_path.parent().unwrap_or_else(|| Path::new(""));
-    let rel = relative_path_from(shim_dir, target_path);
-    rel.to_string_lossy().replace('/', r"\")
+    relative_path_from(shim_dir, target_path)
 }
 
 /// Compute the relative path from `shim_path`'s parent directory to
@@ -291,8 +318,7 @@ fn relative_target_windows(target_path: &Path, shim_path: &Path) -> String {
 /// computation fails, which the sh-shim generator handles via its
 /// `is_absolute` guard on the result.
 fn relative_target(target_path: &Path, shim_path: &Path) -> String {
-    let shim_dir = shim_path.parent().unwrap_or_else(|| Path::new(""));
-    let rel = relative_path_from(shim_dir, target_path);
+    let rel = shim_relative_target(target_path, shim_path);
     let rel = rel.to_string_lossy();
     if cfg!(windows) { rel.replace('\\', "/") } else { rel.into_owned() }
 }

@@ -32,6 +32,7 @@ use pnpm_resolving_resolver_base::{
 use pnpm_tarball::{
     FetchTarballForResolution,
     MemCache,
+    NetworkError,
     PrefetchIntegrityCheck,
     PrefetchResult,
     RetryOpts,
@@ -248,12 +249,15 @@ impl TarballResolver {
         method: reqwest::Method,
         url: &str,
     ) -> Result<reqwest::Response, ResolveError> {
-        let client = self.http_client.acquire_for_url(url).await;
+        let client = self.http_client
+            .acquire_for_url(url)
+            .await
+            .map_err(|error| Box::new(NetworkError::new(url, error)) as ResolveError)?;
         client
             .request(method, url)
             .send()
             .await
-            .map_err(|err| Box::new(err) as ResolveError)
+            .map_err(|error| Box::new(NetworkError::new(url, error)) as ResolveError)
     }
 
     /// Reuse an already-extracted store entry for the dependency whose

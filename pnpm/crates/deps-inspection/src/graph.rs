@@ -360,9 +360,8 @@ fn edge_target(
 fn publish_directory_importers(lockfile: &Lockfile) -> HashMap<String, String> {
     lockfile.importers
         .iter()
-        .filter(|(_, importer)| importer.link_directory.unwrap_or(true))
         .filter_map(|(importer_id, importer)| {
-            let publish_directory = importer.publish_directory.as_deref()?;
+            let publish_directory = importer.linked_publish_directory()?;
             let linked_importer_id = normalize_importer_path(importer_id, publish_directory)?;
             Some((linked_importer_id, importer_id.clone()))
         })

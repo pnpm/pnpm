@@ -102,15 +102,42 @@ pub fn redact_npm_auth_key(key: &str) -> String {
 #[must_use]
 pub fn redact_url_for_display(url: &str) -> String {
     let sanitized = sanitize_control_characters(url);
-    let Ok(mut display) = reqwest::Url::parse(&sanitized) else {
-        return "[hidden]".to_string();
-    };
-    if display.set_username("").is_err() || display.set_password(None).is_err() {
-        return "[hidden]".to_string();
+    reqwest::Url::parse(&sanitized)
+        .ok()
+        .and_then(url_without_secrets)
+        .map(|url| url.to_string())
+        .unwrap_or_else(|| "[hidden]".to_string())
+}
+
+pub(crate) fn url_without_secrets(mut url: reqwest::Url) -> Option<reqwest::Url> {
+    url.set_username("").ok()?;
+    url.set_password(None).ok()?;
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(url)
+}
+
+/// Whether a specifier starts with an HTTP or HTTPS scheme.
+#[must_use]
+pub fn has_http_scheme(specifier: &str) -> bool {
+    specifier
+        .split_once(':')
+        .is_some_and(|(scheme, _)| {
+            scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+        })
+}
+
+/// The display-safe form of an alias-less selector, which may be a local
+/// path or a URL. A URL loses its credentials, query, and fragment; a path
+/// is only stripped of control characters, since it carries no secret and
+/// naming it is the whole point of the message.
+#[must_use]
+pub fn redact_specifier_for_display(specifier: &str) -> String {
+    if has_http_scheme(specifier) {
+        redact_url_for_display(specifier)
+    } else {
+        redact_and_sanitize(specifier)
     }
-    display.set_query(None);
-    display.set_fragment(None);
-    display.to_string()
 }
 
 fn sanitize_control_characters(text: &str) -> String {

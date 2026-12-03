@@ -70,6 +70,85 @@ pnx yarn@tool:4 --version
 
 `runtime:` is an alias of `tool:` and keeps working everywhere it worked before. `pnpm-lock.yaml` still records these entries with `runtime:`, such as `node@runtime:24.6.0`, so lockfiles stay readable by earlier pnpm versions.
 
+### Tools from their publishers
+
+Added in: v12.26.0 (pnpm v12 only)
+
+The `aqua:` protocol installs a command-line tool from the archive its publisher releases, such as jq, ripgrep, or the GitHub CLI. The tool is named as in the [aqua registry](https://github.com/aquaproj/aqua-registry), which records where each tool's releases are and which file belongs to which platform.
+
+```sh
+pnpm add aqua:jqlang/jq
+pnpm add gh@aqua:cli/cli@2
+pnx aqua:BurntSushi/ripgrep --version
+```
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "jq": "aqua:jqlang/jq@^1.8.2",
+    "gh": "aqua:cli/cli@^2.106.0"
+  }
+}
+```
+
+The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
+
+* `<name>` is the tool's name in the registry, which is usually `<owner>/<repository>`.
+* `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
+* `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
+
+`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
+
+On Windows, a command whose file is an `.exe` also gets `<command>.exe` in `node_modules/.bin`, beside its `.cmd` shim. Cargo can run it as a subcommand and rustc as a linker or a wrapper. The same holds for the commands of npm packages. The `.exe` of a command that ships other files is a hard link of pnpm, which runs the command from its own directory. pnpm leaves that `.exe` out when the project is on another drive than pnpm. An install through `@pnpm/napi` adds no `.exe`.
+
+A tool can only be a development dependency:
+
+* `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
+* A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
+
+`pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
+
+* The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
+* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
+
+Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
+
+pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
+
+### Tools from GitHub releases
+
+The `gh-release:` protocol installs a command-line tool from the assets of a GitHub repository's releases, when the aqua registry has no entry for it.
+
+```sh
+pnpm add cargo-insta@gh-release:mitsuhiko/insta
+```
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "cargo-insta": "gh-release:mitsuhiko/insta@^1.43",
+    "wasm-pack": "gh-release:rustwasm/wasm-pack@^0.15"
+  }
+}
+```
+
+The entry has the form `"<alias>": "gh-release:<owner>/<repository>@<selector>"`. The selector is the same as for `aqua:`.
+
+pnpm picks the asset of each platform by its file name:
+
+* The name has to say the system (`linux`, `darwin`, `apple`, `macos`, `windows`, or `msvc`) and the architecture (`x86_64`, `amd64`, `x64`, `aarch64`, or `arm64`). A macOS build named `universal` or `all` serves both architectures.
+* On Linux, pnpm prefers a `musl` build to a `gnu` one, since a musl build runs on any C library.
+* Checksums, signatures, installers, and source archives are skipped.
+* If several assets fit one platform equally well, pnpm leaves that platform out of the lockfile. If it is the platform pnpm runs on, the install fails and lists the assets.
+
+The tool's command is the alias. pnpm downloads each platform's archive to find the program for it: the file named after the alias, or else the only program in the archive. A program released on its own is the command.
+
+When pnpm picks the wrong asset or command, or cannot pick one, name them in [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools).
+
+Everything else works as for `aqua:`. The tool can only be a development dependency, and `pnpm-lock.yaml` records each platform's download URL, checksum, and program path, such as under `cargo-insta@gh-release:mitsuhiko/insta@1.49.0`. pnpm checks each download against the checksum GitHub reports for it. When GitHub reports none, pnpm records the checksum of its first download.
+
+Added in: v12.27.0
+
 ### Named registries
 
 A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:

@@ -590,11 +590,11 @@ fn injected_workspace_dep_with_dedupe_off_materialises_under_gvs() {
 /// `app` injects `mid`, whose peer `leaf` depends on
 /// `@pnpm.e2e/has-optional-peer`. `app` also provides that package's
 /// optional peer `@pnpm.e2e/peer-c`, so the injected `mid` resolves
-/// `leaf` with the peer while `mid`'s own `leaf` does not. Peer-dependent
-/// dedupe merges those two `leaf` variants, and `mid` must then dedupe to
-/// `link:../mid`, as pnpm 11 records it. See pnpm/pnpm#16354.
+/// `leaf` with the peer while `mid`'s own `leaf` does not. `mid` does not
+/// install `peer-c`, so its `leaf` variant does not merge into `app`'s, and
+/// `app` keeps the injected copy of `mid`. See pnpm/pnpm#16354.
 #[test]
-fn injected_workspace_dep_is_deduped_after_its_peer_variants_merge() {
+fn injected_workspace_dep_stays_a_copy_when_only_its_consumer_supplies_an_optional_peer() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -664,10 +664,11 @@ fn injected_workspace_dep_is_deduped_after_its_peer_variants_merge() {
 
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(lockfile.contains("link:../mid"), "app should record mid as link:../mid:\n{lockfile}");
     assert!(
-        !lockfile.contains("file:packages/"),
-        "no injected workspace snapshot should remain:\n{lockfile}",
+        lockfile.contains(
+            "version: file:packages/mid(leaf@file:packages/leaf(@pnpm.e2e/peer-c@1.0.0))"
+        ),
+        "app should record the injected copy of mid:\n{lockfile}",
     );
 
     drop((root, mock_instance));

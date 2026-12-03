@@ -5,6 +5,29 @@ use std::{
 
 use crate::origin_of_url;
 
+pub(super) struct RedirectTls {
+    pub(super) default: Arc<crate::TlsConfig>,
+    pub(super) scoped: crate::tls::PerRegistryMap<Arc<crate::TlsConfig>>,
+}
+
+impl RedirectTls {
+    fn for_url(&self, url: &reqwest::Url) -> &Arc<crate::TlsConfig> {
+        self.scoped
+            .pick_for_url(url.as_str())
+            .map(|(_, tls)| tls)
+            .unwrap_or(&self.default)
+    }
+
+    pub(super) fn guard_for(self: &Arc<Self>, settings: &Arc<crate::TlsConfig>) -> RedirectGuard {
+        let routes = Arc::clone(self);
+        let settings = Arc::clone(settings);
+        Arc::new(move |url| {
+            let target = routes.for_url(url);
+            Arc::ptr_eq(&settings, target) || settings == *target
+        })
+    }
+}
+
 /// A redirect-hop validator: returns `true` to follow a redirect to `url`,
 /// `false` to block it. See
 /// [`ThrottledClient::new_for_installs_with_redirect_guard`](crate::ThrottledClient::new_for_installs_with_redirect_guard).

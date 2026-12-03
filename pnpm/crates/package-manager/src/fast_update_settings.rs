@@ -13,6 +13,8 @@ use pnpm_package_manifest::{
 };
 use std::{
     collections::{
+        BTreeMap,
+        BTreeSet,
         HashMap,
         HashSet,
     },
@@ -28,9 +30,6 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
         dedupe_peers: config.dedupe_peers.then_some(true),
         exclude_links_from_lockfile: config.exclude_links_from_lockfile,
         add_missing_peer_types: config.add_missing_peer_types.then_some(true),
-        project_scoped_optional_peers: config
-            .project_scoped_optional_peers_take_effect()
-            .then_some(true),
         inject_workspace_packages: config.inject_workspace_packages,
         peers_suffix_max_length: (config.peers_suffix_max_length
             != pnpm_config::default_peers_suffix_max_length())
@@ -38,8 +37,114 @@ pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings
         integrity_target: (config.lockfile_integrity_target
             != pnpm_lockfile::IntegrityTarget::Resource)
             .then_some(config.lockfile_integrity_target),
+        resolve_platforms: resolve_platforms(config),
+        gh_release_tools: crate::install_state::settings::release_tool_hashes(config),
         resolution: resolution_settings_from_config(config),
     }
+}
+
+/// The repositories whose `ghReleaseTools` entry differs between the
+/// `recorded` hashes and the `current` ones.
+fn differing_release_tools(
+    recorded: Option<&BTreeMap<String, String>>,
+    current: Option<&BTreeMap<String, String>>,
+) -> BTreeSet<String> {
+    let empty = BTreeMap::new();
+    let (recorded, current) = (recorded.unwrap_or(&empty), current.unwrap_or(&empty));
+    recorded
+        .keys()
+        .chain(current.keys())
+        .filter(|repository| recorded.get(*repository) != current.get(*repository))
+        .cloned()
+        .collect()
+}
+
+/// The repositories whose `gh-release:` tools `lockfile` locked with another
+/// `ghReleaseTools` entry than `config` has. Their tools keep their version
+/// and get their downloads resolved again. An entry of a repository no
+/// locked tool is from changes nothing.
+pub(crate) fn changed_release_tools(lockfile: &Lockfile, config: &Config) -> BTreeSet<String> {
+    let current = crate::install_state::settings::release_tool_hashes(config);
+    locked_repositories_with_another_hash(lockfile, current.as_ref())
+}
+
+/// The repositories of the `gh-release:` tools `lockfile` locks whose
+/// recorded `ghReleaseTools` hash is not the one in `current`.
+fn locked_repositories_with_another_hash(
+    lockfile: &Lockfile,
+    current: Option<&BTreeMap<String, String>>,
+) -> BTreeSet<String> {
+    let recorded =
+        lockfile.settings.as_ref().and_then(|settings| settings.gh_release_tools.as_ref());
+    let mut changed = differing_release_tools(recorded, current);
+    if !changed.is_empty() {
+        let locked: HashSet<&str> = locked_release_tool_repositories(lockfile).collect();
+        changed.retain(|repository| locked.contains(repository.as_str()));
+    }
+    changed
+}
+
+/// The `<owner>/<repo>` of each `gh-release:` tool `lockfile` locks.
+fn locked_release_tool_repositories(lockfile: &Lockfile) -> impl Iterator<Item = &str> {
+    lockfile.packages
+        .iter()
+        .flatten()
+        .filter(|(key, _)| key.suffix.prefix() == pnpm_lockfile::Prefix::GhRelease)
+        .filter_map(|(key, _)| Some(key.suffix.registry_tool()?.0))
+}
+
+/// Why the downloads `lockfile` records for its tools are not the ones an
+/// install under `config` records.
+pub(crate) fn tool_downloads_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    platform_drift(lockfile, config).or_else(|| release_tools_drift(lockfile, config))
+}
+
+pub(crate) fn release_tools_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    let repositories: Vec<String> = changed_release_tools(lockfile, config).into_iter().collect();
+    (!repositories.is_empty()).then_some(pnpm_lockfile::StalenessReason::GhReleaseToolsChanged {
+        repositories,
+    })
+}
+
+pub(crate) fn resolve_platforms(config: &Config) -> Option<Vec<String>> {
+    config.architecture_policy()?.resolve_platform_names()
+}
+
+pub(crate) fn platform_drift(
+    lockfile: &Lockfile,
+    config: &Config,
+) -> Option<pnpm_lockfile::StalenessReason> {
+    if lockfile.settings.as_ref().and_then(|settings| settings.resolve_platforms.as_ref())
+        != resolve_platforms(config).as_ref()
+    {
+        return Some(pnpm_lockfile::StalenessReason::ResolvePlatformsChanged);
+    }
+    let required = config.architecture_policy()?.required.as_ref()?;
+    let platforms = pnpm_package_is_installable::SupportedPlatform::expand(required);
+    for (key, package) in lockfile.packages.as_ref()? {
+        if key.suffix.registry_tool().is_none() {
+            continue;
+        }
+        let pnpm_lockfile::LockfileResolution::Variations(variants) = &package.resolution else {
+            continue;
+        };
+        for platform in &platforms {
+            let selector = Config::platform_selector(platform);
+            if pnpm_lockfile::select_platform_variant(&variants.variants, &selector).is_none() {
+                return Some(pnpm_lockfile::StalenessReason::MissingRequiredPlatform {
+                    package: key.to_string(),
+                    platform: platform.to_string(),
+                });
+            }
+        }
+    }
+    None
 }
 
 /// The resolution settings the lockfile records, all unset unless
@@ -68,11 +173,11 @@ pub(crate) enum ChangedSetting {
     DedupePeers,
     ExcludeLinksFromLockfile,
     AddMissingPeerTypes,
-    ProjectScopedOptionalPeers,
     PeersSuffixMaxLength,
     InjectWorkspacePackages,
     IntegrityTarget,
     ResolutionSettings,
+    GhReleaseTools,
 }
 
 /// Whether the lockfile's recorded `settings` block drifted from the
@@ -105,7 +210,8 @@ pub(crate) fn apply_settings_update(
     if !changed
         .iter()
         .all(|setting| {
-            setting_cannot_affect_lockfile(*setting, candidate, manifests, &workspace_package_names)
+            let recording = (&*candidate, settings);
+            setting_cannot_affect_lockfile(*setting, recording, manifests, &workspace_package_names)
         })
     {
         return false;
@@ -138,10 +244,19 @@ fn changed_settings(
         changed.push(ChangedSetting::IntegrityTarget);
     }
     // Unrecorded settings are dropped on write rather than compared.
+    if recorded.and_then(|settings| settings.resolve_platforms.as_ref())
+        != settings.resolve_platforms.as_ref()
+    {
+        changed.push(ChangedSetting::ResolutionSettings);
+    }
     if settings.resolution != ResolutionSettings::default()
         && recorded.map(|recorded| &recorded.resolution) != Some(&settings.resolution)
     {
         changed.push(ChangedSetting::ResolutionSettings);
+    }
+    let recorded_tools = recorded.and_then(|recorded| recorded.gh_release_tools.as_ref());
+    if recorded_tools != settings.gh_release_tools.as_ref() {
+        changed.push(ChangedSetting::GhReleaseTools);
     }
     changed
 }
@@ -153,13 +268,9 @@ fn changed_flags<'a>(
     settings: &'a LockfileSettings,
 ) -> impl Iterator<Item = ChangedSetting> + 'a {
     type RecordedFlag = fn(Option<&LockfileSettings>) -> bool;
-    let flags: [(ChangedSetting, RecordedFlag); 4] = [
+    let flags: [(ChangedSetting, RecordedFlag); 3] = [
         (ChangedSetting::DedupePeers, pnpm_lockfile::recorded_dedupe_peers),
         (ChangedSetting::AddMissingPeerTypes, pnpm_lockfile::recorded_add_missing_peer_types),
-        (
-            ChangedSetting::ProjectScopedOptionalPeers,
-            pnpm_lockfile::recorded_project_scoped_optional_peers,
-        ),
         (
             ChangedSetting::InjectWorkspacePackages,
             pnpm_lockfile::recorded_inject_workspace_packages,
@@ -179,9 +290,11 @@ fn integrity_target_changed(
         != settings.integrity_target()
 }
 
+/// Whether recording `settings` on `lockfile` in place of what it records
+/// for `setting` leaves the lockfile what a resolution would write.
 fn setting_cannot_affect_lockfile(
     setting: ChangedSetting,
-    lockfile: &Lockfile,
+    (lockfile, settings): (&Lockfile, &LockfileSettings),
     manifests: &[(PathBuf, &PackageManifest)],
     workspace_package_names: &HashSet<String>,
 ) -> bool {
@@ -189,7 +302,6 @@ fn setting_cannot_affect_lockfile(
         ChangedSetting::AutoInstallPeers
         | ChangedSetting::DedupePeers
         | ChangedSetting::AddMissingPeerTypes
-        | ChangedSetting::ProjectScopedOptionalPeers
         | ChangedSetting::PeersSuffixMaxLength => has_no_peer_dependencies(lockfile, manifests),
         ChangedSetting::ExcludeLinksFromLockfile => {
             has_no_linked_dependencies(lockfile, manifests, workspace_package_names)
@@ -200,6 +312,11 @@ fn setting_cannot_affect_lockfile(
         // Only a resolution under the recorded values may record them, and
         // only a resolution rewrites every hash for another target.
         ChangedSetting::ResolutionSettings | ChangedSetting::IntegrityTarget => false,
+        // An entry only says what the tools of its repository download.
+        ChangedSetting::GhReleaseTools => {
+            let current = settings.gh_release_tools.as_ref();
+            locked_repositories_with_another_hash(lockfile, current).is_empty()
+        }
     }
 }
 

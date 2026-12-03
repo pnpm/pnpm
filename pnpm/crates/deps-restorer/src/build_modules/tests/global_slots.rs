@@ -117,6 +117,7 @@ fn a_cached_build_is_placed_and_reported() {
             engine_name: engine,
             patch_file_hash: None,
             include_dep_graph_hash: true,
+            env_hash: None,
         },
     );
     let manifest_blob = slot.root.path().join("manifest-blob");
@@ -140,7 +141,7 @@ fn a_cached_build_is_placed_and_reported() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: Some(&overlays), rows: None },
+            side_effects: crate::CachedSideEffects { overlays: Some(&overlays) },
             engine_name: Some(engine),
             read: true,
             write: false,
@@ -266,7 +267,7 @@ new file mode 100644
         BuildModules {
             cache: crate::BuildCacheContext {
                 captured: None,
-                side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+                side_effects: crate::CachedSideEffects { overlays: None },
                 engine_name: None,
                 read: false,
                 write: false,

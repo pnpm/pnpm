@@ -174,7 +174,7 @@ pub fn attach_live_project_manifests<'m>(
         if let Some(rel) = policy.relative_path_from_lockfile_dir(&norm_dir) {
             dirs.insert(rel);
         }
-        if let Some(pub_dir) = publish_directory_of(manifest) {
+        if let Some(pub_dir) = pnpm_package_manifest::publish_directory(manifest.value()) {
             let norm_pub = pnpm_fs::lexical_normalize(&norm_dir.join(pub_dir));
             if let Some(rel) = policy.relative_path_from_lockfile_dir(&norm_pub) {
                 dirs.insert(rel);
@@ -459,14 +459,6 @@ fn build_probe_manifest(parent: &LocalResolutionProbeParent, sentinel: &str) -> 
         "peerDependencies": to_map(&parent.peer_aliases),
         "devDependencies": {},
     })
-}
-
-fn publish_directory_of(manifest: &PackageManifest) -> Option<&str> {
-    manifest
-        .value()
-        .get("publishConfig")
-        .and_then(|cfg| cfg.get("directory"))
-        .and_then(Value::as_str)
 }
 
 fn compute_workspace_depth(containment_root: &Path, lockfile_dir: &Path) -> Option<usize> {

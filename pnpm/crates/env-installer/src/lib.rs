@@ -53,6 +53,7 @@ mod read_config_dependency_lockfile;
 mod resolve_and_install_config_deps;
 mod resolve_optional_subdeps;
 mod resolve_package_manager_integrities;
+mod resolve_platforms;
 mod verify_config_dep_resolutions;
 mod verify_env_lockfile;
 

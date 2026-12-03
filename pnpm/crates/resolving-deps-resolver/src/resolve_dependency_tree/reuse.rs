@@ -331,7 +331,7 @@ pub(super) async fn seed_reused_node(
     // `pkg_is_leaf` would misread the package as dependency-less and
     // record it as a leaf, emptying its lockfile snapshot.
     let result = Arc::new(reused.result);
-    let id = build_pkg_id_with_patch_hash(ctx, &result).await?;
+    let id = build_pkg_id_with_patch_hash(ctx, &wanted, &result).await?;
     if closes_cycle(edge.ancestor_ids, &id) {
         return Ok(NodeSeed::Done(None));
     }

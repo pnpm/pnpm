@@ -57,6 +57,7 @@ async fn from_clients_uses_the_supplied_no_redirect_configuration() {
     let response = client
         .acquire_for_url_without_redirects_with_priority(&url, 0)
         .await
+        .expect("registry client")
         .get(&url)
         .send()
         .await

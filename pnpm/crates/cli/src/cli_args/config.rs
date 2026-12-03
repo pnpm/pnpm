@@ -19,7 +19,6 @@ use clap::{
     Subcommand,
     ValueEnum,
 };
-use credentials::carries_global_credentials;
 use derive_more::{
     Display,
     Error,
@@ -37,10 +36,12 @@ use pnpm_config::{
     property_path,
     property_path::Segment,
     protected_settings,
+    protected_settings::carries_global_credentials,
     refused_keys,
     validate_structured_setting,
 };
 use pnpm_workspace_manifest_writer::{
+    SettingInput,
     update_manifest_field,
     update_private_manifest_field,
     update_workspace_setting,
@@ -56,10 +57,11 @@ use std::path::{
 use values::{
     cast_field,
     config_get,
+    config_key_path,
     config_list,
     is_string_only_ini_key,
+    segment_to_string,
     validate_ini_config_key,
-    validate_simple_key,
     validate_workspace_key,
     validate_yaml_config_key,
 };
@@ -85,12 +87,12 @@ impl ConfigArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum ConfigSubcommand {
-    /// Set the config key to the value provided.
+    /// Set a config key or a nested field of a YAML setting.
     Set(ConfigSetArgs),
     /// Print the config value at the provided property path, such as
     /// `nodeVersion` or `catalog.react`.
     Get(ConfigGetArgs),
-    /// Remove the config key from the config file.
+    /// Remove a config key or a nested field of a YAML setting.
     Delete(ConfigDeleteArgs),
     /// Show all the config settings.
     List(ConfigListArgs),
@@ -191,7 +193,7 @@ pub enum ConfigError {
     #[diagnostic(code(ERR_PNPM_CONFIG_SET_EMPTY_KEY))]
     SetEmptyKey,
 
-    #[display("Setting deep property path is not supported")]
+    #[display("This operation requires a simple config key or a supported YAML mapping path")]
     #[diagnostic(code(ERR_PNPM_CONFIG_SET_DEEP_KEY))]
     SetDeepKey,
 
@@ -318,24 +320,28 @@ fn config_set(
     config: &Config,
     dir: &Path,
     flags: ConfigFlags,
-    mut key: String,
+    key: String,
     value: Option<String>,
 ) -> miette::Result<()> {
     let global = resolve_global(flags);
-    let mut is_auth_setting = config_types::is_ini_config_key(&key);
-    if !is_auth_setting {
-        key = validate_simple_key(&key)?;
-        is_auth_setting = config_types::is_ini_config_key(&key);
-    }
+    let segments = config_key_path(key)?;
 
     // The cast/parsed value. `None` (delete) and JSON `null` both delete.
-    let value: Value = match value {
-        None => Value::Null,
-        Some(raw) if flags.json => serde_json::from_str(&raw).map_err(ConfigError::InvalidJson)?,
-        Some(raw) => Value::String(raw),
+    let input = match value {
+        None => SettingInput::Json(Value::Null),
+        Some(raw) if flags.json => {
+            SettingInput::Json(serde_json::from_str(&raw).map_err(ConfigError::InvalidJson)?)
+        }
+        Some(raw) => SettingInput::Plain(raw),
     };
 
-    if is_auth_setting {
+    let mut key = match segments.as_slice() {
+        [] => return Err(ConfigError::SetEmptyKey.into()),
+        [single] => segment_to_string(single),
+        path => return nested::set(config, dir, flags, path, input),
+    };
+    let value = Value::from(input);
+    if config_types::is_ini_config_key(&key) {
         return set_auth_setting(config, dir, global, key, &value);
     }
 
@@ -391,11 +397,12 @@ fn set_yaml_setting(
     let key = validate_yaml_target_key(key, target)?;
     validate_structured_setting(&key, &cast, target)
         .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
+    set_validation::reject_relative_global_store_dir(&key, &cast, target)?;
     write(&key, &cast)
 }
 
 fn validate_yaml_target_key(key: &str, target: YamlConfigTarget) -> Result<String, ConfigError> {
-    reject_never_a_file_setting(key)?;
+    set_validation::reject_never_a_file_setting(key)?;
     match target {
         YamlConfigTarget::Project => {
             let key = validate_workspace_key(key)?;
@@ -412,20 +419,6 @@ fn validate_yaml_target_key(key: &str, target: YamlConfigTarget) -> Result<Strin
             validate_workspace_key(&kebab)
         }
     }
-}
-
-/// Refuse to write a key whose value lasts one invocation. Every loader
-/// ignores it in a file, so writing it would only mislead. Removing one stays
-/// allowed, since a hand-edited file may already carry it.
-fn reject_never_a_file_setting(key: &str) -> Result<(), ConfigError> {
-    let kebab = naming_cases::to_kebab_case(key);
-    if config_types::is_never_a_file_setting(&kebab) {
-        return Err(ConfigError::SetNotAFileSetting {
-            hint: refused_keys::where_refused_key_belongs(&naming_cases::to_camel_case(&kebab)),
-            key: kebab,
-        });
-    }
-    Ok(())
 }
 
 /// A hand-edited file may carry a spelling pnpm did not write, and that is the
@@ -563,6 +556,7 @@ fn global_config_dir(config: &Config) -> Result<PathBuf, ConfigError> {
     config.config_dir.clone().ok_or(ConfigError::NoGlobalConfigDir)
 }
 
-mod credentials;
 mod incomplete;
+mod nested;
+mod set_validation;
 mod values;

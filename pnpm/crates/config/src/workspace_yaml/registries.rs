@@ -133,28 +133,23 @@ pub struct RegistryLookups {
     pub network_concurrency_by_registry: BTreeMap<String, NonZeroUsize>,
 }
 
-/// The scopes `entries` routes, `@`-prefixed, with the bare `@` among them
-/// when one names the default registry.
+/// Whether `entries` names the default registry, through the `scopes` list
+/// of a declaration routing the bare `@` or the older `default:` key that
+/// [`into_lookups`] reads as the same thing.
 ///
 /// Read without consuming the map, unlike [`into_lookups`], so that a later
-/// layer can tell a route a config file declared from one inferred from a
-/// credential. Both spellings of the default reach it: the `scopes` list of a
-/// declaration, and the older `default:` key that [`into_lookups`] reads as
-/// the same thing.
+/// layer can tell a default a config file declared from the builtin one.
 #[must_use]
-pub fn routed_scopes(entries: &IndexMap<String, RegistryEntry>) -> BTreeSet<String> {
+pub fn routes_default_registry(entries: &IndexMap<String, RegistryEntry>) -> bool {
     entries
         .iter()
-        .flat_map(|(key, entry)| match entry {
-            RegistryEntry::ScopeRoute(_) if key == "default" => {
-                vec![DEFAULT_REGISTRY_SCOPE.to_owned()]
-            }
-            RegistryEntry::ScopeRoute(_) => vec![key.clone()],
-            RegistryEntry::Declaration(declaration) => {
-                declaration.scopes.clone().unwrap_or_default()
-            }
+        .any(|(key, entry)| match entry {
+            RegistryEntry::ScopeRoute(_) => key == "default" || key == DEFAULT_REGISTRY_SCOPE,
+            RegistryEntry::Declaration(declaration) => declaration.scopes
+                .iter()
+                .flatten()
+                .any(|scope| scope == DEFAULT_REGISTRY_SCOPE),
         })
-        .collect()
 }
 
 /// Reject a `registries` map pnpm would otherwise read as something other

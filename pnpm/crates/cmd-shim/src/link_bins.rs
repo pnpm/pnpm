@@ -1,5 +1,10 @@
-pub use discovery::collect_packages_in_modules_dir;
+pub use discovery::{
+    collect_packages_in_modules_dir,
+    read_package,
+    read_package_manifest,
+};
 pub use options::{
+    CustomModulesDir,
     LinkBinsOptions,
     OwnNodePaths,
 };
@@ -41,8 +46,6 @@ use crate::{
     },
     shim::{
         ScriptRuntime,
-        generate_cmd_shim,
-        generate_pwsh_shim,
         is_sh_shim_basedir_anchor_current,
         is_sh_shim_hardened,
         is_sh_shim_msys_cmd_switch_doubled,
@@ -55,7 +58,6 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_package_manifest::parse_manifest_bytes;
 use rayon::prelude::*;
 use serde_json::Value;
 use std::{
@@ -420,40 +422,55 @@ where
     // file I/O serialised across the whole `chosen` map.
     to_link
         .par_iter()
-        .try_for_each(|(command, pkg)| {
-            // On Unix the symlink branch never writes a shim, so no bin
-            // needs a NODE_PATH, skip `shim_node_path`'s per-package
-            // canonicalize entirely.
-            let node_path =
-                if options.prefer_symlinked_executables && cfg!(any(unix, target_os = "wasi")) {
-                    Vec::new()
-                } else {
-                    shim_node_path(
-                        pkg,
-                        paths.project_node_path.as_deref(),
-                        &paths.extra_node_paths,
-                        options.own_node_paths,
-                    )
-                };
-            let pkg_name = package_name(pkg);
-            write_shim::<Sys>(
-                ShimSpec {
-                    target_path: &paths.target(&command.path, options.relocatable_root.as_deref())?,
-                    probe_path: &target_probe_path(pkg, &command.path),
-                    shim_path: &paths.bins_dir.join(&command.name),
-                    node_path: &node_path,
-                    options,
-                    windows: WindowsShimPolicy::for_package(pkg_name),
-                    paths: &paths,
-                    precalculated_runtime: command.precalculated_runtime
-                        .as_ref()
-                        .filter(|_| !pkg.build_pending),
-                },
-                cache,
-            )
-        })?;
+        .try_for_each(|(command, pkg)| link_bin::<Sys>(command, pkg, &paths, options, cache))?;
+
+    if cfg!(windows)
+        && let Some(native_shim_source) = &options.native_shim_source
+    {
+        sync_native_executables(&to_link, &paths, options, native_shim_source)?;
+    }
 
     Ok(to_link.len() < chosen_count)
+}
+
+/// Write the shims of one bin.
+fn link_bin<Sys>(
+    command: &Command,
+    pkg: &PackageBinSource,
+    paths: &linking_paths::LinkingPaths<'_>,
+    options: &LinkBinsOptions,
+    cache: &ShimTargetCache,
+) -> Result<(), LinkBinsError>
+where
+    Sys: FsReadToString + FsReadHead + FsWrite + FsSetExecutable + FsEnsureExecutableBits,
+{
+    // On Unix the symlink branch never writes a shim, so no bin
+    // needs a NODE_PATH, skip `shim_node_path`'s per-package
+    // canonicalize entirely.
+    let node_path = if options.prefer_symlinked_executables && cfg!(any(unix, target_os = "wasi")) {
+        Vec::new()
+    } else {
+        shim_node_path(
+            pkg,
+            paths.project_node_path.as_deref(),
+            &paths.extra_node_paths,
+            options.own_node_paths,
+        )
+    };
+    let pkg_name = package_name(pkg);
+    let spec = ShimSpec {
+        target_path: &paths.target(&command.path, options.relocatable_root.as_deref())?,
+        probe_path: &target_probe_path(pkg, &command.path),
+        shim_path: &paths.bins_dir.join(&command.name),
+        node_path: &node_path,
+        options,
+        windows: WindowsShimPolicy::for_package(pkg_name),
+        paths,
+        precalculated_runtime: command.precalculated_runtime
+            .as_ref()
+            .filter(|_| !pkg.build_pending),
+    };
+    write_shim::<Sys>(spec, cache)
 }
 
 #[cfg(test)]
@@ -477,6 +494,9 @@ use executable::{
     symlink_already_points_at,
     target_requires_shim,
 };
+
+mod native_executable;
+use native_executable::sync_native_executables;
 
 mod conflicts;
 use conflicts::{

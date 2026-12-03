@@ -207,7 +207,7 @@ impl WorkspaceSettings {
             node_version,
             runtime_on_fail, node_download_mirrors, script_shell, editor,
             node_options, unsafe_perm, supported_architectures, ignored_optional_dependencies,
-            overrides, package_extensions, package_configs, minimum_release_age_exclude,
+            overrides, package_extensions, gh_release_tools, package_configs, minimum_release_age_exclude,
             minimum_release_age_ignore_missing_time, minimum_release_age_strict,
             reference_time,
             trust_lockfile, trust_policy, trust_policy_exclude, trust_policy_exclude_prune,
@@ -313,6 +313,7 @@ impl WorkspaceSettings {
                 config.side_effects_cache_write_setting = defaults.side_effects_cache_write_setting;
                 config.remote_side_effects_cache.clone_from(&defaults.remote_side_effects_cache);
                 config.side_effects_cache_exclude.clone_from(&defaults.side_effects_cache_exclude);
+                config.side_effects_cache_key.clone_from(&defaults.side_effects_cache_key);
             }
             "httpsProxy" | "httpProxy" | "proxy" | "noProxy" | "noproxy" => {
                 reset_proxy_setting(config, defaults, key);

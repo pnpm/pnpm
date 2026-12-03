@@ -294,7 +294,7 @@ fn importer_opts(
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
             dedupe_peers: false,
-            dedupe_peer_dependents: crate::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
         },
         links: crate::PeerLinkOptions {
             exclude_links_from_lockfile: false,
@@ -311,11 +311,7 @@ fn importer_opts(
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: crate::ManifestTransformHooks {
-            manifest_hook: None,
-            overrides_hook: None,
-            pnpmfile_hook: None,
-        },
+        hooks: crate::ManifestTransformHooks::default(),
     }
 }
 
@@ -327,7 +323,7 @@ fn workspace_opts(pick_lowest_direct: bool, time_based: bool) -> WorkspaceResolv
         peers: crate::WorkspacePeerResolutionOptions {
             dedupe_peers: false,
             dedupe_injected_deps: false,
-            dedupe_peer_dependents: crate::PeerDependentsDedupe::Off,
+            dedupe_peer_dependents: false,
             resolve_peers_from_workspace_root: false,
             exclude_links_from_lockfile: false,
             lockfile_dir: std::path::PathBuf::from("/lockfile-dir"),
@@ -572,7 +568,13 @@ enum ManifestAvailability {
     Absent,
 }
 
-async fn link_root_dep_peer_provider(linked_version: Option<&str>, expected: &str) {
+/// The linked package's manifest is written as JSON, which is valid JSON5 and
+/// valid YAML too.
+async fn link_root_dep_peer_provider(
+    linked_manifest_basename: &str,
+    linked_version: Option<&str>,
+    expected: &str,
+) {
     let root_tmp = tempfile::tempdir().expect("tempdir");
     let linked_dir = root_tmp.path().join("vendor/real-peer");
     std::fs::create_dir_all(&linked_dir).expect("create the linked package's directory");
@@ -580,7 +582,7 @@ async fn link_root_dep_peer_provider(linked_version: Option<&str>, expected: &st
         Some(version) => serde_json::json!({ "name": "real-peer", "version": version }),
         None => serde_json::json!({ "name": "real-peer" }),
     };
-    std::fs::write(linked_dir.join("package.json"), linked_manifest.to_string())
+    std::fs::write(linked_dir.join(linked_manifest_basename), linked_manifest.to_string())
         .expect("write the linked package's manifest");
     let root_manifest_path = root_tmp.path().join("package.json");
     std::fs::write(

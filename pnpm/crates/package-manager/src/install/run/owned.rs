@@ -15,4 +15,5 @@ pub(super) struct InstallOwned {
     pub(super) http_client_arc: Arc<super::super::ThrottledClient>,
     pub(super) projects: super::super::InstallProjects<Vec<DependencyGroup>>,
     pub(super) resolution: super::ResolutionInputs,
+    pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }

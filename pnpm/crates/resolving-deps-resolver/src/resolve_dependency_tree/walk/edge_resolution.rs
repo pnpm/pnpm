@@ -126,7 +126,7 @@ where
     reject_non_local_filesystem_subdep(ctx, &wanted, &result, &edge)?;
     reject_exotic_subdep(ctx, &wanted, &result, edge.depth, edge.parent_origin.is_workspace())?;
 
-    let id = build_pkg_id_with_patch_hash(ctx, &result).await?;
+    let id = build_pkg_id_with_patch_hash(ctx, &wanted, &result).await?;
 
     record_workspace_manifest_identity(ctx, &wanted, &result, &id);
 
@@ -215,6 +215,16 @@ where
     match resolve_wanted_cached(ctx, resolver, wanted, &opts, edge.pick_overlay.as_ref(), cache_key)
         .await
     {
+        Ok(result)
+            if ctx.workspace.hooks.manifests.excludes_optional(
+                wanted.optional.unwrap_or(false),
+                &result,
+            ) =>
+        {
+            let error = ResolveDependencyTreeError::ExcludedPlatform(result.id.to_string());
+            super::failed_edge::drop_failed_edge(ctx, wanted, edge, &opts, error, report)?;
+            Ok(None)
+        }
         Ok(result) => Ok(Some(result)),
         Err(err) => {
             super::failed_edge::drop_failed_edge(ctx, wanted, edge, &opts, err, report)?;

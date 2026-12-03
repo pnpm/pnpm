@@ -4,19 +4,21 @@ use super::{
     HashSet,
     ImporterComponents,
     IncludeFilter,
+    InstallabilityOptions,
     Lockfile,
     PackageKey,
     Path,
     PathBuf,
     PeerSatisfactionEdges,
+    SanitizedRegistries,
     SbomComponentType,
     SbomResult,
     SnapshotEntry,
     State,
     TransitiveEdges,
+    WalkContext,
     WalkStores,
     build_purl,
-    component_walk_context,
     confined_importer_dir,
     extract_author,
     extract_bugs_url,
@@ -157,6 +159,31 @@ pub(super) fn collect_components(
     Ok(assemble_sbom_result(root, sbom_type, stores))
 }
 
+fn component_walk_context<'a>(
+    state: &'a State,
+    lockfile: &'a pnpm_lockfile::Lockfile,
+    dep_types: &'a HashMap<pnpm_lockfile::PackageKey, DepType>,
+    virtual_store_dirs: &'a [PathBuf],
+    transitive: TransitiveEdges<'a>,
+) -> WalkContext<'a> {
+    WalkContext {
+        snapshots: lockfile.snapshots.as_ref(),
+        packages: lockfile.packages.as_ref(),
+        dep_types,
+        registries: SanitizedRegistries::new(state.config.registry_context()),
+        virtual_store_dirs,
+        virtual_store_dir_max_length: state.config.virtual_store_dir_max_length as usize,
+        transitive,
+        installability: InstallabilityOptions {
+            supported_architectures: state.config.supported_architectures.as_ref(),
+            current_os: pnpm_detect_libc::host_platform(),
+            current_cpu: pnpm_detect_libc::host_arch(),
+            current_libc: pnpm_graph_hasher::host_libc(),
+            ..Default::default()
+        },
+    }
+}
+
 /// What the root manifest says about the SBOM's root component.
 struct RootMetadata {
     name: String,
@@ -272,9 +299,14 @@ fn assemble_sbom_result(
     sbom_type: SbomComponentType,
     stores: WalkStores,
 ) -> SbomResult {
+    let mut relationships = stores.relationships;
+    relationships.sort_unstable_by(|left, right| {
+        (&left.from, &left.to).cmp(&(&right.from, &right.to))
+    });
+    relationships.dedup_by(|left, right| left.from == right.from && left.to == right.to);
     SbomResult {
         components: stores.components_map.into_values().collect(),
-        relationships: stores.relationships,
+        relationships,
         root_name: root.name,
         root_version: root.version,
         root_type: sbom_type,

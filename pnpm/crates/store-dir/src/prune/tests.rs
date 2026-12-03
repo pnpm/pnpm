@@ -1,6 +1,7 @@
 use crate::{
     InUse,
     StoreDir,
+    register_loaded_project,
     register_project,
 };
 use pnpm_fs::symlink_dir;
@@ -44,23 +45,41 @@ fn prune_is_noop_without_links_dir() {
         .expect("missing links/ must be a silent no-op");
 }
 
-/// `prune()` does nothing destructive when no projects are
-/// registered, pacquet doesn't know which slots are still
-/// referenced, so the safe stance is "keep everything". Mirrors
-/// upstream's `if (projects.length === 0) { return }` branch.
+/// A store without a project registry has seen no install that registers, so
+/// prune keeps its slots.
 #[test]
-fn prune_keeps_everything_when_no_projects() {
+fn prune_keeps_everything_without_a_project_registry() {
     let store = tempdir().unwrap();
     let store_dir = StoreDir::new(store.path().to_path_buf());
     let slot = make_slot(&store_dir.links(), "@", "left-pad", "1.0.0", "deadbeef");
     store_dir
         .prune(&store_dir.root().join("cache"), &[])
         .expect("prune");
-    assert!(slot.exists(), "no-project prune must leave slots intact");
+    assert!(slot.exists(), "no-registry prune must leave slots intact");
 }
 
 #[test]
-fn prune_keeps_everything_when_no_registered_project_uses_the_links() {
+fn prune_removes_slots_when_the_last_registered_project_is_gone() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let slot = make_slot(&store_dir.links(), "@", "left-pad", "1.0.0", "deadbeef");
+    let project = tempdir().unwrap();
+    fs::create_dir_all(project.path().join("node_modules")).unwrap();
+    symlink_dir(&slot.join("node_modules/left-pad"), &project.path().join("node_modules/left-pad"))
+        .unwrap();
+    register_project(&store_dir, project.path()).expect("register");
+    drop(project);
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    assert!(!slot.exists());
+    assert!(!store_dir.links().join("@").exists());
+}
+
+#[test]
+fn prune_removes_slots_no_registered_project_uses() {
     let store = tempdir().unwrap();
     let store_dir = StoreDir::new(store.path().to_path_buf());
     let slot = make_slot(&store_dir.links(), "@", "left-pad", "1.0.0", "deadbeef");
@@ -72,7 +91,7 @@ fn prune_keeps_everything_when_no_registered_project_uses_the_links() {
         .prune(&store_dir.root().join("cache"), &[])
         .expect("prune");
 
-    assert!(slot.exists());
+    assert!(!slot.exists());
 }
 
 #[test]
@@ -91,7 +110,7 @@ fn prune_removes_clone_cache_without_registered_projects() {
 }
 
 #[test]
-fn prune_removes_clone_cache_without_sweeping_untracked_installed_packages() {
+fn prune_removes_clone_cache_and_keeps_installed_packages() {
     for (scenario, store_path, modules_name) in [
         ("unregistered", "store", "node_modules"),
         ("in-project-store", "project/store", "node_modules"),
@@ -108,14 +127,8 @@ fn prune_removes_clone_cache_without_sweeping_untracked_installed_packages() {
         let link = modules.join("installed");
         symlink_dir(&installed.join("node_modules/installed"), &link).unwrap();
         if scenario != "unregistered" {
-            register_project(&store, &project).unwrap();
+            register_loaded_project(&store, &project).unwrap();
         }
-        if scenario == "in-project-store" {
-            assert!(!store.projects().exists());
-        }
-        let other = root.path().join("other");
-        fs::create_dir_all(other.join("node_modules")).unwrap();
-        register_project(&store, &other).unwrap();
 
         store
             .prune(&root.path().join("cache"), &[])
@@ -458,4 +471,160 @@ fn prune_keeps_live_packages_and_ignores_a_real_dangling_directory_link() {
     assert!(modules.join("live/package.json").is_file());
     assert!(live.exists());
     assert!(!orphan.exists());
+}
+
+fn log_entries(dir: &Path) {
+    let entries = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .map(Result::unwrap)
+                .map(|entry| entry.file_name())
+                .collect::<Vec<_>>()
+        });
+    eprintln!("{}: {entries:?}", dir.display());
+}
+
+/// A project directory with the generations `names`, under the store's
+/// Python environments, and a link back to `project`.
+fn python_environment_dir(store_dir: &StoreDir, project: &Path, names: &[&str]) -> PathBuf {
+    let project = dunce::canonicalize(project).unwrap();
+    let dir = store_dir.python_environment_dir(&project).unwrap();
+    for name in names {
+        fs::create_dir(dir.join(name)).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn prune_keeps_only_the_python_environment_generation_the_project_runs() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let project = tempdir().unwrap();
+    let dir = python_environment_dir(&store_dir, project.path(), &["env-old", "env-current"]);
+    symlink_dir(&dir.join("env-current"), &project.path().join(".venv")).unwrap();
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&dir);
+    assert!(dir.join("env-current").is_dir());
+    assert!(!dir.join("env-old").exists());
+    assert!(dir.join("project").exists(), "the link back to the project was removed");
+}
+
+#[test]
+fn prune_removes_every_python_environment_generation_a_project_without_venv_has() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let project = tempdir().unwrap();
+    let dir = python_environment_dir(&store_dir, project.path(), &["env-old"]);
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&dir);
+    assert!(!dir.join("env-old").exists());
+}
+
+/// A moved project's `.venv` still links to the newest generation, while the
+/// link back names the old location.
+#[test]
+fn prune_keeps_only_the_newest_python_environment_generation_of_a_moved_project() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let project = tempdir().unwrap();
+    let dir = python_environment_dir(&store_dir, project.path(), &["env-old"]);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::create_dir(dir.join("env-newest")).unwrap();
+    drop(project);
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&dir);
+    assert!(dir.join("env-newest").is_dir());
+    assert!(!dir.join("env-old").exists());
+}
+
+#[test]
+fn prune_keeps_a_python_environment_directory_without_a_link_back() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let generation = store_dir.python_envs().join("0123456789abcdef/env-old");
+    fs::create_dir_all(&generation).unwrap();
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(generation.parent().unwrap());
+    assert!(generation.is_dir());
+}
+
+/// A crate slot under `<store>/crates/<name>/1.0.0/<checksum>`, with a linked
+/// record when `recorded`.
+fn crate_slot(store_dir: &StoreDir, name: &str, recorded: bool) -> PathBuf {
+    let slot = store_dir
+        .crates()
+        .join(name)
+        .join("1.0.0")
+        .join("checksum");
+    fs::create_dir_all(&slot).unwrap();
+    fs::write(slot.join("Cargo.toml"), b"").unwrap();
+    if recorded {
+        crate::record_created_crate_slot(&slot).unwrap();
+    }
+    slot
+}
+
+#[test]
+fn prune_removes_a_recorded_crate_slot_no_registered_workspace_links() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let linked = crate_slot(&store_dir, "linked", true);
+    let unlinked = crate_slot(&store_dir, "unlinked", true);
+    let unrecorded = crate_slot(&store_dir, "unrecorded", false);
+    let workspace = tempdir().unwrap();
+    let link_dir = workspace
+        .path()
+        .join(crate::CARGO_REGISTRY_LINK_DIR.join("/"));
+    fs::create_dir_all(&link_dir).unwrap();
+    symlink_dir(&linked, &link_dir.join("linked-1.0.0")).unwrap();
+    crate::register_cargo_workspace(&store_dir, workspace.path()).unwrap();
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&store_dir.crates());
+    assert!(linked.is_dir());
+    assert!(unrecorded.is_dir());
+    assert!(!unlinked.exists());
+    assert!(
+        !store_dir
+            .crates()
+            .join("unlinked")
+            .exists(),
+        "the emptied crate directory was kept",
+    );
+}
+
+/// An install records a slot before creating it, so a failed install can
+/// leave a record without its slot.
+#[test]
+fn prune_removes_a_created_record_whose_slot_never_appeared() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let slot = store_dir.crates().join("demo/1.0.0/checksum");
+    crate::record_created_crate_slot(&slot).unwrap();
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&store_dir.crates());
+    assert!(!store_dir.crates().join("demo").exists());
 }

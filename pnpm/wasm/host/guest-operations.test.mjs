@@ -94,6 +94,51 @@ test('stream chunks cross the host boundary as binary data', async () => {
   }
 })
 
+test('guest imports transfer request bytes as binary data', async () => {
+  const expected = Uint8Array.from({ length: 64 * 1024 }, (_, index) => index & 255)
+  const services = createGuestOperations({
+    async dispatch (request) {
+      assert.equal(request.operation, 'upload.write')
+      assert.deepEqual(Object.keys(request).sort(), ['binary', 'handle', 'operation'])
+      assert.ok(request.binary instanceof Uint8Array)
+      assert.deepEqual(request.binary, expected)
+      return { written: request.binary.length }
+    },
+    async close () {},
+  })
+  const importsUrl = new URL('./guest-imports.mjs', import.meta.url).href
+  const source = `
+    const { parentPort } = require('node:worker_threads');
+    (async () => {
+      const { createGuestImports } = await import(${JSON.stringify(importsUrl)});
+      const memory = new WebAssembly.Memory({ initial: 4 });
+      const imports = createGuestImports(memory, message => parentPort.postMessage(message));
+      const request = new TextEncoder().encode(JSON.stringify({ operation: 'upload.write', handle: 3 }));
+      new Uint8Array(memory.buffer).set(request);
+      const binary = new Uint8Array(memory.buffer, 1024, 65536);
+      for (let index = 0; index < binary.length; index++) binary[index] = index & 255;
+      const id = imports.operation_start(0, request.length, 1024, binary.length);
+      imports.wait_completion();
+      const length = imports.response_len(id);
+      const copied = imports.response_read(id, 131072, length);
+      const response = JSON.parse(new TextDecoder().decode(new Uint8Array(memory.buffer, 131072, copied)));
+      parentPort.postMessage({ result: response });
+    })().catch(error => { throw error });
+  `
+  const worker = new Worker(source, { eval: true })
+  services.attach(worker)
+  try {
+    const response = await new Promise((resolve, reject) => {
+      worker.on('error', reject)
+      worker.on('message', message => { if (message.result) resolve(message.result) })
+    })
+    assert.deepEqual(response, { ok: true, value: { written: expected.length } })
+  } finally {
+    await worker.terminate()
+    await services.close()
+  }
+})
+
 test('stream end markers use only the JSON control response', async () => {
   const services = createGuestOperations({
     async dispatch () { return { done: true, bytes: new Uint8Array() } },

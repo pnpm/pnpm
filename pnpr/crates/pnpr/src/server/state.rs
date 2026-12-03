@@ -79,9 +79,17 @@ pub(super) struct ProxyState {
     pub(super) tar_decodes: Arc<tokio::sync::Semaphore>,
     pub(super) background_tar_scans: Arc<super::BackgroundTarScans>,
     pub(super) integrity_backfill: super::upstream_integrity::BackgroundIntegrity,
-    pub(super) version_tgzs: super::VersionTgzCache,
+    pub(super) dists: TarballDistCaches,
     pub(super) packument_refetches: super::PackumentRefetches,
     pub(super) packument_writes: super::PackumentWriteOrder,
+}
+
+/// The dists upstream tarball requests were bound to, so a repeated request
+/// reads no packument.
+#[derive(Default)]
+pub(super) struct TarballDistCaches {
+    pub(super) version_tgzs: super::VersionTgzCache,
+    pub(super) tarball_dists: super::BoundTarballDists,
 }
 
 pub(super) struct MutationLocks {
@@ -125,7 +133,7 @@ impl AppInner {
         let identity = IdentityServices::new(&config, &routing, auth)?;
         let publish_replays = ReplayStorage::new(&config.storage.cache_dir);
         let upstream_guard_context: UpstreamGuardContext = Arc::new(RwLock::new(Arc::new(
-            RouteContext::from_routing(&routing, &config.http.public_url),
+            RouteContext::from_routing(&routing, &config.http.public_url()),
         )));
         let snapshot = build_snapshot(&config, routing, None, &upstream_guard_context);
         Ok(Self {
@@ -179,7 +187,7 @@ impl ProxyState {
             tar_decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
             background_tar_scans: super::BackgroundTarScans::new(),
             integrity_backfill: super::upstream_integrity::BackgroundIntegrity::default(),
-            version_tgzs: super::VersionTgzCache::default(),
+            dists: TarballDistCaches::default(),
             packument_refetches: super::PackumentRefetches::default(),
             packument_writes: super::PackumentWriteOrder::default(),
         }
@@ -195,7 +203,7 @@ impl IdentityServices {
             super::oidc::validate_workloads(config, routing)?;
         }
         let oidc =
-            pnpr_auth::oidc::OidcState::new(&config.identity.auth.oidc, &config.http.public_url)?;
+            pnpr_auth::oidc::OidcState::new(&config.identity.auth.oidc, &config.http.public_url())?;
         Ok(Self {
             last_used: pnpr_auth::LastUsedWriter::new(Arc::clone(&auth.tokens)),
             auth,

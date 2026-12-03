@@ -15,7 +15,7 @@ fn every_clap_command_has_a_webcontainer_classification() {
         .map(|line| {
             let fields = line.split('\t').collect::<Vec<_>>();
             assert_eq!(fields.len(), 3, "invalid command inventory row: {line}");
-            assert!(matches!(fields[1], "partial" | "routed" | "none"));
+            assert!(matches!(fields[1], "complete" | "partial" | "routed" | "none"));
             assert!(
                 fields[0].starts_with("mode:") || fields[1] != "none",
                 "every CLI command must be exercised by the WebContainer routing audit: {line}",
@@ -52,7 +52,10 @@ fn every_clap_command_has_a_webcontainer_classification() {
     for (classification, expected) in [
         ("host-blocked", BTreeSet::from(["pack-app"])),
         ("implementation-gap", BTreeSet::from(["self-update", "setup", "with"])),
-        ("host-limited", BTreeSet::from(["bugs", "docs", "env", "login", "repo", "runtime"])),
+        (
+            "host-limited",
+            BTreeSet::from(["bugs", "docs", "env", "login", "patch-commit", "repo", "runtime"]),
+        ),
     ] {
         assert_eq!(
             classifications
@@ -86,6 +89,8 @@ fn every_clap_command_has_a_webcontainer_classification() {
             "mode:metadata-rollback",
             "mode:native-dependency-builds",
             "mode:package-manager-version-switch",
+            "mode:patch-commit-binary-files",
+            "mode:patch-commit-text-files",
             "mode:permission-inheritance-race",
             "mode:pnpm-pm-dispatch",
             "mode:pnpmfile-hooks",

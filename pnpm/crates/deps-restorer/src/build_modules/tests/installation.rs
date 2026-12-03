@@ -252,7 +252,7 @@ fn do_not_fail_on_optional_dep_with_failing_postinstall() {
     let ignored = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -331,7 +331,7 @@ fn do_not_fail_on_optional_dep_with_failing_postinstall() {
 ///
 /// The resolver folds reachability ALL-paths-optional, so a package
 /// reachable through any non-optional edge has
-/// `snapshots[...].optional = false` in the lockfile. `BuildModules`
+/// `snapshots[...].optional = false` in the lockfile. [`BuildModules`]
 /// then propagates the build failure rather than swallowing it.
 /// Pacquet trusts the precomputed flag; this test pins the
 /// propagation branch by supplying the fixture with `optional:
@@ -356,7 +356,7 @@ pub(super) fn fail_when_failing_postinstall_is_required() {
     let err = BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: None,
             read: true,
             write: false,
@@ -415,7 +415,7 @@ pub(super) fn fail_when_failing_postinstall_is_required() {
     assert!(matches!(err, crate::build_modules::BuildModulesError::LifecycleScript(_)));
 }
 /// Counterpart of the WRITE-path test: with `side_effects_cache_write
-/// = false`, the same fixture's row must come out of `BuildModules`
+/// = false`, the same fixture's row must come out of [`BuildModules`]
 /// with `side_effects = None`.
 #[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
@@ -491,7 +491,7 @@ async fn write_path_disabled_skips_upload() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: Some("darwin;arm64;node20"),
             read: true,
             write: false,
@@ -566,7 +566,7 @@ async fn write_path_disabled_skips_upload() {
 /// `UploadError::AddFilesFromDir`. We force that failure by having
 /// the postinstall script create a 0-permission file in the
 /// package directory: `add_files_from_dir` then fails to `fs::read`
-/// it, returning an error that `BuildModules` swallows with
+/// it, returning an error that [`BuildModules`] swallows with
 /// `tracing::warn!`. The install completes, the postinstall-generated
 /// artifact is on disk, and the build keeps going.
 #[cfg(unix)]
@@ -648,7 +648,7 @@ async fn upload_error_does_not_interrupt_install() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects { overlays: None, rows: None },
+            side_effects: crate::CachedSideEffects { overlays: None },
             engine_name: Some("darwin;arm64;node20"),
             read: true,
             write: true,

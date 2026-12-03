@@ -16,11 +16,14 @@
 //! its own subdomain or path, place a key at that host or prefix in
 //! `.npmrc`; if it redirects across hosts, no header is attached.
 
+pub(crate) use redaction::url_without_secrets;
 pub use redaction::{
+    has_http_scheme,
     hide_auth_information,
     redact_and_sanitize,
     redact_and_sanitize_multiline,
     redact_npm_auth_key,
+    redact_specifier_for_display,
     redact_url_credentials,
     redact_url_for_display,
 };

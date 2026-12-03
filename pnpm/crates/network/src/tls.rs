@@ -84,20 +84,7 @@ pub struct TlsConfig {
     pub local_address: Option<IpAddr>,
 }
 
-/// Build-time error returned by [`crate::ThrottledClient::for_installs`]
-/// when configured TLS material is invalid.
-///
-/// pnpm does not define `ERR_PNPM_INVALID_CERT` / `ERR_PNPM_INVALID_KEY`
-/// error codes, invalid PEM surfaces as a raw `tls.createSecureContext`
-/// throw. Pacquet reports the same failure up-front because reqwest's
-/// `Identity::from_pem` returns the error there. Diagnostic messages
-/// are plain prose; no code attribute is emitted so reviewers can see
-/// at a glance that this is a pacquet-only diagnostic, not a pnpm
-/// error code.
-///
-/// A `ca` entry is not part of this surface: Node ignores CA material
-/// it cannot read, so pacquet drops the entry rather than fail the
-/// install (pnpm/pnpm#14646).
+/// Failure to build an HTTP client with its configured TLS settings.
 #[derive(Debug, derive_more::Display, derive_more::Error, miette::Diagnostic)]
 #[non_exhaustive]
 pub enum TlsError {
@@ -107,7 +94,41 @@ pub enum TlsError {
     /// those formats (corrupt, base64-mangled, missing the
     /// `-----BEGIN…-----` armor, etc.).
     #[display("Invalid client TLS cert/key: {reason}")]
-    InvalidClientIdentity { reason: String },
+    InvalidClientIdentity {
+        #[error(source)]
+        reason: reqwest::Error,
+    },
+    /// reqwest rejected the assembled client configuration, with both
+    /// the platform trust store and the bundled Mozilla roots. The
+    /// platform attempt is the source (it is the one that describes
+    /// the environment); the retry's own failure is spelled out too,
+    /// since the two can differ.
+    #[display("Failed to build the HTTP client (retry with bundled CA roots: {bundled})")]
+    ClientBuild {
+        #[error(source)]
+        platform: reqwest::Error,
+        bundled: reqwest::Error,
+    },
+}
+
+impl TlsError {
+    pub(crate) fn for_registry(self, registry: &str, request_url: &str) -> reqwest::Error {
+        let error = match self {
+            Self::InvalidClientIdentity { reason } => reason,
+            Self::ClientBuild { platform, bundled } => {
+                tracing::warn!(error = ?bundled, "Registry TLS client also failed with bundled CA roots");
+                platform
+            }
+        };
+        let url = reqwest::Url::parse(request_url)
+            .and_then(|base| base.join(registry))
+            .ok()
+            .and_then(crate::auth::url_without_secrets);
+        match url {
+            Some(url) => error.with_url(url),
+            None => error,
+        }
+    }
 }
 
 /// Per-registry TLS overrides keyed by nerf-darted registry URI.
@@ -216,15 +237,28 @@ impl PerRegistryTls {
 
     /// Derive a routing table that answers [`Self::pick_for_url`]
     /// identically but carries `map_value`'s output per route.
-    pub(crate) fn try_map<Mapped, MapError>(
+    pub(crate) fn map<Mapped>(
         &self,
-        map_value: impl FnMut(&RegistryTls) -> Result<Mapped, MapError>,
-    ) -> Result<PerRegistryMap<Mapped>, MapError> {
-        self.by_uri.try_map(map_value)
+        map_value: impl FnMut(&RegistryTls) -> Mapped,
+    ) -> PerRegistryMap<Mapped> {
+        self.by_uri.map(map_value)
     }
 }
 
 impl<Value> PerRegistryMap<Value> {
+    pub(super) fn map<Mapped>(
+        &self,
+        mut map_value: impl FnMut(&Value) -> Mapped,
+    ) -> PerRegistryMap<Mapped> {
+        PerRegistryMap {
+            by_uri: self.by_uri
+                .iter()
+                .map(|(key, value)| (key.clone(), map_value(value)))
+                .collect(),
+            max_parts: self.max_parts,
+        }
+    }
+
     fn from_map(by_uri: HashMap<String, Value>) -> Self {
         let max_parts = by_uri
             .keys()
@@ -238,13 +272,9 @@ impl<Value> PerRegistryMap<Value> {
         self.by_uri.is_empty()
     }
 
-    pub(crate) fn pick_value_for_url(&self, url: &str) -> Option<&Value> {
-        self.pick_for_url(url).map(|(_, value)| value)
-    }
-
     /// Step numbers below index the chain documented on
     /// [`PerRegistryTls::pick_for_url`].
-    fn pick_for_url(&self, url: &str) -> Option<(&str, &Value)> {
+    pub(crate) fn pick_for_url(&self, url: &str) -> Option<(&str, &Value)> {
         if self.by_uri.is_empty() {
             return None;
         }
@@ -296,17 +326,6 @@ impl<Value> PerRegistryMap<Value> {
 
     fn get(&self, key: &str) -> Option<&Value> {
         self.by_uri.get(key)
-    }
-
-    fn try_map<Mapped, MapError>(
-        &self,
-        mut map_value: impl FnMut(&Value) -> Result<Mapped, MapError>,
-    ) -> Result<PerRegistryMap<Mapped>, MapError> {
-        let by_uri = self.by_uri
-            .iter()
-            .map(|(key, value)| Ok((key.clone(), map_value(value)?)))
-            .collect::<Result<_, MapError>>()?;
-        Ok(PerRegistryMap { by_uri, max_parts: self.max_parts })
     }
 }
 

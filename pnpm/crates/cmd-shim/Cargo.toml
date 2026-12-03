@@ -13,6 +13,7 @@ repository.workspace = true
 [dependencies]
 pnpm-fs = { workspace = true }
 pnpm-package-manifest = { workspace = true }
+pnpm-package-name = { workspace = true }
 
 derive_more = { workspace = true }
 dunce = { workspace = true }
@@ -26,6 +27,7 @@ tracing = { workspace = true }
 walkdir = { workspace = true }
 
 [dev-dependencies]
+pnpm-testing-utils = { workspace = true }
 command-extra = { workspace = true }
 tempfile = { workspace = true }
 shell-words = { workspace = true }

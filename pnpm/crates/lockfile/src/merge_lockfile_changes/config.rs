@@ -13,8 +13,8 @@ use super::{
 };
 
 /// A merged graph is no resolution's output, so it records no
-/// [`crate::ResolutionSettings`] and no `projectScopedOptionalPeers`, and
-/// the next install that expects them re-resolves it.
+/// [`crate::ResolutionSettings`], and the next install that expects them
+/// re-resolves it.
 pub(super) fn merge_settings(
     ours: Option<&LockfileSettings>,
     theirs: Option<&LockfileSettings>,
@@ -29,20 +29,51 @@ pub(super) fn merge_settings(
             exclude_links_from_lockfile: ours.exclude_links_from_lockfile
                 || theirs.exclude_links_from_lockfile,
             add_missing_peer_types: ours.add_missing_peer_types.or(theirs.add_missing_peer_types),
-            project_scoped_optional_peers: None,
             inject_workspace_packages: ours.inject_workspace_packages
                 || theirs.inject_workspace_packages,
             peers_suffix_max_length: ours.peers_suffix_max_length
                 .or(theirs.peers_suffix_max_length),
             integrity_target: ours.integrity_target,
+            resolve_platforms: ours.resolve_platforms.clone(),
+            gh_release_tools: None,
             resolution: crate::ResolutionSettings::default(),
         }),
     };
+    let equal_coverage = ours.and_then(|settings| settings.resolve_platforms.as_ref())
+        == theirs.and_then(|settings| settings.resolve_platforms.as_ref());
     merged.map(|settings| LockfileSettings {
-        project_scoped_optional_peers: None,
+        // An empty list cannot be configured and makes a mixed graph stale for every policy.
+        resolve_platforms: if equal_coverage {
+            settings.resolve_platforms
+        } else {
+            Some(Vec::new())
+        },
+        gh_release_tools: merged_release_tools(ours, theirs),
         resolution: crate::ResolutionSettings::default(),
         ..settings
     })
+}
+
+/// The `ghReleaseTools` hash of each repository either side records. A
+/// repository the sides disagree on, or that only one of them records, gets
+/// an empty hash. No entry hashes to it, so the next install resolves the
+/// repository's tools again whatever the configuration says about it.
+fn merged_release_tools(
+    ours: Option<&LockfileSettings>,
+    theirs: Option<&LockfileSettings>,
+) -> Option<BTreeMap<String, String>> {
+    let empty = BTreeMap::new();
+    let ours = recorded_release_tools(ours).unwrap_or(&empty);
+    let theirs = recorded_release_tools(theirs).unwrap_or(&empty);
+    let merged: BTreeMap<String, String> = ours
+        .iter()
+        .chain(theirs)
+        .map(|(repository, hash)| {
+            let agreed = ours.get(repository) == theirs.get(repository);
+            (repository.clone(), if agreed { hash.clone() } else { String::new() })
+        })
+        .collect();
+    (!merged.is_empty()).then_some(merged)
 }
 
 pub(super) fn merge_catalogs(
@@ -131,4 +162,10 @@ pub(super) fn merge_time(
             (!merged.is_empty()).then_some(merged)
         }
     }
+}
+
+fn recorded_release_tools(
+    settings: Option<&LockfileSettings>,
+) -> Option<&BTreeMap<String, String>> {
+    settings?.gh_release_tools.as_ref()
 }

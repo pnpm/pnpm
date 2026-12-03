@@ -157,7 +157,7 @@ impl InstallPipeline {
                 &http_client,
             )
             .await?;
-            job.run::<Reporter>(family.plan, lockfile, http_client, prepared).await?;
+            Box::pin(job.run::<Reporter>(family.plan, lockfile, http_client, prepared)).await?;
             return Ok(cfg);
         }
         self.run_with_ecosystems::<Reporter>(family, lockfile, http_client).await

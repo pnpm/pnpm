@@ -43,12 +43,50 @@ pub struct Entry<'a, R: 'a + Read> {
     _ignored: marker::PhantomData<&'a Archive<R>>,
 }
 
+pub(crate) enum EntryPax {
+    Raw(Vec<u8>),
+    Parsed(Box<crate::agreement::PaxHeader>),
+}
+
+impl EntryPax {
+    fn records(&self) -> &[u8] {
+        match self {
+            Self::Raw(bytes) => bytes,
+            Self::Parsed(pax) => &pax.records,
+        }
+    }
+
+    fn path(&self) -> Option<&[u8]> {
+        match self {
+            Self::Parsed(pax) => pax.path.as_deref(),
+            Self::Raw(bytes) => Self::raw_value(bytes, b"path"),
+        }
+    }
+
+    fn link_path(&self) -> Option<&[u8]> {
+        match self {
+            Self::Parsed(pax) => pax.link_path.as_deref(),
+            Self::Raw(bytes) => Self::raw_value(bytes, b"linkpath"),
+        }
+    }
+
+    fn raw_value<'a>(bytes: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
+        PaxExtensions::new(bytes)
+            .filter_map(Result::ok)
+            .find(|record| record.key_bytes() == key)
+            .map(|record| record.value_bytes())
+    }
+}
+
 // private implementation detail of `Entry`, but concrete (no type parameters)
 // and also all-public to be constructed from other modules.
 pub struct EntryFields<'a> {
     pub long_pathname: Option<Vec<u8>>,
     pub long_linkname: Option<Vec<u8>>,
-    pub pax_extensions: Option<Vec<u8>>,
+    /// The path and link name in the header's own fields, when the archive
+    /// decodes them as node-tar does.
+    pub header_names: Option<(Vec<u8>, Option<Vec<u8>>)>,
+    pub(crate) pax_extensions: Option<EntryPax>,
     pub mask: u32,
     pub header: Header,
     pub size: u64,
@@ -330,16 +368,13 @@ impl<'a> EntryFields<'a> {
                 }
             }
             None => {
-                if let Some(ref pax) = self.pax_extensions {
-                    let pax = PaxExtensions::new(pax)
-                        .filter_map(|f| f.ok())
-                        .find(|f| f.key_bytes() == b"path")
-                        .map(|f| f.value_bytes());
-                    if let Some(field) = pax {
-                        return Cow::Borrowed(field);
-                    }
+                if let Some(field) = self.pax_extensions.as_ref().and_then(EntryPax::path) {
+                    return Cow::Borrowed(field);
                 }
-                self.header.path_bytes()
+                match self.header_names {
+                    Some((ref path, _)) => Cow::Borrowed(path),
+                    None => self.header.path_bytes(),
+                }
             }
         }
     }
@@ -366,16 +401,13 @@ impl<'a> EntryFields<'a> {
                 }
             }
             None => {
-                if let Some(ref pax) = self.pax_extensions {
-                    let pax = PaxExtensions::new(pax)
-                        .filter_map(|f| f.ok())
-                        .find(|f| f.key_bytes() == b"linkpath")
-                        .map(|f| f.value_bytes());
-                    if let Some(field) = pax {
-                        return Some(Cow::Borrowed(field));
-                    }
+                if let Some(field) = self.pax_extensions.as_ref().and_then(EntryPax::link_path) {
+                    return Some(Cow::Borrowed(field));
                 }
-                self.header.link_name_bytes()
+                match self.header_names {
+                    Some((_, ref link_name)) => link_name.as_deref().map(Cow::Borrowed),
+                    None => self.header.link_name_bytes(),
+                }
             }
         }
     }
@@ -387,9 +419,14 @@ impl<'a> EntryFields<'a> {
             {
                 return Ok(None);
             }
-            self.pax_extensions = Some(self.read_all()?);
+            self.pax_extensions = Some(EntryPax::Raw(self.read_all()?));
         }
-        Ok(Some(PaxExtensions::new(self.pax_extensions.as_ref().unwrap())))
+        Ok(Some(PaxExtensions::new(
+            self.pax_extensions
+                .as_ref()
+                .unwrap()
+                .records(),
+        )))
     }
 
     fn unpack_in(&mut self, dst: &Path) -> io::Result<bool> {

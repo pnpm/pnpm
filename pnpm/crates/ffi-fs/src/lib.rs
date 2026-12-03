@@ -41,6 +41,7 @@ pub use dir_handle::{
     open_directory_for_traversal,
     open_file_at,
     open_file_at_without_blocking,
+    open_or_create_file_at,
     open_search_directory,
     read_link_at,
     remove_directory_at,
@@ -50,6 +51,8 @@ pub use dir_handle::{
     unlink_at,
 };
 pub use exchange::exchange_dirents;
+#[cfg(target_os = "macos")]
+pub use extended_attribute::has_extended_attribute;
 #[cfg(unix)]
 pub use fifo::create_fifo;
 pub use file_mode::FileMode;
@@ -94,6 +97,8 @@ mod dir_entries;
 #[cfg(unix)]
 mod dir_handle;
 mod exchange;
+#[cfg(target_os = "macos")]
+mod extended_attribute;
 #[cfg(unix)]
 mod fifo;
 mod file_mode;

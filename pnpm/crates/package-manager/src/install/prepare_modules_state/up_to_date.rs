@@ -197,6 +197,12 @@ fn build_state_unchanged(
         // hashes its slots on the set, so a flipped decision leaves the
         // tree in a slot this install would no longer produce.
         && !recorded_allow_builds_differ(modules, config)
+        // The linked builds were made for the target the recorded
+        // `sideEffectsCache.key` names.
+        && crate::install_state::recorded_side_effects_cache_key_matches(
+            context.recorded.state,
+            config,
+        )
         // A global virtual store keeps a build an `--ignore-scripts`
         // install withheld in the slot of the unbuilt package, so the tree
         // moves to the built slot only through materialization.
@@ -322,21 +328,14 @@ pub(super) fn refresh_up_to_date_workspace<Reporter: self::Reporter>(
         filesystem_now_ms: filesystem_now_ms_in_modules(
             &context.tree.config.workspace_state_modules_dir(context.tree.workspace_root),
         ),
-        carried: crate::install::CarriedSettings {
-            trust_lockfile: context.verification.trust_lockfile,
-            established_auto_dedupe: context.carried_state.recorded_auto_dedupe,
-            registry_keys_verified: crate::install::registry_keys_current(
-                context.tree.config,
-                Some(context.wanted_lockfile),
-            ),
-            registry_routes: Some(crate::install_state::recorded_registry_routes_after_install(
-                context.tree.config,
-                context.carried_state.recorded_registry_routes.as_ref(),
-                Some(context.wanted_lockfile),
-                crate::install_state::ResolvedImporters::None,
-            )),
-            kept_settings: None,
-        },
+        carried: crate::install::CarriedSettings::after_install(
+            context.tree.config,
+            Some(context.wanted_lockfile),
+            context.carried_state.recorded_registry_routes.as_ref(),
+            crate::install_state::ResolvedImporters::None,
+            context.verification.trust_lockfile,
+            context.carried_state.recorded_auto_dedupe,
+        ),
         vouched: &crate::install_state::validation::Vouched::All,
     });
     update_workspace_state_or_warn::<Reporter>(

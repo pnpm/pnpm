@@ -188,7 +188,7 @@ async fn waiting_for_the_token_permit_does_not_spend_the_blob_budget() {
     // permit while the token request waits for it.
     let hold_permit = async {
         tokio::time::sleep(Duration::from_millis(50)).await;
-        let held = upstream.http.client.acquire_for_url(&base).await;
+        let held = upstream.http.client.acquire_for_url(&base).await.expect("registry client");
         tokio::time::sleep(Duration::from_millis(400)).await;
         drop(held);
     };

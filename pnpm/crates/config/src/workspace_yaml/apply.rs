@@ -254,12 +254,7 @@ impl WorkspaceSettings {
                 config.apply_side_effects_cache_shorthand(enabled);
             }
             Some(SideEffectsCacheSetting::Settings(settings)) => {
-                config.side_effects_cache_read_setting = Some(settings.read.unwrap_or(true));
-                config.side_effects_cache_write_setting = Some(settings.write.unwrap_or(true));
-                if let Some(remote) = settings.remote {
-                    config.remote_side_effects_cache.get_or_insert_default().overlay(remote);
-                }
-                overlay_some(&mut config.side_effects_cache_exclude, settings.exclude);
+                config.apply_side_effects_cache_settings(*settings);
             }
             None => {}
         }
@@ -380,6 +375,9 @@ impl WorkspaceSettings {
         }
         if let Some(v) = self.package_extensions.take() {
             config.package_extensions = (!v.is_empty()).then_some(v);
+        }
+        if let Some(v) = self.gh_release_tools.take() {
+            config.gh_release_tools = (!v.is_empty()).then_some(v);
         }
         if let Some(v) = self.package_configs.take() {
             let record = v.into_record();

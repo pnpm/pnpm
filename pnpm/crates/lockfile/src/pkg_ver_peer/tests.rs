@@ -148,6 +148,34 @@ fn parse_runtime_prefix_round_trips() {
     assert_eq!(parsed.to_string(), "runtime:22.0.0");
 }
 
+/// A registry tool's version part names the tool before its version, since
+/// a registry name has slashes a package name cannot have.
+#[test]
+fn a_registry_tool_names_itself_in_the_version_part() {
+    let parsed: PkgVerPeer = "aqua:jqlang/jq@1.8.2".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Aqua);
+    assert!(parsed.prefix().is_tool());
+    assert_eq!(parsed.registry_tool(), Some(("jqlang/jq", "1.8.2")));
+    assert_eq!(parsed.version_semver(), None);
+    assert_eq!(parsed.to_string(), "aqua:jqlang/jq@1.8.2");
+    let nested: PkgVerPeer = "aqua:kubernetes/kubernetes/kubectl@1.31.14".parse().unwrap();
+    assert_eq!(nested.registry_tool(), Some(("kubernetes/kubernetes/kubectl", "1.31.14")));
+    for other in ["runtime:22.0.0", "runtime:rc", "runtime:jqlang/jq@1.8.2", "jqlang/jq@1.8.2"] {
+        let parsed: PkgVerPeer = other.parse().expect("parse version");
+        assert_eq!(parsed.registry_tool(), None, "{other}");
+    }
+}
+
+#[test]
+fn a_github_release_tool_names_its_repository_in_the_version_part() {
+    let parsed: PkgVerPeer =
+        "gh-release:mitsuhiko/insta@1.49.0".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::GhRelease);
+    assert!(parsed.prefix().is_tool());
+    assert_eq!(parsed.registry_tool(), Some(("mitsuhiko/insta", "1.49.0")));
+    assert_eq!(parsed.to_string(), "gh-release:mitsuhiko/insta@1.49.0");
+}
+
 /// The `runtime:` prefix composes with the peer-dependency suffix.
 /// In real lockfiles a runtime entry never carries a peer (pnpm
 /// doesn't write one), but pacquet's parser doesn't need to make
@@ -340,4 +368,18 @@ fn file_directory_parentheses_round_trip_with_peer_groups() {
         assert_eq!(parsed.peer(), "(patch_hash=abc)(@example/peer@1.0.0)");
         assert_eq!(parsed.to_string(), key);
     }
+}
+
+#[test]
+fn tool_prefix_reads_as_runtime() {
+    let parsed: PkgVerPeer = "tool:22.0.0(node@22.0.0)".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Runtime);
+    assert_eq!(parsed.version_semver(), Some(&"22.0.0".parse::<Version>().unwrap()));
+    assert_eq!(parsed.peer(), "(node@22.0.0)");
+    assert_eq!(parsed, "runtime:22.0.0(node@22.0.0)".parse().unwrap());
+    assert_eq!(parsed.to_string(), "runtime:22.0.0(node@22.0.0)");
+    assert!(matches!(
+        "tool:file:packages/pkg".parse::<PkgVerPeer>(),
+        Err(ParsePkgVerPeerError::ConflictingSchemes),
+    ));
 }

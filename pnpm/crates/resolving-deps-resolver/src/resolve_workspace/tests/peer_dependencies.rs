@@ -24,7 +24,6 @@ use super::{
     table_entry,
     workspace_opts,
 };
-use crate::PeerDependentsDedupe;
 use std::collections::BTreeMap;
 
 #[tokio::test]
@@ -107,7 +106,7 @@ async fn workspace_root_direct_deps_resolve_child_importer_peers() {
 }
 
 #[tokio::test]
-async fn local_workspace_package_version_can_satisfy_another_importers_optional_peer() {
+async fn another_importers_local_workspace_package_does_not_supply_an_optional_peer() {
     let mut table = HashMap::default();
     table.insert(
         ("needs-opt".to_string(), "1.0.0".to_string()),
@@ -147,7 +146,7 @@ async fn local_workspace_package_version_can_satisfy_another_importers_optional_
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = PeerDependentsDedupe::On;
+    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
@@ -162,12 +161,9 @@ async fn local_workspace_package_version_can_satisfy_another_importers_optional_
     let direct = result.peers.direct_dependencies_by_importer.get("pkg-a").expect("pkg-a");
     assert_eq!(
         direct.get("needs-opt").map(std::string::ToString::to_string),
-        Some("needs-opt@1.0.0(opt@1.0.0)".to_string()),
+        Some("needs-opt@1.0.0".to_string()),
     );
-    assert_eq!(
-        direct.get("opt").map(std::string::ToString::to_string),
-        Some("opt@1.0.0".to_string()),
-    );
+    assert_eq!(direct.get("opt"), None);
 }
 
 /// `needs-opt` has an optional peer `opt`. `provider` depends on `opt`,
@@ -227,10 +223,7 @@ fn optional_peer_table() -> HashMap<(String, String), pnpm_resolving_resolver_ba
 }
 
 /// `pkg-b` depends on `opt`. Returns how `pkg-a`'s `needs-opt` resolved.
-async fn resolve_optional_peer_of_pkg_a(
-    pkg_a_deps: serde_json::Value,
-    dedupe: PeerDependentsDedupe,
-) -> String {
+async fn resolve_optional_peer_of_pkg_a(pkg_a_deps: serde_json::Value, dedupe: bool) -> String {
     resolve_optional_peer_of_pkg_a_beside(pkg_a_deps, serde_json::json!({ "opt": "1.0.0" }), dedupe)
         .await
 }
@@ -238,7 +231,7 @@ async fn resolve_optional_peer_of_pkg_a(
 async fn resolve_optional_peer_of_pkg_a_beside(
     pkg_a_deps: serde_json::Value,
     pkg_b_deps: serde_json::Value,
-    dedupe: PeerDependentsDedupe,
+    dedupe: bool,
 ) -> String {
     let resolver =
         RecordingResolver { table: optional_peer_table(), seen: Mutex::new(HashMap::default()) };
@@ -269,69 +262,38 @@ async fn resolve_optional_peer_of_pkg_a_beside(
 
 /// <https://github.com/orgs/pnpm/discussions/16666>
 #[tokio::test]
-async fn without_dedupe_peer_dependents_another_importers_version_does_not_supply_an_optional_peer()
-{
-    let resolved = resolve_optional_peer_of_pkg_a(
-        serde_json::json!({ "needs-opt": "1.0.0" }),
-        PeerDependentsDedupe::Off,
-    )
-    .await;
-    assert_eq!(resolved, "needs-opt@1.0.0");
+async fn another_importers_version_does_not_supply_an_optional_peer() {
+    for dedupe in [false, true] {
+        let resolved =
+            resolve_optional_peer_of_pkg_a(serde_json::json!({ "needs-opt": "1.0.0" }), dedupe)
+                .await;
+        assert_eq!(resolved, "needs-opt@1.0.0", "dedupePeerDependents: {dedupe}");
+    }
 }
 
 #[tokio::test]
-async fn with_dedupe_peer_dependents_another_importers_version_supplies_an_optional_peer() {
-    let resolved = resolve_optional_peer_of_pkg_a(
-        serde_json::json!({ "needs-opt": "1.0.0" }),
-        PeerDependentsDedupe::On,
-    )
-    .await;
-    assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)");
-}
-
-#[tokio::test]
-async fn without_dedupe_peer_dependents_the_importers_own_dependencies_supply_an_optional_peer() {
-    let resolved = resolve_optional_peer_of_pkg_a(
-        serde_json::json!({ "needs-opt": "1.0.0", "provider": "1.0.0" }),
-        PeerDependentsDedupe::Off,
-    )
-    .await;
-    assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)");
-}
-
-#[tokio::test]
-async fn project_scoped_optional_peers_keep_another_importers_version_from_supplying_an_optional_peer()
- {
-    let resolved = resolve_optional_peer_of_pkg_a(
-        serde_json::json!({ "needs-opt": "1.0.0" }),
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
-    )
-    .await;
-    assert_eq!(resolved, "needs-opt@1.0.0");
+async fn the_importers_own_dependencies_supply_an_optional_peer() {
+    for dedupe in [false, true] {
+        let resolved = resolve_optional_peer_of_pkg_a(
+            serde_json::json!({ "needs-opt": "1.0.0", "provider": "1.0.0" }),
+            dedupe,
+        )
+        .await;
+        assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)", "dedupePeerDependents: {dedupe}");
+    }
 }
 
 /// `pkg-b` resolves `needs-opt` with the peer, and deduplication must not
 /// hand that variant to `pkg-a`.
 #[tokio::test]
-async fn project_scoped_optional_peers_survive_peer_dependents_deduplication() {
+async fn optional_peers_stay_project_scoped_through_peer_dependents_deduplication() {
     let resolved = resolve_optional_peer_of_pkg_a_beside(
         serde_json::json!({ "needs-opt": "1.0.0" }),
         serde_json::json!({ "needs-opt": "1.0.0", "opt": "1.0.0" }),
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
+        true,
     )
     .await;
     assert_eq!(resolved, "needs-opt@1.0.0");
-}
-
-#[tokio::test]
-async fn project_scoped_optional_peers_let_the_importers_own_dependencies_supply_an_optional_peer()
-{
-    let resolved = resolve_optional_peer_of_pkg_a(
-        serde_json::json!({ "needs-opt": "1.0.0", "provider": "1.0.0" }),
-        PeerDependentsDedupe::OnWithProjectScopedOptionalPeers,
-    )
-    .await;
-    assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)");
 }
 
 /// A workspace package resolved without a registry `name_ver` still
@@ -341,7 +303,7 @@ async fn without_dedupe_peer_dependents_a_workspace_package_in_the_importers_own
  {
     let resolved = resolve_optional_peer_of_pkg_a(
         serde_json::json!({ "needs-opt": "1.0.0", "workspace-carrier": "1.0.0" }),
-        PeerDependentsDedupe::Off,
+        false,
     )
     .await;
     assert!(resolved.starts_with("needs-opt@1.0.0(opt@"), "{resolved}");
@@ -591,7 +553,14 @@ async fn a_workspace_path_root_dep_is_not_offered_as_a_peer_provider() {
 /// to a registry dependency of the root.
 #[tokio::test]
 async fn a_link_root_dep_provides_the_peer_at_the_linked_packages_version() {
-    link_root_dep_peer_provider(Some("1.2.3"), "real-peer@1.2.3").await;
+    link_root_dep_peer_provider("package.json", Some("1.2.3"), "real-peer@1.2.3").await;
+}
+
+#[tokio::test]
+async fn a_link_root_dep_with_a_yaml_or_json5_manifest_provides_the_peer() {
+    for basename in ["package.yaml", "package.json5"] {
+        link_root_dep_peer_provider(basename, Some("1.2.3"), "real-peer@1.2.3").await;
+    }
 }
 
 /// Nothing stands in for the path when the target names no version, so the
@@ -599,7 +568,7 @@ async fn a_link_root_dep_provides_the_peer_at_the_linked_packages_version() {
 /// path itself must never survive as the specifier.
 #[tokio::test]
 async fn a_versionless_link_root_dep_is_not_offered_as_a_peer_provider() {
-    link_root_dep_peer_provider(None, "real-peer@1.9.9").await;
+    link_root_dep_peer_provider("package.json", None, "real-peer@1.9.9").await;
 }
 
 /// A `workspace:` range selects the same workspace package from every
@@ -1059,7 +1028,7 @@ async fn resolve_needs_carrier_of_pkg_a(pkg_a_y: &str) -> String {
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = PeerDependentsDedupe::On;
+    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
@@ -1072,24 +1041,18 @@ async fn resolve_needs_carrier_of_pkg_a(pkg_a_y: &str) -> String {
     result.peers.direct_dependencies_by_importer["pkg-a"]["needs-carrier"].to_string()
 }
 
-/// <https://github.com/orgs/pnpm/discussions/17718>
+/// <https://github.com/orgs/pnpm/discussions/17718>: only `pkg-b`
+/// resolves `carrier`, so it never reaches `pkg-a`, whatever the required
+/// peers it brings in accept.
 #[tokio::test]
-async fn an_optional_peer_is_not_supplied_when_a_required_peer_it_brings_in_rejects_the_importers_version()
- {
-    assert_eq!(resolve_needs_carrier_of_pkg_a("1.0.0").await, "needs-carrier@1.0.0");
+async fn an_optional_peer_from_another_project_is_not_supplied_with_its_required_peers() {
+    for pkg_a_y in ["1.0.0", "2.0.0"] {
+        assert_eq!(resolve_needs_carrier_of_pkg_a(pkg_a_y).await, "needs-carrier@1.0.0");
+    }
 }
 
 #[tokio::test]
-async fn an_optional_peer_is_supplied_when_the_required_peers_it_brings_in_accept_the_importers_versions()
- {
-    assert!(
-        resolve_needs_carrier_of_pkg_a("2.0.0").await
-            .starts_with("needs-carrier@1.0.0(carrier@1.0.0"),
-    );
-}
-
-#[tokio::test]
-async fn project_scoped_optional_peers_stay_unbound_across_cyclic_peer_variants() {
+async fn optional_peers_stay_unbound_across_cyclic_peer_variants() {
     let mut table = HashMap::default();
     let manifests = [
         serde_json::json!({
@@ -1153,14 +1116,13 @@ async fn project_scoped_optional_peers_stay_unbound_across_cyclic_peer_variants(
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = PeerDependentsDedupe::OnWithProjectScopedOptionalPeers;
+    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
         next += 1;
         let mut importer = importer_opts(dir, None);
-        importer.peers.dedupe_peer_dependents =
-            PeerDependentsDedupe::OnWithProjectScopedOptionalPeers;
+        importer.peers.dedupe_peer_dependents = true;
         importer
     })
     .await
@@ -1189,7 +1151,7 @@ async fn project_scoped_optional_peers_stay_unbound_across_cyclic_peer_variants(
 async fn resolve_linters(
     linter_plugin_range: &str,
     importer_deps: &[(&str, serde_json::Value)],
-    dedupe: PeerDependentsDedupe,
+    dedupe: bool,
 ) -> BTreeMap<String, String> {
     let mut table = HashMap::default();
     let manifests = [
@@ -1261,7 +1223,7 @@ async fn resolve_linter_beside_hoisted_plugin(linter_plugin_range: &str) -> Stri
     let linters = resolve_linters(
         linter_plugin_range,
         &[(".", serde_json::json!({ "linter": "2.0.0", "toolkit": "1.0.0" }))],
-        PeerDependentsDedupe::On,
+        true,
     )
     .await;
     linters["."].clone()
@@ -1300,7 +1262,7 @@ async fn another_importers_hoist_does_not_change_a_declared_optional_peer_provid
                 (first, linter_importer_deps(first)),
                 (second, linter_importer_deps(second)),
             ],
-            PeerDependentsDedupe::Off,
+            false,
         )
         .await;
         assert_eq!(linters["a"], "linter@2.0.0", "{first} walked first");
@@ -1318,7 +1280,7 @@ async fn a_cached_binding_to_a_declared_provider_does_not_bind_an_optional_peer_
             ".",
             serde_json::json!({ "a-wrapper": "1.0.0", "linter": "2.0.0", "toolkit": "1.0.0" }),
         )],
-        PeerDependentsDedupe::Off,
+        false,
     )
     .await;
     assert_eq!(linters["."], "linter@2.0.0");

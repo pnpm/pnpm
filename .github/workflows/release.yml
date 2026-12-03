@@ -843,6 +843,48 @@ jobs:
           test "$(command -v node-gyp)" = "$dist/node-gyp-bin/node-gyp"
           test "$npm_config_node_gyp" = "$dist/node_modules/node-gyp/bin/node-gyp.js"
           node-gyp --version
+          # Drive node-gyp's streamed header download, which extracts with the
+          # bundled tar, against a local dist server. 99.0.1 is an uncompressed
+          # archive, so the padding after its end arrives in the held-back chunk.
+          for version in 99.0.0 99.0.1; do
+            mkdir -p "dist/v$version" "node-v$version/include/node"
+            echo "/* $version */" > "node-v$version/include/node/example.h"
+          done
+          tar -czf dist/v99.0.0/node-v99.0.0-headers.tar.gz node-v99.0.0
+          tar -cf dist/v99.0.1/node-v99.0.1-headers.tar.gz node-v99.0.1
+          for version in 99.0.0 99.0.1; do
+            (cd "dist/v$version" && sha256sum "node-v$version-headers.tar.gz" > SHASUMS256.txt)
+          done
+          node -e '
+            const http = require("node:http")
+            const fs = require("node:fs")
+            const path = require("node:path")
+            http.createServer((req, res) => {
+              let body
+              try {
+                body = fs.readFileSync(path.join("dist", req.url))
+              } catch {
+                res.writeHead(404).end()
+                return
+              }
+              const split = Math.max(body.length - 1024, 0)
+              res.write(body.subarray(0, split))
+              setTimeout(() => res.end(body.subarray(split)), 200)
+            }).listen(0, "127.0.0.1", function () {
+              fs.writeFileSync("port", String(this.address().port))
+            })
+          ' &
+          server=$!
+          trap 'kill $server' EXIT
+          for _ in $(seq 100); do
+            [ -s port ] && break
+            kill -0 "$server"
+            sleep 0.1
+          done
+          for version in 99.0.0 99.0.1; do
+            node-gyp install --target="$version" --dist-url="http://127.0.0.1:$(cat port)" --devdir="$PWD/headers"
+            cmp "node-v$version/include/node/example.h" "headers/$version/include/node/example.h"
+          done
           SH
             "$smoke_dir/node_modules/pnpm/pnpm" run probe
           )
@@ -1227,7 +1269,7 @@ jobs:
         # scripts fetch them by these exact names. Draft so a maintainer
         # publishes it deliberately. The Tag workflow (update-latest.yml) moves
         # the "Latest" badge along with the npm `latest` dist-tag.
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5 # zizmor: ignore[superfluous-actions]
         with:
           draft: true
           prerelease: ${{ contains(needs.plan.outputs.rust_version, '-') }}
@@ -1289,7 +1331,7 @@ jobs:
           persist-credentials: false
 
       - name: Install cross
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cross
 
@@ -1830,7 +1872,7 @@ jobs:
         # byte-for-byte as attested there. Draft so a maintainer publishes it
         # deliberately; `make_latest: false` keeps a pnpr release off the
         # repository's "Latest" badge, which tracks the stable pnpm CLI.
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4 # zizmor: ignore[superfluous-actions]
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5 # zizmor: ignore[superfluous-actions]
         with:
           draft: true
           prerelease: ${{ contains(needs.plan.outputs.pnpr_version, '-') }}

@@ -58,7 +58,7 @@ pub struct WorkspacePeerResolutionOptions {
     /// Threaded into [`crate::WorkspacePeerSettings::dedupe_peer_dependents`],
     /// and overrides every per-importer
     /// [`crate::ImporterPeerOptions::dedupe_peer_dependents`].
-    pub dedupe_peer_dependents: crate::PeerDependentsDedupe,
+    pub dedupe_peer_dependents: bool,
     /// Threaded into
     /// [`crate::WorkspacePeerSettings::resolve_peers_from_workspace_root`].
     pub resolve_peers_from_workspace_root: bool,
@@ -77,6 +77,9 @@ pub struct WorkspacePeerResolutionOptions {
     /// setting is workspace-wide.
     pub auto_install_peers: bool,
 }
+
+pub type OptionalPlatformFilter =
+    Arc<dyn Fn(&pnpm_resolving_resolver_base::ResolveResult) -> bool + Send + Sync>;
 
 #[derive(Default)]
 pub struct WorkspaceResolveHooks {
@@ -163,6 +166,7 @@ pub struct WorkspaceVersionResolution {
 /// What the pass keeps for itself once the shared tree context has
 /// taken the hooks, logs and lockfile.
 pub(super) struct PassSettings {
+    pub(super) optional_platform_filter: Option<OptionalPlatformFilter>,
     /// The lockfile's recorded publish dates, taken only for the
     /// `time-based` pre-pass that reads them, a lockfile is untrusted
     /// input, so an install that will not consult the dates must not
@@ -184,6 +188,9 @@ impl WorkspaceResolveOptions {
         let max_snapshots = self.hooks.max_snapshots;
         let cancel = self.hooks.cancel.clone();
         let settings = PassSettings {
+            optional_platform_filter: self.hooks.manifests
+                .optional_platform_filter
+                .clone(),
             recorded_time,
             peers: self.peers,
             version: self.version,
@@ -193,6 +200,7 @@ impl WorkspaceResolveOptions {
         let workspace = WorkspaceTreeCtx::default()
             .with_shared_workspace_resolutions(self.share_workspace_resolutions)
             .with_hooks(self.hooks)
+            .with_platform_pruning()
             .with_lockfile_reuse(self.reuse)
             .with_allowed_deprecated_versions(self.allowed_deprecated_versions)
             .with_auto_install_peers(settings.peers.auto_install_peers)

@@ -1,5 +1,8 @@
 #!/usr/bin/env -S just --justfile
 
+# The tools `pnpm install:tools` installs from `.config/tools`.
+export PATH := join(justfile_directory(), ".config", "tools", "node_modules", ".bin") + (if os_family() == "windows" { ";" } else { ":" }) + env("PATH")
+
 _default:
   just --list -u
 
@@ -12,11 +15,28 @@ alias t := test
 # You can download the pre-compiled binary from <https://github.com/cargo-bins/cargo-binstall#installation>
 # or install via `cargo install cargo-binstall`
 init:
-  cargo binstall cargo-nextest cargo-watch cargo-insta typos-cli taplo-cli wasm-pack cargo-llvm-cov sccache@0.17.0 -y
+  # Fails on a platform that a tool has no download for; the tools are optional.
+  -pnpm install:tools
+  cargo binstall cargo-nextest cargo-watch cargo-insta taplo-cli wasm-pack cargo-llvm-cov sccache@0.17.0 -y
   # `cargo-fixit` has no prebuilt binaries, so install it from source
   # with `cargo install` (pinned) instead of `cargo binstall`.
   cargo install cargo-fixit@0.1.15 --locked
+  just _install-dylint
   node pnpm/scripts/rustfmt.mjs --install
+
+# pnpm builds both from source and runs `cargo-dylint` with a rustup of its
+# own. A copy in Cargo's bin directory would shadow them, so remove it.
+[unix]
+_install-dylint:
+  -cargo uninstall cargo-dylint dylint-link 2>/dev/null
+  pnpm add -g crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0
+
+# rustc starts `dylint-link` as its linker, and on Windows pnpm links it as a
+# `.cmd` file, which rustc cannot start. The prebuilt `cargo-dylint` binaries
+# fail to build the driver locally, so both are built from source.
+[windows]
+_install-dylint:
+  cargo install cargo-dylint@6.3.0 dylint-link@6.3.0 --locked --force
 
 # When ready, run the same CI commands
 ready:
@@ -136,10 +156,8 @@ lint:
 fix:
   cargo fixit --clippy --workspace --all-targets --allow-dirty --allow-staged
 
-# Run perfectionist dylint rules. Requires `cargo-dylint` and `dylint-link`
-# (install from source with `cargo install cargo-dylint dylint-link`; the
-# prebuilt binstall binaries fail to build the driver locally). The lint
-# library is pinned in `dylint.toml`.
+# Run perfectionist dylint rules. `just init` installs `cargo-dylint` and
+# `dylint-link`. The lint library is pinned in `dylint.toml`.
 dylint:
   env RUSTFLAGS="-D warnings" cargo dylint --all -- --all-targets --workspace
 

@@ -143,10 +143,13 @@ pub enum ArtifactSubject {
     WorkspaceTask { project: String, task: String },
 }
 
+/// The `node_major` of each platform below is `None` for a project whose
+/// side-effects cache key leaves the Node.js major out. Its tags then have no
+/// Node.js dimension, and never match a tag that has one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinuxGlibcPlatform<'a> {
     pub architecture: &'a str,
-    pub node_major: u32,
+    pub node_major: Option<u32>,
     pub glibc_major: u32,
     pub glibc_minor: u32,
 }
@@ -154,7 +157,7 @@ pub struct LinuxGlibcPlatform<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MacOsPlatform<'a> {
     pub architecture: &'a str,
-    pub node_major: u32,
+    pub node_major: Option<u32>,
     pub macos_major: u32,
     pub macos_minor: u32,
 }
@@ -162,7 +165,7 @@ pub struct MacOsPlatform<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowsPlatform<'a> {
     pub architecture: &'a str,
-    pub node_major: u32,
+    pub node_major: Option<u32>,
     pub windows_major: u32,
     pub windows_minor: u32,
     pub windows_build: u32,
@@ -212,15 +215,6 @@ pub struct ArtifactFile {
 pub struct ArtifactManifest {
     pub added: Vec<ArtifactFile>,
     pub deleted: Vec<String>,
-}
-
-impl ArtifactManifest {
-    /// Whether the artifact names no added and no deleted files, so
-    /// restoring it would change nothing inside the package directory.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.added.is_empty() && self.deleted.is_empty()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

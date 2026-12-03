@@ -91,7 +91,7 @@ impl NativeFetcherResult {
     }
 
     fn from_files(files_map: pnpm_fs::CasPaths, integrity: Option<String>) -> Self {
-        let manifest = pnpm_package_manifest::read_package_json_from_cas_paths(&files_map);
+        let manifest = pnpm_package_manifest::read_project_manifest_from_cas_paths(&files_map);
         let requires_build = pnpm_package_manifest::requires_build_from_cas_paths(&files_map);
         let bins = manifest
             .as_ref()
@@ -108,6 +108,9 @@ impl NativeFetcherResult {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -5,6 +5,7 @@ pub(crate) use runtime::{
 pub use runtime::{
     binary_store_index_key,
     host_platform_selector,
+    installed_binary_store_index_keys,
     runtime_platform_selector,
 };
 pub use tarball_resolution::{
@@ -17,6 +18,25 @@ pub(crate) use fetch::walk_directory;
 
 pub(crate) fn running_pnpm_execpath() -> Option<&'static std::path::Path> {
     PNPM_EXECPATH.as_deref()
+}
+
+/// How a git-hosted package's prepare scripts run under `config`.
+#[must_use]
+pub fn git_prepare_script_options(
+    config: &pnpm_config::Config,
+) -> pnpm_git_fetcher::PrepareScriptOptions<'_> {
+    pnpm_git_fetcher::PrepareScriptOptions {
+        ignore: config.ignore_scripts,
+        unsafe_perm: config.unsafe_perm,
+        user_agent: Some(&config.user_agent),
+        shell: None,
+        node_execpath: None,
+        npm_execpath: None,
+        running_pnpm: pnpm_git_fetcher::RunningPnpm {
+            execpath: running_pnpm_execpath(),
+            pm_on_fail: config.pm_on_fail.map(pnpm_config::PmOnFail::as_str),
+        },
+    }
 }
 
 mod fetch;
@@ -45,13 +65,11 @@ use std::{
     },
 };
 
-/// The running pnpm, which a git-hosted dependency's build is given so it
-/// can install with the package manager it asks for.
+/// The running pnpm.
 ///
-/// `None` when the executable is something other than pnpm itself (the
-/// Node.js addon runs this code inside `node`, where there is no pnpm
-/// binary to forward to) and the build then falls back to whatever
-/// package managers the host has installed.
+/// `None` when the executable is something other than pnpm itself: the
+/// Node.js addon runs this code inside `node`. Each use falls back as its
+/// own documentation says.
 static PNPM_EXECPATH: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     let path = pnpm_executor::current_pnpm_exe().ok()?;
     let stem = path.file_stem()?.to_str()?;

@@ -7,29 +7,58 @@
 // changesets added since PROSE_BASE (default: origin/main) are linted.
 import { spawnSync } from 'node:child_process'
 import console from 'node:console'
+import fs from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
+import { pathToFileURL } from 'node:url'
 
 const PATTERNS = ['*.md', '*.rs', '*.ts']
 const EXCLUDED = /(^|\/)(node_modules|vendor|fixtures|__fixtures__|\.fixtures|test-fixtures)\/|(^|\/)(CHANGELOG|LICENSE)\.md$|^\.changeset\//
 // Stays under the Windows command-line limit.
 const FILES_PER_RUN = 200
 
-const base = process.env.PROSE_BASE ?? 'origin/main'
-const files = [
-  ...git(['ls-files', '-z', '--', ...PATTERNS]).filter((file) => !EXCLUDED.test(file)),
-  ...listAddedChangesets(base),
-]
-const valeArgs = ['--minAlertLevel=error', ...process.argv.slice(2)]
-let failed = false
-for (let start = 0; start < files.length; start += FILES_PER_RUN) {
-  const result = spawnSync('vale', [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)], { stdio: 'inherit' })
-  if (result.error != null) {
-    console.error(`Could not run vale: ${result.error.message}. Install it from https://vale.sh/docs/install.`)
-    process.exit(1)
-  }
-  failed ||= result.status !== 0
+const TOOLS_DIR = path.resolve(import.meta.dirname, '../../.config/tools')
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+  main()
 }
-process.exit(failed ? 1 : 0)
+
+function main () {
+  const base = process.env.PROSE_BASE ?? 'origin/main'
+  const files = [
+    ...git(['ls-files', '-z', '--', ...PATTERNS]).filter((file) => !EXCLUDED.test(file)),
+    ...listAddedChangesets(base),
+  ]
+  const valeArgs = ['--minAlertLevel=error', ...process.argv.slice(2)]
+  const vale = findVale(TOOLS_DIR)
+  let failed = false
+  for (let start = 0; start < files.length; start += FILES_PER_RUN) {
+    const result = spawnSync(vale, [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)], { stdio: 'inherit' })
+    if (result.error != null) {
+      console.error(`Could not run vale: ${result.error.message}. Install it with "pnpm install:tools".`)
+      process.exit(1)
+    }
+    failed ||= result.status !== 0
+  }
+  process.exit(failed ? 1 : 0)
+}
+
+/**
+ * The vale executable installed in `toolsDir`, or else `vale` to find on PATH.
+ * Returns the executable itself: on Windows, node_modules/.bin holds only a
+ * .cmd shim, which spawnSync cannot start without a shell.
+ */
+export function findVale (toolsDir) {
+  const packageDir = path.join(toolsDir, 'node_modules/vale')
+  let manifest
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return 'vale'
+    throw error
+  }
+  return path.join(packageDir, manifest.bin.vale)
+}
 
 function listAddedChangesets (rev) {
   const added = git(['diff', '-z', '--name-only', '--diff-filter=A', rev, '--', '.changeset/*.md'])

@@ -22,7 +22,6 @@ pub use recorded_settings::{
     recorded_dedupe_peers,
     recorded_inject_workspace_packages,
     recorded_peers_suffix_max_length,
-    recorded_project_scoped_optional_peers,
 };
 pub use spec_diff::SpecDiff;
 
@@ -57,9 +56,6 @@ pub struct LockfileSettingsCheck<'a> {
     pub ignored_optional_dependencies: Option<&'a [String]>,
     pub patched_dependencies: Option<&'a BTreeMap<String, String>>,
     pub integrity_target: crate::IntegrityTarget,
-    /// Whether `projectScopedOptionalPeers` takes effect, that is, whether
-    /// it and `dedupePeerDependents` are both on.
-    pub project_scoped_optional_peers: bool,
     pub resolution: ResolutionSettingsCheck<'a>,
 }
 
@@ -104,12 +100,32 @@ pub enum PnpmfileChecksumCheck<'a> {
 #[derive(Debug, Display, Error, PartialEq)]
 #[non_exhaustive]
 pub enum StalenessReason {
+    #[display("supportedArchitectures.resolve has changed")]
+    ResolvePlatformsChanged,
+    #[display("{package} has no locked download for required platform {platform}")]
+    MissingRequiredPlatform { package: String, platform: String },
+    #[display("ghReleaseTools has changed for {}", repositories.join(", "))]
+    GhReleaseToolsChanged {
+        #[error(not(source))]
+        repositories: Vec<String>,
+    },
+
     /// A catalog entry recorded in the lockfile's `catalogs:` snapshot
     /// no longer matches the current workspace catalog config. This is
     /// the first drift branch checked, surfaced when
     /// the catalog check fails.
     #[display("`catalogs` in the lockfile don't match the current config")]
     CatalogsChanged { lockfile: Option<crate::CatalogSnapshots>, config: Catalogs },
+
+    #[display(
+        "importer {importer:?} records {alias}@{version}, but its catalog records {expected}"
+    )]
+    InconsistentCatalogVersion {
+        importer: String,
+        alias: String,
+        version: String,
+        expected: String,
+    },
 
     /// The lockfile has no `importers["."]` (or whatever id) entry,
     /// so we can't even start the comparison.
@@ -304,14 +320,6 @@ pub enum StalenessReason {
     )]
     AddMissingPeerTypesChanged { lockfile: bool, config: bool },
 
-    /// The lockfile's `settings.projectScopedOptionalPeers` differs from
-    /// whether the setting takes effect in the current install. Normalized
-    /// like [`Self::DedupePeersChanged`].
-    #[display(
-        "`projectScopedOptionalPeers` in the lockfile ({lockfile}) doesn't match the current config ({config})"
-    )]
-    ProjectScopedOptionalPeersChanged { lockfile: bool, config: bool },
-
     /// The lockfile's `settings.excludeLinksFromLockfile` differs from
     /// the current install's `Config::exclude_links_from_lockfile`. The
     /// setting decides whether `link:` deps are recorded at all, so a
@@ -362,11 +370,13 @@ impl StalenessReason {
     #[must_use]
     pub fn setting_name(&self) -> Option<&'static str> {
         match self {
+            StalenessReason::ResolvePlatformsChanged => Some("supportedArchitectures.resolve"),
+            StalenessReason::MissingRequiredPlatform { .. } => None,
             StalenessReason::CatalogsChanged { .. } => Some("catalogs"),
             StalenessReason::OverridesChanged { .. } => Some("overrides"),
-            StalenessReason::PackageExtensionsChecksumChanged { .. } => {
-                Some("packageExtensionsChecksum")
-            }
+            StalenessReason::PackageExtensionsChecksumChanged { .. }
+            | StalenessReason::PnpmfileChecksumChanged { .. }
+            | StalenessReason::GhReleaseToolsChanged { .. } => self.hashed_setting_name(),
             StalenessReason::IgnoredOptionalDependenciesChanged { .. } => {
                 Some("ignoredOptionalDependencies")
             }
@@ -374,12 +384,10 @@ impl StalenessReason {
             StalenessReason::AutoInstallPeersChanged { .. }
             | StalenessReason::DedupePeersChanged { .. }
             | StalenessReason::AddMissingPeerTypesChanged { .. }
-            | StalenessReason::ProjectScopedOptionalPeersChanged { .. }
             | StalenessReason::ExcludeLinksFromLockfileChanged { .. }
             | StalenessReason::PeersSuffixMaxLengthChanged { .. }
             | StalenessReason::InjectWorkspacePackagesChanged { .. }
             | StalenessReason::IntegrityTargetChanged { .. } => self.settings_block_key(),
-            StalenessReason::PnpmfileChecksumChanged { .. } => Some("pnpmfileChecksum"),
             StalenessReason::ResolutionSettingChanged { setting, .. } => {
                 Some(setting.lockfile_key())
             }
@@ -387,6 +395,7 @@ impl StalenessReason {
             // with any configured value, so it gets its own error rather
             // than the config-mismatch one.
             StalenessReason::InconsistentPatchHashes
+            | StalenessReason::InconsistentCatalogVersion { .. }
             | StalenessReason::UncheckablePatchHashes
             | StalenessReason::NoImporter { .. }
             | StalenessReason::RemovedImporter { .. }
@@ -426,12 +435,21 @@ pub fn check_lockfile_settings(
     check_recorded_config(lockfile, &check)?;
     check_recorded_settings(lockfile, &check.resolution)?;
     check_integrity_target(lockfile, check.integrity_target)?;
-    check_project_scoped_optional_peers(lockfile, check.project_scoped_optional_peers)?;
-    // Last, because every gate above reports a cause this one cannot: each
-    // compares the lockfile against a configured value the user can act on,
-    // while this compares the lockfile against itself. A lockfile that drifted
-    // from the config is re-resolved either way, so running this first would
-    // only risk naming the wrong reason.
+    if let Some(catalogs) = &lockfile.catalogs {
+        for (importer, snapshot) in &lockfile.importers {
+            if let Some((alias, version, entry)) =
+                crate::catalog_snapshots::inconsistent_catalog_dependency(snapshot, Some(catalogs))
+            {
+                return Err(StalenessReason::InconsistentCatalogVersion {
+                    importer: importer.clone(),
+                    alias: alias.to_string(),
+                    version,
+                    expected: entry.version.clone(),
+                });
+            }
+        }
+    }
+
     check_patched_dep_paths(lockfile)
 }
 
@@ -644,6 +662,5 @@ mod spec_diff;
 use manifest::dependency_specifiers_equal;
 use recorded_settings::{
     check_integrity_target,
-    check_project_scoped_optional_peers,
     check_recorded_settings,
 };

@@ -1,5 +1,15 @@
 use crate::install_state::ProjectManifestsByDir;
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
+    PackageManifest,
+};
+use pnpm_resolving_local_resolver::{
+    LocalDirectory,
+    LocalDirectoryUse,
+    PublishingProjectSearch,
+    directory_name_manifest,
+    local_directory_manifest,
+};
 use std::{
     borrow::Cow,
     path::{
@@ -59,73 +69,27 @@ pub(in crate::install::lockfile_freshness) struct InjectedDirectory<'a> {
     pub(in crate::install::lockfile_freshness) manifests_by_dir: &'a ProjectManifestsByDir<'a>,
 }
 
-/// The manifest the resolver described the dependency with, before any hook,
-/// whichever spec declared it, in the resolver's order:
-///
-/// - the project inside the workspace that publishes from the directory
-///   (`publishConfig.directory`), so a `package.json` a build wrote there does
-///   not describe it;
-/// - the workspace project at the directory;
-/// - the directory's `package.json`;
-/// - without one, a publishing project outside the workspace, else the
-///   directory's name.
+/// The manifest [`local_directory_manifest`] describes the dependency with,
+/// before any hook, else the directory's name. `None` when a manifest fails
+/// to read, or when nothing describes the directory and it does not exist.
 pub(in crate::install::lockfile_freshness) fn unhooked_manifest(
     injected: &InjectedDirectory<'_>,
 ) -> Option<PackageManifest> {
-    let workspace_root = pnpm_fs::lexical_normalize(injected.workspace_root);
-    let described = manifest_of_project_publishing_from(injected, Some(&workspace_root))
-        .or_else(|| {
-            injected.manifests_by_dir
-                .get(&pnpm_fs::lexical_normalize(injected.dir))
-                .map(|manifest| (*manifest).clone())
-        });
-    if described.is_some() {
-        return described;
-    }
-    match pnpm_workspace::safe_read_project_manifest_only(injected.dir) {
-        Ok(Some(manifest)) => Some(manifest),
-        Ok(None) => manifest_of_project_publishing_from(injected, None)
-            .or_else(|| directory_name_manifest(injected.dir)),
-        Err(_) => None,
-    }
-}
-
-/// The manifest the resolver gives an existing directory that nothing else
-/// describes: its name alone.
-fn directory_name_manifest(dir: &Path) -> Option<PackageManifest> {
-    if !dir.is_dir() {
-        return None;
-    }
-    let name = dir
-        .file_name()?
-        .to_string_lossy()
-        .into_owned();
-    Some(PackageManifest::from_value(dir.join("package.json"), serde_json::json!({ "name": name })))
-}
-
-/// The manifest of the project whose `publishConfig.directory` is
-/// `injected.dir`, among the ancestors inside `root` when it is given: the
-/// project's entry in `manifests_by_dir` when it has one, else its
-/// `package.json`. A manifest that fails to read is no such project.
-fn manifest_of_project_publishing_from(
-    injected: &InjectedDirectory<'_>,
-    root: Option<&Path>,
-) -> Option<PackageManifest> {
-    let target = pnpm_fs::lexical_normalize(injected.dir);
-    target
-        .ancestors()
-        .skip(1)
-        .take_while(|candidate| root.is_none_or(|root| candidate.starts_with(root)))
-        .find_map(|candidate| {
-            let manifest = injected.manifests_by_dir
-                .get(candidate)
-                .map(|manifest| (*manifest).clone())
-                .or_else(|| {
-                    pnpm_workspace::safe_read_project_manifest_only(candidate).ok().flatten()
-                })?;
-            pnpm_package_manifest::publishes_from_directory(candidate, manifest.value(), &target)
-                .then_some(manifest)
-        })
+    let directory = LocalDirectory {
+        dir: injected.dir,
+        usage: LocalDirectoryUse::Copied,
+        workspace_root: injected.workspace_root,
+        project_manifest: &|dir| {
+            injected.manifests_by_dir.get(dir).map(|manifest| manifest.value())
+        },
+        publishing_project_search: PublishingProjectSearch::Anywhere,
+    };
+    let manifest = match local_directory_manifest(&directory).ok()? {
+        Some(manifest) => manifest,
+        None if injected.dir.is_dir() => directory_name_manifest(injected.dir),
+        None => return None,
+    };
+    Some(PackageManifest::from_value(injected.dir.join("package.json"), manifest))
 }
 
 pub(super) fn workspace_path_matches_target(
@@ -148,7 +112,7 @@ pub(super) fn workspace_path_matches_target(
 
 /// The manifest of the workspace project at `target_dir` or publishing from
 /// `target_dir`: the one already loaded for it, else the ancestor project
-/// whose `publishConfig.directory` is `target_dir`, else its `package.json`,
+/// whose `publishConfig.directory` is `target_dir`, else its manifest file,
 /// read only when it stays inside the workspace.
 pub(super) fn target_manifest<'a>(
     dirs: &super::spec::SpecDirs<'a>,
@@ -167,26 +131,51 @@ fn project_or_disk_manifest<'a>(
     target_dir: &Path,
 ) -> Option<Cow<'a, serde_json::Value>> {
     let normalized = pnpm_fs::lexical_normalize(target_dir);
-    let manifest_path = target_dir.join("package.json");
     if let Some(manifest) = dirs.manifests_by_dir.get(&normalized) {
         let canonical_root = loaded_project_boundary(dirs, &normalized, target_dir)?;
-        // A project passed in memory may have no `package.json`. One that has
-        // a `package.json` linking outside its boundary is not trusted, as the
+        // A project passed in memory may have no manifest file. One whose
+        // manifest file links outside its boundary is not trusted, as the
         // disk read below does not trust it.
-        let escapes = std::fs::symlink_metadata(&manifest_path).is_ok()
-            && !dirs.canonical_paths
-                .canonicalize(&manifest_path)
-                .is_ok_and(|canonical| pnpm_fs::is_subdir(&canonical_root, &canonical));
+        let escapes = match manifest_file(dirs.canonical_paths, target_dir) {
+            Ok(Some(file)) => !pnpm_fs::is_subdir(&canonical_root, &file.canonical),
+            Ok(None) => false,
+            Err(_) => true,
+        };
         return (!escapes).then_some(Cow::Borrowed(manifest.value()));
     }
     let canonical_root =
         target_dir_within_workspace(dirs.canonical_paths, dirs.workspace_root, target_dir).ok()?;
-    let canonical_manifest = dirs.canonical_paths.canonicalize(&manifest_path).ok()?;
-    if !pnpm_fs::is_subdir(&canonical_root, &canonical_manifest) {
+    let file = manifest_file(dirs.canonical_paths, target_dir).ok()??;
+    if !pnpm_fs::is_subdir(&canonical_root, &file.canonical) {
         return None;
     }
-    let content = std::fs::read_to_string(&canonical_manifest).ok()?;
-    pnpm_package_manifest::parse_manifest(&content).ok().map(Cow::Owned)
+    let content = std::fs::read_to_string(&file.canonical).ok()?;
+    pnpm_package_manifest::parse_project_manifest(&file.path, &content).ok().map(Cow::Owned)
+}
+
+struct ManifestFile {
+    /// Where the directory holds it, which names its format.
+    path: PathBuf,
+    canonical: PathBuf,
+}
+
+/// The first of [`PROJECT_MANIFEST_BASENAMES`] that `dir` holds, as
+/// [`pnpm_package_manifest::safe_read_project_manifest_from_dir`] picks it: a
+/// link that leads nowhere is passed over. An error when one cannot be
+/// resolved.
+fn manifest_file(
+    canonical_paths: &pnpm_fs::CanonicalPaths,
+    dir: &Path,
+) -> std::io::Result<Option<ManifestFile>> {
+    for basename in PROJECT_MANIFEST_BASENAMES {
+        let path = dir.join(basename);
+        match canonical_paths.canonicalize(&path) {
+            Ok(canonical) => return Ok(Some(ManifestFile { path, canonical })),
+            Err(error) if pnpm_fs::is_not_found(&error) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(None)
 }
 
 fn loaded_project_boundary(

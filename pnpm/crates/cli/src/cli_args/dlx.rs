@@ -1,3 +1,5 @@
+pub(crate) mod crate_binary;
+
 pub(crate) use clean::clean_expired_dlx_cache;
 
 use crate::{
@@ -233,6 +235,9 @@ impl DlxArgs {
         let env = SpawnEnv::from_config(config, dir);
         let spawn = env.spawn(self.shell_mode);
 
+        if let Some(tool) = crate_binary::crate_tool(&self.package, bin_command) {
+            return crate_binary::run_crate::<Reporter>(config, tool?, args, &spawn).await;
+        }
         if let Some(tool) = provisioned_tool(&self.package, bin_command) {
             return run_provisioned::<Reporter>(tool, config, bin_command, args, &spawn).await;
         }
@@ -477,7 +482,8 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
     }
 }
 
-/// The first key of the installed manifest's `dependencies`.
+/// The first key of the installed manifest's `dependencies`, or of its
+/// `devDependencies` for a registry tool, which is only ever recorded there.
 fn get_pkg_name(cached_dir: &Path) -> Result<String, DlxError> {
     let mut manifest = read_json(&cached_dir.join("package.json"))?;
     // The manifest writer records a `runtime:` dependency (e.g.
@@ -486,11 +492,11 @@ fn get_pkg_name(cached_dir: &Path) -> Result<String, DlxError> {
     // manifest reader applies) so the runtime is discoverable here.
     convert_engines_runtime_to_dependencies(&mut manifest, "devEngines", "devDependencies");
     convert_engines_runtime_to_dependencies(&mut manifest, "engines", "dependencies");
-    manifest
-        .get("dependencies")
-        .and_then(Value::as_object)
-        .map(serde_json::Map::keys)
-        .and_then(|mut keys| keys.next())
+    ["dependencies", "devDependencies"]
+        .into_iter()
+        .filter_map(|group| manifest.get(group).and_then(Value::as_object))
+        .flat_map(serde_json::Map::keys)
+        .next()
         .cloned()
         .ok_or(DlxError::NoDep)
 }

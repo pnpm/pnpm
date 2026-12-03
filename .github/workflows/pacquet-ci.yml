@@ -253,7 +253,7 @@ jobs:
         continue-on-error: true
 
       - name: Install just
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just
 
@@ -272,7 +272,7 @@ jobs:
           just install
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-nextest,sccache@0.17.0
 
@@ -362,6 +362,11 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #v7.1.0  v6
         with:
           python-version: '3.13'
+
+      - name: Check tarball compatibility snapshots against npm
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        run: npm exec --yes --package=npm@10.9.9 -- node "$GITHUB_WORKSPACE/pnpm/crates/tarball/fixtures/npm-compat/reference.mjs"
 
       - name: Test pacquet
         shell: bash
@@ -512,7 +517,7 @@ jobs:
         with:
           install: false
       - run: pnpm runtime set node 22 --global
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just,cargo-nextest
       - name: Install dependencies
@@ -571,7 +576,7 @@ jobs:
         run: pnpm runtime set node 22 --global
 
       - name: Install just
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just,cargo-nextest
 
@@ -593,9 +598,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true') }}
     environment: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && 'remote-cache' || '' }}
-    # `#[cfg(windows)]` code is invisible to a Linux-only lint, and the test
-    # job only type-checks it, so Windows gets its own Clippy row. macOS does
-    # not: it shares the `#[cfg(unix)]` blocks the Ubuntu row already lints.
+    # A run lints only the code compiled for its own target, so Windows and
+    # macOS each get a row for their `#[cfg(windows)]` and
+    # `#[cfg(target_os = "macos")]` code.
     strategy:
       fail-fast: false
       matrix:
@@ -604,6 +609,8 @@ jobs:
             os_label: ubuntu
           - os: blacksmith-4vcpu-windows-2025
             os_label: windows
+          - os: blacksmith-12vcpu-macos-latest
+            os_label: macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -790,7 +797,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888 # v1.52.2
+      - uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba # v1.53.0
         with:
           files: pnpm pnpr
 
@@ -830,7 +837,7 @@ jobs:
 
       - name: Install cargo-deny
         if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-deny
 

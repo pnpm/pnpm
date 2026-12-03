@@ -32,6 +32,7 @@ use super::{
     PnpmfileSetting,
     PythonSettings,
     RegistryEntry,
+    ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
     ResolutionMode,
@@ -273,7 +274,7 @@ pub struct WorkspaceSettings {
     /// [`Config::inject_workspace_packages`](crate::settings::Config::inject_workspace_packages).
     pub inject_workspace_packages: Option<bool>,
     /// `hoistingLimits` from `pnpm-workspace.yaml`. One of `none`,
-    /// `workspaces`, or `dependencies`; see
+    /// `projects`, or `dependencies`; see
     /// [`crate::HoistingLimits`]. Missing → default
     /// [`crate::HoistingLimits::None`].
     pub hoisting_limits: Option<HoistingLimits>,
@@ -292,7 +293,6 @@ pub struct WorkspaceSettings {
     pub ignore_compatibility_db: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     pub resolve_peers_from_workspace_root: Option<bool>,
-    pub project_scoped_optional_peers: Option<bool>,
     pub block_exotic_subdeps: Option<bool>,
     pub warn_unused_overrides: Option<bool>,
     pub verify_store_integrity: Option<bool>,
@@ -732,6 +732,10 @@ pub struct WorkspaceSettings {
     /// `IndexMap` keeps insertion order so the hash-and-checksum side
     /// (a separate slice) can keep the same key ordering pnpm does.
     pub package_extensions: Option<IndexMap<String, PackageExtension>>,
+
+    /// `ghReleaseTools` from `pnpm-workspace.yaml`. See
+    /// [`Config::gh_release_tools`](crate::settings::Config::gh_release_tools).
+    pub gh_release_tools: Option<BTreeMap<String, ReleaseToolEntry>>,
 
     /// `packageConfigs` from `pnpm-workspace.yaml`: settings that
     /// apply to one project of the workspace instead of all of them.

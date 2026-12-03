@@ -293,12 +293,14 @@ fn hashed_suffix_keeps_unshadowed_own_dependency_without_auto_install_peers() {
     assert_eq!(moved_fresh, moved_deduped);
 }
 
+/// `packages/a` reaches `p1@1` through `p2`, and later also `p1@2` through
+/// `p3`, so both versions can supply `p0@2`'s optional peer.
 #[test]
 fn incremental_install_preserves_a_valid_optional_peer_pin() {
     let mut workspace = Workspace {
         packages: vec![
             vec![
-                depending_on(1, 2),
+                leaf(),
                 PackageVersion {
                     dependencies: vec![],
                     peers: vec![Peer {
@@ -310,14 +312,16 @@ fn incremental_install_preserves_a_valid_optional_peer_pin() {
                 },
             ],
             vec![leaf(), leaf()],
+            vec![depending_on(1, 1)],
+            vec![depending_on(1, 1), depending_on(1, 2)],
         ],
-        importers: vec![direct(1, 1), direct(0, 2)],
+        importers: vec![vec![], vec![Edge { target: 0, major: 2 }, Edge { target: 2, major: 1 }]],
     };
     let settings = super::Settings { auto_install_peers: false, ..super::Settings::default() };
     let order = in_order(&workspace);
     let initial = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
     let lockfile = super::lockfile_with_settings(&initial, &workspace, settings);
-    workspace.importers[0].push(Edge { target: 0, major: 1 });
+    workspace.importers[1].push(Edge { target: 3, major: 2 });
     let installed =
         super::resolve_with(&workspace, &order, settings, Reuse::Install(&lockfile)).unwrap();
     let fresh = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();

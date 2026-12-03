@@ -58,7 +58,7 @@ pub(super) fn is_write_request(method: &Method, path: &str) -> bool {
     true
 }
 
-fn strip_registry_prefix(path: &str) -> &str {
+pub(super) fn strip_registry_prefix(path: &str) -> &str {
     if let Some(rest) = path.strip_prefix("/~")
         && let Some(idx) = rest.find('/')
     {

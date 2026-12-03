@@ -1874,3 +1874,49 @@ snapshots:
         written_and_read(&lockfile);
     }
 }
+
+const RUNTIME_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    devDependencies:"
+    "      node:"
+    "        specifier: runtime:^22.0.0"
+    "        version: runtime:22.0.0"
+    ""
+    "packages:"
+    ""
+    "  node@runtime:22.0.0:"
+    "    hasBin: true"
+    "    resolution:"
+    "      type: binary"
+    "      url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz"
+    "      integrity: sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg=="
+    "      bin: bin/node"
+    "      archive: tarball"
+    ""
+    "snapshots:"
+    ""
+    "  node@runtime:22.0.0: {}"
+};
+
+/// The next lockfile major spells a tool's keys and references `tool:`.
+#[test]
+fn tool_keys_read_as_runtime_keys_in_both_formats() {
+    let lockfile = parse(RUNTIME_LOCKFILE);
+    let tool_spelling = |text: &str| {
+        text.replace("node@runtime:", "node@tool:")
+            .replace("version: runtime:", "version: tool:")
+            .replace(r#""version": "runtime:"#, r#""version": "tool:"#)
+    };
+    assert_eq!(parse(&tool_spelling(RUNTIME_LOCKFILE)), lockfile);
+
+    let (next_text, _) = written_and_read(&lockfile);
+    let next_tool_text = tool_spelling(&next_text);
+    for spelled in [r#""node@tool:22.0.0""#, r#""version": "tool:22.0.0""#] {
+        assert!(next_tool_text.contains(spelled), "{next_tool_text}");
+    }
+    assert_eq!(parse(&next_tool_text), as_next(lockfile));
+}

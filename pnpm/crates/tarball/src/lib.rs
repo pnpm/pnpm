@@ -8,6 +8,10 @@ pub use archive_integrity::{
     ArchiveIntegrity,
     IntegrityKind,
 };
+pub use archive_listing::{
+    ArchiveFile,
+    list_archive_files,
+};
 pub use archive_options::*;
 pub use archive_request::CacheHeaders;
 pub(crate) use body_hasher::BodyHasher;
@@ -33,6 +37,7 @@ pub(crate) use extract::{
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
+    TarEnd,
     allocate_tarball_buffer,
     apply_append_manifest,
     apply_placeholder_manifest,
@@ -66,11 +71,13 @@ pub use mem_cache::{
     MemCache,
     alias_available_cache_entry,
 };
+pub use pnpm_lockfile::BinaryArchive;
 pub use pnpm_network::RetryOpts;
 pub use prefetch::*;
 pub use zip_archive::*;
 
 mod archive_integrity;
+mod archive_listing;
 mod archive_options;
 mod archive_request;
 mod archive_retry;
@@ -451,6 +458,20 @@ impl<'a> IngestTarballToStore<'a> {
         &self,
     ) -> Result<pnpm_fs::CasPaths, TarballError> {
         self.load_or_fetch::<Reporter>(false).await.map(|cached| Arc::unwrap_or_clone(cached.files))
+    }
+
+    /// Verify and publish an already downloaded tarball through the shared store lifecycle.
+    pub async fn run_with_buffer<Reporter: self::Reporter>(
+        &self,
+        buffer: Vec<u8>,
+    ) -> Result<pnpm_fs::CasPaths, TarballError> {
+        let ingestion = self.ingestion(false);
+        if let Some(cached) = ingestion.load_cache::<Reporter>().await? {
+            return Ok(Arc::unwrap_or_clone(cached.files));
+        }
+        let paths = ingestion.ingest_tarball_buffer(buffer).await?;
+        download::emit_progress_fetched::<Reporter>(self.package.id, self.requester, None);
+        Ok(paths)
     }
 
     /// Execute a registry revision fetch without the in-memory cache.

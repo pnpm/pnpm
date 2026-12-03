@@ -83,7 +83,7 @@ pub struct HoistedLinkerOutput {
     pub hoisted_pkg_roots_by_key: Option<HashMap<PackageKey, Vec<std::path::PathBuf>>>,
     /// The snapshots the build phase should consider: those the linker
     /// imported this install, plus every present one when
-    /// [`crate::PriorHoistedState::build_present_packages`] is set. Replaces
+    /// [`crate::PriorHoistedState::present_builds`] says so. Replaces
     /// `CreateVirtualStore`'s materialized list for the hoisted linker,
     /// whose snapshots all survive its skip filter.
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
@@ -106,6 +106,7 @@ pub struct HoistedLinkerInputs<'a> {
     pub prior: crate::PriorHoistedState<'a>,
     pub projects: crate::HoistedProjects<'a>,
     pub config: &'a Config,
+    pub allow_build_policy: &'a crate::AllowBuildPolicy,
     /// The Node.js version and whether it is real, from the installability host
     /// probe. `None` when no installability check ran (the fresh
     /// path, and constraint-free frozen lockfiles).
@@ -170,7 +171,7 @@ pub fn run_hoisted_linker<Reporter: self::Reporter>(
     skipped: &mut SkippedSnapshots,
 ) -> Result<HoistedLinkerOutput, HoistedLinkerError> {
     let lockfile = inputs.graph.lockfile;
-    let build_present = inputs.prior.build_present_packages;
+    let build_present = inputs.prior.present_builds.reach_the_build_phase();
     let unbuilt = inputs.prior.unbuilt_builds;
     let walked = walk_hoisted_graph(inputs, lockfile, skipped)?;
     forget_replaced_hoisted_locations(inputs, &walked)?;
@@ -246,22 +247,46 @@ fn walk_hoisted_graph(
     let mut walked =
         lockfile_to_hoisted_dep_graph(lockfile, inputs.prior.current_lockfile, &walker_opts)
             .map_err(HoistedLinkerError::HoistedDepGraph)?;
-    if let Some(files_by_pkg_id) = &inputs.graph.cas_paths_by_pkg_id {
-        for node in walked.graph.values_mut() {
-            if files_by_pkg_id
-                .get(&node.package.pkg_id_with_patch_hash)
-                .is_some_and(crate::HoistedPackageFiles::refreshes_installed_copy)
-            {
-                node.present = false;
-            }
-        }
-    }
+    mark_refreshed_copies_absent(inputs, &mut walked);
     for skipped_dep_path in walked.skipped.difference(&walker_skipped) {
         if let Ok(key) = skipped_dep_path.parse::<PackageKey>() {
             skipped.insert_installability(key);
         }
     }
     Ok(walked)
+}
+
+/// Marks a present package absent when its source is mutable, so the
+/// linker imports it again. A selected rebuild refreshes only the
+/// packages it selects and leaves the build output of the others alone.
+fn mark_refreshed_copies_absent(
+    inputs: &HoistedLinkerInputs<'_>,
+    walked: &mut crate::hoisted_dep_graph::LockfileToDepGraphResult,
+) {
+    let Some(files_by_pkg_id) = &inputs.graph.cas_paths_by_pkg_id else {
+        return;
+    };
+    for node in walked.graph.values_mut() {
+        let selected = inputs.prior.rebuild.is_none_or(|rebuild| {
+            rebuild.settles_dependency(node.package.dep_path.as_str())
+        });
+        let refreshed = files_by_pkg_id
+            .get(&node.package.pkg_id_with_patch_hash)
+            .is_some_and(crate::HoistedPackageFiles::refreshes_installed_copy);
+        if selected && (refreshed || built_for_another_target(inputs, node)) {
+            node.present = false;
+        }
+    }
+}
+
+/// Whether the present copy of `node` holds a build made under another
+/// `sideEffectsCache.key`. See [`crate::PresentBuilds::Replaced`].
+fn built_for_another_target(
+    inputs: &HoistedLinkerInputs<'_>,
+    node: &crate::hoisted_dep_graph::DependenciesGraphNode,
+) -> bool {
+    inputs.prior.present_builds == crate::PresentBuilds::Replaced
+        && inputs.allow_build_policy.check(node.package.dep_path.as_str()).unwrap_or(false)
 }
 
 fn link_hoisted<Reporter: self::Reporter>(

@@ -12,9 +12,13 @@ use pnpm_resolving_resolver_base::{
     Resolver,
     WantedDependency,
 };
-use pnpm_tool_protocol::is_tool_specifier;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    is_tool_specifier,
+};
 
-/// Raised by [`UnavailableToolResolver`] for a `runtime:` or `tool:` request.
+/// Raised by [`UnavailableToolResolver`] for a `runtime:`, `tool:`, `aqua:`, or
+/// `gh-release:` request.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display("Runtime provisioning is not enabled in this build for {alias}@{specifier}")]
 #[diagnostic(code(ERR_PNPM_RUNTIME_PROVISIONING_UNAVAILABLE))]
@@ -23,10 +27,10 @@ pub struct RuntimeProvisioningUnavailableError {
     pub specifier: String,
 }
 
-/// Stands in for the node, deno, bun, and yarn resolvers in a chain built
-/// without the `runtime-provisioning` feature. It must come before the
-/// named-registry and local-path resolvers, which would otherwise claim or
-/// misreport the request.
+/// Stands in for the node, deno, bun, yarn, and `aqua:` and `gh-release:`
+/// tool resolvers in a chain built without the `runtime-provisioning`
+/// feature. It must come before the named-registry and local-path resolvers,
+/// which would otherwise claim or misreport the request.
 pub struct UnavailableToolResolver;
 
 impl Resolver for UnavailableToolResolver {
@@ -40,7 +44,9 @@ impl Resolver for UnavailableToolResolver {
             let Some(specifier) = wanted_dependency.bare_specifier.as_deref() else {
                 return Ok(None);
             };
-            if !matches!(alias, "node" | "deno" | "bun" | "yarn") || !is_tool_specifier(specifier) {
+            let is_built_in = matches!(alias, "node" | "deno" | "bun" | "yarn");
+            let is_provisioned = is_built_in && is_tool_specifier(specifier);
+            if !is_provisioned && RegistryToolRequest::parse(specifier).is_none() {
                 return Ok(None);
             }
             Err(Box::new(RuntimeProvisioningUnavailableError {

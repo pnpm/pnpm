@@ -3,6 +3,8 @@
 # Invoked from .config/githooks/pre-push.
 set -euo pipefail
 
+PATH="$PWD/.config/tools/node_modules/.bin:$PATH"
+
 red()    { printf '\033[0;31m%s\033[0m\n' "$*" >&2; }
 yellow() { printf '\033[0;33m%s\033[0m\n' "$*" >&2; }
 
@@ -28,7 +30,10 @@ if command -v cargo >/dev/null 2>&1; then
         failed=1
     fi
 
-    if command -v cargo-dylint >/dev/null 2>&1 && command -v rustup >/dev/null 2>&1; then
+    if ! command -v cargo-dylint >/dev/null 2>&1; then
+        red '✗ cargo-dylint not found on PATH — run `just init` to install it.'
+        failed=1
+    else
         yellow '▸ RUSTFLAGS="-D warnings" cargo dylint --all -- --all-targets --workspace'
         # Git exports its repository-local variables (GIT_DIR, GIT_INDEX_FILE,
         # ...) to hooks. When dylint builds a driver for a new toolchain it
@@ -43,8 +48,6 @@ if command -v cargo >/dev/null 2>&1; then
         # shellcheck disable=SC2046
         (unset $(git rev-parse --local-env-vars) && RUSTFLAGS='-D warnings' node pnpm/scripts/cargo-dylint.mjs --all -- --all-targets --workspace) >"$dylint_log" 2>&1 &
         dylint_pid=$!
-    else
-        yellow '! cargo-dylint or rustup not found on PATH — skipping dylint check (install rustup, then cargo-dylint from source with `cargo install cargo-dylint dylint-link`).'
     fi
 
     # Mirror the CI clippy gate. `--all-targets` is the load-bearing flag:
@@ -88,7 +91,7 @@ if command -v typos >/dev/null 2>&1; then
         failed=1
     fi
 else
-    yellow '! typos not found on PATH — skipping spell check (install with `cargo binstall typos-cli` or via `just init`).'
+    yellow '! typos not found on PATH — skipping spell check (install it with `pnpm install:tools`).'
 fi
 
 if command -v taplo >/dev/null 2>&1; then

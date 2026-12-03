@@ -220,8 +220,7 @@ function assertSetupCanLeavePathAlone (version: string): void {
  */
 function warnIfPnpmIsShadowed (opts: { modifiedPath: boolean }): void {
   const pnpmHome = pnpmHomeDir()
-  const shadowing = findShadowingPnpm(pnpmHome, { pathEnv: readPathEnv(process.env) })
-  if (shadowing != null) {
+  for (const shadowing of findShadowingPnpm(pnpmHome, { pathEnv: readPathEnv(process.env) })) {
     console.error(renderShadowingPnpmWarning(shadowing, pnpmHome, opts))
   }
 }

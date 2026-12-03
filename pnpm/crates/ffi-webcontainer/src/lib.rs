@@ -22,6 +22,7 @@ pub use request::{
     close_resource,
     request,
     request_binary,
+    request_with_payload,
 };
 
 #[cfg(target_family = "wasm")]

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     AllowBuildPolicy,
+    SideEffectsCacheKey,
     install_frozen_lockfile::find_own_runtime_node_major,
 };
 use indexmap::IndexMap;
@@ -87,9 +88,18 @@ fn node_id(
     lockfile_dir: Option<&Path>,
     platform: &PlatformSelector,
 ) -> String {
-    let full_pkg_id = full_pkg_id_of(snapshot_key, packages, platform);
+    let mut full_pkg_id = full_pkg_id_of(snapshot_key, packages, platform);
     let metadata_key = snapshot_key.without_peer();
     let metadata = packages.and_then(|packages| packages.get(&metadata_key));
+    // Slot shims embed paths. Give their physical-root format its own identity
+    // so a warm install cannot reuse a shim that still names an old checkout.
+    if packages.is_none()
+        || metadata.is_some_and(|meta| {
+            crate::link_bins::may_have_bin(meta) || meta.bundled_dependencies.is_some()
+        })
+    {
+        full_pkg_id = format!("physical-bin-shim:{full_pkg_id}");
+    }
     match lockfile_dir {
         Some(lockfile_dir) if is_local_directory(metadata, &metadata_key.suffix) => {
             local_directory_id(&full_pkg_id, lockfile_dir)
@@ -171,8 +181,16 @@ pub(super) struct GvsHasher<'h> {
     uncached_builds: HashSet<String>,
     /// See [`BuildGating::runs_builds`].
     runs_builds: bool,
-    engine: Option<&'h str>,
+    target: BuildTarget<'h>,
     packages: Option<&'h HashMap<PackageKey, PackageMetadata>>,
+}
+/// What a built snapshot's slot is built for.
+#[derive(Clone, Copy)]
+struct BuildTarget<'h> {
+    /// The install-wide engine, which a snapshot's own `node@runtime:` pin
+    /// replaces.
+    engine: Option<&'h str>,
+    cache_key: &'h SideEffectsCacheKey,
 }
 /// Which snapshots an install builds, for the slot hash.
 #[derive(Clone, Copy)]
@@ -182,6 +200,22 @@ pub struct BuildGating<'p> {
     /// `false` under `ignoreScripts`, whose install builds nothing, so
     /// every snapshot takes the slot of its unbuilt package.
     pub runs_builds: bool,
+    /// What the project's `sideEffectsCache.key` adds to the slot of a
+    /// snapshot that hashes its engine. Under
+    /// [`SideEffectsCacheKey::exclude_node_version`] a snapshot's own
+    /// `node@runtime:` pin does not replace the engine either.
+    pub cache_key: &'p SideEffectsCacheKey,
+}
+
+impl<'p> BuildGating<'p> {
+    /// The gating of an install under `config`.
+    pub(super) fn of(
+        config: &pnpm_config::Config,
+        policy: Option<&'p AllowBuildPolicy>,
+        cache_key: &'p SideEffectsCacheKey,
+    ) -> Self {
+        BuildGating { policy, runs_builds: !config.ignore_scripts, cache_key }
+    }
 }
 
 impl<'h> GvsHasher<'h> {
@@ -189,7 +223,7 @@ impl<'h> GvsHasher<'h> {
         snapshots: &HashMap<PackageKey, SnapshotEntry>,
         packages: Option<&'h HashMap<PackageKey, PackageMetadata>>,
         engine: Option<&'h str>,
-        gating: BuildGating<'_>,
+        gating: BuildGating<'h>,
         lockfile_dir: Option<&'h Path>,
         platform: &PlatformSelector,
     ) -> Self {
@@ -207,7 +241,7 @@ impl<'h> GvsHasher<'h> {
             project_scope: lockfile_dir.map(|dir| dir.to_string_lossy()),
             uncached_builds,
             runs_builds: gating.runs_builds,
-            engine,
+            target: BuildTarget { engine, cache_key: gating.cache_key },
             packages,
         }
     }
@@ -249,12 +283,17 @@ impl<'h> GvsHasher<'h> {
         hasher.update([GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION]);
         // `None` and `Some("")` are different payloads downstream, so
         // they must not collapse here.
-        match self.engine {
+        match self.target.engine {
             Some(engine) => {
                 hasher.update([1_u8]);
                 write_field(&mut hasher, engine);
             }
             None => hasher.update([0_u8]),
+        }
+        // Written only when set, so a project without one keeps the
+        // fingerprints of its cached layouts.
+        if let Some(env_hash) = self.target.cache_key.env_hash() {
+            write_field(&mut hasher, &format!("env={env_hash}"));
         }
         write_field(&mut hasher, self.project_scope.as_deref().unwrap_or(""));
         self.write_gating_set(&mut hasher);
@@ -309,19 +348,21 @@ impl<'h> GvsHasher<'h> {
             let metadata_key = snapshot_key.without_peer();
             let metadata = self.packages.and_then(|packages| packages.get(&metadata_key));
             write_field(hasher, &snapshot_key.to_string());
-            write_field(
-                hasher,
-                &find_own_runtime_node_major(snapshot)
-                    .map(|major| engine_name(major, None, None))
-                    .unwrap_or_default(),
-            );
+            write_field(hasher, &self.own_engine(snapshot).unwrap_or_default());
             write_field(hasher, &gvs_version_segment(metadata, &metadata_key.suffix));
         }
     }
 
+    /// The engine a snapshot's own `node@runtime:` pin implies.
+    fn own_engine(&self, snapshot: &SnapshotEntry) -> Option<String> {
+        if self.target.cache_key.exclude_node_version {
+            return None;
+        }
+        find_own_runtime_node_major(snapshot).map(|major| engine_name(major, None, None))
+    }
+
     fn suffix(&mut self, snapshot_key: &PackageKey, snapshot: &SnapshotEntry) -> String {
-        let own_engine =
-            find_own_runtime_node_major(snapshot).map(|major| engine_name(major, None, None));
+        let own_engine = self.own_engine(snapshot);
         let metadata_key = snapshot_key.without_peer();
         let metadata = self.packages.and_then(|packages| packages.get(&metadata_key));
         let dep_path = snapshot_key.to_string();
@@ -332,10 +373,11 @@ impl<'h> GvsHasher<'h> {
             &self.graph,
             &mut self.cache,
             &dep_path,
-            own_engine.as_deref().or(self.engine),
+            own_engine.as_deref().or(self.target.engine),
             pnpm_graph_hasher::BuildRequired {
                 dep_paths: self.build_required_dep_paths.as_ref(),
                 builds_run: self.runs_builds,
+                env_hash: self.target.cache_key.env_hash(),
             },
             project_scope,
         );
@@ -403,6 +445,12 @@ pub(super) fn create_full_pkg_id(
         }
         resolution => resolution,
     };
+    // A binary's download does not say how it is unpacked or which of its
+    // files are the commands, and both decide what the slot holds.
+    if let Some(LockfileResolution::Binary(binary)) = resolution {
+        let layout = serde_json::json!([binary.archive, binary.prefix, binary.bin]);
+        return format!("{pkg_id_with_patch_hash}:{}:{layout}", binary.integrity);
+    }
     if let Some(integrity) = resolution.and_then(LockfileResolution::integrity) {
         return format!("{pkg_id_with_patch_hash}:{integrity}");
     }

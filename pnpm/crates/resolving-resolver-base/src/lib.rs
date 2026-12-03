@@ -1,3 +1,6 @@
+#![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
+#![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+
 //! The resolver-base seam. Two seams live here:
 //!
 //! 1. **Verifier seam**. [`ResolutionVerifier`] and friends, used by
@@ -60,7 +63,11 @@ pub use preferred_versions::{
     VersionSelectors,
     pinned_by_lockfile,
 };
-pub use publish_time::parse_packument_timestamp;
+pub use publish_time::{
+    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
+    detect_min_release_age_violation,
+    parse_packument_timestamp,
+};
 pub use registries::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
@@ -69,6 +76,13 @@ pub use registries::{
     NeedsFullMetadataFor,
     RegistryDeclaration,
     RegistryPrefixes,
+};
+pub use release_tool::{
+    ReleaseToolArchitecture,
+    ReleaseToolEntry,
+    ReleaseToolFile,
+    ReleaseToolOverride,
+    ReleaseToolSystem,
 };
 pub use resolve::{
     CurrentPkg,
@@ -107,6 +121,10 @@ pub use resolve::{
     resolve_package_version,
 };
 pub use unsupported_protocol::UnsupportedProtocolError;
+pub use variant_platforms::{
+    OfflineRuntimeRefreshError,
+    VariantPlatforms,
+};
 pub use verifier::{
     PlannedCanonicalFetches,
     ResolutionPolicyViolation,
@@ -124,8 +142,10 @@ mod policy;
 mod preferred_versions;
 mod publish_time;
 mod registries;
+mod release_tool;
 mod resolve;
 mod unsupported_protocol;
+mod variant_platforms;
 mod verifier;
 
 #[cfg(test)]

@@ -39,7 +39,6 @@ use super::{
     link_global_bins,
     missing_file_source_warning,
     plan_replaced_global_bins,
-    prompt_approve_install_builds,
     read_direct_dependencies,
     read_installed_packages,
     registries_with_default,
@@ -56,6 +55,7 @@ use super::{
 };
 mod update;
 
+use crate::cli_args::permissions::prompt_approve_install_permissions;
 use pnpm_modules_yaml::{
     Host as ModulesHost,
     read_modules_manifest,
@@ -173,6 +173,10 @@ impl GlobalInstallTarget<'_> {
         discard_install_dir_on_error(
             install_dir,
             check_virtual_shim_conflicts(pkgs, self.global_bin_dir),
+        )?;
+        discard_install_dir_on_error(
+            install_dir,
+            super::crates::check_crate_bin_conflicts(self.global_pkg_dir, pkgs),
         )?;
         discard_install_dir_on_error(
             install_dir,

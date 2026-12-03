@@ -72,6 +72,15 @@ publicUrl: https://registry.example.com
 loopback address and `publicUrl` is unset. The `--listen` and `--public-url`
 flags override both.
 
+### Discover the assigned port
+
+Use port `0` to let the OS choose an available port. The default `publicUrl`
+uses the assigned port. With `log.format: json` and info logging enabled,
+read stdout one JSON object per line. When `fields.event` is `"listening"`,
+`fields.listen` holds the bound socket address, for example `127.0.0.1:49152`.
+A wrapper can use this address as soon as it reads the record. To select only
+startup records, set `RUST_LOG=pnpr::startup=info`.
+
 ## `storage` and `cache`
 
 pnpr keeps two kinds of data:
@@ -922,7 +931,7 @@ Two settings limit how long a token from a password login or
 Both apply when pnpr issues a token. A token keeps the expiry it was issued
 with, so changing either setting does not affect existing tokens. Each must be
 at least `1m`. Units are `s`, `m`, `h`, `d`, and `w`. A
-[browser sign-in](oidc.md) keeps its session's expiry of at most an hour.
+[browser sign-in](oidc.md) has its own [session lifetime](oidc.md#session-lifetime).
 
 ```yaml title="pnpr.yaml"
 auth:
@@ -1143,7 +1152,9 @@ log:
   level: error     # trace, debug, http, info, warn, or error
 ```
 
-pnpr logs to stdout. `format` defaults to `pretty` and `level` to `info`.
+The server logs to stdout. Commands such as `pnpr grants export` log to
+stderr, so their stdout holds only their output. `format` defaults to
+`pretty` and `level` to `info`.
 `RUST_LOG` always overrides the configured level. See the
 [CLI reference](cli.md#logging).
 
@@ -1175,6 +1186,7 @@ Events about another account name it with `user` and `user_id`. The operation-sp
 
 - **Sign-in and tokens**:
   - `auth.sign_in`: signing in with a password through `npm login`, or through an OIDC provider (`method` is `password` or `oidc`, `provider` for OIDC).
+  - `auth.session_renew`: a new sign-in letting a browser session [write again](oidc.md#session-lifetime). The `auth.sign_in` of that sign-in precedes it.
   - `auth.login_failed`: a refused password sign-in, or a wrong password when a signed-in account confirms it (`user`, `method`).
   - `auth.workload_use`: a request authenticated with OIDC workload credentials (`subject`, `registry`). The actor is the account the workload is bound to.
   - `token.create`: creating a token (`token_key`, `readonly`).
@@ -1258,6 +1270,10 @@ The metrics are:
 - `pnpr_cache_hits_total` (counter): packument cache hits on upstream proxies.
 - `pnpr_cache_misses_total` (counter): packument cache misses requiring upstream fetches.
 - `pnpr_login_rate_limits_total` (counter): login attempts throttled by rate limiting.
+- `pnpr_resolution_cache_hits_total` (counter): resolve requests answered from the resolution cache, labelled by `footprint`. A `public` entry used only public routes and is shared by every caller. A `private` entry is served only to callers with access to the private packages it used.
+- `pnpr_resolution_cache_misses_total` (counter): resolve requests that found no cached resolution the caller may use.
+- `pnpr_resolution_cache_stores_total` (counter): resolutions stored in the resolution cache, labelled by `footprint`.
+- `pnpr_tarball_routes_total` (counter): tarball routing decisions pnpr made while resolving, labelled by `route`. A resolve answered from the resolution cache reuses earlier decisions and adds none. `upstream` is a public package's own registry URL, `gateway` is pnpr's install endpoint for a private upstream package, and `hosted` is pnpr's URL for a private package it hosts.
 - `pnpr_build_info` (gauge): server build version info.
 
 ## Environment variable substitution

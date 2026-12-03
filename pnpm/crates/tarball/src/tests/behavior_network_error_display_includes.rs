@@ -286,7 +286,9 @@ fn package_projection_preserves_existing_store_index_keys() {
         store_index_cache_key(
             Some(&integrity),
             package_id,
-            ArchiveStoreProjection::Package { append_manifest: Some(br#"{"name":"runtime"}"#) },
+            ArchiveStoreProjection::Package {
+                append_manifest: Some(super::tarball_manifest(br#"{"name":"runtime"}"#))
+            },
         ),
         Some(legacy_key),
     );
@@ -490,7 +492,7 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
 
         progress_reported: None,
         store_projection: ArchiveStoreProjection::Package {
-            append_manifest: Some(append_manifest),
+            append_manifest: Some(super::tarball_manifest(append_manifest)),
         },
     };
 
@@ -505,6 +507,21 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
         .run_without_mem_cache::<SilentReporter>()
         .await
         .expect_err("a different synthesized manifest must not reuse the legacy row");
+    assert!(matches!(error, TarballError::NoOfflineTarball { .. }));
+
+    let as_bare_program = IngestTarballToStore {
+        store_projection: ArchiveStoreProjection::Package {
+            append_manifest: Some(crate::SynthesizedManifest {
+                bytes: manifest,
+                archive: pnpm_lockfile::BinaryArchive::File,
+            }),
+        },
+        ..ingest(manifest)
+    };
+    let error = as_bare_program
+        .run_without_mem_cache::<SilentReporter>()
+        .await
+        .expect_err("an unpacked archive must not be reused as the download stored as it is");
     assert!(matches!(error, TarballError::NoOfflineTarball { .. }));
     drop(store_dir);
 }

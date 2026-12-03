@@ -56,6 +56,7 @@ fn fixture(manifest: &Value) -> (TempDir, PackOptions) {
         workspace_dir: None,
         scripts: crate::PackScripts {
             ignore: true,
+            prepared: false,
             unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
@@ -827,6 +828,7 @@ fn workspace_license_is_injected_into_a_sub_package() {
         workspace_dir: Some(workspace.path().to_path_buf()),
         scripts: crate::PackScripts {
             ignore: true,
+            prepared: false,
             unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
@@ -891,6 +893,7 @@ fn symlinked_workspace_license_is_not_injected() {
         workspace_dir: Some(workspace.path().to_path_buf()),
         scripts: crate::PackScripts {
             ignore: true,
+            prepared: false,
             unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
@@ -945,6 +948,7 @@ fn workspace_root_gitignore_excludes_workspace_package_files() {
         workspace_dir: Some(workspace.path().to_path_buf()),
         scripts: crate::PackScripts {
             ignore: true,
+            prepared: false,
             unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
@@ -1225,7 +1229,7 @@ fn runs_prepack_prepare_and_postpack() {
 }
 
 /// Regression test for <https://github.com/pnpm/pnpm/issues/12775>: the
-/// packed summary (`contents` / `unpacked_size`) is computed while
+/// packed summary (file list and unpacked size) is computed while
 /// prepack-generated files still exist on disk, so a `postpack` that
 /// cleans them up cannot fail the pack. Unix-gated like the other
 /// script-running tests, since it shells out through the platform shell.
@@ -1392,6 +1396,7 @@ fn pack_preserves_internal_symlinks() {
 mod bundled_dependencies;
 mod copying;
 mod dotenv;
+mod fetched;
 mod output;
 mod publish_directory;
 

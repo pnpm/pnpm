@@ -10,6 +10,8 @@ use pnpm_diagnostics::miette::{
     Diagnostic,
 };
 
+use pnpm_network::redact_and_sanitize;
+
 /// Error type of [`crate::prepare_package()`].
 ///
 /// The error codes (`ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED`,
@@ -22,25 +24,12 @@ pub enum PreparePackageError {
     #[display(
         "The git-hosted package \"{name}@{version}\" needs to execute build scripts but is not allowed to do so."
     )]
-    #[diagnostic(
-        code(ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED),
-        help(
-            "Add the package to \"permissions\" in your project's pnpm-workspace.yaml to allow it to run scripts. For example:\npermissions:\n  '{dep_path}':\n    build: true",
-        )
-    )]
+    #[diagnostic(code(ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED))]
     NotAllowed {
         name: String,
         version: String,
-        /// The identity the build permission is checked against, the name
-        /// plus the resolution id, not the manifest version. A
-        /// name-only key cannot approve a git artifact, so quoting
-        /// anything else here suggests an entry that never matches.
-        ///
-        /// Redacted: a resolution id can embed `user:pass@`
-        /// credentials, which must not reach a terminal or a CI log.
-        /// A specifier that carries them therefore needs its own copy
-        /// of the key rather than this example verbatim.
-        dep_path: String,
+        #[help]
+        help: String,
     },
 
     /// A lifecycle script invoked by `preparePackage` failed, stamped
@@ -74,6 +63,27 @@ pub enum PreparePackageError {
     #[display("I/O error during preparePackage: {_0}")]
     #[diagnostic(code(ERR_PNPM_GIT_FETCHER_PREPARE_PACKAGE_IO))]
     Io(#[error(source)] std::io::Error),
+}
+
+pub(super) fn build_approval_help(name: &str, resolution_id: &str) -> String {
+    // A resolution ID encodes an scp-style remote with an HTTPS prefix.
+    // The literal SSH account is part of the approval key.
+    let check_id = resolution_id
+        .strip_prefix("git+https://git@")
+        .or_else(|| resolution_id.strip_prefix("git+ssh://git@"))
+        .map(|remote| format!("ssh://{remote}"))
+        .unwrap_or_else(|| resolution_id.to_owned());
+    let instruction = r#"Add the exact resolved package key to "permissions" in your project's pnpm-workspace.yaml to allow it to run scripts."#;
+    if resolution_id.contains('?')
+        || redact_and_sanitize(&check_id) != check_id
+        || redact_and_sanitize(name) != name
+    {
+        return format!(
+            "{instruction} pnpm cannot safely display this key. Its format is <package-name>@<resolved-source>, including the commit and any subdirectory for a Git checkout.",
+        );
+    }
+    let key = serde_json::Value::String(format!("{name}@{resolution_id}"));
+    format!("{instruction} For example:\npermissions:\n  {key}:\n    build: true")
 }
 
 /// Error type of the git fetcher itself.

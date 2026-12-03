@@ -60,11 +60,10 @@ pub struct ImporterPeerOptions {
     /// Together with [`Self::auto_install_peers`] it decides whether the
     /// hoist rounds run at all, a peer nothing asked to install is still
     /// hoisted to collapse peer-suffixed variants, so turning both off
-    /// leaves every missing peer missing. It also decides which versions
-    /// may supply a missing optional peer. The cross-importer collapse
+    /// leaves every missing peer missing. The cross-importer collapse
     /// itself lives in [`fn@crate::resolve_peers_workspace`] and reads
     /// the setting separately.
-    pub dedupe_peer_dependents: crate::PeerDependentsDedupe,
+    pub dedupe_peer_dependents: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -134,6 +133,7 @@ pub struct ImporterResolutionInputs {
 
 #[derive(Default, Clone)]
 pub struct ManifestTransformHooks {
+    pub optional_platform_filter: Option<crate::OptionalPlatformFilter>,
     /// `readPackageHook` applied to every resolved manifest before
     /// downstream consumers see it. Today drives `packageExtensions`;
     /// see [`crate::ManifestHook`].
@@ -147,6 +147,17 @@ pub struct ManifestTransformHooks {
 }
 
 impl ManifestTransformHooks {
+    pub(crate) fn excludes_optional(
+        &self,
+        optional: bool,
+        result: &pnpm_resolving_resolver_base::ResolveResult,
+    ) -> bool {
+        optional
+            && self.optional_platform_filter
+                .as_ref()
+                .is_some_and(|accepts| !accepts(result))
+    }
+
     /// A resolved manifest as the resolver hands it on: [`Self::manifest_hook`],
     /// then the pnpmfile's `readPackage` with the context `hook_ctx` builds, then
     /// [`Self::overrides_hook`]. A lockfile check that compares a package's

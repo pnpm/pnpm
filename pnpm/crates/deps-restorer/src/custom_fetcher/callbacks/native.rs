@@ -148,6 +148,7 @@ pub(super) async fn fetch_binary<Reporter: pnpm_reporter::Reporter>(
         native.download,
         &package_key,
         archive_filter_for(&package_key),
+        None,
     )
     .await
     .map_err(|error| callback_error(error.to_string(), "ERR_PNPM_BINARY_FETCH"))?;

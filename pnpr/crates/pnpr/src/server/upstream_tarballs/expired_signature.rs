@@ -44,7 +44,7 @@ pub(super) async fn retry_expired_signed_tarball(
         return Err(initial_err);
     };
     crate::server::ensure_osv_allowed(state, tarball.name, &dist.version)?;
-    state.inner.proxy.version_tgzs.invalidate_version(
+    state.inner.proxy.dists.version_tgzs.invalidate_version(
         tarball.namespace.to_owned(),
         tarball.name,
         dist.version,

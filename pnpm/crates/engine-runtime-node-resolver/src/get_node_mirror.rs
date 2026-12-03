@@ -9,6 +9,30 @@ pub const DEFAULT_NODE_MIRROR_BASE_URL: &str = "https://nodejs.org/download/rele
 pub const UNOFFICIAL_NODE_MIRROR_BASE_URL: &str =
     "https://unofficial-builds.nodejs.org/download/release/";
 
+/// Where each Node.js release channel is downloaded from.
+#[derive(Debug, Default, Clone)]
+pub struct NodeMirrors {
+    /// `tools.node.mirror`: the base every release channel hangs off.
+    pub mirror: Option<String>,
+    /// `tools.node.channels`: where one release channel comes from when
+    /// it does not come from the same place as the rest.
+    pub channel_mirrors: HashMap<String, String>,
+    pub node_download_mirrors: HashMap<String, String>,
+}
+
+impl NodeMirrors {
+    /// The [`get_node_mirror`] base URL of `release_channel`.
+    #[must_use]
+    pub fn for_channel(&self, release_channel: &str) -> String {
+        get_node_mirror(
+            self.mirror.as_deref(),
+            self.channel_mirrors.get(release_channel).map(String::as_str),
+            Some(&self.node_download_mirrors),
+            release_channel,
+        )
+    }
+}
+
 /// Resolve the base URL for a given release channel.
 ///
 /// The three settings that can name it are read most specific first,

@@ -45,7 +45,7 @@ The hoisted linker accepts `hoistingLimits`:
 ```yaml title="pnpm-workspace.yaml"
 nodeLinker:
   type: hoisted
-  hoistingLimits: workspaces
+  hoistingLimits: projects
 ```
 
 The loaded linker accepts an `excluded` list. The list replaces lower-priority exclusions, and an omitted list clears them. Other linker types reject options they do not support.
@@ -377,6 +377,8 @@ In the central virtual store, each package is hard linked into a directory whose
 
 > This should not be confused with the global content-addressable store. The actual package files are still hard linked from the content-addressable store, but instead of being linked directly into `node_modules/.pnpm`, they are linked into the global virtual store.
 
+pnpm shares dependency build output across checkouts by default. A build can read workspace files, tools, or environment variables that are not part of its cache key, so a later checkout can reuse output produced by the first. Add a package to [`sideEffectsCache.exclude`](./build.md#sideeffectscacheexclude) when each checkout must build it separately. Its dependents also get checkout-specific directories.
+
 Using a global virtual store can speed up installations when a warm cache is available. However, in CI environments (where caches are typically absent), it may slow down installation.
 
 :::important
@@ -521,13 +523,13 @@ root of `node_modules`, you can set this to `true` to hoist them for you.
 ### hoistingLimits
 
 * Default: **none**
-* Type: **none**, **workspaces**, **dependencies**
+* Type: **none**, **projects**, **dependencies**
 
 Controls how far dependencies are hoisted when using `nodeLinker: hoisted`. This setting mirrors Yarn's `nmHoistingLimits`.
 
 * **none** - hoist as far as possible (the default).
-* **workspaces** - hoist only as far as each workspace package, preventing dependencies from being hoisted above the workspace package that depends on them.
-* **dependencies** - hoist only up to each workspace package's direct dependencies, preventing transitive dependencies from being hoisted into the workspace package's `node_modules`.
+* **projects** - hoist only as far as each workspace project, preventing dependencies from being hoisted above the project that depends on them. pnpm also accepts its earlier name, `workspaces`.
+* **dependencies** - hoist only up to each workspace project's direct dependencies, preventing transitive dependencies from being hoisted into the project's `node_modules`.
 
 ### externalDependencies
 

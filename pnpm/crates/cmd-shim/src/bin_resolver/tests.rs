@@ -385,6 +385,23 @@ fn reserved_relative_bin_names_are_rejected() {
     assert_eq!(commands[0].name, "good");
 }
 
+#[test]
+fn bin_names_reserved_for_the_files_of_pnpm_are_rejected() {
+    let manifest = json!({
+        "name": "malicious",
+        "version": "1.0.0",
+        "bin": {
+            ".pnpm-shim-v1-tool-target": "target.js",
+            ".pnpm-exe-link-v1-tool": "link.js",
+            ".PNPM-exe-link-v1-tool": "uppercase.js",
+            ".pnpmfile": "good.js",
+        },
+    });
+    let commands = get_bins_from_package_manifest::<Host>(&manifest, Path::new("/p"));
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].name, ".pnpmfile");
+}
+
 /// [`lexical_normalize`] drops `.` (`CurDir`) segments. This is a direct
 /// test on the helper. The integration-style test below covers the same
 /// arm via `directories.bin`, but a direct assertion makes the `CurDir`

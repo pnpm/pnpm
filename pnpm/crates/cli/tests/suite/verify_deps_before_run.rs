@@ -411,6 +411,17 @@ fn error_action_follows_the_dependency_state() {
 #[cfg(unix)]
 #[test]
 fn error_action_accepts_an_edit_beside_an_unchanged_file_directory_dependency() {
+    check_file_directory_dependency("local-dir");
+}
+
+#[cfg(unix)]
+#[test]
+fn error_action_checks_an_aliased_file_directory_dependency() {
+    check_file_directory_dependency("local-alias");
+}
+
+#[cfg(unix)]
+fn check_file_directory_dependency(dependency_name: &str) {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     let local_dir = workspace.join("local-dir");
     fs::create_dir_all(&local_dir).expect("create the local directory package");
@@ -421,7 +432,7 @@ fn error_action_accepts_an_edit_beside_an_unchanged_file_directory_dependency() 
             .expect("write the local directory manifest");
     };
     write_local_dir_manifest(json!({}));
-    let groups = json!({ "dependencies": { "local-dir": "file:./local-dir" } });
+    let groups = json!({ "dependencies": { (dependency_name): "file:./local-dir" } });
     write_manifest_with_dependency_groups(
         &workspace,
         &workspace.join("marker.txt"),

@@ -12,6 +12,7 @@ use super::{
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::LogEvent;
+use pnpm_tool_protocol::RegistryToolRequest;
 
 /// A selector as parsed: its protocol, and the package an aliasless
 /// specifier names once resolved.
@@ -26,6 +27,10 @@ impl AddSelector {
         manifest: &PackageManifest,
         inputs: &AddResolveInputs<'_, '_>,
     ) -> Result<Self, AddError> {
+        if let Some((alias, request)) = RegistryToolRequest::from_selector(package_selector) {
+            let tool = super::tool::resolve_added_tool(alias, request, inputs).await?;
+            return Ok(Self { protocol: None, aliasless: Some(tool) });
+        }
         let parsed =
             pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency(package_selector);
         let protocol = ProtocolSelector::parse(package_selector)?;

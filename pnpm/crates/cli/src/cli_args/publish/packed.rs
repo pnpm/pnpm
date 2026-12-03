@@ -105,6 +105,7 @@ impl PublishArgs {
     fn pack_scripts(&self, config: &Config) -> pnpm_pack::PackScripts {
         pnpm_pack::PackScripts {
             ignore: self.should_ignore_scripts(config),
+            prepared: false,
             unsafe_perm: config.unsafe_perm,
             user_agent: config.user_agent.clone(),
             extra_bin_paths: config.extra_bin_paths.clone(),

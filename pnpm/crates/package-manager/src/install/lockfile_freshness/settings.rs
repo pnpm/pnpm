@@ -147,6 +147,9 @@ pub(crate) fn check_lockfile_settings_drift(
         )
         .map_err(FreshnessCheckError::Stale);
     }
+    if let Some(reason) = crate::fast_update_settings::tool_downloads_drift(lockfile, config) {
+        return Err(FreshnessCheckError::Stale(reason));
+    }
     let overrides_map: Option<std::collections::HashMap<String, String>> = opts
         .parsed_overrides
         .map(pnpm_config_parse_overrides::create_overrides_map_from_parsed);
@@ -164,7 +167,6 @@ pub(crate) fn check_lockfile_settings_drift(
             package_extensions_checksum: package_extensions_checksum.as_deref(),
             ignored_optional_dependencies: config.ignored_optional_dependencies.as_deref(),
             patched_dependencies: patched_dependency_hashes.as_ref(),
-            project_scoped_optional_peers: config.project_scoped_optional_peers_take_effect(),
             resolution: resolution_settings_check(
                 config,
                 opts.pnpmfile_checksum,

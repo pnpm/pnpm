@@ -4,7 +4,6 @@ use super::{
 };
 use pnpm_network::{
     ThrottledResponse,
-    UNPRIORITIZED,
     is_url_secure_for_credentials,
     read_limited_body,
 };
@@ -66,11 +65,7 @@ impl Upstream {
         let mut negotiated = false;
         for _ in 0..8 {
             self.ensure_allowed_url(url.as_str())?;
-            let guard = self.http.client.acquire_for_url_without_redirects_with_priority(
-                url.as_str(),
-                UNPRIORITIZED,
-            )
-            .await;
+            let guard = self.acquire_without_redirects(url.as_str()).await?;
             let hop_started = guard.acquired_at();
             let request = guard.request(method.clone(), url.clone()).header(header::ACCEPT, accept);
             let request = self.with_oci_credentials(request, &url, &base, bearer.as_deref());
@@ -203,11 +198,7 @@ impl Upstream {
             .query_pairs_mut()
             .append_pair("service", &challenge.service)
             .append_pair("scope", &format!("repository:{repository}:pull"));
-        let guard = self.http.client.acquire_for_url_without_redirects_with_priority(
-            realm.as_str(),
-            UNPRIORITIZED,
-        )
-        .await;
+        let guard = self.acquire_without_redirects(realm.as_str()).await?;
         let started = guard.acquired_at();
         let headers = self.oci_token_headers(base, &realm);
         let response = guard

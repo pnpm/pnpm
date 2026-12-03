@@ -48,16 +48,17 @@ fn npm_alias_normalizes_workspace_routes_and_json_credentials() {
     }
 }
 
-/// Only what something else declares is kept back; the stored credential
-/// still supplies a route nothing competes for.
+/// A stored credential authenticates its registry and routes nothing: a
+/// token for a registry is not a statement that packages come from it.
 #[test]
-pub fn the_global_auth_file_routes_what_nothing_else_declares() {
+pub fn the_global_auth_file_routes_nothing() {
     let config = load_with_auth_file(STORED_LOGIN, None);
 
-    assert_eq!(config.registry, "https://private.example/");
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
+    assert_eq!(config.registries_by_scope.get("@org"), None);
     assert_eq!(
-        config.registries_by_scope.get("@org").map(String::as_str),
-        Some("https://private.example/"),
+        config.auth_headers.for_url("https://private.example/is-positive").as_deref(),
+        Some("Bearer stored-token"),
     );
 }
 
@@ -115,8 +116,7 @@ pub fn an_npmrc_scope_route_beats_the_global_auth_file() {
         config.registries_by_scope.get("@org").map(String::as_str),
         Some("https://from-npmrc.example/"),
     );
-    // The default registry is not declared, so the stored credential still routes it.
-    assert_eq!(config.registry, "https://private.example/");
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
     assert_eq!(
         config.auth_headers
             .for_url_with_package("https://private.example/@org%2Fpkg", Some("@org/pkg"))
@@ -162,6 +162,38 @@ pub fn an_npmrc_registry_beats_the_global_auth_file_in_the_bootstrap() {
         Some("Bearer stored-token"),
     );
     assert_eq!(bootstrap_headers.for_url("https://user-choice.example/@pnpm%2Fexe"), None);
+}
+
+/// The global `config.yaml` is trusted, so the routes it declares steer the
+/// package manager download the way they steer installs, and its stored
+/// credential authenticates there.
+#[test]
+pub fn global_config_yaml_routes_reach_the_bootstrap() {
+    let config = load_with_auth_file(
+        &format!(
+            "{STORED_LOGIN}registries:\n  https://private.example/:\n    scopes: ['@', '@org']\n",
+        ),
+        None,
+    );
+
+    let bootstrap = &config.package_manager_bootstrap;
+    assert_eq!(bootstrap.registry, "https://private.example/");
+    assert_eq!(
+        bootstrap.registries.get("@org").map(String::as_str),
+        Some("https://private.example/"),
+    );
+    assert_eq!(
+        bootstrap.auth_headers.for_url("https://private.example/@pnpm%2Fexe").as_deref(),
+        Some("Bearer stored-token"),
+    );
+}
+
+/// A bare `_auth` token routes the bootstrap no more than it routes installs.
+#[test]
+pub fn the_global_auth_file_does_not_route_the_bootstrap() {
+    let config = load_with_auth_file(STORED_LOGIN, None);
+
+    assert_eq!(config.package_manager_bootstrap.registry, "https://registry.npmjs.org/");
 }
 
 /// The older `registries: { default: … }` spelling names the default

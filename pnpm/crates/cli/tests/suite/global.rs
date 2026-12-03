@@ -379,6 +379,130 @@ fn global_build_approval_links_the_skills_the_build_creates() {
 }
 
 #[cfg(unix)]
+#[test]
+fn global_add_prompts_for_pending_skills() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    fs::create_dir_all(pnpm_home.join(".claude/skills")).expect("create agent dir");
+    let user_skill = root.path().join("user-skill");
+    fs::create_dir_all(&user_skill).expect("create user skill");
+    fs::write(user_skill.join("SKILL.md"), "# user skill").expect("write user skill");
+    std::os::unix::fs::symlink(&user_skill, pnpm_home.join(".claude/skills/guide"))
+        .expect("link user skill");
+    let package = root.path().join("with-build-and-skills");
+    fs::create_dir_all(package.join("skills/guide")).expect("create package skill");
+    fs::write(
+        package.join("package.json"),
+        r#"{"name":"with-build-and-skills","version":"1.0.0","scripts":{"install":"node build.cjs"}}"#,
+    )
+    .expect("write package manifest");
+    fs::write(
+        package.join("build.cjs"),
+        "require('node:fs').writeFileSync('build-approved.txt', 'built')",
+    )
+    .expect("write build script");
+    fs::write(package.join("skills/guide/SKILL.md"), "# guide").expect("write package skill");
+    let config_path = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
+    )
+    .expect("write global config");
+
+    let output = run_global_prompt(
+        &workspace,
+        &pnpm_home,
+        &["add", "-g", &format!("file:{}", package.display())],
+        ("Choose which packages to approve", " j \r"),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("Choose which packages to approve"), "{stdout}");
+    assert!(stdout.contains("with-build-and-skills  skills"), "{stdout}");
+    assert!(stdout.contains("with-build-and-skills (local)  build"), "{stdout}");
+    let config = fs::read_to_string(config_path).expect("read global config");
+    assert!(config.contains("build: true"), "{config}");
+    assert!(config.contains("skills: true"), "{config}");
+    let group =
+        pnpm_global::find_global_package(&pnpm_home.join("global/v11"), "with-build-and-skills")
+            .expect("scan global packages")
+            .expect("find installed group");
+    assert!(
+        group.install_dir.join("node_modules/with-build-and-skills/build-approved.txt").is_file(),
+        "the approved build should run before activation",
+    );
+    let home_skill = pnpm_home.join(".claude/skills/guide");
+    assert!(
+        fs::symlink_metadata(&home_skill)
+            .expect("inspect existing user skill")
+            .file_type()
+            .is_symlink(),
+        "the existing user skill link should be preserved",
+    );
+    assert_eq!(
+        fs::read_to_string(home_skill.join("SKILL.md")).expect("read existing user skill"),
+        "# user skill",
+    );
+    let installed_skill =
+        fs::canonicalize(group.install_dir.join("node_modules/with-build-and-skills/skills/guide"))
+            .expect("canonicalize installed skill");
+    assert!(
+        fs::read_dir(pnpm_home.join(".claude/skills"))
+            .expect("read agent skill directory")
+            .filter_map(Result::ok)
+            .any(|entry| {
+                fs::canonicalize(entry.path()).is_ok_and(|path| path == installed_skill)
+            }),
+        "the approved skill should be linked under a prefixed name",
+    );
+    drop((root, npmrc_info));
+}
+
+#[cfg(unix)]
+#[test]
+fn global_update_prompts_for_pending_skills_of_an_unchanged_group() {
+    use assert_cmd::assert::OutputAssertExt;
+
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    let config_path = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
+    )
+    .expect("write global config");
+    global_command(&workspace, &pnpm_home)
+        .with_args(["add", "-g", "@pnpm.e2e/with-agent-skills"])
+        .assert()
+        .success();
+    let skills_dir = pnpm_home.join(".claude/skills");
+    assert_eq!(symlink_entries(&skills_dir), Vec::<PathBuf>::new());
+
+    let output = run_global_prompt(
+        &workspace,
+        &pnpm_home,
+        &["update", "-g"],
+        ("Choose which packages to approve", " \r"),
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stdout}");
+    assert!(stdout.contains("@pnpm.e2e/with-agent-skills  skills"), "{stdout}");
+    let config = fs::read_to_string(config_path).expect("read global config");
+    assert!(config.contains("skills: true"), "{config}");
+    assert!(
+        !symlink_entries(&skills_dir).is_empty(),
+        "the approved skills of the unchanged group should be linked",
+    );
+    drop((root, npmrc_info));
+}
+
+#[cfg(unix)]
 fn run_global_prompt(
     workspace: &Path,
     pnpm_home: &Path,
@@ -577,6 +701,65 @@ fn global_add_list_remove_round_trip() {
 
     drop(npmrc_info);
     drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn global_add_installs_alternate_manifest_packages_and_removes_their_bins() {
+    use assert_cmd::assert::OutputAssertExt;
+
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    let global_dir = pnpm_home.join("global").join("v11");
+    for (name, filename, manifest, bin_name) in [
+        (
+            "local-yaml-package",
+            "package.yaml",
+            "name: local-yaml-package\nversion: 1.0.0\nbin:\n  local-yaml-command: cli.js\n",
+            "local-yaml-command",
+        ),
+        (
+            "local-json5-package",
+            "package.json5",
+            "{ name: 'local-json5-package', version: '1.0.0', bin: { 'local-json5-command': 'cli.js' } }",
+            "local-json5-command",
+        ),
+    ] {
+        let package_dir = root
+            .path()
+            .join(format!("{name}-fixture"));
+        fs::create_dir_all(&package_dir).expect("create local package");
+        fs::write(package_dir.join(filename), manifest).expect("write local package manifest");
+        fs::write(package_dir.join("cli.js"), "").expect("write package bin");
+
+        global_command(&workspace, &pnpm_home)
+            .with_args(["add", "-g", &format!("file:{}", package_dir.display())])
+            .assert()
+            .success();
+
+        assert!(
+            pnpm_global::find_global_package(&global_dir, name)
+                .expect("scan global packages")
+                .is_some(),
+            "the {filename} package should be installed under its declared name",
+        );
+        let global_bin = pnpm_home.join("bin");
+        let bin_path = global_bin.join(bin_name);
+        assert!(bin_path.exists(), "the {filename} bin should be linked");
+
+        global_command(&workspace, &pnpm_home)
+            .with_args(["remove", "-g", name])
+            .assert()
+            .success();
+
+        assert!(!bin_path.exists(), "remove -g should unlink the {filename} bin");
+        assert!(
+            symlink_entries(&global_dir).is_empty(),
+            "remove -g should delete the {filename} hash symlink",
+        );
+    }
 }
 
 #[cfg(unix)]

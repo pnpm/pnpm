@@ -5,10 +5,12 @@ use node_semver::Version;
 /// A named-registry alias may not shadow any of them: the registry-qualified
 /// dep path form `<name>@<alias>:<version>` would otherwise be ambiguous.
 pub const RESERVED_VERSION_PREFIXES: &[&str] = &[
+    "aqua",
     "bitbucket",
     "catalog",
     "custom",
     "file",
+    "gh-release",
     "git",
     "github",
     "gitlab",

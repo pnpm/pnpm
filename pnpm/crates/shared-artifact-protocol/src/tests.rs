@@ -67,11 +67,11 @@ fn integrity(bytes: &[u8]) -> String {
 }
 
 fn linux(architecture: &str, glibc_minor: u32) -> LinuxGlibcPlatform<'_> {
-    LinuxGlibcPlatform { architecture, node_major: 22, glibc_major: 2, glibc_minor }
+    LinuxGlibcPlatform { architecture, node_major: Some(22), glibc_major: 2, glibc_minor }
 }
 
 fn macos(architecture: &str, macos_major: u32, macos_minor: u32) -> MacOsPlatform<'_> {
-    MacOsPlatform { architecture, node_major: 22, macos_major, macos_minor }
+    MacOsPlatform { architecture, node_major: Some(22), macos_major, macos_minor }
 }
 
 fn windows(
@@ -80,7 +80,13 @@ fn windows(
     windows_minor: u32,
     windows_build: u32,
 ) -> WindowsPlatform<'_> {
-    WindowsPlatform { architecture, node_major: 22, windows_major, windows_minor, windows_build }
+    WindowsPlatform {
+        architecture,
+        node_major: Some(22),
+        windows_major,
+        windows_minor,
+        windows_build,
+    }
 }
 
 fn payload(file_integrity: String) -> ArtifactPayload {
@@ -602,6 +608,46 @@ fn scopes_name_the_machines_constraints_reach() {
     assert!(scopes(&["not-a-tag"]).is_empty());
     assert!(scopes(&["pnpm:v1:linux-x64-node22-macos13.0"]).is_empty());
     assert!(scopes(&["pnpm:v1:darwin-x64-node22-glibc2.17"]).is_empty());
+}
+
+/// A project whose cache key leaves the Node.js major out presents tags
+/// without the Node.js dimension. They parse, rank, and scope on their own,
+/// and never match a tag that has the dimension.
+#[test]
+fn tags_without_the_node_dimension_never_match_tags_with_one() {
+    let without_node =
+        |platform: LinuxGlibcPlatform<'static>| LinuxGlibcPlatform { node_major: None, ..platform };
+    let supported = linux_glibc_supported_tags(without_node(linux("x64", 1))).unwrap();
+    assert_eq!(supported, ["pnpm:v1:linux-x64-glibc2.1", "pnpm:v1:linux-x64-glibc2.0"]);
+    assert_eq!(
+        macos_tag(MacOsPlatform { node_major: None, ..macos("arm64", 14, 2) }).unwrap(),
+        "pnpm:v1:darwin-arm64-macos14.2",
+    );
+    assert_eq!(
+        windows_tag(WindowsPlatform { node_major: None, ..windows("x64", 10, 0, 22000) }).unwrap(),
+        "pnpm:v1:win32-x64-windows10.0.22000",
+    );
+
+    let tagged = |tag: &str| CompatibilityConstraints::Tagged { tags: vec![tag.to_string()] };
+    assert_eq!(compatibility_rank(&tagged("pnpm:v1:linux-x64-glibc2.0"), &supported), Some(1));
+    assert_eq!(compatibility_rank(&tagged("pnpm:v1:linux-x64-node22-glibc2.0"), &supported), None);
+    let with_node = linux_glibc_supported_tags(linux("x64", 1)).unwrap();
+    assert_eq!(compatibility_rank(&tagged("pnpm:v1:linux-x64-glibc2.0"), &with_node), None);
+
+    let macos_supported =
+        macos_supported_tags(MacOsPlatform { node_major: None, ..macos("arm64", 14, 2) }).unwrap();
+    assert!(
+        compatibility_rank(&tagged("pnpm:v1:darwin-arm64-macos13.0"), &macos_supported).is_some(),
+    );
+    assert_eq!(
+        compatibility_rank(&tagged("pnpm:v1:darwin-arm64-node22-macos13.0"), &macos_supported),
+        None,
+    );
+
+    assert_eq!(
+        compatibility_scopes(&tagged("pnpm:v1:linux-x64-glibc2.17")),
+        CompatibilityScopes::These(BTreeSet::from(["linux-x64".to_string()])),
+    );
 }
 
 #[test]

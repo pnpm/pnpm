@@ -86,6 +86,7 @@ impl<'a> RunExecution<'a> {
             (&mut self.options.manifests, self.loaded_workspace_projects),
         )
         .await?;
+        self.prepare_missing_importers(&mut scope, loaded.wanted.merge)?;
         let manifests = std::mem::take(&mut loaded.manifests);
         let project_manifests = manifests.view(&scope.project_manifests);
         self.validate_project_manifests(&project_manifests)?;
@@ -401,7 +402,7 @@ impl<'a> RunExecution<'a> {
                 existing_wanted: lockfiles.wanted.loaded,
                 loaded: lockfiles.wanted.get(),
                 frozen: dispatched.take_frozen_path,
-                trust_lockfile: self.options.save.recorded_trust_lockfile.unwrap_or(
+                trust_lockfile: self.options.save.effective_trust_lockfile(
                     self.install.lockfile_policy.trust,
                 ),
                 locked_registry_routes: self.workspace.loaded_workspace

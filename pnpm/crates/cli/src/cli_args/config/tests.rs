@@ -503,14 +503,14 @@ fn set_object_value_with_json_writes_workspace_yaml() {
 // --- config set: validation errors -----------------------------------------
 
 #[test]
-fn set_rejects_deep_property_path() {
+fn set_rejects_array_index_in_property_path() {
     let tmp = TempDir::new().unwrap();
     let config = config_with_dir(&tmp.path().join("global-config"));
     let err = config_set(
         &config,
         tmp.path(),
         flags(true, None, false),
-        ".catalog.react".to_owned(),
+        "catalog[0]".to_owned(),
         Some("19".into()),
     )
     .unwrap_err();
@@ -962,7 +962,7 @@ fn config_for_get(explicit: &[(&str, Value)], auth: &[(&str, &str)]) -> Config {
         config.explicit_settings.insert((*key).to_string(), value.clone());
     }
     for (key, value) in auth {
-        config.raw_auth_config.insert((*key).to_string(), (*value).to_string());
+        config.raw_auth_config.insert((*key).to_string(), json!(value));
     }
     config
 }
@@ -1039,6 +1039,19 @@ fn get_unknown_key_is_undefined() {
             "{key}",
         );
     }
+}
+
+#[test]
+fn get_ca_prints_every_configured_ca() {
+    let mut config = config_for_get(&[], &[]);
+    config.raw_auth_config.insert("ca".to_string(), json!(["first-ca", "second-ca"]));
+    assert_eq!(
+        serde_json::from_str::<Value>(
+            &config_get(&config, flags(false, None, false), "ca").unwrap()
+        )
+        .unwrap(),
+        json!(["first-ca", "second-ca"]),
+    );
 }
 
 #[test]
@@ -1426,4 +1439,5 @@ fn global_flag_and_global_location_are_the_same_scope() {
     assert!(!flags(false, None, false).is_global());
 }
 
+mod nested;
 mod scope_routing;

@@ -306,6 +306,16 @@ impl RebuildOptions {
         self.selected_snapshots.is_some()
     }
 
+    pub(crate) fn selects_git_package(
+        &self,
+        key: &PackageKey,
+        resolution: &pnpm_lockfile::LockfileResolution,
+    ) -> bool {
+        !self.rebuilds_edited_files()
+            && crate::create_virtual_store::is_git_hosted_resolution(resolution)
+            && self.selects_snapshot(key)
+    }
+
     /// Whether the snapshot installed under `key` is in the rebuild selection.
     #[must_use]
     pub fn selects_snapshot(&self, key: &PackageKey) -> bool {
@@ -599,11 +609,7 @@ impl BuildModules<'_> {
             has_engine_name: self.cache.engine_name.is_some(),
             can_write_store: self.cache.store.is_some(),
             has_packages: self.graph.packages.is_some(),
-            // A rebuild that skips cached builds also reads the empty rows
-            // the overlays leave out.
-            has_cache_rows: self.cache.side_effects.has_overlays()
-                || (self.rebuild.is_some_and(|rebuild| rebuild.skip_if_has_side_effects_cache)
-                    && self.cache.side_effects.has_rows()),
+            has_cache_rows: self.cache.side_effects.has_overlays(),
         });
         let graph = cache_gate_active.then(|| {
             // Every requires-build snapshot is a root, including the ones

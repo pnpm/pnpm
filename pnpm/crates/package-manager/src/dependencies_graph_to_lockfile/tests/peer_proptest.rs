@@ -72,7 +72,7 @@ fn importer_opts(id: &str, settings: Settings) -> ResolveImporterOptions {
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
             dedupe_peers: false,
-            dedupe_peer_dependents: pnpm_resolving_deps_resolver::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
         },
         links: pnpm_resolving_deps_resolver::PeerLinkOptions {
             exclude_links_from_lockfile: false,
@@ -89,11 +89,7 @@ fn importer_opts(id: &str, settings: Settings) -> ResolveImporterOptions {
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: pnpm_resolving_deps_resolver::ManifestTransformHooks {
-            manifest_hook: None,
-            overrides_hook: None,
-            pnpmfile_hook: None,
-        },
+        hooks: pnpm_resolving_deps_resolver::ManifestTransformHooks::default(),
     }
 }
 
@@ -110,7 +106,7 @@ fn workspace_opts(settings: Settings, reuse: Reuse<'_>) -> WorkspaceResolveOptio
         peers: pnpm_resolving_deps_resolver::WorkspacePeerResolutionOptions {
             dedupe_peers: false,
             dedupe_injected_deps: false,
-            dedupe_peer_dependents: pnpm_resolving_deps_resolver::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
             resolve_peers_from_workspace_root: false,
             exclude_links_from_lockfile: false,
             lockfile_dir: std::path::PathBuf::from("/repo"),

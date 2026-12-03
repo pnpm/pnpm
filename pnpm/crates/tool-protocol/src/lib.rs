@@ -6,6 +6,15 @@
 //! next lockfile major, because `engines.runtime` / `devEngines.runtime`
 //! store no protocol and read back as `runtime:`.
 
+pub use registry_tool::{
+    AQUA_PROTOCOL,
+    GH_RELEASE_PROTOCOL,
+    RegistryToolRequest,
+    ToolSource,
+};
+
+mod registry_tool;
+
 /// The protocol of a provisioned tool.
 pub const TOOL_PROTOCOL: &str = "tool:";
 

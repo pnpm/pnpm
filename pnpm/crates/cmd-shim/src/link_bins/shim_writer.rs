@@ -17,8 +17,6 @@ use super::{
     ScriptRuntime,
     ShimTargetCache,
     chmod_tolerating_removal,
-    generate_cmd_shim,
-    generate_pwsh_shim,
     io,
     is_node_bin_name,
     is_sh_shim_basedir_anchor_current,
@@ -35,6 +33,9 @@ use super::{
 use crate::shim::{
     CmdShimBatch,
     end_replaced_cmd_shim_batch,
+    generate_cmd_shim_for_target,
+    generate_pwsh_shim_for_target,
+    shim_relative_target,
 };
 
 /// Write the canonical bin shim for `target_path` at `shim_path`,
@@ -74,7 +75,7 @@ pub(super) struct ShimSpec<'a> {
 
 impl ShimSpec<'_> {
     fn installed_modules_dir(&self) -> Option<&Path> {
-        self.options.installed_modules_dir.as_deref()
+        self.options.custom_modules_dir.installed.as_deref()
     }
 
     fn relocatable_root(&self) -> Option<&Path> {
@@ -96,6 +97,10 @@ impl ShimSpec<'_> {
         }
     }
 
+    fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
+        windows_target(self.target_path, self.shim_path, self.options)
+    }
+
     fn sh_body(&self, runtime: Option<&ScriptRuntime>) -> Result<String, LinkBinsError> {
         Ok(generate_sh_shim(
             self.target_path,
@@ -105,6 +110,21 @@ impl ShimSpec<'_> {
             self.relocatable_root(),
         ))
     }
+}
+
+/// How the Windows shims at `shim_path` name `target_path`.
+pub(super) fn windows_target<'target>(
+    target_path: &'target Path,
+    shim_path: &Path,
+    options: &LinkBinsOptions,
+) -> std::borrow::Cow<'target, Path> {
+    // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
+    // resolves `..` before crossing the junction through which it ran.
+    let package = shim_path.ancestors().nth(3);
+    if options.shared_package_shims && package.is_some_and(|dir| !target_path.starts_with(dir)) {
+        return std::borrow::Cow::Borrowed(target_path);
+    }
+    std::borrow::Cow::Owned(shim_relative_target(target_path, shim_path))
 }
 
 /// Write the canonical bin shim for `target_path` at `shim_path`,
@@ -283,18 +303,17 @@ struct CmdShim {
     replaced: Option<String>,
 }
 
-/// Generate the Windows siblings. They are off on Unix to match pnpm, and the
-/// bodies are computed only under `cfg!(windows)` so Unix builds stay off the
-/// `relative_target_windows` allocation path entirely.
+/// Generate the Windows command and PowerShell siblings.
 fn windows_shim_bodies<Sys: FsReadToString>(
     spec: &ShimSpec<'_>,
     runtime: Option<&ScriptRuntime>,
 ) -> Option<WindowsShims> {
     cfg!(windows).then(|| {
-        let cmd = cmd_shim::<Sys>(spec, runtime);
+        let target = spec.windows_target();
+        let cmd = cmd_shim::<Sys>(spec, &target, runtime);
         let powershell = spec.windows.powershell.then(|| {
             let ps1_path = with_extension_appended(spec.shim_path, "ps1");
-            let ps1_body = generate_pwsh_shim(spec.target_path, &ps1_path, runtime, spec.node_path);
+            let ps1_body = generate_pwsh_shim_for_target(&target, runtime, spec.node_path);
             (ps1_path, ps1_body)
         });
         WindowsShims { cmd, powershell }
@@ -305,10 +324,14 @@ fn windows_shim_bodies<Sys: FsReadToString>(
 /// is laid out over what its path holds, so that cmd.exe, when it is still
 /// running what was there, does not read on into the new shim. A `.cmd` that
 /// cannot be read is replaced like a missing one.
-fn cmd_shim<Sys: FsReadToString>(spec: &ShimSpec<'_>, runtime: Option<&ScriptRuntime>) -> CmdShim {
+fn cmd_shim<Sys: FsReadToString>(
+    spec: &ShimSpec<'_>,
+    target: &Path,
+    runtime: Option<&ScriptRuntime>,
+) -> CmdShim {
     let path = with_extension_appended(spec.shim_path, "cmd");
     let body =
-        generate_cmd_shim(spec.target_path, &path, runtime, spec.node_path, spec.windows.cmd_batch);
+        generate_cmd_shim_for_target(target, runtime, spec.node_path, spec.windows.cmd_batch);
     if spec.windows.cmd_batch == CmdShimBatch::Kept {
         return CmdShim { path, body, replaced: None };
     }
@@ -486,7 +509,8 @@ pub(super) fn with_extension_appended(path: &Path, ext: &str) -> PathBuf {
 /// Remove a bin shim previously written by [`link_bins_of_packages`](super::link_bins_of_packages).
 ///
 /// Deletes `<name>`, plus the `<name>.ps1`, `<name>.cmd`, and `<name>.exe`
-/// flavors on Windows; just `<name>` elsewhere. The `<name>.exe` flavor
+/// flavors on Windows, and what records a `<name>.exe`; just
+/// `<name>` elsewhere. The `<name>.exe` flavor
 /// matters because the `node` runtime bin is linked as `<name>.exe` by the
 /// linker's node special-case, so without this a `node.exe` would survive
 /// `remove -g` / `update -g` and stay reachable on `PATH`. A missing file is
@@ -496,7 +520,33 @@ pub fn remove_bin(bin_path: &Path) -> io::Result<()> {
     if cfg!(windows) {
         remove_if_exists(&with_extension_appended(bin_path, "ps1"))?;
         remove_if_exists(&with_extension_appended(bin_path, "cmd"))?;
-        remove_if_exists(&with_extension_appended(bin_path, "exe"))?;
+        remove_executable(bin_path)?;
+    }
+    Ok(())
+}
+
+/// Remove `<name>.exe` and what records it. A recorded one that is in use
+/// stays, with its record, and is not an error.
+fn remove_executable(bin_path: &Path) -> io::Result<()> {
+    use super::native_executable::{
+        has_record,
+        record_file_names,
+        remove_unless_in_use,
+    };
+    let executable = with_extension_appended(bin_path, "exe");
+    let Some((bin_dir, name)) = bin_path
+        .parent()
+        .zip(bin_path.file_name().and_then(|name| name.to_str()))
+    else {
+        return remove_if_exists(&executable);
+    };
+    if !has_record(bin_dir, name) {
+        return remove_if_exists(&executable);
+    }
+    if remove_unless_in_use(&executable) {
+        for record in record_file_names(name) {
+            remove_if_exists(&bin_dir.join(record))?;
+        }
     }
     Ok(())
 }

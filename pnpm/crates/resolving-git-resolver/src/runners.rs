@@ -53,7 +53,8 @@ impl GitProbe for RealGitProbe {
         Box::pin(async move {
             let mut delay = Duration::from_millis(500);
             for attempt in 0..3 {
-                if let Some(verdict) = probe_verdict(self.head_status(url).await) {
+                let Ok(status) = self.head_status(url).await else { return false };
+                if let Some(verdict) = probe_verdict(status) {
                     return verdict;
                 }
                 if attempt < 2 {
@@ -67,17 +68,22 @@ impl GitProbe for RealGitProbe {
 }
 
 impl RealGitProbe {
-    async fn head_status(&self, url: &str) -> Option<StatusCode> {
+    async fn head_status(&self, url: &str) -> reqwest::Result<Option<StatusCode>> {
         // Scoped so the throttle permit is released before any backoff sleep
         // the caller does.
-        let guard = self.http_client.acquire_for_url(url).await;
-        guard
+        let guard = self.http_client
+            .acquire_for_url(url)
+            .await
+            .inspect_err(
+                |error| tracing::warn!(%error, "Cannot configure the git archive probe"),
+            )?;
+        Ok(guard
             .head(url)
             .timeout(self.head_timeout)
             .send()
             .await
             .map(|response| response.status())
-            .ok()
+            .ok())
     }
 }
 

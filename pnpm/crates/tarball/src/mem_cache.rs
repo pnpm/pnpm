@@ -86,6 +86,7 @@ pub struct MemCache {
     #[deref]
     entries: DashMap<String, Arc<RwLock<CacheValue>>>,
     pub(crate) add_archives: OnceLock<DashMap<String, AddArchive>>,
+    binary_downloads: OnceLock<DashMap<String, Vec<u8>>>,
 }
 
 impl MemCache {
@@ -108,6 +109,26 @@ impl MemCache {
             .get()
             .is_some_and(|archives| archives.contains_key(url))
     }
+
+    /// Store the raw bytes of a binary download keyed by its URL and computed integrity.
+    pub fn insert_binary_download(&self, url: &str, integrity: &ssri::Integrity, bytes: Vec<u8>) {
+        let key = binary_download_key(url, integrity);
+        self.binary_downloads.get_or_init(Default::default).insert(key, bytes);
+    }
+
+    /// Take previously downloaded bytes for `(url, integrity)` if present.
+    #[must_use]
+    pub fn take_binary_download(&self, url: &str, integrity: &ssri::Integrity) -> Option<Vec<u8>> {
+        let key = binary_download_key(url, integrity);
+        self.binary_downloads
+            .get()?
+            .remove(&key)
+            .map(|(_, bytes)| bytes)
+    }
+}
+
+fn binary_download_key(url: &str, integrity: &ssri::Integrity) -> String {
+    format!("{url}\0{integrity}")
 }
 
 pub(crate) enum CacheSlotClaim<'a> {

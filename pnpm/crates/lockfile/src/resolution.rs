@@ -1,4 +1,10 @@
 pub use git_hosted::is_git_hosted_tarball_url;
+pub use platform_selection::{
+    PlatformSelector,
+    node_archive_cpu,
+    retain_platform_variants,
+    select_platform_variant,
+};
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
 pub use registry::{
     DeclaredRegistryPrefixes,
@@ -203,6 +209,16 @@ pub enum BinarySpec {
 pub enum BinaryArchive {
     Tarball,
     Zip,
+    /// The download is the program itself, not an archive. It is stored as
+    /// one executable file, under the path [`BinaryResolution::bin`] names.
+    File,
+    /// The download is the program compressed with gzip. It is stored as
+    /// [`BinaryArchive::File`] is, decompressed.
+    Gz,
+    /// A tar archive compressed with xz. Its entries are stored without the
+    /// archive's top-level directory.
+    #[serde(rename = "tar.xz")]
+    TarXz,
 }
 
 /// For a downloaded binary archive (a JavaScript runtime: Node, Deno,
@@ -332,67 +348,6 @@ pub struct CustomResolution {
     pub resolution_type: CustomResolutionType,
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
-}
-
-/// Host triple used to pick a variant out of a [`VariationsResolution`].
-///
-/// `libc`'s tri-state encodes the `string | null | undefined` shape:
-///
-/// - `None`, the host's libc constraint is irrelevant (macOS, Windows,
-///   BSD, ...). Matches a variant whose `libc` is `None` (the default
-///   build); a `libc: "musl"` variant is rejected since `musl` is a
-///   non-default, non-interchangeable artifact.
-/// - `Some("glibc")`, Linux with glibc. Same matching rule as `None`:
-///   the default variant wins, musl variants are skipped. `null` and
-///   `"glibc"` collapse into the same arm because the variant emitter
-///   only annotates non-glibc builds.
-/// - `Some("musl")`, Linux with musl. Requires an exact `libc:
-///   "musl"` annotation on the variant, so the glibc default doesn't
-///   silently install.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlatformSelector {
-    pub os: String,
-    pub cpu: String,
-    pub libc: Option<String>,
-}
-
-/// Pick the variant whose target list contains the host triple, or
-/// `None` if no variant matches.
-///
-/// Iterates `variants` in declaration order and returns the first
-/// [`PlatformAssetResolution`] whose `targets[]` contains an `(os, cpu,
-/// libc?)` triple matching `selector`.
-#[must_use]
-pub fn select_platform_variant<'a>(
-    variants: &'a [PlatformAssetResolution],
-    selector: &PlatformSelector,
-) -> Option<&'a PlatformAssetResolution> {
-    variants
-        .iter()
-        .find(|variant| {
-            variant.targets
-                .iter()
-                .any(|target| {
-                    target.os == selector.os
-                        && target.cpu == selector.cpu
-                        && libc_matches(target.libc.as_deref(), selector.libc.as_deref())
-                })
-        })
-}
-
-/// Check whether a variant's `libc` annotation matches the host
-/// selector's `libc` value.
-///
-/// The contract is asymmetric on purpose: `None` and `"glibc"` on the
-/// selector side both demand `None` on the variant (the unannotated
-/// default), so a `musl` variant cannot win for a glibc host. A
-/// non-default selector value (e.g. `"musl"`) requires the variant to
-/// declare the exact same value.
-pub(crate) fn libc_matches(variant_libc: Option<&str>, requested_libc: Option<&str>) -> bool {
-    match requested_libc {
-        None | Some("glibc") => variant_libc.is_none(),
-        Some(requested) => variant_libc == Some(requested),
-    }
 }
 
 /// Represent the resolution object.
@@ -656,6 +611,7 @@ impl From<LockfileResolution> for ResolutionSerde {
 #[cfg(test)]
 mod tests;
 
+mod platform_selection;
 mod registry;
 mod revision_url;
 

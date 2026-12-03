@@ -282,7 +282,7 @@ fn default_opts() -> ResolveImporterOptions {
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
             dedupe_peers: false,
-            dedupe_peer_dependents: crate::PeerDependentsDedupe::On,
+            dedupe_peer_dependents: true,
         },
         links: crate::PeerLinkOptions {
             exclude_links_from_lockfile: false,
@@ -299,11 +299,7 @@ fn default_opts() -> ResolveImporterOptions {
             catalogs_dir: None,
             catalog_server: false,
         },
-        hooks: crate::ManifestTransformHooks {
-            manifest_hook: None,
-            overrides_hook: None,
-            pnpmfile_hook: None,
-        },
+        hooks: crate::ManifestTransformHooks::default(),
     }
 }
 

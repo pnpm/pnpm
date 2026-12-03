@@ -27,6 +27,7 @@ pub use registry::{
     registry_source,
     serves_registry,
     sparse_source,
+    version_checksum,
 };
 pub use resolution::{
     resolve_lockfile,

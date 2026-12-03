@@ -11,7 +11,10 @@ use pnpm_lockfile::{
     ResolvedDependencySpec,
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
-use pnpm_tool_protocol::strip_tool_protocol;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    strip_tool_protocol,
+};
 
 /// Whether `bare_specifier` admits the version `spec` locked as `key` for
 /// the importer dependency `alias`. `None` when the locked version or the
@@ -23,6 +26,9 @@ pub(super) fn admits_locked_version(
     registries: &RegistryContext,
 ) -> Option<bool> {
     let ver_peer = spec.version.ver_peer()?;
+    if let Some((_, version)) = ver_peer.registry_tool() {
+        return Some(tool_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
+    }
     if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
             &spec.specifier,
@@ -67,6 +73,30 @@ fn runtime_selector_keeps_locked_version(
     match runtime_range(wanted_range) {
         Some(range) => locked_channel == wanted_channel && range.satisfies(locked_version),
         None => locked == wanted,
+    }
+}
+
+/// Whether an `aqua:` or `gh-release:` dependency keeps its locked version:
+/// the edited specifier names the same tool, and its range admits
+/// `locked_version`. A selector that is not a range keeps it only when it is
+/// unchanged.
+fn tool_selector_keeps_locked_version(
+    locked_specifier: &str,
+    bare_specifier: &str,
+    locked_version: &str,
+) -> bool {
+    let (Some(locked), Some(wanted)) =
+        (RegistryToolRequest::parse(locked_specifier), RegistryToolRequest::parse(bare_specifier))
+    else {
+        return locked_specifier == bare_specifier;
+    };
+    let range = wanted.selector.parse::<Range>().ok();
+    match (range, locked_version.parse::<Version>()) {
+        (Some(range), Ok(version)) => {
+            (locked.source, locked.name) == (wanted.source, wanted.name)
+                && range.satisfies(&version)
+        }
+        _ => locked == wanted,
     }
 }
 

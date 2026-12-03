@@ -3,7 +3,16 @@
 //! Wheels and runtime binaries use ZIP decoding within the shared artifact
 //! request, integrity, retry, progress and store-publication lifecycle.
 
+pub use single_file::{
+    DownloadLayout,
+    IngestDownloadToStore,
+};
+
 pub(crate) use download::check_zip_size;
+pub(crate) use single_file::{
+    BufferedLayout,
+    OwnedBufferedLayout,
+};
 
 use super::{
     Arc,
@@ -90,13 +99,13 @@ pub(crate) fn extract_zip_entries(
 }
 
 /// The CAS paths and index rows of the entries extracted so far.
-struct ExtractedEntries {
-    cas_paths: pnpm_fs::CasPaths,
-    files_index: PackageFilesIndex,
+pub(crate) struct ExtractedEntries {
+    pub(crate) cas_paths: pnpm_fs::CasPaths,
+    pub(crate) files_index: PackageFilesIndex,
 }
 
 impl ExtractedEntries {
-    fn with_capacity(entry_count: usize) -> Self {
+    pub(crate) fn with_capacity(entry_count: usize) -> Self {
         Self {
             cas_paths: HashMap::with_capacity(entry_count),
             files_index: PackageFilesIndex {
@@ -112,7 +121,7 @@ impl ExtractedEntries {
         }
     }
 
-    fn insert(
+    pub(crate) fn insert(
         &mut self,
         entry_path: String,
         (file_path, file_attrs): (pnpm_fs::StoreFile, CafsFileInfo),
@@ -157,8 +166,8 @@ fn store_zip_entry(
 /// The canonical, prefix-stripped path of one zip entry, or `None` when the
 /// entry carries no payload to store (a directory, the prefix directory
 /// itself, or an ignored file).
-fn zip_entry_path(
-    entry: &zip::read::ZipFile<'_, Cursor<Vec<u8>>>,
+pub(crate) fn zip_entry_path<Source: Read>(
+    entry: &zip::read::ZipFile<'_, Source>,
     package_url: &str,
     basename_prefix: Option<&str>,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
@@ -323,7 +332,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
     attempt: u32,
     store_dir: &StoreDir,
     auth_headers: &AuthHeaders,
-    archive_prefix: Option<&str>,
+    layout: BufferedLayout<'_>,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     max_bytes: Option<usize>,
     limits: TarLimits,
@@ -353,7 +362,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
         buffer,
         package_integrity: package_integrity.clone(),
         package_url: package_url.to_string(),
-        archive_prefix: archive_prefix.map(str::to_string),
+        layout: layout.into(),
         ignore_file_pattern,
         limits,
     }
@@ -370,7 +379,7 @@ pub(crate) struct ZipExtraction {
     pub(crate) buffer: Vec<u8>,
     pub(crate) package_integrity: Integrity,
     pub(crate) package_url: String,
-    pub(crate) archive_prefix: Option<String>,
+    pub(crate) layout: OwnedBufferedLayout,
     pub(crate) ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     pub(crate) limits: TarLimits,
 }
@@ -400,6 +409,17 @@ impl ZipExtraction {
         // The buffer + ZipArchive are released on return, large runtime
         // archives (Node.js for Windows is ~30 MB) would otherwise keep
         // the buffer alive through the whole read.
+        let archive_prefix = match &self.layout {
+            OwnedBufferedLayout::Zip { prefix } => prefix.as_deref(),
+            OwnedBufferedLayout::Download(download) => {
+                return download.store(
+                    (&self.buffer, &self.package_url),
+                    store_dir,
+                    self.ignore_file_pattern.as_deref(),
+                    self.limits,
+                );
+            }
+        };
         let mut archive = zip::ZipArchive::new(Cursor::new(self.buffer))
             .map_err(|source| TarballError::ReadZipArchive {
                 url: self.package_url.clone(),
@@ -409,7 +429,7 @@ impl ZipExtraction {
             &mut archive,
             &self.package_url,
             store_dir,
-            self.archive_prefix.as_deref(),
+            archive_prefix,
             self.ignore_file_pattern.as_deref(),
             self.limits,
         )
@@ -435,7 +455,7 @@ pub(crate) async fn fetch_and_extract_zip_with_retry<Reporter: self::Reporter>(
     store_dir: &StoreDir,
     retry_opts: RetryOpts,
     auth_headers: &AuthHeaders,
-    archive_prefix: Option<&str>,
+    layout: BufferedLayout<'_>,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     max_bytes: Option<usize>,
     limits: TarLimits,
@@ -455,7 +475,7 @@ pub(crate) async fn fetch_and_extract_zip_with_retry<Reporter: self::Reporter>(
                 attempt,
                 store_dir,
                 auth_headers,
-                archive_prefix,
+                layout,
                 ignore_file_pattern.clone(),
                 max_bytes,
                 limits,
@@ -536,7 +556,7 @@ impl IngestZipArchiveToStore<'_> {
             store_projection: self.store_projection,
             format: crate::ingestion::ArchiveFormat::Zip {
                 integrity: self.package.integrity,
-                prefix: self.archive_prefix,
+                layout: BufferedLayout::Zip { prefix: self.archive_prefix },
                 max_bytes: self.package.max_bytes,
             },
         }
@@ -544,4 +564,6 @@ impl IngestZipArchiveToStore<'_> {
 }
 
 mod download;
+mod single_file;
+mod tar_xz;
 use download::download_zip_body;

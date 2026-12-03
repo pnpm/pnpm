@@ -110,10 +110,11 @@ use rust_toolchain::{
     RUST_SHIM_PACKAGE,
     RustSelection,
     find_rust_candidate,
-    overrides_toolchain,
     run_global_rust,
     run_next_on_path,
     run_rust_toolchain,
+    run_toolchain_override,
+    toolchain_override,
 };
 use serde_json::Value;
 use settings::{
@@ -207,12 +208,16 @@ impl ShimLaunch {
 
     /// Set [`PREPARING_ENV`] for a shim launch that no enclosing dispatch
     /// has marked.
-    pub(crate) fn mark_preparation(&self, single_threaded: &pnpm_ffi_process::SingleThreaded) {
+    pub(crate) fn mark_preparation(
+        &self,
+        single_threaded: &pnpm_ffi_process::SingleThreaded,
+    ) -> Result<(), pnpm_ffi_process::OtherThreads> {
         if !self.is_shim() || std::env::var_os(PREPARING_ENV).is_some() {
-            return;
+            return Ok(());
         }
-        single_threaded.set_var(PREPARING_ENV, "1");
+        single_threaded.set_var(PREPARING_ENV.to_owned(), "1".to_owned())?;
         SET_PREPARING_ENV.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     /// Intercept a launch under a shim name, or a legacy shim's `--shim`
@@ -227,8 +232,13 @@ impl ShimLaunch {
             Self::Legacy => Some(dispatch_legacy_shim(argv.get(2..).unwrap_or_default())),
             Self::Native { name, bin_dir, target } => {
                 let invocation = ShimInvocation { name, bin_dir, target };
-                let settings = trusted_shim_settings();
                 let args = argv.get(1..).unwrap_or_default();
+                // Such a target needs none of the settings, and a build may
+                // start it once for each crate it links.
+                if target.belongs_to_no_package() {
+                    return Some(run_global_target(&invocation, args));
+                }
+                let settings = trusted_shim_settings();
                 Some(dispatch_target(&invocation, args, &settings.shims, &settings.state_dir))
             }
             Self::Broken(message) => {
@@ -304,8 +314,9 @@ fn dispatch_rust(
     policy: ShimPolicy,
     state_dir: &Path,
 ) -> i32 {
-    if overrides_toolchain(args) {
-        return run_next_on_path(shim, args);
+    let rustup_toolchain = std::env::var_os("RUSTUP_TOOLCHAIN");
+    if let Some(selection) = toolchain_override(args, rustup_toolchain.as_deref()) {
+        return run_toolchain_override(shim, selection, args, state_dir);
     }
     let rustup_settings = rustup_settings_file();
     let Ok(cwd) = std::env::current_dir() else { return run_next_on_path(shim, args) };
@@ -331,6 +342,7 @@ fn shim_package(target: &ShimTarget) -> Option<String> {
     match target {
         ShimTarget::Virtual(package) => Some(package.clone()),
         ShimTarget::Installed(path) => provider_of_target(path).map(|provider| provider.name),
+        ShimTarget::Executable(_) | ShimTarget::WithRustup { .. } => None,
     }
 }
 
@@ -507,10 +519,9 @@ fn candidate_in(
 /// A broken symlink does not count, `is_file` follows links.
 fn local_bin_path(dir: &Path, name: &str) -> Option<PathBuf> {
     let bin_dir = dir.join("node_modules").join(".bin");
-    // No `.exe` candidate: project `.bin` dirs never legitimately carry
-    // one, and provider identity is derived from the extensionless
-    // sibling script, a planted `.exe` would execute while a benign
-    // script passed validation.
+    // No `.exe` candidate: provider identity is derived from the
+    // extensionless sibling script, so a planted `.exe` would execute
+    // while a benign script passed validation.
     let candidates: Vec<String> = if cfg!(windows) {
         vec![format!("{name}.cmd"), name.to_string()]
     } else {

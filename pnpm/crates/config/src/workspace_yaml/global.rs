@@ -4,6 +4,7 @@ use super::{
     DroppedKeys,
     ErrorKind,
     GLOBAL_CONFIG_YAML_FILENAME,
+    GetHomeDir,
     IgnoredAny,
     IndexMap,
     LoadWorkspaceYamlError,
@@ -12,17 +13,39 @@ use super::{
     SCHEMA_DIRECTIVE_KEY,
     SystemEnv,
     TrustedSettings,
+    expand_home_prefix,
     fs,
+    has_env_placeholder,
     parse_settings,
     parse_settings_file,
     read_readable_settings,
     redact_and_sanitize,
     select_settings,
+    strip_home_prefix,
 };
-use crate::SettingsRead;
+use crate::{
+    Config,
+    SettingsRead,
+};
+use pnpm_network::normalize_registry_url;
 use serde::de::DeserializeOwned;
 
 impl TrustedSettings {
+    /// Apply the default registry and the scope routes this file declares to
+    /// the package-manager bootstrap's `config`, leaving `self` intact for the
+    /// full config, which consumes it later.
+    pub(crate) fn apply_registry_routes_to(&self, config: &mut Config) {
+        let mut routes = super::WorkspaceSettings {
+            registry: self.settings.registry.clone(),
+            registries: self.settings.registries.clone(),
+            ..super::WorkspaceSettings::default()
+        };
+        routes.apply_registry_declarations(config);
+        if let Some(registry) = routes.registry {
+            config.registry = normalize_registry_url(&registry).into_owned();
+        }
+    }
+
     /// Read the global config.yaml at `<config_dir>/config.yaml`, if
     /// present.
     ///
@@ -78,6 +101,33 @@ impl TrustedSettings {
         Ok(Some(settings))
     }
 
+    /// Reject a relative `storeDir`, which commands would otherwise resolve
+    /// against different directories. An absolute path passes, and so does a
+    /// `~/` path when there is a home directory to expand it to.
+    ///
+    /// Call this after environment substitution, which can make the value
+    /// absolute. When `settings_read` skips unreadable settings, a relative
+    /// `storeDir` is left out instead.
+    pub(crate) fn reject_relative_store_dir<Sys: GetHomeDir>(
+        &mut self,
+        config_dir: &Path,
+        settings_read: SettingsRead,
+    ) -> Result<(), LoadWorkspaceYamlError> {
+        let Some(store_dir) = self.settings.store_dir.as_deref() else { return Ok(()) };
+        let expanded = expand_home_prefix::<Sys>(store_dir);
+        if Path::new(expanded.as_deref().unwrap_or(store_dir)).is_absolute() {
+            return Ok(());
+        }
+        if settings_read.skips_unreadable() {
+            self.settings.store_dir = None;
+            return Ok(());
+        }
+        Err(LoadWorkspaceYamlError::RelativeGlobalStoreDir {
+            path: config_dir.join(GLOBAL_CONFIG_YAML_FILENAME),
+            store_dir: store_dir.to_owned(),
+        })
+    }
+
     /// Warn about the keys of the global `config.yaml` that never reach the
     /// settings, in the messages pnpm emits for that file.
     ///
@@ -128,4 +178,14 @@ fn read_global<Settings: DeserializeOwned + Default>(
     }
     read_readable_settings(text, parse_settings::<SystemEnv, Settings>)
         .map_err(|source| LoadWorkspaceYamlError::ParseYaml { path: path.to_path_buf(), source })
+}
+
+/// Whether `pnpm config set` may write `store_dir` as the global `storeDir`:
+/// an absolute path or a `~/` path. A value with a `${VAR}` placeholder passes
+/// too: the load checks what it expands to.
+#[must_use]
+pub fn is_writable_global_store_dir(store_dir: &str) -> bool {
+    has_env_placeholder(store_dir)
+        || Path::new(store_dir).is_absolute()
+        || strip_home_prefix(store_dir).is_some()
 }

@@ -150,6 +150,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("force_legacy_deploy", NotAnInput(OTHER_COMMAND)),
     ("frozen_lockfile", NotAnInput("whether the lockfile may be rewritten, not what is installed")),
     ("frozen_store", NotAnInput(STORE_INTERNALS)),
+    ("gh_release_tools", Recorded { key: "ghReleaseTools", change: |config| config.gh_release_tools = serde_json::from_value(serde_json::json!({ "acme/kit": { "asset": "kit-{{.OS}}" } })).unwrap() }),
     ("git_branch_lockfile_candidates", Through(LOCKFILE_LOCATION)),
     ("git_branch_lockfile_name", Through(LOCKFILE_LOCATION)),
     ("git_checks", NotAnInput(OTHER_COMMAND)),
@@ -248,7 +249,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("prefer_symlinked_executables", NotAnInput("a full install leaves the bins it linked")),
     ("prefer_workspace_packages", Recorded { key: "preferWorkspacePackages", change: |config| config.prefer_workspace_packages = !config.prefer_workspace_packages }),
     ("progress", NotAnInput(CLI_ONLY)),
-    ("project_scoped_optional_peers", Recorded { key: "projectScopedOptionalPeers", change: |config| config.project_scoped_optional_peers = !config.project_scoped_optional_peers }),
     ("provenance", NotAnInput(OTHER_COMMAND)),
     ("proxy", NotAnInput(NETWORK)),
     ("proxy_keys", NotAnInput(NETWORK)),
@@ -289,6 +289,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("shell_emulator", NotAnInput(SCRIPTS)),
     ("side_effects_cache", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_exclude", Recorded { key: "sideEffectsCache.exclude", change: |config| config.side_effects_cache_exclude = Some(vec!["foo".into()]) }),
+    ("side_effects_cache_key", Recorded { key: "sideEffectsCache.key.excludeNodeVersion", change: |config| config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings { env: None, exclude_node_version: Some(pnpm_config::ForEveryPackage(true)) }) }),
     ("side_effects_cache_read_setting", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_readonly", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_write_setting", NotAnInput(STORE_INTERNALS)),
@@ -420,5 +421,15 @@ fn recorded_state(config: &Config) -> WorkspaceState {
 }
 
 fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
-    first_setting_drift(state, config, NodeLinker::Isolated, isolated_included(), None, &[])
+    first_setting_drift(
+        state,
+        config,
+        &|| None,
+        crate::RepeatInstallLayout {
+            node_linker: NodeLinker::Isolated,
+            included: isolated_included(),
+            supported_architectures: None,
+        },
+        &[],
+    )
 }

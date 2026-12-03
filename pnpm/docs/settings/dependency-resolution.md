@@ -221,6 +221,56 @@ If you use `packageExtensions`, consider sending a PR upstream and contributing 
 
 [`@yarnpkg/extensions`]: https://github.com/yarnpkg/berry/blob/master/packages/yarnpkg-extensions/sources/index.ts
 
+### ghReleaseTools
+
+Added in: v12.27.0
+
+* Default: **undefined**
+* Type: **Object**
+
+Describes the releases of a repository that a [`gh-release:`](../package-sources.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
+
+```yaml title="pnpm-workspace.yaml"
+ghReleaseTools:
+  acme/widget:
+    asset: widget-{{.Version}}-{{.Arch}}-{{.OS}}.{{.Format}}
+    format: tar.gz
+    replacements:
+      amd64: x86_64
+      arm64: aarch64
+      darwin: apple-darwin
+      linux: unknown-linux-musl
+      windows: pc-windows-msvc
+    files:
+      - name: widget
+        src: widget-{{.Version}}/bin/widget
+    overrides:
+      - goos: windows
+        format: zip
+```
+
+The fields are those of an [aqua registry entry](https://aquaproj.github.io/docs/reference/registry-config/), with its [templates](https://aquaproj.github.io/docs/reference/registry-config/template). An entry that works can be contributed to the aqua registry, and the tool then installs with `aqua:`.
+
+Each field replaces one part of what pnpm finds on its own:
+
+| Field | Meaning |
+| --- | --- |
+| `asset` | The template of the asset's file name. Without it, pnpm picks the asset by its name. |
+| `format` | The archive format: `tar.gz`, `tar.xz`, `zip`, `gz`, or `raw` for a program released on its own. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format. |
+| `append_ext` | `false` keeps `asset` as written. Otherwise, when `format` is set, pnpm appends it to an asset name that has no archive extension. |
+| `complete_windows_ext` | `false` keeps the names of a Windows asset and its programs as written. Otherwise pnpm appends `.exe` to one that has no extension. |
+| `files` | The tool's commands. Each has a `name`, and a `src` template when its program is not at the top of the archive under that name. Without `files`, the command is the dependency's alias, and pnpm downloads each archive to find its program. |
+| `replacements` | What `{{.OS}}` and `{{.Arch}}` render in place of `linux`, `darwin`, `windows`, `amd64`, and `arm64`. |
+| `overrides` | The fields above for single platforms. An item applies to the platforms its `goos` (`linux`, `darwin`, or `windows`) and `goarch` (`amd64` or `arm64`) name. The first item that applies is used. |
+| `supported_envs` | The platforms the tool is installed on: operating systems, architectures, `<system>/<architecture>` pairs, or `all`. |
+| `version_prefix` | What a release tag has before its version, such as `widget-` for `widget-1.2.3`. pnpm skips the tags without it. |
+
+pnpm rejects any other field. A `gh-release:` tool is always downloaded from the releases of its own repository.
+
+When an entry changes, pnpm keeps the version of the repository's locked tools and resolves their downloads again. `pnpm install --frozen-lockfile` fails until the lockfile is updated.
+
+Set `ghReleaseTools` in `pnpm-workspace.yaml`. pnpm ignores it in the global configuration file. `pnx` reads the entries of the project it runs in.
+
 ### allowedDeprecatedVersions
 
 This setting allows muting deprecation warnings of specific packages.
@@ -342,6 +392,23 @@ The spellings pnpm accepted before platform tags still work: `glibc` or `gnu` fo
 
 The list prepares only the named platforms. The mapping form continues to work with its existing meaning. Python uses these targets together with [`python.versions`](../python.md#pythonversions) when locking for multiple environments.
 
+#### Lockfile coverage and local downloads
+
+Use separate lists when a shared lockfile needs to cover more platforms than each machine downloads:
+
+```yaml title="pnpm-workspace.yaml"
+supportedArchitectures:
+  resolve: [darwin-arm64, linux-x64, win32-x64]
+  fetch: [current]
+  required: [darwin-arm64, linux-x64]
+```
+
+* `resolve` limits lockfile coverage for optional dependencies, Node.js, Bun, and Deno runtimes, aqua tools, and the optional dependencies of config dependencies. The pnpm version that `packageManager` pins keeps every platform, so it runs on any machine. pnpm can read package metadata to check platform constraints. It skips an incompatible optional dependency and its children. The list also selects the platforms for a Python lockfile.
+* `fetch` selects which optional dependencies to install and which available aqua tool binaries to cache locally. It defaults to `[current]`. pnpm links the host's tool binary.
+* `required` makes resolution fail if an aqua tool lacks a download for a listed platform. Optional dependencies stay optional.
+
+You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
+
 ### optional
 
 * Default: **true**
@@ -390,7 +457,7 @@ dependencies for other platforms on purpose, prefer
 
 To reduce the risk of installing compromised or defective packages, you can delay the installation of newly published versions. In most cases, malicious releases are discovered and removed from the registry within an hour.
 
-`minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
+`minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. For Node.js in `devEngines.runtime`, pnpm counts the window from the end of the UTC release date because the Node.js mirror publishes only the day. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
 
 For example, the following setting ensures that only packages released at least one day ago can be installed:
 
@@ -426,7 +493,7 @@ minimumReleaseAgeExclude:
 - '@myorg/*'
 ```
 
-You may also exempt specific versions (or a list of specific versions using a disjunction with `||`). Exact versions ignore SemVer build metadata. For example, an exception for `1.0.0-rc.1+build.7` matches `1.0.0-rc.1`.
+You may also exempt specific versions (or a list of specific versions using a disjunction with `||`). A versioned entry can use `*` or `?` after a literal scope, such as `@myorg/tool-*@1.2.3`. This exempts matching packages at that version, including packages added later. Exact versions ignore SemVer build metadata. For example, an exception for `1.0.0-rc.1+build.7` matches `1.0.0-rc.1`.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAge: 1440
@@ -440,16 +507,16 @@ minimumReleaseAgeExclude:
 * Default: **false**
 * Type: **Boolean**
 
-When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Name patterns (`@myorg/*`) are always kept. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. Pruning also checks resolved configuration dependencies and their transitive dependencies.
 
-The cleanup is skipped when the install's lockfile does not cover the whole workspace ([`sharedWorkspaceLockfile: false`](../workspaces.md#sharedworkspacelockfile)), since entries another project still needs would look stale. Comments on the entries that are kept survive the rewrite.
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
 ### minimumReleaseAgeIgnoreMissingTime
 
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false
@@ -505,7 +572,7 @@ The check also covers the pnpm version a project pins in `packageManager` or `de
 * Default: **[]**
 * Type: **string[]**
 
-A list of package selectors that should be excluded from the trust policy check. This allows you to install specific packages or versions even if they don't satisfy the `trustPolicy` requirement. Exact versions ignore SemVer build metadata.
+A list of package selectors that should be excluded from the trust policy check. This allows you to install specific packages or versions even if they don't satisfy the `trustPolicy` requirement. Versioned name patterns follow the same rules as [minimumReleaseAgeExclude](#minimumreleaseageexclude). Exact versions ignore SemVer build metadata.
 
 For example:
 
@@ -531,9 +598,9 @@ Added in: v12.4.0
 * Default: **false**
 * Type: **Boolean**
 
-When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`trustPolicyExclude`](#trustpolicyexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Name patterns (`@myorg/*`) are always kept. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`trustPolicyExclude`](#trustpolicyexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. Pruning also checks resolved configuration dependencies and their transitive dependencies.
 
-The cleanup is skipped when the install's lockfile does not cover the whole workspace ([`sharedWorkspaceLockfile: false`](../workspaces.md#sharedworkspacelockfile)), since entries another project still needs would look stale. Comments on the entries that are kept survive the rewrite.
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
 ### trustLockfile
 

@@ -126,7 +126,20 @@ pub(super) fn walk_child_specs(
     let catalogs = catalogs.map(|catalogs| {
         (catalogs, catalog_anchor(ctx.catalogs_dir.as_deref(), declaring_dir.as_deref()))
     });
-    super::super::catalogs::walked_child_specs(specs, |name| peer_shadowed.contains(name), catalogs)
+    let walked = super::super::catalogs::walked_child_specs(
+        specs,
+        |name| peer_shadowed.contains(name),
+        catalogs,
+    )?;
+    // The specs as written were checked when they were read. A catalog can
+    // turn one into a tool after that.
+    if catalogs.is_some() {
+        let children = walked
+            .iter()
+            .map(|spec| (spec.alias.as_str(), spec.bare_specifier.as_str()));
+        super::super::manifest::reject_registry_tools(result, children)?;
+    }
+    Ok(walked)
 }
 
 /// What every child edge of one occurrence resolves against.

@@ -31,16 +31,19 @@ fn client_with_registry_limits(limits: &[(&str, usize)]) -> ThrottledClient {
 }
 
 async fn is_granted_soon(client: &ThrottledClient, url: &str) -> bool {
-    tokio::time::timeout(Duration::from_millis(50), client.acquire_for_url(url))
-        .await
-        .is_ok()
+    matches!(
+        tokio::time::timeout(Duration::from_millis(50), client.acquire_for_url(url)).await,
+        Ok(Ok(_)),
+    )
 }
 
 #[tokio::test]
 async fn a_registry_limit_caps_requests_to_that_registry_origin_only() {
     let client = client_with_registry_limits(&[("https://slow.example/npm/", 2)]);
-    let _first = client.acquire_for_url("https://slow.example/npm/a").await;
-    let second = client.acquire_for_url("https://slow.example/-/b.tgz").await;
+    let _first =
+        client.acquire_for_url("https://slow.example/npm/a").await.expect("registry client");
+    let second =
+        client.acquire_for_url("https://slow.example/-/b.tgz").await.expect("registry client");
     assert!(!is_granted_soon(&client, "https://slow.example/npm/c").await);
     assert!(is_granted_soon(&client, "https://fast.example/c").await);
     drop(second);
@@ -53,20 +56,23 @@ async fn registries_sharing_an_origin_share_the_smallest_limit() {
         ("https://corp.example/npm-a/", 3),
         ("https://corp.example/npm-b/", 1),
     ]);
-    let _only = client.acquire_for_url("https://corp.example/npm-a/pkg").await;
+    let _only =
+        client.acquire_for_url("https://corp.example/npm-a/pkg").await.expect("registry client");
     assert!(!is_granted_soon(&client, "https://corp.example/npm-a/other").await);
 }
 
 #[tokio::test]
 async fn a_capped_registry_serves_queued_metadata_before_queued_downloads() {
     let client = std::sync::Arc::new(client_with_registry_limits(&[("https://slow.example/", 1)]));
-    let held = client.acquire_for_url("https://slow.example/held").await;
+    let held = client.acquire_for_url("https://slow.example/held").await.expect("registry client");
     let order = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let download = tokio::spawn({
         let (client, order) = (std::sync::Arc::clone(&client), std::sync::Arc::clone(&order));
         async move {
-            let _slot =
-                client.acquire_for_url_with_priority("https://slow.example/a.tgz", 100).await;
+            let _slot = client
+                .acquire_for_url_with_priority("https://slow.example/a.tgz", 100)
+                .await
+                .expect("registry client");
             order.lock().unwrap().push("download");
         }
     });
@@ -74,7 +80,8 @@ async fn a_capped_registry_serves_queued_metadata_before_queued_downloads() {
     let metadata = tokio::spawn({
         let (client, order) = (std::sync::Arc::clone(&client), std::sync::Arc::clone(&order));
         async move {
-            let _slot = client.acquire_for_url("https://slow.example/pkg").await;
+            let _slot =
+                client.acquire_for_url("https://slow.example/pkg").await.expect("registry client");
             order.lock().unwrap().push("metadata");
         }
     });

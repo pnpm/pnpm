@@ -10,6 +10,10 @@ use pnpm_testing_utils_registry::{
     command_env::CommandTestExt,
 };
 use pretty_assertions::assert_eq;
+use sha2::{
+    Digest,
+    Sha512,
+};
 use std::{
     fs,
     path::{
@@ -1028,6 +1032,190 @@ fn store_add_of_a_tarball_directory_warms_the_store_recursively() {
 }
 
 #[test]
+fn store_add_of_a_directory_without_tarballs_fails_after_adding_the_rest() {
+    let CommandTempCwd { root, workspace, .. } =
+        CommandTempCwd::init().add_mocked_registry_with_own_storage();
+    fs::create_dir(workspace.join("empty")).expect("create the empty directory");
+    let tarball = workspace.join("foo-100.0.0.tgz");
+    fs::copy(
+        pnpr_fixtures::tarball_path(
+            &root.path().join("registry-storage"),
+            "@pnpm.e2e/foo",
+            "100.0.0",
+        ),
+        &tarball,
+    )
+    .expect("copy the tarball");
+
+    let output = pacquet_at(&workspace)
+        .with_args(["store", "add", "./empty", "./foo-100.0.0.tgz"])
+        .output()
+        .expect("run store add");
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(r#"ERR_PNPM_STORE_ADD_NO_TARBALLS: Cannot add "./empty""#), "{stderr}");
+    assert!(stderr.contains("+ file:foo-100.0.0.tgz"), "{stderr}");
+}
+
+/// A directory of symlinks to tarballs elsewhere, as Nix's `linkFarm` makes.
+#[cfg(unix)]
+#[test]
+fn store_add_of_a_directory_of_tarball_symlinks_warms_the_store() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry_with_own_storage();
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/foo": "100.0.0",
+                "@pnpm.e2e/bar": "100.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    if npmrc_info.store_dir.exists() {
+        fs::remove_dir_all(&npmrc_info.store_dir).expect("empty the store");
+    }
+
+    let storage = root.path().join("registry-storage");
+    let links_dir = workspace.join("links");
+    fs::create_dir(&links_dir).expect("create the link directory");
+    for package in ["@pnpm.e2e/foo", "@pnpm.e2e/bar"] {
+        let file_name = format!("{}-100.0.0.tgz", package.replace('/', "-"));
+        let target_dir = root
+            .path()
+            .join(format!("nix-store-{file_name}"));
+        fs::create_dir(&target_dir).expect("create the tarball's own directory");
+        let target = target_dir.join(&file_name);
+        fs::copy(pnpr_fixtures::tarball_path(&storage, package, "100.0.0"), &target)
+            .expect("copy the tarball");
+        std::os::unix::fs::symlink(&target, links_dir.join(&file_name)).expect("link the tarball");
+    }
+
+    pacquet_at(&workspace)
+        .with_args(["store", "add", "./links"])
+        .assert()
+        .success();
+
+    let output = pacquet_at(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .output()
+        .expect("run the offline install");
+    assert!(output.status.success(), "{output:?}");
+    for name in ["foo", "bar"] {
+        assert!(
+            workspace
+                .join("node_modules/@pnpm.e2e")
+                .join(name)
+                .join("package.json")
+                .exists(),
+        );
+    }
+}
+
+/// The pnpm half of the Nix recipe in `pnpm/docs/nix.md`: each tarball is
+/// downloaded from the URL `pnpm sbom` lists and checked against the hash
+/// beside it, then installed with no store, no cached registry metadata, and
+/// no network.
+#[test]
+fn sbom_lists_the_tarballs_an_offline_install_needs() {
+    let CommandTempCwd {
+        pacquet,
+        root: _root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/pkg-with-1-dep": "100.0.0",
+                "@pnpm.e2e/foo": "100.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    let sbom = pacquet_at(&workspace)
+        .with_args(["sbom", "--sbom-format", "cyclonedx", "--lockfile-only"])
+        .output()
+        .expect("run pnpm sbom");
+    assert!(sbom.status.success(), "{sbom:?}");
+    let sbom: serde_json::Value = serde_json::from_slice(&sbom.stdout).expect("parse the SBOM");
+    let tarballs_dir = workspace.join(".pnpm-tarballs");
+    fs::create_dir(&tarballs_dir).expect("create the tarball directory");
+    let mut listed = Vec::new();
+    for component in sbom["components"].as_array().expect("components") {
+        let distribution = component["externalReferences"]
+            .as_array()
+            .expect("externalReferences")
+            .iter()
+            .find(|reference| reference["type"] == "distribution")
+            .expect("a distribution reference");
+        let sha512 = distribution["hashes"]
+            .as_array()
+            .expect("hashes")
+            .iter()
+            .find(|hash| hash["alg"] == "SHA-512")
+            .expect("a SHA-512 hash")["content"]
+            .as_str()
+            .expect("hash content");
+        let tarball = _utils::http_get(distribution["url"].as_str().expect("url"));
+        assert_eq!(format!("{:x}", Sha512::digest(&tarball)), sha512);
+        fs::write(tarballs_dir.join(format!("{sha512}.tgz")), tarball).expect("save the tarball");
+        listed.push(
+            component["name"]
+                .as_str()
+                .expect("name")
+                .to_string(),
+        );
+    }
+    listed.sort();
+    assert_eq!(listed, ["dep-of-pkg-with-1-dep", "foo", "pkg-with-1-dep"]);
+
+    for dir in [&npmrc_info.store_dir, &npmrc_info.cache_dir] {
+        if dir.exists() {
+            fs::remove_dir_all(dir).expect("empty the directory");
+        }
+    }
+    pacquet_at(&workspace)
+        .with_args(["store", "add", ".pnpm-tarballs"])
+        .assert()
+        .success();
+    let output = pacquet_at(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile", "--trust-lockfile"])
+        .output()
+        .expect("run the offline install");
+
+    assert!(output.status.success(), "{output:?}");
+    for name in ["pkg-with-1-dep", "foo"] {
+        assert!(
+            workspace
+                .join("node_modules/@pnpm.e2e")
+                .join(name)
+                .join("package.json")
+                .exists(),
+        );
+    }
+}
+
+#[test]
 fn store_add_waits_for_the_store_operation_lock() {
     let CommandTempCwd {
         pacquet,
@@ -1103,6 +1291,72 @@ fn store_operation_lock_lives_in_the_xdg_runtime_dir() {
         .collect();
     assert_eq!(lock_dirs.len(), 1, "{lock_dirs:?}");
     assert!(lock_dirs[0].join("all-stores.lock").is_file());
+}
+
+#[test]
+fn store_add_warns_which_tarball_in_a_directory_failed() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let dir = workspace.join("archives");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("broken.tgz"), b"incomplete archive").unwrap();
+
+    let output = pacquet
+        .with_arg("--dir")
+        .with_arg(&workspace)
+        .with_args(["store", "add", "./archives", "--reporter=ndjson"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let warning = tarball_warning(&stderr);
+    let tarball = warning["tarball"].as_str().unwrap();
+    assert!(tarball.ends_with("broken.tgz"), "{warning}");
+    let message = warning["message"].as_str().unwrap();
+    assert!(message.contains(tarball) && message.contains("ERR_PNPM_"), "{warning}");
+}
+
+#[test]
+fn store_add_redacts_a_mixed_case_url_in_the_tarball_warning() {
+    let CommandTempCwd { pacquet, root: _root, .. } = CommandTempCwd::init();
+    let input = "hTtPs://127.0.0.1:1/example.tgz?token=sample-query#sample-fragment";
+    let output = pacquet
+        .with_args(["store", "add", input, "--offline", "--reporter=ndjson"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let warning = tarball_warning(&String::from_utf8_lossy(&output.stderr));
+    let display = "https://127.0.0.1:1/example.tgz";
+    assert_eq!(warning["tarball"], display);
+    let message = warning["message"].as_str().unwrap();
+    assert!(message.contains(display), "{warning}");
+    assert!(!message.contains("sample-query") && !message.contains("sample-fragment"), "{warning}");
+}
+
+#[test]
+fn store_add_redacts_the_normalized_url_in_a_preflight_error() {
+    let CommandTempCwd { pacquet, root: _root, .. } = CommandTempCwd::init();
+    let input = "https://example.invalid:443/archive.tgz?token=sample-query";
+    let output = pacquet
+        .with_args(["store", "add", input, "--reporter=ndjson"])
+        .with_env("PNPM_CONFIG_HTTPS_PROXY", "http://127.0.0.1:9/")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let warning = tarball_warning(&String::from_utf8_lossy(&output.stderr));
+    assert_eq!(warning["tarball"], "https://example.invalid/archive.tgz");
+    let message = warning["message"].as_str().unwrap();
+    assert!(message.contains("request"), "{warning}");
+    assert!(!message.contains("sample-query"), "{warning}");
+}
+
+fn tarball_warning(stderr: &str) -> serde_json::Value {
+    stderr
+        .lines()
+        .map(serde_json::from_str::<serde_json::Value>)
+        .filter_map(Result::ok)
+        .filter(|event| event["level"] == "warn")
+        .find(|event| event["tarball"].is_string())
+        .unwrap_or_else(|| panic!("missing per-tarball warning: {stderr}"))
 }
 
 #[test]

@@ -21,10 +21,12 @@ use crate::{
         reporter::SkippedDownloads,
         self_update::{
             install_pnpm::{
+                build_engine_base_config,
                 link_exe_platform_binary,
                 package_dir,
                 pnpm_executable_path,
                 run_install,
+                shared_engine_slot_config,
             },
             verify_engine::{
                 EngineToVerify,
@@ -54,10 +56,7 @@ use pnpm_cmd_shim::{
     link_bins_of_packages,
 };
 use pnpm_config::Config;
-use pnpm_graph_hasher::{
-    detect_node_major,
-    engine_name,
-};
+use pnpm_deps_restorer::materialization_plan::probe_engine_name;
 use pnpm_lockfile::{
     EnvLockfile,
     PackageKey,
@@ -157,7 +156,7 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
         )
         .await?
     };
-    install_engine_from_env::<Reporter>(config, pm, &env, version).await
+    install_engine_from_env_with_config::<Reporter>(config, pm, &env, version).await
 }
 
 pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
@@ -325,19 +324,15 @@ pub(crate) fn remove_orphaned_private_engine_installs(config: &Config) -> miette
     Ok(())
 }
 
-/// The project's config, retargeted at the shared engine store.
-///
-/// The project's `nodeVersion` is dropped: it names the Node.js the
-/// project's dependencies run on, while the engine runs on the host's, and
-/// [`compute_engine_slot`] keys the slot on the host. Keeping it would
-/// install the engine into a slot no later lookup finds.
+/// Build the engine [`Config`] from scratch, retargeted at the shared engine
+/// store so project-scoped settings cannot alter the engine install or its
+/// slot path.
 fn package_manager_engine_config(config: &Config) -> miette::Result<Config> {
     let global_pkg_dir = config.global_pkg_dir.as_ref().ok_or(EngineError::NoGlobalDir)?;
-    let mut config = config.clone();
-    config.store_dir = StoreDir::new(package_manager_engine_store_root(global_pkg_dir));
-    config.global_virtual_store_dir = config.store_dir.links();
-    config.node_version = None;
-    Ok(config)
+    let store_dir = StoreDir::new(package_manager_engine_store_root(global_pkg_dir));
+    let mut engine_config = build_engine_base_config(config, store_dir);
+    engine_config.symlinked_lockfile_target_dirs.clone_from(&config.symlinked_lockfile_target_dirs);
+    Ok(engine_config)
 }
 
 fn package_manager_engine_store_root(global_pkg_dir: &Path) -> PathBuf {
@@ -405,18 +400,9 @@ fn compute_engine_slot(
         .find(|key| key.without_peer() == wanted)?
         .clone();
 
-    let mut cfg = config.clone();
-    cfg.enable_global_virtual_store = true;
-    cfg.global_virtual_store_dir = config.store_dir.links();
-    cfg.allow_builds.clear();
-    cfg.disable_agent_skills();
-    // The same settings as the install that materializes the slot.
-    cfg.ignore_scripts = true;
-    for name in packages.pinned {
-        cfg.allow_builds.insert((*name).to_string(), true);
-    }
+    let cfg = shared_engine_slot_config(config, packages.pinned);
     let policy = AllowBuildPolicy::from_config(&cfg).ok()?;
-    let engine = detect_node_major().map(|major| engine_name(major, None, None));
+    let engine = probe_engine_name();
     let layout = VirtualStoreLayout::new(
         &cfg,
         engine.as_deref(),

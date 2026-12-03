@@ -4282,6 +4282,11 @@
     - napi-lockfile-format
     - napi-option-contract
     - smaller-napi-addon-opt-level-s
+"@pnpm/napi@12.24.0":
+  dir: pnpm/npm/napi
+  intents:
+    - freebsd-open-file-limit-build
+    - strip-napi-addon
 "@pnpm/napi@12.4.0":
   dir: pnpm/npm/napi
   intents:
@@ -10048,6 +10053,139 @@ pnpm@12.23.0:
     - workspace-install-summary
     - workspace-shim-options
     - workspace-union-range
+pnpm@12.24.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - 18409-offline-workspace-fetch
+    - 18428-info-unpublished-package
+    - 310-file-dep-catalog-peer
+    - approve-git-repository
+    - audit-deprecations
+    - audit-engines
+    - choose-advance-permissions
+    - compact-install-progress
+    - compact-install-summary
+    - compact-progress-output
+    - concurrent-store-repair
+    - config-set-unicode-line-separators
+    - corepack-native-signals
+    - empty-dir-env-unset
+    - expand-cache-dir-home
+    - freebsd-open-file-limit-build
+    - fresh-install-summary
+    - frozen-equivalent-local-override
+    - frozen-run-registry-routes
+    - global-agent-skills
+    - http-registry-tarball-auth
+    - install-check-footer
+    - legacy-deploy-patch-usage
+    - local-path-parentheses
+    - lockfile-only-progress
+    - nested-workspace-manifest-covered-settings
+    - node-runtime-update-bounds
+    - normalize-policy-build-metadata
+    - patched-global-slot-bins
+    - preserve-runtime-on-fail
+    - reject-multiple-override-parents
+    - remove-stale-private-hoist
+    - runtime-manifest-license
+    - sbom-dev-optional
+    - scope-injected-dependents
+    - strip-pnpm-binary
+    - summarize-install-scripts
+    - tar-agree-with-node-tar
+    - validate-pending-git-selectors
+    - version-untracked-files
+    - warn-unused-permissions
+    - workspace-manifest-added-scalars-quote-style
+pnpm@12.25.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - binary-patches-in-patched-dependencies
+    - build-order-through-shared-packages
+    - catalog-prune-catalog-default
+    - catalog-versioned-update
+    - config-get-lists-every-ca
+    - config-set-dotted-fields
+    - corrupt-store-index-entry-no-abort
+    - fetch-filter-shared-lockfile
+    - frozen-install-yaml-link-target
+    - global-crate-executables
+    - global-crate-rustup
+    - global-install-skills
+    - hoisted-workspaces-limit-dependency-cycle
+    - hoisting-limits-projects
+    - include-names-overrides-unused
+    - install-input-freshness
+    - install-unknown-option
+    - jsr-name-with-underscore-rejected
+    - keep-single-project-lockfile
+    - keep-unselected-directory-dep-builds
+    - legacy-deploy-yaml-manifest
+    - loaded-linker-yaml-project
+    - local-directory-yaml-manifest
+    - local-package-yaml-bins-and-files
+    - macos-quarantine-check
+    - no-temp-file-after-interrupt
+    - pack-package-specs
+    - pnx-crate-executables
+    - print-browser-destinations
+    - prune-python-environments-and-crates
+    - read-ca-array-entries-in-npmrc
+    - readable-audit-deprecations
+    - rebuild-git-prepare
+    - reject-forged-fetched-package-names
+    - release-removed-optional-peer
+    - root-link-yaml-peer-version
+    - run-gate-refuses-missing-wanted-lockfile
+    - runtime-unset-subcommand
+    - rust-shims-run-toolchain-overrides
+    - sbom-stable-order
+    - secure-unix-lock-directory
+    - shared-bin-permissions
+    - shared-slot-bin-paths
+    - shasums-malformed-hash-skipped
+    - store-add-follows-tarball-symlinks
+    - store-add-legacy-tarballs
+    - store-prune-sweeps-after-last-project
+    - tar-agree-with-node-tar-more-forms
+    - toolchain-file-host-channel
+    - update-latest-moves-rust-toolchain
+    - url-dependency-dir-underscore
+    - verify-aliased-file-directory
+    - verify-deps-pruned-excludes
+    - view-node-release-index
+pnpm@12.25.1:
+  dir: pnpm/npm/pnpm
+  intents:
+    - global-crate-rustup-default-toolchain
+pnpm@12.26.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - absolute-default-script-shell
+    - architecture-policy
+    - binary-tar-attributes
+    - brace-range-step-padding
+    - bright-patch-commit
+    - build-engine-config-from-scratch
+    - config-delete-dotted-field
+    - defer-registry-client-identity
+    - fix-header-extraction
+    - global-crate-executable-commands
+    - keep-comments-when-pruning-catalogs
+    - missing-package-name-error
+    - node-runtime-release-age
+    - pipeline-env-windows-case
+    - preserve-mutation-importers
+    - read-tool-lockfile-keys
+    - refresh-missing-importers
+    - reject-versioned-question-wildcards
+    - side-effects-cache-key
+    - side-effects-cache-omitted-gates
+    - store-status-update-config
+    - tar-end-marker-undecodable-block
+    - tools-from-the-tool-registry
+    - view-strips-registry-control-characters
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:

@@ -19,7 +19,6 @@ use super::{
     TarBudget,
     TarLimits,
     TarballError,
-    check_trailer,
     clean_archive_entry_path,
     file_mode,
     is_tar_block,
@@ -281,7 +280,7 @@ pub(super) fn read_prefix(
 }
 
 /// Read the rest of the resource into its hash, failing past `limit`.
-fn drain_after_archive(reader: &mut impl Read, limit: u64) -> Result<(), TarballError> {
+pub(crate) fn drain_after_archive(reader: &mut impl Read, limit: u64) -> Result<(), TarballError> {
     let drained = std::io::copy(&mut reader.take(limit + 1), &mut std::io::sink())
         .map_err(TarballError::ReadTarballEntries)?;
     if drained > limit {
@@ -376,7 +375,6 @@ fn walk_tar_stream(
         extract.triggers.add_file(&meta.cleaned_path);
         extract.add_entry(&mut entry, meta)?;
     }
-    check_trailer(archive.into_inner())?;
     budget.ensure_within()?;
     budget.check_not_empty()?;
     extract.finish()

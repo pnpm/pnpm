@@ -76,6 +76,24 @@ fn write_then_read_round_trips() {
     assert_eq!(read_back, env);
 }
 
+#[test]
+fn the_resolve_platforms_round_trip_in_both_formats() {
+    for format in [EnvDocumentFormat::V9, EnvDocumentFormat::V13] {
+        let dir = TempDir::new().unwrap();
+        let mut env = sample_env_lockfile();
+        env.set_resolve_platforms(Some(vec!["darwin-arm64".into(), "linux-x64".into()]));
+        env.write(dir.path(), SymlinkedLockfile::Refuse, format).unwrap();
+
+        let raw = std::fs::read_to_string(dir.path().join(Lockfile::FILE_NAME)).unwrap();
+        assert!(raw.contains("resolvePlatforms"), "{raw}");
+        let read_back = EnvLockfile::read(dir.path()).unwrap().expect("env document present");
+        assert_eq!(
+            read_back.resolve_platforms(),
+            Some(["darwin-arm64".to_string(), "linux-x64".to_string()].as_slice()),
+        );
+    }
+}
+
 /// In the next format the env document has the main document's shape and
 /// syntax: JSON, one `packages` entry per package, the config dependencies
 /// as the specifier alone when the version follows from it.
@@ -83,6 +101,7 @@ fn write_then_read_round_trips() {
 fn the_pinned_package_manager_version_is_the_root_pin() {
     let mut env = EnvLockfile {
         lockfile_version: "9.0".to_string(),
+        settings: None,
         importers: HashMap::new(),
         packages: HashMap::new(),
         snapshots: HashMap::new(),

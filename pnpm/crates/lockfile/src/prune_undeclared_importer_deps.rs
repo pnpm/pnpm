@@ -4,7 +4,6 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
-    VersionPart,
     freshness::auto_installed_peer_deps,
 };
 use pnpm_package_manifest::{
@@ -105,10 +104,8 @@ fn reconcile_publish_config(
     pre_merge: Option<&ProjectSnapshot>,
     manifest: &PackageManifest,
 ) -> bool {
-    let publish_config = manifest.value().get("publishConfig");
-    let manifest_publish_dir = publish_config
-        .and_then(|config| config.get("directory"))
-        .and_then(serde_json::Value::as_str);
+    let (manifest_publish_dir, manifest_link_dir) =
+        ProjectSnapshot::recorded_publish_config(manifest.value());
     let mut changed = false;
     if importer.publish_directory.as_deref() != manifest_publish_dir
         && pre_merge.and_then(|pre| pre.publish_directory.as_deref()) == manifest_publish_dir
@@ -116,15 +113,6 @@ fn reconcile_publish_config(
         importer.publish_directory = manifest_publish_dir.map(str::to_owned);
         changed = true;
     }
-    let manifest_link_dir = manifest_publish_dir
-        .is_some()
-        .then(|| {
-            publish_config
-                .and_then(|config| config.get("linkDirectory"))
-                .and_then(serde_json::Value::as_bool)
-                .filter(|link_directory| !link_directory)
-        })
-        .flatten();
     let pre_link_dir = pre_merge.and_then(|pre| {
         pre.publish_directory
             .as_ref()
@@ -305,16 +293,8 @@ fn should_restore_pre_resolution(
             && !matches!(pre_spec.version, ImporterDepVersion::Link(_));
     }
     ctx.merged_injected_before.contains(dep_key)
-        && is_file_dep_version(&merged_spec.version)
+        && merged_spec.version.is_file()
         && matches!(pre_spec.version, ImporterDepVersion::Link(_))
-}
-
-fn is_file_dep_version(version: &ImporterDepVersion) -> bool {
-    match version {
-        ImporterDepVersion::File(_) => true,
-        ImporterDepVersion::Alias(key) => matches!(key.suffix.version(), VersionPart::File(_)),
-        ImporterDepVersion::Regular(_) | ImporterDepVersion::Link(_) => false,
-    }
 }
 
 /// The manifest's dependency names split into the importer groups they

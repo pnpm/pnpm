@@ -151,13 +151,28 @@ pub(in super::super) struct ProjectScriptsInputs<'a, 'manifest> {
     pub(in super::super) materialized_project_manifests:
         &'a [(PathBuf, &'manifest PackageManifest)],
 }
+impl<'manifest> ProjectScriptsInputs<'_, 'manifest> {
+    fn materialized_in(
+        &self,
+        dirs: &HashSet<PathBuf>,
+    ) -> Vec<(PathBuf, &'manifest PackageManifest)> {
+        self.materialized_project_manifests
+            .iter()
+            .filter(|(project_dir, _)| dirs.contains(&pnpm_fs::lexical_normalize(project_dir)))
+            .cloned()
+            .collect()
+    }
+}
+
 /// The projects that fire their own lifecycle scripts at the end of this
 /// run, following pnpm's mutated-importer rule (see [`ProjectMutation`]).
 pub(in super::super) fn projects_running_own_scripts<'manifest>(
     inputs: &ProjectScriptsInputs<'_, 'manifest>,
 ) -> Vec<(PathBuf, &'manifest PackageManifest)> {
     let full_install = match inputs.mutation {
-        ProjectMutation::NoInstall | ProjectMutation::Fetch => return Vec::new(),
+        ProjectMutation::Link | ProjectMutation::NoInstall | ProjectMutation::Fetch => {
+            return Vec::new();
+        }
         ProjectMutation::InstallWorkspace | ProjectMutation::Deploy => {
             return inputs.materialized_project_manifests.to_vec();
         }
@@ -167,13 +182,7 @@ pub(in super::super) fn projects_running_own_scripts<'manifest>(
     let mutated_dirs =
         mutated_project_dirs(inputs.active_project_dir, inputs.selected_dirs, inputs.edited_dirs);
     if inputs.mutation == ProjectMutation::UninstallSome {
-        return inputs.materialized_project_manifests
-            .iter()
-            .filter(|(project_dir, _)| {
-                mutated_dirs.contains(&pnpm_fs::lexical_normalize(project_dir))
-            })
-            .cloned()
-            .collect();
+        return inputs.materialized_in(&mutated_dirs);
     }
     // pnpm's recursive dispatch pushes the workspace root into the
     // mutated importers as a plain `mutation: 'install'` whenever the

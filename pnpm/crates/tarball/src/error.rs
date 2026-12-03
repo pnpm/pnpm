@@ -40,7 +40,8 @@ pub struct NetworkError {
 }
 
 impl NetworkError {
-    pub(crate) fn new(url: &str, error: reqwest::Error) -> Self {
+    #[must_use]
+    pub fn new(url: &str, error: reqwest::Error) -> Self {
         Self { url: redact_url_for_display(url), error: error.without_url() }
     }
 }
@@ -186,6 +187,16 @@ pub enum TarballError {
         url: String,
         #[error(source)]
         source: zip::result::ZipError,
+    },
+
+    /// A compressed single-program download that does not decode.
+    #[from(ignore)]
+    #[display("Failed to decompress {}: {source}", redact_url_for_display(url))]
+    #[diagnostic(code(ERR_PNPM_TARBALL_DECOMPRESS))]
+    DecompressDownload {
+        url: String,
+        #[error(source)]
+        source: std::io::Error,
     },
 
     /// Per-entry I/O failure during zip extraction, `try_reserve`

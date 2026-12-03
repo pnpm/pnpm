@@ -24,6 +24,8 @@ mod graph_swap;
 
 mod resolution_shape;
 
+mod metrics;
+
 use axum::http::StatusCode;
 use pnpm_config::{
     Config as PacquetConfig,
@@ -152,7 +154,7 @@ fn tarball_router_with_registries(
     super::TarballRouter::new(
         Arc::new(RouteContext::from_config(config)),
         identity,
-        config.http.public_url.clone(),
+        config.http.public_url().into_owned(),
         registries,
     )
 }

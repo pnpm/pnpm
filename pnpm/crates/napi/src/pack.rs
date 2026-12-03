@@ -102,6 +102,7 @@ fn pack_options(options: PackOptions) -> pnpm_pack::PackOptions {
         workspace_dir: options.workspace_dir.map(PathBuf::from),
         scripts: pnpm_pack::PackScripts {
             ignore: options.ignore_scripts.unwrap_or(false),
+            prepared: false,
             unsafe_perm: false,
             user_agent: format!("pnpm/{PNPM_VERSION} napi"),
             extra_bin_paths: options.extra_bin_paths

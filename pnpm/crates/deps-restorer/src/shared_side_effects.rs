@@ -39,6 +39,7 @@ use crate::{
     RemoteSideEffectsQuarantineBySnapshot,
     RequiresBuildBySnapshot,
     SideEffectsBySnapshot,
+    SideEffectsCacheKey,
     SideEffectsMapsBySnapshot,
     StoreIndexKeysBySnapshot,
     artifact_signer_settings,
@@ -87,6 +88,8 @@ pub struct SharedSideEffectsPublisher {
     organization: String,
     packages: HashSet<String>,
     platform: ArtifactPlatform<'static>,
+    /// See [`SideEffectsCacheKey::env_hash`].
+    env_hash: Option<String>,
     runtime: tokio::runtime::Handle,
 }
 
@@ -231,7 +234,8 @@ pub(crate) fn shared_side_effects_publisher(
     if !settings.publish.unwrap_or(false) {
         return None;
     }
-    let platform = artifact_platform(importers)?;
+    let cache_key = SideEffectsCacheKey::from_config(config);
+    let platform = artifact_platform(importers, &cache_key)?;
     let organization = non_empty(settings.org.as_deref()?)?.to_string();
     let store = ArtifactStore::from_options(artifact_store_options(config, &settings)).ok()??;
     Some(SharedSideEffectsPublisher {
@@ -240,6 +244,7 @@ pub(crate) fn shared_side_effects_publisher(
         organization,
         packages: packages.iter().cloned().collect(),
         platform,
+        env_hash: cache_key.env_hash,
         runtime: tokio::runtime::Handle::current(),
     })
 }
@@ -263,14 +268,15 @@ impl SharedSideEffectsPublisher {
         diff: pnpm_store_dir::SideEffectsDiff,
         store: &pnpm_store_dir::StoreDir,
     ) -> Result<(), String> {
-        if diff.is_empty() {
-            return Ok(());
-        }
         let Some(subject) = self.subject(&snapshot_key.without_peer(), metadata) else {
             return Ok(());
         };
-        let input_key =
-            pnpm_graph_hasher::calc_dep_state_input_key(graph, snapshot_key, patch_file_hash);
+        let input_key = pnpm_graph_hasher::calc_dep_state_input_key(
+            graph,
+            snapshot_key,
+            patch_file_hash,
+            self.env_hash.as_deref(),
+        );
         let upload = artifact_upload(diff.added.unwrap_or_default(), store)?;
         let payload = ArtifactPayload {
             kind: ARTIFACT_KIND.to_string(),

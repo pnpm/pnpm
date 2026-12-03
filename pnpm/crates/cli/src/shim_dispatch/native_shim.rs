@@ -1,13 +1,7 @@
-//! The on-disk shape of a context-aware global shim.
-//!
-//! A shim is the pnpm executable published under the bin's own name
-//! (`<bin dir>/<name>` (`<name>.exe` on Windows), a hard link or copy of the
-//! executable that wrote it) with the target it stands for recorded in
-//! the sidecar `<bin dir>/.pnpm-shim-v1-<name>-target`. A launch under a
-//! bin name reads the sidecar and dispatches; there is no shell between
-//! the caller and the target, so the target inherits the caller's
-//! environment untouched. The sidecar holds the raw target path (UTF-16 on
-//! Windows), or `pkg:<package>` for a shim with nothing installed behind it.
+//! The context-aware global shims. Each is a native shim, whose files the
+//! `native_shim` module of `pnpm-cmd-shim` describes. The shim executable is
+//! a hard link or copy of the executable that wrote it, and its target
+//! inherits the caller's environment untouched.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,
@@ -15,6 +9,11 @@
 //! `--shim <name> <shim> <target> -- <args...>`. An executable installed in
 //! that dispatcher slot continues to serve the protocol and migrates the bin
 //! directory before dispatching the target.
+
+pub(crate) use pnpm_cmd_shim::{
+    ShimTarget,
+    read_native_shim_target as native_shim_target,
+};
 
 use super::{
     dispatch_target,
@@ -25,8 +24,14 @@ use miette::{
     Context as _,
     IntoDiagnostic as _,
 };
-use pnpm_cmd_shim::is_safe_bin_name;
-use pnpm_package_name::is_valid_old_npm_package_name;
+use pnpm_cmd_shim::{
+    is_safe_bin_name,
+    native_shim_executable_path as executable_path,
+    native_shim_name,
+    native_shim_target_path as target_file_path,
+    replace_executable,
+    write_native_shim_target,
+};
 use std::{
     ffi::{
         OsStr,
@@ -41,63 +46,10 @@ use std::{
     },
 };
 
-const TARGET_FILE_PREFIX: &str = ".pnpm-shim-v1-";
-const TARGET_FILE_SUFFIX: &str = "-target";
-const VIRTUAL_TARGET_PREFIX: &str = "pkg:";
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
 const LEGACY_TARGET_MARKER: &str = "# cmd-shim-target=";
 const MAX_LEGACY_SHIM_BYTES: u64 = 64 * 1024;
-
-/// What a shim runs when the project it is launched in provides nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ShimTarget {
-    /// The bin file of the globally installed package.
-    Installed(PathBuf),
-    /// Nothing is installed globally; the shim exists for `package` so a
-    /// project pinning or depending on it decides what runs.
-    Virtual(String),
-}
-
-impl ShimTarget {
-    pub(crate) fn virtual_package(&self) -> Option<&str> {
-        match self {
-            ShimTarget::Virtual(package) => Some(package),
-            ShimTarget::Installed(_) => None,
-        }
-    }
-
-    fn encode(&self) -> Vec<u8> {
-        match self {
-            ShimTarget::Installed(path) => encode_os(path.as_os_str()),
-            ShimTarget::Virtual(package) => {
-                encode_os(OsStr::new(&format!("{VIRTUAL_TARGET_PREFIX}{package}")))
-            }
-        }
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let raw = decode_os(bytes)?;
-        if let Some(package) = raw
-            .to_str()
-            .and_then(|raw| raw.strip_prefix(VIRTUAL_TARGET_PREFIX))
-        {
-            return is_valid_old_npm_package_name(package)
-                .then(|| ShimTarget::Virtual(package.to_string()));
-        }
-        Some(ShimTarget::Installed(PathBuf::from(raw)))
-    }
-
-    /// The target a legacy shell shim recorded in its trailer and passes
-    /// in its `--shim` invocation.
-    fn from_legacy_marker(value: &str) -> Option<Self> {
-        if let Some(package) = value.strip_prefix(VIRTUAL_TARGET_PREFIX) {
-            return is_valid_old_npm_package_name(package)
-                .then(|| ShimTarget::Virtual(package.to_string()));
-        }
-        Some(ShimTarget::Installed(PathBuf::from(value)))
-    }
-}
 
 pub(crate) fn install_native_shim(
     bin_dir: &Path,
@@ -127,9 +79,9 @@ pub(crate) fn install_native_shim_from(
     }
     let target_file = target_file_path(bin_dir, name);
     let executable = executable_path(bin_dir, name);
-    pnpm_fs::write_atomic(&target_file, &target.encode())?;
+    write_native_shim_target(bin_dir, name, target)?;
     #[cfg(not(target_os = "wasi"))]
-    let published = crate::executable_link::replace_executable(source, &executable);
+    let published = replace_executable(source, &executable);
     #[cfg(target_os = "wasi")]
     let published = wasm_shim::publish(source, &executable);
     published.inspect_err(|_| {
@@ -147,25 +99,6 @@ pub(crate) fn remove_native_shim(bin_dir: &Path, name: &str) -> io::Result<()> {
     remove_if_exists(&target_file_path(bin_dir, name))
 }
 
-/// The recorded target of the shim `name`, `None` when no shim is
-/// installed under that name.
-pub(crate) fn native_shim_target(bin_dir: &Path, name: &str) -> io::Result<Option<ShimTarget>> {
-    let target_file = target_file_path(bin_dir, name);
-    let bytes = match fs::read(&target_file) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    ShimTarget::decode(&bytes)
-        .map(Some)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("{} does not hold a shim target", target_file.display()),
-            )
-        })
-}
-
 pub(crate) fn native_shim_is_installed(bin_dir: &Path, name: &str) -> bool {
     target_file_path(bin_dir, name).is_file() && executable_path(bin_dir, name).is_file()
 }
@@ -180,11 +113,7 @@ pub(crate) fn native_shims(bin_dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in entries {
         let file_name = entry?.file_name();
-        let Some(name) = file_name
-            .to_str()
-            .and_then(|file_name| file_name.strip_prefix(TARGET_FILE_PREFIX))
-            .and_then(|rest| rest.strip_suffix(TARGET_FILE_SUFFIX))
-        else {
+        let Some(name) = file_name.to_str().and_then(native_shim_name) else {
             continue;
         };
         if is_safe_bin_name(name) {
@@ -206,7 +135,7 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        crate::executable_link::replace_executable(source, &executable_path(bin_dir, &name))?;
+        replace_executable(source, &executable_path(bin_dir, &name))?;
     }
     Ok(())
 }
@@ -423,14 +352,6 @@ fn is_shim_path(target: &Path, shim: &Path) -> bool {
     }
 }
 
-fn executable_path(bin_dir: &Path, name: &str) -> PathBuf {
-    bin_dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
-}
-
-fn target_file_path(bin_dir: &Path, name: &str) -> PathBuf {
-    bin_dir.join(format!("{TARGET_FILE_PREFIX}{name}{TARGET_FILE_SUFFIX}"))
-}
-
 fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -449,51 +370,6 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
 #[cfg(not(windows))]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
-}
-
-#[cfg(any(unix, target_os = "wasi"))]
-fn encode_os(value: &OsStr) -> Vec<u8> {
-    #[cfg(unix)]
-    use std::os::unix::ffi::OsStrExt as _;
-    #[cfg(target_os = "wasi")]
-    use std::os::wasi::ffi::OsStrExt as _;
-    value.as_bytes().to_vec()
-}
-
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "The Windows twin decodes UTF-16 from a borrow, and both twins share one signature."
-    )
-)]
-#[cfg(any(unix, target_os = "wasi"))]
-fn decode_os(bytes: &[u8]) -> Option<OsString> {
-    #[cfg(unix)]
-    use std::os::unix::ffi::OsStringExt as _;
-    #[cfg(target_os = "wasi")]
-    use std::os::wasi::ffi::OsStringExt as _;
-    Some(OsString::from_vec(bytes.to_vec()))
-}
-
-#[cfg(windows)]
-fn encode_os(value: &OsStr) -> Vec<u8> {
-    use std::os::windows::ffi::OsStrExt as _;
-    value
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect()
-}
-
-#[cfg(windows)]
-fn decode_os(bytes: &[u8]) -> Option<OsString> {
-    use std::os::windows::ffi::OsStringExt as _;
-    let (units, remainder) = bytes.as_chunks::<2>();
-    let wide = units
-        .iter()
-        .map(|&unit| u16::from_le_bytes(unit))
-        .collect::<Vec<_>>();
-    remainder.is_empty().then(|| OsString::from_wide(&wide))
 }
 
 #[cfg(target_os = "wasi")]

@@ -107,10 +107,10 @@ keys by name regardless of their order.
 | `excludeLinksFromLockfile` | Always. The value of [`excludeLinksFromLockfile`](./settings/store.md#excludelinksfromlockfile). |
 | `dedupePeers` | As `true`, when [`dedupePeers`](./settings/peer-dependencies.md#dedupepeers) is on. |
 | `addMissingPeerTypes` | As `true`, when [`addMissingPeerTypes`](./settings/peer-dependencies.md#addmissingpeertypes) is on. |
-| `projectScopedOptionalPeers` | As `true`, when [`projectScopedOptionalPeers`](./settings/peer-dependencies.md#projectscopedoptionalpeers) takes effect. |
 | `injectWorkspacePackages` | As `true`, when [`injectWorkspacePackages`](./workspaces.md#injectworkspacepackages) is on. |
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
 | `integrityTarget` | As `tar`, when [`lockfile.integrityTarget`](./settings/store.md#lockfileintegritytarget) is `tar`. |
+| `ghReleaseTools` | When [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) has entries: a hash of each, by repository. |
 | `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents`, `linkWorkspacePackages` | When [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) is on. |
 
 ### catalogs
@@ -408,8 +408,7 @@ in a snapshot. pnpm reads them and does not write them.
 
 A worked example. `container` depends on `fs-impl` and `url-impl`. `fs-impl`
 declares `buffer-impl` as an optional peer dependency, and `url-impl` depends
-on `buffer-impl`. This example uses workspace-wide optional peer selection
-with `dedupePeerDependents: true` and `projectScopedOptionalPeers: false`.
+on `buffer-impl`.
 
 ```yaml
 snapshots:
@@ -433,8 +432,8 @@ snapshots:
 ```
 
 1. `buffer-impl` is not a dependency of `container` or of any of its
-   ancestors. It is installed elsewhere in the graph, as a dependency of
-   `url-impl`. pnpm resolves an [optional peer dependency](./settings/peer-dependencies.md#optional-peer-dependencies)
+   ancestors. It is installed elsewhere in the project's dependencies, as a
+   dependency of `url-impl`. pnpm resolves an [optional peer dependency](./settings/peer-dependencies.md#optional-peer-dependencies)
    to such a version.
 2. `fs-impl` gets the suffix `(buffer-impl@3.7.1)`, and `buffer-impl` is listed
    under its `optionalDependencies`, because the peer is optional.

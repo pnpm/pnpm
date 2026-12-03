@@ -132,10 +132,6 @@ pub struct LockfileSettings {
     /// [`Self::dedupe_peers`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add_missing_peer_types: Option<bool>,
-    /// Recorded as `Some(true)` while `projectScopedOptionalPeers` takes
-    /// effect, omitted otherwise, like [`Self::dedupe_peers`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_scoped_optional_peers: Option<bool>,
     /// `injectWorkspacePackages` recorded by the install that wrote
     /// this lockfile. `false` round-trips as a missing key, the key
     /// is stripped on save so historic v9 lockfiles (which never
@@ -153,6 +149,12 @@ pub struct LockfileSettings {
     /// entries pin tar hashes, omitted otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrity_target: Option<IntegrityTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolve_platforms: Option<Vec<String>>,
+    /// The hash of each `ghReleaseTools` entry the lockfile's `gh-release:`
+    /// tools were resolved with, by `<owner>/<repo>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh_release_tools: Option<BTreeMap<String, String>>,
     #[serde(flatten)]
     pub resolution: ResolutionSettings,
 }
@@ -253,7 +255,7 @@ pub struct LockfileDocument<
     /// wrote this lockfile. Top-level in the v9 wire shape,
     /// **not** inside `settings`. On a subsequent install, drift
     /// between this set and `Config::ignored_optional_dependencies` is
-    /// what `satisfies_package_manifest` flags as outdated.
+    /// what [`satisfies_package_manifest`] flags as outdated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
 

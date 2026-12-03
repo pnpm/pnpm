@@ -68,7 +68,6 @@ pub(super) struct EffectiveResolverSettings {
     pub(super) dedupe_peers: bool,
     pub(super) exclude_links_from_lockfile: bool,
     pub(super) add_missing_peer_types: bool,
-    pub(super) project_scoped_optional_peers: bool,
 }
 
 impl EffectiveResolverSettings {
@@ -102,11 +101,6 @@ impl EffectiveResolverSettings {
             add_missing_peer_types: request.add_missing_peer_types
                 .or_else(|| lockfile_settings.and_then(|settings| settings.add_missing_peer_types))
                 .unwrap_or(DEFAULTS.add_missing_peer_types),
-            project_scoped_optional_peers: request.project_scoped_optional_peers
-                .or_else(|| {
-                    lockfile_settings.and_then(|settings| settings.project_scoped_optional_peers)
-                })
-                .unwrap_or(DEFAULTS.project_scoped_optional_peers),
         }
     }
 }
@@ -187,7 +181,6 @@ fn build_config(
     config.dedupe_peers = resolver_settings.dedupe_peers;
     config.exclude_links_from_lockfile = resolver_settings.exclude_links_from_lockfile;
     config.add_missing_peer_types = resolver_settings.add_missing_peer_types;
-    config.project_scoped_optional_peers = resolver_settings.project_scoped_optional_peers;
     config.inject_workspace_packages = request.inject_workspace_packages;
     if let Some(dedupe_injected_deps) = request.dedupe_injected_deps {
         config.dedupe_injected_deps = dedupe_injected_deps;
@@ -240,7 +233,6 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
             "dedupePeers",
             "excludeLinksFromLockfile",
             "addMissingPeerTypes",
-            "projectScopedOptionalPeers",
         ],
         value: |_, inputs| serde_json::json!(inputs.resolver_settings),
     },

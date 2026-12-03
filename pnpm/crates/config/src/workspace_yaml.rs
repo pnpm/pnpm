@@ -1,6 +1,7 @@
 pub mod package_configs;
 pub mod registries;
 pub use error::LoadWorkspaceYamlError;
+pub use global::is_writable_global_store_dir;
 pub(crate) use includes::read_workspace_document;
 pub use machine::{
     MachineSettings,
@@ -30,14 +31,17 @@ pub use sections::{
     DEFAULT_PYPI_INDEX_URL,
     DEFAULT_PYTHON_DOWNLOAD_URL,
     DEFAULT_RUST_DIST_SERVER,
+    ForEveryPackage,
     LockfileSetting,
     PackageExtension,
     PeerDependencyMeta,
     PeerDependencyRules,
     PnpmfileSetting,
     PythonSettings,
+    ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
+    SideEffectsCacheKeySettings,
     SideEffectsCacheSetting,
     SideEffectsCacheSettings,
     SkillsPermission,
@@ -56,6 +60,7 @@ pub use settings::{
 pub use structured_validation::{
     YamlConfigTarget,
     render_yaml_top_level_field,
+    validate_nested_setting,
     validate_structured_setting,
 };
 
@@ -339,7 +344,7 @@ macro_rules! identically_named_settings {
             dedupe_peer_dependents, dedupe_peers, auto_dedupe,
             dedupe_direct_deps, dedupe_injected_deps,
             strict_peer_dependencies, ignore_compatibility_db, add_missing_peer_types,
-            resolve_peers_from_workspace_root, project_scoped_optional_peers,
+            resolve_peers_from_workspace_root,
             verify_store_integrity,
             strict_store_pkg_content_check, frozen_store, store_index_format,
             include_workspace_root, fail_if_no_match,
@@ -399,14 +404,15 @@ fn global_shims_setting(config: &Config) -> crate::GlobalShimsSetting {
 }
 
 /// Reads and writes as resolved, in the boolean shorthand when they agree
-/// and neither a remote cache nor an exclude list is configured. That is
-/// the shape pnpm reports and the one a hook is likeliest to assign.
+/// and neither a remote cache, an exclude list nor a key is configured. That
+/// is the shape pnpm reports and the one a hook is likeliest to assign.
 fn side_effects_cache_setting(config: &Config) -> SideEffectsCacheSetting {
     let read = config.side_effects_cache_read();
     let write = config.side_effects_cache_write();
     if read == write
         && config.remote_side_effects_cache.is_none()
         && config.side_effects_cache_exclude.is_none()
+        && config.side_effects_cache_key.is_none()
     {
         SideEffectsCacheSetting::Enabled(read)
     } else {
@@ -415,6 +421,8 @@ fn side_effects_cache_setting(config: &Config) -> SideEffectsCacheSetting {
             write: Some(write),
             remote: config.remote_side_effects_cache.clone(),
             exclude: config.side_effects_cache_exclude.clone(),
+            key: config.side_effects_cache_key.clone(),
+            keeps_omitted_gates: false,
         }))
     }
 }
@@ -533,7 +541,10 @@ mod permissions;
 mod workspace_scope;
 
 mod env;
-use env::expand_home_prefix;
+use env::{
+    expand_home_prefix,
+    strip_home_prefix,
+};
 
 mod environment_values;
 use environment_values::{

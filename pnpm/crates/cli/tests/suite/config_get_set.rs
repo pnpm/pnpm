@@ -53,6 +53,45 @@ fn set_writes_the_setting_and_get_reads_it_back() {
     drop(root);
 }
 
+#[test]
+fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "\u{feff}nodeVersion: \"22.0.0\"\npackages: []\n")
+        .expect("write BOM-prefixed workspace manifest");
+
+    pacquet_in(&workspace)
+        .with_args(["config", "set", "--location=project", "nodeVersion", "24.0.0"])
+        .assert()
+        .success();
+
+    pacquet_in(&workspace)
+        .with_args(["config", "get", "--location=project", "nodeVersion"])
+        .assert()
+        .success()
+        .stdout("24.0.0\n");
+    let text = fs::read_to_string(path).expect("read updated workspace manifest");
+    assert!(text.starts_with('\u{feff}'), "{text:?}");
+    assert!(text.contains("packages: []"), "{text:?}");
+    drop(root);
+}
+
+#[test]
+fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "\u{feff}packages: []\n").expect("write BOM-prefixed workspace manifest");
+
+    pacquet_in(&workspace)
+        .with_args(["config", "set", "--location=project", "allowBuilds.fixture", "true"])
+        .assert()
+        .success();
+
+    let text = fs::read_to_string(path).expect("read updated workspace manifest");
+    assert_eq!(text, "\u{feff}packages: []\nallowBuilds:\n  fixture: true\n");
+    drop(root);
+}
+
 /// Run from a workspace sub-package, `--location=project` writes the
 /// workspace root's `pnpm-workspace.yaml`. A manifest created in the
 /// sub-package would make it the workspace root.
@@ -196,6 +235,26 @@ fn config_set_preserves_repeated_ca_and_comments_in_npmrc() {
     assert!(text.contains("ca=certificate-B"));
     assert!(text.contains("registry=https://registry.example.com/"));
     assert!(!text.contains("registry=https://registry.npmjs.org/"));
+
+    drop(root);
+}
+
+#[test]
+fn config_get_ca_prints_every_ca_in_npmrc() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join(".npmrc"), "ca[]=certificate-A\nca=certificate-B\n")
+        .expect("write .npmrc");
+
+    let output = pacquet_in(&workspace)
+        .with_args(["config", "get", "ca"])
+        .output()
+        .expect("run pacquet config get");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "stderr={stderr}");
+
+    let printed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("config get ca prints JSON");
+    assert_eq!(printed, serde_json::json!(["certificate-A", "certificate-B"]));
 
     drop(root);
 }
@@ -600,6 +659,122 @@ fn camel_case_dotted_state_dir_supports_values_and_empty_reset_on_cli() {
         assert!(reset.status.success(), "{flag} stderr={stderr}");
         assert_eq!(String::from_utf8_lossy(&reset.stdout).trim_end(), "", "{flag}");
     }
+
+    drop(root);
+}
+
+#[test]
+fn global_dotted_set_round_trips_one_field_and_keeps_its_sibling() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_dir = config_home.join("pnpm");
+    fs::create_dir_all(&config_dir).unwrap();
+    fs::write(
+        config_dir.join("config.yaml"),
+        "globalPackagesConfig:\n  trustPolicy: no-downgrade\n",
+    )
+    .unwrap();
+    let command = || pacquet_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "set", "-g", "globalPackagesConfig.virtualStoreType", "project"])
+        .assert()
+        .success();
+    for (key, expected) in [
+        ("globalPackagesConfig.virtualStoreType", "project\n"),
+        ("globalPackagesConfig.trustPolicy", "no-downgrade\n"),
+    ] {
+        command()
+            .with_args(["config", "get", "-g", key])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+}
+
+#[test]
+fn global_dotted_delete_removes_one_field_and_ignores_an_absent_one() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_dir = config_home.join("pnpm");
+    fs::create_dir_all(&config_dir).unwrap();
+    let config_path = config_dir.join("config.yaml");
+    fs::write(
+        &config_path,
+        "globalPackagesConfig:\n  trustPolicy: no-downgrade\n  virtualStoreType: project\n",
+    )
+    .unwrap();
+    let command = || pacquet_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "delete", "-g", "globalPackagesConfig.virtualStoreType"])
+        .assert()
+        .success();
+    let text = fs::read_to_string(&config_path).expect("read global config");
+    assert!(text.contains("trustPolicy: no-downgrade"), "{text}");
+    assert!(!text.contains("virtualStoreType"), "{text}");
+
+    command()
+        .with_args(["config", "delete", "-g", "globalPackagesConfig.virtualStoreType"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&config_path).expect("read global config"), text);
+
+    drop(root);
+}
+
+#[test]
+fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "catalog:\n  example: foo\n  keep: bar\n")
+        .expect("write pnpm-workspace.yaml");
+
+    let output = pacquet_in(&workspace)
+        .with_args(["config", "delete", "--location=project", "catalog.example"])
+        .output()
+        .expect("run pacquet config delete");
+    assert!(output.status.success(), "stderr={}", String::from_utf8_lossy(&output.stderr));
+
+    let text = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+        .expect("read pnpm-workspace.yaml");
+    assert!(text.contains("keep: bar"), "{text}");
+    assert!(!text.contains("example"), "{text}");
+
+    drop(root);
+}
+
+/// A relative `storeDir` in the global `config.yaml` has no fixed base, so
+/// `pnpm config set` refuses to write one and a load refuses to read one.
+#[test]
+fn relative_global_store_dir_is_rejected() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("config-home");
+    let global_config = config_home.join("config.yaml");
+    let pnpm = |args: &[&str]| {
+        pacquet_in(&workspace)
+            .with_env("PNPM_CONFIG_HOME", &config_home)
+            .with_args(args)
+            .output()
+            .expect("run pnpm")
+    };
+
+    let set = pnpm(&["config", "set", "--global", "store-dir", "../store"]);
+    let stderr = String::from_utf8_lossy(&set.stderr);
+    assert!(!set.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+    assert!(!global_config.exists());
+
+    let set = pnpm(&["config", "set", "--global", "--json", "store-dir", "123"]);
+    let stderr = String::from_utf8_lossy(&set.stderr);
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+    assert!(!global_config.exists());
+
+    let set = pnpm(&["config", "set", "--global", "store-dir", "~/store"]);
+    assert!(set.status.success(), "stderr={}", String::from_utf8_lossy(&set.stderr));
+
+    fs::write(&global_config, "storeDir: ../store\n").expect("write global config");
+    let load = pnpm(&["store", "path"]);
+    let stderr = String::from_utf8_lossy(&load.stderr);
+    assert!(!load.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
 
     drop(root);
 }

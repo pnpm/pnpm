@@ -3,7 +3,8 @@ use super::{
     Path,
     ScriptRuntime,
     normalize_node_path_env_var,
-    relative_target,
+    pwsh_quote,
+    shim_relative_target,
 };
 
 /// Generate the cross-shell PowerShell `.ps1` shim contents for
@@ -19,7 +20,15 @@ pub fn generate_pwsh_shim(
     runtime: Option<&ScriptRuntime>,
     node_path: &[String],
 ) -> String {
-    let quoted_target = quoted_pwsh_target(target_path, shim_path);
+    generate_pwsh_shim_for_target(&shim_relative_target(target_path, shim_path), runtime, node_path)
+}
+
+pub(crate) fn generate_pwsh_shim_for_target(
+    target: &Path,
+    runtime: Option<&ScriptRuntime>,
+    node_path: &[String],
+) -> String {
+    let quoted_target = quoted_pwsh_target(target);
 
     use std::fmt::Write;
     let node_path_header = pwsh_node_path_header(node_path);
@@ -86,13 +95,9 @@ fn write_pwsh_exit(pwsh: &mut String, restore_node_path: Option<&str>, exit_code
     writeln!(pwsh, "exit {exit_code}").unwrap();
 }
 
-fn quoted_pwsh_target(target_path: &Path, shim_path: &Path) -> String {
-    let sh_target = relative_target(target_path, shim_path);
-    if Path::new(&sh_target).is_absolute() {
-        format!(r#""{sh_target}""#)
-    } else {
-        format!(r#""$basedir/{sh_target}""#)
-    }
+fn quoted_pwsh_target(target: &Path) -> String {
+    let sh_target = target.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    if target.is_absolute() { pwsh_quote(&sh_target) } else { format!(r#""$basedir/{sh_target}""#) }
 }
 
 /// The shim header that also exports `NODE_PATH`, when there is one to

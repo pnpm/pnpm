@@ -93,8 +93,10 @@ pub struct PriorLinkState<'a> {
     /// `.modules.yaml`; lets the hoisted linker leave packages that are
     /// already in place alone. `None` on a first install.
     pub hoisted_locations: Option<&'a crate::HoistedLocations>,
-    /// See [`crate::PriorHoistedState::build_present_packages`].
-    pub build_present_packages: bool,
+    /// See [`crate::PriorMaterialization::rebuild`].
+    pub rebuild: Option<&'a crate::RebuildOptions>,
+    /// See [`crate::PriorHoistedState::present_builds`].
+    pub present_builds: PresentBuilds,
     /// See [`crate::PriorHoistedState::unbuilt_builds`].
     pub unbuilt_builds: &'a crate::UnbuiltBuilds,
     /// The snapshots the previous install's `.modules.yaml` recorded as
@@ -111,9 +113,10 @@ impl<'a> PriorLinkState<'a> {
             current_lockfile,
             hoisted_dependencies: self.hoisted_dependencies,
             current_hoisted_locations: self.hoisted_locations,
+            rebuild: self.rebuild,
             previously_skipped: self.previously_skipped,
             unbuilt_builds: self.unbuilt_builds,
-            build_present_packages: self.build_present_packages,
+            present_builds: self.present_builds,
         }
     }
 }
@@ -148,18 +151,40 @@ pub struct PriorHoistedState<'a> {
     /// so the walker can mark packages that are already on disk. `None`
     /// on a first install.
     pub current_hoisted_locations: Option<&'a crate::HoistedLocations>,
+    /// See [`crate::PriorMaterialization::rebuild`].
+    pub rebuild: Option<&'a crate::RebuildOptions>,
     /// See [`crate::PriorLinkState::previously_skipped`].
     pub previously_skipped: &'a crate::SkippedSnapshots,
     /// Packages the previous install's `.modules.yaml` recorded as not
     /// built. A present one among them still reaches the build phase.
     pub unbuilt_builds: &'a crate::UnbuiltBuilds,
-    /// `true` when every package's directory must reach the build
-    /// phase, present or not: the user asked for a rebuild
-    /// (`pnpm rebuild`, `approve-builds`), or `allowBuilds` changed since
-    /// the previous install, so a build it ignored may now run, or one it
-    /// ran must be judged again. Otherwise a present package is not
-    /// rebuilt, as pnpm marks an unfetched node `isBuilt`.
-    pub build_present_packages: bool,
+    pub present_builds: PresentBuilds,
+}
+
+/// What happens to the build of a package the previous install left in
+/// place.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum PresentBuilds {
+    /// A present package is not rebuilt, as pnpm marks an unfetched node
+    /// `isBuilt`.
+    #[default]
+    Kept,
+    /// Every package's directory reaches the build phase, present or not:
+    /// the user asked for a rebuild (`pnpm rebuild`, `approve-builds`), or
+    /// `allowBuilds` changed since the previous install, so a build it
+    /// ignored may now run, or one it ran must be judged again.
+    Rebuilt,
+    /// As [`Self::Rebuilt`], and the hoisted linker first imports a present
+    /// package that builds again: `sideEffectsCache.key` changed, so its
+    /// directory holds the output of a build for another target.
+    Replaced,
+}
+
+impl PresentBuilds {
+    #[must_use]
+    pub fn reach_the_build_phase(self) -> bool {
+        self != PresentBuilds::Kept
+    }
 }
 
 pub struct HoistedLinkGraph<'a> {
@@ -211,7 +236,6 @@ pub struct BuildPhasePolicy<'a> {
 #[derive(Clone, Copy)]
 pub struct BuildPhaseCache<'a> {
     pub maps_by_snapshot: &'a crate::SideEffectsMapsBySnapshot,
-    pub diffs_by_snapshot: &'a crate::SideEffectsBySnapshot,
     pub requires_build_by_snapshot: &'a crate::RequiresBuildBySnapshot,
     pub engine_name: Option<&'a str>,
     pub store_index_writer: &'a Arc<StoreIndexWriter>,
@@ -219,10 +243,7 @@ pub struct BuildPhaseCache<'a> {
 
 impl<'a> BuildPhaseCache<'a> {
     pub(crate) fn side_effects(&self) -> crate::CachedSideEffects<'a> {
-        crate::CachedSideEffects {
-            overlays: Some(self.maps_by_snapshot),
-            rows: Some(self.diffs_by_snapshot),
-        }
+        crate::CachedSideEffects { overlays: Some(self.maps_by_snapshot) }
     }
 }
 

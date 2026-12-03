@@ -12,9 +12,9 @@ use super::{
     is_valid_old_npm_package_name,
     parse_wanted_dependency,
     rust_toolchain_request,
-    safe_read_package_json_from_dir,
     tool_install_selector,
 };
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_semver_include_prerelease::is_valid_semver_range;
 
 /// The packages one global install request asks for: the tokens a
@@ -292,10 +292,10 @@ pub(super) fn infer_local_package_alias(selector: &str) -> miette::Result<String
     if !metadata.is_dir() {
         return Ok(selector.to_string());
     }
-    let manifest = safe_read_package_json_from_dir(path)
+    let manifest = safe_read_project_manifest_from_dir(path)
         .map_err(miette::Report::new)
         .wrap_err_with(|| format!("read local package manifest from {path_display}"))?
-        .ok_or_else(|| miette::miette!("No package.json was found in {path_display}"))?;
+        .ok_or_else(|| miette::miette!("No package manifest was found in {path_display}"))?;
     let name = manifest
         .get("name")
         .and_then(serde_json::Value::as_str)

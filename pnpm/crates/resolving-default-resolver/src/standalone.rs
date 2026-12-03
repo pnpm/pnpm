@@ -44,7 +44,6 @@ use pnpm_resolving_git_resolver::{
 };
 use pnpm_resolving_local_resolver::{
     LocalFilesystemPolicy,
-    LocalPathResolver,
     LocalResolverContext,
     LocalSchemeResolver,
 };
@@ -61,6 +60,8 @@ use pnpm_resolving_npm_resolver::{
 };
 use pnpm_resolving_resolver_base::Resolver;
 use pnpm_resolving_tarball_resolver::TarballResolver;
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_tool_registry_resolver::ToolRegistryResolver;
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -109,6 +110,8 @@ pub fn build_standalone_chain(
         ..Default::default()
     };
 
+    let local_scheme_resolver = LocalSchemeResolver::new(local_ctx);
+    let local_path_resolver = local_scheme_resolver.path_resolver();
     let mut chain: Vec<Box<dyn Resolver>> = vec![
         Box::new(Arc::clone(&npm_resolver)),
         Box::new(GitResolver::new(
@@ -116,7 +119,7 @@ pub fn build_standalone_chain(
             Arc::new(RealGitRunner::new()),
         )),
         Box::new(TarballResolver { http_client: Arc::clone(http_client), fetch_context: None }),
-        Box::new(LocalSchemeResolver::new(local_ctx)),
+        Box::new(local_scheme_resolver),
     ];
     #[cfg(feature = "runtime-provisioning")]
     {
@@ -126,15 +129,17 @@ pub fn build_standalone_chain(
             BunResolver::new(Arc::clone(http_client), Arc::clone(&npm_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun)),
         ));
-        chain.push(Box::new(YarnResolver::new(
-            Arc::clone(http_client),
-            config.tls.strict_ssl.unwrap_or(true),
-        )));
+        let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+        chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
+        chain.push(Box::new(
+            ToolRegistryResolver::new(Arc::clone(http_client), auth)
+                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
+        ));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(crate::UnavailableToolResolver));
     chain.push(Box::new(build_named_registry_resolver(opts, retry_opts)?));
-    chain.push(Box::new(LocalPathResolver::new(local_ctx)));
+    chain.push(Box::new(local_path_resolver));
     Ok(DefaultResolver::new(chain))
 }
 
@@ -191,10 +196,13 @@ fn offline_store_view(config: &Config) -> Option<OfflineStoreView> {
 fn build_node_resolver(config: &Config, http_client: &Arc<ThrottledClient>) -> NodeResolver {
     let mut node_resolver =
         NodeResolver::new_with_auth(Arc::clone(http_client), Arc::clone(&config.auth_headers));
-    node_resolver.node_download_mirrors.clone_from(&config.node_download_mirrors);
-    node_resolver.mirror = config.tool_mirror(Tool::Node).map(ToString::to_string);
-    node_resolver.channel_mirrors = config.tool_channel_mirrors(Tool::Node);
+    node_resolver.mirrors = pnpm_engine_runtime_node_resolver::NodeMirrors {
+        mirror: config.tool_mirror(Tool::Node).map(ToString::to_string),
+        channel_mirrors: config.tool_channel_mirrors(Tool::Node),
+        node_download_mirrors: config.node_download_mirrors.clone(),
+    };
     node_resolver.offline = config.offline;
+    node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
     node_resolver
 }

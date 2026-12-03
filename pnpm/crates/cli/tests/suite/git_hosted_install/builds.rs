@@ -15,6 +15,7 @@ use super::{
     write_dependencies,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pnpm_config::VirtualStoreType;
 
 #[test]
 fn store_status_rejects_a_corrupted_legacy_git_manifest() {
@@ -120,6 +121,52 @@ fn store_status_rechecks_legacy_git_rows_against_the_pristine_manifest() {
     drop((root, npmrc_info));
 }
 
+#[test]
+fn store_status_rechecks_legacy_git_rows_against_an_alternate_manifest() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "legacy-yaml-git");
+    repo.write_file(
+        "package.yaml",
+        "name: legacy-yaml-git\nversion: 1.0.0\nscripts:\n  postinstall: node -e \"require('fs').appendFileSync('index.js', '// built\\n')\"\n",
+    );
+    repo.write_file("index.js", "module.exports = true\n");
+    let commit = repo.commit("init");
+    let spec = repo.git_url_at(&commit);
+    write_dependencies(&workspace, &[("legacy-yaml-git", &spec)]);
+    allow_builds(&workspace, &[&format!("legacy-yaml-git@{spec}")]);
+    pacquet
+        .with_args(["install", "--no-side-effects-cache"])
+        .assert()
+        .success();
+    assert!(
+        fs::read_to_string(workspace.join("node_modules/legacy-yaml-git/index.js"))
+            .unwrap()
+            .contains("// built\n"),
+    );
+
+    let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir.clone());
+    let key = pnpm_store_dir::git_hosted_store_index_key(&spec, true);
+    let store_index = pnpm_store_dir::StoreIndex::open_in(&store_dir).unwrap();
+    let mut row = store_index.get(&key).unwrap().unwrap();
+    row.manifest = None;
+    row.requires_build = Some(false);
+    row.requires_prepare = Some(false);
+    store_index.set(&key, &row).unwrap();
+    drop(store_index);
+
+    pnpm_at(&workspace)
+        .with_args(["store", "status"])
+        .assert()
+        .success();
+    drop((root, npmrc_info));
+}
+
 /// TS: `run prepare script for git-hosted dependencies`
 /// (`lifecycleScripts.ts:311`).
 ///
@@ -179,6 +226,159 @@ fn run_prepare_script_for_git_hosted_dependencies() {
         ]),
     );
 
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn alternate_manifest_git_dependency_reuses_the_warm_cache() {
+    let CommandTempCwd {
+        pacquet: _,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "alternate-manifest-git");
+    let prepare_log = root.path().join("prepare.log");
+    let prepare_log = serde_json::to_string(prepare_log.to_str().unwrap()).unwrap();
+    repo.write_file(
+        "package.yaml",
+        "name: alternate-manifest-git\nversion: 1.0.0\nmain: index.js\nscripts:\n  prepare: node prepare.cjs\n",
+    );
+    repo.write_file("index.js", "module.exports = true\n");
+    repo.write_file(
+        "prepare.cjs",
+        &format!("require('fs').appendFileSync({prepare_log}, 'prepared\\n')\n"),
+    );
+    let commit = repo.commit("init");
+    let spec = repo.git_url_at(&commit);
+    write_dependencies(&workspace, &[("alternate-manifest-git", &spec)]);
+    allow_builds(&workspace, &[&format!("alternate-manifest-git@{spec}")]);
+
+    pnpm_at(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(root.path().join("prepare.log")).unwrap(), "prepared\n");
+
+    fs::remove_dir_all(workspace.join("node_modules")).unwrap();
+    pnpm_at(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(root.path().join("prepare.log")).unwrap(), "prepared\n");
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn named_rebuild_restores_a_skipped_git_prepare() {
+    for linker in ["isolated", "hoisted"] {
+        assert_rebuild_restores_git_prepare(linker, VirtualStoreType::Project);
+    }
+}
+
+#[test]
+fn rebuild_restores_a_skipped_git_prepare_in_a_separate_global_slot() {
+    assert_rebuild_restores_git_prepare("isolated", VirtualStoreType::Global);
+}
+
+fn assert_rebuild_restores_git_prepare(linker: &str, store: VirtualStoreType) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+    if store.is_global() {
+        crate::_utils::enable_gvs_in_workspace_yaml(&workspace, "");
+    }
+    let repo = GitRepoFixture::init(root.path(), "git-widget");
+    repo.write_file(
+        "package.json",
+        r#"{"name":"git-widget","version":"1.0.0","files":["out.txt"],"scripts":{"prepare":"node build.cjs"}}"#,
+    );
+    repo.write_file("build.cjs", "require('fs').writeFileSync('out.txt', 'ready')");
+    let spec = repo.git_url_at(&repo.commit("initial"));
+    write_dependencies(&workspace, &[("git-widget", &spec)]);
+    allow_builds(&workspace, &[&format!("git-widget@{spec}")]);
+
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let output = workspace.join("node_modules/git-widget/out.txt");
+    assert!(!output.exists());
+    let previous_dir = fs::canonicalize(output.parent().unwrap()).unwrap();
+    if !store.is_global() {
+        pnpm_at(&workspace)
+            .with_args(["rebuild", "unrelated"])
+            .assert()
+            .success();
+        assert!(!output.exists());
+    }
+    pnpm_at(&workspace)
+        .with_args(["rebuild", "git-widget"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(output).unwrap(), "ready");
+    if store.is_global() {
+        assert!(!previous_dir.join("out.txt").exists());
+    }
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn rebuild_preserves_git_dependencies_without_an_approved_prepare() {
+    for linker in ["isolated", "hoisted"] {
+        assert_rebuild_preserves_git_dependencies(linker);
+    }
+}
+
+fn assert_rebuild_preserves_git_dependencies(linker: &str) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+    let repo = GitRepoFixture::init(root.path(), "unlisted-widget");
+    repo.write_file(
+        "package.json",
+        r#"{"name":"unlisted-widget","version":"1.0.0","scripts":{"prepare":"node build.cjs"}}"#,
+    );
+    repo.write_file("build.cjs", "require('fs').writeFileSync('built.txt', 'ready')");
+    let spec = repo.git_url_at(&repo.commit("initial"));
+    let (plain, commit) = super::simple_repo(root.path(), "plain-widget", "1.0.0");
+    let plain_spec = plain.git_url_at(&commit);
+    write_dependencies(&workspace, &[("unlisted-widget", &spec), ("plain-widget", &plain_spec)]);
+    allow_builds(&workspace, &[&format!("plain-widget@{plain_spec}")]);
+    if linker == "hoisted" {
+        let path = workspace.join("pnpm-workspace.yaml");
+        let yaml = fs::read_to_string(&path).unwrap();
+        fs::write(path, format!("{yaml}  unlisted-widget: false\n")).unwrap();
+    }
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let marker = workspace.join("node_modules/plain-widget/keep.txt");
+    let unapproved_marker = workspace.join("node_modules/unlisted-widget/keep.txt");
+    fs::write(&marker, "keep").unwrap();
+    fs::write(&unapproved_marker, "keep").unwrap();
+    for args in [&["rebuild", "unlisted-widget"][..], &["rebuild"][..]] {
+        pnpm_at(&workspace)
+            .with_args(args)
+            .assert()
+            .success();
+        assert!(!workspace.join("node_modules/unlisted-widget/built.txt").exists());
+        assert!(marker.exists());
+        assert!(unapproved_marker.exists());
+    }
     drop((root, npmrc_info));
 }
 

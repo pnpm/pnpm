@@ -25,12 +25,13 @@ pub(crate) use settings::{
     catalogs_cache_matches,
     current_settings_with_catalogs,
     first_setting_drift,
-    recorded_default_registry,
+    partly_applied_side_effects_cache_key,
     recorded_extend_node_path_matches,
-    recorded_registry_prefixes,
     recorded_registry_routes_after_install,
+    recorded_side_effects_cache_key_matches,
     recorded_supported_architectures_match,
     records_registry_keys_of,
+    side_effects_cache_key_settings_of,
 };
 pub(crate) use timestamps::{
     file_mtime,

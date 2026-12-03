@@ -47,10 +47,14 @@ pub(super) fn drop_failed_edge(
     if !(optional || broken_parent.is_some()) || !is_droppable_resolve_error(&err) {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if wanted_lockfile_contains_satisfying_entry(ctx, wanted) {
-        return Err(ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
+    if !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
+        && wanted_lockfile_contains_satisfying_entry(ctx, wanted)
+    {
+        let error = ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
             with_dependency_context(ctx, wanted, edge, opts, err),
-        )));
+        ));
+        let parent = edge.ancestor_ids.last().filter(|_| edge.parent_optional);
+        return ctx.workspace.defer_locked_branch_failure(parent, wanted.alias.as_deref(), error);
     }
     if let Some(parent) = broken_parent {
         ctx.workspace.record_broken_package(
@@ -60,10 +64,19 @@ pub(super) fn drop_failed_edge(
         );
         return Ok(());
     }
-    match report {
-        SkippedOptionalReport::Emit => {}
-        SkippedOptionalReport::Suppress | SkippedOptionalReport::Detached => return Ok(()),
+    if report == SkippedOptionalReport::Emit {
+        report_skipped_optional(ctx, wanted, edge, opts, &err);
     }
+    Ok(())
+}
+
+fn report_skipped_optional(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    edge: &ChildEdge<'_>,
+    opts: &ResolveOptions,
+    err: &ResolveDependencyTreeError,
+) {
     if let Some(log) = ctx.workspace.hooks.skipped_optional_log.as_ref() {
         log(SkippedOptionalDependency {
             details: err.to_string(),
@@ -77,14 +90,14 @@ pub(super) fn drop_failed_edge(
             prefix: opts.project.project_dir.display().to_string(),
         });
     }
-    Ok(())
 }
 
 /// Hook errors keep aborting even for optional edges.
 pub(super) fn is_droppable_resolve_error(err: &ResolveDependencyTreeError) -> bool {
     matches!(
         err,
-        ResolveDependencyTreeError::Resolve(_)
+        ResolveDependencyTreeError::ExcludedPlatform(_)
+            | ResolveDependencyTreeError::Resolve(_)
             | ResolveDependencyTreeError::NoMatchingVersion(_)
             | ResolveDependencyTreeError::OverrideNoMatchingVersion(_)
             | ResolveDependencyTreeError::RegistryResponse(_)

@@ -229,6 +229,21 @@ pnpm:v1:darwin-<architecture>-node<major>-macos<major>.<minor>
 pnpm:v1:win32-<architecture>-node<major>-windows<major>.<minor>.<build>
 ```
 
+A project that sets
+[`sideEffectsCache.key.excludeNodeVersion`](https://pnpm.io/settings/build#sideeffectscachekeyexcludenodeversion)
+publishes and presents the same tags without the Node.js dimension:
+
+```text
+pnpm:v1:linux-<architecture>-glibc<major>.<minor>
+pnpm:v1:darwin-<architecture>-macos<major>.<minor>
+pnpm:v1:win32-<architecture>-windows<major>.<minor>.<build>
+```
+
+A tag without the Node.js dimension never matches a tag that has one. A project
+that lists variables in `sideEffectsCache.key.env` appends `;env=<hash>` to the
+input key it publishes and looks up, so a build made under other values of
+those variables is never restored.
+
 `architecture` is `x64` or `arm64`, and every numeric component is a canonical
 unsigned decimal. A consumer generates the tags for its own glibc version down
 to minor zero, most recent floor first (glibc 2.3 advertises `glibc2.3`,
@@ -237,7 +252,7 @@ set, so an artifact built against a 2.1 floor serves a 2.3 consumer.
 
 A macOS consumer advertises its product-version major and minor, and a Windows
 consumer advertises its NT kernel major, minor, and build. For both, the
-operating system, architecture, and Node.js major must match exactly, while the
+operating system, architecture, and Node.js major, or its absence, must match exactly, while the
 consumer's OS version must be at least the artifact's declared floor. The
 greatest compatible floor wins. A tagged match beats `universal`, and equal-rank
 variants are ordered by ascending signed-envelope digest.

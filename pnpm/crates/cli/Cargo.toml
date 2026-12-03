@@ -78,6 +78,7 @@ pnpm-resolving-local-resolver = { workspace = true }
 pnpm-resolving-npm-resolver = { workspace = true }
 pnpm-resolving-parse-wanted-dependency = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
+pnpm-resolving-tarball-resolver = { workspace = true }
 pnpm-semver-include-prerelease = { workspace = true }
 pnpm-store-dir = { workspace = true }
 pnpm-tarball = { workspace = true }
@@ -161,6 +162,7 @@ libc = { workspace = true }
 mimalloc = { workspace = true }
 
 [dev-dependencies]
+pnpm-testing-utils = { workspace = true }
 pnpm-fs-packlist = { workspace = true }
 pnpm-network-web-auth-testing = { workspace = true }
 pnpm-testing-utils-registry = { workspace = true }

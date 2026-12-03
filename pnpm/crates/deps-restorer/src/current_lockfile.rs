@@ -45,7 +45,6 @@ use miette::Diagnostic;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,
-    Prefix,
     ProjectSnapshot,
     ResolvedDependencyMap,
 };
@@ -138,7 +137,9 @@ fn retained_snapshots(
 /// narrow the filter is, so `pnpm install --filter` never truncates the
 /// entries of the projects it did not touch. An importer `previous_wanted`
 /// records for a project outside `real_importer_ids`, such as one a sparse
-/// checkout leaves off disk, keeps its entry and the catalog entries it uses.
+/// checkout leaves off disk, receives updated registry resolutions when catalogs
+/// or overrides change. Its local dependencies survive unless an override
+/// removes them according to `removes_dependency`.
 ///
 /// `freshly_resolved` must contain an entry for every id in
 /// `real_importer_ids`, not just the selected ones: when a global
@@ -153,20 +154,38 @@ pub fn merge_filtered_wanted_lockfile(
     real_importer_ids: &HashSet<String>,
     selected_importer_ids: &HashSet<String>,
     workspace_root: &Path,
+    removes_dependency: impl Fn(pnpm_package_manifest::DependencyGroup, &str, &str) -> bool,
 ) -> Result<Lockfile, MergeFilteredWantedLockfileError> {
     let missing_project_importers = missing_projects::retain_importers(
         previous_wanted,
         real_importer_ids,
         workspace_root,
         &mut freshly_resolved,
+        removes_dependency,
     );
-    let can_reuse_unselected_importers = previous_wanted.is_some_and(|previous| {
-        resolution_inputs_match(previous, &freshly_resolved)
-    });
+    freshly_resolved.importers = merge_on_disk_importers(
+        previous_wanted,
+        &mut freshly_resolved,
+        real_importer_ids,
+        selected_importer_ids,
+    )?;
+    freshly_resolved.importers.extend(missing_project_importers);
+    overlay_previous_packages(&mut freshly_resolved, previous_wanted);
+    Ok(full_closure(&freshly_resolved, workspace_root))
+}
+
+fn merge_on_disk_importers(
+    previous_wanted: Option<&Lockfile>,
+    freshly_resolved: &mut Lockfile,
+    real_importer_ids: &HashSet<String>,
+    selected_importer_ids: &HashSet<String>,
+) -> Result<HashMap<String, ProjectSnapshot>, MergeFilteredWantedLockfileError> {
+    let can_reuse_unselected_importers =
+        previous_wanted.is_some_and(|previous| resolution_inputs_match(previous, freshly_resolved));
     let mut fresh_importers = std::mem::take(&mut freshly_resolved.importers);
     let mut importer_ids = real_importer_ids.iter().collect::<Vec<_>>();
     importer_ids.sort();
-    freshly_resolved.importers = importer_ids
+    importer_ids
         .into_iter()
         .map(|importer_id| {
             let previous_importer =
@@ -174,7 +193,12 @@ pub fn merge_filtered_wanted_lockfile(
             let importer = match previous_importer {
                 Some(previous_importer)
                     if can_reuse_unselected_importers
-                        && !selected_importer_ids.contains(importer_id) =>
+                        && !selected_importer_ids.contains(importer_id)
+                        && pnpm_lockfile::inconsistent_catalog_dependency(
+                            previous_importer,
+                            freshly_resolved.catalogs.as_ref(),
+                        )
+                        .is_none() =>
                 {
                     previous_importer.clone()
                 }
@@ -186,10 +210,7 @@ pub fn merge_filtered_wanted_lockfile(
             };
             Ok((importer_id.clone(), importer))
         })
-        .collect::<Result<_, MergeFilteredWantedLockfileError>>()?;
-    freshly_resolved.importers.extend(missing_project_importers);
-    overlay_previous_packages(&mut freshly_resolved, previous_wanted);
-    Ok(full_closure(&freshly_resolved, workspace_root))
+        .collect()
 }
 
 /// Fill in the `packages` and `snapshots` entries `previous_wanted` recorded
@@ -479,7 +500,7 @@ fn retain_reachable(
         if retain_non_runtime
             && spec.version
                 .ver_peer()
-                .is_none_or(|version| version.prefix() != Prefix::Runtime)
+                .is_none_or(|version| !version.prefix().is_tool())
         {
             return true;
         }

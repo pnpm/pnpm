@@ -146,10 +146,7 @@ async fn frozen_store_skips_side_effects_upload() {
     BuildModules {
         cache: crate::BuildCacheContext {
             captured: None,
-            side_effects: crate::CachedSideEffects {
-                overlays: Some(&side_effects_maps),
-                rows: None,
-            },
+            side_effects: crate::CachedSideEffects { overlays: Some(&side_effects_maps) },
             engine_name: Some("darwin;arm64;node20"),
             read: true,
             write: true,

@@ -1,4 +1,11 @@
-pub(super) use self::background_scan::BackgroundTarScans;
+pub(super) use self::{
+    background_scan::BackgroundTarScans,
+    bound_dists::{
+        BoundTarballDists,
+        InvalidateOnDrop,
+    },
+};
+
 use self::background_scan::{
     PromotedTarballScan,
     schedule_cached_tarball_scan,
@@ -31,6 +38,7 @@ use super::{
 use axum::response::IntoResponse;
 
 mod background_scan;
+mod bound_dists;
 mod cached;
 mod expired_signature;
 
@@ -183,8 +191,36 @@ pub(super) async fn serve_bound_upstream_tarball(
 
 /// Bind a tarball request to the version and integrity the upstream's own
 /// packument declares for it. `None` means the packument names no such
-/// tarball.
+/// tarball. A binding read under a fresh cached packument answers from
+/// [`BoundTarballDists`] until that packument changes.
 pub(super) async fn bind_tarball_to_packument(
+    state: &AppState,
+    upstream: &Upstream,
+    namespace: &str,
+    name: &CanonicalPackageName,
+    filename: &str,
+    ttl: Duration,
+) -> Result<Option<TarballDist>, RegistryError> {
+    let bound = &state.inner.proxy.dists.tarball_dists;
+    let epoch = bound.epoch(namespace, name);
+    let stamp = if upstream.caches() {
+        state.inner.storage.fresh_upstream_document_stamp(namespace, name, ttl).await?
+    } else {
+        None
+    };
+    if let Some(stamp) = stamp
+        && let Some(dist) = bound.get(namespace, name, filename, stamp)
+    {
+        return Ok(Some(dist));
+    }
+    let dist = read_tarball_dist(state, upstream, namespace, name, filename, ttl).await?;
+    if let (Some(stamp), Some(dist)) = (stamp, &dist) {
+        bound.put(namespace.to_owned(), name, filename.to_owned(), stamp, dist, epoch);
+    }
+    Ok(dist)
+}
+
+async fn read_tarball_dist(
     state: &AppState,
     upstream: &Upstream,
     namespace: &str,

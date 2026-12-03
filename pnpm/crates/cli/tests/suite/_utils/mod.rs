@@ -103,6 +103,12 @@ pub fn pacquet_in(workspace: &Path) -> Command {
         .without_ambient_pnpm_config()
 }
 
+pub fn init_registry_workspace(workspace: &Path, registry: &str) {
+    // An .npmrc alone does not stop project discovery above the fixture.
+    fs::write(workspace.join("pnpm-workspace.yaml"), "{}\n").expect("write workspace marker");
+    fs::write(workspace.join(".npmrc"), format!("registry={registry}\n")).expect("write registry");
+}
+
 /// How long [`wait_for_child`] and [`wait_for_child_output`] give a child
 /// before they stop it and fail the test. A fixture that holds a process
 /// until something cancels it holds for longer than this, so a missed
@@ -379,6 +385,21 @@ impl WorkspaceFixture {
         let fixture = Self { _root: root, workspace, registry: npmrc_info };
         fixture.append_workspace_yaml("packages:\n  - 'packages/*'\n");
         fixture
+    }
+
+    #[must_use]
+    pub fn with_lockfile_verification() -> Self {
+        let fixture = Self::new();
+        fixture.append_workspace_yaml("blockExoticSubdeps: true\ntrustLockfile: false\n");
+        fixture
+    }
+
+    /// A newly written lockfile can already have a successful verification record.
+    pub fn clear_lockfile_verification(&self) {
+        let record = self.registry.cache_dir.join(pnpm_lockfile_verification::CACHE_FILE_NAME);
+        if record.exists() {
+            fs::remove_file(record).expect("remove lockfile verification record");
+        }
     }
 
     pub fn append_workspace_yaml(&self, text: &str) {
@@ -830,6 +851,15 @@ pub fn assert_success(output: &Output) {
     );
 }
 
+pub fn assert_failure(output: &Output) {
+    assert!(
+        !output.status.success(),
+        "command succeeded\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}
+
 #[must_use]
 pub fn ndjson_records(output: &Output) -> Vec<Value> {
     [&output.stderr[..], &output.stdout[..]]
@@ -1179,6 +1209,12 @@ pub fn workspace_modules_manifests(workspace: &Path) -> BTreeMap<String, Modules
         .collect()
 }
 
+#[derive(Clone, Copy)]
+pub enum DependencyGroups {
+    All,
+    Production,
+}
+
 /// Resolves dependencies through `node_modules` the way Node.js does, from
 /// each package's real path, and spells the result without absolute paths.
 pub struct TreeView {
@@ -1193,12 +1229,11 @@ impl TreeView {
         Self { root, memo: HashMap::new() }
     }
 
-    pub fn project(&mut self, project_dir: &Path, with_dev: bool) -> String {
+    pub fn project(&mut self, project_dir: &Path, groups: DependencyGroups) -> String {
         let manifest = read_manifest_or_null(project_dir);
-        let groups: &[&str] = if with_dev {
-            &["dependencies", "optionalDependencies", "devDependencies"]
-        } else {
-            &["dependencies", "optionalDependencies"]
+        let groups: &[&str] = match groups {
+            DependencyGroups::All => &["dependencies", "optionalDependencies", "devDependencies"],
+            DependencyGroups::Production => &["dependencies", "optionalDependencies"],
         };
         let dependencies = declared_dependencies(&manifest, groups);
         self.dependencies(project_dir, &dependencies)
@@ -1316,4 +1351,13 @@ pub fn is_summary_change_line(line: &str) -> bool {
     ["+ ", "- ", "↑ ", "↓ ", "~ "]
         .iter()
         .any(|sign| line.starts_with(sign))
+}
+
+/// The body of a successful GET of `url`.
+pub fn http_get(url: &str) -> Vec<u8> {
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(async { reqwest::get(url).await?.error_for_status()?.bytes().await })
+        .unwrap()
+        .to_vec()
 }

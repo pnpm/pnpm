@@ -48,6 +48,8 @@ registries:
 
 A scope resolves to exactly one registry, so routing the same scope from two entries is an error.
 
+A token in [`_auth`](./npmrc.md#_auth) in the global `config.yaml` does not route its scope. Declare the route here with `scopes`. The `pnpm_config__auth` environment variable does route its tokens' scopes, by the rules under [`_auth`](./npmrc.md#_auth).
+
 ### prefix
 
 The [named-registry](./package-sources.md#named-registries) prefix this registry answers to, as in `"lib": "work:^2.0.0"`:

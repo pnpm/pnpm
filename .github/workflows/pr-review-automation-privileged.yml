@@ -22,7 +22,7 @@ jobs:
   act:
     if: >-
       github.event.workflow_run.event == 'pull_request_review' &&
-      contains(fromJSON('["coderabbitai[bot]", "qodo-free-for-open-source-projects[bot]", "zkochan"]'), github.event.workflow_run.actor.login)
+      contains(fromJSON('["coderabbitai[bot]", "qodo-code-review[bot]", "zkochan"]'), github.event.workflow_run.actor.login)
     runs-on: blacksmith-4vcpu-ubuntu-2404
     concurrency:
       group: pr-review-automation-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.actor.login }}
@@ -82,7 +82,7 @@ jobs:
 
           case "$REVIEWER" in
             'coderabbitai[bot]') label='reviewed: coderabbit'; announce=true ;;
-            'qodo-free-for-open-source-projects[bot]') label='reviewed: qodo'; announce=false ;;
+            'qodo-code-review[bot]') label='reviewed: qodo'; announce=false ;;
             'zkochan') label='state: automerge'; announce=false ;;
             *)
               echo "::notice::Ignoring review by $REVIEWER"

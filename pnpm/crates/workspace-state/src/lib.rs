@@ -313,6 +313,9 @@ pub struct WorkspaceStateSettings {
     /// pnpm v11 has no such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_virtual_store_dir: Option<String>,
+    /// The hash of each `ghReleaseTools` entry, by `<owner>/<repo>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh_release_tools: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hoist_pattern: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -323,10 +326,6 @@ pub struct WorkspaceStateSettings {
     /// such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add_missing_peer_types: Option<bool>,
-    /// `projectScopedOptionalPeers`, recorded only while it is on. pnpm v11
-    /// has no such setting.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_scoped_optional_peers: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inject_workspace_packages: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -414,6 +413,10 @@ pub struct WorkspaceStateSettings {
     /// when they differ from [`Self::registry_routes`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub installed_registry_routes: Option<BTreeMap<String, String>>,
+    /// The validated importers were resolved under [`Self::installed_registry_routes`].
+    /// A frozen install can materialize the same routes without resolving any importer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub selected_registry_routes_resolved: bool,
     /// `runtime`, recorded only while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<bool>,
@@ -455,6 +458,15 @@ pub struct WorkspaceStateSettings {
     /// Which global-virtual-store slots are project-scoped depends on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_effects_cache_exclude: Option<Vec<String>>,
+    /// `sideEffectsCache.key.excludeNodeVersion`, recorded only while
+    /// `true`. It changes the cache keys and slots of built packages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effects_cache_exclude_node_version: Option<bool>,
+    /// The hash of the variables `sideEffectsCache.key.env` lists,
+    /// recorded only when it lists any. A changed value means the linked
+    /// builds were made for another target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effects_cache_env_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust_policy_ignore_after: Option<u64>,
     /// The directory a configured `virtualStoreDir` resolves to, recorded

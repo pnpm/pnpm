@@ -20,8 +20,8 @@ use super::{
     is_git_hosted_tarball_url,
     is_on_revision_tarball_route,
     is_revision_registry_tarball_url,
-    libc_matches,
     npm_tarball_url,
+    platform_selection::libc_matches,
     registry_server_type,
     revision_registry_tarball_url,
     select_platform_variant,
@@ -134,3 +134,17 @@ mod streaming;
 mod security;
 
 mod registry_prefixes;
+
+#[test]
+fn a_binary_archive_is_written_by_its_format_name() {
+    for (archive, name) in [
+        (BinaryArchive::Tarball, "tarball"),
+        (BinaryArchive::Zip, "zip"),
+        (BinaryArchive::File, "file"),
+        (BinaryArchive::Gz, "gz"),
+        (BinaryArchive::TarXz, "tar.xz"),
+    ] {
+        assert_eq!(serde_json::to_value(archive).unwrap(), name);
+        assert_eq!(serde_json::from_value::<BinaryArchive>(name.into()).unwrap(), archive);
+    }
+}

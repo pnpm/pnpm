@@ -9,15 +9,39 @@ use crate::{
     EnvLockfile,
     PackageKey,
     SnapshotEntry,
+    SpecifierAndResolution,
 };
 use std::collections::HashSet;
 
 /// Retain only the `packages:` / `snapshots:` entries reachable from
 /// `importers["."]`.
 pub fn prune_env_lockfile(env: &mut EnvLockfile) {
-    let mut reachable: HashSet<PackageKey> = HashSet::new();
-    let mut pending: Vec<PackageKey> = direct_keys(env);
+    let roots = env.importers
+        .get(EnvLockfile::ROOT_IMPORTER_KEY)
+        .into_iter()
+        .flat_map(|importer| {
+            importer.config_dependencies
+                .iter()
+                .chain(importer.package_manager_dependencies.iter().flatten())
+        });
+    let reachable = reachable_keys(env, root_keys(roots));
+    env.packages.retain(|key, _| reachable.contains(key));
+    env.snapshots.retain(|key, _| reachable.contains(key));
+}
 
+/// The packages `packageManagerDependencies` reaches.
+#[must_use]
+pub fn package_manager_closure(env: &EnvLockfile) -> HashSet<PackageKey> {
+    let roots = env.importers
+        .get(EnvLockfile::ROOT_IMPORTER_KEY)
+        .and_then(|importer| importer.package_manager_dependencies.as_ref())
+        .into_iter()
+        .flatten();
+    reachable_keys(env, root_keys(roots))
+}
+
+fn reachable_keys(env: &EnvLockfile, mut pending: Vec<PackageKey>) -> HashSet<PackageKey> {
+    let mut reachable: HashSet<PackageKey> = HashSet::new();
     while let Some(key) = pending.pop() {
         if !reachable.insert(key.clone()) {
             continue;
@@ -27,9 +51,7 @@ pub fn prune_env_lockfile(env: &mut EnvLockfile) {
         };
         pending.extend(snapshot_keys(snapshot));
     }
-
-    env.packages.retain(|key, _| reachable.contains(key));
-    env.snapshots.retain(|key, _| reachable.contains(key));
+    reachable
 }
 
 /// Retain declared config roots, preserving package-manager dependencies.
@@ -44,15 +66,12 @@ pub fn retain_config_dependencies(
     importer.config_dependencies.len() != before
 }
 
-/// The package keys the root importer depends on directly. A specifier that
-/// does not parse as a key names nothing in `snapshots:`, so it is dropped.
-fn direct_keys(env: &EnvLockfile) -> Vec<PackageKey> {
-    let Some(importer) = env.importers.get(EnvLockfile::ROOT_IMPORTER_KEY) else {
-        return Vec::new();
-    };
-    importer.config_dependencies
-        .iter()
-        .chain(importer.package_manager_dependencies.iter().flatten())
+/// The package keys of `roots`. A specifier that does not parse as a key
+/// names nothing in `snapshots:`, so it is dropped.
+fn root_keys<'a>(
+    roots: impl Iterator<Item = (&'a String, &'a SpecifierAndResolution)>,
+) -> Vec<PackageKey> {
+    roots
         .filter_map(|(name, spec)| format!("{name}@{}", spec.version).parse::<PackageKey>().ok())
         .collect()
 }
