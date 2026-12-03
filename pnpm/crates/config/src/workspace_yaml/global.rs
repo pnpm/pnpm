@@ -158,8 +158,8 @@ fn read_global<Settings: DeserializeOwned + Default>(
 }
 
 /// Whether `pnpm config set` may write `store_dir` as the global `storeDir`.
-/// A value with a `${VAR}` placeholder passes, since only the load knows what
-/// it expands to; see [`TrustedSettings::reject_relative_store_dir`].
+/// A value with a `${VAR}` placeholder passes: the load checks what it expands
+/// to.
 #[must_use]
 pub fn is_writable_global_store_dir(store_dir: &str) -> bool {
     has_env_placeholder(store_dir) || is_global_store_dir_anchored(store_dir)

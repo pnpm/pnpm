@@ -397,14 +397,12 @@ fn set_yaml_setting(
     let key = validate_yaml_target_key(key, target)?;
     validate_structured_setting(&key, &cast, target)
         .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
-    if target == YamlConfigTarget::Global {
-        store_dir::reject_relative_global_store_dir(&key, &cast)?;
-    }
+    set_validation::reject_relative_global_store_dir(&key, &cast, target)?;
     write(&key, &cast)
 }
 
 fn validate_yaml_target_key(key: &str, target: YamlConfigTarget) -> Result<String, ConfigError> {
-    reject_never_a_file_setting(key)?;
+    set_validation::reject_never_a_file_setting(key)?;
     match target {
         YamlConfigTarget::Project => {
             let key = validate_workspace_key(key)?;
@@ -421,20 +419,6 @@ fn validate_yaml_target_key(key: &str, target: YamlConfigTarget) -> Result<Strin
             validate_workspace_key(&kebab)
         }
     }
-}
-
-/// Refuse to write a key whose value lasts one invocation. Every loader
-/// ignores it in a file, so writing it would only mislead. Removing one stays
-/// allowed, since a hand-edited file may already carry it.
-fn reject_never_a_file_setting(key: &str) -> Result<(), ConfigError> {
-    let kebab = naming_cases::to_kebab_case(key);
-    if config_types::is_never_a_file_setting(&kebab) {
-        return Err(ConfigError::SetNotAFileSetting {
-            hint: refused_keys::where_refused_key_belongs(&naming_cases::to_camel_case(&kebab)),
-            key: kebab,
-        });
-    }
-    Ok(())
 }
 
 /// A hand-edited file may carry a spelling pnpm did not write, and that is the
@@ -574,5 +558,5 @@ fn global_config_dir(config: &Config) -> Result<PathBuf, ConfigError> {
 
 mod incomplete;
 mod nested;
-mod store_dir;
+mod set_validation;
 mod values;
