@@ -423,7 +423,7 @@ fn collect_explicit_settings(
 /// minus the repository-controlled sources.
 fn build_package_manager_bootstrap<Sys: EnvVar>(
     mut trusted_auth: NpmrcAuth,
-    global_settings: Option<&WorkspaceSettings>,
+    global_settings: Option<&TrustedSettings>,
 ) -> Result<PackageManagerBootstrap, LoadWorkspaceYamlError> {
     // The full-config fold already surfaced these sources' `${VAR}` warnings;
     // drop the duplicates this second pass would log.
@@ -434,9 +434,9 @@ fn build_package_manager_bootstrap<Sys: EnvVar>(
     // among the `_auth` env var's default registry candidates here.
     let mut declared_registries = crate::npmrc_auth::DeclaredRegistries::default();
     trusted_auth.apply_registry_and_warn(&mut config, &mut declared_registries);
-    if let Some(settings) = global_settings {
-        note_declared_registries(&mut declared_registries, settings);
-        settings.apply_registry_routes_to(&mut config);
+    if let Some(global) = global_settings {
+        note_declared_registries(&mut declared_registries, &global.settings);
+        global.apply_registry_routes_to(&mut config);
     }
     trusted_auth.apply_json_env_registries(&mut config, &declared_registries);
     trusted_auth.proxy.apply_proxy_cascade::<Sys>(&mut config);

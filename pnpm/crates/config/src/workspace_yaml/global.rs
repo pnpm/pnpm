@@ -19,10 +19,29 @@ use super::{
     redact_and_sanitize,
     select_settings,
 };
-use crate::SettingsRead;
+use crate::{
+    Config,
+    SettingsRead,
+};
+use pnpm_network::normalize_registry_url;
 use serde::de::DeserializeOwned;
 
 impl TrustedSettings {
+    /// Apply the default registry and the scope routes this file declares to
+    /// the package-manager bootstrap's `config`, leaving `self` intact for the
+    /// full config, which consumes it later.
+    pub(crate) fn apply_registry_routes_to(&self, config: &mut Config) {
+        let mut routes = super::WorkspaceSettings {
+            registry: self.settings.registry.clone(),
+            registries: self.settings.registries.clone(),
+            ..super::WorkspaceSettings::default()
+        };
+        routes.apply_registry_declarations(config);
+        if let Some(registry) = routes.registry {
+            config.registry = normalize_registry_url(&registry).into_owned();
+        }
+    }
+
     /// Read the global config.yaml at `<config_dir>/config.yaml`, if
     /// present.
     ///
