@@ -16,11 +16,12 @@ async fn user_and_token_writes_share_one_connection() {
     // Creating the schema on MySQL takes about as long as the startup
     // deadline the saturation tests set.
     settings.startup_timeout = std::time::Duration::from_mins(1);
-    let admin = pnpr_sql::mysql_pool(&settings).unwrap();
+    // Without the lock deadline the backend under test gets.
+    let admin = sqlx::MySqlPool::connect(&settings.url).await.unwrap();
     let directory = tempfile::TempDir::new().unwrap();
     let database = super::super::tests::test_database_name(&directory);
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {database}")))
-        .execute(&*admin)
+        .execute(&admin)
         .await
         .unwrap();
     settings.url = format!("{}/{database}", settings.url.rsplit_once('/').unwrap().0);
@@ -35,7 +36,7 @@ async fn user_and_token_writes_share_one_connection() {
     super::super::tests::assert_network_auth_roundtrip(auth).await;
     pool.close().await;
     sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE {database}")))
-        .execute(&*admin)
+        .execute(&admin)
         .await
         .unwrap();
 }
