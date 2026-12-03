@@ -83,6 +83,7 @@ impl Registry {
         let now = jiff::Timestamp::now().as_second();
         let binding = SessionBinding {
             provider: "company".to_string(),
+            issuer: "https://identity.example".to_string(),
             subject: "subject-1".to_string(),
             through_scim: false,
         };

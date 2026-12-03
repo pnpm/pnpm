@@ -115,8 +115,9 @@ ended one, at their next [reload](configuration.md#replica-reloads). The
 login flow itself stays on the replica that started it, so a multi-replica
 deployment needs affinity for the login flow and for the requests that follow
 it until the other replicas have reloaded. A restart ends the sessions of a
-`users` binding that was removed from the config, and drops the team
-memberships of a removed `groups.teams` grant. Sessions do not appear in
+provider whose `issuer` changed and of a `users` binding that was removed
+from the config, and drops the team memberships of a removed `groups.teams`
+grant. Sessions do not appear in
 `npm token list`. The
 [web UI](web-ui.md) lists these providers on its sign-in screen and returns to
 the UI after sign-in.

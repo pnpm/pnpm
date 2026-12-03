@@ -114,7 +114,7 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
         .await
         .unwrap();
     assert!(state.session(&session.token).is_err(), "not held until the store accepts it");
-    state.admit_session(session.record.clone());
+    state.admit_session(session.record.clone(), 1);
     let user = state
         .session(&session.token)
         .unwrap()
@@ -141,7 +141,7 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
             .await
             .is_err(),
     );
-    assert!(state.revoke_session(&session.token));
+    state.end_stored_sessions(std::slice::from_ref(&session.record.key), 2);
     assert!(state.session(&session.token).is_err());
     let start = state.start("example", LoginReturn::Ui).await.unwrap();
     assert!(

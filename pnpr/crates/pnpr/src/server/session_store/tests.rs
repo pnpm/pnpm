@@ -1,8 +1,8 @@
 use super::{
     CAPS,
-    SessionState,
     admit_session,
     end_account_sessions,
+    end_sessions_around,
     reload_sessions,
     renew_session,
     still_bound,
@@ -79,6 +79,7 @@ fn session(user_id: &str, lifetime: i64) -> (String, SessionRecord) {
     let now = jiff::Timestamp::now().as_second();
     let binding = SessionBinding {
         provider: "company".to_string(),
+        issuer: "https://identity.example".to_string(),
         subject: format!("subject-of-{user_id}"),
         through_scim: false,
     };
@@ -250,19 +251,19 @@ async fn a_replica_that_has_not_reloaded_cannot_renew_what_another_ended_or_spen
 async fn a_renewal_takes_only_the_team_grants_the_config_still_makes() {
     let deployment = Deployment::new().await;
     let before = deployment.start();
-    let session = before.sign_in_past_the_write_window(&deployment.alice).await;
-    let (proof, mut record) = super::tests::session(&deployment.alice, HOUR);
+    let stale = before.sign_in_past_the_write_window(&deployment.alice).await;
+    let (proof, mut record) = session(&deployment.alice, HOUR);
     record.user.teams = vec![grant("eng", "platform")];
     admit_session(&before.state, record, None).await.unwrap();
 
     deployment.configure(&CONFIG.replace("teamId: platform", "teamId: another-team"));
     let restarted = deployment.start();
-    let renewed = renew_session(&restarted.state, &session, &proof).await.unwrap();
+    let renewed = renew_session(&restarted.state, &stale, &proof).await.unwrap();
 
     assert!(renewed.is_some());
-    assert!(restarted.can_write(&session));
+    assert!(restarted.can_write(&stale));
     let oidc = &restarted.state.inner.identity.oidc;
-    let user = oidc.session(&session).unwrap().unwrap();
+    let user = oidc.session(&stale).unwrap().unwrap();
     assert!(user.teams.is_empty(), "{:?}", user.teams);
 }
 
@@ -355,52 +356,56 @@ async fn a_stored_session_is_held_as_far_as_the_config_still_backs_it() {
     assert!(bound_as(alice, |_| {}).is_some());
     assert!(bound_as(&deployment.bob, |_| {}).is_none(), "the subject binds another account");
     assert!(bound_as(alice, |binding| binding.provider = "gone".to_string()).is_none());
+    let other_issuer =
+        bound_as(alice, |binding| binding.issuer = "https://other.example".to_string());
+    assert!(other_issuer.is_none(), "the provider kept its name and changed its issuer");
     assert!(bound_as(alice, |binding| binding.subject = "gone".to_string()).is_none());
     let through_scim = bound_as(alice, |binding| binding.through_scim = true);
     assert!(through_scim.is_none(), "the provider binds through `users`");
 }
 
-/// Stored sessions read before a change this replica made lack the change,
-/// so applying them would undo it in memory.
-#[test]
-fn stored_sessions_read_before_a_change_made_here_are_not_applied() {
-    let sessions = SessionState::default();
-    let applied = |generation: u64| {
-        let mut ran = false;
-        let applied = sessions.apply_stored(generation, || ran = true);
-        assert_eq!(applied, ran);
-        applied
+/// A sign-in that finishes while the password changes ends with the change.
+#[tokio::test]
+async fn a_password_change_ends_the_sessions_from_before_and_during_it() {
+    let deployment = Deployment::new().await;
+    let replica = deployment.start();
+    let before = replica.sign_in(&deployment.alice).await;
+    let other_account = replica.sign_in(&deployment.bob).await;
+    let mut during = String::new();
+
+    let change = async {
+        assert!(!replica.authenticates(&before).await, "ended before the change");
+        during = replica.sign_in(&deployment.alice).await;
+        Ok(())
     };
-    assert!(applied(3));
-    assert_eq!(sessions.known(), Some(3));
+    end_sessions_around(&replica.state, &deployment.alice, change).await.unwrap();
 
-    assert!(sessions.apply_change(5, || {}));
-
-    assert!(!applied(4));
-    assert_eq!(sessions.known(), Some(3), "so the next reload reads again");
-    assert!(applied(5));
-    assert_eq!(sessions.known(), Some(5));
+    assert!(!replica.authenticates(&during).await);
+    assert!(replica.authenticates(&other_account).await);
+    let after = replica.sign_in(&deployment.alice).await;
+    assert!(replica.authenticates(&after).await);
+    assert!(!deployment.start().authenticates(&during).await);
 }
 
-/// Two changes to one session can reach memory in the other order than they
-/// committed, and the earlier one would put back what the later one ended.
-#[test]
-fn a_change_that_a_later_state_overtook_is_not_applied() {
-    let sessions = SessionState::default();
-    let changed = |generation: u64| {
-        let mut ran = false;
-        let applied = sessions.apply_change(generation, || ran = true);
-        assert_eq!(applied, ran);
-        applied
-    };
-    assert!(changed(4));
-    assert!(changed(6));
+/// A one-time password is no session, so it is refused without a write
+/// transaction.
+#[tokio::test]
+async fn a_proof_that_is_no_session_token_renews_nothing() {
+    let deployment = Deployment::new().await;
+    let replica = deployment.start();
+    let session = replica.sign_in_past_the_write_window(&deployment.alice).await;
+    let generation = replica.state.inner.storage
+        .read_sessions(None, 0)
+        .await
+        .unwrap()
+        .unwrap();
 
-    assert!(!changed(5), "a later change was applied first");
-    assert_eq!(sessions.known(), None, "so the stored sessions are read in full");
+    let renewed = renew_session(&replica.state, &session, "123456").await.unwrap();
 
-    assert!(sessions.apply_stored(8, || {}));
-    assert!(!changed(7), "stored sessions that include it were applied first");
-    assert_eq!(sessions.known(), None);
-    assert!(changed(9));
+    assert_eq!(renewed, None);
+    let unchanged = replica.state.inner.storage
+        .read_sessions(Some(generation.generation), 0)
+        .await
+        .unwrap();
+    assert!(unchanged.is_none(), "no transaction moved the generation");
 }

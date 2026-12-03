@@ -162,6 +162,9 @@ pub struct SessionUser {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionBinding {
     pub provider: String,
+    /// The provider's issuer, which a provider that keeps its name can
+    /// change.
+    pub issuer: String,
     pub subject: String,
     /// Whether the SCIM directory bound the subject to the account, and not
     /// a `login.users` entry of the provider.

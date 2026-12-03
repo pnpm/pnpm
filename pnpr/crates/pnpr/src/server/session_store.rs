@@ -2,10 +2,11 @@
 //!
 //! The database decides every change to the sessions, so they outlive a
 //! restart and two replicas cannot disagree about one. Each function here
-//! runs one storage transaction and then applies its outcome to the sessions
-//! this replica holds in memory, which requests are authenticated against.
-//! Replicas reread the stored sessions with the rest of the
-//! [managed state](super::managed_state).
+//! runs one storage transaction and then applies its outcome, with the
+//! generation it committed at, to the sessions this replica holds in memory,
+//! which requests are authenticated against. Replicas reread the stored
+//! sessions with the rest of the [managed state](super::managed_state).
+//! Memory orders all of that by generation, so none of it takes a lock.
 //!
 //! A session read back is checked against the config, so a binding or a team
 //! grant removed from it ends with the next restart, as it did for sessions
@@ -30,13 +31,9 @@ use pnpr_config::oidc::{
 };
 use pnpr_storage::database::{
     SessionCaps,
+    StoredBinding,
     StoredSession,
 };
-use std::sync::{
-    Mutex,
-    PoisonError,
-};
-
 #[cfg(test)]
 mod tests;
 
@@ -45,73 +42,6 @@ mod tests;
 /// the sessions live. The account cap keeps one account's repeated sign-ins
 /// from filling the total.
 const CAPS: SessionCaps = SessionCaps { per_account: 16, total: 16_384 };
-
-/// How far this replica's sessions have followed the stored ones.
-#[derive(Debug, Default)]
-pub(super) struct SessionState {
-    progress: Mutex<Progress>,
-}
-
-#[derive(Debug, Default)]
-struct Progress {
-    /// The generation of the last stored sessions read. `None` before the
-    /// first read.
-    known: Option<u64>,
-    /// The generation of the last change this replica made. Stored sessions
-    /// read at an earlier generation lack it.
-    changed_at: u64,
-}
-
-impl SessionState {
-    fn known(&self) -> Option<u64> {
-        self.progress.lock().unwrap_or_else(PoisonError::into_inner).known
-    }
-
-    /// Apply to memory a change this replica committed at `generation`.
-    /// Reports whether it did. It does not when memory already holds a later
-    /// state, a change or stored sessions, because the change could undo
-    /// part of that. Memory then follows no generation until the stored
-    /// sessions are read again.
-    fn apply_change(&self, generation: u64, apply: impl FnOnce()) -> bool {
-        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_overtaken = generation < progress.changed_at
-            || progress.known.is_some_and(|known| generation < known);
-        if is_overtaken {
-            progress.known = None;
-            return false;
-        }
-        progress.changed_at = generation;
-        apply();
-        true
-    }
-
-    /// Apply to memory the stored sessions read at `generation`, unless a
-    /// change this replica made since is missing from them. Reports whether
-    /// it applied them.
-    fn apply_stored(&self, generation: u64, apply: impl FnOnce()) -> bool {
-        let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
-        if generation < progress.changed_at {
-            return false;
-        }
-        apply();
-        progress.known = Some(generation);
-        true
-    }
-}
-
-/// Apply a change committed at `generation` to the sessions held here. When
-/// a later state overtook it, the stored sessions are read instead, so
-/// memory never keeps what an out-of-order change put back.
-async fn apply(state: &AppState, generation: u64, change: impl FnOnce(&OidcState)) {
-    let managed = &state.inner.identity.managed;
-    let oidc = &state.inner.identity.oidc;
-    if managed.sessions.apply_change(generation, || change(oidc)) {
-        return;
-    }
-    if !reload_sessions(state).await {
-        managed.schedule_retry();
-    }
-}
 
 /// Store `record`, the session of a sign-in, and hold it here. `kept` is the
 /// session whose write challenge the sign-in answers, which the sign-in must
@@ -128,11 +58,9 @@ pub(super) async fn admit_session(
         .ok_or_else(|| RegistryError::Unauthenticated {
             resource: "an inactive account".to_string(),
         })?;
-    apply(state, added.generation, |oidc| {
-        oidc.end_stored_sessions(&added.ended);
-        oidc.admit_session(record);
-    })
-    .await;
+    let oidc = &state.inner.identity.oidc;
+    oidc.end_stored_sessions(&added.ended, added.generation);
+    oidc.admit_session(record, added.generation);
     Ok(())
 }
 
@@ -144,33 +72,36 @@ pub(super) async fn renew_session(
     raw: &str,
     proof: &str,
 ) -> Result<Option<String>, RegistryError> {
-    let proof_key = OidcState::session_key(proof);
+    // Anything else, such as a one-time password, renews nothing and is not
+    // worth the database's write lock.
+    if !OidcState::is_session_token(proof) {
+        return Ok(None);
+    }
+    let (session_key, proof_key) = (OidcState::session_key(raw), OidcState::session_key(proof));
     let renewal =
-        state.inner.storage.renew_session(OidcState::session_key(raw), proof_key.clone(), now())
-            .await?;
+        state.inner.storage.renew_session(session_key.clone(), proof_key.clone(), now()).await?;
     let Some(renewal) = renewal else {
         return Ok(None);
     };
+    let oidc = &state.inner.identity.oidc;
+    oidc.end_stored_sessions(&[proof_key], renewal.generation);
     // The proof was stored before the config this replica runs with, which
     // may back less of it by now.
     let providers = &state.inner.config.identity.auth.oidc;
-    let renewed = still_bound(providers, session_record(renewal.session)?);
-    let account_id = renewed.as_ref().map(|record| record.user.user_id.clone());
-    apply(state, renewal.generation, |oidc| {
-        oidc.end_stored_sessions(&[proof_key, OidcState::session_key(raw)]);
-        if let Some(record) = renewed {
-            oidc.admit_session(record);
-        }
-    })
-    .await;
-    Ok(account_id)
+    let Some(renewed) = still_bound(providers, session_record(renewal.session)?) else {
+        oidc.end_stored_sessions(&[session_key], renewal.generation);
+        return Ok(None);
+    };
+    let account_id = renewed.user.user_id.clone();
+    oidc.admit_session(renewed, renewal.generation);
+    Ok(Some(account_id))
 }
 
 /// End the session `raw`.
 pub(super) async fn end_session(state: &AppState, raw: &str) -> Result<(), RegistryError> {
     let key = OidcState::session_key(raw);
     let generation = state.inner.storage.remove_session(&key).await?;
-    apply(state, generation, |oidc| oidc.end_stored_sessions(&[key])).await;
+    state.inner.identity.oidc.end_stored_sessions(&[key], generation);
     Ok(())
 }
 
@@ -180,18 +111,34 @@ pub(super) async fn end_account_sessions(
     user_id: &str,
 ) -> Result<(), RegistryError> {
     let generation = state.inner.storage.remove_account_sessions(user_id).await?;
-    apply(state, generation, |oidc| {
-        oidc.revoke_user_sessions(user_id);
-    })
-    .await;
+    state.inner.identity.oidc.end_account_sessions(user_id, generation);
     Ok(())
 }
 
+/// Run `change`, which changes the password of `user_id`, and end the
+/// account's sessions on either side of it.
+///
+/// - Before, so the sessions end even when the change or the second removal
+///   fails, and a failure of this removal changes nothing.
+/// - After, so a sign-in that finished while the change ran ends too.
+///
+/// Callers validate the new password first, so a refused one ends no
+/// session.
+pub(super) async fn end_sessions_around(
+    state: &AppState,
+    user_id: &str,
+    change: impl Future<Output = Result<(), RegistryError>>,
+) -> Result<(), RegistryError> {
+    end_account_sessions(state, user_id).await?;
+    change.await?;
+    end_account_sessions(state, user_id).await
+}
+
 /// Read the sessions when their stored generation moved. Reports whether
-/// this replica now holds the stored sessions.
+/// the read succeeded.
 pub(super) async fn reload_sessions(state: &AppState) -> bool {
-    let sessions = &state.inner.identity.managed.sessions;
-    let read = state.inner.storage.read_sessions(sessions.known(), now());
+    let oidc = &state.inner.identity.oidc;
+    let read = state.inner.storage.read_sessions(oidc.stored_generation(), now());
     let stored = match read_with_deadline(read).await {
         Ok(Some(stored)) => stored,
         Ok(None) => return true,
@@ -207,8 +154,8 @@ pub(super) async fn reload_sessions(state: &AppState) -> bool {
         .filter_map(Result::ok)
         .filter_map(|record| still_bound(providers, record))
         .collect();
-    let oidc = &state.inner.identity.oidc;
-    sessions.apply_stored(stored.generation, || oidc.replace_stored_sessions(records))
+    oidc.replace_stored_sessions(records, stored.generation);
+    true
 }
 
 fn now() -> i64 {
@@ -228,9 +175,12 @@ fn stored_session(record: &SessionRecord) -> Result<StoredSession, RegistryError
     Ok(StoredSession {
         key: record.key.clone(),
         user_id: record.user.user_id.clone(),
-        provider: binding.provider.clone(),
-        subject: binding.subject.clone(),
-        scim_bound: binding.through_scim,
+        binding: StoredBinding {
+            provider: binding.provider.clone(),
+            issuer: binding.issuer.clone(),
+            subject: binding.subject.clone(),
+            through_scim: binding.through_scim,
+        },
         expires_at: record.expires,
         writes_until: record.writes_until,
         teams: serde_json::to_string(&grants)?,
@@ -246,17 +196,22 @@ fn session_record(stored: StoredSession) -> Result<SessionRecord, RegistryError>
         .into_iter()
         .map(|(group, team_id)| OidcTeamGrant { group, team_id })
         .collect();
-    let binding = SessionBinding {
-        provider: stored.provider,
-        subject: stored.subject,
-        through_scim: stored.scim_bound,
-    };
+    let binding = session_binding(stored.binding);
     Ok(SessionRecord {
         key: stored.key,
         user: SessionUser { user_id: stored.user_id, teams, binding: Some(binding) },
         expires: stored.expires_at,
         writes_until: stored.writes_until,
     })
+}
+
+fn session_binding(stored: StoredBinding) -> SessionBinding {
+    SessionBinding {
+        provider: stored.provider,
+        issuer: stored.issuer,
+        subject: stored.subject,
+        through_scim: stored.through_scim,
+    }
 }
 
 /// `record` as far as the config still backs it. `None` ends the session
@@ -272,10 +227,11 @@ fn still_bound(providers: &[OidcProvider], mut record: SessionRecord) -> Option<
     Some(record)
 }
 
-/// The login that `user` signed in through, while it still binds the
-/// session's subject to its account. A SCIM-bound session only needs its
-/// provider to still bind through SCIM: the write that deprovisions a user or
-/// moves it off its subject removes the user's sessions.
+/// The login that `user` signed in through, while its provider still has
+/// the issuer of the sign-in and binds the session's subject to its account.
+/// A SCIM-bound session only needs its provider to still bind through SCIM:
+/// the write that deprovisions a user or moves it off its subject removes
+/// the user's sessions.
 fn bound_login<'config>(
     providers: &'config [OidcProvider],
     user: &SessionUser,
@@ -283,6 +239,7 @@ fn bound_login<'config>(
     let binding = user.binding.as_ref()?;
     let login = providers
         .iter()
+        .filter(|provider| provider.issuer == binding.issuer)
         .find(|provider| provider.name == binding.provider)?
         .login
         .as_ref()?;

@@ -139,13 +139,13 @@ async fn set_user_password(
             return Err(RegistryError::NotFound);
         };
         pnpr_auth::validate_password(&password)?;
-        // Before the password changes, so a failure here changes nothing
-        // and the request can be repeated. After the password is known to
-        // be acceptable, so a refused one ends no session.
-        super::session_store::end_account_sessions(&state, &path.id).await?;
-        if auth.change_password(&path.id, &password).await? == PasswordChange::NoSuchUser {
-            return Err(RegistryError::NotFound);
-        }
+        let change = async {
+            match auth.change_password(&path.id, &password).await? {
+                PasswordChange::Changed => Ok(()),
+                PasswordChange::NoSuchUser => Err(RegistryError::NotFound),
+            }
+        };
+        super::session_store::end_sessions_around(&state, &path.id, change).await?;
         let actor = crate::audit::Actor::of(&identity);
         crate::audit!(
             actor,

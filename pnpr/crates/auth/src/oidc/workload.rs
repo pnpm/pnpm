@@ -54,8 +54,12 @@ pub(super) fn bound_user<SubjectBinding: AsRef<str>>(
         (binding.user_id.clone(), binding.subject.clone())
     };
     let teams = super::groups::granted_teams(login, &payload);
-    let binding =
-        Some(SessionBinding { provider: config.name.clone(), subject, through_scim: login.scim });
+    let binding = Some(SessionBinding {
+        provider: config.name.clone(),
+        issuer: config.issuer.clone(),
+        subject,
+        through_scim: login.scim,
+    });
     Ok(SessionUser { user_id, teams, binding })
 }
 

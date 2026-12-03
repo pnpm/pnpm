@@ -14,10 +14,7 @@ use super::{
         ScimState,
         reload_directory,
     },
-    session_store::{
-        SessionState,
-        reload_sessions,
-    },
+    session_store::reload_sessions,
     team_directory::{
         TeamState,
         reload_teams,
@@ -68,7 +65,6 @@ pub(super) struct ManagedState {
     pub(super) scim: Option<ScimState>,
     pub(super) teams: TeamState,
     pub(super) grants: GrantState,
-    pub(super) sessions: SessionState,
     /// When the state is next due for a reload. `None` before the first.
     due_at: Mutex<Option<Instant>>,
     /// Held by a reload and by every edit, so a reload that read the store
@@ -88,7 +84,6 @@ impl ManagedState {
             scim,
             teams: TeamState::default(),
             grants: GrantState::default(),
-            sessions: SessionState::default(),
             due_at: Mutex::new(None),
             reload: Arc::default(),
             completed_reloads: AtomicU64::new(0),

@@ -1,11 +1,13 @@
 -- The browser sessions OIDC sign-ins issue, by the hash of their token, so
--- they outlive a restart and reach every replica. `provider` and `subject`
--- name the sign-in, and `scim_bound` is 1 when the SCIM directory bound it
--- to the account, to check against the config. Times are Unix seconds.
+-- they outlive a restart and reach every replica. `provider`, `issuer`, and
+-- `subject` name the sign-in, and `scim_bound` is 1 when the SCIM directory
+-- bound it to the account, to check against the config. Times are Unix
+-- seconds.
 CREATE TABLE IF NOT EXISTS sessions (
     session_key TEXT COLLATE "C" NOT NULL PRIMARY KEY,
     user_id TEXT COLLATE "C" NOT NULL,
     provider TEXT COLLATE "C" NOT NULL,
+    issuer TEXT COLLATE "C" NOT NULL,
     subject TEXT COLLATE "C" NOT NULL,
     scim_bound BIGINT NOT NULL,
     expires_at BIGINT NOT NULL,

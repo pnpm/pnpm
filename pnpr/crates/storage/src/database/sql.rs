@@ -48,6 +48,7 @@ pub use sessions::{
     AddedSession,
     RenewedSession,
     SessionCaps,
+    StoredBinding,
     StoredSession,
     StoredSessions,
 };

@@ -66,6 +66,7 @@ pub use sql::{
     SessionCaps,
     SqlDatabase,
     StarAction,
+    StoredBinding,
     StoredGrant,
     StoredGrants,
     StoredRegistryGraph,

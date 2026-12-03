@@ -23,7 +23,7 @@ use pnpr_error::{
 use serde_json::Value;
 
 const COLUMNS: &str =
-    "session_key, user_id, provider, subject, scim_bound, expires_at, writes_until, teams";
+    "session_key, user_id, provider, issuer, subject, scim_bound, expires_at, writes_until, teams";
 
 /// One session. Times are Unix seconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,16 +31,24 @@ pub struct StoredSession {
     /// The hash of the session's token.
     pub key: String,
     pub user_id: String,
-    /// The OIDC provider the session signed in through.
-    pub provider: String,
-    /// The subject that sign-in verified.
-    pub subject: String,
-    /// Whether the SCIM directory bound the subject to the account.
-    pub scim_bound: bool,
+    pub binding: StoredBinding,
     pub expires_at: i64,
     pub writes_until: i64,
     /// The team grants of the session, encoded by the caller.
     pub teams: String,
+}
+
+/// The sign-in that bound a session to its account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredBinding {
+    /// The OIDC provider the session signed in through.
+    pub provider: String,
+    /// That provider's issuer at the sign-in.
+    pub issuer: String,
+    /// The subject the sign-in verified.
+    pub subject: String,
+    /// Whether the SCIM directory bound the subject to the account.
+    pub through_scim: bool,
 }
 
 /// Every unexpired session, sorted by key, as of `generation`.
@@ -50,11 +58,17 @@ pub struct StoredSessions {
     pub sessions: Vec<StoredSession>,
 }
 
-/// How many sessions [`Storage::add_session`] leaves stored.
+/// How many sessions [`Storage::add_session`] leaves stored. Each is at
+/// least [`SessionCaps::MIN`]: the session `add_session` keeps is never
+/// ended, so a smaller cap could not make room beside it.
 #[derive(Debug, Clone, Copy)]
 pub struct SessionCaps {
     pub per_account: usize,
     pub total: usize,
+}
+
+impl SessionCaps {
+    pub const MIN: usize = 2;
 }
 
 /// A session [`Storage::add_session`] stored.
@@ -117,8 +131,13 @@ impl Storage {
         now: i64,
     ) -> Result<Option<AddedSession>> {
         self.database.write(move |connection| {
+            if caps.per_account.min(caps.total) < SessionCaps::MIN {
+                return Err(RegistryError::Internal {
+                    reason: "a session cap below the minimum".to_string(),
+                });
+            }
             let transaction = WriteTransaction::begin(connection)?;
-            if session.scim_bound && !scim_binds(&*transaction, &session)? {
+            if session.binding.through_scim && !scim_binds(&*transaction, &session)? {
                 return Ok(None);
             }
             transaction.execute("DELETE FROM sessions WHERE expires_at <= ?1", params![now])?;
@@ -318,18 +337,19 @@ fn scim_binds(connection: &dyn Connection, session: &StoredSession) -> Result<bo
                 .as_str()
                 .map(str::to_owned)
         });
-    Ok(bound.as_deref() == Some(session.subject.as_str()))
+    Ok(bound.as_deref() == Some(session.binding.subject.as_str()))
 }
 
 fn insert_session(connection: &dyn Connection, session: &StoredSession) -> Result<()> {
     connection.execute(
-        &format!("INSERT INTO sessions ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+        &format!("INSERT INTO sessions ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
         params![
             &session.key,
             &session.user_id,
-            &session.provider,
-            &session.subject,
-            i64::from(session.scim_bound),
+            &session.binding.provider,
+            &session.binding.issuer,
+            &session.binding.subject,
+            i64::from(session.binding.through_scim),
             session.expires_at,
             session.writes_until,
             &session.teams,
@@ -359,11 +379,14 @@ fn session_from_row(mut row: Row) -> Result<StoredSession> {
     Ok(StoredSession {
         key: row.get(0)?,
         user_id: row.get(1)?,
-        provider: row.get(2)?,
-        subject: row.get(3)?,
-        scim_bound: row.get::<i64>(4)? != 0,
-        expires_at: row.get(5)?,
-        writes_until: row.get(6)?,
-        teams: row.get(7)?,
+        binding: StoredBinding {
+            provider: row.get(2)?,
+            issuer: row.get(3)?,
+            subject: row.get(4)?,
+            through_scim: row.get::<i64>(5)? != 0,
+        },
+        expires_at: row.get(6)?,
+        writes_until: row.get(7)?,
+        teams: row.get(8)?,
     })
 }

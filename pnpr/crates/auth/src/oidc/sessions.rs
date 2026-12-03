@@ -18,7 +18,10 @@ use super::{
     handoffs::Handoff,
     random_secret,
     rejected,
-    stored_sessions::SessionRecord,
+    stored_sessions::{
+        HeldSessions,
+        SessionRecord,
+    },
     web_login::WebLogins,
 };
 
@@ -27,7 +30,7 @@ use super::{
 /// sessions for CLI authentication.
 #[derive(Default)]
 pub(super) struct BrowserSessions {
-    pub(super) sessions: Mutex<HashMap<String, Session>>,
+    pub(super) sessions: Mutex<HeldSessions>,
     pub(super) handoffs: Mutex<HashMap<String, Handoff>>,
     pub(super) web_logins: Mutex<WebLogins>,
 }
@@ -85,15 +88,12 @@ impl OidcState {
             return Ok(None);
         }
         let now = Timestamp::now().as_second();
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        let hash = super::super::sha256_hex(raw.as_bytes());
-        if let Some(session) = sessions.get(&hash)
-            && session.expires > now
-        {
-            return Ok(Some(session.user.clone()));
-        }
-        sessions.remove(&hash);
-        Err(rejected())
+        let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
+        sessions
+            .get(&Self::session_key(raw))
+            .filter(|session| session.expires > now)
+            .map(|session| Some(session.user.clone()))
+            .ok_or_else(rejected)
     }
 
     /// The limits of the unexpired browser session `raw`.
@@ -104,7 +104,7 @@ impl OidcState {
         let now = Timestamp::now().as_second();
         let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
         sessions
-            .get(&super::super::sha256_hex(raw.as_bytes()))
+            .get(&Self::session_key(raw))
             .filter(|session| session.expires > now)
             .map(|session| SessionLimits {
                 expires: session.expires,
@@ -112,21 +112,14 @@ impl OidcState {
             })
     }
 
-    pub fn revoke_session(&self, raw: &str) -> bool {
+    /// Stop holding the browser sessions of `user_id` on this process,
+    /// returning how many there were. For the paths that react to a change
+    /// of the SCIM directory, whose write removes the stored sessions.
+    pub fn revoke_user_sessions(&self, user_id: &str) -> usize {
         self.browser.sessions
             .lock()
             .expect("OIDC session mutex poisoned")
-            .remove(&super::super::sha256_hex(raw.as_bytes()))
-            .is_some()
-    }
-
-    /// Revoke every browser session `user_id` holds on this process,
-    /// returning how many there were.
-    pub fn revoke_user_sessions(&self, user_id: &str) -> usize {
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        let before = sessions.len();
-        sessions.retain(|_, session| session.user.user_id != user_id);
-        before - sessions.len()
+            .forget_account(user_id)
     }
 
     /// The session of a sign-in whose ID token expires at
