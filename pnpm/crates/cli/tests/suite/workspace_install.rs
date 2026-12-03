@@ -711,34 +711,6 @@ fn optional_peer_is_not_supplied_by_a_sibling_when_importer_aliases_conflicting_
 }
 
 #[test]
-fn optional_peer_is_supplied_when_alias_precedes_canonical_accepting_peer() {
-    assert_eq!(
-        install_optional_peer_user_next_to_sibling(
-            &serde_json::json!({
-                "my-y": "npm:@pnpm/y@1.0.0",
-                "@pnpm/y": "2.0.0",
-            }),
-            None,
-        ),
-        "1.0.0(@pnpm.e2e/y-v2-peer-user@1.0.0(@pnpm/y@2.0.0))",
-    );
-}
-
-#[test]
-fn optional_peer_is_supplied_when_canonical_precedes_alias_accepting_peer() {
-    assert_eq!(
-        install_optional_peer_user_next_to_sibling(
-            &serde_json::json!({
-                "@pnpm/y": "2.0.0",
-                "my-y": "npm:@pnpm/y@1.0.0",
-            }),
-            None,
-        ),
-        "1.0.0(@pnpm.e2e/y-v2-peer-user@1.0.0(@pnpm/y@2.0.0))",
-    );
-}
-
-#[test]
 fn optional_peer_is_not_supplied_by_a_sibling_whose_peers_the_workspace_root_rejects() {
     assert_eq!(
         install_optional_peer_user_next_to_sibling(
@@ -786,14 +758,15 @@ fn optional_peer_is_not_supplied_when_root_hoists_incompatible_peer_in_same_wave
     assert_eq!(version, "1.0.0");
 }
 
+/// <https://github.com/orgs/pnpm/discussions/16666>
 #[test]
-fn optional_peer_is_supplied_by_a_sibling_whose_peers_the_importer_accepts() {
+fn optional_peer_is_not_supplied_by_a_sibling_whose_peers_the_importer_accepts() {
     assert_eq!(
         install_optional_peer_user_next_to_sibling(
             &serde_json::json!({ "@pnpm/y": "2.0.0" }),
             None,
         ),
-        "1.0.0(@pnpm.e2e/y-v2-peer-user@1.0.0(@pnpm/y@2.0.0))",
+        "1.0.0",
     );
 }
 
@@ -837,14 +810,6 @@ fn optional_peer_is_not_supplied_when_a_required_peer_it_brings_in_rejects_the_i
     assert_eq!(install_optional_peer_carrier_next_to_sibling("1.0.0"), "1.0.0");
 }
 
-#[test]
-fn optional_peer_is_supplied_when_the_required_peers_it_brings_in_accept_the_importers_versions() {
-    assert!(
-        install_optional_peer_carrier_next_to_sibling("2.0.0")
-            .starts_with("1.0.0(@pnpm.e2e/y-v2-peer-user-carrier@1.0.0"),
-    );
-}
-
 /// <https://github.com/pnpm/pnpm/issues/17781>
 #[test]
 fn variant_that_left_a_rejected_optional_peer_unbound_does_not_collapse_into_a_sibling_variant() {
@@ -883,83 +848,6 @@ fn variant_that_left_a_rejected_optional_peer_unbound_does_not_collapse_into_a_s
         pkg_b_version.starts_with("1.0.0(@pnpm.e2e/y-v2-peer-user-carrier@1.0.0"),
         "{pkg_b_version}",
     );
-}
-
-/// <https://github.com/pnpm/pnpm/issues/17781>
-#[test]
-fn injected_package_keeps_an_optional_peer_its_consumer_rejected_unbound() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } = three_project_workspace(
-        &serde_json::json!({
-            "name": "pkg-a",
-            "version": "1.0.0",
-            "dependencies": { "@pnpm.e2e/has-optional-y-v2-peer-user-carrier": "1.0.0" },
-        }),
-        &serde_json::json!({
-            "name": "pkg-b",
-            "version": "1.0.0",
-            "dependencies": { "pkg-a": "workspace:1.0.0", "@pnpm/y": "1.0.0" },
-            "dependenciesMeta": { "pkg-a": { "injected": true } },
-        }),
-        &serde_json::json!({
-            "name": "pkg-c",
-            "version": "1.0.0",
-            "dependencies": {
-                "@pnpm.e2e/y-v2-peer-user-carrier": "1.0.0",
-                "@pnpm.e2e/y-v2-peer-user": "1.0.0",
-                "@pnpm/y": "2.0.0",
-            },
-        }),
-    );
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
-    let pkg_a_carrier =
-        importer_version(&lockfile, "pkg-a", "@pnpm.e2e/has-optional-y-v2-peer-user-carrier");
-    let pkg_b_pkg_a = importer_version(&lockfile, "pkg-b", "pkg-a");
-    drop((root, mock_instance));
-    assert!(
-        pkg_a_carrier.starts_with("1.0.0(@pnpm.e2e/y-v2-peer-user-carrier@1.0.0"),
-        "{pkg_a_carrier}",
-    );
-    assert!(pkg_b_pkg_a.starts_with("file:pkg-a"), "{pkg_b_pkg_a}");
-}
-
-#[test]
-fn optional_peer_is_supplied_when_the_required_peers_it_brings_in_agree_on_a_shared_peer_version() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } = three_project_workspace(
-        &serde_json::json!({
-            "name": "pkg-a",
-            "version": "1.0.0",
-            "dependencies": { "@pnpm.e2e/has-optional-peer-wave-a": "1.0.0" },
-        }),
-        &serde_json::json!({
-            "name": "pkg-b",
-            "version": "1.0.0",
-            "dependencies": {
-                "@pnpm.e2e/peer-wave-a": "1.0.0",
-                "@pnpm.e2e/peer-wave-b": "1.0.0",
-                "@pnpm.e2e/peer-wave-c": "1.0.0",
-                "@pnpm/y": "1.0.0",
-            },
-        }),
-        &serde_json::json!({
-            "name": "pkg-c",
-            "version": "1.0.0",
-            "dependencies": { "@pnpm/y": "2.0.0" },
-        }),
-    );
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
-    let version = importer_version(&lockfile, "pkg-a", "@pnpm.e2e/has-optional-peer-wave-a");
-    drop((root, mock_instance));
-    assert!(version.starts_with("1.0.0(@pnpm.e2e/peer-wave-a@1.0.0"), "{version}");
 }
 
 #[test]
@@ -1027,15 +915,6 @@ fn optional_peer_is_not_supplied_when_a_required_peer_it_brings_in_from_the_regi
     assert_eq!(
         install_optional_range_peer_carrier_next_to_sibling("range-peer-carrier", "1.0.0"),
         "1.0.0",
-    );
-}
-
-#[test]
-fn optional_peer_is_supplied_when_a_required_peer_it_brings_in_from_the_registry_accepts_the_importers_versions()
- {
-    assert_eq!(
-        install_optional_range_peer_carrier_next_to_sibling("range-peer-carrier", "2.0.0"),
-        "1.0.0(@pnpm.e2e/range-peer-carrier@1.0.0(@pnpm.e2e/range-peer-user@2.0.0(@pnpm/y@2.0.0)))",
     );
 }
 
@@ -1158,15 +1037,9 @@ fn optional_peer_stays_out_of_the_importer_without_auto_install_peers() {
         ),
         "optional peer linked into pkg-a under `autoInstallPeers: false`",
     );
-    // The optional peer is still deduplicated into the dependent's peer
-    // context, the same entry the TypeScript CLI writes for this
-    // workspace. Its counterpart lives in `peerDependencies.ts`, in
-    // `an optional peer declared by a workspace project is not added to
-    // its own importer, when auto-install-peers is off`.
-    assert_eq!(
-        importer_version(&lockfile, "pkg-a", "@pnpm.e2e/abc-optional-peers"),
-        "1.0.0(@pnpm.e2e/peer-c@1.0.0)",
-    );
+    // Only `pkg-b` installs the optional peer, so the dependent leaves it
+    // unbound.
+    assert_eq!(importer_version(&lockfile, "pkg-a", "@pnpm.e2e/abc-optional-peers"), "1.0.0");
 
     pacquet_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
@@ -1563,12 +1436,9 @@ fn prefer_symlinked_executables_symlinks_workspace_bins() {
 /// `@pnpm.e2e/circular-peer-plugin`, which peers back on its own parent and
 /// declares `@pnpm.e2e/peer-c` as an optional peer through
 /// `peerDependenciesMeta` alone. Only `pkg-a` supplies `peer-c`, and
-/// `autoInstallPeers` is off so `dedupePeerDependents` alone has to collapse
-/// the variants. Its counterpart lives in `peerDependencies.ts`, in
-/// `deduplicate a package whose dependency peers back on it and has an
-/// optional peer`.
+/// `autoInstallPeers` is off, so `pkg-b` keeps the variant without it.
 #[test]
-fn a_circular_peers_optional_peer_is_shared_by_every_importer() {
+fn a_circular_peers_optional_peer_stays_with_the_importer_that_installs_it() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } = two_project_workspace(
         &serde_json::json!({
             "name": "pkg-a",
@@ -1600,13 +1470,14 @@ fn a_circular_peers_optional_peer_is_shared_by_every_importer() {
     let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let host = "@pnpm.e2e/circular-peer-host";
     let deduped = "1.0.0(@pnpm.e2e/peer-c@2.0.0)";
-    let host_snapshots: Vec<String> = snapshot_entries(&lockfile, host)
+    let mut host_snapshots: Vec<String> = snapshot_entries(&lockfile, host)
         .into_iter()
         .map(|(key, _)| key)
         .collect();
-    assert_eq!(host_snapshots, [format!("{host}@{deduped}")]);
+    host_snapshots.sort();
+    assert_eq!(host_snapshots, [format!("{host}@1.0.0"), format!("{host}@{deduped}")]);
     assert_eq!(importer_version(&lockfile, "pkg-a", host), deduped);
-    assert_eq!(importer_version(&lockfile, "pkg-b", host), deduped);
+    assert_eq!(importer_version(&lockfile, "pkg-b", host), "1.0.0");
 
     drop((root, mock_instance));
 }

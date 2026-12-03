@@ -170,8 +170,10 @@ fn optional_peer_keeps_its_workspace_provider_with_an_override() {
     ));
 }
 
+/// The root provides the package only under another alias, so no
+/// dependency of the project supplies `is-positive`.
 #[test]
-fn optional_peer_keeps_an_aliased_workspace_provider() {
+fn optional_peer_stays_unbound_when_the_root_aliases_the_workspace_provider() {
     let fixture = optional_workspace_peer_fixture("");
     fixture.write_root_manifest(
         "root",
@@ -180,11 +182,17 @@ fn optional_peer_keeps_an_aliased_workspace_provider() {
             ..ManifestDeps::default()
         },
     );
-    assert_optional_workspace_peer(&fixture);
+    for command in ["install", "dedupe"] {
+        fixture.run([command]);
+        let peer = optional_workspace_peer_path(&fixture);
+        assert!(fs::symlink_metadata(&peer).is_err(), "{}", peer.display());
+    }
 }
 
+/// Only another project installs `is-positive@2.0.0`, so it does not
+/// supply the optional peer.
 #[test]
-fn optional_peer_keeps_a_selected_version_different_from_the_workspace_provider() {
+fn optional_peer_ignores_a_version_only_another_project_installs() {
     let fixture = optional_workspace_peer_fixture("");
     fixture.project(
         "other",
@@ -202,8 +210,8 @@ fn optional_peer_keeps_a_selected_version_different_from_the_workspace_provider(
         let peer = optional_workspace_peer_path(&fixture);
         assert_eq!(
             fs::canonicalize(peer).expect("resolve the optional peer"),
-            fs::canonicalize(fixture.workspace.join("packages/other/node_modules/is-positive"))
-                .expect("resolve the selected registry provider"),
+            fs::canonicalize(fixture.workspace.join("packages/is-positive"))
+                .expect("resolve the workspace provider"),
         );
     }
 }

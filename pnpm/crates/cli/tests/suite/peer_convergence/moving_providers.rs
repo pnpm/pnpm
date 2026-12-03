@@ -198,14 +198,16 @@ fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize
     );
     install();
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_updated_consumer_provider(&changed);
+    assert_updated_consumer_provider(&changed, bundle.is_some());
     install();
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reinstalled);
     assert_eq!(changed, reinstalled, "{bundle:?}, {format}, {suffix_length}");
 }
 
-fn assert_updated_consumer_provider(lockfile: &Lockfile) {
+/// Only other projects install `cycle-provider`. pnpm v11 binds the optional
+/// peer to one of them, pnpm leaves it unbound.
+fn assert_updated_consumer_provider(lockfile: &Lockfile, v11: bool) {
     let consumer_name = "cycle-consumer".parse().unwrap();
     let bridge_name = "cycle-bridge".parse().unwrap();
     let provider_name = "cycle-provider".parse().unwrap();
@@ -217,6 +219,10 @@ fn assert_updated_consumer_provider(lockfile: &Lockfile) {
     let bridge = snapshots[&consumer].dependencies.as_ref().unwrap()[&bridge_name]
         .resolve(&bridge_name)
         .unwrap();
+    if !v11 {
+        assert!(snapshots[&bridge].optional_dependencies.is_none(), "{bridge}");
+        return;
+    }
     let provider = snapshots[&bridge].optional_dependencies.as_ref().unwrap()[&provider_name]
         .resolve(&provider_name)
         .unwrap();
@@ -485,7 +491,7 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&first, &repeated);
     assert_eq!(first, repeated, "first change: {bundle:?}, {format}");
-    assert_optional_candidate_child(&first);
+    assert_optional_candidate_child(&first, bundle.is_some());
     fixture.write_root_manifest(
         "root",
         ManifestDeps {
@@ -501,7 +507,9 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
     assert_eq!(changed, reinstalled, "{bundle:?}, {format}");
 }
 
-fn assert_optional_candidate_child(lockfile: &Lockfile) {
+/// Only `packages/a` installs `optional-candidate`. pnpm v11 binds the
+/// root's optional peer to it, pnpm leaves it unbound.
+fn assert_optional_candidate_child(lockfile: &Lockfile, v11: bool) {
     let consumer_name = "optional-consumer".parse().unwrap();
     let candidate_name = "optional-candidate".parse().unwrap();
     let provider_name = "added-provider".parse().unwrap();
@@ -510,6 +518,10 @@ fn assert_optional_candidate_child(lockfile: &Lockfile) {
         .resolved_key(&consumer_name)
         .unwrap();
     let snapshots = lockfile.snapshots.as_ref().unwrap();
+    if !v11 {
+        assert!(snapshots[&consumer].optional_dependencies.is_none(), "{consumer}");
+        return;
+    }
     let candidate = snapshots[&consumer].optional_dependencies.as_ref().unwrap()[&candidate_name]
         .resolve(&candidate_name)
         .unwrap();
@@ -872,22 +884,25 @@ fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_
         .version
         .resolved_key(&middle)
         .unwrap();
+    let mut source = None;
     for alias in ["cycle-bridge", "cycle-source"] {
         let alias = alias.parse().unwrap();
         let snapshot = &fresh.snapshots.as_ref().unwrap()[&provider];
-        provider = snapshot.dependencies
+        let Some(edge) = snapshot.dependencies
             .as_ref()
             .and_then(|deps| deps.get(&alias))
             .or_else(|| snapshot.optional_dependencies.as_ref()?.get(&alias))
-            .unwrap()
-            .resolve(&alias)
-            .unwrap();
+        else {
+            break;
+        };
+        provider = edge.resolve(&alias).unwrap();
+        source = Some(provider.without_peer().to_string());
     }
-    assert_eq!(
-        provider.without_peer().to_string(),
-        "cycle-source@2.0.0",
-        "{bundle:?}, {format}, {suffix_length}",
-    );
+    // Only other projects install `cycle-source`. pnpm v11 binds the
+    // optional peer to one of them, pnpm leaves it unbound.
+    let expected_source =
+        if bundle.is_some() { "cycle-source@2.0.0" } else { "cycle-bridge@1.0.0" };
+    assert_eq!(source.as_deref(), Some(expected_source), "{bundle:?}, {format}, {suffix_length}");
     install_lockfile(&fixture, bundle);
     let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     assert_eq!(fresh, reused, "{bundle:?}, {format}, {suffix_length}");
