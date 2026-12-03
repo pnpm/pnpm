@@ -101,7 +101,11 @@ fn host_commands(resolution: &LockfileResolution) -> serde_json::Value {
 pub(super) fn host() -> PlatformSelector {
     PlatformSelector {
         os: pnpm_detect_libc::host_platform().to_string(),
-        cpu: pnpm_detect_libc::host_arch().to_string(),
+        cpu: pnpm_lockfile::selector_cpu(
+            pnpm_detect_libc::host_arch(),
+            cfg!(target_endian = "big"),
+        )
+        .to_string(),
         libc: pnpm_detect_libc::detect().map(|libc| libc.as_str().to_string()),
     }
 }

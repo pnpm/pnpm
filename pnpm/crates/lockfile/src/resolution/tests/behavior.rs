@@ -11,6 +11,7 @@ use super::{
     registry_server_type,
     select_platform_variant,
     selector,
+    selector_cpu,
     target,
     variant,
 };
@@ -84,6 +85,15 @@ fn pick_matches_a_target_spelled_as_a_nodejs_archive() {
             "{os}-{host_cpu} should pick the {os}-{archive_cpu} archive",
         );
     }
+}
+
+#[test]
+fn pick_matches_no_little_endian_archive_for_big_endian_power() {
+    let variants = vec![variant("node", vec![target("linux", "ppc64le", None)])];
+    let big_endian = selector("linux", selector_cpu("ppc64", true), None);
+    let little_endian = selector("linux", selector_cpu("ppc64", false), None);
+    assert!(select_platform_variant(&variants, &big_endian).is_none());
+    assert!(select_platform_variant(&variants, &little_endian).is_some());
 }
 
 #[test]

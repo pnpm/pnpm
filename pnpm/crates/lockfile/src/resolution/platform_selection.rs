@@ -23,6 +23,7 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlatformSelector {
     pub os: String,
+    /// Node.js's `process.arch` name, as [`selector_cpu`] spells it.
     pub cpu: String,
     pub libc: Option<String>,
 }
@@ -75,13 +76,19 @@ impl PlatformAssetTarget {
     }
 }
 
+/// The [`PlatformSelector::cpu`] of a machine Node.js names `cpu`.
+///
+/// Node.js names both POWER byte orders `ppc64`. A big-endian one is
+/// `ppc64be`, as `supportedArchitectures` names it, so that it matches no
+/// little-endian download.
+#[must_use]
+pub fn selector_cpu(cpu: &str, big_endian: bool) -> &str {
+    if big_endian && cpu == "ppc64" { "ppc64be" } else { cpu }
+}
+
 /// The CPU name of nodejs.org's archive for the Node.js `os` and `cpu`:
 /// `armv7l`, `x86` on Windows, and `ppc64le` on Linux. Node.js runtime
 /// variants name their targets' CPUs this way.
-///
-/// Node.js names both POWER byte orders `ppc64`, and a selector carries no
-/// byte order, so Linux `ppc64` is taken as little-endian, the only one
-/// nodejs.org publishes.
 #[must_use]
 pub fn node_archive_cpu<'cpu>(os: &str, cpu: &'cpu str) -> &'cpu str {
     match (os, cpu) {

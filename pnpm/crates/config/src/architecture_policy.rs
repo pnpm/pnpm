@@ -1,6 +1,10 @@
 use crate::Config;
-use pnpm_lockfile::PlatformSelector;
+use pnpm_lockfile::{
+    PlatformSelector,
+    selector_cpu,
+};
 use pnpm_package_is_installable::{
+    Architecture,
     ArchitecturePolicy,
     NamedPlatform,
     SupportedPlatform,
@@ -36,7 +40,8 @@ impl Config {
     pub fn platform_selector(platform: &NamedPlatform) -> PlatformSelector {
         PlatformSelector {
             os: platform.os().to_string(),
-            cpu: platform.cpu().to_string(),
+            cpu: selector_cpu(platform.cpu(), platform.architecture == Some(Architecture::Ppc64Be))
+                .to_string(),
             libc: platform.libc().map(str::to_string),
         }
     }
