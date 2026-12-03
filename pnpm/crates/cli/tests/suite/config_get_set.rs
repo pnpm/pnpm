@@ -53,6 +53,29 @@ fn set_writes_the_setting_and_get_reads_it_back() {
     drop(root);
 }
 
+#[test]
+fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "\u{feff}nodeVersion: \"22.0.0\"\npackages: []\n")
+        .expect("write BOM-prefixed workspace manifest");
+
+    pacquet_in(&workspace)
+        .with_args(["config", "set", "--location=project", "nodeVersion", "24.0.0"])
+        .assert()
+        .success();
+
+    pacquet_in(&workspace)
+        .with_args(["config", "get", "--location=project", "nodeVersion"])
+        .assert()
+        .success()
+        .stdout("24.0.0\n");
+    let text = fs::read_to_string(path).expect("read updated workspace manifest");
+    assert!(text.starts_with('\u{feff}'), "{text:?}");
+    assert!(text.contains("packages: []"), "{text:?}");
+    drop(root);
+}
+
 /// Run from a workspace sub-package, `--location=project` writes the
 /// workspace root's `pnpm-workspace.yaml`. A manifest created in the
 /// sub-package would make it the workspace root.
