@@ -418,7 +418,12 @@ async fn read_unpinned_archive(body: Vec<u8>) -> Option<serde_json::Value> {
 /// the archive has a manifest, one that names no package.
 #[tokio::test]
 async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
-    for manifest in [&b"{}"[..], br#"{"private":true}"#, b"not json"] {
+    for manifest in [
+        &b"{}"[..],
+        br#"{"private":true}"#,
+        b"not json",
+        br#"{"_pnpmPlaceholder":"shipped by the archive"}"#,
+    ] {
         let body = gzipped_tar(&[("package/package.json", manifest)]);
         assert_eq!(
             read_unpinned_archive(body).await,
@@ -468,5 +473,36 @@ async fn pinned_resolution_read_skips_the_placeholder_in_a_files_only_slot() {
 
         assert_eq!(resolved.manifest, expected);
     }
+    drop(store_dir_keep);
+}
+
+/// pnpm writes its placeholder only at the archive root, so a subdirectory
+/// manifest is read whatever fields it carries.
+#[tokio::test]
+async fn pinned_resolution_read_keeps_a_subdirectory_manifest_with_a_placeholder_field() {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let url = "http://127.0.0.1:9/pkg.tgz";
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let pkg_integrity = integrity(FASTIFY_ERROR_INTEGRITY);
+    let mem_cache = MemCache::default();
+    let cas_file = store_dir_keep.path().join("package.json");
+    std::fs::write(&cas_file, r#"{"name":"sub","_pnpmPlaceholder":"x"}"#)
+        .expect("write cas package.json");
+    let mut files = HashMap::new();
+    files.insert("packages/sub/package.json".to_string(), cas_file.into());
+    mem_cache.insert(
+        package_mem_cache_key(url, Some(&pkg_integrity), false),
+        Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
+    );
+
+    let mut read = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path);
+    read.manifest_subdir = Some("/packages/sub");
+    let resolved = read
+        .run::<SilentReporter>(Some(&mem_cache))
+        .await
+        .expect("the read takes the subdirectory manifest from the slot");
+
+    assert_eq!(resolved.manifest, Some(serde_json::json!({ "name": "sub" })));
     drop(store_dir_keep);
 }
