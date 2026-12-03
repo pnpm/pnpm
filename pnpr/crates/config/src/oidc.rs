@@ -36,26 +36,32 @@ pub struct OidcLogin {
     /// lists.
     #[serde(default)]
     pub groups: Option<OidcGroups>,
-    /// How long a session authenticates requests. `None` ends the session
-    /// when it can no longer write.
-    #[serde(default, deserialize_with = "deserialize_session_lifetime")]
-    pub session_lifetime: Option<Duration>,
+    /// How long a session authenticates requests. Omitted ⇒
+    /// [`Self::DEFAULT_SESSION_LIFETIME`].
+    #[serde(
+        default = "default_session_lifetime",
+        deserialize_with = "deserialize_session_lifetime"
+    )]
+    pub session_lifetime: Duration,
 }
 
 impl OidcLogin {
+    pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_hours(30 * 24);
     /// The shortest configurable [`Self::session_lifetime`].
     pub const MIN_SESSION_LIFETIME: Duration = Duration::from_mins(1);
 }
 
-fn deserialize_session_lifetime<'de, De>(deserializer: De) -> Result<Option<Duration>, De::Error>
+fn default_session_lifetime() -> Duration {
+    OidcLogin::DEFAULT_SESSION_LIFETIME
+}
+
+fn deserialize_session_lifetime<'de, De>(deserializer: De) -> Result<Duration, De::Error>
 where
     De: serde::Deserializer<'de>,
 {
-    let Some(Interval(raw)) = Option::<Interval>::deserialize(deserializer)? else {
-        return Ok(None);
-    };
+    let Interval(raw) = Interval::deserialize(deserializer)?;
     match parse_interval(&raw) {
-        Some(lifetime) if lifetime >= OidcLogin::MIN_SESSION_LIFETIME => Ok(Some(lifetime)),
+        Some(lifetime) if lifetime >= OidcLogin::MIN_SESSION_LIFETIME => Ok(lifetime),
         _ => Err(serde::de::Error::custom(format!(
             "sessionLifetime {raw:?} is not an interval of at least 1m",
         ))),

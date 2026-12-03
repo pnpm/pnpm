@@ -11,7 +11,6 @@ use serde::{
 };
 
 use super::{
-    MAX_ENTRIES,
     OidcState,
     RegistryError,
     Result,
@@ -20,7 +19,6 @@ use super::{
     handoffs::Handoff,
     random_secret,
     rejected,
-    unavailable,
     web_login::WebLogins,
 };
 
@@ -38,9 +36,14 @@ pub(super) struct BrowserSessions {
 /// expires first.
 const WRITE_WINDOW: Duration = Duration::from_hours(1);
 
-/// How many sessions one account holds. A further sign-in ends the one that
-/// expires first, so repeated sign-ins cannot fill [`MAX_ENTRIES`].
+/// How many sessions one account holds, so its repeated sign-ins cannot fill
+/// [`MAX_SESSIONS`].
 pub(super) const MAX_ACCOUNT_SESSIONS: usize = 16;
+
+/// How many sessions the process holds. Past either limit a sign-in ends the
+/// session that expires first, because refusing it would lock everyone out
+/// for as long as the sessions live.
+pub(super) const MAX_SESSIONS: usize = 16_384;
 
 pub(super) struct Session {
     user: SessionUser,
@@ -170,24 +173,25 @@ impl OidcState {
     }
 
     /// Issue a session for a sign-in whose ID token expires at
-    /// `token_expiration`. The session writes until the earlier of that and
-    /// [`WRITE_WINDOW`], and authenticates requests for `lifetime`, or for
-    /// as long as it writes when `lifetime` is `None`.
+    /// `token_expiration`. The session authenticates requests for `lifetime`,
+    /// and writes until the earliest of its expiry, `token_expiration`, and
+    /// [`WRITE_WINDOW`] from now.
     pub(super) fn issue_session(
         &self,
         user: SessionUser,
         token_expiration: i64,
-        lifetime: Option<Duration>,
+        lifetime: Duration,
         returns_to: LoginReturn,
     ) -> Result<LoginSession> {
         let now = Timestamp::now().as_second();
-        let writes_until = token_expiration.min(now.saturating_add(seconds(WRITE_WINDOW)));
+        let expires = now.saturating_add(seconds(lifetime));
+        let writes_until = token_expiration
+            .min(now.saturating_add(seconds(WRITE_WINDOW)))
+            .min(expires);
         if writes_until <= now {
             return Err(rejected());
         }
-        let expires =
-            lifetime.map_or(writes_until, |lifetime| now.saturating_add(seconds(lifetime)));
-        let limits = SessionLimits { expires, writes_until: Some(writes_until.min(expires)) };
+        let limits = SessionLimits { expires, writes_until: Some(writes_until) };
         let token = self.store_session(user, limits)?;
         Ok(LoginSession { token, expires, returns_to })
     }
@@ -198,10 +202,10 @@ impl OidcState {
         let token = format!("{SESSION_PREFIX}{}", random_secret()?);
         let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
         sessions.retain(|_, session| session.expires > now);
-        end_surplus_sessions(&mut sessions, &user.user_id);
-        if sessions.len() >= MAX_ENTRIES {
-            return Err(unavailable());
-        }
+        make_room(&mut sessions, MAX_ACCOUNT_SESSIONS, |session| {
+            session.user.user_id == user.user_id
+        });
+        make_room(&mut sessions, MAX_SESSIONS, |_| true);
         let session = Session {
             user,
             expires: limits.expires,
@@ -223,15 +227,26 @@ impl OidcState {
     }
 }
 
-/// End the sessions of `user_id` that expire first until one more fits under
-/// [`MAX_ACCOUNT_SESSIONS`].
-fn end_surplus_sessions(sessions: &mut HashMap<String, Session>, user_id: &str) {
+/// End the sessions that `counts` selects and that expire first, until one
+/// more of them fits under `limit`.
+fn make_room(
+    sessions: &mut HashMap<String, Session>,
+    limit: usize,
+    counts: impl Fn(&Session) -> bool,
+) {
+    let counted = sessions
+        .values()
+        .filter(|session| counts(session))
+        .count();
+    let surplus = (counted + 1).saturating_sub(limit);
+    if surplus == 0 {
+        return;
+    }
     let mut held: Vec<(i64, String)> = sessions
         .iter()
-        .filter(|(_, session)| session.user.user_id == user_id)
+        .filter(|(_, session)| counts(session))
         .map(|(hash, session)| (session.expires, hash.clone()))
         .collect();
-    let surplus = (held.len() + 1).saturating_sub(MAX_ACCOUNT_SESSIONS);
     held.sort_unstable();
     for (_, hash) in held.into_iter().take(surplus) {
         sessions.remove(&hash);

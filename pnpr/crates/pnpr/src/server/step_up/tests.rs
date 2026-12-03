@@ -35,7 +35,6 @@ auth:
       issuer: https://identity.example
       audience: client-id
       login:
-        sessionLifetime: 30d
         users:
           - subject: subject-1
             userId: placeholder

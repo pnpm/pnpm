@@ -119,13 +119,13 @@ fn an_oidc_session_lifetime_is_an_interval_of_at_least_a_minute() {
         Config::from_yaml_str(&yaml, Path::new("/x"), listen(), None)
             .map(|config| config.identity.auth.oidc[0].login.clone().unwrap())
     };
-    assert_eq!(login_with("").unwrap().session_lifetime, None);
+    assert_eq!(login_with("").unwrap().session_lifetime, Duration::from_hours(30 * 24));
     let lifetime = |raw: &str| {
         login_with(&format!("        sessionLifetime: {raw}\n")).map(|login| login.session_lifetime)
     };
-    assert_eq!(lifetime("30d").unwrap(), Some(Duration::from_hours(30 * 24)));
-    assert_eq!(lifetime("1m").unwrap(), Some(Duration::from_mins(1)));
-    assert_eq!(lifetime("3600").unwrap(), Some(Duration::from_hours(1)));
+    assert_eq!(lifetime("90d").unwrap(), Duration::from_hours(90 * 24));
+    assert_eq!(lifetime("1m").unwrap(), Duration::from_mins(1));
+    assert_eq!(lifetime("3600").unwrap(), Duration::from_hours(1));
     for invalid in ["0", "59s", "soon"] {
         let error = lifetime(invalid).unwrap_err();
         assert!(error.to_string().contains("sessionLifetime"), "{invalid}: {error}");

@@ -19,7 +19,7 @@ fn user(name: &str) -> SessionUser {
 }
 
 /// A session of `name` that a sign-in just issued with `lifetime`.
-fn sign_in(state: &OidcState, name: &str, lifetime: Option<Duration>) -> String {
+fn sign_in(state: &OidcState, name: &str, lifetime: Duration) -> String {
     let token_expiration = Timestamp::now().as_second() + 2 * HOUR;
     state
         .issue_session(user(name), token_expiration, lifetime, LoginReturn::Token)
@@ -37,22 +37,11 @@ fn end_write_windows(state: &OidcState) {
 }
 
 #[test]
-fn a_session_without_a_lifetime_expires_when_it_stops_writing() {
-    let state = state();
-    let now = Timestamp::now().as_second();
-    let limits = state
-        .session_limits(&sign_in(&state, "alice", None))
-        .unwrap();
-    assert_eq!(limits.writes_until, Some(limits.expires));
-    assert!((now + HOUR..=now + HOUR + 5).contains(&limits.expires), "{limits:?}");
-}
-
-#[test]
 fn a_session_lifetime_outlasts_the_write_window() {
     let state = state();
     let now = Timestamp::now().as_second();
     let limits = state
-        .session_limits(&sign_in(&state, "alice", Some(DAY)))
+        .session_limits(&sign_in(&state, "alice", DAY))
         .unwrap();
     assert!((now + 24 * HOUR..=now + 24 * HOUR + 5).contains(&limits.expires), "{limits:?}");
     let writes_until = limits.writes_until.unwrap();
@@ -62,7 +51,7 @@ fn a_session_lifetime_outlasts_the_write_window() {
 #[test]
 fn a_session_never_writes_past_its_lifetime() {
     let state = state();
-    let session = sign_in(&state, "alice", Some(Duration::from_mins(1)));
+    let session = sign_in(&state, "alice", Duration::from_mins(1));
     let limits = state.session_limits(&session).unwrap();
     assert_eq!(limits.writes_until, Some(limits.expires));
 }
@@ -70,7 +59,7 @@ fn a_session_never_writes_past_its_lifetime() {
 #[test]
 fn a_session_past_its_write_window_still_authenticates() {
     let state = state();
-    let session = sign_in(&state, "alice", Some(DAY));
+    let session = sign_in(&state, "alice", DAY);
     end_write_windows(&state);
     assert_eq!(state.session_limits(&session).unwrap().writes_until, None);
     assert_eq!(
@@ -86,14 +75,14 @@ fn a_session_past_its_write_window_still_authenticates() {
 #[test]
 fn a_newer_sign_in_of_the_account_renews_the_write_window() {
     let state = state();
-    let session = sign_in(&state, "alice", Some(DAY));
+    let session = sign_in(&state, "alice", DAY);
     end_write_windows(&state);
     let grant = OidcTeamGrant { group: "eng".to_string(), team_id: "platform".to_string() };
     let proof = state
         .issue_session(
             SessionUser { user_id: "alice".to_string(), teams: vec![grant.clone()] },
             Timestamp::now().as_second() + 2 * HOUR,
-            Some(DAY),
+            DAY,
             LoginReturn::Token,
         )
         .unwrap()
@@ -117,10 +106,10 @@ fn a_newer_sign_in_of_the_account_renews_the_write_window() {
 #[test]
 fn only_a_writable_session_of_the_same_account_renews() {
     let state = state();
-    let session = sign_in(&state, "alice", Some(DAY));
-    let stale_proof = sign_in(&state, "alice", Some(DAY));
+    let session = sign_in(&state, "alice", DAY);
+    let stale_proof = sign_in(&state, "alice", DAY);
     end_write_windows(&state);
-    let other_account = sign_in(&state, "bob", Some(DAY));
+    let other_account = sign_in(&state, "bob", DAY);
 
     assert!(!state.renew_session_writes(&session, &other_account));
     assert!(!state.renew_session_writes(&session, &stale_proof));
@@ -134,10 +123,10 @@ fn only_a_writable_session_of_the_same_account_renews() {
 #[test]
 fn an_account_holds_a_bounded_number_of_sessions() {
     let state = state();
-    let bob = sign_in(&state, "bob", Some(DAY));
-    let first = sign_in(&state, "alice", Some(Duration::from_hours(1)));
+    let bob = sign_in(&state, "bob", DAY);
+    let first = sign_in(&state, "alice", Duration::from_hours(1));
     let later: Vec<String> = (0..super::super::sessions::MAX_ACCOUNT_SESSIONS)
-        .map(|_| sign_in(&state, "alice", Some(DAY)))
+        .map(|_| sign_in(&state, "alice", DAY))
         .collect();
 
     assert!(state.session(&first).is_err(), "the session that expires first ends");
@@ -145,4 +134,25 @@ fn an_account_holds_a_bounded_number_of_sessions() {
         assert!(state.session(session).is_ok());
     }
     assert!(state.session(&bob).is_ok());
+}
+
+#[test]
+fn a_full_process_ends_the_session_that_expires_first() {
+    let state = state();
+    let first = sign_in(&state, "account-first", Duration::from_hours(1));
+    let later: Vec<String> = (1..super::super::sessions::MAX_SESSIONS)
+        .map(|index| sign_in(&state, &format!("account-{index}"), DAY))
+        .collect();
+    assert!(state.session(&first).is_ok());
+
+    let newest = sign_in(&state, "account-newest", DAY);
+
+    assert!(state.session(&first).is_err());
+    assert!(state.session(&newest).is_ok());
+    assert!(state.session(&later[0]).is_ok());
+    let held = state.browser.sessions
+        .lock()
+        .unwrap()
+        .len();
+    assert_eq!(held, super::super::sessions::MAX_SESSIONS);
 }
