@@ -129,10 +129,15 @@ fn signing_in_and_out_and_staging_need_no_recent_sign_in() {
     let exempt = [
         (Method::POST, "/-/v1/login"),
         (Method::POST, "/~private/-/v1/login"),
+        (Method::POST, "/npm/~private/-/v1/login"),
         (Method::PUT, "/-/user/org.couchdb.user:alice"),
+        (Method::PUT, "/npm/-/user/org.couchdb.user:alice"),
         (Method::DELETE, "/-/user/token/pnpr_oidc_token"),
         (Method::DELETE, "/~private/-/user/token/pnpr_oidc_token"),
+        (Method::DELETE, "/npm/-/user/token/pnpr_oidc_token"),
+        (Method::DELETE, "/npm/~private/-/user/token/pnpr_oidc_token"),
         (Method::PUT, "/-/pnpr/v0/publish/archives/sha512-abc"),
+        (Method::PUT, "/npm/-/pnpr/v0/publish/archives/sha512-abc"),
         (Method::PUT, "/npm/~private/-/pnpr/v0/publish/archives/sha512-abc"),
         (Method::GET, "/npm/pkg"),
         (Method::POST, "/-/pnpr/v0/resolve"),
@@ -140,19 +145,44 @@ fn signing_in_and_out_and_staging_need_no_recent_sign_in() {
     for (method, path) in exempt {
         assert!(!needs_recent_sign_in(&method, path), "{method} {path}");
     }
+}
+
+#[test]
+fn every_other_write_needs_a_recent_sign_in() {
     let guarded = [
         (Method::PUT, "/npm/pkg"),
         (Method::PUT, "/-/pnpr/v0/publish"),
         (Method::POST, "/-/npm/v1/tokens"),
+        (Method::POST, "/npm/~private/-/npm/v1/tokens"),
         (Method::DELETE, "/-/npm/v1/tokens/token/key"),
         (Method::DELETE, "/npm/pkg/-rev/1"),
         (Method::POST, "/-/npm/v1/user"),
+    ];
+    for (method, path) in guarded {
+        assert!(needs_recent_sign_in(&method, path), "{method} {path}");
+    }
+}
+
+/// A path that only resembles an exempt route could reach a route that takes
+/// a path parameter, such as a package's.
+#[test]
+fn a_path_that_resembles_an_exempt_route_needs_a_recent_sign_in() {
+    let lookalikes = [
         (Method::PUT, "/-/pnpr/v0/publish/archives/"),
         (Method::PUT, "/-/pnpr/v0/publish/archives/sha512-abc/more"),
         (Method::PUT, "/-/pnpr/v0/compiler-cache/cache/-/pnpr/v0/publish/archives/key"),
         (Method::PUT, "/npm/pkg/-/user/token"),
+        (Method::PUT, "/npm/-/user"),
+        (Method::PUT, "/npm/-/user/name/-rev/1"),
+        (Method::DELETE, "/npm/-/user/-/file.tgz/-rev/1"),
+        (Method::DELETE, "/-/user/alice"),
+        (Method::DELETE, "/-/user/token/a/b"),
+        (Method::PUT, "/-/user/token/pnpr_oidc_token"),
+        (Method::PUT, "/-/v1/login"),
+        (Method::POST, "/-/v1/login/extra"),
+        (Method::POST, "/npmx/-/v1/login"),
     ];
-    for (method, path) in guarded {
+    for (method, path) in lookalikes {
         assert!(needs_recent_sign_in(&method, path), "{method} {path}");
     }
 }
@@ -187,7 +217,7 @@ async fn a_session_past_its_write_window_reads_and_is_challenged_on_a_write() {
 async fn a_challenged_session_can_still_sign_out() {
     let registry = Registry::start().await;
     let session = registry.session(&registry.account, None);
-    let sign_out = Request::delete(format!("/-/user/token/{session}"))
+    let sign_out = Request::delete(format!("/npm/~private/-/user/token/{session}"))
         .header(header::AUTHORIZATION, bearer(&session));
     assert_eq!(registry.send(sign_out, "").await.status(), StatusCode::OK);
     let whoami = Request::get("/-/whoami").header(header::AUTHORIZATION, bearer(&session));

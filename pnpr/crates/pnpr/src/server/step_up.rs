@@ -78,30 +78,53 @@ pub(super) fn require_writable_session(
 /// [write](is_write_request), except the ones a session that can only read
 /// still needs.
 ///
-/// - Signing in and out (`/-/v1/login`, `/-/user/`).
+/// - [Signing in and out](signs_in_or_out).
 /// - [Staging an archive](stages_archive), which publishes nothing until a
 ///   commit, itself a write, references it.
+///
+/// The exceptions match the exact shape of their routes, so no other route
+/// that takes a path parameter can be reached through them.
 fn needs_recent_sign_in(method: &Method, path: &str) -> bool {
     if !is_write_request(method, path) {
         return false;
     }
-    let account_path = strip_registry_prefix(path);
-    let signs_in_or_out = account_path == "/-/v1/login"
-        || account_path.starts_with("/-/v1/login/")
-        || account_path.starts_with("/-/user/");
-    !signs_in_or_out && !stages_archive(path)
+    let path = strip_registry_prefix(strip_npm_base(path));
+    !signs_in_or_out(method, path) && !stages_archive(path)
 }
 
-/// Whether `path` is one archive under [`ARCHIVES_ROUTE`], at the server
-/// root, the npm base, or a registry's address.
+/// `path` without the npm base, when it is under it.
+fn strip_npm_base(path: &str) -> &str {
+    path.strip_prefix(Ecosystem::Npm.base_path().as_str())
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+        .unwrap_or(path)
+}
+
+/// Whether the request starts a web login, logs in with a password, or
+/// revokes a token: `POST /-/v1/login`, `PUT /-/user/{user}`, and
+/// `DELETE /-/user/token/{token}`.
+fn signs_in_or_out(method: &Method, path: &str) -> bool {
+    if path == "/-/v1/login" {
+        return *method == Method::POST;
+    }
+    let Some(tail) = path.strip_prefix("/-/user/") else {
+        return false;
+    };
+    match tail.split_once('/') {
+        None => *method == Method::PUT && !tail.is_empty(),
+        Some(("token", token)) => *method == Method::DELETE && is_one_segment(token),
+        Some(_) => false,
+    }
+}
+
+/// Whether `path` is one archive under [`ARCHIVES_ROUTE`].
 fn stages_archive(path: &str) -> bool {
-    let npm_base = Ecosystem::Npm.base_path();
-    let path = path.strip_prefix(npm_base.as_str()).unwrap_or(path);
-    strip_registry_prefix(path)
-        .strip_prefix(ARCHIVES_ROUTE)
+    path.strip_prefix(ARCHIVES_ROUTE)
         .and_then(|archive| archive.strip_prefix('/'))
-        .filter(|archive| !archive.is_empty())
-        .is_some_and(|archive| !archive.contains('/'))
+        .is_some_and(is_one_segment)
+}
+
+fn is_one_segment(tail: &str) -> bool {
+    !tail.is_empty() && !tail.contains('/')
 }
 
 /// The `401` that starts a web login for the caller to sign in again with.
