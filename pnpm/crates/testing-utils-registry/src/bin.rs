@@ -80,12 +80,29 @@ fn external_pnpm_program(pacquet_bin: &Path) -> OsString {
         .flatten()
         .map(|candidate| std::path::absolute(&candidate).unwrap_or(candidate))
         .find(|candidate| {
-            !pacquet_dir
-                .zip(candidate.parent())
-                .is_some_and(|(skip, dir)| same_file::is_same_file(dir, skip).unwrap_or(false))
+            is_spawnable_candidate(candidate)
+                && !pacquet_dir
+                    .zip(candidate.parent())
+                    .is_some_and(|(skip, dir)| same_file::is_same_file(dir, skip).unwrap_or(false))
         })
         .map(PathBuf::into_os_string)
         .unwrap_or_else(|| OsString::from("pnpm"))
+}
+
+#[cfg(windows)]
+fn is_spawnable_candidate(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["exe", "com", "cmd", "bat"]
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        })
+}
+
+#[cfg(not(windows))]
+const fn is_spawnable_candidate(_: &Path) -> bool {
+    true
 }
 
 /// Information after the creation of an `.npmrc` file and a mocked registry from assets provided by [`CommandTempCwd`].
