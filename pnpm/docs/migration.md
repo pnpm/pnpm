@@ -7,16 +7,16 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 ## Steps
 
-1. If the project uses pnpm 11 or older, upgrade it to pnpm 12 first.
-2. Update pnpm. In a project that pins pnpm through `packageManager` or `devEngines.packageManager`, run this in the workspace root to update the pin as well:
+1. If the project uses pnpm 11 or older, upgrade it to pnpm 12 first. Follow [Migrating from v10](https://pnpm.io/12.x/migration) and [Migrating from pnpm 11](https://pnpm.io/12.x/migration-v11) in the pnpm 12 docs.
+2. Read the [behavior changes](#behavior-changes) below and act on those that apply to your project before you install with pnpm 13. For example, list a git hook installer in `sideEffectsCache.exclude` first.
+3. Update pnpm. In a project that pins pnpm through `packageManager` or `devEngines.packageManager`, run this in the workspace root to update the pin as well:
 
    ```sh
    pnpm self-update 13
    ```
 
    If you install pnpm 13 another way, also update the pin. Otherwise pnpm 13 runs the pinned pnpm 12.
-3. Run `pnpm install`.
-4. Read the [behavior changes](#behavior-changes) below and act on those that apply to your project.
+4. Run `pnpm install`.
 5. Commit the updated `package.json` and `pnpm-lock.yaml`.
 
 ## Behavior changes
