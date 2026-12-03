@@ -176,13 +176,12 @@ export function inspectionWorkflowSteps (entry) {
 
 export function cleanCapabilitySteps (entry) {
   return [
-    { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' }, expectExitCode: 1, expectOutput: 'Directory not empty' },
-    { name: 'inspect entries left by WASI cleanup', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--list-clean-remnants'], expectOutput: 'clean left' },
+    { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify clean removed workspace node_modules', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules') || fs.existsSync('packages/local/node_modules')) throw new Error('clean left node_modules')"] },
     { name: 'restore workspace dependencies before purge probe', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify purge probe starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/.pnpm')) throw new Error('purge probe has no installed virtual store')"] },
-    { name: 'clean alias purge reports the same filesystem error', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' }, expectExitCode: 1, expectOutput: 'Directory not empty' },
-    { name: 'remove remaining virtual store through the WebContainer Node API', command: 'node', args: ['-e', "require('node:fs').rmSync('node_modules/.pnpm', { recursive: true, force: true })"] },
-    { name: 'verify Node recursive removal cleared the virtual store', command: 'node', args: ['-e', "if (require('node:fs').existsSync('node_modules/.pnpm')) throw new Error('Node recursive removal left .pnpm')"] },
+    { name: 'verify purge probe starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/chalk')) throw new Error('purge probe has no installed dependencies')"] },
+    { name: 'clean alias purge removes workspace dependencies', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify purge removed workspace node_modules', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules') || fs.existsSync('packages/local/node_modules')) throw new Error('purge left node_modules')"] },
   ]
 }
 

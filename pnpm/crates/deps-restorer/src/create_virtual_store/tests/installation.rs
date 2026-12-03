@@ -70,6 +70,7 @@ async fn shared_store_context_materializes_a_warm_package() {
         .path()
         .join("materialization-store")
         .into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     config.package_import_method = PackageImportMethod::Copy;

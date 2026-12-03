@@ -60,6 +60,7 @@ fn leaked_offline_config(
     let mut config = pnpm_config::Config::new();
     config.registry = registry.to_string();
     config.store_dir = store_dir.to_path_buf().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     // Force the no-mem-cache download path to fail fast instead of
     // reaching out to the network, so a regression that bypasses the
     // mem cache surfaces deterministically as `NoOfflineTarball`.
