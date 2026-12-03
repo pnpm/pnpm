@@ -754,3 +754,136 @@ fn apply_bumps_package_yaml_manifest() {
         fs::read_to_string(root_dir.join("package.yaml")).expect("read package.yaml");
     assert!(yaml_content.contains("version: 1.1.0"), "unexpected yaml: {yaml_content}");
 }
+
+#[test]
+fn registry_storage_parks_section_for_published_private_package_and_collects_once_confirmed() {
+    let mut workspace = make_workspace(&[("app", "1.0.0", &[])]);
+    workspace.projects[0].private = true;
+    let releases = IndexMap::from([("app".to_string(), IntentBumpType::Minor)]);
+    write_change_intent(workspace.dir.path(), &releases, "Added a feature.")
+        .expect("intent writes");
+    let first_intents = read_change_intents(workspace.dir.path()).expect("intents read");
+    let versioning = VersioningSettings {
+        published_private_packages: vec!["app".to_string()],
+        ..VersioningSettings::default()
+    };
+    let plan = assemble_release_plan(
+        &workspace.projects,
+        workspace.dir.path(),
+        &first_intents,
+        &read_ledger(workspace.dir.path()).expect("ledger reads"),
+        Some(&versioning),
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect("plan assembles");
+
+    apply_release_plan(
+        &plan,
+        workspace.dir.path(),
+        &workspace.projects,
+        &first_intents,
+        Some(&versioning),
+        &HashSet::new(),
+        &ReleaseNotesOptions::default(),
+    )
+    .expect("plan applies");
+
+    assert!(!workspace.projects[0].root_dir.join("CHANGELOG.md").exists());
+    let section = read_pending_changelog(workspace.dir.path(), "app", "1.1.0")
+        .expect("pending read")
+        .expect("section is parked");
+    assert!(section.contains("- Added a feature."), "unexpected: {section}");
+    assert_eq!(read_change_intents(workspace.dir.path()).expect("intents read").len(), 1);
+
+    let released = [WorkspaceProject {
+        root_dir: workspace.projects[0].root_dir.clone(),
+        private: true,
+        name: Some("app".to_string()),
+        version: Some("1.1.0".to_string()),
+        prod_dependencies: Vec::new(),
+    }];
+    let intents = read_change_intents(workspace.dir.path()).expect("intents read");
+    let empty_plan = assemble_release_plan(
+        &released,
+        workspace.dir.path(),
+        &intents,
+        &read_ledger(workspace.dir.path()).expect("ledger reads"),
+        Some(&versioning),
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect("plan assembles");
+    assert!(empty_plan.releases.is_empty());
+
+    let confirmed = HashSet::from(["app@1.1.0".to_string()]);
+    apply_release_plan(
+        &empty_plan,
+        workspace.dir.path(),
+        &released,
+        &intents,
+        Some(&versioning),
+        &confirmed,
+        &ReleaseNotesOptions::default(),
+    )
+    .expect("plan applies");
+
+    assert!(read_change_intents(workspace.dir.path()).expect("intents read").is_empty());
+    assert_eq!(
+        read_pending_changelog(workspace.dir.path(), "app", "1.1.0").expect("pending read"),
+        None,
+    );
+}
+
+#[test]
+fn unpublished_private_project_dirs_excludes_published_private_packages() {
+    let dir = tempfile::tempdir().expect("create temp workspace");
+    let projects = vec![
+        WorkspaceProject {
+            root_dir: dir.path().join("packages/cli"),
+            private: true,
+            name: Some("cli".to_string()),
+            version: Some("1.0.0".to_string()),
+            prod_dependencies: Vec::new(),
+        },
+        WorkspaceProject {
+            root_dir: dir.path().join("packages/internal"),
+            private: true,
+            name: Some("internal".to_string()),
+            version: Some("1.0.0".to_string()),
+            prod_dependencies: Vec::new(),
+        },
+        WorkspaceProject {
+            root_dir: dir.path().join("v1/twin"),
+            private: true,
+            name: Some("twin".to_string()),
+            version: Some("1.0.0".to_string()),
+            prod_dependencies: Vec::new(),
+        },
+        WorkspaceProject {
+            root_dir: dir.path().join("v2/twin"),
+            private: true,
+            name: Some("twin".to_string()),
+            version: Some("2.0.0".to_string()),
+            prod_dependencies: Vec::new(),
+        },
+    ];
+    let versioning = VersioningSettings {
+        published_private_packages: vec!["cli".to_string(), "./v2/twin".to_string()],
+        ..VersioningSettings::default()
+    };
+
+    let unpublished =
+        crate::unpublished_private_project_dirs(&projects, dir.path(), Some(&versioning))
+            .expect("resolves");
+    assert_eq!(
+        unpublished,
+        HashSet::from(["packages/internal".to_string(), "v1/twin".to_string()]),
+    );
+
+    let ambiguous = VersioningSettings {
+        published_private_packages: vec!["twin".to_string()],
+        ..VersioningSettings::default()
+    };
+    let err = crate::unpublished_private_project_dirs(&projects, dir.path(), Some(&ambiguous))
+        .expect_err("ambiguous name should fail");
+    assert!(matches!(err, crate::VersioningError::AmbiguousPackage { .. }));
+}

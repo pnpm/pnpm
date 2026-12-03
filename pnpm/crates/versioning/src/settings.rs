@@ -67,7 +67,8 @@ pub struct EpicSettings {
 
 /// Settings for native workspace release management, declared under the
 /// `versioning` key of pnpm-workspace.yaml. Mirrors the TypeScript settings
-/// of the same name, and adds `includePrivatePackages`.
+/// of the same name, and adds `includePrivatePackages` and
+/// `publishedPrivatePackages`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VersioningSettings {
@@ -86,6 +87,11 @@ pub struct VersioningSettings {
     /// `true` keeps private packages selectable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_private_packages: Option<bool>,
+    /// Private packages (`"private": true`) that are published (for example,
+    /// through a wrapper generator). They keep the configured changelog
+    /// storage and are checked against the registry like public packages.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub published_private_packages: Vec<String>,
     /// Caps the bump a release from the current checkout may apply. Enforced
     /// on the final assembled release plan, after dependent propagation and
     /// fixed-group resolution.

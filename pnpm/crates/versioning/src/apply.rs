@@ -48,7 +48,7 @@ use crate::{
         ReleasePlan,
         WorkspaceProject,
         index_project_refs,
-        private_project_dirs,
+        unpublished_private_dirs_with_refs,
     },
     settings::{
         ChangelogStorage,
@@ -80,8 +80,8 @@ pub struct AppliedRelease {
 /// tarball. It is ignored in `repository` storage, where the committed
 /// changelog makes the ledger alone sufficient.
 ///
-/// A private project is never published, so no tarball can ever carry its
-/// prose: its releases use `repository` storage whatever is configured.
+/// A private project not declared as published uses `repository` storage,
+/// since no tarball can carry its prose.
 ///
 /// `notes.registries` are the releases bound for a registry that stores
 /// release notes. In `registry` storage they form one publication: their
@@ -98,11 +98,16 @@ pub fn apply_release_plan(
     confirmed_published: &HashSet<String>,
     notes: &ReleaseNotesOptions,
 ) -> Result<Vec<AppliedRelease>, VersioningError> {
+    let refs = index_project_refs(projects, workspace_dir);
     let storage = ReleaseStorage {
         configured: changelog_storage(versioning),
-        private_dirs: private_project_dirs(projects, workspace_dir),
+        private_dirs: unpublished_private_dirs_with_refs(
+            projects,
+            workspace_dir,
+            &refs,
+            versioning,
+        )?,
     };
-    let refs = index_project_refs(projects, workspace_dir);
 
     let notes = storage.compose_notes(plan, notes, &refs, versioning)?;
     let applied = write_new_versions(plan)?;
@@ -141,7 +146,7 @@ pub fn apply_release_plan(
 }
 
 /// The changelog storage each release uses: the configured one, except for
-/// private projects, which always use `repository` storage.
+/// unpublished private projects, which use `repository` storage.
 struct ReleaseStorage {
     configured: ChangelogStorage,
     private_dirs: HashSet<String>,

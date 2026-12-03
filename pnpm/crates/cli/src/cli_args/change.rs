@@ -206,8 +206,11 @@ impl ChangeArgs {
         match self.params[0].as_str() {
             "status" => {
                 let names = published_names(projects);
-                let private_dirs =
-                    pnpm_versioning::private_project_dirs(engine_projects, workspace_dir);
+                let private_dirs = pnpm_versioning::unpublished_private_project_dirs(
+                    engine_projects,
+                    workspace_dir,
+                    Some(&config.versioning),
+                )?;
                 let output = render_status(report::RenderStatusOptions {
                     workspace_dir,
                     projects: engine_projects,

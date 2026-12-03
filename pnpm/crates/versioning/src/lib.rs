@@ -73,8 +73,8 @@ pub use plan::{
     index_project_refs,
     is_dir_ref,
     materialize_workspace_range,
-    private_project_dirs,
     to_project_dir,
+    unpublished_private_project_dirs,
     validate_versioning_lanes,
 };
 pub use settings::{
