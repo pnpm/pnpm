@@ -563,7 +563,10 @@ fn parameter_replacement_words_preserve_field_boundaries_and_suffixes() {
 #[test]
 fn runtime_parameters_preserve_argument_count_and_empty_values() {
     let dir = tempdir().unwrap();
-    let env = HashMap::from([("PATH".to_string(), std::env::var("PATH").unwrap())]);
+    // Node.js aborts at startup on Windows when `SYSTEMROOT` is missing.
+    let env: HashMap<String, String> = std::env::vars()
+        .filter(|(name, _)| ["PATH", "SYSTEMROOT"].contains(&name.to_uppercase().as_str()))
+        .collect();
     let script = r#"MODE= && node -e "console.log(JSON.stringify(process.argv.slice(1)))" ${MODE:-} "${MODE:-}" pre${MODE:- one two }post ${MODE:-"one two"} && MODE=value && node -e "console.log(JSON.stringify(process.argv.slice(1)))" "${MODE:+}" ${MODE:+}"#;
     let (code, lines) = run(script, dir.path(), &env);
     assert_eq!(code, 0);
