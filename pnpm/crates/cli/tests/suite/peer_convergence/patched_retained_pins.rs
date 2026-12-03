@@ -53,8 +53,11 @@ fn patched_packages_retain_optional_peer_versions() {
             );
             install_lockfile(&fixture, bundle);
             let initial = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-            let bound = bundle.is_some().then(|| "1.0.0".to_string());
-            assert_eq!(peer_provider_version(&initial, "packages/app", "consumer"), bound.clone());
+            let bound = bundle.is_some().then_some("1.0.0");
+            assert_eq!(
+                peer_provider_version(&initial, "packages/app", "consumer").as_deref(),
+                bound
+            );
             fixture.project(
                 "second",
                 "second",
@@ -69,8 +72,8 @@ fn patched_packages_retain_optional_peer_versions() {
             install_lockfile(&fixture, bundle);
             let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             assert_eq!(
-                peer_provider_version(&changed, "packages/app", "consumer"),
-                bound.clone(),
+                peer_provider_version(&changed, "packages/app", "consumer").as_deref(),
+                bound,
                 "{bundle:?}, suffix={suffix_length}",
             );
             install_lockfile(&fixture, bundle);
@@ -79,7 +82,10 @@ fn patched_packages_retain_optional_peer_versions() {
                 Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap(),
             );
 
-            assert_eq!(peer_provider_version(&changed, "packages/new", "receiver"), bound.clone());
+            assert_eq!(
+                peer_provider_version(&changed, "packages/new", "receiver").as_deref(),
+                bound
+            );
         }
     }
 }

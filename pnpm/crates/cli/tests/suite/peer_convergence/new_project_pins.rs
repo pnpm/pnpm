@@ -68,8 +68,9 @@ fn new_projects_classify_prior_peer_candidates_from_manifests() {
             install_lockfile(&fixture, bundle);
             let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             assert_eq!(
-                peer_provider_version(&changed, &format!("packages/{new_project}"), "consumer"),
-                bundle.map(|_| "2.0.0".to_string()),
+                peer_provider_version(&changed, &format!("packages/{new_project}"), "consumer")
+                    .as_deref(),
+                bundle.map(|_| "2.0.0"),
             );
             install_lockfile(&fixture, bundle);
             assert_eq!(
