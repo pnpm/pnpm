@@ -334,6 +334,7 @@ fn dedupe_off_by_default_keeps_shared_workspace_link() {
         workspace.join("pnpm-lock.yaml"),
         r#"lockfileVersion: "9.0"
 settings:
+  addMissingPeerTypes: true
   autoDedupe: false
   autoInstallPeers: true
   dedupeInjectedDeps: true

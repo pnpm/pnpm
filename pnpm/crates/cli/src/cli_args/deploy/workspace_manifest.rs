@@ -58,9 +58,10 @@ impl DeployPeerSettings {
             "peersSuffixMaxLength".to_string(),
             Value::Number(Number::from(self.peers_suffix_max_length)),
         );
-        if self.add_missing_peer_types {
-            manifest.insert("addMissingPeerTypes".to_string(), Value::Bool(true));
-        }
+        manifest.insert(
+            "addMissingPeerTypes".to_string(),
+            Value::Bool(self.add_missing_peer_types),
+        );
     }
 }
 

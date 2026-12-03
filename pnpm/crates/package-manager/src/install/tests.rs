@@ -210,6 +210,7 @@ fn lockfile_with_default_settings(yaml: &str) -> Lockfile {
 const PARTIAL_INSTALL_LOCKFILE: &str = text_block! {
     "lockfileVersion: '9.0'"
     "settings:"
+    "  addMissingPeerTypes: true"
     "  autoDedupe: false"
     "  autoInstallPeers: true"
     "  dedupeInjectedDeps: true"

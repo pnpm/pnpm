@@ -293,7 +293,10 @@ fn assert_frozen_install_accepts_catalog_peers(shared_lockfile: bool, peer_speci
     let lockfile = fs::read_to_string(&lockfile_path).expect("read generated lockfile");
     assert_eq!(
         recorded_lib_peers(&lockfile_dir),
-        HashMap::from([("@pnpm.e2e/foo".to_string(), peer_specifier.to_string())]),
+        HashMap::from([
+            ("@pnpm.e2e/foo".to_string(), peer_specifier.to_string()),
+            ("@types/pnpm.e2e__foo".to_string(), "*".to_string()),
+        ]),
         "the lockfile records the peer as the manifest writes it",
     );
     let mut changed_manifest = lib_manifest;

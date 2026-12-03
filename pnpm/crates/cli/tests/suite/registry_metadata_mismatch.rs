@@ -49,6 +49,7 @@ fn setup(specifier: &str) -> (tempfile::TempDir, std::path::PathBuf, AddMockedRe
             field: "peerDependenciesMeta",
         }]);
     set_minimum_release_age(&workspace, 5760);
+    crate::_utils::append_workspace_yaml_key(&workspace, "addMissingPeerTypes", "false");
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({

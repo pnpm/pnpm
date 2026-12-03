@@ -110,7 +110,7 @@ This is different from [`dedupePeerDependents`](#dedupepeerdependents), which de
 
 Added in: v12.12.0
 
-* Default: **false**
+* Default: **true**
 * Type: **Boolean**
 
 When `true`, every peer dependency of a dependency also makes the matching `@types` package an optional peer of it. A package with a peer dependency on `react` gets an optional peer dependency on `@types/react`, and one on `@babel/core` gets `@types/babel__core`. A package that already declares the `@types` package keeps its own declaration. pnpm does not install an `@types` package that nothing in your workspace depends on.

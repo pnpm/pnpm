@@ -98,9 +98,11 @@ impl EffectiveResolverSettings {
             exclude_links_from_lockfile: request.exclude_links_from_lockfile
                 .or_else(|| lockfile_settings.map(|settings| settings.exclude_links_from_lockfile))
                 .unwrap_or(DEFAULTS.exclude_links_from_lockfile),
+            // Clients since pnpm v12.12.0 always send `addMissingPeerTypes`;
+            // only older clients omit it, and for them it was off.
             add_missing_peer_types: request.add_missing_peer_types
                 .or_else(|| lockfile_settings.and_then(|settings| settings.add_missing_peer_types))
-                .unwrap_or(DEFAULTS.add_missing_peer_types),
+                .unwrap_or(false),
         }
     }
 }

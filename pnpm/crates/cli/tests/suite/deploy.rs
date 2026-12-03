@@ -177,6 +177,7 @@ fn deployed_project_passes_dependency_verification() {
     assert_eq!(
         workspace_manifest,
         serde_json::json!({
+            "addMissingPeerTypes": true,
             "autoDedupe": false,
             "autoInstallPeers": false,
             "dedupeInjectedDeps": false,

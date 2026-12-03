@@ -56,6 +56,13 @@ fn skips_peers_that_are_types_packages() {
 }
 
 #[test]
+fn skips_self_peers() {
+    let manifest = json!({ "name": "pkg", "peerDependencies": { "pkg": "*" } });
+
+    assert_eq!(transform(manifest.clone()), manifest);
+}
+
+#[test]
 fn keeps_the_shared_manifest_when_nothing_is_added() {
     let manifest = Arc::new(json!({ "name": "pkg", "dependencies": { "react": "19" } }));
 

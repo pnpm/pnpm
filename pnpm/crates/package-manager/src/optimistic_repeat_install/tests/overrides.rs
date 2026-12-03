@@ -253,7 +253,7 @@ fn returns_up_to_date_when_a_linked_workspace_dependency_is_overridden_and_manif
         .unwrap();
     std::fs::write(
         workspace_root.join(Lockfile::FILE_NAME),
-        "lockfileVersion: '9.0'\n\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: true\n\noverrides:\n  pkg-a: workspace:*\n\nimporters:\n\n  .:\n    dependencies:\n      pkg-a:\n        specifier: workspace:*\n        version: link:pkg-a\n\n  pkg-a: {}\n",
+        "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: true\n\noverrides:\n  pkg-a: workspace:*\n\nimporters:\n\n  .:\n    dependencies:\n      pkg-a:\n        specifier: workspace:*\n        version: link:pkg-a\n\n  pkg-a: {}\n",
     )
     .unwrap();
 

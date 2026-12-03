@@ -322,7 +322,7 @@ fn install_then_compare_gvs(
 
     eprintln!("Installing with pacquet --frozen-lockfile (writes pacquet-side GVS slots)...");
     pacquet
-        .with_args(["install", "--frozen-lockfile"])
+        .with_args(["install", "--frozen-lockfile", "--config.add-missing-peer-types=false"])
         .assert()
         .success();
     let pacquet_gvs_paths = gvs_paths_only(get_all_files(store_dir));

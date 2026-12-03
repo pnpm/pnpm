@@ -222,3 +222,45 @@ fn a_recorded_project_scoped_optional_peers_key_is_ignored_and_dropped() {
     let settings = serde_saphyr::to_string(&lockfile.settings).expect("serialize settings");
     assert!(!settings.contains("projectScopedOptionalPeers"), "{settings}");
 }
+
+#[test]
+fn check_settings_compares_add_missing_peer_types() {
+    let without_settings: Lockfile = serde_saphyr::from_str(text_block! {
+        "lockfileVersion: '9.0'"
+    })
+    .expect("parse minimal lockfile");
+    let unrecorded: Lockfile = serde_saphyr::from_str(text_block! {
+        "lockfileVersion: '9.0'"
+        "settings:"
+        "  autoInstallPeers: true"
+        "  excludeLinksFromLockfile: false"
+    })
+    .expect("parse lockfile with settings");
+    let recorded: Lockfile = serde_saphyr::from_str(text_block! {
+        "lockfileVersion: '9.0'"
+        "settings:"
+        "  autoInstallPeers: true"
+        "  excludeLinksFromLockfile: false"
+        "  addMissingPeerTypes: true"
+    })
+    .expect("parse lockfile recording addMissingPeerTypes");
+    let catalogs = Catalogs::new();
+    let check = |add_missing_peer_types| {
+        let mut settings = settings_check(&catalogs);
+        settings.resolution.add_missing_peer_types = add_missing_peer_types;
+        settings
+    };
+
+    assert_eq!(check_lockfile_settings(&without_settings, check(false)), Ok(()));
+    assert_eq!(check_lockfile_settings(&without_settings, check(true)), Ok(()));
+    assert_eq!(check_lockfile_settings(&unrecorded, check(false)), Ok(()));
+    assert_eq!(check_lockfile_settings(&recorded, check(true)), Ok(()));
+    let err = check_lockfile_settings(&unrecorded, check(true))
+        .expect_err("enabling addMissingPeerTypes must surface drift");
+    assert_eq!(err, StalenessReason::AddMissingPeerTypesChanged { lockfile: false, config: true });
+    assert_eq!(err.setting_name(), Some("settings.addMissingPeerTypes"));
+    assert_eq!(
+        check_lockfile_settings(&recorded, check(false)),
+        Err(StalenessReason::AddMissingPeerTypesChanged { lockfile: true, config: false }),
+    );
+}

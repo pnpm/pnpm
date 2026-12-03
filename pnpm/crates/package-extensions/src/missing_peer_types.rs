@@ -39,8 +39,10 @@ fn missing_peer_types(manifest: &Value) -> Vec<String> {
     let Some(peers) = manifest.get("peerDependencies").and_then(Value::as_object) else {
         return Vec::new();
     };
+    let package_name = manifest.get("name").and_then(Value::as_str);
     peers
         .keys()
+        .filter(|name| Some(name.as_str()) != package_name)
         .filter(|name| !name.starts_with(TYPES_SCOPE))
         .map(|name| types_package_name(name))
         .filter(|types_name| !declares(manifest, types_name))
