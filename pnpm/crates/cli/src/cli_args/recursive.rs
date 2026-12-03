@@ -25,10 +25,7 @@ pub use summary::{
     count_failures,
     write_recursive_summary,
 };
-pub use unmatched::{
-    IMPLICIT_INSTALL_FILTER,
-    UnmatchedFilters,
-};
+pub use unmatched::UnmatchedFilters;
 
 mod dependencies;
 mod execution_args;

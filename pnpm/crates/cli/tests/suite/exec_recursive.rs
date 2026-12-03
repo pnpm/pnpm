@@ -702,6 +702,37 @@ fn recursive_exec_without_a_filter_selecting_nothing_succeeds() {
     drop(root);
 }
 
+/// A selector an `updateConfig` hook names is judged like a `--filter`,
+/// even when it reads the same as the `{.}...` selector pnpm adds to an
+/// install by itself.
+#[test]
+fn recursive_exec_fails_when_a_hook_filter_matches_nothing() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(&workspace, &["project-1"]);
+    fs::write(
+        workspace.join(".pnpmfile.mjs"),
+        "export const hooks = { updateConfig: config => ({ ...config, filter: ['{.}...'] }) }\n",
+    )
+    .expect("write updateConfig hook");
+
+    let output = pacquet
+        .with_arg("-r")
+        .with_arg("exec")
+        .with_args(marker_args("ran.txt"))
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("No projects matched the filters in"), "stdout: {stdout}");
+
+    drop(root);
+}
+
 /// `--report-summary` writes `pnpm-exec-summary.json` with a `passed`
 /// entry for every project.
 #[test]

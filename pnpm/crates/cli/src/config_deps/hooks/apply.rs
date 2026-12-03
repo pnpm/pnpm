@@ -396,6 +396,7 @@ fn apply_project_selector_changes(
     if filter.is_none() && filter_prod.is_none() {
         return Ok(());
     }
+    config.filter_is_implicit = false;
     let prev_filter = config.filter.clone();
     let prev_filter_prod = config.filter_prod.clone();
     let prefix = if config.dir.as_os_str().is_empty() { base_dir } else { &config.dir };

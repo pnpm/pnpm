@@ -12,10 +12,6 @@ use std::path::{
     PathBuf,
 };
 
-/// The selector a recursive-by-default install falls back to when
-/// `recursiveInstall` is off and no selector was given.
-pub const IMPLICIT_INSTALL_FILTER: &str = "{.}...";
-
 /// pnpm's `--fail-if-no-match`: a selection that came back empty ends the
 /// run with exit code 1 instead of letting the command operate on no
 /// project at all.
@@ -73,9 +69,5 @@ pub(super) fn unmatched_filters(
 }
 
 fn names_selectors(config: &Config) -> bool {
-    !config.filter_prod.is_empty()
-        || config.cli_settings.contains("filter")
-        || config.filter
-            .iter()
-            .any(|selector| selector != IMPLICIT_INSTALL_FILTER)
+    !config.filter_prod.is_empty() || (!config.filter.is_empty() && !config.filter_is_implicit)
 }

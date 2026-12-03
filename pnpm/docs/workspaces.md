@@ -383,6 +383,6 @@ For example, the following command will exit with a non-zero code because `bad-p
 pnpm --filter=bad-pkg-name test
 ```
 
-Since v13.0.0, this setting is on by default. It applies only to `--filter` and `--filter-prod` selectors. A recursive command without a filter that selects no project, such as `pnpm -r run build` in a workspace whose only project is the root, still exits with code 0.
+Since v13.0.0, this setting is on by default. It applies only to filters, whether they come from `--filter`, `--filter-prod`, or the `filter` and `filterProd` settings an [`updateConfig` hook](./pnpmfile.md) returns. A recursive command without a filter that selects no project, such as `pnpm -r run build` in a workspace whose only project is the root, is not an error.
 
-Set it to `false` to let a filter that matches nothing exit with code 0.
+Set it to `false` to turn off the error for a filter that matches nothing. The command then runs with no projects selected.
