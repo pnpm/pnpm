@@ -18,7 +18,6 @@ use crate::{
         IntegrityKind,
     },
     cas_manifest::{
-        empty_manifest,
         read_resolution_manifest,
         read_root_resolution_manifest,
         subdir_manifest_path,
@@ -278,8 +277,7 @@ impl FetchTarballForResolution<'_> {
         };
         let integrity =
             self.package.integrity.cloned().expect("a pinned read claims a hashed cache identity");
-        let manifest =
-            self.cached_resolution_manifest(&cached.files, cached.manifest.as_ref()).await?;
+        let manifest = self.resolution_manifest(&cached.files, cached.manifest.as_ref()).await?;
         Ok(Some(ResolvedTarball {
             integrity,
             tar_integrity: None,
@@ -290,8 +288,8 @@ impl FetchTarballForResolution<'_> {
     }
 
     /// See [`ResolvedTarball::manifest`]. `root_manifest` is the
-    /// archive-root bundled subset the cache slot recorded, if any.
-    async fn cached_resolution_manifest(
+    /// archive-root bundled subset extraction recorded, if any.
+    async fn resolution_manifest(
         &self,
         files: &pnpm_fs::CasPaths,
         root_manifest: Option<&serde_json::Value>,
@@ -492,17 +490,9 @@ impl FetchTarballForResolution<'_> {
         let mut cas_paths = extracted.files;
         let mut pkg_files_idx = extracted.index;
         let integrity = extracted.integrity;
-        let ships_root_manifest = pkg_files_idx.files.contains_key("package.json");
         apply_placeholder_manifest(self.store.dir, &mut cas_paths, &mut pkg_files_idx)?;
         let root_manifest = pkg_files_idx.manifest.clone();
-        let manifest = match self.manifest_subdir {
-            Some(subdir) => {
-                read_resolution_manifest(&cas_paths, &subdir_manifest_path(subdir)).await?
-            }
-            None => root_manifest
-                .clone()
-                .or_else(|| ships_root_manifest.then(empty_manifest)),
-        };
+        let manifest = self.resolution_manifest(&cas_paths, root_manifest.as_ref()).await?;
         self.record_store_index_row(&integrity, pkg_files_idx);
         Ok(ExtractedWithValidators {
             body: ExtractedTarball {

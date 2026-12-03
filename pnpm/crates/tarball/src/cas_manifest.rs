@@ -29,7 +29,7 @@ pub async fn read_cas_package_json(
 /// names the package at resolution time.
 ///
 /// - `None` when the archive ships no such file.
-/// - The bundled-manifest subset otherwise, or [`empty_manifest`] when
+/// - The bundled-manifest subset otherwise, or an empty object when
 ///   nothing survives the narrowing or the file is not JSON. The
 ///   resolver then reports the missing name, as it does for a `file:`
 ///   tarball with such a manifest.
@@ -41,10 +41,13 @@ pub(crate) async fn read_resolution_manifest(
     Ok(parsed.map(|parsed| resolution_manifest_of(parsed.as_ref())))
 }
 
-/// [`read_resolution_manifest`] for the archive root of CAS paths that no
-/// longer say whether extraction wrote pnpm's placeholder `package.json`.
-/// A root `package.json` carrying `_pnpmPlaceholder` reads as none, so an
-/// archive that ships such a file resolves as one that ships none.
+/// [`read_resolution_manifest`] for the archive root, where extraction
+/// writes pnpm's placeholder `package.json` for an archive that ships none.
+///
+/// A root `package.json` carrying `_pnpmPlaceholder` reads as none, whether
+/// pnpm wrote it or the archive shipped it: CAS paths read back from a cache
+/// slot no longer say which. Such an archive resolves as one that ships no
+/// `package.json`.
 pub(crate) async fn read_root_resolution_manifest(
     cas_paths: &pnpm_fs::CasPaths,
 ) -> Result<Option<serde_json::Value>, TarballError> {
@@ -57,14 +60,10 @@ pub(crate) async fn read_root_resolution_manifest(
     Ok(Some(resolution_manifest_of(parsed.as_ref())))
 }
 
-/// The manifest resolution reads for a `package.json` that keeps no
-/// bundled field: it names no package.
-pub(crate) fn empty_manifest() -> serde_json::Value {
-    serde_json::Value::Object(serde_json::Map::new())
-}
-
 fn resolution_manifest_of(parsed: Option<&serde_json::Value>) -> serde_json::Value {
-    parsed.and_then(normalize_bundled_manifest).unwrap_or_else(empty_manifest)
+    parsed
+        .and_then(normalize_bundled_manifest)
+        .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()))
 }
 
 /// Whether `parsed` is the placeholder pnpm writes for an archive that
