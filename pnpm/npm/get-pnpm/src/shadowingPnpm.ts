@@ -24,11 +24,8 @@ export interface ShadowingPnpm {
    * once the directory is added ahead of `executable`.
    */
   binOnPath: boolean
-  /**
-   * Whether only Command Prompt gets this answer. It reads a quoted PATH
-   * entry as a directory, and PowerShell skips one.
-   */
-  commandPromptOnly?: boolean
+  /** The shell this result applies to when the Windows lookups differ. */
+  shell?: 'Command Prompt' | 'PowerShell'
 }
 
 const REMOVAL_COMMANDS: Record<InstallOrigin, string | undefined> = {
@@ -64,8 +61,8 @@ export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: Nod
 }
 
 /**
- * The `pnpm` that a lookup through `pathEnv` finds ahead of the one `pnpm
- * setup` installed under `pnpmHome`, if any.
+ * The `pnpm` each shell would find ahead of the one `pnpm setup` installed
+ * under `pnpmHome`. Shells that agree share a single result.
  *
  * A `pnpm` from another installer (npm, Homebrew, Corepack, Volta, Scoop)
  * that sits ahead of `$PNPM_HOME/bin` on PATH keeps running after the
@@ -79,17 +76,21 @@ export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: Nod
 export function findShadowingPnpm (
   pnpmHome: string,
   opts: { pathEnv: string | undefined, platform?: NodeJS.Platform, pathExt?: string | undefined }
-): ShadowingPnpm | undefined {
-  if (opts.pathEnv == null) return undefined
+): ShadowingPnpm[] {
+  if (opts.pathEnv == null) return []
   const platform = opts.platform ?? process.platform
   const directories = opts.pathEnv.split(platform === 'win32' ? ';' : ':')
   const shadowing = findShadowingExecutable(lookUpAll(directories, platform, opts.pathExt), pnpmHome)
-  if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing
+  if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing == null ? [] : [shadowing]
 
   const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
-  if (commandPrompt == null) return shadowing
-  if (commandPrompt.executable === shadowing?.executable && commandPrompt.binOnPath === shadowing.binOnPath) return shadowing
-  return { ...commandPrompt, commandPromptOnly: true }
+  if (commandPrompt?.executable === shadowing?.executable && commandPrompt?.binOnPath === shadowing?.binOnPath) {
+    return shadowing == null ? [] : [shadowing]
+  }
+  const matches: ShadowingPnpm[] = []
+  if (commandPrompt != null) matches.push({ ...commandPrompt, shell: 'Command Prompt' })
+  if (shadowing != null) matches.push({ ...shadowing, shell: 'PowerShell' })
+  return matches
 }
 
 function findShadowingExecutable ([executable, ...others]: string[], pnpmHome: string): ShadowingPnpm | undefined {
@@ -116,8 +117,8 @@ export function renderShadowingPnpmWarning (
   const reorder = `move ${bin} ahead of ${path.dirname(shadowing.executable)} in PATH`
   const removal = REMOVAL_COMMANDS[shadowing.origin]
   const fix = removal != null ? `run "${removal}" or ${reorder}` : reorder
-  const location = shadowing.commandPromptOnly ? 'in Command Prompt' : 'on PATH'
-  const shell = shadowing.commandPromptOnly ? 'Command Prompt' : 'Your shell'
+  const location = shadowing.shell == null ? 'on PATH' : `in ${shadowing.shell}`
+  const shell = shadowing.shell ?? 'Your shell'
   if (shadowing.binOnPath) {
     return `Warning: "pnpm" ${location} is ${shadowing.executable} (${origin}), which comes before ${bin}.\n` +
       `${shell} keeps running that pnpm, not the one pnpm installed to ${bin}.\n` +
