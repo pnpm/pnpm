@@ -1,21 +1,6 @@
-use crate::resolve::AppliedPolicies;
-use pnpm_lockfile::{
-    Lockfile,
-    TarballRevision,
-};
+use pnpm_lockfile::TarballRevision;
 use serde::Deserialize;
 use std::collections::BTreeMap;
-
-/// Result of [`crate::PnprClient::resolve`].
-#[derive(Debug)]
-#[must_use]
-pub struct ResolveOutcome {
-    /// The resolved lockfile, ready for a headless install.
-    pub lockfile: Lockfile,
-    pub stats: Stats,
-    pub applied_policies: Option<AppliedPolicies>,
-    pub allowed_picks: Vec<String>,
-}
 
 /// Resolution statistics from the response. Field names mirror the
 /// server's camelCase JSON.

@@ -3,6 +3,17 @@ pub(crate) mod applied_policies;
 pub(super) use allowed_picks::assert_allowed_picks;
 pub use applied_policies::AppliedPolicies;
 
+/// Result of [`PnprClient::resolve`].
+#[derive(Debug)]
+#[must_use]
+pub struct ResolveOutcome {
+    /// The resolved lockfile, ready for a headless install.
+    pub lockfile: Lockfile,
+    pub stats: Stats,
+    pub applied_policies: Option<AppliedPolicies>,
+    pub allowed_picks: Vec<String>,
+}
+
 mod allowed_picks;
 
 use super::{
@@ -14,7 +25,6 @@ use super::{
     PnprClient,
     PnprClientError,
     ResolveOptions,
-    ResolveOutcome,
     ResolveProjectsOptions,
     ResolvedPackage,
     Stats,

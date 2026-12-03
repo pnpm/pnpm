@@ -298,7 +298,7 @@ fn cycle_provider(lockfile: &Lockfile, importer: &str) -> String {
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run by the peer convergence CI job"]
 fn fresh_hashed_cycle_lockfiles_match() {
-    use crate::peer_convergence::moving_providers::normalize_registry_origin;
+    use crate::peer_convergence::moving_providers::normalize_for_v11_comparison;
 
     let bundle =
         read_v11_bundle_path().expect("PNPM_V11_BUNDLE is required for the cycle comparison");
@@ -307,12 +307,8 @@ fn fresh_hashed_cycle_lockfiles_match() {
         let (_registry_dir, fixture) =
             retained_cycle_fixture(if cli.is_none() { "v13" } else { "v9" });
         install_lockfile(&fixture, cli);
-        let mut lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        lockfile.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
-        if let Some(settings) = &mut lockfile.settings {
-            settings.resolution = pnpm_lockfile::ResolutionSettings::default();
-        }
-        outputs.push(normalize_registry_origin(lockfile, &fixture).to_yaml_string().unwrap());
+        let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+        outputs.push(normalize_for_v11_comparison(lockfile, &fixture).to_yaml_string().unwrap());
     }
     assert_eq!(outputs[0], outputs[1]);
 }
@@ -320,7 +316,7 @@ fn fresh_hashed_cycle_lockfiles_match() {
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run by the peer convergence CI job"]
 fn aliased_cycle_provider_lockfiles_match() {
-    use crate::peer_convergence::moving_providers::normalize_registry_origin;
+    use crate::peer_convergence::moving_providers::normalize_for_v11_comparison;
 
     let bundle =
         read_v11_bundle_path().expect("PNPM_V11_BUNDLE is required for the cycle comparison");
@@ -348,12 +344,7 @@ fn aliased_cycle_provider_lockfiles_match() {
         install_lockfile(&fixture, cli);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(lockfile, reused);
-        let mut normalized = normalize_registry_origin(lockfile, &fixture);
-        normalized.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
-        if let Some(settings) = &mut normalized.settings {
-            settings.resolution = pnpm_lockfile::ResolutionSettings::default();
-        }
-        outputs.push(normalized.to_yaml_string().unwrap());
+        outputs.push(normalize_for_v11_comparison(lockfile, &fixture).to_yaml_string().unwrap());
     }
     assert_eq!(outputs[0], outputs[1]);
 }

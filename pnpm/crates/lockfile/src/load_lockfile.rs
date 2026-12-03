@@ -297,6 +297,15 @@ impl Lockfile {
         Self::parse_as(content, file_path, Shape::OfVersion)
     }
 
+    /// Parse text of a materialized current lockfile (`<install_state_dir>/lock.yaml`),
+    /// which stays peer-suffixed regardless of `lockfileVersion`.
+    pub fn parse_current(
+        content: &str,
+        file_path: &Path,
+    ) -> Result<Option<Self>, LoadLockfileError> {
+        Self::parse_as(content, file_path, Shape::Suffixed)
+    }
+
     fn parse_as(
         content: &str,
         file_path: &Path,

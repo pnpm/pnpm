@@ -972,3 +972,18 @@ pub(super) fn normalize_registry_origin(
     }
     lockfile
 }
+
+/// Normalize format-specific header fields alongside registry origin so a
+/// pnpm v11 lockfile (`9.0`) and a v13 lockfile (`13.0`) compare on their
+/// resolved graph.
+pub(super) fn normalize_for_v11_comparison(
+    lockfile: Lockfile,
+    fixture: &WorkspaceFixture,
+) -> Lockfile {
+    let mut normalized = normalize_registry_origin(lockfile, fixture);
+    normalized.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    if let Some(settings) = &mut normalized.settings {
+        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
+    }
+    normalized
+}

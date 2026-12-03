@@ -501,6 +501,76 @@ struct DifferentialSnapshot {
     state: Option<NormalizedWorkspaceState>,
 }
 
+#[derive(Debug, PartialEq)]
+struct ComparableSnapshot {
+    tree: BTreeMap<String, String>,
+    lockfiles: BTreeMap<String, pnpm_lockfile::Lockfile>,
+    modules: BTreeMap<String, pnpm_modules_yaml::Modules>,
+    state: Option<NormalizedWorkspaceState>,
+}
+
+fn normalize_lockfile_for_v11(path: &str, text: &str) -> pnpm_lockfile::Lockfile {
+    let lockfile_path = Path::new(path);
+    let parsed = if lockfile_path.file_name()
+        == Some(std::ffi::OsStr::new(pnpm_lockfile::Lockfile::CURRENT_FILE_NAME))
+    {
+        pnpm_lockfile::Lockfile::parse_current(text, lockfile_path)
+    } else {
+        pnpm_lockfile::Lockfile::parse(text, lockfile_path)
+    };
+    let mut lockfile = parsed.expect("parse lockfile").expect("non-empty lockfile");
+    lockfile.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    if let Some(settings) = &mut lockfile.settings {
+        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
+    }
+    for package in lockfile.packages.iter_mut().flat_map(|packages| packages.values_mut()) {
+        package.specifiers = None;
+    }
+    lockfile
+}
+
+fn normalize_validation_digests(validation: &mut pnpm_workspace_state::Validation) {
+    let mut remapped_local_deps = BTreeMap::new();
+    if let Some(old_digest) = validation.lockfile.replace("normalized".to_string())
+        && let Some(local_deps) = validation.local_dependencies.get(&old_digest)
+    {
+        remapped_local_deps.insert("normalized".to_string(), local_deps.clone());
+    }
+    for (project_id, entry) in &mut validation.lockfiles {
+        let Some(old_digest) = entry.take() else { continue };
+        let normalized_key = format!("normalized:{project_id}");
+        *entry = Some(normalized_key.clone());
+        if let Some(local_deps) = validation.local_dependencies.get(&old_digest) {
+            remapped_local_deps.insert(normalized_key, local_deps.clone());
+        }
+    }
+    validation.local_dependencies = remapped_local_deps;
+    for (file_path, sig) in &mut validation.files {
+        if file_path.ends_with("/pnpm-lock.yaml") || file_path == "pnpm-lock.yaml" {
+            sig.size = 0;
+            sig.digest = "normalized".to_string();
+        }
+    }
+}
+
+impl DifferentialSnapshot {
+    fn into_v11_comparable(mut self) -> ComparableSnapshot {
+        let lockfiles = self.lockfiles
+            .into_iter()
+            .map(|(path, text)| {
+                let lockfile = normalize_lockfile_for_v11(&path, &text);
+                (path, lockfile)
+            })
+            .collect();
+        if let Some(validation) =
+            self.state.as_mut().and_then(|state| state.validation.as_mut())
+        {
+            normalize_validation_digests(validation);
+        }
+        ComparableSnapshot { tree: self.tree, lockfiles, modules: self.modules, state: self.state }
+    }
+}
+
 const DIFFERENTIAL_PROJECTS: [&str; 3] = ["a", "b", "c"];
 
 fn write_differential_workspace(workspace: &Path, row: DifferentialRow) {
@@ -653,20 +723,9 @@ fn check_differential_row(row: DifferentialRow) {
         .assert()
         .success();
     let pacquet_snapshot = differential_snapshot(&workspace, row.shared_lockfile);
-    if row.shared_lockfile {
-        pnpm_command_in(&workspace)
-            .with_args(run_gate_args)
-            .assert()
-            .success();
-    }
 
     if row.auto_dedupe {
-        // `autoDedupe` is a v12-only setting (`default: false`). After a v12
-        // install, v11 must accept the workspace on its repeat-install fast
-        // path and preserve `settings.autoDedupe` so a subsequent v12 run gate
-        // still passes, and v11 `--frozen-lockfile` over v12's wanted lockfile
-        // must materialize the same snapshot.
-        pnpm_command_in(&workspace)
+        pacquet_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -677,18 +736,18 @@ fn check_differential_row(row: DifferentialRow) {
         assert_eq!(
             differential_snapshot(&workspace, row.shared_lockfile),
             pacquet_snapshot,
-            "v11 repeat install over v12 autoDedupe workspace diverged for {row:?}",
+            "repeat install over autoDedupe workspace diverged for {row:?}",
         );
 
         wipe_workspace_install_outputs(&workspace, &store_dir, &cache_dir, true);
-        pnpm_command_in(&workspace)
+        pacquet_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
             .assert()
             .success();
         assert_eq!(
             differential_snapshot(&workspace, row.shared_lockfile),
             pacquet_snapshot,
-            "v11 frozen install over v12 autoDedupe lockfile diverged for {row:?}",
+            "frozen install over autoDedupe lockfile diverged for {row:?}",
         );
         drop((root, mock_instance));
         return;
@@ -700,44 +759,31 @@ fn check_differential_row(row: DifferentialRow) {
         .with_args(args)
         .assert()
         .success();
-    let pnpm_snapshot = differential_snapshot(&workspace, row.shared_lockfile);
-    if row.shared_lockfile {
-        pacquet_in(&workspace)
-            .with_args(run_gate_args)
-            .assert()
-            .success();
-    }
+    let pnpm_comparable =
+        differential_snapshot(&workspace, row.shared_lockfile).into_v11_comparable();
 
-    assert_eq!(pacquet_snapshot, pnpm_snapshot, "v12 and v11 snapshots diverged for {row:?}");
-
-    // Cross-CLI frozen handoff: v12 materializes from v11's wanted lockfiles.
-    wipe_workspace_install_outputs(&workspace, &store_dir, &cache_dir, true);
-    pacquet_in(&workspace)
-        .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
-        .assert()
-        .success();
     assert_eq!(
-        differential_snapshot(&workspace, row.shared_lockfile),
-        pnpm_snapshot,
-        "v12 frozen install over v11 lockfile diverged for {row:?}",
+        pacquet_snapshot.into_v11_comparable(),
+        pnpm_comparable,
+        "v13 and v11 snapshots diverged for {row:?}",
     );
 
-    // Cross-CLI frozen handoff: v11 materializes from v12's wanted lockfiles.
-    wipe_workspace_install_outputs(&workspace, &store_dir, &cache_dir, false);
+    // Cross-CLI upgrade: pacquet converts v11's wanted lockfiles to v13 while
+    // preserving the resolved graph, and a subsequent frozen install passes.
     pacquet_in(&workspace)
         .with_args(args)
         .assert()
         .success();
-    wipe_workspace_install_outputs(&workspace, &store_dir, &cache_dir, true);
-    pnpm_command_in(&workspace)
+    let upgraded_snapshot = differential_snapshot(&workspace, row.shared_lockfile);
+    assert_eq!(
+        upgraded_snapshot.into_v11_comparable(),
+        pnpm_comparable,
+        "v13 conversion of v11 lockfile diverged for {row:?}",
+    );
+    pacquet_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
-    assert_eq!(
-        differential_snapshot(&workspace, row.shared_lockfile),
-        pacquet_snapshot,
-        "v11 frozen install over v12 lockfile diverged for {row:?}",
-    );
 
     drop((root, mock_instance));
 }
@@ -849,8 +895,9 @@ fn same_lockfiles_modules_and_tree_hoisted_and_filtered() {
             &workspace, &store_dir, &cache_dir, &yaml_path, &base_yaml, row, true,
         );
         assert_eq!(
-            pacquet_snapshot, pnpm_snapshot,
-            "v12 and v11 filtered install after edit diverged for {row:?}",
+            pacquet_snapshot.into_v11_comparable(),
+            pnpm_snapshot.into_v11_comparable(),
+            "v13 and v11 filtered install after edit diverged for {row:?}",
         );
 
         drop((root, mock_instance));

@@ -100,11 +100,13 @@ pub use resolution_types::{
     ProtocolCapability,
     PypiResolveOptions,
     RESOLVER_PROTOCOL_VERSION,
-    ResolveOutcome,
     ResolvedPackage,
     Stats,
 };
-pub use resolve::AppliedPolicies;
+pub use resolve::{
+    AppliedPolicies,
+    ResolveOutcome,
+};
 
 use resolution_types::HandshakeResponse;
 
