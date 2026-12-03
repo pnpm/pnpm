@@ -1,0 +1,52 @@
+diff --git a/lib/install.js b/lib/install.js
+--- a/lib/install.js
++++ b/lib/install.js
+@@ -3 +3 @@
+-const { createWriteStream, promises: fs } = require('graceful-fs')
++const { createReadStream, createWriteStream, promises: fs } = require('graceful-fs')
+@@ -179,0 +180 @@ async function install (gyp, argv) {
++    let shasumsPromise
+@@ -226 +227,4 @@ async function install (gyp, argv) {
+-            await pipeline(
++            const downloadedTarball = path.join(tarExtractDir, 'node.tar.gz')
++            shasumsPromise = downloadShasums()
++            const tarballAbort = new AbortController()
++            const tarballPromise = pipeline(
+@@ -234,6 +238,2 @@ async function install (gyp, argv) {
+-              tar.extract({
+-                strip: 1,
+-                cwd: tarExtractDir,
+-                filter: isValid,
+-                onwarn
+-              })
++              createWriteStream(downloadedTarball),
++              { signal: tarballAbort.signal }
+@@ -240,0 +241,25 @@ async function install (gyp, argv) {
++            try {
++              await Promise.all([tarballPromise, shasumsPromise])
++            } catch (err) {
++              // The temp directory is removed next, so the transfer must have stopped writing to it.
++              tarballAbort.abort()
++              await tarballPromise.catch(() => {})
++              throw err
++            }
++            const filename = path.basename(release.tarballUrl).trim()
++            const expectedChecksum = expectShasums[filename]
++            const actualChecksum = contentShasums[filename]
++            if (!expectedChecksum || !actualChecksum) {
++              throw new Error('No checksum found for ' + filename)
++            }
++            if (actualChecksum !== expectedChecksum) {
++              throw new Error(filename + ' local checksum ' + actualChecksum + ' not match remote ' + expectedChecksum)
++            }
++            await tar.extract({
++              input: createReadStream(downloadedTarball),
++              strip: 1,
++              cwd: tarExtractDir,
++              filter: isValid,
++              onwarn
++            })
++            await fs.rm(downloadedTarball)
+@@ -267 +292 @@ async function install (gyp, argv) {
+-        ...(!tarPath || win ? [downloadShasums()] : [])
++        ...(!tarPath || win ? [shasumsPromise || downloadShasums()] : [])

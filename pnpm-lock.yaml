@@ -489,8 +489,8 @@ catalogs:
       specifier: ^7.0.3
       version: 7.0.3
     cross-spawn:
-      specifier: ^7.0.6
-      version: 7.0.6
+      specifier: ^7.1.2
+      version: 7.1.2
     cspell:
       specifier: 8.17.5
       version: 8.17.5
@@ -864,8 +864,8 @@ catalogs:
       specifier: ^6.0.5
       version: 6.0.5
     tar:
-      specifier: ^7.5.21
-      version: 7.5.22
+      specifier: ^8.0.5
+      version: 8.0.5
     tar-stream:
       specifier: ^2.2.0
       version: 2.2.0
@@ -956,16 +956,17 @@ overrides:
   clipanion: 3.2.0-rc.6
   compression@<1.8.2: ^1.8.2
   cookie@<0.7.0: '>=0.7.0'
-  cross-spawn@<7.0.5: '>=7.0.5'
+  cross-spawn@<7.1.2: ^7.1.2
   debug@<3.1.0: '>=3.1.0'
   express@<4.22.1: ^4.22.1
   fast-uri@>=3.0.0 <3.1.6: ^3.1.6
   follow-redirects@<1.16.2: ^1.16.2
   glob-parent@<5.1.2: '>=5.1.2'
+  glob@>=13.0.5 <=14.0.5: ^14.0.6
   handlebars@>=4.0.0 <4.7.10: ^4.7.10
   hosted-git-info@1: npm:@pnpm/hosted-git-info@1.0.0
   http-cache-semantics@<4.3.0: ^4.3.0
-  http-proxy-middleware@<2.0.7: ^2.0.7
+  http-proxy-middleware@<2.0.12: ^2.0.12
   ip-address@<10.7.4: ^10.7.4
   isexe@3: 3.1.1
   istanbul-reports: npm:@zkochan/istanbul-reports
@@ -993,7 +994,7 @@ overrides:
   shell-quote@<1.11.0: '>=1.11.0'
   shell-quote: 1.11.0
   socks@2: ^2.8.1
-  tar@<=7.5.20: '>=7.5.21'
+  tar@<8.0.5: ^8.0.5
   tmp@<0.2.7: '>=0.2.7'
   tough-cookie@<4.1.3: '>=4.1.3'
   validator@<13.15.22: '>=13.15.22'
@@ -1007,11 +1008,10 @@ patchedDependencies:
   '@yao-pkg/pkg': bd2ac4c8420dfa1c5b5a9533acd33505efdd440aeac201e0ca85d85b9c467354
   '@yao-pkg/pkg-fetch@3.6.6': 025ec1562c6585dba7980321a4e728b53184db903ee08dad1010a55e3397f298
   glob@10.5.0: aa3a98d243db59427689bada80d8824e3e8b7cff11bf6007c528d70324791dd3
-  glob@13.0.6: 72f210f779f61d282638f78816d13beca24061ba9aaee58322aa0d4aebc6170f
   graceful-fs@4.2.11: 68ebc232025360cb3dcd3081f4067f4e9fc022ab6b6f71a3230e86c7a5b337d1
   mdast-util-to-string@2.0.0: 78bd3240806e30c963b9f930251eb10b9940e506f7cc8910fb3d17d7867956a2
-  minimatch@10.2.5: c6ace05290f134922778ebb104c5c287aa2cd9095feb0e76cb93230ad45a5239
   minimatch@9.0.9: 46df7ee7880029e2837ec6838a3215ea13a2b177f3f0b709fdb74a843a6317eb
+  node-gyp@11.5.0: 8effc1da7d05f949e2231a2ed892db5bd9b0828f1c0f5fd4fe16b5d633043572
   normalize-package-data@7.0.1: af60eac3676a4332c8fa7d590432a962fe77991523e608340cd80eb2a8a035db
 
 importers:
@@ -3272,7 +3272,7 @@ importers:
     dependencies:
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.0.6
+        version: 7.1.2
       path-name:
         specifier: 'catalog:'
         version: 1.0.0
@@ -6524,7 +6524,7 @@ importers:
         version: 0.29.12
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.0.6
+        version: 7.1.2
       write-yaml-file:
         specifier: 'catalog:'
         version: 5.0.0
@@ -6892,7 +6892,7 @@ importers:
         version: 3.9.0
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.0.6
+        version: 7.1.2
       deep-require-cwd:
         specifier: 'catalog:'
         version: 1.0.0
@@ -6956,6 +6956,9 @@ importers:
       symlink-dir:
         specifier: 'catalog:'
         version: 6.0.5
+      tar:
+        specifier: 'catalog:'
+        version: 8.0.5
       tempy:
         specifier: 'catalog:'
         version: 1.0.1
@@ -6974,7 +6977,7 @@ importers:
     optionalDependencies:
       node-gyp:
         specifier: ^11.5.0
-        version: 11.5.0(supports-color@8.1.1)
+        version: 11.5.0(patch_hash=8effc1da7d05f949e2231a2ed892db5bd9b0828f1c0f5fd4fe16b5d633043572)(supports-color@8.1.1)
 
   pnpm/artifacts/exe:
     devDependencies:
@@ -7334,7 +7337,7 @@ importers:
         version: 3.9.0
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.0.6
+        version: 7.1.2
       is-windows:
         specifier: 'catalog:'
         version: 1.0.2
@@ -7343,7 +7346,7 @@ importers:
         version: 6.2.0
       tar:
         specifier: 'catalog:'
-        version: 7.5.22
+        version: 8.0.5
       write-yaml-file:
         specifier: 'catalog:'
         version: 5.0.0
@@ -8954,7 +8957,7 @@ importers:
         version: 7.5.3
       cross-spawn:
         specifier: 'catalog:'
-        version: 7.0.6
+        version: 7.1.2
       nock:
         specifier: 'catalog:'
         version: 13.3.4(supports-color@8.1.1)
@@ -10349,9 +10352,8 @@ packages:
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
     engines: {node: '>=12'}
 
-  '@isaacs/fs-minipass@4.0.1':
-    resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
-    engines: {node: '>=18.0.0'}
+  '@isaacs/nonrecursive-glob-match@1.1.0':
+    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     resolution: {integrity: sha512-VjeHSlIzpv/NyD3N0YuHfXOPDIixcA1q2ZV98wsMqcYlPmv2n3Yb2lYP9XMElnaFVXg5A7YLTeLu6V84uQDjmQ==}
@@ -12154,10 +12156,6 @@ packages:
   chownr@1.1.4:
     resolution: {integrity: sha512-jJ0bqzaylmJtVnNgzTeSOs8DPavpbYgEr/b0YL8/2GO3xJEhInFmhKMUnEJQjZumK7KXGFhUy89PrsJWlakBVg==}
 
-  chownr@3.0.0:
-    resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
-    engines: {node: '>=18'}
-
   ci-info@3.9.0:
     resolution: {integrity: sha512-NIxF55hv4nSqQswkAeiOi1r83xy8JldOFDTWiug55KBu9Jnblncd2U6ViHmYgHf01TPZS77NJBhBMKdWj9HQMQ==}
     engines: {node: '>=8'}
@@ -12411,8 +12409,8 @@ packages:
     engines: {node: '>=10.14', npm: '>=6', yarn: '>=1'}
     hasBin: true
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   crypto-random-string@2.0.0:
@@ -13365,8 +13363,8 @@ packages:
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
-  glob@13.0.6:
-    resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
+  glob@14.0.7:
+    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
 
   glob@6.0.4:
@@ -13534,8 +13532,8 @@ packages:
     resolution: {integrity: sha512-T1gkAiYYDWYx3V5Bmyu7HcfcvL7mUrTWiM6yOfa3PIphViJ/gFPbvidQ+veqSOHci/PxBcDabeUNCzpOODJZig==}
     engines: {node: '>= 14'}
 
-  http-proxy-middleware@2.0.9:
-    resolution: {integrity: sha512-c1IyJYLYppU574+YI7R4QyX2ystMtVXZwIdzazUIPIJsHuWNd+mho2j+bKoHftndicGj9yh+xjd+l0yj7VeT1Q==}
+  http-proxy-middleware@2.0.12:
+    resolution: {integrity: sha512-XlshaD1JTph+1Itj2B+m+zrVaMKmdYkE+452U+scHCsQgL2eXpjGliTmHLZi8Ly5/w86IC9ZGrOYTuzTyUMxAg==}
     engines: {node: '>=12.0.0'}
     peerDependencies:
       '@types/express': ^4.17.13
@@ -14498,9 +14496,9 @@ packages:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
 
-  minimatch@10.2.5:
-    resolution: {integrity: sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg==}
-    engines: {node: 18 || 20 || >=22}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+    engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
     resolution: {integrity: sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==}
@@ -15126,8 +15124,8 @@ packages:
     resolution: {integrity: sha512-Xa4Nw17FS9ApQFJ9umLiJS4orGjm7ZzwUrwamcGQuHSzDyth9boKDaycYdDcZDuqYATXw4HFXgaqWTctW/v1HA==}
     engines: {node: '>=16 || 14 >=14.18'}
 
-  path-scurry@2.0.2:
-    resolution: {integrity: sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==}
+  path-scurry@3.0.3:
+    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
     engines: {node: 18 || 20 || >=22}
 
   path-temp@2.0.0:
@@ -16056,9 +16054,9 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
-    engines: {node: '>=18'}
+  tar@8.0.5:
+    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+    engines: {node: '>=22'}
 
   teex@1.0.1:
     resolution: {integrity: sha512-eYE6iEI62Ni1H8oIa7KlDU6uQBtqr4Eajni3wX7rpfXD8ysFx8z0+dri+KWEPWpBsxXfxu58x/0jvTVT1ekOSg==}
@@ -16660,10 +16658,6 @@ packages:
 
   yallist@4.0.0:
     resolution: {integrity: sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==}
-
-  yallist@5.0.0:
-    resolution: {integrity: sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==}
-    engines: {node: '>=18'}
 
   yaml-tag@1.1.0:
     resolution: {integrity: sha512-74LVCSjG8KlWeHvIAHk7mrDz/QPnqVtDyQ5PNGxsDOzNdZ9sxHUVvEvSWqqdhg0bIdk0Zv1Y7ConCEJr87lmVw==}
@@ -17770,9 +17764,7 @@ snapshots:
       wrap-ansi: 8.1.0
       wrap-ansi-cjs: wrap-ansi@7.0.0
 
-  '@isaacs/fs-minipass@4.0.1':
-    dependencies:
-      minipass: 7.1.3
+  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
@@ -18381,7 +18373,7 @@ snapshots:
     dependencies:
       '@pnpm/self-installer': 2.2.1
       command-exists: 1.2.9
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
   '@pnpm/fetch@1001.0.0(@pnpm/logger@1001.0.1)(supports-color@8.1.1)':
     dependencies:
@@ -18763,7 +18755,7 @@ snapshots:
       '@pnpm/error': 1000.1.0
       '@yarnpkg/fslib': 3.1.5
       '@yarnpkg/shell': 4.0.0(typanion@3.14.0)
-      node-gyp: 11.5.0(supports-color@8.1.1)
+      node-gyp: 11.5.0(patch_hash=8effc1da7d05f949e2231a2ed892db5bd9b0828f1c0f5fd4fe16b5d633043572)(supports-color@8.1.1)
       resolve-from: 5.0.0
       slide: 1.1.6
       uid-number: 0.0.6
@@ -18952,7 +18944,7 @@ snapshots:
       '@yarnpkg/lockfile': 1.1.0
       chalk: 4.1.2
       ci-info: 3.9.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       find-yarn-workspace-root: 2.0.0
       fs-extra: 11.3.4
       klaw-sync: 6.0.0
@@ -19603,7 +19595,7 @@ snapshots:
 
   '@types/glob@9.0.0':
     dependencies:
-      glob: 13.0.6(patch_hash=72f210f779f61d282638f78816d13beca24061ba9aaee58322aa0d4aebc6170f)
+      glob: 14.0.7
 
   '@types/graceful-fs@4.1.9':
     dependencies:
@@ -19615,7 +19607,7 @@ snapshots:
 
   '@types/http-proxy@1.17.17':
     dependencies:
-      '@types/node': 25.6.0
+      '@types/node': 18.19.130
 
   '@types/ini@1.3.31': {}
 
@@ -19962,7 +19954,7 @@ snapshots:
       resolve: 1.22.12
       resolve.exports: 2.0.3
       stream-meter: 1.0.4
-      tar: 7.5.22
+      tar: 8.0.5
       tinyglobby: 0.2.16
       unzipper: 0.12.5
     transitivePeerDependencies:
@@ -19984,7 +19976,7 @@ snapshots:
       chalk: 3.0.0
       ci-info: 4.4.0
       clipanion: 3.2.0-rc.6(typanion@3.14.0)
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       diff: 5.2.2
       dotenv: 16.6.1
       fast-glob: 3.3.3
@@ -19994,7 +19986,7 @@ snapshots:
       p-limit: 2.3.0
       semver: 7.7.4
       strip-ansi: 6.0.1
-      tar: 7.5.22
+      tar: 8.0.5
       tinylogic: 2.0.0
       treeify: 1.1.0
       tslib: 2.8.1
@@ -20015,7 +20007,7 @@ snapshots:
       chalk: 4.1.2
       ci-info: 4.4.0
       clipanion: 3.2.0-rc.6(typanion@3.14.0)
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       diff: 5.2.2
       dotenv: 16.6.1
       es-toolkit: 1.46.1
@@ -20026,7 +20018,7 @@ snapshots:
       p-limit: 2.3.0
       semver: 7.7.4
       strip-ansi: 6.0.1
-      tar: 7.5.22
+      tar: 8.0.5
       tinylogic: 2.0.0
       treeify: 1.1.0
       tslib: 2.8.1
@@ -20078,7 +20070,7 @@ snapshots:
       '@yarnpkg/parsers': 3.0.3
       chalk: 3.0.0
       clipanion: 3.2.0-rc.6(typanion@3.14.0)
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       fast-glob: 3.3.3
       micromatch: 4.0.8
       tslib: 2.8.1
@@ -20091,7 +20083,7 @@ snapshots:
       '@yarnpkg/parsers': 3.0.3
       chalk: 4.1.2
       clipanion: 3.2.0-rc.6(typanion@3.14.0)
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       fast-glob: 3.3.3
       micromatch: 4.0.8
       tslib: 2.8.1
@@ -20629,7 +20621,7 @@ snapshots:
       minipass-pipeline: 1.2.4
       p-map: 7.0.4
       ssri: 12.0.0
-      tar: 7.5.22
+      tar: 8.0.5
       unique-filename: 4.0.0
 
   cacheable-lookup@5.0.4: {}
@@ -20727,8 +20719,6 @@ snapshots:
   chardet@2.1.1: {}
 
   chownr@1.1.4: {}
-
-  chownr@3.0.0: {}
 
   ci-info@3.9.0: {}
 
@@ -20977,9 +20967,9 @@ snapshots:
 
   cross-env@7.0.3:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -21637,7 +21627,7 @@ snapshots:
       '@ungap/structured-clone': 1.3.0
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@8.1.1)
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -21708,7 +21698,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -21934,12 +21924,12 @@ snapshots:
 
   foreground-child@2.0.0:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 3.0.7
 
   foreground-child@3.3.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   forever-agent@0.6.1: {}
@@ -22165,11 +22155,11 @@ snapshots:
       package-json-from-dist: 1.0.1
       path-scurry: 1.11.1
 
-  glob@13.0.6(patch_hash=72f210f779f61d282638f78816d13beca24061ba9aaee58322aa0d4aebc6170f):
+  glob@14.0.7:
     dependencies:
-      minimatch: 10.2.5(patch_hash=c6ace05290f134922778ebb104c5c287aa2cd9095feb0e76cb93230ad45a5239)
+      minimatch: 11.0.10
       minipass: 7.1.3
-      path-scurry: 2.0.2
+      path-scurry: 3.0.3
 
   glob@6.0.4:
     dependencies:
@@ -22361,7 +22351,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  http-proxy-middleware@2.0.9(debug@4.4.3(supports-color@8.1.1)):
+  http-proxy-middleware@2.0.12(debug@4.4.3(supports-color@8.1.1)):
     dependencies:
       '@types/http-proxy': 1.17.17
       http-proxy: 1.18.1(debug@4.4.3(supports-color@8.1.1))
@@ -22409,7 +22399,7 @@ snapshots:
   https-proxy-server-express@0.1.2(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       express: 4.22.1(supports-color@8.1.1)
-      http-proxy-middleware: 2.0.9(debug@4.4.3(supports-color@8.1.1))
+      http-proxy-middleware: 2.0.12(debug@4.4.3(supports-color@8.1.1))
     transitivePeerDependencies:
       - '@types/express'
       - debug
@@ -23501,8 +23491,9 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  minimatch@10.2.5(patch_hash=c6ace05290f134922778ebb104c5c287aa2cd9095feb0e76cb93230ad45a5239):
+  minimatch@11.0.10:
     dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
   minimatch@3.1.5:
@@ -23662,7 +23653,7 @@ snapshots:
   node-gyp-build@4.8.4:
     optional: true
 
-  node-gyp@11.5.0(supports-color@8.1.1):
+  node-gyp@11.5.0(patch_hash=8effc1da7d05f949e2231a2ed892db5bd9b0828f1c0f5fd4fe16b5d633043572)(supports-color@8.1.1):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
@@ -23671,7 +23662,7 @@ snapshots:
       nopt: 8.1.0
       proc-log: 5.0.0
       semver: 7.7.4
-      tar: 7.5.22
+      tar: 8.0.5
       tinyglobby: 0.2.16
       which: 5.0.0
     transitivePeerDependencies:
@@ -23998,7 +23989,7 @@ snapshots:
       lru-cache: 10.4.3
       minipass: 7.1.3
 
-  path-scurry@2.0.2:
+  path-scurry@3.0.3:
     dependencies:
       lru-cache: 11.3.6
       minipass: 7.1.3
@@ -24787,7 +24778,7 @@ snapshots:
 
   spawndamnit@3.0.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       signal-exit: 4.1.0
 
   spawno@2.1.2:
@@ -25074,13 +25065,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@7.5.22:
-    dependencies:
-      '@isaacs/fs-minipass': 4.0.1
-      chownr: 3.0.0
-      minipass: 7.1.3
-      minizlib: 3.1.0
-      yallist: 5.0.0
+  tar@8.0.5: {}
 
   teex@1.0.1:
     dependencies:
@@ -25812,8 +25797,6 @@ snapshots:
   yallist@3.1.1: {}
 
   yallist@4.0.0: {}
-
-  yallist@5.0.0: {}
 
   yaml-tag@1.1.0:
     dependencies:
