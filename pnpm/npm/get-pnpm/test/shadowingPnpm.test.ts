@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -24,9 +25,15 @@ function pathEnv (dirs: string[]): string {
   return dirs.join(path.delimiter)
 }
 
+/** The environment with `pathValue` as its only PATH, however Windows spells the variable. */
+function withPath (pathValue: string): NodeJS.ProcessEnv {
+  const others = Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')
+  return { ...Object.fromEntries(others), PATH: pathValue }
+}
+
 describe('findShadowingPnpm', () => {
   test('nothing shadows without a PATH', () => {
-    assert.equal(findShadowingPnpm(tempRoot(), { pathEnv: undefined }), undefined)
+    assert.deepEqual(findShadowingPnpm(tempRoot(), { pathEnv: undefined }), [])
   })
 
   test('nothing shadows when the pnpm home bin comes first', () => {
@@ -36,14 +43,14 @@ describe('findShadowingPnpm', () => {
     const other = path.join(tempRoot(), 'other')
     writeExecutable(other, PNPM)
 
-    assert.equal(findShadowingPnpm(home, { pathEnv: pathEnv([bin, other]) }), undefined)
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: pathEnv([bin, other]) }), [])
   })
 
   test('nothing shadows when no pnpm is on the PATH', () => {
     const empty = path.join(tempRoot(), 'empty')
     fs.mkdirSync(empty)
 
-    assert.equal(findShadowingPnpm(tempRoot(), { pathEnv: pathEnv([empty]) }), undefined)
+    assert.deepEqual(findShadowingPnpm(tempRoot(), { pathEnv: pathEnv([empty]) }), [])
   })
 
   test('a pnpm ahead of the pnpm home bin shadows it', () => {
@@ -53,22 +60,22 @@ describe('findShadowingPnpm', () => {
     const other = path.join(tempRoot(), 'other')
     const executable = writeExecutable(other, PNPM)
 
-    assert.deepEqual(findShadowingPnpm(home, { pathEnv: pathEnv([other, bin]) }), {
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: pathEnv([other, bin]) }), [{
       executable,
       origin: 'unknown',
       binOnPath: true,
-    })
+    }])
   })
 
   test('a pnpm shadows a pnpm home bin that is not on the PATH yet', () => {
     const other = path.join(tempRoot(), 'other')
     const executable = writeExecutable(other, PNPM)
 
-    assert.deepEqual(findShadowingPnpm(tempRoot(), { pathEnv: pathEnv([other]) }), {
+    assert.deepEqual(findShadowingPnpm(tempRoot(), { pathEnv: pathEnv([other]) }), [{
       executable,
       origin: 'unknown',
       binOnPath: false,
-    })
+    }])
   })
 
   // The v10 layout links `pnpm` straight into the pnpm home directory; that is
@@ -77,7 +84,7 @@ describe('findShadowingPnpm', () => {
     const home = tempRoot()
     writeExecutable(home, PNPM)
 
-    assert.equal(findShadowingPnpm(home, { pathEnv: pathEnv([home]) }), undefined)
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: pathEnv([home]) }), [])
   })
 
   test('a symlink into the pnpm home bin is pnpm itself', () => {
@@ -88,7 +95,7 @@ describe('findShadowingPnpm', () => {
     fs.mkdirSync(links)
     fs.symlinkSync(executable, path.join(links, PNPM))
 
-    assert.equal(findShadowingPnpm(home, { pathEnv: pathEnv([links, bin]) }), undefined)
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: pathEnv([links, bin]) }), [])
   })
 
   test('looks up every PATHEXT extension on Windows', () => {
@@ -96,7 +103,7 @@ describe('findShadowingPnpm', () => {
     const executable = writeExecutable(other, 'pnpm.CMD')
 
     assert.equal(
-      findShadowingPnpm(tempRoot(), { pathEnv: other, platform: 'win32', pathExt: '.EXE;.CMD' })?.executable,
+      findShadowingPnpm(tempRoot(), { pathEnv: other, platform: 'win32', pathExt: '.EXE;.CMD' })[0]?.executable,
       path.join(other, 'pnpm.CMD')
     )
     assert.equal(fs.existsSync(executable), true)
@@ -107,9 +114,106 @@ describe('findShadowingPnpm', () => {
     const executable = writeExecutable(other, 'pnpm.cmd')
 
     assert.equal(
-      findShadowingPnpm(tempRoot(), { pathEnv: other, platform: 'win32', pathExt: '.EXE;.CMD' })?.executable,
+      findShadowingPnpm(tempRoot(), { pathEnv: other, platform: 'win32', pathExt: '.EXE;.CMD' })[0]?.executable,
       executable
     )
+  })
+
+  test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const bin = path.join(home, 'bin')
+    writeExecutable(bin, 'pnpm.cmd')
+    for (const name of ['existing shim', 'existing;shim']) {
+      const directory = path.join(root, name)
+      const executable = writeExecutable(directory, 'pnpm.cmd')
+      const matches = findShadowingPnpm(home, {
+        pathEnv: `"${directory}";"${bin}"`,
+        platform: 'win32',
+        pathExt: '.CMD',
+      })
+      assert.deepEqual(matches, [{
+        executable,
+        origin: 'unknown',
+        binOnPath: true,
+        shell: 'Command Prompt',
+      }])
+      assert.match(renderShadowingPnpmWarning(matches[0], home), /"pnpm" in Command Prompt/)
+    }
+  })
+
+  test('keeps both matches when a quoted directory changes the Windows PATH lookup', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const quoted = path.join(root, 'quoted shim')
+    const other = path.join(root, 'other shim')
+    const bin = path.join(home, 'bin')
+    const commandPromptShim = writeExecutable(quoted, 'pnpm.cmd')
+    const powerShellShim = writeExecutable(other, 'pnpm.cmd')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `"${quoted}";${other};${bin}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }), [{
+      executable: commandPromptShim,
+      origin: 'unknown',
+      binOnPath: true,
+      shell: 'Command Prompt',
+    }, {
+      executable: powerShellShim,
+      origin: 'unknown',
+      binOnPath: true,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('reports a plain warning when a quoted Windows PATH directory changes nothing', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const other = path.join(root, 'other shim')
+    const bin = path.join(home, 'bin')
+    const executable = writeExecutable(other, 'pnpm.cmd')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `${other};"${path.join(root, 'no shim')}";${bin}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }), [{
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+    }])
+  })
+
+  describe('on Windows', { skip: process.platform !== 'win32' }, () => {
+    for (const name of ['existing shim', 'existing;shim']) {
+      test(`warns about the pnpm found by each shell when a quoted "${name}" directory changes the lookup`, () => {
+        const root = tempRoot()
+        const home = path.join(root, 'home')
+        const bin = path.join(home, 'bin')
+        writeExecutable(bin, 'pnpm.cmd', '@echo own\r\n')
+        const commandPromptShim = writeExecutable(path.join(root, name), 'pnpm.cmd', '@echo quoted\r\n')
+        const powerShellShim = writeExecutable(path.join(root, 'unquoted shim'), 'pnpm.cmd', '@echo unquoted\r\n')
+        const system32 = path.join(process.env.SystemRoot!, 'System32')
+        const quotedPath = `"${path.dirname(commandPromptShim)}";${path.dirname(powerShellShim)};${bin};${system32}`
+        const runPnpm = (shell: string, args: string[]): string =>
+          execFileSync(shell, [...args, 'pnpm'], { cwd: root, env: withPath(quotedPath), encoding: 'utf8' }).trim()
+
+        assert.equal(runPnpm(path.join(system32, 'cmd.exe'), ['/d', '/c']), 'quoted')
+        assert.equal(
+          runPnpm(path.join(system32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command']),
+          'unquoted'
+        )
+
+        const matches = findShadowingPnpm(home, { pathEnv: quotedPath })
+        const warnings = matches.map((match) => renderShadowingPnpmWarning(match, home)).join('\n')
+        assert.ok(warnings.includes(`"pnpm" in Command Prompt is ${commandPromptShim}`), warnings)
+        assert.ok(warnings.includes(`"pnpm" in PowerShell is ${powerShellShim}`), warnings)
+      })
+    }
   })
 })
 
