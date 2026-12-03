@@ -47,10 +47,7 @@ use super::{
     build_project_manifests_list,
     configured_or_discovered_workspace_dir,
 };
-use normalized_manifests::{
-    compared_manifests,
-    override_normalized_manifests,
-};
+use normalized_manifests::override_normalized_manifests;
 
 /// Inputs for [`wanted_lockfile_satisfies_workspace`].
 pub struct WantedLockfileSatisfactionCheck<'a> {
@@ -258,7 +255,10 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
         parse_config_overrides(opts.freshness.config, opts.freshness.catalogs).ok()?;
     let overrider = settings::freshness_overrider(&opts.freshness, parsed_overrides.as_deref());
     let normalized = override_normalized_manifests(opts.freshness.manifests, overrider.as_deref());
-    let manifests = compared_manifests(opts.freshness.manifests, normalized.as_deref());
+    let manifests: Vec<_> = normalized
+        .iter()
+        .map(|(importer_id, manifest)| (importer_id.clone(), manifest.as_ref()))
+        .collect();
     let candidate = crate::fast_update_compose::try_compose_fast_updates(
         lockfile,
         &manifests,
