@@ -18,7 +18,6 @@ fn user(name: &str) -> SessionUser {
     SessionUser { user_id: name.to_string(), teams: Vec::new(), binding: None }
 }
 
-/// The session of a sign-in of `name` with `lifetime`, held by `state`.
 fn sign_in(state: &OidcState, name: &str, lifetime: Duration) -> String {
     let token_expiration = Timestamp::now().as_second() + 2 * HOUR;
     state
@@ -27,7 +26,6 @@ fn sign_in(state: &OidcState, name: &str, lifetime: Duration) -> String {
         .token
 }
 
-/// The record of a session of `name` with the token `token`.
 fn record(token: &str, name: &str) -> SessionRecord {
     let now = Timestamp::now().as_second();
     SessionRecord {
@@ -194,7 +192,6 @@ fn a_change_older_than_the_stored_sessions_applied_adds_nothing() {
     assert!(state.session("pnpr_oidc_new").is_ok());
 }
 
-/// Applying the same stored sessions twice keeps them.
 #[test]
 fn stored_sessions_applied_again_at_their_generation_are_kept() {
     let state = state();

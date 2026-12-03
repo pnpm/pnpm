@@ -32,7 +32,6 @@ impl From<SessionRecord> for Session {
     }
 }
 
-/// The sessions held, by key.
 #[derive(Default)]
 pub(super) struct HeldSessions {
     entries: HashMap<String, Held>,
@@ -62,7 +61,6 @@ impl HeldSessions {
         self.entries.get(key)?.session.as_ref()
     }
 
-    /// How many sessions are held.
     pub(super) fn len(&self) -> usize {
         self.entries
             .values()

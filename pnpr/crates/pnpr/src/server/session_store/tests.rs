@@ -365,7 +365,6 @@ async fn a_stored_session_is_held_as_far_as_the_config_still_backs_it() {
     assert!(through_scim.is_none(), "the provider binds through `users`");
 }
 
-/// A sign-in that finishes while the password changes ends with the change.
 #[tokio::test]
 async fn a_password_change_ends_the_sessions_from_before_and_during_it() {
     let deployment = Deployment::new().await;
