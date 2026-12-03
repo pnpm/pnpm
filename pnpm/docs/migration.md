@@ -36,3 +36,7 @@ pnpm caches a dependency build that changes no files in its package. Other insta
 ### Optional peers come only from the project
 
 A project gets a missing optional peer only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies it, even with `dedupePeerDependents: true`. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`. A lockfile from pnpm 12 keeps such peers until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
+
+### `scriptsPrependNodePath` is no longer recognized
+
+pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.
