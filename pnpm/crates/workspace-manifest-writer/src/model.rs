@@ -94,6 +94,7 @@ impl MapSections {
 #[derive(Default)]
 pub(crate) struct ManifestDocument {
     pub(crate) sections: MapSections,
+    has_bom: bool,
     text: String,
     aliases: pnpm_yaml_document_sync::ScalarAliases,
     pub(crate) keys: Vec<String>,
@@ -224,11 +225,15 @@ impl Manifest {
     /// empty manifest. An explicit null root is rejected because the edits
     /// require a mapping.
     pub(crate) fn parse(original: Option<&str>) -> Result<Self, Box<serde_saphyr::Error>> {
-        let text = original.unwrap_or_default().to_string();
+        let original = original.unwrap_or_default();
+        let (has_bom, text) = match original.strip_prefix('\u{feff}') {
+            Some(text) => (true, text.to_string()),
+            None => (false, original.to_string()),
+        };
 
         if text.trim().is_empty() {
             return Ok(Manifest {
-                document: crate::model::ManifestDocument { text, ..Default::default() },
+                document: ManifestDocument { has_bom, text, ..Default::default() },
                 ..Manifest::default()
             });
         }
@@ -245,7 +250,7 @@ impl Manifest {
             patched_dependencies: data.patched_dependencies,
             overrides,
             non_scalar_overrides,
-            document: ManifestDocument::from_source(text, sections)?,
+            document: ManifestDocument::from_source(text, sections, has_bom)?,
             catalogs: crate::model::CatalogEntries {
                 default: data.catalog.map(DefaultCatalog::into_entries),
                 named: data.catalogs,
@@ -325,7 +330,11 @@ fn split_overrides(
 }
 
 impl ManifestDocument {
-    fn from_source(text: String, sections: MapSections) -> Result<Self, Box<serde_saphyr::Error>> {
+    fn from_source(
+        text: String,
+        sections: MapSections,
+        has_bom: bool,
+    ) -> Result<Self, Box<serde_saphyr::Error>> {
         let top_level_keys = parse_top_level_keys(&text)?;
         let blank_line_style = crate::edit::uses_blank_line_style(&text, &top_level_keys);
 
@@ -335,6 +344,7 @@ impl ManifestDocument {
 
         Ok(Self {
             sections,
+            has_bom,
             text: expanded,
             aliases,
             keys: top_level_keys,
@@ -352,10 +362,13 @@ impl ManifestDocument {
     }
 
     pub(crate) fn into_text(self) -> Result<String, Box<yamlpatch::Error>> {
-        let text = self.aliases.restore(&self.text)?;
-        if text == self.original {
-            return Ok(text);
+        let mut text = self.aliases.restore(&self.text)?;
+        if text != self.original {
+            text = crate::render::AddedQuotes::detect(&self.original).apply(text);
         }
-        Ok(crate::render::AddedQuotes::detect(&self.original).apply(text))
+        if self.has_bom {
+            text.insert(0, '\u{feff}');
+        }
+        Ok(text)
     }
 }

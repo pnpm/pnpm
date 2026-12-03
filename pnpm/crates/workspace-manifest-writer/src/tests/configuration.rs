@@ -184,3 +184,24 @@ fn catalog_alias_edits_update_nested_options_and_clear_shadowed_values() {
         }
     }
 }
+
+#[test]
+fn updates_and_removes_the_first_setting_without_losing_the_bom() {
+    let updated = crate::edit_manifest_field(
+        Some("\u{feff}nodeVersion: \"22.0.0\"\npackages: []\n"),
+        "nodeVersion",
+        &serde_json::json!("24.0.0"),
+    )
+    .expect("update the first setting");
+    let crate::ManifestEdit::Write(updated) = updated else {
+        panic!("expected updated manifest");
+    };
+    assert!(updated.starts_with('\u{feff}'), "{updated:?}");
+    let data: serde_json::Value = serde_saphyr::from_str(&updated).expect("parse updated manifest");
+    assert_eq!(data, serde_json::json!({"nodeVersion": "24.0.0", "packages": []}));
+    assert_eq!(
+        crate::edit_manifest_field(Some(&updated), "nodeVersion", &serde_json::Value::Null)
+            .expect("remove the setting"),
+        crate::ManifestEdit::Write("\u{feff}packages: []\n".to_string()),
+    );
+}

@@ -20,6 +20,8 @@ use serde_saphyr::granit_parser::{
 };
 use yamlpath::Document;
 
+const BYTE_ORDER_MARK: char = '\u{feff}';
+
 /// Decode a manifest, coercing scalar mapping keys to JSON property names.
 pub fn parse(text: &str) -> Result<Value, Box<Error>> {
     let value: Option<yaml_serde::Value> = serde_saphyr::from_str(text)
@@ -68,8 +70,18 @@ fn json_mapping(mapping: yaml_serde::Mapping) -> Result<Value, Box<Error>> {
 }
 
 /// Synchronize a YAML document with a JSON-compatible value, preserving existing
-/// mapping order and appending new keys.
+/// mapping order and appending new keys. A leading byte order mark stays first.
 pub fn sync(text: &str, value: &Value) -> Result<String, Box<Error>> {
+    // `yamlpath` cannot query a document that starts with a byte order mark.
+    let Some(document) = text.strip_prefix(BYTE_ORDER_MARK) else {
+        return sync_document(text, value);
+    };
+    let mut synced = sync_document(document, value)?;
+    synced.insert(0, BYTE_ORDER_MARK);
+    Ok(synced)
+}
+
+fn sync_document(text: &str, value: &Value) -> Result<String, Box<Error>> {
     let original = parse(text)?;
     if original == *value {
         return Ok(text.to_string());
