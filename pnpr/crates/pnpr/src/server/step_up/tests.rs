@@ -17,6 +17,7 @@ use axum::{
 use pnpr_auth::{
     AuthState,
     oidc::{
+        SessionBinding,
         SessionLimits,
         SessionUser,
     },
@@ -37,7 +38,7 @@ auth:
       login:
         users:
           - subject: subject-1
-            userId: placeholder
+            userId: ACCOUNT
 ";
 
 const HOUR: i64 = 3600;
@@ -52,16 +53,16 @@ struct Registry {
 
 impl Registry {
     async fn start() -> Self {
+        let auth = AuthState::in_memory();
+        let account = auth.users.provision_user("alice").await.unwrap();
         let directory = tempfile::TempDir::new().unwrap();
         let path = directory.path().join("config.yaml");
-        std::fs::write(&path, CONFIG).unwrap();
+        std::fs::write(&path, CONFIG.replace("ACCOUNT", &account)).unwrap();
         let config = pnpr_fixtures::load_seeded_config(
             &path,
             "127.0.0.1:0".parse::<SocketAddr>().unwrap(),
             Some("https://registry.example".to_string()),
         );
-        let auth = AuthState::in_memory();
-        let account = auth.users.provision_user("alice").await.unwrap();
         let (state, router) = state_and_router(config, auth, None).unwrap();
         Registry { state, router, account, directory }
     }
@@ -74,7 +75,10 @@ impl Registry {
             expires: now + 24 * HOUR,
             writes_until: write_window.map(|window| now + window),
         };
-        let user = SessionUser { user_id: user_id.to_string(), teams: Vec::new() };
+        let binding =
+            SessionBinding { provider: "company".to_string(), subject: "subject-1".to_string() };
+        let user =
+            SessionUser { user_id: user_id.to_string(), teams: Vec::new(), binding: Some(binding) };
         self.state.inner.identity.oidc.issue_session_for_tests(user, limits).unwrap()
     }
 

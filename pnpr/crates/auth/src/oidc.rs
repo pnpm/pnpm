@@ -152,6 +152,17 @@ pub struct SessionUser {
     pub user_id: String,
     /// The team grants the session's groups claim earned at sign-in.
     pub teams: Vec<OidcTeamGrant>,
+    /// What bound the sign-in to the account. `None` only for a session no
+    /// sign-in issued.
+    pub binding: Option<SessionBinding>,
+}
+
+/// The provider a session signed in through and the subject it verified,
+/// which a stored session is checked against when it is read back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionBinding {
+    pub provider: String,
+    pub subject: String,
 }
 
 pub struct LoginStart {

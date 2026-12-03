@@ -12,6 +12,7 @@ use super::{
     OidcWorkload,
     Provider,
     Result,
+    SessionBinding,
     SessionUser,
     Value,
     rejected,
@@ -41,29 +42,36 @@ pub(super) fn bound_user<SubjectBinding: AsRef<str>>(
     let payload = token_payload(&token.to_string())?;
     validate_claims(config, &payload)?;
     let login = config.login.as_ref().ok_or_else(rejected)?;
-    let subject_binding = if login.scim {
-        let subject = payload
-            .get("sub")
-            .and_then(Value::as_str)
-            .filter(|subject| !subject.is_empty())
-            .ok_or_else(rejected)?;
-        if config.workloads
-            .iter()
-            .any(|workload| workload.identity.subject == subject)
-        {
-            return Err(rejected());
-        }
-        Some(resolve_subject(subject)?)
+    let (user_id, subject, subject_binding) = if login.scim {
+        let subject = scim_subject(config, &payload)?;
+        let resolved = resolve_subject(subject)?;
+        (resolved.as_ref().to_string(), subject.to_string(), Some(resolved))
     } else {
-        None
-    };
-    let user_id = if let Some(binding) = &subject_binding {
-        binding.as_ref().to_string()
-    } else {
-        unique_binding(login.users.iter(), &payload)?.user_id.clone()
+        let binding = unique_binding(login.users.iter(), &payload)?;
+        (binding.user_id.clone(), binding.subject.clone(), None)
     };
     let teams = super::groups::granted_teams(login, &payload);
-    Ok((SessionUser { user_id, teams }, subject_binding))
+    let binding = Some(SessionBinding { provider: config.name.clone(), subject });
+    Ok((SessionUser { user_id, teams, binding }, subject_binding))
+}
+
+/// The subject a SCIM-bound login verified, which no workload may share.
+fn scim_subject<'payload>(
+    config: &OidcProvider,
+    payload: &'payload Value,
+) -> Result<&'payload str> {
+    let subject = payload
+        .get("sub")
+        .and_then(Value::as_str)
+        .filter(|subject| !subject.is_empty())
+        .ok_or_else(rejected)?;
+    if config.workloads
+        .iter()
+        .any(|workload| workload.identity.subject == subject)
+    {
+        return Err(rejected());
+    }
+    Ok(subject)
 }
 
 pub(super) fn token_verifier(

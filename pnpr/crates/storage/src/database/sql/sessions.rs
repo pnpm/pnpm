@@ -23,6 +23,10 @@ pub struct StoredSession {
     /// The hash of the session's token.
     pub key: String,
     pub user_id: String,
+    /// The OIDC provider the session signed in through.
+    pub provider: String,
+    /// The subject that sign-in verified.
+    pub subject: String,
     pub expires_at: i64,
     pub writes_until: i64,
     /// The team grants of the session, encoded by the caller.
@@ -51,7 +55,7 @@ impl Storage {
             }
             let sessions = connection
                 .query(
-                    "SELECT session_key, user_id, expires_at, writes_until, teams
+                    "SELECT session_key, user_id, provider, subject, expires_at, writes_until, teams
                          FROM sessions WHERE expires_at > ?1 ORDER BY session_key",
                     params![now],
                 )?
@@ -83,11 +87,14 @@ impl Storage {
             }
             for session in &written {
                 transaction.execute(
-                    "INSERT INTO sessions (session_key, user_id, expires_at, writes_until, teams)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO sessions
+                         (session_key, user_id, provider, subject, expires_at, writes_until, teams)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                     params![
                         &session.key,
                         &session.user_id,
+                        &session.provider,
+                        &session.subject,
                         session.expires_at,
                         session.writes_until,
                         &session.teams,
@@ -140,8 +147,10 @@ fn session_from_row(mut row: Row) -> Result<StoredSession> {
     Ok(StoredSession {
         key: row.get(0)?,
         user_id: row.get(1)?,
-        expires_at: row.get(2)?,
-        writes_until: row.get(3)?,
-        teams: row.get(4)?,
+        provider: row.get(2)?,
+        subject: row.get(3)?,
+        expires_at: row.get(4)?,
+        writes_until: row.get(5)?,
+        teams: row.get(6)?,
     })
 }

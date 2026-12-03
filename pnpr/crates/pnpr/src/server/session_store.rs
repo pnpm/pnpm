@@ -8,7 +8,10 @@
 //! change cannot publish its older copy after it.
 //!
 //! A SCIM write that ends an account's sessions removes their rows in its
-//! own transaction, so those paths only drop them from memory.
+//! own transaction, so those paths only drop them from memory. A session
+//! read back is checked against the config, so a binding or a team grant
+//! removed from it ends with the next restart, as it did for sessions held
+//! only in memory.
 
 use super::{
     AppState,
@@ -18,10 +21,15 @@ use super::{
 use jiff::Timestamp;
 use pnpr_auth::oidc::{
     OidcState,
+    SessionBinding,
     SessionRecord,
     SessionUser,
 };
-use pnpr_config::oidc::OidcTeamGrant;
+use pnpr_config::oidc::{
+    OidcLogin,
+    OidcProvider,
+    OidcTeamGrant,
+};
 use pnpr_storage::database::StoredSession;
 use std::sync::{
     Mutex,
@@ -135,9 +143,10 @@ pub(super) async fn reload_sessions(state: &AppState) -> bool {
     let read = state.inner.storage.read_sessions(sessions.generation(), now());
     match read_with_deadline(read).await {
         Ok(Some(stored)) => {
+            let providers = &state.inner.config.identity.auth.oidc;
             let records = stored.sessions
                 .into_iter()
-                .filter_map(session_record)
+                .filter_map(|session| session_record(providers, session))
                 .collect();
             state.inner.identity.oidc.replace_stored_sessions(records);
             sessions.set_generation(stored.generation);
@@ -156,6 +165,9 @@ fn now() -> i64 {
 }
 
 fn stored_session(record: SessionRecord) -> Result<StoredSession, RegistryError> {
+    let binding = record.user.binding.ok_or_else(|| RegistryError::Internal {
+        reason: "a browser session that no sign-in issued cannot be stored".to_string(),
+    })?;
     let grants: Vec<(&str, &str)> = record.user.teams
         .iter()
         .map(|grant| (grant.group.as_str(), grant.team_id.as_str()))
@@ -166,12 +178,17 @@ fn stored_session(record: SessionRecord) -> Result<StoredSession, RegistryError>
         writes_until: record.writes_until,
         teams: serde_json::to_string(&grants)?,
         user_id: record.user.user_id,
+        provider: binding.provider,
+        subject: binding.subject,
     })
 }
 
-/// The record of a stored session. One whose team grants cannot be read is
-/// left out, which ends it here.
-fn session_record(stored: StoredSession) -> Option<SessionRecord> {
+/// The record of a stored session, as far as the config still backs it.
+/// `None` ends the session here: its provider no longer binds its subject to
+/// its account, or its team grants cannot be read. A team grant the provider
+/// no longer makes is dropped.
+fn session_record(providers: &[OidcProvider], stored: StoredSession) -> Option<SessionRecord> {
+    let login = bound_login(providers, &stored)?;
     let grants: Vec<(String, String)> = match serde_json::from_str(&stored.teams) {
         Ok(grants) => grants,
         Err(error) => {
@@ -179,14 +196,40 @@ fn session_record(stored: StoredSession) -> Option<SessionRecord> {
             return None;
         }
     };
+    let granted = login.groups
+        .as_ref()
+        .map(|groups| groups.teams.as_slice())
+        .unwrap_or_default();
     let teams = grants
         .into_iter()
         .map(|(group, team_id)| OidcTeamGrant { group, team_id })
+        .filter(|grant| granted.contains(grant))
         .collect();
+    let binding = SessionBinding { provider: stored.provider, subject: stored.subject };
     Some(SessionRecord {
         key: stored.key,
-        user: SessionUser { user_id: stored.user_id, teams },
+        user: SessionUser { user_id: stored.user_id, teams, binding: Some(binding) },
         expires: stored.expires_at,
         writes_until: stored.writes_until,
     })
+}
+
+/// The login of the provider `stored` signed in through, while it still
+/// binds the session's subject to its account. A SCIM-bound login is not
+/// checked here: the write that moves a user off its subject removes the
+/// user's sessions.
+fn bound_login<'config>(
+    providers: &'config [OidcProvider],
+    stored: &StoredSession,
+) -> Option<&'config OidcLogin> {
+    let login = providers
+        .iter()
+        .find(|provider| provider.name == stored.provider)?
+        .login
+        .as_ref()?;
+    let is_bound = login.scim
+        || login.users
+            .iter()
+            .any(|bound| bound.subject == stored.subject && bound.user_id == stored.user_id);
+    is_bound.then_some(login)
 }

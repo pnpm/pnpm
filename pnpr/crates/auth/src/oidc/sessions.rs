@@ -120,8 +120,8 @@ impl OidcState {
     }
 
     /// Let the session `raw` write again on the strength of `proof`, a
-    /// session its account signed in to since. `raw` takes the write window
-    /// and team grants of `proof`, and `proof` is revoked. Returns the
+    /// session its account signed in to since. `raw` takes the write window,
+    /// team grants, and binding of `proof`, and `proof` is revoked. Returns the
     /// account ID when `raw` was renewed.
     pub fn renew_session_writes(&self, raw: &str, proof: &str) -> Option<String> {
         if !proof.starts_with(SESSION_PREFIX) {
@@ -148,6 +148,7 @@ impl OidcState {
         let session = sessions.get_mut(&session_hash).expect("the session was just read");
         session.writes_until = proof.writes_until.min(session.expires);
         session.user.teams = proof.user.teams;
+        session.user.binding = proof.user.binding;
         Some(session.user.user_id.clone())
     }
 

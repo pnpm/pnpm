@@ -1,8 +1,11 @@
 -- The browser sessions OIDC sign-ins issue, by the hash of their token, so
--- they outlive a restart and reach every replica. Times are Unix seconds.
+-- they outlive a restart and reach every replica. `provider` and `subject`
+-- name the sign-in, to check against the config. Times are Unix seconds.
 CREATE TABLE IF NOT EXISTS sessions (
     session_key TEXT NOT NULL PRIMARY KEY,
     user_id TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    subject TEXT NOT NULL,
     expires_at INTEGER NOT NULL,
     writes_until INTEGER NOT NULL,
     teams TEXT NOT NULL

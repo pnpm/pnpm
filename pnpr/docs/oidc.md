@@ -114,7 +114,9 @@ database, so they outlive a restart. Other replicas follow the
 session, and stop accepting an ended one, within about ten seconds. The login
 flow itself stays on the replica that started it, so a multi-replica deployment
 needs affinity for the login flow and for the requests that follow it within
-that time. Sessions do not appear in `npm token list`. The
+that time. A restart ends the sessions of a `users` binding that was removed
+from the config, and drops the team memberships of a removed `groups.teams`
+grant. Sessions do not appear in `npm token list`. The
 [web UI](web-ui.md) lists these providers on its sign-in screen and returns to
 the UI after sign-in.
 

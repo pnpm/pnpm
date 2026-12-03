@@ -18,6 +18,8 @@ fn session(key: &str, user_id: &str, expires_at: i64) -> StoredSession {
     StoredSession {
         key: key.to_string(),
         user_id: user_id.to_string(),
+        provider: "company".to_string(),
+        subject: format!("subject-of-{user_id}"),
         expires_at,
         writes_until: expires_at.min(NOW + 60),
         teams: r#"[["eng","platform"]]"#.to_string(),

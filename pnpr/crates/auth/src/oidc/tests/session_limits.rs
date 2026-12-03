@@ -15,7 +15,7 @@ fn state() -> OidcState {
 }
 
 fn user(name: &str) -> SessionUser {
-    SessionUser { user_id: name.to_string(), teams: Vec::new() }
+    SessionUser { user_id: name.to_string(), teams: Vec::new(), binding: None }
 }
 
 /// A session of `name` that a sign-in just issued with `lifetime`.
@@ -80,7 +80,7 @@ fn a_newer_sign_in_of_the_account_renews_the_write_window() {
     let grant = OidcTeamGrant { group: "eng".to_string(), team_id: "platform".to_string() };
     let proof = state
         .issue_session(
-            SessionUser { user_id: "alice".to_string(), teams: vec![grant.clone()] },
+            SessionUser { user_id: "alice".to_string(), teams: vec![grant.clone()], binding: None },
             Timestamp::now().as_second() + 2 * HOUR,
             DAY,
             LoginReturn::Token,

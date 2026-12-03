@@ -67,7 +67,7 @@ async fn a_committed_password_error_revokes_browser_sessions_when_token_cleanup_
     let oidc = OidcState::new(&[], "https://example.test").unwrap();
     let session = oidc
         .issue_session(
-            SessionUser { user_id: id.clone(), teams: Vec::new() },
+            SessionUser { user_id: id.clone(), teams: Vec::new(), binding: None },
             jiff::Timestamp::now().as_second() + 60,
             pnpr_config::oidc::OidcLogin::DEFAULT_SESSION_LIFETIME,
             LoginReturn::Token,

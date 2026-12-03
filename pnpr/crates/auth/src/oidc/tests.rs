@@ -311,7 +311,8 @@ async fn discovers_caches_and_enforces_workload_bindings() {
 #[test]
 fn revoking_a_user_drops_only_that_users_sessions() {
     let state = OidcState::new(&[], "http://localhost").unwrap();
-    let user = |name: &str| SessionUser { user_id: name.to_string(), teams: Vec::new() };
+    let user =
+        |name: &str| SessionUser { user_id: name.to_string(), teams: Vec::new(), binding: None };
     let expires = Timestamp::now().as_second() + 60;
     let alice = state
         .issue_session(
@@ -354,7 +355,7 @@ fn revoking_a_user_drops_only_that_users_sessions() {
 #[test]
 fn sessions_expire_and_configuration_fails_closed() {
     let state = OidcState::new(&[], "http://localhost").unwrap();
-    let alice = || SessionUser { user_id: "alice".to_string(), teams: Vec::new() };
+    let alice = || SessionUser { user_id: "alice".to_string(), teams: Vec::new(), binding: None };
     assert!(
         state
             .issue_session(alice(), 0, OidcLogin::DEFAULT_SESSION_LIFETIME, LoginReturn::Token)
@@ -788,7 +789,7 @@ fn a_groups_claim_grants_the_teams_of_the_groups_it_lists() {
 #[test]
 fn a_handoff_code_redeems_its_session_once() {
     let state = OidcState::new(&[], "https://registry.example").unwrap();
-    let alice = SessionUser { user_id: "alice".to_string(), teams: Vec::new() };
+    let alice = SessionUser { user_id: "alice".to_string(), teams: Vec::new(), binding: None };
     let session = state
         .issue_session(
             alice,
