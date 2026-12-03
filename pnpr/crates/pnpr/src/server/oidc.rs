@@ -341,7 +341,7 @@ const WORKLOAD_PUBLISH_ROUTE: &str = "/-/pnpr/v0/publish";
 /// Where a workload stages the release archives its commit references, one
 /// archive per path segment below it, under the same bases as
 /// [`WORKLOAD_PUBLISH_ROUTE`].
-const WORKLOAD_ARCHIVES_ROUTE: &str = "/-/pnpr/v0/publish/archives";
+pub(super) const WORKLOAD_ARCHIVES_ROUTE: &str = "/-/pnpr/v0/publish/archives";
 
 pub(super) fn check_workload_request(
     workload: &pnpr_config::oidc::OidcWorkload,

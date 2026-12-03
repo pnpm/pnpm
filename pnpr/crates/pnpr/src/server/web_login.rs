@@ -82,6 +82,50 @@ fn build_login_urls(
     )
 }
 
+/// A started CLI web login: where the user signs in, where the CLI polls,
+/// and the `npm-notice` that tells the user the code to type.
+pub(super) struct WebLoginStart {
+    pub(super) login_url: String,
+    pub(super) done_url: String,
+    pub(super) notice: HeaderValue,
+}
+
+/// Start a CLI web login for the client at `ip_address`, addressed through
+/// `registry`. With `renews`, its sign-in is to renew that browser session.
+/// `Err` is the response that refuses it.
+pub(super) fn start_web_login(
+    state: &AppState,
+    registry: Option<&str>,
+    renews: Option<&str>,
+    (ip_address, peer_ip): (Option<IpAddr>, Option<IpAddr>),
+) -> Result<WebLoginStart, Response> {
+    if login_providers(state).is_empty() {
+        return Err(not_found());
+    }
+    if let Err(retry_after) =
+        state.inner.identity.login_rate_limiter.check_and_record_web_login(ip_address, peer_ip)
+    {
+        return Err(super::user_accounts::login_throttled_response(state, retry_after));
+    }
+    let oidc = &state.inner.identity.oidc;
+    let tokens = match renews {
+        Some(session) => oidc.create_renewal_web_login(session),
+        None => oidc.create_web_login(),
+    }
+    .map_err(IntoResponse::into_response)?;
+    let (login_url, done_url) =
+        build_login_urls(&state.inner.config.http.public_url(), registry, &tokens);
+    let notice = format!("Enter the code {} in the browser to sign in", tokens.user_code);
+    let notice = HeaderValue::from_str(&notice)
+        .map_err(|_| {
+            pnpr_error::RegistryError::Internal {
+                reason: "invalid web login user code".to_string(),
+            }
+            .into_response()
+        })?;
+    Ok(WebLoginStart { login_url, done_url, notice })
+}
+
 /// `POST /-/v1/login` or `POST /~{registry}/-/v1/login`: initiate CLI web
 /// login. The `npm-notice` header carries the user code to type on the
 /// `loginUrl` page.
@@ -91,35 +135,18 @@ pub(crate) async fn post_v1_login(
     client_ip: ClientIpExtension,
     peer_addr: PeerAddrExtension,
 ) -> Response {
-    if login_providers(&state).is_empty() {
-        return not_found();
-    }
-    let (ip_address, peer_ip) = resolve_rate_limit_ips(client_ip, peer_addr);
-    if let Err(retry_after) =
-        state.inner.identity.login_rate_limiter.check_and_record_web_login(ip_address, peer_ip)
-    {
-        return super::user_accounts::login_throttled_response(&state, retry_after);
-    }
-    let tokens = match state.inner.identity.oidc.create_web_login() {
-        Ok(tokens) => tokens,
-        Err(err) => return err.into_response(),
-    };
-    let (login_url, done_url) =
-        build_login_urls(&state.inner.config.http.public_url(), registry.as_deref(), &tokens);
-    let notice = format!("Enter the code {} in the browser to sign in", tokens.user_code);
-    let Ok(notice) = HeaderValue::from_str(&notice) else {
-        return pnpr_error::RegistryError::Internal {
-            reason: "invalid web login user code".to_string(),
-        }
-        .into_response();
+    let ips = resolve_rate_limit_ips(client_ip, peer_addr);
+    let login = match start_web_login(&state, registry.as_deref(), None, ips) {
+        Ok(login) => login,
+        Err(refusal) => return refusal,
     };
     private_no_cache(
         (
             StatusCode::ACCEPTED,
-            [("npm-notice", notice)],
+            [("npm-notice", login.notice)],
             Json(json!({
-                "loginUrl": login_url,
-                "doneUrl": done_url,
+                "loginUrl": login.login_url,
+                "doneUrl": login.done_url,
             })),
         )
             .into_response(),

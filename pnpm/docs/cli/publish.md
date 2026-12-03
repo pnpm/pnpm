@@ -250,7 +250,7 @@ pnpm publish --no-git-checks
 
 If the registry requests OTP and you have not provided it via the environment variable or the `--otp` flag, pnpm will prompt you directly for an OTP code.
 
-If the registry requests web-based authentication, pnpm will print a scannable QR code along with the URL.
+If the registry requests web-based authentication, pnpm will print a scannable QR code along with the URL. Since v12.27.0, pnpm first prints the registry's `npm-notice` messages. Some registries use them to show a verification code that you confirm in the browser.
 
 ### --provenance
 

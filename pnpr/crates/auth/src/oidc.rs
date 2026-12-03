@@ -2,6 +2,7 @@ pub use handoffs::HANDOFF_TTL;
 pub use sessions::{
     LoginReturn,
     LoginSession,
+    SessionLimits,
 };
 pub use web_login::{
     WEB_LOGIN_TTL,
@@ -90,6 +91,7 @@ use p256::ecdsa::{
 };
 use pnpr_config::oidc::{
     OidcBinding,
+    OidcLogin,
     OidcProvider,
     OidcTeamGrant,
     OidcWorkload,
@@ -252,7 +254,10 @@ impl OidcState {
         if consumed.contains_key(&login.state_hash) || consumed.len() >= MAX_ENTRIES {
             return Err(rejected());
         }
-        let session = self.issue_session(user, expiration, login.returns_to)?;
+        let lifetime = provider.config.login
+            .as_ref()
+            .map_or(OidcLogin::DEFAULT_SESSION_LIFETIME, |login| login.session_lifetime);
+        let session = self.issue_session(user, expiration, lifetime, login.returns_to)?;
         consumed.insert(login.state_hash, login.expires);
         Ok(session)
     }

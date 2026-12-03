@@ -23,6 +23,7 @@ use crate::{
         global_info,
         global_warn,
     },
+    npm_notices::report_npm_notices,
     poll_for_web_auth_token::{
         WebAuthFetchOptions,
         WebAuthTokenPollParams,
@@ -45,6 +46,17 @@ pub struct OtpErrorBody {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct OtpChallenge {
     pub body: Option<OtpErrorBody>,
+    /// The [`npm_notices`](pnpm_network::npm_notices) of the response that carried
+    /// the challenge, shown before the user is asked to authenticate.
+    pub notices: Vec<String>,
+}
+
+impl OtpChallenge {
+    #[must_use]
+    pub fn with_notices(mut self, notices: Vec<String>) -> Self {
+        self.notices = notices;
+        self
+    }
 }
 
 /// Implemented by an operation's error type so [`with_otp_handling`] can
@@ -68,10 +80,11 @@ pub fn otp_challenge_from_unauthorized_body(body: &[u8]) -> Option<OtpChallenge>
                 auth_url: auth_url.as_str().map(str::to_owned),
                 done_url: done_url.as_str().map(str::to_owned),
             }),
+            notices: Vec::new(),
         });
     }
     if String::from_utf8_lossy(body).to_ascii_lowercase().contains("one-time pass") {
-        return Some(OtpChallenge { body: None });
+        return Some(OtpChallenge::default());
     }
     None
 }
@@ -109,7 +122,7 @@ impl SyntheticOtpError {
 
 impl OtpError for SyntheticOtpError {
     fn as_otp_challenge(&self) -> Option<OtpChallenge> {
-        Some(OtpChallenge { body: self.body.clone() })
+        Some(OtpChallenge { body: self.body.clone(), notices: Vec::new() })
     }
 }
 
@@ -320,6 +333,7 @@ where
     Reporter: self::Reporter,
     Error: Diagnostic + 'static,
 {
+    report_npm_notices::<Reporter>(&challenge.notices);
     if !Sys::stdin_is_tty() || !Sys::stdout_is_tty() {
         return Err(WithOtpError::NonInteractive(OtpNonInteractiveError::new(challenge.body)));
     }
