@@ -32,7 +32,7 @@ catalog:
   # npm-packlist 11.x requires Node.js ^22.22.2 || ^24.15.0 || >=26.0.0, above
   # pnpm's supported floor of Node.js >=22.13.
   npm-packlist: 10.0.4
-  playwright-core: ^1.65.1
+  playwright-core: ^1.65.2
   semver: ^7.8.6
   socks: ^2.8.11
   # The TypeScript 6.0 API, for typescript-eslint, which does not support
