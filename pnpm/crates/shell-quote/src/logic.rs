@@ -1,9 +1,11 @@
 //! What each shell reads from the text the crate root writes.
 
-use creusot_std::prelude::{
-    Seq,
-    logic,
-    variant,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        logic,
+        variant,
+    },
 };
 
 /// What `sh` reads from `word`, a run of single-quoted strings and `\'`:

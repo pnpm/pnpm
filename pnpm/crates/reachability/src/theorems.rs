@@ -8,11 +8,13 @@ use crate::{
     },
     reaching,
 };
-use creusot_std::prelude::{
-    Int,
-    ensures,
-    proof_assert,
-    requires,
+use creusot_std::{
+    logic::Int,
+    macros::{
+        ensures,
+        proof_assert,
+        requires,
+    },
 };
 
 /// A flagged node reaches a flagged node: itself.

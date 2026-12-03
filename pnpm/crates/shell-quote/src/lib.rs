@@ -16,12 +16,14 @@ pub mod lemmas;
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    invariant,
-    proof_assert,
-    snapshot,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        invariant,
+        proof_assert,
+        snapshot,
+    },
 };
 #[cfg(creusot)]
 use lemmas::{

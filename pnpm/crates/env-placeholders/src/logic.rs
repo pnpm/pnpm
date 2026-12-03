@@ -8,11 +8,15 @@ use crate::{
     OPEN,
     Placeholder,
 };
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    logic,
-    variant,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        logic,
+        variant,
+    },
 };
 use pnpm_creusot_models::utf8::is_boundary;
 

@@ -11,10 +11,12 @@ use super::logic::{
     well_formed,
 };
 use creusot_std::{
-    logic::such_that,
-    prelude::{
+    logic::{
         Int,
         Seq,
+        such_that,
+    },
+    macros::{
         ensures,
         logic,
         requires,

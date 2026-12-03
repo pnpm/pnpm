@@ -1,9 +1,11 @@
 //! [`split_first_char`]: the first character of a string and the rest.
 
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    extern_spec,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        extern_spec,
+    },
 };
 
 extern_spec! {

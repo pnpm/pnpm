@@ -6,11 +6,15 @@ use super::{
     Group,
     OPEN,
 };
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    logic,
-    variant,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        logic,
+        variant,
+    },
 };
 
 /// Whether `byte` is `(` or `)`.

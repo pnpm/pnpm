@@ -23,11 +23,13 @@ pub mod lemmas;
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    proof_assert,
-    requires,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        proof_assert,
+        requires,
+    },
 };
 #[cfg(creusot)]
 use pnpm_creusot_models as _;

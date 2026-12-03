@@ -5,12 +5,16 @@ use crate::{
     StronglyConnectedComponents,
     TarjanWalk,
 };
-use creusot_std::prelude::{
-    Int,
-    Invariant,
-    Seq,
-    logic,
-    variant,
+use creusot_std::{
+    invariant::Invariant,
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        logic,
+        variant,
+    },
 };
 
 /// The value a node's discovery index or component holds while it has none.

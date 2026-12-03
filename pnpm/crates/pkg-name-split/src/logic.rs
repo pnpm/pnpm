@@ -4,11 +4,11 @@ use crate::{
     KeyName,
     Scope,
 };
-use creusot_std::prelude::{
-    Invariant,
-    Seq,
-    View,
-    logic,
+use creusot_std::{
+    invariant::Invariant,
+    logic::Seq,
+    macros::logic,
+    model::View,
 };
 
 /// What a [`KeyName`] holds: a non-empty name with no `@` after its first

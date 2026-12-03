@@ -17,12 +17,14 @@ use super::logic::{
     with_child,
 };
 use crate::Shape;
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    logic,
-    requires,
-    variant,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        logic,
+        requires,
+        variant,
+    },
 };
 
 /// A non-empty `front` in front of `rest` starts as `front` does, and the

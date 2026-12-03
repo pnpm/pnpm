@@ -1,13 +1,17 @@
 //! What a glob matches, stated over characters.
 
 use crate::StarGlob;
-use creusot_std::prelude::{
-    Int,
-    Invariant,
-    Seq,
-    View,
-    logic,
-    variant,
+use creusot_std::{
+    invariant::Invariant,
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        logic,
+        variant,
+    },
+    model::View,
 };
 use pnpm_creusot_models::str_model::occurs_at;
 

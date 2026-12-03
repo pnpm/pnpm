@@ -21,7 +21,7 @@ pub mod lemmas;
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
+use creusot_std::macros::{
     ensures,
     invariant,
     proof_assert,

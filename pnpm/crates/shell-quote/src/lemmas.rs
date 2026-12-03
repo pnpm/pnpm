@@ -8,12 +8,14 @@ use super::logic::{
     sh_escaped,
     sh_read,
 };
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    logic,
-    requires,
-    variant,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        logic,
+        requires,
+        variant,
+    },
 };
 
 /// A character in front of `rest` is the first character, and `rest` the

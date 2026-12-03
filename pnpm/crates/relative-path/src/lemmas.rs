@@ -1,12 +1,16 @@
 //! The lemmas the proofs in the crate root call.
 
 use super::logic::joined;
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    ensures,
-    logic,
-    requires,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        ensures,
+        logic,
+        requires,
+    },
 };
 
 /// The first `count` of the first `count + 1` segments are the first `count`.

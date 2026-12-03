@@ -2,12 +2,16 @@
 //! too weak to be used.
 
 use crate::str_model::occurs_at;
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    ensures,
-    proof_assert,
-    requires,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        ensures,
+        proof_assert,
+        requires,
+    },
 };
 use pipe_trait::Pipe;
 use split_first_char::SplitFirstChar;

@@ -1,9 +1,11 @@
 //! The slice methods the verified crates call.
 
-use creusot_std::prelude::{
-    DeepModel,
-    ensures,
-    extern_spec,
+use creusot_std::{
+    macros::{
+        ensures,
+        extern_spec,
+    },
+    model::DeepModel,
 };
 
 extern_spec! {

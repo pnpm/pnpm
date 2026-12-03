@@ -16,13 +16,15 @@ pub mod lemmas;
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
-    Snapshot,
-    ensures,
-    invariant,
-    proof_assert,
-    requires,
-    snapshot,
+use creusot_std::{
+    macros::{
+        ensures,
+        invariant,
+        proof_assert,
+        requires,
+        snapshot,
+    },
+    snapshot::Snapshot,
 };
 #[cfg(creusot)]
 use logic::{
@@ -223,7 +225,7 @@ fn add_edges_from(adjacency: &[Vec<usize>], predecessors: &mut [Vec<usize>], fro
 }
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
+use creusot_std::logic::{
     Int,
     Seq,
 };

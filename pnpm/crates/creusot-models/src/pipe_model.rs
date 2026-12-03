@@ -3,7 +3,7 @@
 
 use core::ops::Deref;
 use creusot_std::{
-    prelude::{
+    macros::{
         ensures,
         extern_spec,
         requires,

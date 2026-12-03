@@ -15,17 +15,19 @@ pub mod logic;
 
 #[cfg(creusot)]
 use creusot_std::{
-    logic::such_that,
-    prelude::{
+    logic::{
         Int,
         Seq,
-        Snapshot,
+        such_that,
+    },
+    macros::{
         ensures,
         invariant,
         proof_assert,
         requires,
         snapshot,
     },
+    snapshot::Snapshot,
 };
 #[cfg(creusot)]
 use logic::{

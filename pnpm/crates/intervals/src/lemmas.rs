@@ -21,13 +21,17 @@ use crate::{
     Interval,
     Ordered,
 };
-use creusot_std::prelude::{
-    Int,
-    OrdLogic,
-    Seq,
-    ensures,
-    logic,
-    requires,
+use creusot_std::{
+    logic::{
+        Int,
+        OrdLogic,
+        Seq,
+    },
+    macros::{
+        ensures,
+        logic,
+        requires,
+    },
 };
 use std::cmp::Ordering;
 

@@ -12,13 +12,17 @@ use crate::{
         well_formed,
     },
 };
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    Snapshot,
-    ensures,
-    proof_assert,
-    requires,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        ensures,
+        proof_assert,
+        requires,
+    },
+    snapshot::Snapshot,
 };
 
 /// Every node of a [`StronglyConnectedComponents`] is labelled removed or
@@ -162,6 +166,6 @@ pub fn removed_node_shares_nothing_with_an_included_one(
     right: usize,
 ) -> bool {
     let components = StronglyConnectedComponents::compute(adjacency, removed);
-    creusot_std::prelude::proof_assert!(components.ids()[left@]@ == none());
+    proof_assert!(components.ids()[left@]@ == none());
     components.shares_component(left, right)
 }

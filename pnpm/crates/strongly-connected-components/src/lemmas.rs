@@ -4,7 +4,6 @@ use super::logic::{
     discovered_prefix,
     edges_descend,
     lists_popped,
-    lowered,
     none,
     reach_closed,
     reaches,
@@ -14,11 +13,12 @@ use super::logic::{
 };
 use crate::TarjanWalk;
 use creusot_std::{
-    logic::such_that,
-    prelude::{
+    logic::{
         Int,
         Seq,
-        Snapshot,
+        such_that,
+    },
+    macros::{
         check,
         ensures,
         logic,
@@ -26,6 +26,7 @@ use creusot_std::{
         requires,
         variant,
     },
+    snapshot::Snapshot,
 };
 
 #[logic]

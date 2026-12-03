@@ -1,10 +1,12 @@
 //! Paths through a graph given as adjacency lists, the terms the search's
 //! contract is stated in.
 
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    logic,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::logic,
 };
 
 /// Whether `list` holds `value`.

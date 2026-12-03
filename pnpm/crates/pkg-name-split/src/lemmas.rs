@@ -2,9 +2,11 @@
 //! each split is unique.
 
 use creusot_std::{
-    prelude::{
+    logic::{
         Int,
         Seq,
+    },
+    macros::{
         ensures,
         logic,
         requires,

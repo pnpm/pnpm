@@ -1,12 +1,16 @@
 //! The lemmas the proofs in the crate root call.
 
 use super::logic::is_placeholder;
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    ensures,
-    logic,
-    requires,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        ensures,
+        logic,
+        requires,
+    },
 };
 
 /// No other placeholder starts inside a placeholder, and one that starts

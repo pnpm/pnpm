@@ -22,15 +22,19 @@ pub mod lemmas;
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
-    DeepModel,
-    Int,
-    OrdLogic,
-    ensures,
-    invariant,
-    proof_assert,
-    requires,
-    snapshot,
+use creusot_std::{
+    logic::{
+        Int,
+        OrdLogic,
+    },
+    macros::{
+        ensures,
+        invariant,
+        proof_assert,
+        requires,
+        snapshot,
+    },
+    model::DeepModel,
 };
 #[cfg(creusot)]
 use pnpm_creusot_models as _;

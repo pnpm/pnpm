@@ -5,11 +5,13 @@ use crate::{
     Interval,
     Ordered,
 };
-use creusot_std::prelude::{
-    Int,
-    OrdLogic,
-    Seq,
-    logic,
+use creusot_std::{
+    logic::{
+        Int,
+        OrdLogic,
+        Seq,
+    },
+    macros::logic,
 };
 use std::cmp::Ordering;
 

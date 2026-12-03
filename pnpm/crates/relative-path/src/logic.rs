@@ -1,9 +1,11 @@
 //! The logic the contracts in the crate root are stated in.
 
-use creusot_std::prelude::{
-    Seq,
-    logic,
-    variant,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        logic,
+        variant,
+    },
 };
 use pnpm_creusot_models::str_model::is_ascii_letter;
 

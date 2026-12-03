@@ -6,13 +6,17 @@ use crate::{
     Scope,
     Shape,
 };
-use creusot_std::prelude::{
-    Int,
-    Invariant,
-    Seq,
-    View,
-    logic,
-    variant,
+use creusot_std::{
+    invariant::Invariant,
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        logic,
+        variant,
+    },
+    model::View,
 };
 
 impl View for Scope {

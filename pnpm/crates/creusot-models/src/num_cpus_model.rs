@@ -10,7 +10,7 @@
 //! The test runs on one machine only, so the bound rests on that reading of
 //! the code more than on the test.
 
-use creusot_std::prelude::{
+use creusot_std::macros::{
     ensures,
     extern_spec,
 };

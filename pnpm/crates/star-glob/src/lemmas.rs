@@ -11,10 +11,12 @@ use super::logic::{
     stars_after,
 };
 use creusot_std::{
-    logic::such_that,
-    prelude::{
+    logic::{
         Int,
         Seq,
+        such_that,
+    },
+    macros::{
         ensures,
         logic,
         requires,

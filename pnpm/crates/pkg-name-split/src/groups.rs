@@ -7,13 +7,15 @@
 pub mod logic;
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
-    Invariant,
-    ensures,
-    invariant,
-    logic,
-    proof_assert,
-    requires,
+use creusot_std::{
+    invariant::Invariant,
+    macros::{
+        ensures,
+        invariant,
+        logic,
+        proof_assert,
+        requires,
+    },
 };
 #[cfg(creusot)]
 use logic::{

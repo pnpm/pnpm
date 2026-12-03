@@ -14,14 +14,18 @@ use core::{
         ReverseSearcher,
     },
 };
-use creusot_std::prelude::{
-    Int,
-    Seq,
-    ensures,
-    extern_spec,
-    logic,
-    requires,
-    trusted,
+use creusot_std::{
+    logic::{
+        Int,
+        Seq,
+    },
+    macros::{
+        ensures,
+        extern_spec,
+        logic,
+        requires,
+        trusted,
+    },
 };
 
 /// A pattern that matches a set of characters: the patterns the [`str`]

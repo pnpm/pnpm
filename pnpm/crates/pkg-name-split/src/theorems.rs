@@ -15,11 +15,13 @@ use crate::{
     split_name_suffix,
     split_scope,
 };
-use creusot_std::prelude::{
-    Seq,
-    ensures,
-    proof_assert,
-    requires,
+use creusot_std::{
+    logic::Seq,
+    macros::{
+        ensures,
+        proof_assert,
+        requires,
+    },
 };
 
 /// A key written as `{name}@{suffix}` reads back as that name and suffix.

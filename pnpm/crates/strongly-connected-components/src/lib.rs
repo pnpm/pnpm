@@ -24,7 +24,7 @@
 //! The order a component lists its members in is tested, not proved.
 
 #[cfg(creusot)]
-use creusot_std::prelude::{
+use creusot_std::macros::{
     ensures,
     ghost,
     invariant,
