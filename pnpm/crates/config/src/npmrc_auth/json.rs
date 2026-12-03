@@ -140,12 +140,13 @@ pub fn is_json_auth_scope(scope: &str) -> bool {
     scope == DEFAULT_REGISTRY_SCOPE || is_package_scope(scope)
 }
 
-/// The `//host/path/` credential key an `_auth` registry URL authenticates,
-/// the key a token under that URL is matched by. Two `_auth` keys that share
-/// it hold the same credential, whatever their scheme.
+/// The scheme-less `//host/path/` credential key of the registry a token
+/// under the `_auth` URL `value` reaches, with the npm registry's aliases
+/// folded into one. Two `_auth` keys that share it authenticate the same
+/// registry.
 pub fn json_auth_credential_key(value: &str) -> Result<String, String> {
     let normalized = validate_json_auth_registry(value)?;
-    Ok(credential_key(value, &normalized))
+    Ok(canonicalize_npm_registry_url(&credential_key(value, &normalized)).into_owned())
 }
 
 fn credential_key(value: &str, normalized: &str) -> String {

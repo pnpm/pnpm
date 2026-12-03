@@ -158,6 +158,25 @@ _auth:
 }
 
 #[test]
+fn a_scoped_login_to_the_npm_registry_drops_the_token_under_its_http_alias() {
+    let document = "\
+_auth:
+  http://registry.npmjs.com/:
+    '@acme': { authToken: stale-token }
+  https://other.example/:
+    '@acme': { authToken: other-token }
+";
+
+    let fields = login_fields(Some(document), "https://registry.npmjs.org/", Some("@acme"))
+        .expect("the document parses");
+
+    assert_eq!(
+        field(&fields, "_auth"),
+        Some(json!({ "https://other.example/": { "@acme": { "authToken": "other-token" } } })),
+    );
+}
+
+#[test]
 fn a_route_joins_the_registry_s_existing_declaration() {
     let document = "\
 registries:

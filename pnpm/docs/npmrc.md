@@ -171,8 +171,8 @@ Entries from `pnpm_config__auth` also route packages to their URL:
 
 These routes override the `registry` and `registries` settings, so CI can use
 them to force a proxy registry. Only `--registry` and `--@scope:registry` on
-the command line, and the `PNPM_CONFIG_REGISTRY` environment variable, win over
-them. If the variable holds several `"@"` entries
+the command line win over them. `PNPM_CONFIG_REGISTRY` replaces only the
+default route. If the variable holds several `"@"` entries
 and a setting names the default registry, pnpm keeps the entry for that
 registry, or the setting if no entry matches.
 

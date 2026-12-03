@@ -11,10 +11,7 @@
 //! through its own capability seam, so the merge rules are testable without
 //! a filesystem.
 
-use pnpm_config::{
-    json_auth_credential_key,
-    validate_json_auth_registry,
-};
+use pnpm_config::json_auth_credential_key;
 use serde_json::{
     Map,
     Value,
@@ -112,17 +109,16 @@ fn parse_document(document: Option<&str>) -> Result<Map<String, Value>, ParseCon
 /// for the same scope is a separate grant, and the reader routes nothing from
 /// it.
 ///
-/// An entry is `registry`'s when its URL normalizes to `registry`, which
-/// folds the npm registry's aliases into one, or when it shares the
-/// scheme-less credential key the reader matches tokens by.
+/// An entry is `registry`'s when it shares the credential key the reader
+/// matches tokens by (see `json_auth_credential_key`).
 fn auth_without(root: &Map<String, Value>, registry: &str, scope: &str) -> Option<Value> {
     let mut auth = object_at(root, AUTH_KEY)?;
     let credential_key = json_auth_credential_key(registry).ok()?;
     let mut removed = false;
     for (url, scopes) in &mut auth {
-        let same_registry = validate_json_auth_registry(url).as_deref() == Ok(registry)
-            || json_auth_credential_key(url).as_ref() == Ok(&credential_key);
-        if same_registry && let Some(scopes) = scopes.as_object_mut() {
+        if json_auth_credential_key(url).as_ref() == Ok(&credential_key)
+            && let Some(scopes) = scopes.as_object_mut()
+        {
             removed |= scopes.remove(scope).is_some();
         }
     }
