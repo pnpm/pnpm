@@ -138,8 +138,10 @@ async fn set_user_password(
         let Some(name) = auth.users.account_name(&path.id).await? else {
             return Err(RegistryError::NotFound);
         };
+        pnpr_auth::validate_password(&password)?;
         // Before the password changes, so a failure here changes nothing
-        // and the request can be repeated.
+        // and the request can be repeated. After the password is known to
+        // be acceptable, so a refused one ends no session.
         super::session_store::end_account_sessions(&state, &path.id).await?;
         if auth.change_password(&path.id, &password).await? == PasswordChange::NoSuchUser {
             return Err(RegistryError::NotFound);

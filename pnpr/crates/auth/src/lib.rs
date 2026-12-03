@@ -58,7 +58,10 @@ pub use token_store::{
     has_valid_personal_token_checksum,
     unix_millis,
 };
-pub use validation::MAX_PASSWORD_BYTES;
+pub use validation::{
+    MAX_PASSWORD_BYTES,
+    validate_password,
+};
 
 mod account;
 mod htpasswd;

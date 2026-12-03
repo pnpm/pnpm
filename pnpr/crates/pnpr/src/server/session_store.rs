@@ -68,10 +68,21 @@ impl SessionState {
     }
 
     /// Apply to memory a change this replica committed at `generation`.
-    fn apply_change(&self, generation: u64, apply: impl FnOnce()) {
+    /// Reports whether it did. It does not when memory already holds a later
+    /// state, a change or stored sessions, because the change could undo
+    /// part of that. Memory then follows no generation until the stored
+    /// sessions are read again.
+    fn apply_change(&self, generation: u64, apply: impl FnOnce()) -> bool {
         let mut progress = self.progress.lock().unwrap_or_else(PoisonError::into_inner);
-        progress.changed_at = progress.changed_at.max(generation);
+        let is_overtaken = generation < progress.changed_at
+            || progress.known.is_some_and(|known| generation < known);
+        if is_overtaken {
+            progress.known = None;
+            return false;
+        }
+        progress.changed_at = generation;
         apply();
+        true
     }
 
     /// Apply to memory the stored sessions read at `generation`, unless a
@@ -85,6 +96,20 @@ impl SessionState {
         apply();
         progress.known = Some(generation);
         true
+    }
+}
+
+/// Apply a change committed at `generation` to the sessions held here. When
+/// a later state overtook it, the stored sessions are read instead, so
+/// memory never keeps what an out-of-order change put back.
+async fn apply(state: &AppState, generation: u64, change: impl FnOnce(&OidcState)) {
+    let managed = &state.inner.identity.managed;
+    let oidc = &state.inner.identity.oidc;
+    if managed.sessions.apply_change(generation, || change(oidc)) {
+        return;
+    }
+    if !reload_sessions(state).await {
+        managed.schedule_retry();
     }
 }
 
@@ -103,11 +128,11 @@ pub(super) async fn admit_session(
         .ok_or_else(|| RegistryError::Unauthenticated {
             resource: "an inactive account".to_string(),
         })?;
-    let oidc = &state.inner.identity.oidc;
-    state.inner.identity.managed.sessions.apply_change(added.generation, || {
+    apply(state, added.generation, |oidc| {
         oidc.end_stored_sessions(&added.ended);
         oidc.admit_session(record);
-    });
+    })
+    .await;
     Ok(())
 }
 
@@ -126,24 +151,26 @@ pub(super) async fn renew_session(
     let Some(renewal) = renewal else {
         return Ok(None);
     };
-    let record = session_record(renewal.session)?;
-    let account_id = record.user.user_id.clone();
-    let oidc = &state.inner.identity.oidc;
-    state.inner.identity.managed.sessions.apply_change(renewal.generation, || {
-        oidc.end_stored_sessions(&[proof_key]);
-        oidc.admit_session(record);
-    });
-    Ok(Some(account_id))
+    // The proof was stored before the config this replica runs with, which
+    // may back less of it by now.
+    let providers = &state.inner.config.identity.auth.oidc;
+    let renewed = still_bound(providers, session_record(renewal.session)?);
+    let account_id = renewed.as_ref().map(|record| record.user.user_id.clone());
+    apply(state, renewal.generation, |oidc| {
+        oidc.end_stored_sessions(&[proof_key, OidcState::session_key(raw)]);
+        if let Some(record) = renewed {
+            oidc.admit_session(record);
+        }
+    })
+    .await;
+    Ok(account_id)
 }
 
 /// End the session `raw`.
 pub(super) async fn end_session(state: &AppState, raw: &str) -> Result<(), RegistryError> {
     let key = OidcState::session_key(raw);
     let generation = state.inner.storage.remove_session(&key).await?;
-    let oidc = &state.inner.identity.oidc;
-    state.inner.identity.managed.sessions.apply_change(generation, || {
-        oidc.end_stored_sessions(&[key]);
-    });
+    apply(state, generation, |oidc| oidc.end_stored_sessions(&[key])).await;
     Ok(())
 }
 
@@ -153,10 +180,10 @@ pub(super) async fn end_account_sessions(
     user_id: &str,
 ) -> Result<(), RegistryError> {
     let generation = state.inner.storage.remove_account_sessions(user_id).await?;
-    let oidc = &state.inner.identity.oidc;
-    state.inner.identity.managed.sessions.apply_change(generation, || {
+    apply(state, generation, |oidc| {
         oidc.revoke_user_sessions(user_id);
-    });
+    })
+    .await;
     Ok(())
 }
 

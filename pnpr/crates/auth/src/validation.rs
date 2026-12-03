@@ -20,7 +20,8 @@ pub const MAX_PASSWORD_BYTES: usize = 71;
 /// Minimum number of Unicode characters in a password.
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
-pub(crate) fn validate_password(password: &str) -> Result<()> {
+/// Check `password` against the rules every password write applies.
+pub fn validate_password(password: &str) -> Result<()> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(RegistryError::BadRequest {
             reason: format!("password must contain at least {MIN_PASSWORD_CHARS} characters"),

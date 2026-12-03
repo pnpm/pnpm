@@ -244,6 +244,28 @@ async fn a_replica_that_has_not_reloaded_cannot_renew_what_another_ended_or_spen
     assert!(!restarted.can_write(&other_session));
 }
 
+/// A proof stored before a restart may carry a team grant the config no
+/// longer makes. The session it renews must not get it back.
+#[tokio::test]
+async fn a_renewal_takes_only_the_team_grants_the_config_still_makes() {
+    let deployment = Deployment::new().await;
+    let before = deployment.start();
+    let session = before.sign_in_past_the_write_window(&deployment.alice).await;
+    let (proof, mut record) = super::tests::session(&deployment.alice, HOUR);
+    record.user.teams = vec![grant("eng", "platform")];
+    admit_session(&before.state, record, None).await.unwrap();
+
+    deployment.configure(&CONFIG.replace("teamId: platform", "teamId: another-team"));
+    let restarted = deployment.start();
+    let renewed = renew_session(&restarted.state, &session, &proof).await.unwrap();
+
+    assert!(renewed.is_some());
+    assert!(restarted.can_write(&session));
+    let oidc = &restarted.state.inner.identity.oidc;
+    let user = oidc.session(&session).unwrap().unwrap();
+    assert!(user.teams.is_empty(), "{:?}", user.teams);
+}
+
 #[tokio::test]
 async fn a_sign_in_past_the_account_cap_ends_the_session_that_expires_first() {
     let deployment = Deployment::new().await;
@@ -352,10 +374,33 @@ fn stored_sessions_read_before_a_change_made_here_are_not_applied() {
     assert!(applied(3));
     assert_eq!(sessions.known(), Some(3));
 
-    sessions.apply_change(5, || {});
+    assert!(sessions.apply_change(5, || {}));
 
     assert!(!applied(4));
     assert_eq!(sessions.known(), Some(3), "so the next reload reads again");
     assert!(applied(5));
     assert_eq!(sessions.known(), Some(5));
+}
+
+/// Two changes to one session can reach memory in the other order than they
+/// committed, and the earlier one would put back what the later one ended.
+#[test]
+fn a_change_that_a_later_state_overtook_is_not_applied() {
+    let sessions = SessionState::default();
+    let changed = |generation: u64| {
+        let mut ran = false;
+        let applied = sessions.apply_change(generation, || ran = true);
+        assert_eq!(applied, ran);
+        applied
+    };
+    assert!(changed(4));
+    assert!(changed(6));
+
+    assert!(!changed(5), "a later change was applied first");
+    assert_eq!(sessions.known(), None, "so the stored sessions are read in full");
+
+    assert!(sessions.apply_stored(8, || {}));
+    assert!(!changed(7), "stored sessions that include it were applied first");
+    assert_eq!(sessions.known(), None);
+    assert!(changed(9));
 }
