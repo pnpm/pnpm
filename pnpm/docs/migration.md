@@ -1,42 +1,38 @@
 ---
 id: migration
-title: Migrating from v10
+title: Migrating from pnpm 12
 ---
 
-pnpm v11 introduced several breaking changes to how configuration is read and which settings are available, and pnpm v12 retains those changes. Most config changes are mechanical and can be applied by a codemod; the remainder require human attention. Apply them when moving from pnpm v10 to either newer major. When moving to pnpm 12, also follow [Migrating from pnpm 11](./migration-v11.md).
+pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnpm 12. This page lists the steps and the behavior changes that can need action.
 
-## Run the codemod
+## Steps
 
-```sh
-cd /path/to/your/project
-pnx codemod run pnpm-v10-to-v11   # pnpx on pnpm v10
-# or
-pnpm add --global codemod
-codemod run pnpm-v10-to-v11
-```
+1. If the project uses pnpm 11 or older, upgrade it to pnpm 12 first. Follow [Migrating from v10](https://pnpm.io/12.x/migration) and [Migrating from pnpm 11](https://pnpm.io/12.x/migration-v11) in the pnpm 12 docs.
+2. Read the [behavior changes](#behavior-changes) below and act on those that apply to your project before you install with pnpm 13. For example, list a git hook installer in `sideEffectsCache.exclude` first.
+3. Update pnpm. In a project that pins pnpm through `packageManager` or `devEngines.packageManager`, run this in the workspace root to update the pin as well:
 
-The codemod applies the following automatically:
+   ```sh
+   pnpm self-update 13
+   ```
 
-- **Moves settings out of `package.json#pnpm` into `pnpm-workspace.yaml`**. In v11, pnpm no longer reads configuration from the `pnpm` field in `package.json`.
-- **Splits `.npmrc` into auth/registry vs. everything else**. v11 only reads auth and registry settings from `.npmrc`. Every other setting (`hoist-pattern`, `node-linker`, `save-exact`, and so on) is moved into `pnpm-workspace.yaml` with a camelCase key. Per-subproject `.npmrc` files land under `packageConfigs["<project-name>"]`.
-- **Consolidates build-dependency settings into `allowBuilds`**. `onlyBuiltDependencies`, `neverBuiltDependencies`, `ignoredBuiltDependencies`, and `onlyBuiltDependenciesFile` are merged into a single `allowBuilds` map (`{ name: true | false }`).
-- **Replaces the package-manager strictness settings with `pmOnFail`**. `managePackageManagerVersions`, `packageManagerStrict`, and `packageManagerStrictVersion` are collapsed into one `pmOnFail: download | ignore | warn | error` setting.
-- **Renames** `allowNonAppliedPatches` → `allowUnusedPatches`, and `auditConfig.ignoreCves` → `auditConfig.ignoreGhsas` (the key is renamed; CVE IDs still need to be converted to GHSA IDs manually; see below).
-- **Converts `useNodeVersion`** into a `devEngines.runtime` entry on the root `package.json`.
-- **Bumps `packageManager`** in `package.json` to the target pnpm version.
+   If you install pnpm 13 another way, or [`pmOnFail`](./settings/cli.md#pmonfail) is `ignore` in any of your settings, also update the pin by hand. Otherwise other environments keep running the pinned pnpm 12.
+4. Run `pnpm install`.
+5. Commit the updated `package.json`, `pnpm-lock.yaml`, and every settings file you changed.
 
-## Manual follow-ups
+## Behavior changes
 
-The following changes are not automatable and need human attention:
+### `_auth` tokens no longer route packages
 
-- **CVE → GHSA**. `auditConfig.ignoreCves` was renamed to `auditConfig.ignoreGhsas`. Replace each `CVE-YYYY-NNNNN` entry with the matching `GHSA-xxxx-xxxx-xxxx` ID (visible in the "More info" column of `pnpm audit` output).
-- **`ignorePatchFailures`** has been removed. Failed patches now always throw; fix the patch or remove the dependency.
-- **`executionEnv.nodeVersion`** in a workspace subpackage's `package.json#pnpm` is removed. Declare the runtime in that subpackage's `devEngines.runtime` instead.
-- **`npm_config_*` environment variables** are no longer read. Rename them to `pnpm_config_*` wherever they are set (CI configs, shell profiles, Docker images).
-- **Docker images need to copy `pnpm-workspace.yaml`** if the project has one. Copy it before `pnpm install` so project settings and workspace package patterns are available (see [Working with Docker](./docker.md)).
-- **`pnpm link <pkg-name>`** no longer resolves packages from the global store. Use a relative or absolute path (`pnpm link ./foo`).
-- **`pnpm install -g`** (with no arguments) is no longer supported. Use `pnpm add -g <pkg>` instead.
-- **`pnpm server`** has been removed with no replacement.
-- **Script names shadow built-in commands**. If your `package.json` defines a script with the name of certain built-in commands, such as `clean` or `deploy`, `pnpm <name>` now runs the script instead of the built-in command. See [Built-in command and script name conflicts](./scripts.md#built-in-command-and-script-name-conflicts) for the full list.
+Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.
 
-For the full list of breaking changes, see the [v11 changelog](https://github.com/pnpm/pnpm/releases/tag/v11.0.0).
+### A relative `storeDir` in the global `config.yaml` fails
+
+pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.
+
+### pnpm caches builds that change no package files
+
+pnpm caches a dependency build that changes no files in its package. Other installs on the machine reuse the package without running its scripts. A build whose effect lands outside its package, such as a git hook installer, now runs only in the first project on the machine that installs it. List such packages in [`sideEffectsCache.exclude`](./settings/build.md#sideeffectscacheexclude).
+
+### Optional peers come only from the project
+
+A project gets a missing optional peer only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies it, even with `dedupePeerDependents: true`. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`. A lockfile from pnpm 12 keeps such peers until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
