@@ -41,13 +41,12 @@ pub(super) async fn resolve_types_selector(
     let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
         return Ok(None);
     };
-    let local_target = matching_local_target(package_name, specifier, inputs);
-    if prefer_local_workspace(local_target.is_some(), inputs) {
+    let workspace = local_workspace_check(package_name, specifier, inputs);
+    if prefer_local_workspace(&workspace, inputs) {
         return Ok(None);
     }
     let Some((package, registry)) =
-        pick_runtime_for_types(package_name, specifier, local_target.as_ref(), manifest, inputs)
-            .await?
+        pick_runtime_for_types(package_name, specifier, &workspace, manifest, inputs).await?
     else {
         return Ok(None);
     };
@@ -72,29 +71,43 @@ pub(super) fn should_resolve_types(
         && !package_name.starts_with("@types/")
 }
 
+struct LocalWorkspaceCheck {
+    eligible: bool,
+    target: Option<LocalWorkspaceTarget>,
+}
+
 struct LocalWorkspaceTarget {
     name: String,
     version: String,
 }
 
-fn matching_local_target(
+fn local_workspace_check(
     package_name: &str,
     specifier: &str,
     inputs: &AddResolveInputs<'_, '_>,
-) -> Option<LocalWorkspaceTarget> {
+) -> LocalWorkspaceCheck {
     if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
-        return None;
+        return LocalWorkspaceCheck { eligible: false, target: None };
     }
     let registry = package_registry(inputs.add.config, package_name);
-    let parsed = parse_bare_specifier(specifier, Some(package_name), "latest", &registry)
-        .filter(|spec| spec.normalized_bare_specifier.is_none())?;
-    let versions = inputs.workspace_packages?.get(&parsed.name)?;
-    let version = pick_matching_local_version_or_null(versions, &parsed)?;
-    Some(LocalWorkspaceTarget { name: parsed.name, version })
+    let Some(parsed) = parse_bare_specifier(specifier, Some(package_name), "latest", &registry)
+        .filter(|spec| spec.normalized_bare_specifier.is_none())
+        .filter(|spec| spec.revision.is_none())
+    else {
+        return LocalWorkspaceCheck { eligible: false, target: None };
+    };
+    let target = inputs.workspace_packages
+        .and_then(|packages| packages.get(&parsed.name))
+        .and_then(|versions| pick_matching_local_version_or_null(versions, &parsed))
+        .map(|version| LocalWorkspaceTarget { name: parsed.name, version });
+    LocalWorkspaceCheck { eligible: true, target }
 }
 
-fn prefer_local_workspace(has_local_target: bool, inputs: &AddResolveInputs<'_, '_>) -> bool {
-    has_local_target
+fn prefer_local_workspace(
+    workspace: &LocalWorkspaceCheck,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    workspace.target.is_some()
         && inputs.add.config.prefer_workspace_packages
         && inputs.add.config.trust_policy != pnpm_config::TrustPolicy::NoDowngrade
 }
@@ -102,7 +115,7 @@ fn prefer_local_workspace(has_local_target: bool, inputs: &AddResolveInputs<'_, 
 async fn pick_runtime_for_types(
     package_name: &str,
     specifier: &str,
-    local_target: Option<&LocalWorkspaceTarget>,
+    workspace: &LocalWorkspaceCheck,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
@@ -117,10 +130,10 @@ async fn pick_runtime_for_types(
     {
         Ok(Some(picked)) => picked,
         Ok(None) => return Ok(None),
-        Err(AddError::ResolveSpec(_)) if local_target.is_some() => return Ok(None),
+        Err(AddError::ResolveSpec(_)) if workspace.target.is_some() => return Ok(None),
         Err(error) => return Err(error),
     };
-    if local_shadows_picked(&picked.0, local_target, inputs) {
+    if local_shadows_picked(&picked.0, workspace, inputs) {
         return Ok(None);
     }
     Ok(Some(picked))
@@ -128,22 +141,25 @@ async fn pick_runtime_for_types(
 
 fn local_shadows_picked(
     picked: &PackageVersion,
-    local_target: Option<&LocalWorkspaceTarget>,
+    workspace: &LocalWorkspaceCheck,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> bool {
-    if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
+    if !workspace.eligible {
         return false;
     }
     let exact_match = inputs.workspace_packages
         .and_then(|packages| packages.get(picked.name.as_str()))
         .is_some_and(|versions| versions.contains_key(&picked.version.to_string()));
-    let higher_or_equal = local_target
-        .filter(|target| target.name == picked.name.as_str())
+    let target_match = workspace.target
+        .as_ref()
+        .filter(|target| target.name == picked.name.as_str());
+    let preferred = target_match.is_some() && inputs.add.config.prefer_workspace_packages;
+    let higher_or_equal = target_match
         .map(|target| target.version.as_str())
         .map(str::parse::<node_semver::Version>)
         .and_then(Result::ok)
         .is_some_and(|local| local >= picked.version);
-    exact_match || higher_or_equal
+    exact_match || preferred || higher_or_equal
 }
 
 fn can_discover_types(registry: &str, types_name: &str, inputs: &AddResolveInputs<'_, '_>) -> bool {
