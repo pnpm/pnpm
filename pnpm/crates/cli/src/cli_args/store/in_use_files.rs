@@ -15,7 +15,7 @@ use pnpm_config::{
     workspace_root_or,
 };
 use pnpm_deps_restorer::{
-    binary_store_index_key,
+    installed_binary_store_index_keys,
     read_pnp_package_dirs,
     store_index_key_for_resolution,
 };
@@ -291,7 +291,8 @@ fn package_index_keys(lockfile: &Lockfile) -> io::Result<Vec<String>> {
 ///   contents;
 /// - a `Variations` resolution, whose variant depends on the installing
 ///   host and its `supportedArchitectures`;
-/// - a runtime, whose row an older install keyed without its manifest.
+/// - a runtime, whose row an older install keyed without its manifest or
+///   without its layout.
 fn add_resolution_index_keys(
     keys: &mut Vec<String>,
     key: &PackageKey,
@@ -310,7 +311,7 @@ fn add_resolution_index_keys(
             .filter_map(|built| store_index_key_for_resolution(resolution, &pkg_id, built)),
     );
     if let LockfileResolution::Binary(binary) = resolution {
-        keys.push(binary_store_index_key(key, binary).map_err(io::Error::other)?);
+        keys.extend(installed_binary_store_index_keys(key, binary).map_err(io::Error::other)?);
     }
     Ok(())
 }

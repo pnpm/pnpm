@@ -622,6 +622,54 @@ fn store_prune_keeps_a_runtime_installed_by_copy() {
     assert_eq!(missing, Vec::<&PathBuf>::new(), "store prune removed the runtime's files");
 }
 
+/// An earlier pnpm keyed a runtime row by its manifest and its integrity
+/// only. A project it installed still uses that row.
+#[test]
+fn store_prune_keeps_a_runtime_an_earlier_pnpm_installed_by_copy() {
+    let root = tempfile::tempdir().expect("create a temp dir");
+    let workspace = prepare_workspace(&root, "packageImportMethod: copy\n");
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    pacquet_at(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
+        .assert()
+        .success();
+
+    let store_dir = StoreDir::new(root.path().join("store"));
+    let key = sorted_index_keys(&store_dir)
+        .into_iter()
+        .filter(|key| key.starts_with("package-manifest\t"))
+        .find(|key| key.ends_with("\tnode@runtime:22.0.0"))
+        .expect("the install must index the runtime");
+    let (_, after_layout) = key
+        .split_once('\t')
+        .and_then(|(_, rest)| rest.split_once('\t'))
+        .expect("the key names the layout after its namespace");
+    let earlier_key = format!("package-manifest\t{after_layout}");
+    let mut index = StoreIndex::open_in(&store_dir).expect("open the store index");
+    let row = index
+        .get(&key)
+        .expect("read the store index row")
+        .expect("the row is present");
+    index.set(&earlier_key, &row).expect("write the row under the earlier key");
+    index
+        .delete_many(std::slice::from_ref(&key))
+        .expect("remove the row under the current key");
+    drop(index);
+    let blob_paths = blob_paths_of_rows(&store_dir, std::slice::from_ref(&earlier_key));
+
+    prune(&workspace);
+
+    assert!(sorted_index_keys(&store_dir).contains(&earlier_key));
+    let missing: Vec<_> = blob_paths
+        .iter()
+        .filter(|path| !path.exists())
+        .collect();
+    assert_eq!(missing, Vec::<&PathBuf>::new(), "store prune removed the runtime's files");
+}
+
 /// A lockfile written by a pnpm that uses another lockfile format, such as
 /// pnpm 8.
 const LOCKFILE_V6: &str = "lockfileVersion: '6.0'

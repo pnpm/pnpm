@@ -359,6 +359,21 @@ pub fn binary_store_index_key(
     Ok(binary_manifest_index_key(&manifest, binary, &package_key.pkg_id()))
 }
 
+/// Each store index key the install of a project may have written the row
+/// of `binary` under: [`binary_store_index_key`], and the key an earlier
+/// pnpm used for the same manifest, which named no layout.
+pub fn installed_binary_store_index_keys(
+    package_key: &PackageKey,
+    binary: &BinaryResolution,
+) -> Result<[String; 2], InstallPackageBySnapshotError> {
+    let manifest = synthesize_runtime_manifest_bytes(package_key, binary)?;
+    let (integrity, package_id) = (binary.integrity.to_string(), package_key.pkg_id());
+    Ok([
+        binary_manifest_index_key(&manifest, binary, &package_id),
+        pnpm_tarball::store_index_key_without_layout(&manifest, &integrity, &package_id),
+    ])
+}
+
 /// The store index key of the row that holds `binary` with `manifest` as
 /// its `package.json`.
 fn binary_manifest_index_key(
