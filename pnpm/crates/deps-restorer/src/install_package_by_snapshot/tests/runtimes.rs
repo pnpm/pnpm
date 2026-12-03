@@ -220,8 +220,10 @@ async fn installing_a_runtime_persists_the_synthesized_manifest_into_the_store_i
 }
 
 #[tokio::test]
-async fn offline_reinstall_upgrades_a_cached_runtime_without_a_license() {
-    for key in [LegacyRuntimeKey::Manifest, LegacyRuntimeKey::Plain] {
+async fn offline_reinstall_takes_over_a_runtime_row_under_an_earlier_key() {
+    for key in
+        [LegacyRuntimeKey::WithoutLayout, LegacyRuntimeKey::Manifest, LegacyRuntimeKey::Plain]
+    {
         assert_runtime_offline_reinstall(Some(key)).await;
     }
 }
@@ -233,6 +235,8 @@ async fn frozen_runtime_cache_reuses_its_seeded_manifest() {
 
 #[derive(Clone, Copy)]
 enum LegacyRuntimeKey {
+    /// The current manifest, under the key from before it named a layout.
+    WithoutLayout,
     Manifest,
     Plain,
     FrozenManifest,
@@ -375,31 +379,42 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     );
 
     if let Some(legacy_key) = legacy_key {
+        let current = synthesize_runtime_manifest_bytes(&package_key, binary)
+            .expect("synthesize the runtime manifest");
         let previous = serde_json::to_vec(&serde_json::json!({
             "name": "node", "version": "22.0.0", "bin": { "node": "bin/node" },
         }))
         .unwrap();
-        let previous_key = match legacy_key {
-            LegacyRuntimeKey::Manifest | LegacyRuntimeKey::FrozenManifest => {
-                pnpm_tarball::store_index_key_without_layout(
-                    &previous,
-                    &integrity.to_string(),
-                    &package_key.pkg_id(),
-                )
-            }
-            LegacyRuntimeKey::Plain => {
-                pnpm_store_dir::store_index_key(&integrity.to_string(), &package_key.pkg_id())
-            }
+        let without_layout = |manifest: &[u8]| {
+            pnpm_tarball::store_index_key_without_layout(
+                manifest,
+                &integrity.to_string(),
+                &package_key.pkg_id(),
+            )
         };
-        let written = config.store_dir.write_cas_file(&previous, false).unwrap();
-        let mut previous_row = row;
-        previous_row.files.insert("package.json".into(), written.index_entry(0o644, None));
+        // The key an earlier pnpm filed the row under, and the `package.json`
+        // it generated into the row when that is not the current one.
+        let (earlier_key, generated) = match legacy_key {
+            LegacyRuntimeKey::WithoutLayout => (without_layout(&current), None),
+            LegacyRuntimeKey::Manifest | LegacyRuntimeKey::FrozenManifest => {
+                (without_layout(&previous), Some(&previous))
+            }
+            LegacyRuntimeKey::Plain => (
+                pnpm_store_dir::store_index_key(&integrity.to_string(), &package_key.pkg_id()),
+                Some(&previous),
+            ),
+        };
+        let mut earlier_row = row;
+        if let Some(generated) = generated {
+            let written = config.store_dir.write_cas_file(generated, false).unwrap();
+            earlier_row.files.insert("package.json".into(), written.index_entry(0o644, None));
+            std::fs::remove_file(&cold_cas_paths.cas_paths["package.json"]).unwrap();
+        }
         let mut index = StoreIndex::open_in(&config.store_dir).unwrap();
-        index.set(&previous_key, &previous_row).unwrap();
+        index.set(&earlier_key, &earlier_row).unwrap();
         index
             .delete_many(std::slice::from_ref(&index_key))
             .unwrap();
-        std::fs::remove_file(&cold_cas_paths.cas_paths["package.json"]).unwrap();
     }
 
     // Warm reinstall, nodeRuntime.ts's `rimraf node_modules` + offline
