@@ -6,7 +6,7 @@ import { type AddressInfo } from 'net'
 import path from 'path'
 import zlib from 'zlib'
 import { afterEach, expect, test } from '@jest/globals'
-import * as tar from 'tar'
+import tarStream from 'tar-stream'
 import tempy from 'tempy'
 
 const NODE_GYP_BIN = require.resolve('node-gyp/bin/node-gyp')
@@ -35,7 +35,6 @@ afterEach(async () => {
 
 test('node-gyp installs the headers of a tarball that matches its checksum', async () => {
   const headersTarball = await createHeadersTarball()
-  expect(zlib.gunzipSync(headersTarball).includes(`node-v${NODE_VERSION}/include/node/node.h`)).toBe(true)
   const distUrl = await serveDist({ headersTarball, shasums: shasumsOf(headersTarball) })
   const dirs = createInstallDirs()
 
@@ -73,15 +72,17 @@ test('node-gyp cleans up when the checksums fail to download during the tarball 
   expect(fs.readdirSync(dirs.tmpDir)).toStrictEqual([])
 })
 
+// Built with tar-stream: on Windows with Node.js 22.12.0 and 24.0.0, tar 8's
+// create() writes an archive without the header file.
 async function createHeadersTarball (): Promise<Buffer> {
-  const dir = tempy.directory()
-  const rootName = `node-v${NODE_VERSION}`
-  const headerPath = path.join(dir, rootName, HEADER_FILE)
-  fs.mkdirSync(path.dirname(headerPath), { recursive: true })
-  fs.writeFileSync(headerPath, HEADER_CONTENT)
-  const tarballPath = path.join(dir, HEADERS_TARBALL_NAME)
-  await tar.create({ file: tarballPath, gzip: true, cwd: dir }, [rootName])
-  return fs.readFileSync(tarballPath)
+  const pack = tarStream.pack()
+  pack.entry({ name: `node-v${NODE_VERSION}/include/node/node.h` }, HEADER_CONTENT)
+  pack.finalize()
+  const chunks: Buffer[] = []
+  for await (const chunk of pack) {
+    chunks.push(chunk as Buffer)
+  }
+  return zlib.gzipSync(Buffer.concat(chunks))
 }
 
 function shasumsOf (headersTarball: Buffer): string {
