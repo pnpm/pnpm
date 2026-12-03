@@ -433,52 +433,65 @@ async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
     }
 }
 
-/// A root `package.json` shaped like pnpm's placeholder. A files-only slot
-/// cannot tell one an archive shipped from one extraction wrote, so both
-/// read paths treat it as no manifest.
-const PLACEHOLDER_SHAPED_MANIFEST: &[u8] = br#"{"_pnpmPlaceholder":"x"}"#;
-
 /// The placeholder extraction writes for an archive without a
 /// `package.json` is not the package's manifest.
 #[tokio::test]
 async fn resolution_read_reports_no_manifest_for_an_archive_without_one() {
     let without = gzipped_tar(&[("package/README.md", b"readme")]);
     assert_eq!(read_unpinned_archive(without, None).await, None);
-    let shipped_placeholder = gzipped_tar(&[("package/package.json", PLACEHOLDER_SHAPED_MANIFEST)]);
-    assert_eq!(read_unpinned_archive(shipped_placeholder, None).await, None);
 }
 
-/// A files-only slot is read back from the CAS, where an archive without
-/// a `package.json` holds the placeholder.
-#[tokio::test]
-async fn pinned_resolution_read_skips_the_placeholder_in_a_files_only_slot() {
+/// A pinned read of the files-only cache slot whose root `package.json` is
+/// `package_json`.
+async fn read_files_only_slot(package_json: &[u8]) -> Option<serde_json::Value> {
     let (store_dir_keep, store_path) = tempdir_with_leaked_path();
     let url = "http://127.0.0.1:9/pkg.tgz";
     let client = ThrottledClient::default();
     let auth_headers = AuthHeaders::default();
     let pkg_integrity = integrity(FASTIFY_ERROR_INTEGRITY);
+    let mem_cache = MemCache::default();
+    let cas_file = store_dir_keep.path().join("package.json");
+    std::fs::write(&cas_file, package_json).expect("write cas package.json");
+    let mut files = HashMap::new();
+    files.insert("package.json".to_string(), cas_file.into());
+    mem_cache.insert(
+        package_mem_cache_key(url, Some(&pkg_integrity), false),
+        Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
+    );
 
-    for (package_json, expected) in
-        [(PLACEHOLDER_SHAPED_MANIFEST, None), (b"{}", Some(serde_json::json!({})))]
-    {
-        let mem_cache = MemCache::default();
-        let cas_file = store_dir_keep.path().join("package.json");
-        std::fs::write(&cas_file, package_json).expect("write cas package.json");
-        let mut files = HashMap::new();
-        files.insert("package.json".to_string(), cas_file.into());
-        mem_cache.insert(
-            package_mem_cache_key(url, Some(&pkg_integrity), false),
-            Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
-        );
-
-        let resolved = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path)
-            .run::<SilentReporter>(Some(&mem_cache))
-            .await
-            .expect("the read takes package.json from the files-only slot");
-
-        assert_eq!(resolved.manifest, expected);
-    }
+    let resolved = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path)
+        .run::<SilentReporter>(Some(&mem_cache))
+        .await
+        .expect("the read takes package.json from the files-only slot");
     drop(store_dir_keep);
+    resolved.manifest
+}
+
+/// A files-only slot no longer says whether extraction wrote the root
+/// `package.json`, so the same bytes must resolve the same way from the
+/// slot as from a fresh fetch.
+#[tokio::test]
+async fn fresh_and_files_only_reads_agree_on_a_root_manifest() {
+    for (package_json, expected) in [
+        (crate::PLACEHOLDER_PACKAGE_JSON, None),
+        (br#"{"_pnpmPlaceholder":"x"}"#, Some(serde_json::json!({}))),
+        (
+            br#"{"_pnpmPlaceholder":"x","version":"1.0.0"}"#,
+            Some(serde_json::json!({ "version": "1.0.0" })),
+        ),
+        (b"{}", Some(serde_json::json!({}))),
+    ] {
+        let shown = String::from_utf8_lossy(package_json);
+        let fresh =
+            read_unpinned_archive(gzipped_tar(&[("package/package.json", package_json)]), None)
+                .await;
+        assert_eq!(fresh, expected, "fresh read of {shown}");
+        assert_eq!(
+            read_files_only_slot(package_json).await,
+            expected,
+            "files-only read of {shown}",
+        );
+    }
 }
 
 /// pnpm writes its placeholder only at the archive root, so a subdirectory

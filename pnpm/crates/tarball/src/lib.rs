@@ -38,6 +38,7 @@ pub use extract::{
     tar_requires_build,
 };
 pub(crate) use extract::{
+    PLACEHOLDER_PACKAGE_JSON,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,

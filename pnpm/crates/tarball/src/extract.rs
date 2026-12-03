@@ -24,15 +24,16 @@ pub(crate) use limits::{
     clean_archive_entry_path,
     oversized_manifest_error,
 };
+pub(crate) use manifest::{
+    PLACEHOLDER_PACKAGE_JSON,
+    apply_append_manifest,
+    apply_placeholder_manifest,
+};
 pub use manifest::{
     TarInspection,
     inspect_tar,
     read_buffered_tar_entry,
     tar_requires_build,
-};
-pub(crate) use manifest::{
-    apply_append_manifest,
-    apply_placeholder_manifest,
 };
 pub use publication::{
     MAX_PUBLICATION_ARCHIVE_ENTRIES,

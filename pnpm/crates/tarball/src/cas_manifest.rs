@@ -3,6 +3,7 @@
 
 use crate::{
     MAX_UNTRUSTED_PREALLOC_BYTES,
+    PLACEHOLDER_PACKAGE_JSON,
     TarballError,
     oversized_manifest_error,
 };
@@ -18,9 +19,9 @@ pub async fn read_cas_package_json(
     cas_paths: &pnpm_fs::CasPaths,
     relative_path: &str,
 ) -> Result<Option<serde_json::Value>, TarballError> {
-    let parsed = read_cas_manifest(cas_paths, relative_path).await?;
-    Ok(parsed
-        .flatten()
+    let bytes = read_cas_file(cas_paths, relative_path).await?;
+    Ok(bytes
+        .and_then(|bytes| parse_cas_manifest(&bytes, relative_path))
         .as_ref()
         .and_then(normalize_bundled_manifest))
 }
@@ -37,47 +38,53 @@ pub(crate) async fn read_resolution_manifest(
     cas_paths: &pnpm_fs::CasPaths,
     relative_path: &str,
 ) -> Result<Option<serde_json::Value>, TarballError> {
-    let parsed = read_cas_manifest(cas_paths, relative_path).await?;
-    Ok(parsed.map(|parsed| resolution_manifest_of(parsed.as_ref())))
+    let bytes = read_cas_file(cas_paths, relative_path).await?;
+    Ok(bytes.map(|bytes| resolution_manifest_of(&bytes, relative_path)))
 }
 
 /// [`read_resolution_manifest`] for the archive root, where extraction
 /// writes pnpm's placeholder `package.json` for an archive that ships none.
 ///
-/// A root `package.json` carrying `_pnpmPlaceholder` reads as none, whether
-/// pnpm wrote it or the archive shipped it: CAS paths read back from a cache
-/// slot no longer say which. Such an archive resolves as one that ships no
-/// `package.json`.
+/// A root `package.json` byte-identical to [`PLACEHOLDER_PACKAGE_JSON`]
+/// reads as none, whether pnpm wrote it or the archive shipped it: CAS paths
+/// read back from a cache slot no longer say which. Such an archive resolves
+/// as one that ships no `package.json`. Any other root `package.json`,
+/// including one with a `_pnpmPlaceholder` field, reads as a manifest.
 pub(crate) async fn read_root_resolution_manifest(
     cas_paths: &pnpm_fs::CasPaths,
 ) -> Result<Option<serde_json::Value>, TarballError> {
-    let Some(parsed) = read_cas_manifest(cas_paths, "package.json").await? else {
-        return Ok(None);
-    };
-    if parsed.as_ref().is_some_and(is_placeholder_manifest) {
-        return Ok(None);
-    }
-    Ok(Some(resolution_manifest_of(parsed.as_ref())))
+    let bytes = read_cas_file(cas_paths, "package.json").await?;
+    Ok(bytes
+        .filter(|bytes| bytes != PLACEHOLDER_PACKAGE_JSON)
+        .map(|bytes| resolution_manifest_of(&bytes, "package.json")))
 }
 
-fn resolution_manifest_of(parsed: Option<&serde_json::Value>) -> serde_json::Value {
-    parsed
+fn resolution_manifest_of(bytes: &[u8], relative_path: &str) -> serde_json::Value {
+    parse_cas_manifest(bytes, relative_path)
+        .as_ref()
         .and_then(normalize_bundled_manifest)
         .unwrap_or_else(|| serde_json::Value::Object(serde_json::Map::new()))
 }
 
-/// Whether `parsed` is the placeholder pnpm writes for an archive that
-/// ships no `package.json`.
-fn is_placeholder_manifest(parsed: &serde_json::Value) -> bool {
-    parsed.get("_pnpmPlaceholder").is_some()
+/// `None` when `bytes` do not parse as JSON.
+fn parse_cas_manifest(bytes: &[u8], relative_path: &str) -> Option<serde_json::Value> {
+    parse_manifest_bytes(bytes)
+        .inspect_err(|error| {
+            tracing::debug!(
+                ?error,
+                relative_path,
+                "package.json in extracted archive failed to parse as JSON",
+            );
+        })
+        .ok()
 }
 
-/// The JSON at `relative_path` of extracted CAS paths: `None` when there
-/// is no such file, `Some(None)` when it does not parse.
-async fn read_cas_manifest(
+/// The bytes at `relative_path` of extracted CAS paths, `None` when there
+/// is no such file.
+async fn read_cas_file(
     cas_paths: &pnpm_fs::CasPaths,
     relative_path: &str,
-) -> Result<Option<Option<serde_json::Value>>, TarballError> {
+) -> Result<Option<Vec<u8>>, TarballError> {
     let Some(cas_path) = cas_paths.get(relative_path) else { return Ok(None) };
     let file_size = tokio::fs::metadata(cas_path).await
         .map_err(|source| TarballError::ReadLocalTarball { path: cas_path.path.clone(), source })?
@@ -87,17 +94,7 @@ async fn read_cas_manifest(
     }
     let bytes = tokio::fs::read(cas_path).await
         .map_err(|source| TarballError::ReadLocalTarball { path: cas_path.path.clone(), source })?;
-    match parse_manifest_bytes(&bytes) {
-        Ok(parsed) => Ok(Some(Some(parsed))),
-        Err(error) => {
-            tracing::debug!(
-                ?error,
-                relative_path,
-                "package.json in extracted archive failed to parse as JSON",
-            );
-            Ok(Some(None))
-        }
-    }
+    Ok(Some(bytes))
 }
 
 /// Read `<subdir>/package.json` out of a freshly extracted archive.
