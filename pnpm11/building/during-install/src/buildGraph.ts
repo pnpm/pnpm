@@ -44,6 +44,13 @@ interface GraphWalkFrame<NodeId extends string> {
   nextChildIndex: number
 }
 
+interface GraphWalk<NodeId extends string> {
+  graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>
+  walked: Set<NodeId>
+  postorder: NodeId[]
+  frames: Array<GraphWalkFrame<NodeId>>
+}
+
 export function buildGraph<NodeId extends string> (
   depGraph: Record<string, BuildGraphNode<NodeId>>,
   rootDepPaths: NodeId[]
@@ -53,58 +60,39 @@ export function buildGraph<NodeId extends string> (
   return makeAcyclicGraph(depGraph, nodesToBuild)
 }
 
+/**
+ * Returns the nodes reachable from `entryNodes` in postorder, dependencies before dependents.
+ * Nodes missing from `graph` are already in node_modules and are skipped.
+ */
 function walkGraph<NodeId extends string> (
   graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>,
   entryNodes: NodeId[]
 ): NodeId[] {
-  const walked = new Set<NodeId>()
-  const result: NodeId[] = []
+  const walk: GraphWalk<NodeId> = { graph, walked: new Set(), postorder: [], frames: [] }
   for (const entry of entryNodes) {
-    const entryNode = graph[entry]
-    if (entryNode == null || walked.has(entry)) continue
-    walked.add(entry)
-    walkEntryGraph(graph, entry, entryNode.children, walked, result)
+    enterNode(walk, entry)
+    while (walk.frames.length > 0) {
+      stepWalk(walk)
+    }
   }
-  return result
+  return walk.postorder
 }
 
-function walkEntryGraph<NodeId extends string> (
-  graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>,
-  entry: NodeId,
-  children: Record<string, NodeId>,
-  walked: Set<NodeId>,
-  result: NodeId[]
-): void {
-  const frames: GraphWalkFrame<NodeId>[] = [
-    { depPath: entry, children: Object.values(children), nextChildIndex: 0 },
-  ]
-  while (frames.length > 0) {
-    walkFrame(graph, frames, walked, result)
-  }
+function enterNode<NodeId extends string> (walk: GraphWalk<NodeId>, depPath: NodeId): void {
+  const node = walk.graph[depPath]
+  if (node == null || walk.walked.has(depPath)) return
+  walk.walked.add(depPath)
+  walk.frames.push({ depPath, children: Object.values(node.children), nextChildIndex: 0 })
 }
 
-function walkFrame<NodeId extends string> (
-  graph: Record<string, Pick<BuildGraphNode<NodeId>, 'children'>>,
-  frames: GraphWalkFrame<NodeId>[],
-  walked: Set<NodeId>,
-  result: NodeId[]
-): void {
-  const frame = frames[frames.length - 1]
-  const child = frame.children[frame.nextChildIndex]
-  frame.nextChildIndex++
-  if (child == null) {
-    result.push(frame.depPath)
-    frames.pop()
+function stepWalk<NodeId extends string> (walk: GraphWalk<NodeId>): void {
+  const frame = walk.frames[walk.frames.length - 1]
+  if (frame.nextChildIndex < frame.children.length) {
+    enterNode(walk, frame.children[frame.nextChildIndex++])
     return
   }
-  const childNode = graph[child]
-  if (childNode == null || walked.has(child)) return
-  walked.add(child)
-  frames.push({
-    depPath: child,
-    children: Object.values(childNode.children),
-    nextChildIndex: 0,
-  })
+  walk.postorder.push(frame.depPath)
+  walk.frames.pop()
 }
 
 function findNodesReachingBuildCandidates<NodeId extends string> (
@@ -155,15 +143,25 @@ function addReachableParents<NodeId extends string> (
   }
 }
 
+interface Components {
+  adjacency: number[][]
+  componentOf: number[]
+  members: number[][]
+}
+
+/**
+ * Collapses every dependency cycle into a chain in walk order, so the result has no cycles.
+ * A node that depends on a cycle member waits for the whole chain.
+ */
 function makeAcyclicGraph<NodeId extends string> (
   graph: Record<string, BuildGraphNode<NodeId>>,
   nodes: NodeId[]
 ): Map<NodeId, NodeId[]> {
   const indexOf = new Map(nodes.map((depPath, index) => [depPath, index]))
   const adjacency = buildAdjacency(graph, nodes, indexOf)
-  const components = computeStronglyConnectedComponents(adjacency, Array(nodes.length).fill(false))
-  const members = groupComponentMembers(components.componentOf, components.componentSize.length)
-  const acyclicEdges = buildAcyclicEdges(adjacency, components.componentOf, members)
+  const { componentOf, componentSize } = computeStronglyConnectedComponents(adjacency, Array(nodes.length).fill(false))
+  const members = groupComponentMembers(componentOf, componentSize.length)
+  const acyclicEdges = buildAcyclicEdges({ adjacency, componentOf, members })
   return new Map(nodes.map((depPath, index) => [depPath, acyclicEdges[index].map((dependency) => nodes[dependency])]))
 }
 
@@ -186,14 +184,10 @@ function groupComponentMembers (componentOf: number[], componentCount: number): 
   return members
 }
 
-function buildAcyclicEdges (
-  adjacency: number[][],
-  componentOf: number[],
-  members: number[][]
-): number[][] {
-  const acyclicEdges: number[][] = Array.from({ length: adjacency.length }, () => [])
-  for (const [component, chain] of members.entries()) {
-    acyclicEdges[chain[0]] = findExternalDependencies(component, chain, adjacency, componentOf, members)
+function buildAcyclicEdges (components: Components): number[][] {
+  const acyclicEdges: number[][] = Array.from({ length: components.adjacency.length }, () => [])
+  for (const [component, chain] of components.members.entries()) {
+    acyclicEdges[chain[0]] = findExternalDependencies(components, component)
     for (let index = 1; index < chain.length; index++) {
       acyclicEdges[chain[index]] = [chain[index - 1]]
     }
@@ -201,20 +195,17 @@ function buildAcyclicEdges (
   return acyclicEdges
 }
 
-function findExternalDependencies (
-  component: number,
-  chain: number[],
-  adjacency: number[][],
-  componentOf: number[],
-  members: number[][]
-): number[] {
+/**
+ * Returns the last chain member of every other component that a member of `component` depends on.
+ */
+function findExternalDependencies ({ adjacency, componentOf, members }: Components, component: number): number[] {
   const dependencies = new Set<number>()
-  for (const member of chain) {
+  for (const member of members[component]) {
     for (const dependency of adjacency[member]) {
       const dependencyComponent = componentOf[dependency]
       if (dependencyComponent === component) continue
-      const lastMember = members[dependencyComponent][members[dependencyComponent].length - 1]
-      dependencies.add(lastMember)
+      const dependencyChain = members[dependencyComponent]
+      dependencies.add(dependencyChain[dependencyChain.length - 1])
     }
   }
   return [...dependencies]
