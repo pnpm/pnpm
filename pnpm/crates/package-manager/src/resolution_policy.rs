@@ -189,7 +189,8 @@ pub fn create_configured_registry_resolver(
         let (resolve, required) = config.tool_platforms();
         chain.push(Box::new(
             pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
-                .with_platforms(resolve, required),
+                .with_platforms(resolve, required)
+                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
         ));
     }
     #[cfg(not(feature = "runtime-provisioning"))]

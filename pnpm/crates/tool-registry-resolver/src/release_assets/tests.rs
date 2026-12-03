@@ -28,7 +28,7 @@ fn release(tag: &str, names: &[&str]) -> Release {
 
 /// Each target as `<goos>-<goarch>[-<libc>]`, with the asset chosen for it.
 fn chosen(release: &Release, tool_names: &[&str]) -> Vec<(String, String)> {
-    release_assets(release, all_targets(), tool_names)
+    release_assets(release, all_targets().map(|target| (target, None)), tool_names)
         .into_iter()
         .map(|found| {
             let (target, asset, _) = found.unwrap();
@@ -159,7 +159,7 @@ fn several_equally_good_assets_are_an_error_that_lists_them() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
     let linux_amd64 = all_targets().next().unwrap();
     assert_eq!(
-        release_assets(&release, [linux_amd64], &["tool"]),
+        release_assets(&release, [(linux_amd64, None)], &["tool"]),
         [Err((
             linux_amd64,
             ReleaseAssetError::Ambiguous {
@@ -171,6 +171,33 @@ fn several_equally_good_assets_are_an_error_that_lists_them() {
             }
         ))],
     );
+}
+
+#[test]
+fn a_target_with_a_format_takes_the_asset_in_it() {
+    let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    for (format, name) in
+        [(Format::Zip, "tool-linux-amd64.zip"), (Format::TarGz, "tool-linux-amd64.tar.gz")]
+    {
+        let found = release_assets(&release, [(linux_amd64, Some(format))], &["tool"]);
+        let [Ok((_, asset, found_format))] = found.as_slice() else {
+            panic!("one asset is in the format: {found:?}");
+        };
+        assert_eq!((asset.name.as_str(), *found_format), (name, format));
+    }
+}
+
+/// The name's own extension is then no reason to read the asset otherwise.
+#[test]
+fn a_target_with_a_format_no_asset_is_named_in_reads_its_asset_in_it() {
+    let release = release("v1", &["tool-linux-amd64.gz"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    let found = release_assets(&release, [(linux_amd64, Some(Format::File))], &["tool"]);
+    let [Ok((_, asset, format))] = found.as_slice() else {
+        panic!("the asset is found by name: {found:?}");
+    };
+    assert_eq!((asset.name.as_str(), *format), ("tool-linux-amd64.gz", Format::File));
 }
 
 fn file(path: &str, executable: bool) -> ArchiveFile {

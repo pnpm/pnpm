@@ -445,6 +445,12 @@ pub(super) fn create_full_pkg_id(
         }
         resolution => resolution,
     };
+    // A binary's download does not say how it is unpacked or which of its
+    // files are the commands, and both decide what the slot holds.
+    if let Some(LockfileResolution::Binary(binary)) = resolution {
+        let layout = serde_json::json!([binary.archive, binary.prefix, binary.bin]);
+        return format!("{pkg_id_with_patch_hash}:{}:{layout}", binary.integrity);
+    }
     if let Some(integrity) = resolution.and_then(LockfileResolution::integrity) {
         return format!("{pkg_id_with_patch_hash}:{integrity}");
     }

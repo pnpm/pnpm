@@ -22,7 +22,6 @@ use pnpm_package_is_installable::{
 };
 use pnpm_reporter::Reporter;
 use pnpm_tarball::{
-    DownloadLayout,
     IgnoreEntryFilter,
     IngestTarballToStore,
     IngestZipArchiveToStore,
@@ -276,15 +275,10 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     match binary.archive {
         BinaryArchive::Tarball => fetch.tarball::<Reporter>().await,
         BinaryArchive::Zip => fetch.zip::<Reporter>().await,
-        BinaryArchive::File => {
-            let path = download::program_path(binary);
-            fetch.download::<Reporter>(DownloadLayout::File { path }).await
+        BinaryArchive::File | BinaryArchive::Gz | BinaryArchive::TarXz => {
+            let layout = download::layout(binary).expect("the archive is a buffered download");
+            fetch.download::<Reporter>(layout).await
         }
-        BinaryArchive::Gz => {
-            let path = download::program_path(binary);
-            fetch.download::<Reporter>(DownloadLayout::GzFile { path }).await
-        }
-        BinaryArchive::TarXz => fetch.download::<Reporter>(DownloadLayout::TarXz).await,
     }
 }
 pub(super) struct BinaryArchiveFetch<'a> {
@@ -366,7 +360,22 @@ pub fn binary_store_index_key(
     binary: &BinaryResolution,
 ) -> Result<String, InstallPackageBySnapshotError> {
     let manifest = synthesize_runtime_manifest_bytes(package_key, binary)?;
-    Ok(manifest_index_key(&manifest, &binary.integrity.to_string(), &package_key.pkg_id()))
+    Ok(binary_manifest_index_key(&manifest, binary, &package_key.pkg_id()))
+}
+
+/// The store index key of the row that holds `binary` with `manifest` as
+/// its `package.json`: [`manifest_index_key`], ending with what the
+/// download's layout adds to it.
+fn binary_manifest_index_key(
+    manifest: &[u8],
+    binary: &BinaryResolution,
+    package_id: &str,
+) -> String {
+    let mut key = manifest_index_key(manifest, &binary.integrity.to_string(), package_id);
+    if let Some(layout) = download::layout(binary) {
+        key.push_str(layout.store_index_key_suffix());
+    }
+    key
 }
 
 fn manifest_index_key(manifest: &[u8], integrity: &str, package_id: &str) -> String {

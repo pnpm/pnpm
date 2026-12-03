@@ -1,6 +1,7 @@
 //! Fetching a download that pnpm stores by its [`DownloadLayout`].
 
 use pnpm_lockfile::{
+    BinaryArchive,
     BinaryResolution,
     BinarySpec,
 };
@@ -22,6 +23,17 @@ pub(super) fn program_path(binary: &BinaryResolution) -> &str {
             .next()
             .map(String::as_str)
             .unwrap_or_default(),
+    }
+}
+
+/// The layout of a download that pnpm buffers whole, or `None` for an
+/// archive it unpacks as a tarball or a ZIP.
+pub(super) fn layout(binary: &BinaryResolution) -> Option<DownloadLayout<'_>> {
+    match binary.archive {
+        BinaryArchive::File => Some(DownloadLayout::File { path: program_path(binary) }),
+        BinaryArchive::Gz => Some(DownloadLayout::GzFile { path: program_path(binary) }),
+        BinaryArchive::TarXz => Some(DownloadLayout::TarXz),
+        BinaryArchive::Tarball | BinaryArchive::Zip => None,
     }
 }
 

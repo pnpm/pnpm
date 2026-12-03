@@ -321,6 +321,36 @@ fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     );
 }
 
+/// No entry hashes to an empty string, so the next install resolves the
+/// tools of such a repository again.
+#[test]
+fn merged_release_tool_hashes_are_empty_where_the_sides_differ() {
+    let recorded = |tools: &str| {
+        let settings = format!(
+            "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  ghReleaseTools: {tools}\nimporters:",
+        );
+        OURS.replacen("importers:", &settings, 1)
+    };
+    let ours = recorded("{acme/kit: sha256-one, acme/other: sha256-same}");
+    let theirs = recorded("{acme/kit: sha256-two, acme/other: sha256-same}");
+    let hashes = |kit: &str| {
+        let hashes = [("acme/kit", kit), ("acme/other", "sha256-same")];
+        Some(
+            hashes
+                .map(|(repository, hash)| (repository.to_string(), hash.to_string()))
+                .into(),
+        )
+    };
+    assert_eq!(merged(&ours, &theirs).settings.unwrap().gh_release_tools, hashes(""));
+    assert_eq!(merged(&ours, &ours).settings.unwrap().gh_release_tools, hashes("sha256-one"));
+    let one_sided = [("acme/kit", ""), ("acme/other", "")];
+    let one_sided = one_sided.map(|(repository, hash)| (repository.to_string(), hash.to_string()));
+    for (ours, theirs) in [(ours.as_str(), THEIRS), (THEIRS, ours.as_str())] {
+        let settings = merged(ours, theirs).settings.unwrap();
+        assert_eq!(settings.gh_release_tools, Some(one_sided.clone().into()));
+    }
+}
+
 #[test]
 fn merged_env_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     let with_platforms = |platforms: Option<&[&str]>| {

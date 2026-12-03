@@ -3,7 +3,11 @@
 pub use result::RESOLVED_VIA;
 
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
     sync::{
         Arc,
         Mutex,
@@ -27,6 +31,7 @@ use pnpm_network::ThrottledClient;
 use pnpm_resolving_resolver_base::{
     LatestInfo,
     LatestQuery,
+    ReleaseToolEntry,
     ResolveError,
     ResolveFuture,
     ResolveLatestFuture,
@@ -49,11 +54,15 @@ use crate::{
         variants,
     },
 };
+use entry_sources::EntrySources;
+use variant_refresh::VariantRefresh;
 
+mod entry_sources;
 mod github_release;
 mod hashing;
 mod releases;
 mod result;
+mod variant_refresh;
 
 /// Where the registry's files are read from: `<url>/<revision>/pkgs/...`.
 pub const REGISTRY_URL: &str = "https://raw.githubusercontent.com/aquaproj/aqua-registry";
@@ -73,12 +82,12 @@ type DownloadCache = Arc<DownloadCacheFn>;
 pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
     github: GithubApi,
-    registry_url: String,
+    entry_sources: EntrySources,
     download_cache: Option<DownloadCache>,
     cache: Arc<ToolRegistryCache>,
     resolve_targets: Option<Vec<crate::PlatformSelector>>,
     required_targets: Vec<crate::PlatformSelector>,
-    refresh_variants: bool,
+    refresh: VariantRefresh,
 }
 
 #[derive(Default)]
@@ -126,15 +135,34 @@ impl ToolRegistryResolver {
     #[must_use]
     pub fn new(http_client: Arc<ThrottledClient>, auth: GitHubAuth) -> Self {
         Self {
-            refresh_variants: false,
+            refresh: VariantRefresh::default(),
             resolve_targets: None,
             required_targets: Vec::new(),
             http_client,
             github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
-            registry_url: REGISTRY_URL.to_string(),
+            entry_sources: EntrySources {
+                registry_url: REGISTRY_URL.to_string(),
+                release_tools: Arc::default(),
+            },
             download_cache: None,
             cache: Arc::default(),
         }
+    }
+
+    /// Read a `gh-release:` tool's downloads and commands from the entry
+    /// `entries` has for its repository.
+    #[must_use]
+    pub fn with_release_tools(mut self, entries: BTreeMap<String, ReleaseToolEntry>) -> Self {
+        self.entry_sources.release_tools = Arc::new(entries);
+        self
+    }
+
+    /// Resolve again the downloads of the locked `gh-release:` tools of
+    /// `repositories`, which keep their version.
+    #[must_use]
+    pub fn with_changed_release_tools(mut self, repositories: BTreeSet<String>) -> Self {
+        self.refresh.release_tools = Arc::new(repositories);
+        self
     }
 
     #[must_use]
@@ -151,7 +179,7 @@ impl ToolRegistryResolver {
     /// Refresh the downloads of a locked version after lockfile coverage changes.
     #[must_use]
     pub fn with_variant_refresh(mut self, refresh: bool) -> Self {
-        self.refresh_variants = refresh;
+        self.refresh.every_tool = refresh;
         self
     }
 
@@ -160,7 +188,7 @@ impl ToolRegistryResolver {
     #[must_use]
     pub fn with_sources(mut self, github_api_url: &str, registry_url: &str) -> Self {
         self.github = GithubApi::new::<SystemEnv>(github_api_url, GitHubAuth::Anonymous);
-        self.registry_url = registry_url.trim_end_matches('/').to_string();
+        self.entry_sources.registry_url = registry_url.trim_end_matches('/').to_string();
         self
     }
 
@@ -207,7 +235,7 @@ impl ToolRegistryResolver {
             return Ok(None);
         };
         let locked = opts.refresh.kept_runtime();
-        if !self.refresh_variants
+        if !self.refresh.covers(&spec)
             && let Some((current, version)) = locked
         {
             if let LockfileResolution::Variations(variants) = &current.resolution {
@@ -253,7 +281,7 @@ impl ToolRegistryResolver {
             ToolSource::Aqua => self.variants(spec, entry, release).await,
             ToolSource::GitHubRelease => {
                 let command = result::package_name(spec, wanted_dependency);
-                self.release_asset_variants((spec.name, command), release).await
+                self.release_asset_variants((spec.name, command), entry, release).await
             }
         }
     }
@@ -294,12 +322,12 @@ impl ToolRegistryResolver {
         cutoff: Option<Timestamp>,
     ) -> Result<Arc<Entry>, ResolveError> {
         if spec.source == ToolSource::GitHubRelease {
-            return Ok(Arc::new(Entry::for_repository(spec.name)));
+            return Ok(Arc::new(self.entry_sources.of_repository(spec.name)));
         }
         let revision =
             self.cache.registry_revision.get_or_try_init(|| self.newest_registry_revision(cutoff))
                 .await?;
-        let url = format!("{}/{revision}/pkgs/{}/registry.yaml", self.registry_url, spec.name);
+        let url = self.entry_sources.registry_file(revision, spec.name);
         let name = spec.name;
         self.cache.entries.get_or_try_init(url.clone(), || async move {
             let yaml = self.github
@@ -403,13 +431,13 @@ impl ToolRegistryResolver {
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let entry = versioned(&entry, spec, &release)?;
         if spec.source == ToolSource::GitHubRelease {
             let tool = (spec.name, alias.unwrap_or_else(|| spec.short_name()));
-            self.matched_assets(tool, (&release, &version))
+            self.matched_assets(tool, &entry, (&release, &version))
                 .map_err(boxed)?;
             return Ok(version);
         }
-        let entry = versioned(&entry, spec, &release)?;
         let downloads =
             downloads_for(&entry, &release, &result::host(), self.resolve_targets.as_deref())
                 .map_err(|reason| {

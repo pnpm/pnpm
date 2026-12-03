@@ -131,7 +131,10 @@ pub fn build_standalone_chain(
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
         chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
-        chain.push(Box::new(ToolRegistryResolver::new(Arc::clone(http_client), auth)));
+        chain.push(Box::new(
+            ToolRegistryResolver::new(Arc::clone(http_client), auth)
+                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
+        ));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(crate::UnavailableToolResolver));

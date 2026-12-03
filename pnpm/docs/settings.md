@@ -149,6 +149,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [overrides.unused](./settings/dependency-resolution.md#overridesrules-and-overridesunused)
 * [warnUnusedOverrides](./settings/dependency-resolution.md#warnunusedoverrides)
 * [packageExtensions](./settings/dependency-resolution.md#packageextensions)
+* [ghReleaseTools](./settings/dependency-resolution.md#ghreleasetools)
 * [allowedDeprecatedVersions](./settings/dependency-resolution.md#alloweddeprecatedversions)
 * [update](./settings/dependency-resolution.md#update)
   * [update.ignoreDeps](./settings/dependency-resolution.md#updateignoredeps)

@@ -231,7 +231,7 @@ const ARCHIVE_SUFFIXES: [&str; 25] = [
 const UNSUPPORTED_SUFFIXES: [&str; 9] =
     [".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".xz", ".bz2", ".zst", ".dmg"];
 
-fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
+pub(crate) fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
     let unsupported = |format: &str| Err(AssetError::UnsupportedFormat(format.to_string()));
     match entry.text("format") {
         Some("tar.gz" | "tgz") => Ok(Format::TarGz),
@@ -273,6 +273,27 @@ pub(crate) fn format_of_name(file_name: &str) -> Result<Format, AssetError> {
         }
         None => Ok(Format::File),
     }
+}
+
+/// The file name and the format of the download `entry` names for `target`.
+pub(crate) fn named_download(
+    entry: &Entry,
+    target: &Target,
+    context: VersionContext<'_>,
+) -> Result<(String, Format), AssetError> {
+    let (_, file_name) = source_of(entry, target, &asset_fields(entry, target, context))?;
+    let format = format_of(entry, &file_name)?;
+    Ok((file_name, format))
+}
+
+/// The commands `entry` lists in `files`, in the download named `file_name`.
+pub(crate) fn listed_commands(
+    entry: &Entry,
+    target: &Target,
+    context: VersionContext<'_>,
+    (file_name, format): (&str, Format),
+) -> Result<BTreeMap<String, String>, AssetError> {
+    commands_of(entry, target, (file_name, format), asset_fields(entry, target, context))
 }
 
 /// The name of the one command of an entry that lists no `files`.

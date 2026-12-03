@@ -417,6 +417,7 @@ impl WorkspaceSettings {
         );
         json_field!(settings, reader, overrides, "OVERRIDES");
         json_field!(settings, reader, package_extensions, "PACKAGE_EXTENSIONS");
+        json_field!(settings, reader, gh_release_tools, "GH_RELEASE_TOOLS");
     }
 
     fn read_trust_env(&mut self, reader: &StringReader<'_>) {

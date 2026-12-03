@@ -1,4 +1,5 @@
 use pnpm_lockfile::{
+    BinaryArchive,
     BinaryResolution,
     PackageKey,
 };
@@ -23,6 +24,9 @@ pub(super) fn upgrade(
     manifest: &[u8],
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     let Some(index) = &store.index else { return Ok(None) };
+    if let Some(paths) = adopt_program_row(store, key, binary, manifest)? {
+        return Ok(Some(paths));
+    }
     let Some(previous) = manifest_without_license(manifest) else { return Ok(None) };
     let integrity = binary.integrity.to_string();
     let package_id = key.pkg_id();
@@ -51,10 +55,63 @@ pub(super) fn upgrade(
             store,
             row,
             manifest,
-            super::manifest_index_key(manifest, &integrity, &package_id),
+            super::binary_manifest_index_key(manifest, binary, &package_id),
         );
     }
     Ok(None)
+}
+
+/// Take over the row an earlier pnpm wrote for a download stored as it is,
+/// under a key without the download's layout.
+///
+/// That key is also the one of the same bytes unpacked as an archive, so
+/// the row is taken only when its one program is the download itself.
+fn adopt_program_row(
+    store: &ArchiveStoreContext<'_>,
+    key: &PackageKey,
+    binary: &BinaryResolution,
+    manifest: &[u8],
+) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
+    let Some(index) = store.index
+        .as_ref()
+        .filter(|_| binary.archive == BinaryArchive::File)
+    else {
+        return Ok(None);
+    };
+    let package_id = key.pkg_id();
+    let target = super::binary_manifest_index_key(manifest, binary, &package_id);
+    let row_at = |key: &str| StoreIndex::get_shared(index, key).ok().flatten();
+    if row_at(&target).is_some() {
+        return Ok(None);
+    }
+    let unqualified =
+        super::manifest_index_key(manifest, &binary.integrity.to_string(), &package_id);
+    let Some(row) = row_at(&unqualified).filter(|row| is_the_download(store, row, binary)) else {
+        return Ok(None);
+    };
+    upgrade_row(store, row, manifest, target)
+}
+
+/// Whether `row` holds one program beside its `package.json`, whose bytes
+/// are the download of `binary`.
+fn is_the_download(
+    store: &ArchiveStoreContext<'_>,
+    row: &PackageFilesIndex,
+    binary: &BinaryResolution,
+) -> bool {
+    if row.files.len() != 2 || !row.files.contains_key("package.json") {
+        return false;
+    }
+    let files = PackageFilesIndex {
+        algo: row.algo.clone(),
+        files: row.files.clone(),
+        ..Default::default()
+    };
+    let located = pnpm_store_dir::build_file_maps_from_index(&store.dir, files);
+    located.files_map
+        .get(super::download::program_path(binary))
+        .and_then(|program| std::fs::read(&program.path).ok())
+        .is_some_and(|bytes| binary.integrity.check(bytes).is_ok())
 }
 
 fn manifest_without_license(manifest: &[u8]) -> Option<Vec<u8>> {

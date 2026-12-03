@@ -92,13 +92,16 @@ pub enum ToolResolverError {
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_MATCHING_ASSETS),
         help(
-            "pnpm installs an asset whose name says its system (linux, darwin or macos, windows) and its architecture (x86_64 or amd64, aarch64 or arm64)."
+            "pnpm installs an asset whose name says its system (linux, darwin or macos, windows) and its architecture (x86_64 or amd64, aarch64 or arm64). The ghReleaseTools setting can name an asset that does not."
         )
     )]
     NoMatchingAssets { name: String, version: String },
 
     #[display("The assets of {name} {version} cannot be installed: {reason}")]
-    #[diagnostic(code(ERR_PNPM_TOOL_RELEASE_ASSETS))]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_RELEASE_ASSETS),
+        help("The ghReleaseTools setting can name the asset and the commands of {name}.")
+    )]
     ReleaseAssets {
         name: String,
         version: String,

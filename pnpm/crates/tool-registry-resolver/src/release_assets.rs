@@ -1,5 +1,12 @@
-//! The downloads of a `gh-release:` tool, found by the names of its release
-//! assets and the files of its archives, since no registry entry names them.
+//! The downloads of a `gh-release:` tool. No registry entry names them, so
+//! they are found by the names of its release assets and the files of its
+//! archives, except for what `ghReleaseTools` names.
+
+pub use described::{
+    asset_with_commands,
+    assets_for,
+    lists_commands,
+};
 
 use std::collections::BTreeMap;
 
@@ -16,6 +23,7 @@ use pnpm_tarball::ArchiveFile;
 use crate::{
     asset::{
         Asset,
+        AssetError,
         Format,
         Source,
         format_of_name,
@@ -27,6 +35,10 @@ use crate::{
         Target,
     },
 };
+
+mod described;
+#[cfg(test)]
+mod tests;
 
 /// Why a release's assets do not give a tool's downloads.
 #[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
@@ -44,6 +56,14 @@ pub enum ReleaseAssetError {
         command: String,
         #[error(not(source))]
         programs: String,
+    },
+    #[display("the release has no asset named {asset}, which ghReleaseTools names for {target}")]
+    MissingAsset { target: String, asset: String },
+    #[display("ghReleaseTools cannot be applied to {target}: {reason}")]
+    Entry {
+        target: String,
+        #[error(source)]
+        reason: AssetError,
     },
 }
 
@@ -102,11 +122,14 @@ const OTHER_ARCHITECTURES: [&str; 15] = [
 /// asset. A target no asset is built for is left out. On Linux a musl build
 /// is preferred, since it runs on any C library.
 ///
+/// A target with a format takes an asset whose name gives it that format
+/// when one does, and the asset chosen for it is read in that format.
+///
 /// `tool_names`, the repository's and the command's, are not read for a
 /// platform: `wasm-pack` names no WebAssembly build.
 pub fn release_assets<'a>(
     release: &'a Release,
-    targets: impl IntoIterator<Item = Target>,
+    targets: impl IntoIterator<Item = (Target, Option<Format>)>,
     tool_names: &[&str],
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let named: Vec<NamedAsset<'a>> = release.assets
@@ -118,18 +141,23 @@ pub fn release_assets<'a>(
         .collect();
     targets
         .into_iter()
-        .filter_map(|target| asset_for_target(&named, target))
+        .filter_map(|(target, format)| asset_for_target(&named, target, format))
         .collect()
 }
 
 /// A platform, the release asset built for it, and the asset's format.
 pub type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
 
+fn platform_name(target: &Target) -> String {
+    format!("{}-{}", target.os(), target.cpu())
+}
+
 type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
 
 fn asset_for_target<'a>(
     named: &[NamedAsset<'a>],
     target: Target,
+    declared: Option<Format>,
 ) -> Option<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let matching: Vec<&NamedAsset<'a>> = named
         .iter()
@@ -137,6 +165,7 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
+    let matching = in_format(matching, declared);
     let best = matching
         .iter()
         .map(|(_, _, platform)| preference(platform))
@@ -147,7 +176,7 @@ fn asset_for_target<'a>(
         .collect();
     let [(asset, format, platform)] = preferred.as_slice() else {
         let error = ReleaseAssetError::Ambiguous {
-            target: format!("{}-{}", target.os(), target.cpu()),
+            target: platform_name(&target),
             candidates: preferred
                 .iter()
                 .map(|(asset, _, _)| asset.name.clone())
@@ -157,7 +186,21 @@ fn asset_for_target<'a>(
     };
     let libc =
         (target.goos == "linux" && platform.libc == Some(Libc::Glibc)).then_some(Libc::Glibc);
-    Some(Ok((Target { libc, ..target }, *asset, *format)))
+    Some(Ok((Target { libc, ..target }, *asset, declared.unwrap_or(*format))))
+}
+
+/// The assets of `matching` whose names give them the `declared` format, or
+/// all of them when none does: the one chosen is then read in that format.
+fn in_format<'n, 'a>(
+    matching: Vec<&'n NamedAsset<'a>>,
+    declared: Option<Format>,
+) -> Vec<&'n NamedAsset<'a>> {
+    let named_so: Vec<&NamedAsset<'a>> = matching
+        .iter()
+        .copied()
+        .filter(|(_, format, _)| Some(*format) == declared)
+        .collect();
+    if named_so.is_empty() { matching } else { named_so }
 }
 
 /// Every platform pnpm locks a tool for, each once: the C library of a Linux
@@ -192,11 +235,7 @@ fn preference(platform: &NamedPlatform) -> u8 {
 
 fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
     let text = platform_text(name, tool_names);
-    let tokens = Tokens(
-        text.split(|character: char| !character.is_ascii_alphanumeric())
-            .filter(|token| !token.is_empty())
-            .collect(),
-    );
+    let tokens = Tokens::of(&text);
     if tokens.has_any(&INSTALLERS) {
         return None;
     }
@@ -247,6 +286,17 @@ fn without_word(text: &str, word: &str) -> String {
 }
 
 struct Tokens<'a>(Vec<&'a str>);
+
+impl<'a> Tokens<'a> {
+    /// The words of `text`, which is a [`platform_text`].
+    fn of(text: &'a str) -> Self {
+        Tokens(
+            text.split(|character: char| !character.is_ascii_alphanumeric())
+                .filter(|token| !token.is_empty())
+                .collect(),
+        )
+    }
+}
 
 impl Tokens<'_> {
     fn has_any(&self, names: &[&str]) -> bool {
@@ -306,7 +356,7 @@ impl Tokens<'_> {
 /// The download of `asset` for `target`, whose command `command` is the
 /// program in `files`, the files of the archive. A program released on its
 /// own is stored under the command's name.
-pub fn asset_with_command(
+fn asset_with_command(
     (target, asset, format): (&Target, &ReleaseAsset, Format),
     command: &str,
     files: &[ArchiveFile],
@@ -372,6 +422,3 @@ fn program_path(
             .collect()),
     }
 }
-
-#[cfg(test)]
-mod tests;

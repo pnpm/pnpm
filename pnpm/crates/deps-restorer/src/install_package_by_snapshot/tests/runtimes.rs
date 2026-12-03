@@ -632,3 +632,133 @@ async fn fetch_binary_resolution_to_cas_reuses_mem_cache_and_rejects_mismatch() 
     drop(writer);
     writer_task.await.unwrap().unwrap();
 }
+
+fn offline_binary_download<'a>(
+    config: &'a pnpm_config::Config,
+    http_client: &'a pnpm_network::ThrottledClient,
+    index: Option<pnpm_store_dir::SharedReadonlyStoreIndex>,
+    writer: &std::sync::Arc<pnpm_store_dir::StoreIndexWriter>,
+) -> pnpm_tarball::IngestTarballToStore<'a> {
+    pnpm_tarball::IngestTarballToStore {
+        fetching: pnpm_tarball::ArchiveFetchOptions {
+            http_client,
+            retry_opts: config.retry_opts(),
+            offline: true,
+            tar_limits: pnpm_tarball::TarLimits::default(),
+            auth_headers: &config.auth_headers,
+        },
+        package: pnpm_tarball::TarballPackage {
+            integrity_kind: pnpm_tarball::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: "",
+            id: "tool@aqua:acme/tool@1.0.0",
+        },
+        store: pnpm_tarball::ArchiveStoreContext {
+            dir: std::borrow::Cow::Borrowed(&config.store_dir),
+            index,
+            index_writer: Some(std::sync::Arc::clone(writer)),
+            prefetched_cas_paths: None,
+            verify_integrity: true,
+            strict_pkg_content_check: false,
+            verified_files_cache: pnpm_store_dir::SharedVerifiedFilesCache::default(),
+        },
+        requester: "/project",
+        ignore_file_pattern: None,
+        progress_reported: None,
+        store_projection: pnpm_tarball::ArchiveStoreProjection::RawArchive,
+    }
+}
+
+/// An earlier pnpm wrote the row of a bare program under a key without the
+/// download's layout. That key is also the one of the same bytes unpacked
+/// as an archive, whose program is not the download.
+#[tokio::test]
+async fn a_bare_program_row_under_a_key_without_its_layout_is_adopted_only_when_it_is_the_download()
+{
+    use crate::install_package_by_snapshot::runtime::{
+        binary_store_index_key,
+        fetch_binary_resolution_to_cas,
+    };
+    use pnpm_store_dir::{
+        StoreIndex,
+        StoreIndexWriter,
+    };
+
+    let store_tmp = tempfile::tempdir().unwrap();
+    let config = leaked_offline_config("https://registry.test", store_tmp.path());
+    let http_client = pnpm_network::ThrottledClient::default();
+    let package_key: PackageKey = "tool@aqua:acme/tool@1.0.0".parse().unwrap();
+    let bytes = b"#!/bin/sh\necho ok\n".to_vec();
+    let binary = BinaryResolution {
+        archive: BinaryArchive::File,
+        url: "https://example.invalid/tool".to_string(),
+        integrity: ssri::IntegrityOpts::new()
+            .algorithm(ssri::Algorithm::Sha256)
+            .chain(&bytes)
+            .result(),
+        bin: BinarySpec::Single("tool".to_string()),
+        prefix: None,
+    };
+
+    let (writer, writer_task) = StoreIndexWriter::spawn(&config.store_dir);
+    let mem_cache = pnpm_tarball::MemCache::new();
+    mem_cache.insert_binary_download(&binary.url, &binary.integrity, bytes);
+    let download = offline_binary_download(config, &http_client, None, &writer);
+    fetch_binary_resolution_to_cas::<pnpm_reporter::SilentReporter>(
+        &binary,
+        &download,
+        &package_key,
+        None,
+        Some(&mem_cache),
+    )
+    .await
+    .expect("the program is stored from the downloaded bytes");
+    drop((download, writer));
+    writer_task.await.unwrap().unwrap();
+
+    let key = binary_store_index_key(&package_key, &binary).unwrap();
+    let manifest = synthesize_runtime_manifest_bytes(&package_key, &binary).unwrap();
+    let key_without_layout =
+        pnpm_tarball::ArchiveStoreProjection::Package { append_manifest: Some(&manifest) }
+            .store_index_key(&binary.integrity.to_string(), &package_key.pkg_id());
+    assert_ne!(key, key_without_layout);
+
+    let mut index = StoreIndex::open_in(&config.store_dir).unwrap();
+    let read_row = |index: &StoreIndex| {
+        index
+            .get(&key)
+            .unwrap()
+            .expect("the row of the program")
+    };
+    let (the_download, mut unpacked) = (read_row(&index), read_row(&index));
+    let other = config.store_dir.write_cas_file(b"unpacked", true).unwrap();
+    unpacked.files.insert("tool".into(), other.index_entry(0o755, None));
+    index
+        .delete_many(std::slice::from_ref(&key))
+        .unwrap();
+    drop(index);
+
+    for (earlier, is_adopted) in [(unpacked, false), (the_download, true)] {
+        let index = StoreIndex::open_in(&config.store_dir).unwrap();
+        index.set(&key_without_layout, &earlier).unwrap();
+        drop(index);
+        let (writer, writer_task) = StoreIndexWriter::spawn(&config.store_dir);
+        let index = StoreIndex::shared_readonly_in(&config.store_dir);
+        let download = offline_binary_download(config, &http_client, index, &writer);
+        let fetched = fetch_binary_resolution_to_cas::<pnpm_reporter::SilentReporter>(
+            &binary,
+            &download,
+            &package_key,
+            None,
+            None,
+        )
+        .await;
+        drop((download, writer));
+        writer_task.await.unwrap().unwrap();
+        assert_eq!(fetched.is_ok(), is_adopted, "{:?}", fetched.err());
+        let index = StoreIndex::open_in(&config.store_dir).unwrap();
+        assert_eq!(index.get(&key).unwrap().is_some(), is_adopted);
+    }
+}

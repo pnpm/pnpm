@@ -19,7 +19,6 @@ use crate::{
         emit_progress_fetched,
         fetch_and_extract_archive_with_retry,
         fetch_local_tarball_with_sha1,
-        store_index_cache_key,
     },
     emit_progress_found_in_store,
     load_cached_cas_paths,
@@ -217,7 +216,21 @@ impl ArchiveIngestion<'_> {
     }
 
     fn cache_key(&self) -> Option<String> {
-        store_index_cache_key(self.package.integrity, self.package.id, self.store_projection)
+        let integrity = self.package.integrity?;
+        Some(self.index_key(&integrity.to_string()))
+    }
+
+    /// The store index key of this archive's row under `integrity`.
+    fn index_key(&self, integrity: &str) -> String {
+        let mut key = self.store_projection.store_index_key(integrity, self.package.id);
+        if let ArchiveFormat::Zip {
+            layout: BufferedLayout::Download(layout),
+            ..
+        } = self.format
+        {
+            key.push_str(layout.store_index_key_suffix());
+        }
+        key
     }
 
     pub(crate) async fn fetch<Reporter: self::Reporter>(
@@ -412,11 +425,8 @@ impl ArchiveIngestion<'_> {
         integrity: &ArchiveIntegrity,
         mut pkg_files_idx: PackageFilesIndex,
     ) {
-        let index_key =
-            self.store_projection.store_index_key(&integrity.resource.to_string(), self.package.id);
-        let alias = integrity.tag_row(&mut pkg_files_idx, |tar| {
-            self.store_projection.store_index_key(&tar.to_string(), self.package.id)
-        });
+        let index_key = self.index_key(&integrity.resource.to_string());
+        let alias = integrity.tag_row(&mut pkg_files_idx, |tar| self.index_key(&tar.to_string()));
         self.queue_index_row(index_key, pkg_files_idx, alias);
     }
 

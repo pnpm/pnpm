@@ -221,6 +221,56 @@ If you use `packageExtensions`, consider sending a PR upstream and contributing 
 
 [`@yarnpkg/extensions`]: https://github.com/yarnpkg/berry/blob/master/packages/yarnpkg-extensions/sources/index.ts
 
+### ghReleaseTools
+
+Added in: v12.27.0
+
+* Default: **undefined**
+* Type: **Object**
+
+Describes the releases of a repository that a [`gh-release:`](../package-sources.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
+
+```yaml title="pnpm-workspace.yaml"
+ghReleaseTools:
+  acme/widget:
+    asset: widget-{{.Version}}-{{.Arch}}-{{.OS}}.{{.Format}}
+    format: tar.gz
+    replacements:
+      amd64: x86_64
+      arm64: aarch64
+      darwin: apple-darwin
+      linux: unknown-linux-musl
+      windows: pc-windows-msvc
+    files:
+      - name: widget
+        src: widget-{{.Version}}/bin/widget
+    overrides:
+      - goos: windows
+        format: zip
+```
+
+The fields are those of an [aqua registry entry](https://aquaproj.github.io/docs/reference/registry-config/), with its [templates](https://aquaproj.github.io/docs/reference/registry-config/template). An entry that works can be contributed to the aqua registry, and the tool then installs with `aqua:`.
+
+Each field replaces one part of what pnpm finds on its own:
+
+| Field | Meaning |
+| --- | --- |
+| `asset` | The template of the asset's file name. Without it, pnpm picks the asset by its name. |
+| `format` | The archive format: `tar.gz`, `tar.xz`, `zip`, `gz`, or `raw` for a program released on its own. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format. |
+| `append_ext` | `false` keeps `asset` as written. Otherwise, when `format` is set, pnpm appends it to an asset name that has no archive extension. |
+| `complete_windows_ext` | `false` keeps the names of a Windows asset and its programs as written. Otherwise pnpm appends `.exe` to one that has no extension. |
+| `files` | The tool's commands. Each has a `name`, and a `src` template when its program is not at the top of the archive under that name. Without `files`, the command is the dependency's alias, and pnpm downloads each archive to find its program. |
+| `replacements` | What `{{.OS}}` and `{{.Arch}}` render in place of `linux`, `darwin`, `windows`, `amd64`, and `arm64`. |
+| `overrides` | The fields above for single platforms. An item applies to the platforms its `goos` (`linux`, `darwin`, or `windows`) and `goarch` (`amd64` or `arm64`) name. The first item that applies is used. |
+| `supported_envs` | The platforms the tool is installed on: operating systems, architectures, `<system>/<architecture>` pairs, or `all`. |
+| `version_prefix` | What a release tag has before its version, such as `widget-` for `widget-1.2.3`. pnpm skips the tags without it. |
+
+pnpm rejects any other field. A `gh-release:` tool is always downloaded from the releases of its own repository.
+
+When an entry changes, pnpm keeps the version of the repository's locked tools and resolves their downloads again. `pnpm install --frozen-lockfile` fails until the lockfile is updated.
+
+Set `ghReleaseTools` in `pnpm-workspace.yaml`. pnpm ignores it in the global configuration file. `pnx` reads the entries of the project it runs in.
+
 ### allowedDeprecatedVersions
 
 This setting allows muting deprecation warnings of specific packages.

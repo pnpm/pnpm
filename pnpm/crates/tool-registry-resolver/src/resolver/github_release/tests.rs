@@ -30,6 +30,8 @@ use ssri::{
 
 use crate::ToolRegistryResolver;
 
+mod release_tools;
+
 fn tar_gz(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (path, mode) in files {

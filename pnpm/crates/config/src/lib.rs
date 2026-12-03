@@ -149,6 +149,7 @@ pub use workspace_yaml::{
     PermissionCapability,
     PnpmfileSetting,
     PythonSettings,
+    ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
     SideEffectsCacheKeySettings,

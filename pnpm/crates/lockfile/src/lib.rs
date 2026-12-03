@@ -155,6 +155,10 @@ pub struct LockfileSettings {
     pub integrity_target: Option<IntegrityTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolve_platforms: Option<Vec<String>>,
+    /// The hash of each `ghReleaseTools` entry the lockfile's `gh-release:`
+    /// tools were resolved with, by `<owner>/<repo>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh_release_tools: Option<BTreeMap<String, String>>,
     #[serde(flatten)]
     pub resolution: ResolutionSettings,
 }

@@ -273,6 +273,7 @@ fn create_config(
         workspace_permission_selectors: Default::default(),
         hook_added_overrides: Default::default(),
         package_extensions: None,
+        gh_release_tools: None,
         package_configs: None,
         cache_dir: cache_dir.to_path_buf(),
         dlx_cache_max_age: 24 * 60,

@@ -9,6 +9,8 @@ use serde_json::{
 };
 use std::path::PathBuf;
 
+mod release_tools;
+
 /// Detection and application chained the way the composed pipeline
 /// chains them, with an arbitrary `settings` block instead of one
 /// derived from a `Config`.
@@ -56,6 +58,7 @@ fn manifest(value: Value) -> PackageManifest {
 fn recorded_settings() -> LockfileSettings {
     LockfileSettings {
         resolve_platforms: None,
+        gh_release_tools: None,
         auto_install_peers: true,
         dedupe_peers: None,
         exclude_links_from_lockfile: false,
@@ -73,6 +76,7 @@ fn records_every_setting_the_locked_graph_cannot_notice() {
     let manifest = manifest(json!({ "dependencies": { "foo": "^1.0.0" } }));
     let settings = LockfileSettings {
         resolve_platforms: None,
+        gh_release_tools: None,
         auto_install_peers: false,
         dedupe_peers: Some(true),
         exclude_links_from_lockfile: true,

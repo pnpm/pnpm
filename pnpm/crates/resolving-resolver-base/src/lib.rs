@@ -1,3 +1,6 @@
+#![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
+#![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+
 //! The resolver-base seam. Two seams live here:
 //!
 //! 1. **Verifier seam**. [`ResolutionVerifier`] and friends, used by
@@ -74,6 +77,13 @@ pub use registries::{
     RegistryDeclaration,
     RegistryPrefixes,
 };
+pub use release_tool::{
+    ReleaseToolArchitecture,
+    ReleaseToolEntry,
+    ReleaseToolFile,
+    ReleaseToolOverride,
+    ReleaseToolSystem,
+};
 pub use resolve::{
     CurrentPkg,
     DependencyManifest,
@@ -132,6 +142,7 @@ mod policy;
 mod preferred_versions;
 mod publish_time;
 mod registries;
+mod release_tool;
 mod resolve;
 mod unsupported_protocol;
 mod variant_platforms;

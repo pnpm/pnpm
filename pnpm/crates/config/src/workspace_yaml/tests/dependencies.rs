@@ -147,3 +147,45 @@ peerDependencyRules:
     assert_eq!(allowed.get("bbb").map(String::as_str), Some("2"));
     assert_eq!(allowed.get("xxx>@foo/bar").map(String::as_str), Some("2"));
 }
+
+#[test]
+fn parses_gh_release_tools_from_yaml_and_applies() {
+    let yaml = r"
+ghReleaseTools:
+  acme/kit:
+    version_prefix: kit-
+    asset: kit-{{.Arch}}-{{.OS}}
+    files:
+      - name: kit
+        src: bin/kit
+    overrides:
+      - goos: windows
+        format: zip
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let mut config = Config::new();
+    assert_eq!(config.gh_release_tools, None);
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    let tools = config.gh_release_tools.expect("ghReleaseTools applied");
+    let kit = &tools["acme/kit"];
+    assert_eq!(kit.version_prefix.as_deref(), Some("kit-"));
+    assert_eq!(kit.asset.as_deref(), Some("kit-{{.Arch}}-{{.OS}}"));
+    assert_eq!(kit.files.as_ref().unwrap()[0].src.as_deref(), Some("bin/kit"));
+    assert_eq!(kit.overrides.as_ref().unwrap()[0].format.as_deref(), Some("zip"));
+}
+
+#[test]
+fn empty_gh_release_tools_map_collapses_to_none() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str("ghReleaseTools: {}\n").unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.gh_release_tools, None);
+}
+
+/// A `gh-release:` tool downloads only from its own repository's release.
+#[test]
+fn gh_release_tools_refuses_a_field_that_names_another_source() {
+    let yaml = "ghReleaseTools:\n  acme/kit:\n    url: https://example.com/kit.tar.gz\n";
+    let error = serde_saphyr::from_str::<WorkspaceSettings>(yaml).unwrap_err();
+    assert!(error.to_string().contains("unknown field `url`"), "{error}");
+}

@@ -210,6 +210,7 @@ impl WorkspaceSettings {
             ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
             overrides: config.overrides.clone().map(pnpm_workspace::map_settings::Rules::Flat),
             package_extensions: config.package_extensions.clone(),
+            gh_release_tools: config.gh_release_tools.clone(),
             // The flattened lookup, which is the by-name form of the setting
             // whichever of the two forms the file wrote it in.
             package_configs: config.package_configs.clone().map(PackageConfigsSetting::ByName),

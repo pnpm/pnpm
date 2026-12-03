@@ -32,6 +32,7 @@ use super::{
     PnpmfileSetting,
     PythonSettings,
     RegistryEntry,
+    ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
     ResolutionMode,
@@ -732,6 +733,10 @@ pub struct WorkspaceSettings {
     /// `IndexMap` keeps insertion order so the hash-and-checksum side
     /// (a separate slice) can keep the same key ordering pnpm does.
     pub package_extensions: Option<IndexMap<String, PackageExtension>>,
+
+    /// `ghReleaseTools` from `pnpm-workspace.yaml`. See
+    /// [`Config::gh_release_tools`](crate::settings::Config::gh_release_tools).
+    pub gh_release_tools: Option<BTreeMap<String, ReleaseToolEntry>>,
 
     /// `packageConfigs` from `pnpm-workspace.yaml`: settings that
     /// apply to one project of the workspace instead of all of them.
