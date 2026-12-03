@@ -294,7 +294,7 @@ async fn mem_cache_partitions_synthesized_package_manifests_by_content() {
 
         progress_reported: None,
         store_projection: ArchiveStoreProjection::Package {
-            append_manifest: Some(append_manifest),
+            append_manifest: Some(super::tarball_manifest(append_manifest)),
         },
     };
     let first_manifest = br#"{"name":"first"}"#;
@@ -361,7 +361,9 @@ async fn store_index_partitions_synthesized_package_manifests_by_content() {
             ignore_file_pattern: None,
 
             progress_reported: None,
-            store_projection: ArchiveStoreProjection::Package { append_manifest: Some(manifest) },
+            store_projection: ArchiveStoreProjection::Package {
+                append_manifest: Some(super::tarball_manifest(manifest)),
+            },
         }
         .run_without_mem_cache::<SilentReporter>()
         .await
@@ -404,7 +406,9 @@ async fn store_index_partitions_synthesized_package_manifests_by_content() {
             ignore_file_pattern: None,
 
             progress_reported: None,
-            store_projection: ArchiveStoreProjection::Package { append_manifest: Some(manifest) },
+            store_projection: ArchiveStoreProjection::Package {
+                append_manifest: Some(super::tarball_manifest(manifest)),
+            },
         }
         .run_without_mem_cache::<SilentReporter>()
         .await

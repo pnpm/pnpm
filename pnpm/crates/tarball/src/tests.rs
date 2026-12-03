@@ -99,6 +99,11 @@ use tempfile::{
 };
 
 /// The store file each name maps to, without the modes the install read.
+/// The synthesized manifest of a download that is unpacked as a tarball.
+fn tarball_manifest(bytes: &[u8]) -> crate::SynthesizedManifest<'_> {
+    crate::SynthesizedManifest { bytes, archive: pnpm_lockfile::BinaryArchive::Tarball }
+}
+
 fn store_paths(files: &pnpm_fs::CasPaths) -> HashMap<&str, &Path> {
     files
         .iter()

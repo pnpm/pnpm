@@ -1,5 +1,4 @@
 use pnpm_lockfile::{
-    BinaryArchive,
     BinaryResolution,
     PackageKey,
 };
@@ -16,7 +15,13 @@ use sha2::{
     Sha512,
 };
 
-/// Upgrade a cached archive while retaining the row older pnpm versions read.
+/// Take over the row an earlier pnpm wrote for `binary`, while retaining it
+/// for the pnpm that reads it. Such a row is under a key that names no
+/// layout, with the manifest pnpm synthesizes now or the one it synthesized
+/// before manifests had a license.
+///
+/// Those keys held the rows of every layout, so a row is taken only when
+/// [`pnpm_tarball::row_fits_layout`] says its files can be this layout's.
 pub(super) fn upgrade(
     store: &ArchiveStoreContext<'_>,
     key: &PackageKey,
@@ -24,94 +29,58 @@ pub(super) fn upgrade(
     manifest: &[u8],
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     let Some(index) = &store.index else { return Ok(None) };
-    if let Some(paths) = adopt_program_row(store, key, binary, manifest)? {
-        return Ok(Some(paths));
-    }
-    let Some(previous) = manifest_without_license(manifest) else { return Ok(None) };
-    let integrity = binary.integrity.to_string();
     let package_id = key.pkg_id();
-    let previous_key = super::manifest_index_key(&previous, &integrity, &package_id);
-    let plain_key = pnpm_store_dir::store_index_key(&integrity, &package_id);
-    for candidate in [&previous_key, &plain_key] {
-        let Some(row) = StoreIndex::get_shared(index, candidate)
+    let target = super::binary_manifest_index_key(manifest, binary, &package_id);
+    let row_at = |key: &str| {
+        StoreIndex::get_shared(index, key)
             .inspect_err(|error| tracing::debug!(%error, "runtime cache row unavailable"))
             .ok()
             .flatten()
-        else {
+    };
+    if row_at(&target).is_some() {
+        return Ok(None);
+    }
+    for (candidate, generated) in earlier_rows(manifest, binary, &package_id) {
+        let Some(row) = row_at(&candidate).filter(|row| has_manifest(row, &generated)) else {
             continue;
         };
-        let generated = row.files
-            .get("package.json")
-            .is_some_and(|file| {
-                file.mode == 0o644 && file.digest == format!("{:x}", Sha512::digest(&previous))
-            });
-        if !generated {
+        if pnpm_store_dir::pkg_content_mismatch(row.manifest.as_ref(), &candidate).is_some() {
             continue;
         }
-        if pnpm_store_dir::pkg_content_mismatch(row.manifest.as_ref(), candidate).is_some() {
-            continue;
+        if let Some(paths) = upgrade_row(store, row, (binary, manifest), target.clone())? {
+            return Ok(Some(paths));
         }
-        return upgrade_row(
-            store,
-            row,
-            manifest,
-            super::binary_manifest_index_key(manifest, binary, &package_id),
-        );
     }
     Ok(None)
 }
 
-/// Take over the row an earlier pnpm wrote for a download stored as it is,
-/// under a key without the download's layout.
-///
-/// That key is also the one of the same bytes unpacked as an archive, so
-/// the row is taken only when its one program is the download itself.
-fn adopt_program_row(
-    store: &ArchiveStoreContext<'_>,
-    key: &PackageKey,
-    binary: &BinaryResolution,
+/// Each key an earlier pnpm filed the row of `binary` under, with the
+/// `package.json` that pnpm generated into the row.
+fn earlier_rows(
     manifest: &[u8],
-) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
-    let Some(index) = store.index
-        .as_ref()
-        .filter(|_| binary.archive == BinaryArchive::File)
-    else {
-        return Ok(None);
+    binary: &BinaryResolution,
+    package_id: &str,
+) -> Vec<(String, Vec<u8>)> {
+    let integrity = binary.integrity.to_string();
+    let without_layout = |manifest: &[u8]| {
+        pnpm_tarball::store_index_key_without_layout(manifest, &integrity, package_id)
     };
-    let package_id = key.pkg_id();
-    let target = super::binary_manifest_index_key(manifest, binary, &package_id);
-    let row_at = |key: &str| StoreIndex::get_shared(index, key).ok().flatten();
-    if row_at(&target).is_some() {
-        return Ok(None);
+    let mut rows = vec![(without_layout(manifest), manifest.to_vec())];
+    if let Some(previous) = manifest_without_license(manifest) {
+        let plain_key = pnpm_store_dir::store_index_key(&integrity, package_id);
+        rows.push((without_layout(&previous), previous.clone()));
+        rows.push((plain_key, previous));
     }
-    let unqualified =
-        super::manifest_index_key(manifest, &binary.integrity.to_string(), &package_id);
-    let Some(row) = row_at(&unqualified).filter(|row| is_the_download(store, row, binary)) else {
-        return Ok(None);
-    };
-    upgrade_row(store, row, manifest, target)
+    rows
 }
 
-/// Whether `row` holds one program beside its `package.json`, whose bytes
-/// are the download of `binary`.
-fn is_the_download(
-    store: &ArchiveStoreContext<'_>,
-    row: &PackageFilesIndex,
-    binary: &BinaryResolution,
-) -> bool {
-    if row.files.len() != 2 || !row.files.contains_key("package.json") {
-        return false;
-    }
-    let files = PackageFilesIndex {
-        algo: row.algo.clone(),
-        files: row.files.clone(),
-        ..Default::default()
-    };
-    let located = pnpm_store_dir::build_file_maps_from_index(&store.dir, files);
-    located.files_map
-        .get(super::download::program_path(binary))
-        .and_then(|program| std::fs::read(&program.path).ok())
-        .is_some_and(|bytes| binary.integrity.check(bytes).is_ok())
+/// Whether the `package.json` of `row` is the `generated` one.
+fn has_manifest(row: &PackageFilesIndex, generated: &[u8]) -> bool {
+    row.files
+        .get("package.json")
+        .is_some_and(|file| {
+            file.mode == 0o644 && file.digest == format!("{:x}", Sha512::digest(generated))
+        })
 }
 
 fn manifest_without_license(manifest: &[u8]) -> Option<Vec<u8>> {
@@ -124,7 +93,7 @@ fn manifest_without_license(manifest: &[u8]) -> Option<Vec<u8>> {
 fn upgrade_row(
     store: &ArchiveStoreContext<'_>,
     mut row: PackageFilesIndex,
-    manifest: &[u8],
+    (binary, manifest): (&BinaryResolution, &[u8]),
     target: String,
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     let files = PackageFilesIndex {
@@ -137,7 +106,9 @@ fn upgrade_row(
     } else {
         pnpm_store_dir::build_file_maps_from_index(&store.dir, files)
     };
-    if !verified.passed {
+    if !verified.passed
+        || !pnpm_tarball::row_fits_layout(&verified.files_map, &binary.integrity, binary.archive)
+    {
         return Ok(None);
     }
     let Some(writer) = store.index_writer.as_ref().filter(|writer| writer.is_enabled()) else {

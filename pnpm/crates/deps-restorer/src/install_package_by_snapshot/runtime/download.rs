@@ -55,9 +55,7 @@ impl BinaryArchiveFetch<'_> {
             requester: download.requester,
             layout,
             ignore_file_pattern: self.ignore_file_pattern,
-            store_projection: pnpm_tarball::ArchiveStoreProjection::Package {
-                append_manifest: Some(self.manifest_bytes),
-            },
+            store_projection: super::store_projection(self.manifest_bytes, self.binary),
         };
         match self.cached_bytes {
             Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,

@@ -62,6 +62,7 @@ use futures_util::{
     Stream,
     StreamExt,
 };
+use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
     AuthHeaders,
     MAX_THROUGHPUT_PRIORITY,
@@ -100,23 +101,54 @@ pub enum ArchiveStoreProjection<'a> {
     /// Project the archive as an npm-compatible package. The archive receives
     /// pnpm's completion marker when it has no `package.json`; runtime archives
     /// may additionally supply the manifest that should be synthesized.
-    Package { append_manifest: Option<&'a [u8]> },
+    Package { append_manifest: Option<SynthesizedManifest<'a>> },
     /// Preserve the archive's regular files without adding npm package files.
     /// The ecosystem adapter owns all post-ingestion metadata and layout.
     RawArchive,
 }
 
+/// The `package.json` pnpm writes into the row of a download that ships
+/// none, and how the download is unpacked.
+///
+/// Both are part of the row's identity. One download unpacked two ways gives
+/// two file sets, and a download stored as it is succeeds whatever its bytes
+/// hold, so its row must not be served for the same bytes locked as an
+/// archive.
+#[derive(Debug, Clone, Copy)]
+pub struct SynthesizedManifest<'a> {
+    pub bytes: &'a [u8],
+    pub archive: BinaryArchive,
+}
+
+impl SynthesizedManifest<'_> {
+    /// What names the layout in a key. A key is tab-separated, and no name
+    /// holds a tab.
+    fn layout_name(self) -> &'static str {
+        match self.archive {
+            BinaryArchive::Tarball => "tarball",
+            BinaryArchive::Zip => "zip",
+            BinaryArchive::File => "file",
+            BinaryArchive::Gz => "gz",
+            BinaryArchive::TarXz => "tar.xz",
+        }
+    }
+}
+
 impl<'a> ArchiveStoreProjection<'a> {
     /// Ordinary package keys stay byte-for-byte compatible with pnpm's existing
     /// store. Projections that change the archive's file set use separate
-    /// namespaces so they cannot reuse an incompatible row.
+    /// namespaces so they cannot reuse an incompatible row. The key ends with
+    /// the package id, which [`pnpm_store_dir::pkg_content_mismatch`] reads
+    /// from there.
     #[must_use]
     pub fn store_index_key(self, integrity: &str, package_id: &str) -> String {
         let base_key = store_index_key(integrity, package_id);
         match self {
             Self::Package { append_manifest: None } => base_key,
             Self::Package { append_manifest: Some(manifest) } => {
-                format!("package-manifest\t{}\t{base_key}", manifest_integrity(manifest))
+                let (layout, manifest) =
+                    (manifest.layout_name(), manifest_integrity(manifest.bytes));
+                format!("package-manifest\t{layout}\t{manifest}\t{base_key}")
             }
             Self::RawArchive => format!("raw-archive\t{base_key}"),
         }
@@ -134,7 +166,8 @@ impl<'a> ArchiveStoreProjection<'a> {
         let projection = match self {
             Self::Package { append_manifest: None } => "package".to_string(),
             Self::Package { append_manifest: Some(manifest) } => {
-                format!("package-manifest:{}", manifest_integrity(manifest))
+                let layout = manifest.layout_name();
+                format!("package-manifest:{layout}:{}", manifest_integrity(manifest.bytes))
             }
             Self::RawArchive => "raw-archive".to_string(),
         };
@@ -155,7 +188,7 @@ impl<'a> ArchiveStoreProjection<'a> {
         self,
         integrity: &str,
         package_id: &str,
-    ) -> Option<(String, &'a [u8])> {
+    ) -> Option<(String, SynthesizedManifest<'a>)> {
         match self {
             Self::Package { append_manifest: Some(manifest) } => {
                 Some((store_index_key(integrity, package_id), manifest))
@@ -192,6 +225,46 @@ pub fn package_mem_cache_key(
         integrity,
         revision_addressed,
     )
+}
+
+/// The key pnpm filed the row of a download with the synthesized `manifest`
+/// under, before the download's layout was part of the key.
+///
+/// Rows of every layout are under it, so its reader has to check what it
+/// finds with [`row_fits_layout`].
+#[must_use]
+pub fn store_index_key_without_layout(
+    manifest: &[u8],
+    integrity: &str,
+    package_id: &str,
+) -> String {
+    let base_key = store_index_key(integrity, package_id);
+    format!("package-manifest\t{}\t{base_key}", manifest_integrity(manifest))
+}
+
+/// Whether the files of a row whose key names no layout can be those of a
+/// download unpacked as `archive`.
+///
+/// A download stored as it is leaves one file beside `package.json`, whose
+/// bytes are the download. No archive unpacks to that, so the test tells
+/// such a row from every other.
+#[must_use]
+pub fn row_fits_layout(
+    files: &pnpm_fs::CasPaths,
+    integrity: &Integrity,
+    archive: BinaryArchive,
+) -> bool {
+    is_the_download(files, integrity) == (archive == BinaryArchive::File)
+}
+
+fn is_the_download(files: &pnpm_fs::CasPaths, integrity: &Integrity) -> bool {
+    let mut others = files
+        .iter()
+        .filter(|(name, _)| name.as_str() != "package.json");
+    let (2, Some((_, file)), None) = (files.len(), others.next(), others.next()) else {
+        return false;
+    };
+    std::fs::read(&file.path).is_ok_and(|bytes| integrity.check(bytes).is_ok())
 }
 
 fn manifest_integrity(manifest: &[u8]) -> Integrity {

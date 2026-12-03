@@ -286,7 +286,9 @@ fn package_projection_preserves_existing_store_index_keys() {
         store_index_cache_key(
             Some(&integrity),
             package_id,
-            ArchiveStoreProjection::Package { append_manifest: Some(br#"{"name":"runtime"}"#) },
+            ArchiveStoreProjection::Package {
+                append_manifest: Some(super::tarball_manifest(br#"{"name":"runtime"}"#))
+            },
         ),
         Some(legacy_key),
     );
@@ -490,7 +492,7 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
 
         progress_reported: None,
         store_projection: ArchiveStoreProjection::Package {
-            append_manifest: Some(append_manifest),
+            append_manifest: Some(super::tarball_manifest(append_manifest)),
         },
     };
 
