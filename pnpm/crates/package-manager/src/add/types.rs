@@ -6,7 +6,12 @@ use super::{
         explicit_registry_pick_options,
         package_registry,
     },
-    specifier::declared_specifier,
+    specifier::{
+        SaveOrigin,
+        SaveSpecifier,
+        declared_specifier,
+    },
+    workspace_specifier::implicit_workspace_target,
 };
 use crate::resolution_policy::pick_package_context;
 use pnpm_package_manifest::PackageManifest;
@@ -22,22 +27,19 @@ use std::sync::Arc;
 
 pub(super) async fn resolve_types_selector(
     package_name: &str,
-    saved: &super::specifier::SaveSpecifier,
+    saved: &SaveSpecifier,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<String>, AddError> {
-    if !inputs.add.save_types
-        || inputs.add.config.offline
-        || matches!(saved.origin, super::specifier::SaveOrigin::Workspace)
-        || package_name.starts_with("@types/")
-    {
+    if !should_resolve_types(package_name, saved, inputs) {
         return Ok(None);
     }
     let types_alias = types_package_name(package_name);
     if types_already_requested(&types_alias, manifest, inputs) {
         return Ok(None);
     }
-    let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
+    let Some(specifier) = resolve_registry_types_specifier(package_name, &saved.specifier, inputs)
+    else {
         return Ok(None);
     };
     let preferred_versions = inputs.preferred_versions(manifest);
@@ -54,6 +56,34 @@ pub(super) async fn resolve_types_selector(
         return Ok(None);
     }
     resolve_companion_selector(&types_alias, &types_name, inputs).await
+}
+
+pub(super) fn should_resolve_types(
+    package_name: &str,
+    saved: &SaveSpecifier,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    inputs.add.save_types
+        && !inputs.add.config.offline
+        && !matches!(saved.origin, SaveOrigin::Workspace)
+        && !package_name.starts_with("@types/")
+}
+
+fn resolve_registry_types_specifier<'a>(
+    package_name: &str,
+    specifier: &'a str,
+    inputs: &'a AddResolveInputs<'_, '_>,
+) -> Option<&'a str> {
+    let specifier = catalog_specifier(package_name, specifier, inputs)?;
+    // A `catalog:` entry can resolve to a local workspace package when `linkWorkspacePackages` is active.
+    implicit_workspace_target(
+        package_name,
+        Some(specifier),
+        inputs.add.config,
+        inputs.workspace_packages,
+    )
+    .is_none()
+    .then_some(specifier)
 }
 
 fn can_discover_types(registry: &str, types_name: &str, inputs: &AddResolveInputs<'_, '_>) -> bool {

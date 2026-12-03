@@ -225,12 +225,26 @@ fn retains_existing_types_and_honors_explicit_type_selectors() {
 
 #[test]
 fn save_types_configuration_can_be_overridden() {
-    for (configured, flag, saves_types) in [
-        (None, None, true),
-        (None, Some("--no-save-types"), false),
-        (Some(false), None, false),
-        (Some(false), Some("--save-types"), true),
-        (Some(true), Some("--no-save-types"), false),
+    struct ConfigOverrideCase {
+        configured: Option<bool>,
+        flag: Option<&'static str>,
+        saves_types: bool,
+    }
+
+    for case in [
+        ConfigOverrideCase { configured: None, flag: None, saves_types: true },
+        ConfigOverrideCase { configured: None, flag: Some("--no-save-types"), saves_types: false },
+        ConfigOverrideCase { configured: Some(false), flag: None, saves_types: false },
+        ConfigOverrideCase {
+            configured: Some(false),
+            flag: Some("--save-types"),
+            saves_types: true,
+        },
+        ConfigOverrideCase {
+            configured: Some(true),
+            flag: Some("--no-save-types"),
+            saves_types: false,
+        },
     ] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let mut server = mockito::Server::new();
@@ -240,18 +254,18 @@ fn save_types_configuration_can_be_overridden() {
         let mut workspace_yaml =
             "minimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\n"
                 .to_string();
-        if let Some(save_types) = configured {
+        if let Some(save_types) = case.configured {
             writeln!(workspace_yaml, "saveTypes: {save_types}").unwrap();
         }
         fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
         let mut args = vec!["example"];
-        if let Some(flag) = flag {
+        if let Some(flag) = case.flag {
             args.push(flag);
         }
         add(&workspace, &args).assert().success();
         assert_eq!(
             manifest(&workspace)["devDependencies"]["@types/example"],
-            if saves_types { json!("^1.0.0") } else { Value::Null },
+            if case.saves_types { json!("^1.0.0") } else { Value::Null },
         );
         drop(root);
     }
@@ -329,11 +343,17 @@ fn installs_types_in_selected_workspace_projects_and_catalog() {
 
 #[test]
 fn save_types_environment_setting_and_cli_override() {
-    for (env_value, flag, saves_types) in [
-        ("false", None, false),
-        ("false", Some("--save-types"), true),
-        ("true", None, true),
-        ("true", Some("--no-save-types"), false),
+    struct EnvOverrideCase {
+        env_value: &'static str,
+        flag: Option<&'static str>,
+        saves_types: bool,
+    }
+
+    for case in [
+        EnvOverrideCase { env_value: "false", flag: None, saves_types: false },
+        EnvOverrideCase { env_value: "false", flag: Some("--save-types"), saves_types: true },
+        EnvOverrideCase { env_value: "true", flag: None, saves_types: true },
+        EnvOverrideCase { env_value: "true", flag: Some("--no-save-types"), saves_types: false },
     ] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let mut server = mockito::Server::new();
@@ -341,14 +361,14 @@ fn save_types_environment_setting_and_cli_override() {
         let _types = serve_package(&mut server, "@types/example", &json!({}));
         setup(&workspace, &server.url());
         let mut command =
-            add(&workspace, &["example"]).with_env("PNPM_CONFIG_SAVE_TYPES", env_value);
-        if let Some(flag) = flag {
+            add(&workspace, &["example"]).with_env("PNPM_CONFIG_SAVE_TYPES", case.env_value);
+        if let Some(flag) = case.flag {
             command = command.with_arg(flag);
         }
         command.assert().success();
         assert_eq!(
             manifest(&workspace)["devDependencies"]["@types/example"],
-            if saves_types { json!("^1.0.0") } else { Value::Null },
+            if case.saves_types { json!("^1.0.0") } else { Value::Null },
         );
         drop(root);
     }
@@ -714,4 +734,42 @@ fn jsr_sources_and_direct_jsr_registry_packages_use_their_own_metadata_policy() 
         }
         drop(root);
     }
+}
+
+#[test]
+fn local_catalog_packages_do_not_trigger_a_registry_types_lookup() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    setup(&workspace, &server.url());
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: true\ncatalog:\n  '@scope/ws-lib': '^1.0.0'\n",
+    )
+    .unwrap();
+    let lib_dir = workspace.join("packages/lib");
+    let app_dir = workspace.join("packages/app");
+    fs::create_dir_all(&lib_dir).unwrap();
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(
+        lib_dir.join("package.json"),
+        json!({"name": "@scope/ws-lib", "version": "1.2.3"}).to_string(),
+    )
+    .unwrap();
+    fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
+        .unwrap();
+    let _unpublished = server
+        .mock("GET", mockito::Matcher::Regex("(?i)^/@scope%2fws-lib$".to_string()))
+        .with_status(404)
+        .expect_at_least(0)
+        .create();
+    let types_lookup = server
+        .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
+        .expect(0)
+        .create();
+    add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+    let result = manifest(&app_dir);
+    assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
+    assert_eq!(result["devDependencies"], Value::Null);
+    types_lookup.assert();
+    drop(root);
 }
