@@ -36,3 +36,7 @@ pnpm caches a dependency build that changes no files in its package. Other insta
 ### Optional peers come only from the project
 
 A project gets a missing optional peer only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies it, even with `dedupePeerDependents: true`. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`. A lockfile from pnpm 12 keeps such peers until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
+
+### pnpm saves build approvals under `permissions`
+
+`pnpm approve-builds` and `pnpm add --allow-build` save build decisions under [`permissions`](./settings/build.md#permissions) as `build: true` or `build: false`. Decisions in [`allowBuilds`](./settings/build.md#allowbuilds) still apply, but pnpm warns about them. Move each one to `permissions.<package>.build`. pnpm 12 reads these entries only from version 12.11, so update any pnpm 12 that still installs the project.
