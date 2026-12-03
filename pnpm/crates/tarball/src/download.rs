@@ -264,7 +264,11 @@ fn is_the_download(files: &pnpm_fs::CasPaths, integrity: &Integrity) -> bool {
     let (2, Some((_, file)), None) = (files.len(), others.next(), others.next()) else {
         return false;
     };
-    std::fs::read(&file.path).is_ok_and(|bytes| integrity.check(bytes).is_ok())
+    std::fs::File::open(&file.path)
+        .is_ok_and(|mut program| {
+            crate::local_tarball::stream_check_integrity(&file.path, &mut program, integrity)
+                .is_ok()
+        })
 }
 
 fn manifest_integrity(manifest: &[u8]) -> Integrity {
