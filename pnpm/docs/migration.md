@@ -1,5 +1,5 @@
 ---
-id: migration-v12
+id: migration
 title: Migrating from pnpm 12
 ---
 
