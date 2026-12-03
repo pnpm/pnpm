@@ -15,9 +15,9 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
    pnpm self-update 13
    ```
 
-   If you install pnpm 13 another way, or the project sets [`pmOnFail: ignore`](./settings/cli.md#pmonfail), also update the pin by hand. Otherwise other environments keep running the pinned pnpm 12.
+   If you install pnpm 13 another way, or [`pmOnFail`](./settings/cli.md#pmonfail) is `ignore` in any of your settings, also update the pin by hand. Otherwise other environments keep running the pinned pnpm 12.
 4. Run `pnpm install`.
-5. Commit the updated `package.json`, `pnpm-lock.yaml`, and any settings you changed in `pnpm-workspace.yaml`.
+5. Commit the updated `package.json`, `pnpm-lock.yaml`, and every settings file you changed.
 
 ## Behavior changes
 
