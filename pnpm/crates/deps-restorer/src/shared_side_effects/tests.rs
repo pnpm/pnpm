@@ -994,8 +994,6 @@ mod restore {
         assert_eq!(std::fs::read(restored).expect("read restored"), built_bytes());
     }
 
-    /// An artifact that names no files is a build that changed nothing in
-    /// its package. It restores the package's own files.
     #[tokio::test]
     #[cfg_attr(
         not(any(
@@ -1126,8 +1124,6 @@ mod restore {
         .expect("publish");
     }
 
-    /// A build that changed nothing inside its package is shared like any
-    /// other, with no blobs to upload.
     #[tokio::test]
     #[cfg_attr(
         not(any(

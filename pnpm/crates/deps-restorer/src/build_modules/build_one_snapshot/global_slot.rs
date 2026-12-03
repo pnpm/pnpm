@@ -64,14 +64,15 @@ pub(super) fn build<Reporter: self::Reporter>(
         placed: false,
     };
     let slot = PlacedPackage { placed: slot.is_placed()?, ..slot };
-    if slot.placed && !rebuilds_placed(context, candidate) {
+    let overlay = side_effects::cached_overlay(context, snapshot_key, candidate, cache_key);
+    // `overlay` is set for a rebuild only when it skips cached builds, and
+    // the placed slot already holds that build.
+    let cached_rebuild = candidate.force_rebuild && overlay.is_some();
+    if slot.placed && (!rebuilds_placed(context, candidate) || cached_rebuild) {
         slot.discard_staging();
         return already_placed::<Reporter>(context, snapshot_key, candidate);
     }
-    if !slot.placed
-        && let Some(overlay) =
-            side_effects::cached_overlay(context, snapshot_key, candidate, cache_key)
-    {
+    if let Some(overlay) = overlay {
         dependency_bins::record_mutation(context, snapshot_key)?;
         slot.place_cached::<Reporter>(context, overlay)?;
         side_effects::report_cache_hit::<Reporter>(
