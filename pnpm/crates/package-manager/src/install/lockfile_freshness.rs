@@ -47,7 +47,10 @@ use super::{
     build_project_manifests_list,
     configured_or_discovered_workspace_dir,
 };
-use normalized_manifests::{compared_manifests, override_normalized_manifests};
+use normalized_manifests::{
+    compared_manifests,
+    override_normalized_manifests,
+};
 
 /// Inputs for [`wanted_lockfile_satisfies_workspace`].
 pub struct WantedLockfileSatisfactionCheck<'a> {

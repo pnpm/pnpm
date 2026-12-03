@@ -11,7 +11,10 @@ use pnpm_reporter::SilentReporter;
 use serde_json::json;
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 use tempfile::tempdir;
 
@@ -282,14 +285,7 @@ async fn fast_update_reads_the_manifests_with_the_overrides_applied() {
                 config: &config,
                 catalogs: &catalogs,
                 pnpmfile_hook: None,
-                scope: super::FreshnessScope {
-                    ignore_manifest_check: false,
-                    allow_missing_dependency_free_importers: false,
-                    frozen_lockfile: false,
-                    prune_stale_importers: true,
-                    patches_only: false,
-                    locked_registries: None,
-                },
+                scope: super::FreshnessScope { prune_stale_importers: true, ..Default::default() },
             },
         })
         .await

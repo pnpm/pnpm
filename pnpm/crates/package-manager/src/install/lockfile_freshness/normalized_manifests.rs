@@ -1,7 +1,10 @@
 //! The importer manifests as the lockfile records their specifiers: with the
 //! configured overrides applied.
 
-use crate::install::{PackageManifest, Path};
+use crate::install::{
+    PackageManifest,
+    Path,
+};
 
 /// Copies of `manifests` with `overrider` applied. `None` when it has no
 /// override to apply, since the manifests as loaded are then already what the
