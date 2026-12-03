@@ -1028,7 +1028,6 @@ fn a_remote_tarball_whose_manifest_has_no_name_fails_the_install() {
     }
 }
 
-/// An archive that ships no `package.json` at all installs under its alias.
 #[test]
 fn a_remote_tarball_without_a_manifest_installs_under_its_alias() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =

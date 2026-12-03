@@ -376,8 +376,12 @@ async fn cancelled_pinned_resolution_read_releases_slot_for_next_caller() {
     drop(store_dir_keep);
 }
 
-/// An unpinned resolve-time read of the archive `body`, served at `/pkg.tgz`.
-async fn read_unpinned_archive(body: Vec<u8>) -> Option<serde_json::Value> {
+/// An unpinned resolve-time read of the manifest at `manifest_subdir` of the
+/// archive `body`, served at `/pkg.tgz`.
+async fn read_unpinned_archive(
+    body: Vec<u8>,
+    manifest_subdir: Option<&str>,
+) -> Option<serde_json::Value> {
     let (store_dir_keep, store_path) = tempdir_with_leaked_path();
     let mut server = mockito::Server::new_async().await;
     let mock = server
@@ -403,7 +407,7 @@ async fn read_unpinned_archive(body: Vec<u8>) -> Option<serde_json::Value> {
         auth_headers: &auth_headers,
         retry_opts: fast_retry_opts(),
         tar_limits: crate::TarLimits::default(),
-        manifest_subdir: None,
+        manifest_subdir,
         revision_addressed: false,
     }
     .run::<SilentReporter>(None)
@@ -426,7 +430,7 @@ async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
     ] {
         let body = gzipped_tar(&[("package/package.json", manifest)]);
         assert_eq!(
-            read_unpinned_archive(body).await,
+            read_unpinned_archive(body, None).await,
             Some(serde_json::json!({})),
             "manifest {}",
             String::from_utf8_lossy(manifest),
@@ -439,7 +443,7 @@ async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
 #[tokio::test]
 async fn resolution_read_reports_no_manifest_for_an_archive_without_one() {
     let body = gzipped_tar(&[("package/README.md", b"readme")]);
-    assert_eq!(read_unpinned_archive(body).await, None);
+    assert_eq!(read_unpinned_archive(body, None).await, None);
 }
 
 /// A files-only slot is read back from the CAS, where an archive without
@@ -505,4 +509,21 @@ async fn pinned_resolution_read_keeps_a_subdirectory_manifest_with_a_placeholder
 
     assert_eq!(resolved.manifest, Some(serde_json::json!({ "name": "sub" })));
     drop(store_dir_keep);
+}
+
+/// A `#path:` package is named by its own manifest, not the archive root's.
+#[tokio::test]
+async fn resolution_read_reports_a_nameless_subdirectory_manifest_as_empty() {
+    for manifest in [&b"{}"[..], b"not json"] {
+        let body = gzipped_tar(&[
+            ("package/package.json", br#"{"name":"repo-root"}"#),
+            ("package/packages/foo/package.json", manifest),
+        ]);
+        assert_eq!(
+            read_unpinned_archive(body, Some("/packages/foo")).await,
+            Some(serde_json::json!({})),
+            "manifest {}",
+            String::from_utf8_lossy(manifest),
+        );
+    }
 }
