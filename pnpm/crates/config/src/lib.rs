@@ -50,6 +50,7 @@ pub use crate::{
         BasicAuth,
         RegistryCreds,
         is_json_auth_scope,
+        json_auth_credential_key,
         validate_json_auth_registry,
     },
     source_date_epoch::source_date_epoch,
@@ -422,16 +423,21 @@ fn collect_explicit_settings(
 /// minus the repository-controlled sources.
 fn build_package_manager_bootstrap<Sys: EnvVar>(
     mut trusted_auth: NpmrcAuth,
+    global_settings: Option<&TrustedSettings>,
 ) -> Result<PackageManagerBootstrap, LoadWorkspaceYamlError> {
     // The full-config fold already surfaced these sources' `${VAR}` warnings;
     // drop the duplicates this second pass would log.
     trusted_auth.warnings.clear();
     let mut config = Config::default();
-    // The trusted `.npmrc` files are the only config files that reach the
-    // bootstrap cascade, so only what they declare holds the `_auth` file's
-    // routes back here.
+    // The trusted `.npmrc` files and the global `config.yaml` are the config
+    // files that reach the bootstrap cascade, so only what they declare picks
+    // among the `_auth` env var's default registry candidates here.
     let mut declared_registries = crate::npmrc_auth::DeclaredRegistries::default();
     trusted_auth.apply_registry_and_warn(&mut config, &mut declared_registries);
+    if let Some(global) = global_settings {
+        note_declared_registries(&mut declared_registries, &global.settings);
+        global.apply_registry_routes_to(&mut config);
+    }
     trusted_auth.apply_json_env_registries(&mut config, &declared_registries);
     trusted_auth.proxy.apply_proxy_cascade::<Sys>(&mut config);
     trusted_auth.tls.apply_tls_and_local_address(&mut config);

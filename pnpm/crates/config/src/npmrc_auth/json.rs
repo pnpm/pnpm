@@ -16,33 +16,20 @@ use pnpm_network::{
 };
 
 /// What the config files (the `.npmrc` files as much as the yamls)
-/// declared about registry routing, as opposed to what the cascade merely
-/// resolved to. Collected before each layer is applied, because applying it
-/// is what makes the two indistinguishable by value.
+/// declared about the default registry, as opposed to what the cascade
+/// merely resolved to. Collected before each layer is applied, because
+/// applying it is what makes the two indistinguishable by value.
 #[derive(Debug, Default, Clone)]
 pub struct DeclaredRegistries {
     /// Whether any config file named the registry packages resolve from,
     /// through `registry` or a `registries` entry routing the bare `@`.
     pub registry: bool,
-    /// The package scopes any config file routed.
-    pub scopes: BTreeSet<String>,
 }
 
-impl DeclaredRegistries {
-    /// Whether a config file already declared the route for `scope`, whose
-    /// `"default"` spelling names the default registry.
-    fn covers(&self, scope: &str) -> bool {
-        if scope == "default" {
-            return self.registry;
-        }
-        self.scopes.contains(scope)
-    }
-}
-
-/// Which of `_auth`'s two trusted sources a value came from. They differ in
-/// standing, not in shape: the environment is the operator's channel and
-/// mandates its routes, while the config file is the user's own store and
-/// only fills in what nothing else declares.
+/// Which of `_auth`'s two trusted sources a value came from. Both supply
+/// credentials. Only the environment, the operator's channel, also routes:
+/// the config file is the user's own store, and holding a credential for a
+/// registry is not a statement that packages come from it.
 #[derive(Clone, Copy)]
 enum JsonAuthOrigin {
     Env,
@@ -153,16 +140,29 @@ pub fn is_json_auth_scope(scope: &str) -> bool {
     scope == DEFAULT_REGISTRY_SCOPE || is_package_scope(scope)
 }
 
+/// The scheme-less `//host/path/` credential key of the registry a token
+/// under the `_auth` URL `value` reaches, with the npm registry's aliases
+/// folded into one. Two `_auth` keys that share it authenticate the same
+/// registry.
+pub fn json_auth_credential_key(value: &str) -> Result<String, String> {
+    let normalized = validate_json_auth_registry(value)?;
+    Ok(canonicalize_npm_registry_url(&credential_key(value, &normalized)).into_owned())
+}
+
+fn credential_key(value: &str, normalized: &str) -> String {
+    if canonicalize_npm_registry_url(value) == value {
+        nerf_dart(normalized)
+    } else {
+        nerf_dart(value)
+    }
+}
+
 impl TryFrom<String> for JsonAuthRegistry {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let normalized = validate_json_auth_registry(&value)?;
-        let nerfed = if canonicalize_npm_registry_url(&value) == value {
-            nerf_dart(&normalized)
-        } else {
-            nerf_dart(&value)
-        };
+        let nerfed = credential_key(&value, &normalized);
         Ok(JsonAuthRegistry { normalized, nerfed })
     }
 }
@@ -258,8 +258,9 @@ impl NpmrcAuth {
 
     /// Fold a parsed [`JsonAuth`] into `self` (last-write-wins, so the env
     /// object applied after the global one overrides on conflict): each
-    /// entry becomes a `//host/:_authToken` credential and an inferred
-    /// registry route (see [`crate::npmrc_auth::NpmrcRoutes::json_env`]).
+    /// entry becomes a `//host/:_authToken` credential, and an env entry
+    /// also an inferred registry route (see
+    /// [`crate::npmrc_auth::NpmrcRoutes::json_env`]).
     fn apply_json_auth(&mut self, parsed: JsonAuth, origin: JsonAuthOrigin) {
         for (registry, entries) in parsed.0 {
             self.warnings.extend(
@@ -286,7 +287,6 @@ impl NpmrcAuth {
         auth_token: &str,
         origin: JsonAuthOrigin,
     ) {
-        let is_default = matches!(scope, JsonAuthScope::Default);
         let key = match &scope {
             JsonAuthScope::Default => format!("{}:_authToken", registry.nerfed),
             JsonAuthScope::Package(scope) => format!("{}:{scope}:_authToken", registry.nerfed),
@@ -294,21 +294,17 @@ impl NpmrcAuth {
         if let Some((uri, suffix)) = split_creds_key(&key) {
             self.apply_uri_creds_field(uri, suffix, auth_token);
         }
+        if matches!(origin, JsonAuthOrigin::File) {
+            return;
+        }
         let route_key = match scope {
-            JsonAuthScope::Default => "default".to_string(),
+            JsonAuthScope::Default => {
+                self.routes.json_env_default_candidates.push(registry.normalized.clone());
+                "default".to_string()
+            }
             JsonAuthScope::Package(scope) => scope,
         };
-        match origin {
-            JsonAuthOrigin::Env => {
-                if is_default {
-                    self.routes.json_env_default_candidates.push(registry.normalized.clone());
-                }
-                self.routes.json_env.insert(route_key, registry.normalized.clone());
-            }
-            JsonAuthOrigin::File => {
-                self.routes.json_file.insert(route_key, registry.normalized.clone());
-            }
-        }
+        self.routes.json_env.insert(route_key, registry.normalized.clone());
     }
 
     /// Apply the [`crate::npmrc_auth::NpmrcRoutes::json_env`] routes. Unlike
@@ -316,40 +312,16 @@ impl NpmrcAuth {
     /// yaml), this is called *after* yaml so the inferred routes win over
     /// repo-controlled registries.
     ///
-    /// The file-sourced routes fill in only what a config file has not
-    /// declared, which `declared` names: provenance rather than value,
-    /// because pinning the registry a lower layer already resolved to is
-    /// still a declaration, while the builtin default is not one. The
-    /// environment-sourced routes replace whatever they find.
+    /// `declared` says whether a config file named the default registry,
+    /// which decides between several `"@"` candidates (see
+    /// [`select_default_candidate`]).
     pub fn apply_json_env_registries(
         &mut self,
         config: &mut Config,
         declared: &DeclaredRegistries,
     ) {
         let scoped_urls = declared_scope_registry_urls(config, &self.routes.json_env);
-        self.apply_file_routes(config, declared, &scoped_urls);
         self.apply_env_routes(config, declared, &scoped_urls);
-    }
-
-    fn apply_file_routes(
-        &mut self,
-        config: &mut Config,
-        declared: &DeclaredRegistries,
-        scoped_urls: &BTreeSet<String>,
-    ) {
-        let file_routes = std::mem::take(&mut self.routes.json_file);
-        for (scope, url) in file_routes
-            .into_iter()
-            .filter(|(scope, _)| !declared.covers(scope))
-        {
-            if scope == "default" {
-                if !scoped_urls.contains(normalize_registry_url(&url).as_ref()) {
-                    config.registry.clone_from(&url);
-                }
-            } else {
-                config.registries_by_scope.insert(scope, url);
-            }
-        }
     }
 
     fn apply_env_routes(

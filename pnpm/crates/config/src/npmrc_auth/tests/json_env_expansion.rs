@@ -31,10 +31,7 @@ fn trusted_json_auth_expands_only_tokens_after_source_precedence() {
         auth.routes.json_env.get("default").map(String::as_str),
         Some("https://registry.example/"),
     );
-    assert_eq!(
-        auth.routes.json_file.get("@org").map(String::as_str),
-        Some("https://registry.example/"),
-    );
+    assert!(!auth.routes.json_env.contains_key("@org"));
     assert_eq!(auth.warnings, Vec::<String>::new());
 }
 
