@@ -189,6 +189,7 @@ fn resolver_with_mem_cache(
 ) -> (PrefetchingResolver<SilentReporter>, Arc<MemCache>) {
     let mut config = Config::new();
     config.store_dir = dir.join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.join("cache");
     // A test that drives the fetch to a failure should report it, not
     // spend a minute backing off from a mock server.

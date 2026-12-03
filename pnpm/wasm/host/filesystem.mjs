@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { Buffer } from 'node:buffer'
 import path from 'node:path'
 import process from 'node:process'
-import { TextDecoder } from 'node:util'
+import { TextDecoder, TextEncoder } from 'node:util'
 
 import { WASI } from '@tybys/wasm-util'
 
@@ -15,6 +15,7 @@ const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
 const linuxOPath = 0o10000000
+const fdReaddirRight = 1n << 14n
 
 export function createWasiFilesystem (options, memory) {
   const locks = createFileLocks()
@@ -22,20 +23,24 @@ export function createWasiFilesystem (options, memory) {
   const sqliteFiles = new Map()
   const randomDevices = new Set()
   const descriptors = new Map([[0, 0], [1, 1], [2, 2]])
+  const descriptorPaths = new Map()
+  const readdirAllowed = new Set()
+  const dirSnapshots = new Map()
   const rootDescriptor = Object.keys(options.preopens ?? {}).indexOf('/') + 3
-  const state = { leases, sqliteFiles, randomDevices, descriptors, constructing: true, nextPreopen: 3 }
+  const state = { leases, sqliteFiles, randomDevices, descriptors, descriptorPaths, readdirAllowed, dirSnapshots, constructing: true, nextPreopen: 3 }
   const wasi = new WASI({ ...options, fs: createFilesystemAdapter(state) })
   const polling = createPoll(memory)
   wasi.wasiImport.poll_oneoff = polling.poll
   state.constructing = false
   const open = trackPathOpens(wasi, state, memory)
   trackAbsoluteSymlinks(wasi, state, { options, memory })
-  trackDescriptorChanges(wasi, descriptors)
+  trackDescriptorChanges(wasi, state)
   function resolveDescriptor (descriptor) {
     const native = descriptors.get(descriptor)
     if (native == null) throw Object.assign(new Error('Unknown WASI file descriptor'), { code: 'EBADF' })
     return native
   }
+  trackDirectoryReads(wasi, state, memory, resolveDescriptor)
   const imports = createFilesystemImports({ memory, resolveDescriptor, open, rootDescriptor, options, locks, sqliteFiles })
   return { wasi, imports, resolveDescriptor, cancelPending: polling.close, acquireDescriptor (descriptor) {
     return leases.acquire(resolveDescriptor(descriptor))
@@ -57,6 +62,8 @@ function trackPathOpens (wasi, state, memory) {
       if (result === 0) {
         const descriptor = new DataView(memory.buffer).getUint32(args[8], true)
         state.descriptors.set(descriptor, state.opening.descriptor)
+        state.descriptorPaths.set(descriptor, state.opening.path)
+        if ((BigInt(args[5]) & fdReaddirRight) !== 0n) state.readdirAllowed.add(descriptor)
       }
       return result
     } catch (error) {
@@ -108,8 +115,15 @@ function createFilesystemAdapter (state) {
       const sqliteMode = database ? fs.statSync(database).mode & 0o777 : undefined
       const descriptor = fs.openSync(file, flags, state.opening?.mode ?? sqliteMode ?? mode)
       if (file === '/dev/urandom' || file === '/dev/random') randomDevices.add(descriptor)
-      if (state.constructing) descriptors.set(state.nextPreopen++, descriptor)
-      else if (state.opening) state.opening.descriptor = descriptor
+      if (state.constructing) {
+        const guestDescriptor = state.nextPreopen++
+        descriptors.set(guestDescriptor, descriptor)
+        state.descriptorPaths.set(guestDescriptor, file)
+        state.readdirAllowed.add(guestDescriptor)
+      } else if (state.opening) {
+        state.opening.descriptor = descriptor
+        state.opening.path = file
+      }
       return descriptor
     },
     symlinkSync (target, file, ...args) {
@@ -151,13 +165,17 @@ function createDescriptorLeases (locks) {
   } }
 }
 
-function trackDescriptorChanges (wasi, descriptors) {
+function trackDescriptorChanges (wasi, state) {
+  const { descriptors, descriptorPaths, readdirAllowed, dirSnapshots } = state
   const close = wasi.wasiImport.fd_close
   wasi.wasiImport.fd_close = descriptor => {
     if (!descriptors.has(descriptor)) return errno.EBADF
     const result = close(descriptor)
     if (result === 0) {
       descriptors.delete(descriptor)
+      descriptorPaths.delete(descriptor)
+      readdirAllowed.delete(descriptor)
+      dirSnapshots.delete(descriptor)
     }
     return result
   }
@@ -168,9 +186,90 @@ function trackDescriptorChanges (wasi, descriptors) {
     if (result === 0 && source !== destination) {
       descriptors.set(destination, descriptors.get(source))
       descriptors.delete(source)
+      descriptorPaths.set(destination, descriptorPaths.get(source))
+      descriptorPaths.delete(source)
+      if (readdirAllowed.has(source)) readdirAllowed.add(destination)
+      else readdirAllowed.delete(destination)
+      readdirAllowed.delete(source)
+      if (dirSnapshots.has(source)) dirSnapshots.set(destination, dirSnapshots.get(source))
+      else dirSnapshots.delete(destination)
+      dirSnapshots.delete(source)
     }
     return result
   }
+}
+
+function trackDirectoryReads (wasi, state, memory, resolveDescriptor) {
+  const encoder = new TextEncoder()
+  wasi.wasiImport.fd_readdir = (descriptor, buf, bufLength, cookie, bufused) => {
+    const bufPointer = buf >>> 0
+    const maxLength = bufLength >>> 0
+    const usedPointer = bufused >>> 0
+    if (bufPointer === 0 || usedPointer === 0) return 0
+    try {
+      if (!state.descriptors.has(descriptor)) return errno.EBADF
+      if (!state.readdirAllowed.has(descriptor)) return errno.ENOTCAPABLE
+      if (!fs.fstatSync(resolveDescriptor(descriptor)).isDirectory()) return errno.ENOTDIR
+      const directoryPath = state.descriptorPaths.get(descriptor)
+      if (!directoryPath) return errno.EBADF
+      const startCookie = BigInt(cookie)
+      if (startCookie < 0n) return errno.EINVAL
+      const view = new DataView(memory.buffer)
+      view.getUint32(usedPointer, true)
+      if (maxLength > 0) view.getUint8(bufPointer + maxLength - 1)
+      let snapshot = state.dirSnapshots.get(descriptor)
+      if (startCookie === 0n || !snapshot) {
+        snapshot = readDirectorySnapshot(directoryPath, encoder)
+        state.dirSnapshots.set(descriptor, snapshot)
+      }
+      let bufferUsed = 0
+      const heap = new Uint8Array(memory.buffer)
+      for (let index = Number(startCookie); index < snapshot.length && bufferUsed < maxLength; index++) {
+        const entry = snapshot[index]
+        const chunk = entry.subarray(0, Math.min(entry.length, maxLength - bufferUsed))
+        heap.set(chunk, bufPointer + bufferUsed)
+        bufferUsed += chunk.byteLength
+      }
+      view.setUint32(usedPointer, bufferUsed, true)
+      return 0
+    } catch (error) {
+      return errorNumber(error)
+    }
+  }
+}
+
+function readDirectorySnapshot (directoryPath, encoder) {
+  const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
+  const snapshot = []
+  for (const entry of entries) {
+    let stats
+    try {
+      stats = fs.lstatSync(path.join(directoryPath, entry.name), { bigint: true })
+    } catch (error) {
+      if (error.code === 'ENOENT') continue
+      throw error
+    }
+    const nameBytes = encoder.encode(entry.name)
+    const record = new Uint8Array(24 + nameBytes.byteLength)
+    const recordView = new DataView(record.buffer)
+    recordView.setBigUint64(0, BigInt(snapshot.length + 1), true)
+    recordView.setBigUint64(8, stats.ino ?? 0n, true)
+    recordView.setUint32(16, nameBytes.byteLength, true)
+    recordView.setUint8(20, wasiDirectoryFileType(entry, stats))
+    record.set(nameBytes, 24)
+    snapshot.push(record)
+  }
+  return snapshot
+}
+
+function wasiDirectoryFileType (entry, stats) {
+  if (entry.isFile() || stats.isFile()) return 4
+  if (entry.isDirectory() || stats.isDirectory()) return 3
+  if (entry.isSymbolicLink() || stats.isSymbolicLink()) return 7
+  if (entry.isCharacterDevice() || stats.isCharacterDevice()) return 2
+  if (entry.isBlockDevice() || stats.isBlockDevice()) return 1
+  if (entry.isSocket() || stats.isSocket()) return 6
+  return 0
 }
 
 function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescriptor, options, locks, sqliteFiles }) {

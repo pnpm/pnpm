@@ -194,6 +194,7 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     let mut config = Config::new();
     config.workspace_dir = Some(workspace_root.clone());
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
     let config = config.leak();
@@ -323,6 +324,7 @@ pub(super) async fn optimistic_repeat_install_does_not_short_circuit_when_lockfi
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -481,6 +483,7 @@ async fn fresh_install_records_lockfile_verification_for_mtime_bypassed_noop() {
     let mut config = Config::new();
     config.cache_dir = cache_dir.clone();
     config.store_dir = store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -568,6 +571,7 @@ async fn fresh_install_records_lockfile_verification_for_mtime_bypassed_noop() {
     let mut second_config = Config::new();
     second_config.cache_dir = cache_dir;
     second_config.store_dir = store_dir.into();
+    second_config.global_virtual_store_dir = second_config.store_dir.links();
     second_config.modules_dir = modules_dir;
     second_config.install_state_dir = virtual_store_dir;
     second_config.registry = mock_instance.url().to_string();

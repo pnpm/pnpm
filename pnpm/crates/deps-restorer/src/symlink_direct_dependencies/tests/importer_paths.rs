@@ -68,6 +68,7 @@ fn unsafe_importer_keys_error_before_filesystem_writes() {
         let workspace_root: PathBuf = dir.path().into();
         let mut config = Config::new();
         config.store_dir = dir.path().join("pacquet-store").into();
+        config.global_virtual_store_dir = config.store_dir.links();
         config.modules_dir = workspace_root.join("node_modules");
         config.install_state_dir = workspace_root.join("node_modules/.pacquet");
         let config = config.leak();
@@ -143,6 +144,7 @@ fn trusted_importer_id_outside_workspace_root_is_linked() {
     std::fs::create_dir_all(&workspace_root).unwrap();
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = workspace_root.join("node_modules/.pacquet");
     let config = config.leak();

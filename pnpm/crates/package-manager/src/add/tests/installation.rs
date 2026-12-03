@@ -207,6 +207,7 @@ async fn add_reuses_shared_packument_state_for_every_selector_path() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.path().join("cache");
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
@@ -277,6 +278,7 @@ async fn add_does_not_wait_for_a_slower_later_resolution_after_an_error() {
     let packages = [("first", "a", 100), ("second", "b", 20_000)];
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
     config.minimum_release_age = None;
@@ -507,6 +509,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
 
     let mut config_val = Config::new();
     config_val.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    config_val.global_virtual_store_dir = config_val.store_dir.links();
     config_val.cache_dir = cache_dir;
     config_val.modules_dir = project_root.join("node_modules");
     config_val.install_state_dir = config_val.modules_dir.join(".pnpm");
@@ -589,6 +592,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
     // Reinstall offline from the saved store with a fresh MemCache.
     let mut offline_cfg = Config::new();
     offline_cfg.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    offline_cfg.global_virtual_store_dir = offline_cfg.store_dir.links();
     offline_cfg.cache_dir = tmp.path().join("cache2");
     offline_cfg.modules_dir = project_root.join("node_modules");
     offline_cfg.install_state_dir = offline_cfg.modules_dir.join(".pnpm");
@@ -687,6 +691,7 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     // First add `tool-a` with only `linux` required/resolved.
     let mut cfg1 = Config::new();
     cfg1.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    cfg1.global_virtual_store_dir = cfg1.store_dir.links();
     cfg1.cache_dir = cache_dir.clone();
     cfg1.modules_dir = project_root.join("node_modules");
     cfg1.install_state_dir = cfg1.modules_dir.join(".pnpm");
@@ -736,6 +741,7 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     // Expand `supported_architectures` to include `darwin` and add `tool-b`.
     let mut cfg2 = Config::new();
     cfg2.store_dir = pnpm_store_dir::StoreDir::new(&store_dir);
+    cfg2.global_virtual_store_dir = cfg2.store_dir.links();
     cfg2.cache_dir = cache_dir;
     cfg2.modules_dir = project_root.join("node_modules");
     cfg2.install_state_dir = cfg2.modules_dir.join(".pnpm");

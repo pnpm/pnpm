@@ -60,6 +60,7 @@ fn capsules(root: &Path, registry_url: &str) -> CapsuleLayout {
     config.workspace_search_skipped = true;
     config.cache_dir = root.join("cache");
     config.store_dir = root.join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.install_state_dir = modules_dir.join(".pnpm");
     config.modules_dir = modules_dir;
     config.registry = registry_url.to_string();

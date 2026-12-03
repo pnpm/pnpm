@@ -66,6 +66,7 @@ async fn frozen_lockfile_disables_optimistic_short_circuit() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -227,6 +228,7 @@ async fn frozen_lockfile_errors_when_package_extensions_drift_from_lockfile() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     // Config declares an extension the lockfile doesn't carry → drift.
@@ -379,6 +381,7 @@ async fn frozen_run_with_drifted_pnpmfile_checksum(
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -484,6 +487,7 @@ async fn rebuild_patches_only(lockfile: &str) -> Result<(), InstallError> {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -559,6 +563,7 @@ async fn frozen_lockfile_errors_when_an_importer_reference_has_no_snapshot() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();

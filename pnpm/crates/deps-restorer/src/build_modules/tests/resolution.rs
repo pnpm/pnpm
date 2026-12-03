@@ -15,6 +15,7 @@ fn pkg_root_for_key_hoisted_uses_override() {
     let dir = tempdir().unwrap();
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dir.path().join("node_modules");
     config.install_state_dir = dir.path().join("node_modules/.pacquet");
     let config = config.leak();

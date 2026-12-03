@@ -671,12 +671,14 @@ async fn test_install_resolve_only_ignores_layout_mismatch() {
     let mut config_isolated = Config::new();
     config_isolated.lockfile = false;
     config_isolated.store_dir = dirs.store_dir.clone().into();
+    config_isolated.global_virtual_store_dir = config_isolated.store_dir.links();
     config_isolated.modules_dir = dirs.modules_dir.clone();
     config_isolated.install_state_dir = dirs.virtual_store_dir.clone();
 
     let mut config_hoisted = Config::new();
     config_hoisted.lockfile = false;
     config_hoisted.store_dir = dirs.store_dir.clone().into();
+    config_hoisted.global_virtual_store_dir = config_hoisted.store_dir.links();
     config_hoisted.modules_dir = dirs.modules_dir.clone();
     config_hoisted.install_state_dir = dirs.virtual_store_dir.clone();
     config_hoisted.hoist_pattern = Some(vec![]);

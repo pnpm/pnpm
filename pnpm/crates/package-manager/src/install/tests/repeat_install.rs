@@ -99,6 +99,7 @@ async fn optimistic_repeat_install_skips_entire_pipeline_when_state_is_fresh() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -281,6 +282,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -386,6 +388,7 @@ async fn partial_install_disables_optimistic_short_circuit() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -694,6 +697,7 @@ async fn fresh_install_applies_package_extensions_to_dependency_manifest() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();

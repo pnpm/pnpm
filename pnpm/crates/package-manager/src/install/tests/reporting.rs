@@ -77,6 +77,7 @@ async fn fresh_install_reports_strict_minimum_release_age_violations_before_writ
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir;
     config.registry = mock_instance.url().to_string();
