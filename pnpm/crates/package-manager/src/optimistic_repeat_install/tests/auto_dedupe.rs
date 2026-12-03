@@ -23,6 +23,10 @@ fn auto_dedupe_baseline_survives_install_and_run_content_checks() {
         let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
         state.settings.auto_dedupe = Some(true);
         update_workspace_state(dir.path(), &state).unwrap();
+        let dedupe_lockfile = super::FOO_LOCKFILE.replace("autoDedupe: false", "autoDedupe: true");
+        fs::write(dir.path().join(Lockfile::FILE_NAME), &dedupe_lockfile).unwrap();
+        fs::write(config.install_state_dir.join(Lockfile::CURRENT_FILE_NAME), &dedupe_lockfile)
+            .unwrap();
         fs::write(dir.path().join("package.json"), super::FOO_MANIFEST_EDITED).unwrap();
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];

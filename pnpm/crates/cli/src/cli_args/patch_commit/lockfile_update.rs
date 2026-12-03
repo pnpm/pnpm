@@ -162,6 +162,6 @@ fn update_single_lockfile_snapshots(
     }
     pnpm_package_manager::prune_unreachable_packages(&mut lockfile);
     lockfile
-        .save_to_path(lockfile_path, config.symlinked_lockfile())
+        .save_to_path_as(config.lockfile_format, lockfile_path, config.symlinked_lockfile())
         .map_err(super::PatchCommitError::SaveLockfile)
 }

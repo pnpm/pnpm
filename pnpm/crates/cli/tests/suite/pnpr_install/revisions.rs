@@ -63,8 +63,8 @@ fn revision_install_and_frozen_reinstall_work_through_pnpr() {
         .success();
     assert!(workspace.join("node_modules/revision-pkg/index.js").exists());
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("revision: 2"), "{lockfile}");
-    assert!(!lockfile.contains("tarball:"), "{lockfile}");
+    assert!(lockfile.contains(r#""revision": 2"#), "{lockfile}");
+    assert!(!lockfile.contains(r#""tarball":"#), "{lockfile}");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     fs::remove_dir_all(&store_dir).expect("remove client store");
@@ -126,7 +126,7 @@ fn a_selected_revision_zero_is_recorded_and_fetched_by_revision() {
         .assert()
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("revision: 0"), "{lockfile}");
+    assert!(lockfile.contains(r#""revision": 0"#), "{lockfile}");
     assert!(lockfile.contains(&integrity.to_string()), "{lockfile}");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
@@ -195,7 +195,7 @@ fn update_patches_refreshes_a_pnpr_revision_without_changing_the_version() {
         .assert()
         .success();
     let initial = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(initial.contains("revision: 1"), "{initial}");
+    assert!(initial.contains(r#""revision": 1"#), "{initial}");
 
     point_npmrc_registry_at(&npmrc_path, &second_registry);
     pacquet_at(&workspace)
@@ -204,8 +204,8 @@ fn update_patches_refreshes_a_pnpr_revision_without_changing_the_version() {
         .success();
 
     let refreshed = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(refreshed.contains("revision: 2"), "{refreshed}");
-    assert!(!refreshed.contains("revision: 1"), "{refreshed}");
+    assert!(refreshed.contains(r#""revision": 2"#), "{refreshed}");
+    assert!(!refreshed.contains(r#""revision": 1"#), "{refreshed}");
     assert!(refreshed.contains("revision-pkg@1.0.0"), "{refreshed}");
     let saved_manifest: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(workspace.join("package.json")).expect("read package.json"),
@@ -286,8 +286,8 @@ fn update_patches_refreshes_a_revision_through_the_pnpr_resolver() {
     second_packument_mock.assert();
     second_tarball_mock.assert();
     let refreshed = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(refreshed.contains("revision: 2"), "{refreshed}");
-    assert!(!refreshed.contains("revision: 1"), "{refreshed}");
+    assert!(refreshed.contains(r#""revision": 2"#), "{refreshed}");
+    assert!(!refreshed.contains(r#""revision": 1"#), "{refreshed}");
     assert!(refreshed.contains("revision-pkg@1.0.0"), "{refreshed}");
     let saved_manifest: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(workspace.join("package.json")).expect("read package.json"),

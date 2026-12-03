@@ -422,7 +422,7 @@ fn repeat_install_compares_injected_project_with_its_dependency_manifest() {
     assert!(injected_lib_deps.join("util").exists(), "the injected lib gets the injected util");
     let lockfile = std::fs::read_to_string(root_dir.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(
-        lockfile.contains("'@pnpm.e2e/foo': 100.1.0"),
+        lockfile.contains(r#""version": "100.1.0""#),
         "the peer `app` provides wins over lib's own dependency:\n{lockfile}",
     );
 

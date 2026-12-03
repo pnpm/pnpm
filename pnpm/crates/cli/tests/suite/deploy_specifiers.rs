@@ -136,9 +136,31 @@ fn prod_deploy_skips_a_devengines_runtime_without_failing_the_frozen_lockfile_ch
                 version: "runtime:24.0.0".parse::<ImporterDepVersion>().unwrap(),
             },
         );
+    lockfile.packages
+        .get_or_insert_with(Default::default)
+        .insert(
+            "node@runtime:24.0.0".parse().unwrap(),
+            serde_json::from_value(serde_json::json!({
+                "resolution": {
+                    "type": "binary",
+                    "archive": "tarball",
+                    "url": "https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-x64.tar.xz",
+                    "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+                    "bin": "bin/node",
+                }
+            }))
+            .unwrap(),
+        );
     lockfile.snapshots
         .get_or_insert_with(Default::default)
         .insert("node@runtime:24.0.0".parse().unwrap(), SnapshotEntry::default());
+    lockfile.settings.get_or_insert_with(Default::default).resolution =
+        pnpm_lockfile::ResolutionSettings {
+            auto_dedupe: Some(false),
+            dedupe_injected_deps: Some(true),
+            dedupe_peer_dependents: Some(true),
+            link_workspace_packages: Some(serde_json::Value::Bool(false)),
+        };
     lockfile
         .save_to_path(&workspace.join("pnpm-lock.yaml"), pnpm_lockfile::SymlinkedLockfile::Refuse)
         .unwrap();

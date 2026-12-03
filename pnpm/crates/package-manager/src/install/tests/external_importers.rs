@@ -10,6 +10,7 @@ use pipe_trait::Pipe;
 use pnpm_config::Config;
 use pnpm_lockfile::{
     LazyLockfile,
+    Lockfile,
     MaybeLazyLockfile,
 };
 use pnpm_package_manifest::{
@@ -19,7 +20,6 @@ use pnpm_package_manifest::{
 use pnpm_reporter::SilentReporter;
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use std::{
-    fmt::Write,
     fs,
     path::{
         Path,
@@ -179,8 +179,11 @@ async fn lockfile_with_capsules_dir_importer(registry_url: &str) -> String {
     let dir = tempdir().unwrap();
     let setup = capsules(dir.path(), registry_url);
     run_capsule(&setup, true, Mode::Install).await.expect("install writing the lockfile");
+    let parsed = Lockfile::load_wanted_from_dir(&setup.capsule)
+        .expect("parse pnpm-lock.yaml")
+        .expect("pnpm-lock.yaml");
     let lockfile = read_lockfile(&setup);
-    assert!(lockfile.contains("\n  ..:\n"), "lockfile has the `..` importer:\n{lockfile}");
+    assert!(parsed.importers.contains_key(".."), "lockfile has the `..` importer:\n{lockfile}");
     lockfile
 }
 
@@ -191,7 +194,10 @@ async fn declared_project_above_the_lockfile_dir_installs_on_every_path() {
     let setup = capsules(dir.path(), registry.url());
 
     run_capsule(&setup, true, Mode::Install).await.expect("first install");
-    assert!(read_lockfile(&setup).contains("\n  ..:\n"));
+    let parsed = Lockfile::load_wanted_from_dir(&setup.capsule)
+        .expect("parse pnpm-lock.yaml")
+        .expect("pnpm-lock.yaml");
+    assert!(parsed.importers.contains_key(".."));
     assert_capsules_dir_linked(&setup);
 
     run_capsule(&setup, true, Mode::Install).await.expect("repeat install");
@@ -291,10 +297,12 @@ async fn install_with_escaping_importers(registry_url: &str, lockfile: &str, mod
         assert!(!escaped.exists(), "{mode:?} wrote {escaped:?}");
     }
     if matches!(mode, Mode::Frozen) {
-        let on_disk = read_lockfile(&setup);
+        let on_disk = Lockfile::load_wanted_from_dir(&setup.capsule)
+            .expect("parse pnpm-lock.yaml")
+            .expect("pnpm-lock.yaml");
         let unread: Vec<_> = hostile_keys
             .iter()
-            .filter(|key| !on_disk.contains(&format!("\n  {key:?}:\n")))
+            .filter(|key| !on_disk.importers.contains_key(key.as_str()))
             .collect();
         assert!(unread.is_empty(), "the frozen install dropped {unread:?}");
     }
@@ -302,18 +310,12 @@ async fn install_with_escaping_importers(registry_url: &str, lockfile: &str, mod
 
 /// `lockfile` with an importer per key, each a copy of the `..` importer.
 fn with_importers_like_dotdot(lockfile: &str, keys: &[String]) -> String {
-    let dotdot_block = lockfile
-        .split("\n  ..:\n")
-        .nth(1)
-        .unwrap()
-        .split("\n\n")
-        .next()
-        .unwrap();
-    let extra_importers = keys
-        .iter()
-        .fold(String::new(), |mut acc, key| {
-            write!(acc, "\n  {key:?}:\n{dotdot_block}\n").unwrap();
-            acc
-        });
-    lockfile.replacen("\n  ..:\n", &format!("{extra_importers}\n  ..:\n"), 1)
+    let mut parsed = Lockfile::parse(lockfile, Path::new("pnpm-lock.yaml"))
+        .expect("parse pnpm-lock.yaml")
+        .expect("lockfile");
+    let dotdot = parsed.importers[".."].clone();
+    for key in keys {
+        parsed.importers.insert(key.clone(), dotdot.clone());
+    }
+    parsed.to_yaml_string().expect("serialize pnpm-lock.yaml")
 }

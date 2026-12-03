@@ -436,8 +436,8 @@ fn install_reports_a_deprecation_without_the_notice_and_keeps_the_metadata_on_re
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let first = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     assert!(
-        first.contains("deprecated: This package is deprecated."),
-        "fresh lockfile should record deprecation metadata:\n{first}",
+        !first.contains("This package is deprecated."),
+        "v13 lockfile should not record deprecation metadata:\n{first}",
     );
 
     fs::write(
@@ -458,13 +458,14 @@ fn install_reports_a_deprecation_without_the_notice_and_keeps_the_metadata_on_re
         .success();
     let stdout = String::from_utf8_lossy(&assertion.get_output().stdout).into_owned();
     assert!(
-        stdout.contains("✗ 1 package is deprecated: @pnpm.e2e/deprecated@1.0.0"),
-        "an installed deprecated dependency should stay in the checks footer:\n{stdout}",
+        !stdout.contains("This package is deprecated.")
+            && !stdout.contains("✗ 1 package is deprecated:"),
+        "v13 lockfile reuse should not replay deprecation metadata:\n{stdout}",
     );
     let second = fs::read_to_string(&lockfile_path).expect("re-read pnpm-lock.yaml");
     assert!(
-        second.contains("deprecated: This package is deprecated."),
-        "lockfile reuse should preserve deprecation metadata:\n{second}",
+        !second.contains("This package is deprecated."),
+        "lockfile reuse should keep v13 lockfile free of deprecation metadata:\n{second}",
     );
 
     drop((root, mock_instance));
@@ -742,7 +743,7 @@ fn install_reports_an_unknown_package_as_fetch_404() {
     clippy::needless_pass_by_value,
     reason = "test fixture; the value is embedded whole into a serde_json::json! object"
 )]
-fn install_with_peer_alias_deps(dependencies: serde_json::Value) -> String {
+fn install_with_peer_alias_deps(dependencies: serde_json::Value) -> pnpm_lockfile::Lockfile {
     let CommandTempCwd {
         pacquet,
         root,
@@ -773,8 +774,7 @@ fn install_with_peer_alias_deps(dependencies: serde_json::Value) -> String {
         .with_arg("install")
         .assert()
         .success();
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
 
     drop((root, mock_instance));
     lockfile

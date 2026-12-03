@@ -42,18 +42,35 @@ fn write_policy_rejected_project(workspace: &Path) {
     fs::write(workspace.join("package.json"), package_json.to_string())
         .expect("write package.json");
     set_minimum_release_age(workspace, 60 * 24 * 365 * 100);
-    let lockfile = "lockfileVersion: '9.0'\n\
-        importers:\n  \
-          .:\n    \
-            dependencies:\n      \
-              '@pnpm.e2e/hello-world-js-bin':\n        \
-                specifier: 1.0.0\n        \
-                version: 1.0.0\n\
-        packages:\n  \
-          '@pnpm.e2e/hello-world-js-bin@1.0.0':\n    \
-            resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}\n\
-        snapshots:\n  \
-          '@pnpm.e2e/hello-world-js-bin@1.0.0': {}\n";
+    let lockfile = r#"{
+	"lockfileVersion": "13.0",
+	"settings": {
+		"autoDedupe": false,
+		"autoInstallPeers": true,
+		"dedupeInjectedDeps": true,
+		"dedupePeerDependents": true,
+		"excludeLinksFromLockfile": false,
+		"linkWorkspacePackages": false
+	},
+	"projects": {
+		".": {
+			"dependencies": {
+				"@pnpm.e2e/hello-world-js-bin": {
+					"specifier": "1.0.0",
+					"version": "1.0.0"
+				}
+			}
+		}
+	},
+	"packages": {
+		"@pnpm.e2e/hello-world-js-bin@1.0.0": {
+			"resolution": {
+				"integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+			}
+		}
+	}
+}
+"#;
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
 }
 
@@ -401,21 +418,40 @@ fn trust_lockfile_still_rejects_traversal_dependency_name() {
     });
     fs::write(&manifest_path, package_json.to_string()).expect("write package.json");
 
-    let lockfile = "lockfileVersion: '9.0'\n\
-        importers:\n  \
-          .:\n    \
-            dependencies:\n      \
-              '@pnpm.e2e/hello-world-js-bin':\n        \
-                specifier: 1.0.0\n        \
-                version: 1.0.0\n\
-        packages:\n  \
-          '@pnpm.e2e/hello-world-js-bin@1.0.0':\n    \
-            resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}\n  \
-          '../../escaped-link@1.0.0':\n    \
-            resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}\n\
-        snapshots:\n  \
-          '@pnpm.e2e/hello-world-js-bin@1.0.0': {}\n  \
-          '../../escaped-link@1.0.0': {}\n";
+    let lockfile = r#"{
+	"lockfileVersion": "13.0",
+	"settings": {
+		"autoDedupe": false,
+		"autoInstallPeers": true,
+		"dedupeInjectedDeps": true,
+		"dedupePeerDependents": true,
+		"excludeLinksFromLockfile": false,
+		"linkWorkspacePackages": false
+	},
+	"projects": {
+		".": {
+			"dependencies": {
+				"@pnpm.e2e/hello-world-js-bin": {
+					"specifier": "1.0.0",
+					"version": "1.0.0"
+				}
+			}
+		}
+	},
+	"packages": {
+		"@pnpm.e2e/hello-world-js-bin@1.0.0": {
+			"resolution": {
+				"integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+			}
+		},
+		"../../escaped-link@1.0.0": {
+			"resolution": {
+				"integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+			}
+		}
+	}
+}
+"#;
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
 
     let output = pacquet
@@ -479,19 +515,36 @@ fn install_rejects_a_traversal_version_under_global_virtual_store() {
     });
     fs::write(&manifest_path, package_json.to_string()).expect("write package.json");
 
-    let lockfile = "lockfileVersion: '9.0'\n\
-        importers:\n  \
-          .:\n    \
-            dependencies:\n      \
-              tar-dep:\n        \
-                specifier: file:vendor/dep.tgz\n        \
-                version: file:vendor/dep.tgz\n\
-        packages:\n  \
-          'tar-dep@file:vendor/dep.tgz':\n    \
-            resolution: {tarball: file:vendor/dep.tgz}\n    \
-            version: ../../escaped\n\
-        snapshots:\n  \
-          'tar-dep@file:vendor/dep.tgz': {}\n";
+    let lockfile = r#"{
+	"lockfileVersion": "13.0",
+	"settings": {
+		"autoDedupe": false,
+		"autoInstallPeers": true,
+		"dedupeInjectedDeps": true,
+		"dedupePeerDependents": true,
+		"excludeLinksFromLockfile": false,
+		"linkWorkspacePackages": false
+	},
+	"projects": {
+		".": {
+			"dependencies": {
+				"tar-dep": {
+					"specifier": "file:vendor/dep.tgz",
+					"version": "file:vendor/dep.tgz"
+				}
+			}
+		}
+	},
+	"packages": {
+		"tar-dep@file:vendor/dep.tgz": {
+			"resolution": {
+				"tarball": "file:vendor/dep.tgz"
+			},
+			"version": "../../escaped"
+		}
+	}
+}
+"#;
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
 
     let output = pacquet
@@ -585,20 +638,33 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
     )
     .expect("write package.json");
     set_minimum_release_age(&workspace, 1440);
-    let lockfile = format!(
-        "lockfileVersion: '9.0'\n\
-         importers:\n  \
-           .:\n    \
-             dependencies:\n      \
-               '@corp/acme':\n        \
-                 specifier: 1.0.0\n        \
-                 version: 1.0.0\n\
-         packages:\n  \
-           '@corp/acme@1.0.0':\n    \
-             resolution: {{integrity: {integrity}}}\n\
-         snapshots:\n  \
-           '@corp/acme@1.0.0': {{}}\n",
-    );
+    let lockfile = serde_json::json!({
+        "lockfileVersion": "13.0",
+        "settings": {
+            "autoDedupe": false,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "dedupePeerDependents": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false
+        },
+        "projects": {
+            ".": {
+                "dependencies": {
+                    "@corp/acme": {
+                        "specifier": "1.0.0",
+                        "version": "1.0.0"
+                    }
+                }
+            }
+        },
+        "packages": {
+            "@corp/acme@1.0.0": {
+                "resolution": { "integrity": integrity }
+            }
+        }
+    })
+    .to_string();
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
 
     let reg_a_arg = format!("--registry={}/", registry_a.url());

@@ -33,7 +33,7 @@ fn nested_peer_rebinds_consistently_after_another_project_adds_a_provider() {
                     json!({"name":"nested","version":"2.0.0"}),
                 ],
             );
-            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {peers_suffix_max_length}\nlockfile:\n  format: v9\n"));
+            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {peers_suffix_max_length}\n"));
             fixture.write_root_manifest(
                 "root",
                 ManifestDeps { prod: &[("consumer", "1.0.0")], ..Default::default() },

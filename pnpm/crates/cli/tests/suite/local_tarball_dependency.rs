@@ -165,15 +165,15 @@ fn local_tarball_dependency_is_recorded_and_installed() {
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("pkg-from-tarball@file:pkg-from-tarball-1.0.0.tgz:"),
-        "the tarball must be keyed by <name>@file:<path> in packages: and snapshots::\n{lockfile}",
+        lockfile.contains(r#""pkg-from-tarball@file:pkg-from-tarball-1.0.0.tgz":"#),
+        "the tarball must be keyed by <name>@file:<path> in packages:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("tarball: file:pkg-from-tarball-1.0.0.tgz"),
+        lockfile.contains(r#""tarball": "file:pkg-from-tarball-1.0.0.tgz""#),
         "the resolution must point back at the local tarball:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("version: 1.0.0"),
+        lockfile.contains(r#""version": "1.0.0""#),
         "the version read from the bundled manifest must be recorded:\n{lockfile}",
     );
 
@@ -516,11 +516,11 @@ fn local_tarball_without_a_bundled_manifest_installs_under_its_alias() {
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("no-manifest@file:no-manifest-1.0.0.tgz:"),
-        "the alias must key the tarball in packages: and snapshots::\n{lockfile}",
+        lockfile.contains(r#""no-manifest@file:no-manifest-1.0.0.tgz":"#),
+        "the alias must key the tarball in packages:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("version: 0.0.0"),
+        lockfile.contains(r#""version": "0.0.0""#),
         "a package with no manifest is recorded at version 0.0.0:\n{lockfile}",
     );
 
@@ -581,11 +581,11 @@ fn no_manifest_tarball_does_not_match_ranged_package_extensions() {
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("no-manifest@file:no-manifest-1.0.0.tgz:"),
-        "the alias must key the tarball in packages: and snapshots::\n{lockfile}",
+        lockfile.contains(r#""no-manifest@file:no-manifest-1.0.0.tgz":"#),
+        "the alias must key the tarball in packages:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("version: 0.0.0"),
+        lockfile.contains(r#""version": "0.0.0""#),
         "a package with no manifest is recorded at version 0.0.0:\n{lockfile}",
     );
     assert!(
@@ -707,11 +707,11 @@ fn flat_local_tarball_is_recorded_under_its_bundled_name() {
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("real-name@file:flat-1.0.0.tgz:"),
+        lockfile.contains(r#""real-name@file:flat-1.0.0.tgz":"#),
         "the bundled name must key the tarball, not the alias `myalias`:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("version: 9.9.9"),
+        lockfile.contains(r#""version": "9.9.9""#),
         "the version read from the manifest at the archive root must be recorded:\n{lockfile}",
     );
 
@@ -975,7 +975,10 @@ fn install_re_resolves_a_local_tarball_replaced_at_the_same_path() {
         assert_second(&format!("pnpm {}", args.join(" ")));
         let lockfile =
             fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-        assert!(lockfile.contains("version: 1.0.1"), "the lockfile must record 1.0.1:\n{lockfile}");
+        assert!(
+            lockfile.contains(r#""version": "1.0.1""#),
+            "the lockfile must record 1.0.1:\n{lockfile}",
+        );
 
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
         crate::_utils::pacquet_in(&workspace)

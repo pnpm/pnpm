@@ -535,7 +535,9 @@ fn merge_git_branch_lockfiles(
         let (parsed, _) = Lockfile::load_wanted_from_path(&path)?;
         merged_conflict_files += parsed.merged_conflict_files;
         if let Some(branch_lockfile) = parsed.value {
-            merged = merge_lockfile_changes(&merged, &branch_lockfile);
+            if !branch_lockfile.is_empty() {
+                merged = merge_lockfile_changes(&merged, &branch_lockfile);
+            }
             merged_any = true;
         }
     }

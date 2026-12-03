@@ -92,7 +92,7 @@ async fn workspace_satisfaction_uses_pinned_lockfile_dir_for_local_overrides() {
     config.ignore_pnpmfile = true;
     config.overrides =
         Some(indexmap::IndexMap::from([("foo".to_string(), "link:./foo".to_string())]));
-    let lockfile: Lockfile = serde_saphyr::from_str(
+    let mut lockfile: Lockfile = serde_saphyr::from_str(
         r"lockfileVersion: '9.0'
 overrides:
   foo: link:./foo
@@ -106,6 +106,7 @@ importers:
 ",
     )
     .expect("parse lockfile");
+    lockfile.settings = Some(crate::fast_update_settings::lockfile_settings_from_config(&config));
     let catalogs = Catalogs::new();
     let check = WantedLockfileSatisfactionCheck {
         config: &config,
@@ -263,7 +264,9 @@ async fn fast_update_reads_the_manifests_with_the_overrides_applied() {
     let mut config = Config::new();
     config.ignore_pnpmfile = true;
     config.overrides = Some(IndexMap::from([("foo".to_string(), "2.0.0".to_string())]));
-    let lockfile: Lockfile = serde_saphyr::from_str(OVERRIDDEN_LOCKFILE).expect("parse lockfile");
+    let mut lockfile: Lockfile =
+        serde_saphyr::from_str(OVERRIDDEN_LOCKFILE).expect("parse lockfile");
+    lockfile.settings = Some(crate::fast_update_settings::lockfile_settings_from_config(&config));
     let manifests = [(".".to_string(), &manifest)];
     let project_manifests = [(PathBuf::from("/project"), &manifest)];
     let catalogs = Catalogs::new();

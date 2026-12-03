@@ -485,26 +485,23 @@ fn fresh_resolve_walks_every_workspace_importer() {
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = crate::_utils::read_lockfile(&lockfile_path);
+    let importer_a = parsed.importers
+        .get("packages/a")
+        .unwrap_or_else(|| {
+            panic!("pnpm-lock.yaml missing importers entry for packages/a:\n{lockfile}")
+        });
     assert!(
-        lockfile.contains("packages/a:"),
-        "pnpm-lock.yaml missing importers entry for packages/a:\n{lockfile}",
-    );
-    assert!(
-        lockfile.contains("packages/b:"),
+        parsed.importers.contains_key("packages/b"),
         "pnpm-lock.yaml missing importers entry for packages/b:\n{lockfile}",
     );
-    // hello-world-js-bin-parent is a direct dep of packages/a, so it
-    // should appear in that importer's section, not just in
-    // `packages:` where any transitive could also surface the name.
-    // Slice the lockfile to packages/a's importer block and check
-    // there.
-    let a_importer_section = lockfile
-        .split("  packages/a:\n")
-        .nth(1)
-        .and_then(|tail| tail.split("\n  packages/").next())
-        .expect("pnpm-lock.yaml missing packages/a importer section");
     assert!(
-        a_importer_section.contains("hello-world-js-bin-parent"),
+        importer_a.dependencies
+            .as_ref()
+            .map(std::collections::HashMap::keys)
+            .is_some_and(|keys| keys
+                .map(ToString::to_string)
+                .any(|name| name.contains("hello-world-js-bin-parent"))),
         "pnpm-lock.yaml packages/a importer missing hello-world-js-bin-parent:\n{lockfile}",
     );
 
@@ -568,17 +565,20 @@ fn frozen_install_accepts_auto_installed_workspace_peer() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let a_section = lockfile
-        .split("  pkg-a:\n")
-        .nth(1)
-        .and_then(|tail| tail.split("\n  pkg-b:").next())
-        .expect("pnpm-lock.yaml missing pkg-a importer section");
-    eprintln!("pkg-a importer section:\n{a_section}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&lockfile_path);
+    let a_deps = lockfile.importers
+        .get("pkg-a")
+        .expect("pnpm-lock.yaml missing pkg-a importer section")
+        .dependencies
+        .as_ref();
     assert!(
-        a_section.contains("hello-world-js-bin"),
-        "auto-installed peer not materialized into pkg-a; the test would not exercise the fix\n{lockfile}",
+        a_deps.is_some_and(|deps| {
+            deps.iter()
+                .any(|(name, _)| name.to_string().contains("hello-world-js-bin"))
+        }),
+        "auto-installed peer not materialized into pkg-a; the test would not exercise the fix\n{lockfile_text}",
     );
 
     // The materialized peer must not read as lockfile drift.
@@ -1165,8 +1165,7 @@ fn shared_workspace_dep_link_is_relative_to_each_importer() {
     // The lockfile records importer-relative `link:` targets.
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .unwrap_or_else(|err| panic!("re-parse pnpm-lock.yaml: {err}\n{lockfile}"));
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let lib_name: pnpm_lockfile::PkgName = "@scope/lib".parse().unwrap();
     let importer_link = |importer_id: &str| -> String {
         parsed.importers
@@ -1262,8 +1261,7 @@ fn workspace_specs_resolve_a_versionless_private_package() {
 
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .unwrap_or_else(|err| panic!("re-parse pnpm-lock.yaml: {err}\n{lockfile}"));
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let sa_name: pnpm_lockfile::PkgName = "sa".parse().expect("parse package name");
     let resolved = |importer_id: &str| {
         parsed.importers
@@ -1516,9 +1514,9 @@ fn workspace_install_with_build_metadata_version() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(lockfile.contains("link:../lib"));
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&lockfile_path);
+    assert_eq!(importer_version(&lockfile, "packages/app", "lib"), "link:../lib");
 
     drop(root);
 }
@@ -1591,9 +1589,15 @@ fn shared_workspace_lockfile_false_symlinks_workspace_dependencies() {
         "pkg-a/node_modules/custom-pkg-b must be a symlink",
     );
 
-    let pkg_a_lockfile =
-        fs::read_to_string(pkg_a_dir.join("pnpm-lock.yaml")).expect("read pkg-a pnpm-lock.yaml");
-    assert!(pkg_a_lockfile.contains("version: link:../pkg-b"), "{pkg_a_lockfile}");
+    let pkg_a_lockfile_path = pkg_a_dir.join("pnpm-lock.yaml");
+    let pkg_a_lockfile_text =
+        fs::read_to_string(&pkg_a_lockfile_path).expect("read pkg-a pnpm-lock.yaml");
+    let pkg_a_lockfile = crate::_utils::read_lockfile(&pkg_a_lockfile_path);
+    assert_eq!(
+        importer_version(&pkg_a_lockfile, ".", "custom-pkg-b"),
+        "link:../pkg-b",
+        "{pkg_a_lockfile_text}",
+    );
     let root_lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read root pnpm-lock.yaml");
     assert!(!root_lockfile.contains("packages/pkg-a"), "{root_lockfile}");
@@ -1612,9 +1616,15 @@ fn shared_workspace_lockfile_false_symlinks_workspace_dependencies() {
         is_symlink_or_junction(&symlink).expect("query pkg-a symlink"),
         "pkg-a/node_modules/custom-pkg-b must be a symlink after --filter pkg-a",
     );
-    let pkg_a_lockfile =
-        fs::read_to_string(pkg_a_dir.join("pnpm-lock.yaml")).expect("read pkg-a pnpm-lock.yaml");
-    assert!(pkg_a_lockfile.contains("version: link:../pkg-b"), "{pkg_a_lockfile}");
+    let pkg_a_lockfile_path = pkg_a_dir.join("pnpm-lock.yaml");
+    let pkg_a_lockfile_text =
+        fs::read_to_string(&pkg_a_lockfile_path).expect("read pkg-a pnpm-lock.yaml");
+    let pkg_a_lockfile = crate::_utils::read_lockfile(&pkg_a_lockfile_path);
+    assert_eq!(
+        importer_version(&pkg_a_lockfile, ".", "custom-pkg-b"),
+        "link:../pkg-b",
+        "{pkg_a_lockfile_text}",
+    );
 
     drop(fixture);
 }

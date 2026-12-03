@@ -55,7 +55,7 @@ fn install_twice(settings: &str) -> (tempfile::TempDir, PathBuf) {
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(
-        lockfile.contains("'@pnpm.e2e/internal-child': link:<root>/child"),
+        lockfile.contains(r#""@pnpm.e2e/internal-child": "link:<root>/child""#),
         "the lockfile records the link into the package:\n{lockfile}",
     );
 

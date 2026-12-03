@@ -268,15 +268,14 @@ async fn gvs_persists_global_virtual_store_dir_in_modules_yaml_and_context_log()
     config.global_virtual_store_dir = config.store_dir.links();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {

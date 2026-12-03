@@ -74,8 +74,8 @@ fn install_reads_settings_and_catalogs_from_included_files() {
         .success();
 
     assert_eq!(recorded_node_linker(&workspace), Some(NodeLinker::Hoisted));
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("'@pnpm.e2e/foo':\n      specifier: 100.0.0"), "{lockfile}");
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(parsed.catalogs.as_ref().unwrap()["default"]["@pnpm.e2e/foo"].specifier, "100.0.0");
 
     drop((root, mock_instance));
 }
@@ -267,8 +267,8 @@ fn settings_of_a_config_dependency_apply_on_its_first_install() {
         .success();
 
     assert_eq!(recorded_node_linker(&workspace), Some(NodeLinker::Hoisted));
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("specifier: 100.0.0"), "{lockfile}");
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(parsed.catalogs.as_ref().unwrap()["shared"]["@pnpm.e2e/foo"].specifier, "100.0.0");
 
     drop((root, mock_instance));
 }

@@ -73,9 +73,16 @@ fn links_the_types_package_next_to_the_peer_dependent() {
         fixture.wanted().settings.and_then(|settings| settings.add_missing_peer_types),
         Some(true),
     );
-    let lockfile = wanted_lockfile_text(&fixture);
-    eprintln!("{lockfile}");
-    assert!(lockfile.contains(&format!("({TYPES_PEER_A}@1.0.0)")));
+    assert!(
+        fixture
+            .wanted()
+            .snapshots
+            .iter()
+            .flatten()
+            .any(|(key, _)| key
+                .to_string()
+                .contains(&format!("({TYPES_PEER_A}@1.0.0)"))),
+    );
 }
 
 #[test]

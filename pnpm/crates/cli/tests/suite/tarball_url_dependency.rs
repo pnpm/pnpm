@@ -48,47 +48,21 @@ fn pacquet_at(workspace: &Path) -> Command {
 /// entry is absent or carries no integrity (the
 /// <https://github.com/pnpm/pnpm/issues/12001> regression).
 fn package_integrity(lockfile: &str, package_key: &str) -> Option<String> {
-    // The `packages:` key for a tarball-URL dep contains `://` and a
-    // `:port`, which the YAML emitter wraps in double quotes; the lookup
-    // tolerates either the quoted or bare form.
-    let is_header = |line: &str| {
-        let trimmed = line.trim().trim_end_matches(':');
-        trimmed == package_key || trimmed.trim_matches('"') == package_key
-    };
-    let mut lines = lockfile
-        .lines()
-        .skip_while(|line| !is_header(line));
-    let header = lines.next()?;
-    let header_indent = header.len() - header.trim_start().len();
-
-    // Stop at the next sibling entry (a key at the header's indent or
-    // shallower, e.g. the next `packages:` member or `snapshots:`) so a
-    // tarball entry that lost its own `integrity:` can't borrow another
-    // package's.
-    lines
-        .take_while(|line| {
-            let trimmed = line.trim_start();
-            !trimmed.starts_with("snapshots:")
-                && (!trimmed.ends_with(':') || (line.len() - trimmed.len()) > header_indent)
+    let value = crate::_utils::parse_lockfile_value(lockfile);
+    value
+        .get("packages")
+        .and_then(|packages| packages.get(package_key))
+        .and_then(|entry| {
+            entry
+                .get("integrity")
+                .or_else(|| {
+                    entry
+                        .get("resolution")
+                        .and_then(|resolution| resolution.get("integrity"))
+                })
         })
-        // `integrity:` appears either on its own line (block style) or inside
-        // the single-line `resolution: {integrity: ..., tarball: ...}` flow map,
-        // so extract the value up to the next `,` / `}` / end-of-line. Match
-        // only the YAML key token (start-of-line, indent, `{`, or `,` before
-        // it) so a tarball URL/path containing the substring can't masquerade
-        // as the field and hide a genuinely missing `integrity`.
-        .find_map(|line| {
-            let key_at = line
-                .match_indices("integrity:")
-                .find(|(idx, _)| {
-                    matches!(line[..*idx].chars().next_back(), None | Some(' ' | '{' | ','))
-                })?;
-            let rest = line[key_at.0 + "integrity:".len()..].trim_start();
-            let end = rest
-                .find([',', '}'])
-                .unwrap_or(rest.len());
-            Some(rest[..end].trim().to_string())
-        })
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
 }
 
 /// A remote-tarball dependency keeps its integrity when an unrelated
@@ -299,11 +273,19 @@ fn frozen_install_refuses_a_remote_tarball_without_integrity() {
         .success();
 
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let integrity = package_integrity(&lockfile, &package_key)
+    package_integrity(&lockfile, &package_key)
         .unwrap_or_else(|| {
             panic!("the fresh install must record an integrity for the tarball dep:\n{lockfile}")
         });
-    let stripped = lockfile.replace(&format!("integrity: {integrity}, "), "");
+    let mut lockfile_value = crate::_utils::parse_lockfile_value(&lockfile);
+    lockfile_value
+        .get_mut("packages")
+        .and_then(|packages| packages.get_mut(&package_key))
+        .and_then(serde_json::Value::as_object_mut)
+        .expect("package entry must be an object")
+        .remove("integrity");
+    let stripped =
+        serde_json::to_string_pretty(&lockfile_value).expect("serialize stripped lockfile");
     assert!(
         package_integrity(&stripped, &package_key).is_none(),
         "the fixture must end up without an integrity:\n{stripped}",

@@ -711,7 +711,7 @@ fn per_project_lockfile_and_lockfile_dir_invalidate_task_cache() {
 
     let alpha_lock = workspace.join("packages/alpha/pnpm-lock.yaml");
     let mut lock_text = fs::read_to_string(&alpha_lock).unwrap();
-    lock_text.push_str("# invalidate alpha\n");
+    lock_text.push('\n');
     fs::write(&alpha_lock, lock_text).unwrap();
 
     run_pipeline_cmd(&workspace, &storage, &[], &["pipeline", "--full"]);
@@ -740,7 +740,7 @@ fn per_project_lockfile_and_lockfile_dir_invalidate_task_cache() {
 
     let custom_lock = custom.path().join("custom-locks/pnpm-lock.yaml");
     let mut custom_lock_text = fs::read_to_string(&custom_lock).unwrap();
-    custom_lock_text.push_str("# invalidate lockfileDir\n");
+    custom_lock_text.push('\n');
     fs::write(&custom_lock, custom_lock_text).unwrap();
     run_pipeline_cmd(custom.path(), &storage, &[], &["pipeline", "--full"]);
     assert_eq!(fs::read_to_string(custom.path().join("runs")).unwrap(), "xx");
@@ -787,7 +787,7 @@ fn git_branch_lockfile_fallback_and_detached_head_invalidate_task_cache() {
 
     let shared_lock = workspace.join("pnpm-lock.yaml");
     let mut shared_text = fs::read_to_string(&shared_lock).unwrap();
-    shared_text.push_str("# invalidate shared fallback\n");
+    shared_text.push('\n');
     fs::write(&shared_lock, &shared_text).unwrap();
     run_pipeline_cmd(&workspace, &storage, &[], &["pipeline", "--full"]);
     assert_eq!(fs::read_to_string(workspace.join("runs")).unwrap(), "xx");
@@ -806,7 +806,7 @@ fn git_branch_lockfile_fallback_and_detached_head_invalidate_task_cache() {
 
     let branch_lock = workspace.join("pnpm-lock.feat!new-branch.yaml");
     let mut branch_text = fs::read_to_string(&branch_lock).unwrap();
-    branch_text.push_str("# invalidate detached candidate\n");
+    branch_text.push('\n');
     fs::write(&branch_lock, branch_text).unwrap();
     run_pipeline_cmd(&workspace, &storage, &[], &["pipeline", "--full"]);
     assert_eq!(fs::read_to_string(workspace.join("runs")).unwrap(), "xxx");

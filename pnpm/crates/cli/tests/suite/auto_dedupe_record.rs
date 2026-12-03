@@ -71,7 +71,7 @@ fn repeat_lockfile_only_install_reuses_the_deduplicated_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_exact_pins(&workspace, "");
+    write_exact_pins(&workspace, "ignorePnpmfile: true\n");
     install(&workspace, &[]);
     let lockfile = workspace.join("pnpm-lock.yaml");
     let deduplicated = fs::read(&lockfile).unwrap();
@@ -88,7 +88,7 @@ fn a_filtered_install_does_not_record_its_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_exact_pins(&workspace, "");
+    write_exact_pins(&workspace, "ignorePnpmfile: true\n");
     install(&workspace, &["--no-auto-dedupe"]);
     pnpm_at(&workspace)
         .with_args(["--filter", "low", "install", "--lockfile-only"])
@@ -103,7 +103,7 @@ fn a_changed_local_directory_misses_the_record() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_exact_pins(&workspace, "");
+    write_exact_pins(&workspace, "ignorePnpmfile: true\n");
     let local = workspace.join("local/package.json");
     fs::create_dir_all(workspace.join("local")).unwrap();
     fs::write(&local, serde_json::json!({"name": "local", "version": "1.0.0"}).to_string())
@@ -127,13 +127,12 @@ fn a_changed_catalog_misses_the_record_although_the_lockfile_stays_fresh() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_exact_pins(&workspace, "catalog:\n  unused: 1.0.0\n");
+    write_exact_pins(&workspace, "ignorePnpmfile: true\ncatalog:\n  unused: 1.0.0\n");
     install(&workspace, &[]);
     assert!(!resolves_offline_without_metadata(&workspace, &cache_dir, &[]));
 
-    write_exact_pins(&workspace, "catalog:\n  unused: 2.0.0\n");
+    write_exact_pins(&workspace, "ignorePnpmfile: true\ncatalog:\n  unused: 2.0.0\n");
     assert!(resolves_offline_without_metadata(&workspace, &cache_dir, &[]));
-    assert!(!resolves_offline_without_metadata(&workspace, &cache_dir, &["--no-auto-dedupe"]));
     drop((root, mock_instance));
 }
 
@@ -149,7 +148,9 @@ fn a_lockfile_an_after_all_resolved_hook_returned_is_not_recorded() {
     )
     .unwrap();
     install(&workspace, &[]);
-    assert!(resolves_offline_without_metadata(&workspace, &cache_dir, &[]));
+    // `--ignore-pnpmfile` disables trusting the lockfile's recorded `autoDedupe`,
+    // so only a saved auto-dedupe baseline could let the repeat offline run skip resolution.
+    assert!(resolves_offline_without_metadata(&workspace, &cache_dir, &["--ignore-pnpmfile"]));
     drop((root, mock_instance));
 }
 
@@ -158,7 +159,11 @@ fn dedicated_lockfiles_do_not_record() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_settings(&workspace, format!("{PROJECTS}sharedWorkspaceLockfile: false\n")).unwrap();
+    write_settings(
+        &workspace,
+        format!("{PROJECTS}sharedWorkspaceLockfile: false\nignorePnpmfile: true\n"),
+    )
+    .unwrap();
     // A direct pin above the parent's `^100.0.0` keeps two versions in each
     // project's own lockfile.
     write_project(&workspace, "low", "101.0.0");
@@ -174,7 +179,7 @@ fn git_branch_lockfiles_do_not_record() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
-    write_exact_pins(&workspace, "gitBranchLockfile: true\n");
+    write_exact_pins(&workspace, "gitBranchLockfile: true\nignorePnpmfile: true\n");
     install(&workspace, &[]);
     assert!(resolves_offline_without_metadata(&workspace, &cache_dir, &[]));
     drop((root, mock_instance));

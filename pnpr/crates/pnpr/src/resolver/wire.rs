@@ -313,6 +313,14 @@ pub(super) fn try_done_frame_with_allowed_picks_until(
     allowed_picks: &[String],
     should_cancel: &dyn Fn() -> bool,
 ) -> Option<Result<Vec<u8>, Vec<u8>>> {
+    let v9_version = pnpm_lockfile::LockfileFormat::V9.version();
+    let lockfile = if lockfile.lockfile_version == v9_version {
+        std::borrow::Cow::Borrowed(lockfile)
+    } else {
+        let mut normalized = lockfile.clone();
+        normalized.lockfile_version = v9_version;
+        std::borrow::Cow::Owned(normalized)
+    };
     let total_packages = lockfile.packages
         .as_ref()
         .map(HashMap::len)
@@ -321,7 +329,7 @@ pub(super) fn try_done_frame_with_allowed_picks_until(
         kind: "done",
         applied_policies,
         lockfile_format: LockfileFormat::PnpmLockV9.wire_name(),
-        lockfile,
+        lockfile: lockfile.as_ref(),
         stats: DoneStats { total_packages },
         allowed_picks,
     };

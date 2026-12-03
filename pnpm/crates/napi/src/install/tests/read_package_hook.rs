@@ -129,7 +129,7 @@ fn checksummed_read_package_hook_reuses_the_lockfile_until_the_checksum_changes(
         "the first install resolves through the hook",
     );
     let lockfile = read_lockfile(&options);
-    assert!(lockfile.contains("pnpmfileChecksum: hooks-1"));
+    assert!(lockfile.contains(r#""pnpmfileChecksum": "hooks-1""#));
     assert!(!lockfile.contains("untrackedPnpmfileReadPackageHook"));
 
     let options = hooked_install_options(temp_dir.path(), &[FOO, BAR], Some("hooks-1"));
@@ -140,7 +140,7 @@ fn checksummed_read_package_hook_reuses_the_lockfile_until_the_checksum_changes(
     let options = hooked_install_options(temp_dir.path(), &[FOO, BAR], Some("hooks-2"));
     let names = install_with_hook(&options);
     assert!(names.iter().any(|name| name == FOO), "a changed checksum resolves again");
-    assert!(read_lockfile(&options).contains("pnpmfileChecksum: hooks-2"));
+    assert!(read_lockfile(&options).contains(r#""pnpmfileChecksum": "hooks-2""#));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn read_package_hook_without_a_checksum_resolves_every_dependency_again() {
     let options = hooked_install_options(temp_dir.path(), &[FOO], None);
     install_with_hook(&options);
     let lockfile = read_lockfile(&options);
-    assert!(lockfile.contains("untrackedPnpmfileReadPackageHook: true"));
+    assert!(lockfile.contains(r#""untrackedPnpmfileReadPackageHook": true"#));
     assert!(!lockfile.contains("pnpmfileChecksum"));
 
     let options = hooked_install_options(temp_dir.path(), &[FOO, BAR], None);
@@ -175,7 +175,7 @@ fn adding_an_untracked_read_package_hook_resolves_again() {
             .any(|name| name == FOO),
         "a hook the lockfile does not record has to be applied",
     );
-    assert!(read_lockfile(&options).contains("untrackedPnpmfileReadPackageHook: true"));
+    assert!(read_lockfile(&options).contains(r#""untrackedPnpmfileReadPackageHook": true"#));
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn rebuild_accepts_a_lockfile_resolved_with_other_hooks_and_settings() {
     let temp_dir = tempfile::tempdir().expect("tempdir");
     let options = hooked_install_options(temp_dir.path(), &[FOO], Some("hooks-1"));
     install_with_hook(&options);
-    assert!(read_lockfile(&options).contains("pnpmfileChecksum: hooks-1"));
+    assert!(read_lockfile(&options).contains(r#""pnpmfileChecksum": "hooks-1""#));
 
     for checksum in [Some("hooks-1"), Some("hooks-2"), None] {
         let options = hooked_install_options(temp_dir.path(), &[FOO], checksum);
@@ -199,7 +199,7 @@ fn rebuild_accepts_a_lockfile_resolved_with_other_hooks_and_settings() {
         .expect("rebuild with an override the lockfile does not record");
 
     assert!(
-        read_lockfile(&options).contains("pnpmfileChecksum: hooks-1"),
+        read_lockfile(&options).contains(r#""pnpmfileChecksum": "hooks-1""#),
         "a rebuild leaves the lockfile alone",
     );
 }

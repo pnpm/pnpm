@@ -332,6 +332,14 @@ pub(super) fn pnpr_lockfile_dir<'a>(state: &'a State, link: &PnprLink<'a>) -> &'
         })
 }
 
+fn convert_pnpr_lockfile_to_target_format(config: &pnpm_config::Config, lockfile: &mut Lockfile) {
+    lockfile.lockfile_version = config.lockfile_format.version();
+    if config.lockfile_records_resolution_settings() {
+        lockfile.settings.get_or_insert_with(Default::default).resolution =
+            pnpm_package_manager::resolution_settings_from_config(config);
+    }
+}
+
 pub(super) async fn merge_and_save_pnpr_lockfile<Reporter: self::Reporter + 'static>(
     state: &State,
     selection: Option<&InstallFamilySelection>,
@@ -343,6 +351,7 @@ pub(super) async fn merge_and_save_pnpr_lockfile<Reporter: self::Reporter + 'sta
     if let Some(registry) = inputs.benchmark_registry_override.as_ref() {
         registry.rewrite_lockfile(&mut lockfile);
     }
+    convert_pnpr_lockfile_to_target_format(state.config, &mut lockfile);
     let importer_ids = session.selection_importer_ids
         .as_ref()
         .or(session.full_workspace_importer_ids.as_ref());

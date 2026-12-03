@@ -149,7 +149,7 @@ pub(crate) fn platform_drift(
 
 /// The resolution settings the lockfile records, all unset unless
 /// [`Config::lockfile_records_resolution_settings`].
-pub(crate) fn resolution_settings_from_config(config: &Config) -> ResolutionSettings {
+pub fn resolution_settings_from_config(config: &Config) -> ResolutionSettings {
     if !config.lockfile_records_resolution_settings() {
         return ResolutionSettings::default();
     }

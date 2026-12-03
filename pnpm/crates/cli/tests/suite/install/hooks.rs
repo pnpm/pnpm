@@ -507,7 +507,7 @@ fn ignore_pnpmfile_installs_an_up_to_date_lockfile_as_it_is() {
     assert!(read_package_hook_applied(&workspace), "the hook injects its dependency");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(lockfile.contains("pnpmfileChecksum:"), "the pnpmfile's hooks are checksummed");
+    assert!(lockfile.contains(r#""pnpmfileChecksum":"#), "the pnpmfile's hooks are checksummed");
 
     for args in [
         &["install", "--lockfile-only", "--ignore-pnpmfile"][..],

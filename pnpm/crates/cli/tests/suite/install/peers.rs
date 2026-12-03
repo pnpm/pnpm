@@ -252,17 +252,21 @@ fn peer_shared_through_a_diamond_is_resolved_consistently() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let snapshots = lockfile.snapshots.as_ref().expect("snapshots");
     let consistent = "@pnpm.e2e/peer-diamond-plugin@1.0.0(@pnpm.e2e/peer-diamond-parser@1.0.0(@pnpm.e2e/peer-diamond-ts@1.0.0))(@pnpm.e2e/peer-diamond-ts@1.0.0)";
     let inconsistent = "@pnpm.e2e/peer-diamond-plugin@1.0.0(@pnpm.e2e/peer-diamond-parser@1.0.0(@pnpm.e2e/peer-diamond-ts@2.0.0))";
     assert!(
-        lockfile.contains(consistent),
-        "expected the plugin to share ts@1.0.0 with its parser; lockfile:\n{lockfile}",
+        snapshots
+            .keys()
+            .any(|key| key.to_string() == consistent),
+        "expected the plugin to share ts@1.0.0 with its parser; lockfile:\n{lockfile:#?}",
     );
     assert!(
-        !lockfile.contains(inconsistent),
-        "the plugin must not be paired with a ts@2.0.0 parser; lockfile:\n{lockfile}",
+        !snapshots
+            .keys()
+            .any(|key| key.to_string() == inconsistent),
+        "the plugin must not be paired with a ts@2.0.0 parser; lockfile:\n{lockfile:#?}",
     );
 
     drop((root, mock_instance));
@@ -293,19 +297,23 @@ fn transitive_pending_peer_uses_provider_final_suffix_in_lockfile() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let snapshots = lockfile.snapshots.as_ref().expect("snapshots");
     let expected = "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0(@pnpm.e2e/final-peer-c@1.0.0)))";
     let provisional =
         "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0))";
 
     assert!(
-        lockfile.contains(expected),
-        "transitive peer must use the provider's final peer suffix; lockfile:\n{lockfile}",
+        snapshots
+            .keys()
+            .any(|key| key.to_string() == expected),
+        "transitive peer must use the provider's final peer suffix; lockfile:\n{lockfile:#?}",
     );
     assert!(
-        !lockfile.contains(provisional),
-        "lockfile must not keep the provider's provisional peer suffix; lockfile:\n{lockfile}",
+        !snapshots
+            .keys()
+            .any(|key| key.to_string() == provisional),
+        "lockfile must not keep the provider's provisional peer suffix; lockfile:\n{lockfile:#?}",
     );
 
     drop((root, mock_instance));
@@ -318,8 +326,13 @@ fn peer_dependencies_resolve_from_aliased_subdependencies() {
     }));
 
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.1)(@pnpm.e2e/peer-b@1.0.0)(@pnpm.e2e/peer-c@1.0.1)"),
-        "aliased subdependencies should satisfy abc's peers; lockfile:\n{lockfile}",
+        lockfile
+            .snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.1)(@pnpm.e2e/peer-b@1.0.0)(@pnpm.e2e/peer-c@1.0.1)"),
+        "aliased subdependencies should satisfy abc's peers; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -331,8 +344,12 @@ fn peer_dependency_resolves_from_aliased_direct_dependency() {
     }));
 
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.0)"),
-        "aliased direct dependency should satisfy abc's peer-a; lockfile:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.0)"),
+        "aliased direct dependency should satisfy abc's peer-a; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -343,17 +360,32 @@ fn peer_dependency_resolves_from_alias_that_differs_from_real_name() {
         "@pnpm.e2e/abc": "1.0.0",
     }));
 
-    assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.0)(@pnpm.e2e/peer-a@1.0.0)"),
-        "abc's snapshot key should keep both peer-a contributions; lockfile:\n{lockfile}",
+    let snapshot_key = "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-a@1.0.0)(@pnpm.e2e/peer-a@1.0.0)";
+    let snapshots = lockfile.snapshots.as_ref().expect("snapshots");
+    let (_, entry) = snapshots
+        .iter()
+        .find(|(key, _)| key.to_string() == snapshot_key)
+        .unwrap_or_else(|| {
+            panic!(
+                "abc's snapshot key should keep both peer-a contributions; lockfile:\n{lockfile:#?}",
+            )
+        });
+    let deps = entry.dependencies.as_ref().expect("snapshot dependencies");
+    assert_eq!(
+        deps.iter()
+            .find(|(name, _)| name.to_string() == "@pnpm.e2e/peer-a")
+            .map(|(_, dep)| dep.to_string())
+            .as_deref(),
+        Some("1.0.0"),
+        "real peer name should be linked in abc's snapshot dependencies; lockfile:\n{lockfile:#?}",
     );
-    assert!(
-        lockfile.contains("'@pnpm.e2e/peer-a': 1.0.0"),
-        "real peer name should be linked in abc's snapshot dependencies; lockfile:\n{lockfile}",
-    );
-    assert!(
-        lockfile.contains("'@pnpm.e2e/peer-b': '@pnpm.e2e/peer-a@1.0.0'"),
-        "alias peer name should also be linked to the aliased provider; lockfile:\n{lockfile}",
+    assert_eq!(
+        deps.iter()
+            .find(|(name, _)| name.to_string() == "@pnpm.e2e/peer-b")
+            .map(|(_, dep)| dep.to_string())
+            .as_deref(),
+        Some("@pnpm.e2e/peer-a@1.0.0"),
+        "alias peer name should also be linked to the aliased provider; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -367,8 +399,12 @@ fn peer_dependency_prefers_highest_version_among_aliases_of_same_package() {
     }));
 
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
-        "highest aliased peer-c version should satisfy abc's peer-c; lockfile:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
+        "highest aliased peer-c version should satisfy abc's peer-c; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -381,8 +417,12 @@ fn peer_dependency_prefers_non_aliased_provider_over_alias() {
     }));
 
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@1.0.0)"),
-        "non-aliased peer-c should win over the aliased provider; lockfile:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@1.0.0)"),
+        "non-aliased peer-c should win over the aliased provider; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -443,11 +483,14 @@ fn peer_dependency_binds_the_same_when_added_to_an_existing_lockfile() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
-        "re-resolving with a lockfile must bind the same provider as a fresh install; lockfile:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
+        "re-resolving with a lockfile must bind the same provider as a fresh install; lockfile:\n{lockfile:#?}",
     );
 
     drop((root, mock_instance));
@@ -460,8 +503,12 @@ fn peer_dependency_prefers_highest_aliased_subdependency_version() {
     }));
 
     assert!(
-        lockfile.contains("@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
-        "highest aliased peer-c subdependency should satisfy abc's peer-c; lockfile:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .expect("snapshots")
+            .keys()
+            .any(|key| key.to_string() == "@pnpm.e2e/abc@1.0.0(@pnpm.e2e/peer-c@2.0.0)"),
+        "highest aliased peer-c subdependency should satisfy abc's peer-c; lockfile:\n{lockfile:#?}",
     );
 }
 
@@ -810,10 +857,17 @@ fn compatible_existing_peer_contexts_survive_writable_lockfile_regeneration() {
         "@pnpm.e2e/abc-parent-with-ab": "1.0.0",
     }));
 
-    let first = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let first = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let first_snapshots = first.snapshots.as_ref().expect("first snapshots");
     assert!(
-        first.contains(nested_context_prefix) && first.contains(root_context),
-        "first install must record both peer-c contexts; lockfile:\n{first}",
+        first_snapshots
+            .keys()
+            .map(ToString::to_string)
+            .any(|key| key.starts_with(nested_context_prefix))
+            && first_snapshots
+                .keys()
+                .any(|key| key.to_string() == root_context),
+        "first install must record both peer-c contexts; lockfile:\n{first:#?}",
     );
 
     // Add a genuinely new dep. This defeats the up-to-date short-circuit, so
@@ -829,14 +883,23 @@ fn compatible_existing_peer_contexts_survive_writable_lockfile_regeneration() {
         "@pnpm.e2e/foo": "100.0.0",
     }));
 
-    let second = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let second = read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert!(
-        second.contains(nested_context_prefix),
-        "reuse must preserve the nested peer-c@1.x context; lockfile:\n{second}",
+        second.snapshots
+            .as_ref()
+            .expect("second snapshots")
+            .keys()
+            .map(ToString::to_string)
+            .any(|key| key.starts_with(nested_context_prefix)),
+        "reuse must preserve the nested peer-c@1.x context; lockfile:\n{second:#?}",
     );
     assert!(
-        second.contains(root_context),
-        "reuse must preserve the root peer-c@2.0.0 context; lockfile:\n{second}",
+        second.snapshots
+            .as_ref()
+            .expect("second snapshots")
+            .keys()
+            .any(|key| key.to_string() == root_context),
+        "reuse must preserve the root peer-c@2.0.0 context; lockfile:\n{second:#?}",
     );
 
     drop((root, mock_instance));
@@ -1176,29 +1239,62 @@ fn changing_overrides_re_resolves_a_dependency_locked_to_an_aliased_optional_pee
 
     let child = "@pnpm.e2e/has-optional-peer-range-also-in-deps@1.0.0";
     let peers_suffix = "(@pnpm.e2e/foo@1.2.0)";
+    let child_key: pnpm_lockfile::PackageKey = child.parse().expect("child key");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let read_lockfile_value = || -> serde_json::Value {
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml")
-    };
-    let mut lockfile = read_lockfile_value();
-    let fresh_dependencies = lockfile["snapshots"][child]["dependencies"].clone();
-    assert!(fresh_dependencies.is_object(), "the fresh resolve records the dependency");
-    lockfile["packages"][child]["peerDependencies"] =
-        serde_json::json!({ "@pnpm.e2e/bravo-dep": "^1.0.0" });
-    lockfile["packages"][child]["peerDependenciesMeta"] =
-        serde_json::json!({ "@pnpm.e2e/bravo-dep": { "optional": true } });
-    let snapshots = lockfile["snapshots"].as_object_mut().expect("snapshots map");
-    snapshots.remove(child);
-    snapshots.insert(
-        format!("{child}{peers_suffix}"),
-        serde_json::json!({
-            "optionalDependencies": { "@pnpm.e2e/bravo-dep": "@pnpm.e2e/foo@1.2.0" },
-        }),
+    let mut lockfile = read_lockfile(&lockfile_path);
+    let fresh_dependencies = lockfile.snapshots
+        .as_ref()
+        .expect("snapshots")
+        .get(&child_key)
+        .and_then(|entry| entry.dependencies.clone());
+    assert!(fresh_dependencies.is_some(), "the fresh resolve records the dependency");
+    let child_meta = lockfile.packages
+        .as_mut()
+        .expect("packages")
+        .get_mut(&child_key)
+        .expect("child package");
+    child_meta.peer_dependencies =
+        Some(std::iter::once(("@pnpm.e2e/bravo-dep".to_string(), "^1.0.0".to_string())).collect());
+    child_meta.peer_dependencies_meta = Some(
+        std::iter::once((
+            "@pnpm.e2e/bravo-dep".to_string(),
+            pnpm_lockfile::PeerDependencyMeta { optional: true },
+        ))
+        .collect(),
     );
-    lockfile["snapshots"]["@pnpm.e2e/aliases-optional-peer-of-dep@1.0.0"]["dependencies"]["@pnpm.e2e/has-optional-peer-range-also-in-deps"] =
-        serde_json::Value::String(format!("1.0.0{peers_suffix}"));
-    fs::write(&lockfile_path, serde_saphyr::to_string(&lockfile).expect("serialize lockfile"))
+    let snapshots = lockfile.snapshots.as_mut().expect("snapshots");
+    snapshots.remove(&child_key);
+    snapshots.insert(
+        format!("{child}{peers_suffix}").parse().expect("peer key"),
+        pnpm_lockfile::SnapshotEntry {
+            optional_dependencies: Some(
+                std::iter::once((
+                    "@pnpm.e2e/bravo-dep".parse().expect("pkg name"),
+                    serde_json::from_value(serde_json::json!("@pnpm.e2e/foo@1.2.0"))
+                        .expect("dep ref"),
+                ))
+                .collect(),
+            ),
+            ..Default::default()
+        },
+    );
+    snapshots
+        .get_mut(
+            &"@pnpm.e2e/aliases-optional-peer-of-dep@1.0.0"
+                .parse::<pnpm_lockfile::PackageKey>()
+                .expect("parent key"),
+        )
+        .expect("parent snapshot")
+        .dependencies
+        .as_mut()
+        .expect("parent dependencies")
+        .insert(
+            "@pnpm.e2e/has-optional-peer-range-also-in-deps".parse().expect("pkg name"),
+            serde_json::from_value(serde_json::json!(format!("1.0.0{peers_suffix}")))
+                .expect("dep ref"),
+        );
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("write pnpm-lock.yaml");
 
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
@@ -1214,7 +1310,14 @@ fn changing_overrides_re_resolves_a_dependency_locked_to_an_aliased_optional_pee
         .assert()
         .success();
 
-    assert_eq!(read_lockfile_value()["snapshots"][child]["dependencies"], fresh_dependencies);
+    assert_eq!(
+        read_lockfile(&lockfile_path).snapshots
+            .as_ref()
+            .expect("snapshots")
+            .get(&child_key)
+            .and_then(|entry| entry.dependencies.clone()),
+        fresh_dependencies,
+    );
 
     drop((root, mock_instance));
 }
@@ -1250,24 +1353,39 @@ fn re_resolving_one_parent_keeps_dependency_that_is_also_optional_peer() {
 
     let child = "@pnpm.e2e/has-optional-peer-also-in-deps@1.0.0";
     let peers_suffix = "(@pnpm.e2e/bravo-dep@1.0.0)";
+    let child_key: pnpm_lockfile::PackageKey = child.parse().expect("child key");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let read_lockfile_value = || -> serde_json::Value {
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml")
-    };
-    let mut lockfile = read_lockfile_value();
-    let snapshots = lockfile["snapshots"].as_object_mut().expect("snapshots map");
-    snapshots.remove(child);
+    let mut lockfile = read_lockfile(&lockfile_path);
+    let snapshots = lockfile.snapshots.as_mut().expect("snapshots map");
+    snapshots.remove(&child_key);
     snapshots.insert(
-        format!("{child}{peers_suffix}"),
-        serde_json::json!({
-            "optionalDependencies": { "@pnpm.e2e/bravo-dep": "1.0.0" },
-        }),
+        format!("{child}{peers_suffix}").parse().expect("peer key"),
+        pnpm_lockfile::SnapshotEntry {
+            optional_dependencies: Some(
+                std::iter::once((
+                    "@pnpm.e2e/bravo-dep".parse().expect("pkg name"),
+                    serde_json::from_value(serde_json::json!("1.0.0")).expect("dep ref"),
+                ))
+                .collect(),
+            ),
+            ..Default::default()
+        },
     );
-    lockfile["snapshots"]["@pnpm.e2e/has-optional-peer-also-in-deps-parent@1.0.0"]["dependencies"]
-        ["@pnpm.e2e/has-optional-peer-also-in-deps"] =
-        serde_json::Value::String(format!("1.0.0{peers_suffix}"));
-    fs::write(&lockfile_path, serde_saphyr::to_string(&lockfile).expect("serialize lockfile"))
+    let parent_key: pnpm_lockfile::PackageKey =
+        "@pnpm.e2e/has-optional-peer-also-in-deps-parent@1.0.0".parse().expect("parent key");
+    snapshots
+        .get_mut(&parent_key)
+        .expect("parent snapshot")
+        .dependencies
+        .as_mut()
+        .expect("parent dependencies")
+        .insert(
+            "@pnpm.e2e/has-optional-peer-also-in-deps".parse().expect("pkg name"),
+            serde_json::from_value(serde_json::json!(format!("1.0.0{peers_suffix}")))
+                .expect("dep ref"),
+        );
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("write pnpm-lock.yaml");
 
     // Frozen lockfile accepts this peer-resolved shape
@@ -1291,16 +1409,28 @@ fn re_resolving_one_parent_keeps_dependency_that_is_also_optional_peer() {
         .assert()
         .success();
 
-    let updated = read_lockfile_value();
-    let snapshot = &updated["snapshots"][child];
+    let updated = read_lockfile(&lockfile_path);
+    let updated_snapshots = updated.snapshots.as_ref().expect("snapshots");
+    let snapshot = &updated_snapshots[&child_key];
     assert_eq!(
-        snapshot["dependencies"]["@pnpm.e2e/bravo-dep"], "1.0.0",
-        "re-resolving retains the dependency on peerless snapshot; got snapshot: {snapshot}",
+        snapshot.dependencies
+            .as_ref()
+            .and_then(|deps| deps.get(&"@pnpm.e2e/bravo-dep".parse().unwrap()))
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("1.0.0"),
+        "re-resolving retains the dependency on peerless snapshot; got snapshot: {snapshot:#?}",
     );
     assert_eq!(
-        updated["snapshots"]["@pnpm.e2e/has-optional-peer-also-in-deps-parent@1.0.0"]["dependencies"]
-            ["@pnpm.e2e/has-optional-peer-also-in-deps"],
-        "1.0.0",
+        updated_snapshots[&parent_key].dependencies
+            .as_ref()
+            .and_then(|deps| {
+                deps.iter()
+                    .find(|(k, _)| k.to_string() == "@pnpm.e2e/has-optional-peer-also-in-deps")
+            })
+            .map(|(_, v)| v.to_string())
+            .as_deref(),
+        Some("1.0.0"),
     );
 
     drop((root, mock_instance));

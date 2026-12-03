@@ -343,7 +343,7 @@ fn deployed_project_preserves_v13_lockfile_format_for_dedupe_check() {
         &fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap(),
     )
     .unwrap();
-    assert_eq!(deploy_workspace_manifest["lockfile"]["format"], "v13");
+    assert!(deploy_workspace_manifest["lockfile"]["format"].is_null());
     assert_eq!(deploy_workspace_manifest["lockfileIncludeTarballUrl"], true);
 
     let deploy_lockfile = fs::read_to_string(deploy_dir.join("pnpm-lock.yaml")).unwrap();
@@ -401,7 +401,7 @@ fn deployed_workspace_dependencies_preserve_v13_lockfile_format() {
             &fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap(),
         )
         .unwrap();
-        assert_eq!(deploy_workspace_manifest["lockfile"]["format"], "v13");
+        assert!(deploy_workspace_manifest["lockfile"]["format"].is_null());
 
         let deploy_lockfile = fs::read_to_string(deploy_dir.join("pnpm-lock.yaml")).unwrap();
         assert!(

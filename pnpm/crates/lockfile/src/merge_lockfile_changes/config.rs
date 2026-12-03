@@ -12,13 +12,31 @@ use super::{
     winner,
 };
 
-/// A merged graph is no resolution's output, so it records no
-/// [`crate::ResolutionSettings`], and the next install that expects them
-/// re-resolves it.
+fn agreed_resolution_settings(
+    ours: Option<&LockfileSettings>,
+    theirs: Option<&LockfileSettings>,
+) -> crate::ResolutionSettings {
+    match (ours, theirs) {
+        (Some(ours), Some(theirs))
+            if ours.resolution == theirs.resolution
+                && !ours.resolution.auto_dedupe.unwrap_or(false) =>
+        {
+            ours.resolution.clone()
+        }
+        _ => crate::ResolutionSettings::default(),
+    }
+}
+
+/// A merged graph is no resolution's output when the two sides resolved under
+/// different settings or with `autoDedupe: true` (since merging can re-introduce
+/// duplicate versions across branches), so clear [`crate::ResolutionSettings`]
+/// in those cases and preserve matching non-`autoDedupe` settings so frozen
+/// branch-lockfile merges on identical config still verify.
 pub(super) fn merge_settings(
     ours: Option<&LockfileSettings>,
     theirs: Option<&LockfileSettings>,
 ) -> Option<LockfileSettings> {
+    let agreed_resolution = agreed_resolution_settings(ours, theirs);
     let merged = match (ours, theirs) {
         (None, None) => None,
         (Some(ours), None) => Some(ours.clone()),
@@ -36,7 +54,7 @@ pub(super) fn merge_settings(
             integrity_target: ours.integrity_target,
             resolve_platforms: ours.resolve_platforms.clone(),
             gh_release_tools: None,
-            resolution: crate::ResolutionSettings::default(),
+            resolution: agreed_resolution.clone(),
         }),
     };
     let equal_coverage = ours.and_then(|settings| settings.resolve_platforms.as_ref())
@@ -49,7 +67,7 @@ pub(super) fn merge_settings(
             Some(Vec::new())
         },
         gh_release_tools: merged_release_tools(ours, theirs),
-        resolution: crate::ResolutionSettings::default(),
+        resolution: agreed_resolution,
         ..settings
     })
 }

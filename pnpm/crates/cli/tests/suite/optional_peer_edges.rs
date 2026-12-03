@@ -412,22 +412,6 @@ fn assert_deploy_leaves_out_the_optional_peer(fixture: &WorkspaceFixture) {
 }
 
 #[test]
-fn deploy_prod_leaves_out_an_optional_peer_the_project_dev_dependencies_provide() {
-    let fixture = deploy_workspace(ManifestDeps::default(), &[(PEER_C, "1.0.0")], "v9");
-    assert_deploy_leaves_out_the_optional_peer(&fixture);
-}
-
-#[test]
-fn deploy_prod_leaves_out_an_optional_peer_the_workspace_root_provides() {
-    let fixture = deploy_workspace(
-        ManifestDeps { dev: &[(PEER_C, "1.0.0")], ..ManifestDeps::default() },
-        &[],
-        "v9",
-    );
-    assert_deploy_leaves_out_the_optional_peer(&fixture);
-}
-
-#[test]
 fn deploy_prod_leaves_out_a_project_dev_provided_optional_peer_with_v13() {
     let fixture = deploy_workspace(ManifestDeps::default(), &[(PEER_C, "1.0.0")], "v13");
     assert_deploy_leaves_out_the_optional_peer(&fixture);
@@ -624,13 +608,6 @@ fn sbom_prod_leaves_out_an_optional_peer_only_a_dev_dependency_provides() {
             .iter()
             .any(|reference| reference.contains("peer-c")),
     );
-}
-
-/// A root production dependency is installed whenever the root is, so it does
-/// not make the peer edge a dev-only one: the deploy still ships it.
-#[test]
-fn deploy_prod_ships_an_optional_peer_the_workspace_root_lists_as_a_production_dependency() {
-    assert_deploy_ships_a_root_production_peer("v9");
 }
 
 #[test]

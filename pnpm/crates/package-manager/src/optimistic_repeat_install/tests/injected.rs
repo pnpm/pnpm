@@ -22,9 +22,13 @@ use tempfile::tempdir;
 const LOCKFILE: &str = "lockfileVersion: '9.0'
 
 settings:
+  autoDedupe: false
   autoInstallPeers: true
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   injectWorkspacePackages: true
+  linkWorkspacePackages: false
 
 importers:
 
@@ -61,10 +65,7 @@ fn injected_sibling_decision(
 /// [`LOCKFILE`] under `lockfileVersion: '13.0'`, which records the
 /// resolution settings at their defaults.
 fn v13_lockfile() -> String {
-    LOCKFILE.replace("'9.0'", "'13.0'").replace(
-        "settings:\n",
-        "settings:\n  autoDedupe: false\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  linkWorkspacePackages: false\n",
-    )
+    LOCKFILE.replace("'9.0'", "'13.0'")
 }
 
 fn injected_sibling_decision_with_lockfile(

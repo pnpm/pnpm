@@ -138,7 +138,6 @@ fn hoisting_skips_broken_symlink_for_skipped_optional() {
 fn public_hoist_star_hoists_to_root_node_modules() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -150,7 +149,7 @@ fn public_hoist_star_hoists_to_root_node_modules() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "publicHoistPattern:\n  - '*'\nhoistPattern: []\n");
 
     pacquet
@@ -175,7 +174,6 @@ fn public_hoist_star_hoists_to_root_node_modules() {
 fn public_hoist_does_not_override_an_existing_root_directory() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -187,7 +185,7 @@ fn public_hoist_does_not_override_an_existing_root_directory() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "publicHoistPattern:\n  - '*'\nhoistPattern: []\n");
     let occupied = workspace.join("node_modules/@pnpm.e2e/hello-world-js-bin");
     fs::create_dir_all(&occupied).expect("create occupied public-hoist slot");
@@ -210,7 +208,6 @@ fn public_hoist_does_not_override_an_existing_root_directory() {
 fn modules_yaml_records_hoisted_dependencies() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -222,7 +219,7 @@ fn modules_yaml_records_hoisted_dependencies() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
@@ -258,7 +255,6 @@ fn modules_yaml_records_hoisted_dependencies() {
 fn private_hoist_links_bins() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -270,7 +266,7 @@ fn private_hoist_links_bins() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
@@ -290,7 +286,6 @@ fn private_hoist_links_bins() {
 fn public_hoist_bin_is_linked_via_root_bin_dir() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -302,7 +297,7 @@ fn public_hoist_bin_is_linked_via_root_bin_dir() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "publicHoistPattern:\n  - '*'\nhoistPattern: []\n");
 
     pacquet
@@ -731,7 +726,6 @@ fn should_rehoist_after_pruning() {
 fn should_hoist_correctly_peer_dependencies() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -744,7 +738,7 @@ fn should_hoist_correctly_peer_dependencies() {
         "enableGlobalVirtualStore: false\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
     );
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/using-ajv": "1.0.0" }));
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
@@ -776,7 +770,6 @@ fn should_hoist_correctly_peer_dependencies() {
 fn should_uninstall_correctly_peer_dependencies() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -789,7 +782,7 @@ fn should_uninstall_correctly_peer_dependencies() {
         "enableGlobalVirtualStore: false\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
     );
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/using-ajv": "1.0.0" }));
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     pacquet
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -801,7 +794,7 @@ fn should_uninstall_correctly_peer_dependencies() {
     );
 
     write_manifest(&workspace, serde_json::json!({}));
-    generate_lockfile(Command::new("pnpm").with_current_dir(&workspace));
+    generate_lockfile(pacquet_in(&workspace));
     pacquet_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()

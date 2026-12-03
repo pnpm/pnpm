@@ -97,7 +97,7 @@ In this case, we cannot dedupe `webpack` as `webpack` has `react` in its peer de
 
 ### dedupePeers
 
-Deprecated. Remove this setting. For lockfile references without peer suffixes, use [`lockfile.format: v13`](./store.md#lockfileformat).
+Deprecated. Remove this setting. Lockfile references omit peer suffixes by default in [`v13`](./store.md#lockfileformat).
 
 * Default: **false**
 * Type: **Boolean**

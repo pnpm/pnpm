@@ -181,9 +181,9 @@ fn install_via_pnpr_updates_checksums() {
     let resolved = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     let integrity = resolved
         .split_whitespace()
+        .map(|word| word.trim_matches(['"', '}', ',']))
         .find(|word| word.starts_with("sha512-"))
-        .expect("the lockfile records an integrity")
-        .trim_end_matches(['}', ',']);
+        .expect("the lockfile records an integrity");
     fs::write(&lockfile_path, resolved.replace(integrity, WRONG_INTEGRITY))
         .expect("write pnpm-lock.yaml");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
@@ -233,8 +233,8 @@ fn install_via_pnpr_rejects_update_checksums_with_frozen_lockfile() {
     drop((root, mock_instance));
 }
 
-/// pnpr resolves into the v9 format, so a v13 project keeps resolving
-/// locally and its lockfile is left as it was.
+/// pnpr receives the workspace's resolution settings and preserves the
+/// caller's `v13` lockfile format across partial updates.
 #[test]
 fn update_patches_via_pnpr_does_not_downgrade_a_v13_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -259,15 +259,18 @@ fn update_patches_via_pnpr_does_not_downgrade_a_v13_lockfile() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    let output = pacquet_at(&workspace)
+    pacquet_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["update", "--patches", "--pnpr-server", &pnpr_url])
         .assert()
-        .failure();
+        .success();
 
-    let stderr = String::from_utf8_lossy(&output.get_output().stderr).into_owned();
-    assert!(stderr.contains("ERR_PNPM_RESOLUTION_SETTINGS_WITH_PNPR_SERVER"), "{stderr}");
-    assert_eq!(fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"), local);
+    let updated = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = pnpm_lockfile::Lockfile::parse(&updated, &lockfile_path)
+        .expect("parse updated lockfile")
+        .expect("lockfile on disk");
+    assert_eq!(parsed.lockfile_version, pnpm_lockfile::LockfileFormat::V13.version());
+    assert_eq!(updated, local);
 
     drop((root, mock_instance));
 }

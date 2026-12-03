@@ -353,9 +353,25 @@ module.exports = {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("child: child@1.0.0"), "the parent's dependency is locked");
-    assert!(lockfile.contains("source: parent"), "the custom resolution is recorded as resolved");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile");
+    let parsed = crate::_utils::read_lockfile(&lockfile_path);
+    assert!(
+        parsed.snapshots
+            .iter()
+            .flatten()
+            .any(|(_, snapshot)| {
+                snapshot.dependencies
+                    .as_ref()
+                    .and_then(|deps| deps.get(&"child".parse().unwrap()))
+                    .is_some_and(|dep| dep.to_string() == "child@1.0.0")
+            }),
+        "the parent's dependency is locked:\n{lockfile}",
+    );
+    assert!(
+        lockfile.contains(r#""source": "parent""#),
+        "the custom resolution is recorded as resolved:\n{lockfile}",
+    );
     assert!(!lockfile.contains(&*workspace.to_string_lossy()), "no absolute path is recorded");
     assert!(workspace.join("node_modules/.pnpm/node_modules/child/package.json").exists());
     drop(root);

@@ -201,18 +201,21 @@ fn ci_fix_lockfile_ignore_manifest_check_with_pnpr_uses_repair_loader_before_loc
         .success();
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut broken: serde_json::Value =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read lockfile"))
-            .expect("parse lockfile");
-    for snapshot in broken["snapshots"]
+    let mut broken = crate::_utils::parse_lockfile_value(
+        &fs::read_to_string(&lockfile_path).expect("read lockfile"),
+    );
+    for package in broken["packages"]
         .as_object_mut()
-        .expect("snapshots")
+        .expect("packages")
         .values_mut()
     {
-        snapshot["transitivePeerDependencies"] = serde_json::json!("broken metadata");
+        package["unboundPeerDependencies"] = serde_json::json!("broken metadata");
     }
-    fs::write(&lockfile_path, serde_saphyr::to_string(&broken).expect("serialize broken lockfile"))
-        .expect("write broken lockfile");
+    fs::write(
+        &lockfile_path,
+        serde_json::to_string_pretty(&broken).expect("serialize broken lockfile"),
+    )
+    .expect("write broken lockfile");
 
     pacquet_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())

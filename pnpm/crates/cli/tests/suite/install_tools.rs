@@ -28,6 +28,14 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
     let command_path = if host_platform() == "win32" { "tool.exe" } else { "tool" };
     let lockfile = json!({
         "lockfileVersion": "9.0",
+        "settings": {
+            "autoDedupe": false,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "dedupePeerDependents": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false,
+        },
         "importers": {
             ".": {
                 "devDependencies": {
@@ -70,6 +78,14 @@ fn write_release_tool_project(workspace: &Path, resolution: &serde_json::Value) 
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let lockfile = json!({
         "lockfileVersion": "9.0",
+        "settings": {
+            "autoDedupe": false,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "dedupePeerDependents": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false,
+        },
         "importers": {
             ".": {
                 "devDependencies": {
@@ -407,8 +423,7 @@ fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool(
         &integrity_of(SCRIPT.as_bytes()),
     );
     let path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: serde_json::Value =
-        serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let mut lockfile = crate::_utils::parse_lockfile_value(&fs::read_to_string(&path).unwrap());
     let variants = lockfile["packages"]["tool@aqua:acme/tool@1.2.3"]["resolution"]["variants"]
         .as_array_mut()
         .unwrap();

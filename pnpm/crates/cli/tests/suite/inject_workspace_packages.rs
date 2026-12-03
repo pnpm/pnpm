@@ -124,10 +124,19 @@ fn inject_workspace_packages_writes_file_resolutions_and_lockfile_setting() {
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
 
+    let parsed: pnpm_lockfile::Lockfile = pnpm_lockfile::Lockfile::parse(&lockfile, &lockfile_path)
+        .map_err(|err| {
+            format!(
+                "re-parse the lockfile we just wrote (this should never fail): {err}\n{lockfile}",
+            )
+        })
+        .unwrap()
+        .expect("lockfile on disk");
+
     // (1) `settings.injectWorkspacePackages: true` round-trips through
     // the writer.
     assert!(
-        lockfile.contains("injectWorkspacePackages: true"),
+        parsed.settings.as_ref().is_some_and(|settings| settings.inject_workspace_packages),
         "pnpm-lock.yaml missing `settings.injectWorkspacePackages: true`:\n{lockfile}",
     );
 
@@ -142,13 +151,6 @@ fn inject_workspace_packages_writes_file_resolutions_and_lockfile_setting() {
     // away. The ref is the plain `file:` form, the `<name>@<ref>`
     // alias form is reserved for renamed deps, and here the alias
     // equals the package name.
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .map_err(|err| {
-            format!(
-                "re-parse the lockfile we just wrote (this should never fail): {err}\n{lockfile}",
-            )
-        })
-        .unwrap();
 
     let importer_version = |importer_id: &str, dep_name: &str| -> String {
         let dep_name_parsed = dep_name
@@ -329,8 +331,7 @@ fn dependencies_meta_injected_per_dep_overrides_global_off() {
 
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .unwrap_or_else(|err| panic!("re-parse pnpm-lock.yaml: {err}\n{lockfile}"));
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
 
     let importer = parsed.importers
         .get("project-2")
@@ -356,7 +357,7 @@ fn dependencies_meta_injected_per_dep_overrides_global_off() {
     // `lockfile.settings.injectWorkspacePackages` stays absent / false;
     // this is the per-dep branch, not the global one.
     assert!(
-        !lockfile.contains("injectWorkspacePackages: true"),
+        !parsed.settings.as_ref().is_some_and(|settings| settings.inject_workspace_packages),
         "global `injectWorkspacePackages` must remain off in the lockfile settings; \
          lockfile:\n{lockfile}",
     );
@@ -422,8 +423,7 @@ fn inject_workspace_packages_applies_to_relative_path_workspace_spec() {
 
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .unwrap_or_else(|err| panic!("re-parse pnpm-lock.yaml: {err}\n{lockfile}"));
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let project_1_name: pnpm_lockfile::PkgName = "project-1".parse().unwrap();
     let spec = parsed.importers
         .get("project-2")
@@ -505,8 +505,7 @@ fn relative_path_workspace_spec_of_an_injected_project_resolves_from_its_directo
 
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let parsed: pnpm_lockfile::Lockfile = serde_saphyr::from_str(&lockfile)
-        .unwrap_or_else(|err| panic!("re-parse pnpm-lock.yaml: {err}\n{lockfile}"));
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let lib_b_key: pnpm_lockfile::PkgNameVerPeer = "lib-b@file:libs/lib-b".parse().unwrap();
     let lib_a_name: pnpm_lockfile::PkgName = "lib-a".parse().unwrap();
     let lib_a = parsed.snapshots
@@ -1328,9 +1327,8 @@ fn assert_frozen_install_accepts_injected_optional_peer(declared_range: bool) {
         .assert()
         .success();
     let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("fresh lockfile should exist");
-    let parsed: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&lockfile).expect("parse generated lockfile");
+        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let peer_key: pnpm_lockfile::PkgName = peer_name.parse().expect("parse peer name");
     let has_sibling_optional_peer = parsed.snapshots
         .as_ref()
@@ -1539,9 +1537,20 @@ fn filtered_frozen_install_accepts_a_peer_a_read_package_hook_adds_to_an_injecte
         .with_arg("install")
         .assert()
         .success();
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(lockfile.contains("project-1@file:project-1(is-negative@1.0.0)"), "{lockfile}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = crate::_utils::read_lockfile(&lockfile_path);
+    assert!(
+        parsed.snapshots
+            .as_ref()
+            .unwrap()
+            .keys()
+            .any(|key| {
+                let key = key.to_string();
+                key.starts_with("project-1@file:project-1(") && key.contains("is-negative@1.0.0")
+            }),
+        "{lockfile}",
+    );
     for dir in ["node_modules", "project-1/node_modules", "project-2/node_modules"] {
         let _ = fs::remove_dir_all(workspace.join(dir));
     }
@@ -1617,10 +1626,16 @@ fn frozen_install_checks_a_plain_range_workspace_child_of_a_directory_dependency
         .with_arg("install")
         .assert()
         .success();
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    eprintln!("LOCKFILE (linked):\n{lockfile}\n");
-    assert!(lockfile.contains("workspace-child: link:packages/workspace-child"));
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert!(
+        lockfile.snapshots
+            .as_ref()
+            .and_then(|snapshots| snapshots.get(&"lib@file:vendor/lib".parse().unwrap()))
+            .and_then(|entry| entry.dependencies.as_ref())
+            .and_then(|deps| deps.get(&"workspace-child".parse().unwrap()))
+            .is_some_and(|target| target.to_string() == "link:packages/workspace-child"),
+        "{lockfile:#?}",
+    );
     pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -1632,10 +1647,16 @@ fn frozen_install_checks_a_plain_range_workspace_child_of_a_directory_dependency
         .with_arg("install")
         .assert()
         .success();
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    eprintln!("LOCKFILE (injected):\n{lockfile}\n");
-    assert!(lockfile.contains("workspace-child: file:packages/workspace-child"));
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert!(
+        lockfile.snapshots
+            .as_ref()
+            .and_then(|snapshots| snapshots.get(&"lib@file:vendor/lib".parse().unwrap()))
+            .and_then(|entry| entry.dependencies.as_ref())
+            .and_then(|deps| deps.get(&"workspace-child".parse().unwrap()))
+            .is_some_and(|target| target.to_string() == "file:packages/workspace-child"),
+        "{lockfile:#?}",
+    );
     pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()

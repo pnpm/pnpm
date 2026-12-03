@@ -310,6 +310,16 @@ fn install_then_compare_gvs(
     fs::remove_dir_all(store_dir).expect("delete store dir");
     fs::remove_dir_all(modules_dir).expect("delete node_modules");
 
+    let pacquet_dir = pacquet
+        .get_current_dir()
+        .expect("pacquet command working dir")
+        .to_path_buf();
+    eprintln!("Converting pnpm's v9 lockfile to v13 before frozen GVS install...");
+    pacquet_in(&pacquet_dir)
+        .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
+        .assert()
+        .success();
+
     eprintln!("Installing with pacquet --frozen-lockfile (writes pacquet-side GVS slots)...");
     pacquet
         .with_args(["install", "--frozen-lockfile"])

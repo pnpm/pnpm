@@ -263,6 +263,13 @@ async fn install_writes_workspace_state() {
 
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
+        "settings:"
+        "  autoDedupe: false"
+        "  autoInstallPeers: true"
+        "  dedupeInjectedDeps: true"
+        "  dedupePeerDependents: true"
+        "  excludeLinksFromLockfile: false"
+        "  linkWorkspacePackages: false"
         "importers:"
         "  .:"
         "    dependencies: {}"
@@ -803,9 +810,10 @@ async fn read_package_hook_rewrites_the_project_own_specifier() {
     .await
     .expect("install should succeed");
 
-    let content =
-        std::fs::read_to_string(dir.path().join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse pnpm-lock.yaml");
+    let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
+    let content = std::fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse pnpm-lock.yaml").expect("lockfile");
     let root_deps = lockfile
         .root_project()
         .expect("root importer recorded")
@@ -848,9 +856,9 @@ async fn read_package_hook_rewrites_a_workspace_member_own_specifier() {
             .clone()
     };
     let read_lockfile = || {
-        let content = std::fs::read_to_string(dir.path().join(Lockfile::FILE_NAME))
-            .expect("read pnpm-lock.yaml");
-        serde_saphyr::from_str::<Lockfile>(&content).expect("parse pnpm-lock.yaml")
+        let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
+        let content = std::fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        Lockfile::parse(&content, &lockfile_path).expect("parse pnpm-lock.yaml").expect("lockfile")
     };
 
     let recorded = member_dependency(&read_lockfile());

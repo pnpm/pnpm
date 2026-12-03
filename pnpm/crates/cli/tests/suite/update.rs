@@ -304,10 +304,11 @@ fn update_with_a_requested_version_locks_that_version_inside_the_kept_range() {
 
     assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("^100.0.0"));
     let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(lock.contains("version: 100.0.0"), "the requested version must be locked:\n{lock}");
-    assert!(
-        !lock.contains("version: 100.1.0"),
-        "the range's highest version must not win:\n{lock}",
+    let parsed = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(
+        importer_version(&parsed, ".", DEP),
+        "100.0.0",
+        "the requested version must be locked:\n{lock}",
     );
     pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
 
@@ -328,8 +329,10 @@ fn update_with_a_requested_version_keeps_an_npm_alias() {
 
     assert_eq!(dep_spec(&workspace, "dep-alias").as_deref(), Some(&*format!("npm:{DEP}@^100.0.0")));
     let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(
-        lock.contains(&format!("version: '{DEP}@100.0.0'")),
+    let parsed = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(
+        importer_version(&parsed, ".", "dep-alias"),
+        format!("{DEP}@100.0.0"),
         "the requested version must be locked:\n{lock}",
     );
     pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
@@ -867,57 +870,73 @@ fn update_no_save_is_refused_when_a_pick_is_immature() {
 
 const UNSERVED_DEP_VERSION: &str = "100.9.9";
 
+fn rewrite_package_to_unserved(
+    lockfile: &mut pnpm_lockfile::Lockfile,
+    locked_key: &pnpm_lockfile::PackageKey,
+    unserved_key: &pnpm_lockfile::PackageKey,
+) {
+    let Some(packages) = lockfile.packages.as_mut() else { return };
+    let Some(mut entry) = packages.remove(locked_key) else { return };
+    if let pnpm_lockfile::LockfileResolution::Tarball(tarball) = &entry.resolution
+        && let Some(integrity) = tarball.integrity.clone()
+    {
+        entry.resolution =
+            pnpm_lockfile::LockfileResolution::Registry(pnpm_lockfile::RegistryResolution {
+                integrity,
+                revision: tarball.revision,
+            });
+    }
+    packages.insert(unserved_key.clone(), entry);
+}
+
 /// Rewrite the lockfile to pin [`DEP`] at a version the registry does not
 /// serve, the state an unpublished version leaves behind.
 fn lock_unserved_version_of_dep(workspace: &Path) {
-    let locked_key = lockfile_package_keys(workspace)
+    let locked_key: pnpm_lockfile::PackageKey = lockfile_package_keys(workspace)
         .into_iter()
         .find(|key| key.starts_with(&format!("{DEP}@")))
-        .expect("the lockfile pins the dependency");
-    let unserved_key = format!("{DEP}@{UNSERVED_DEP_VERSION}");
+        .expect("the lockfile pins the dependency")
+        .parse()
+        .expect("parse locked key");
+    let unserved_key: pnpm_lockfile::PackageKey =
+        format!("{DEP}@{UNSERVED_DEP_VERSION}").parse().expect("parse unserved key");
+    let unserved_ref: pnpm_lockfile::SnapshotDepRef =
+        UNSERVED_DEP_VERSION.parse().expect("parse unserved ref");
+    let unserved_dep_version: pnpm_lockfile::ImporterDepVersion =
+        UNSERVED_DEP_VERSION.parse().expect("parse unserved importer dep version");
+    let dep_name: pnpm_lockfile::PkgName = DEP.parse().expect("parse dep name");
+
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: serde_json::Value =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml");
-    for section in ["packages", "snapshots"] {
-        let entries = lockfile[section].as_object_mut().expect("the lockfile has the section");
-        let mut entry = entries.remove(&locked_key).expect("the section has the locked entry");
-        if let Some(resolution) =
-            entry.get_mut("resolution").and_then(serde_json::Value::as_object_mut)
-        {
-            resolution.remove("tarball");
-        }
-        entries.insert(unserved_key.clone(), entry);
-    }
-    for snapshot in lockfile["snapshots"]
-        .as_object_mut()
-        .expect("the lockfile has snapshots")
-        .values_mut()
+    let mut lockfile = _utils::read_lockfile(&lockfile_path);
+    rewrite_package_to_unserved(&mut lockfile, &locked_key, &unserved_key);
+    if let Some(snapshots) = lockfile.snapshots.as_mut()
+        && let Some(entry) = snapshots.remove(&locked_key)
     {
-        if let Some(pin) = snapshot
-            .get_mut("dependencies")
-            .and_then(|deps| deps.get_mut(DEP))
-        {
-            *pin = UNSERVED_DEP_VERSION.into();
-        }
+        snapshots.insert(unserved_key, entry);
     }
-    for importer in lockfile["importers"]
-        .as_object_mut()
-        .expect("the lockfile has importers")
-        .values_mut()
+    for snapshot in lockfile.snapshots
+        .iter_mut()
+        .flatten()
+        .map(|(_, entry)| entry)
     {
-        if let Some(dep) = importer
-            .get_mut("dependencies")
-            .and_then(|deps| deps.get_mut(DEP))
+        if let Some(pin) = snapshot.dependencies
+            .as_mut()
+            .and_then(|deps| deps.get_mut(&dep_name))
         {
-            dep["version"] = UNSERVED_DEP_VERSION.into();
+            *pin = unserved_ref.clone();
         }
     }
-    fs::write(
-        &lockfile_path,
-        serde_saphyr::to_string(&lockfile).expect("serialize pnpm-lock.yaml"),
-    )
-    .expect("write pnpm-lock.yaml");
+    for importer in lockfile.importers.values_mut() {
+        if let Some(dep) = importer.dependencies
+            .as_mut()
+            .and_then(|deps| deps.get_mut(&dep_name))
+        {
+            dep.version = unserved_dep_version.clone();
+        }
+    }
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("write pnpm-lock.yaml");
 }
 
 /// Covers <https://github.com/pnpm/pnpm/issues/9953>. The lockfile
@@ -1145,9 +1164,11 @@ fn update_no_save_skips_version_outside_kept_range() {
     // package.json keeps its range, and the dependency stays untouched.
     assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("^100.0.0"));
     let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(
-        lock.contains("specifier: ^100.0.0"),
-        "the lockfile importer entry must keep the manifest's specifier",
+    let parsed = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(
+        importer_specifier(&parsed, ".", DEP),
+        "^100.0.0",
+        "the lockfile importer entry must keep the manifest's specifier:\n{lock}",
     );
     assert!(
         !lock.contains("dep-of-pkg-with-1-dep@101.0.0"),
@@ -1174,15 +1195,19 @@ fn update_no_save_keeps_importer_specifier_for_admitted_version() {
     assert!(output.status.success(), "update --no-save failed: {output:?}");
 
     assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("^100.0.0"));
-    let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(lock.contains("version: 100.1.0"), "the requested admitted version must be resolved");
-    assert!(
-        lock.contains("specifier: ^100.0.0"),
-        "the lockfile importer entry must keep the manifest's specifier: {lock}",
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lock = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    let recorded = &parsed.importers["."].dependencies.as_ref().expect("root dependencies")
+        [&DEP.parse().unwrap()];
+    assert_eq!(
+        recorded.version.to_string(),
+        "100.1.0",
+        "the requested admitted version must be resolved:\n{lock}",
     );
-    assert!(
-        !lock.contains("specifier: 100.1.0"),
-        "the requested version must not replace the importer specifier: {lock}",
+    assert_eq!(
+        recorded.specifier, "^100.0.0",
+        "the lockfile importer entry must keep the manifest's specifier:\n{lock}",
     );
     pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
 
@@ -1211,13 +1236,17 @@ fn update_no_save_applies_read_package_to_kept_importer_specifier() {
     assert!(output.status.success(), "update --no-save failed: {output:?}");
 
     assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("^100.0.0"));
-    let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(
-        lock.contains("specifier: 100.1.0"),
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lock = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    let recorded = &parsed.importers["."].dependencies.as_ref().expect("root dependencies")
+        [&DEP.parse().unwrap()];
+    assert_eq!(
+        recorded.specifier, "100.1.0",
         "the lockfile importer entry must follow readPackage's kept specifier: {lock}",
     );
     assert!(
-        !lock.contains("specifier: ^100.0.0"),
+        !lock.contains(r#""specifier": "^100.0.0""#),
         "the raw package.json specifier must not bypass readPackage: {lock}",
     );
     pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
@@ -1255,9 +1284,14 @@ fn update_no_save_runs_read_package_once_for_kept_importer_specifier() {
         vec!["^100.0.0"],
         "readPackage should see the kept importer manifest exactly once",
     );
-    let lock = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(
-        lock.contains("specifier: 100.1.0"),
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lock = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["."].dependencies.as_ref().expect("root dependencies")
+            [&DEP.parse().unwrap()]
+            .specifier,
+        "100.1.0",
         "the lockfile importer entry must use the transformed kept specifier: {lock}",
     );
 

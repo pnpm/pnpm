@@ -396,7 +396,7 @@ fn lockfile_only_updates_importers_when_a_project_is_added() {
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("packages/project-1:"),
+        lockfile.contains(r#""packages/project-1":"#),
         "lockfile must record the project-1 importer:\n{lockfile}",
     );
     assert!(
@@ -420,11 +420,11 @@ fn lockfile_only_updates_importers_when_a_project_is_added() {
 
     let lockfile = fs::read_to_string(&lockfile_path).expect("re-read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("packages/project-1:"),
+        lockfile.contains(r#""packages/project-1":"#),
         "lockfile must keep the project-1 importer:\n{lockfile}",
     );
     assert!(
-        lockfile.contains("packages/project-2:"),
+        lockfile.contains(r#""packages/project-2":"#),
         "lockfile must record the newly added project-2 importer:\n{lockfile}",
     );
 
@@ -476,7 +476,7 @@ fn computes_the_integrity_of_an_unpinned_tarball() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(
-        lockfile.contains("resolution: {integrity: sha512-"),
+        lockfile.contains(r#""integrity": "sha512-"#),
         "the unpinned tarball's integrity must be computed and recorded:\n{lockfile}",
     );
     assert!(

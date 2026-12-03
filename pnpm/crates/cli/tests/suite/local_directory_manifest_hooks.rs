@@ -172,6 +172,26 @@ fn publish_directory_reached_both_ways_keeps_the_workspace_version() {
 }
 
 /// A `workspace:` dependency on a directory outside the workspace patterns is
+fn package_declares_pinned_host_peer(lockfile: &pnpm_lockfile::Lockfile) -> bool {
+    let Some(packages) = &lockfile.packages else { return false };
+    for package in packages.values() {
+        let Some(peers) = &package.peer_dependencies else { continue };
+        if peers.get("host").map(String::as_str) == Some("1.0.0") {
+            return true;
+        }
+    }
+    false
+}
+
+fn lockfile_reaches_peer(lockfile: &pnpm_lockfile::Lockfile, kind: &str) -> bool {
+    match kind {
+        "peer" => package_declares_pinned_host_peer(lockfile),
+        _ => crate::_utils::snapshot_dependency_targets(lockfile, "", "host")
+            .iter()
+            .any(|target| target.starts_with("file:")),
+    }
+}
+
 /// a directory package no project describes, like a `file:` dependency, so
 /// the check hooks its manifest in either lockfile layout
 /// ([pnpm/pnpm#17473](https://github.com/pnpm/pnpm/issues/17473)). `app` is a
@@ -181,18 +201,17 @@ fn package_extensions_on_an_injected_directory_outside_the_patterns_pass_frozen_
     // Each extension and the lockfile lines that prove the resolver applied it;
     // the dependency's recorded path is relative to the lockfile, so only its
     // start is compared.
-    let extensions = [
-        (
-            "packageExtensions:\n  peer@1.0.0:\n    peerDependencies:\n      host: 1.0.0\n",
-            "    peerDependencies:\n      host: 1.0.0\n",
-        ),
-        (
-            "packageExtensions:\n  peer@1.0.0:\n    dependencies:\n      host: workspace:../host\n",
-            "    dependencies:\n      host: file:",
-        ),
-    ];
+    let extensions = ["peer", "dep"];
     for shared_lockfile in [true, false] {
-        for (extension, applied) in extensions {
+        for kind in extensions {
+            let extension = match kind {
+                "peer" => {
+                    "packageExtensions:\n  peer@1.0.0:\n    peerDependencies:\n      host: 1.0.0\n"
+                }
+                _ => {
+                    "packageExtensions:\n  peer@1.0.0:\n    dependencies:\n      host: workspace:../host\n"
+                }
+            };
             let fixture = WorkspaceFixture::new();
             fixture.append_workspace_yaml(&format!(
                 "injectWorkspacePackages: true\npreferWorkspacePackages: true\n\
@@ -217,11 +236,11 @@ fn package_extensions_on_an_injected_directory_outside_the_patterns_pass_frozen_
 
             install(&fixture, &[]);
             let lockfile_dir = if shared_lockfile { &fixture.workspace } else { &app };
-            let lockfile =
-                fs::read_to_string(lockfile_dir.join("pnpm-lock.yaml")).expect("read the lockfile");
+            let lockfile = crate::_utils::read_lockfile(&lockfile_dir.join("pnpm-lock.yaml"));
+            let reached_peer = lockfile_reaches_peer(&lockfile, kind);
             assert!(
-                lockfile.contains(applied),
-                "shared_lockfile: {shared_lockfile}, the extension reached peer's entry:\n{lockfile}",
+                reached_peer,
+                "shared_lockfile: {shared_lockfile}, the extension reached peer's entry:\n{lockfile:#?}",
             );
             install(&fixture, &["--frozen-lockfile"]);
         }

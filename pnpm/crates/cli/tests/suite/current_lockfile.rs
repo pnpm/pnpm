@@ -184,8 +184,9 @@ fn a_deleted_wanted_lockfile_is_regenerated_from_the_current_one() {
         .assert()
         .success();
     let current = read_current_lockfile(&workspace);
-    let wanted_lockfile =
-        serde_saphyr::from_str(&wanted).expect("parse the original pnpm-lock.yaml");
+    let wanted_lockfile = pnpm_lockfile::Lockfile::parse(&wanted, &wanted_path)
+        .expect("parse the original pnpm-lock.yaml")
+        .expect("wanted lockfile exists");
     assert_skipped_optional_is_retained(&wanted_lockfile);
     assert_skipped_optional_is_retained(&current);
     dbg!(&current, &wanted_lockfile);
@@ -213,8 +214,9 @@ fn a_deleted_wanted_lockfile_is_regenerated_from_the_current_one() {
         regenerated, wanted,
         "the wanted lockfile must be rebuilt from the current one, not re-resolved",
     );
-    let regenerated_lockfile =
-        serde_saphyr::from_str(&regenerated).expect("parse the regenerated pnpm-lock.yaml");
+    let regenerated_lockfile = pnpm_lockfile::Lockfile::parse(&regenerated, &wanted_path)
+        .expect("parse the regenerated pnpm-lock.yaml")
+        .expect("regenerated lockfile exists");
     assert_skipped_optional_is_retained(&regenerated_lockfile);
     let regenerated_current = read_current_lockfile(&workspace);
     dbg!(&regenerated_current, &current);
@@ -553,10 +555,7 @@ fn a_skipped_optional_dependency_still_lets_a_repeat_frozen_install_be_a_no_op()
         .assert()
         .success();
 
-    let wanted_text =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let wanted: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&wanted_text).expect("parse pnpm-lock.yaml");
+    let wanted = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert_eq!(
         read_current_lockfile(&workspace),
         wanted,

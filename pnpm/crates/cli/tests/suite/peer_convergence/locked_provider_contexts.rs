@@ -22,9 +22,7 @@ enum ConsumerLayout {
 fn unchanged_install_retains_a_reachable_locked_peer_provider() {
     for layout in [ConsumerLayout::Nested, ConsumerLayout::Direct] {
         for length in [20, 1000] {
-            for format in ["v9", "v13"] {
-                check_locked_provider(None, format, length, layout);
-            }
+            check_locked_provider(None, "v13", length, layout);
             if let Some(bundle) = read_v11_bundle_path() {
                 check_locked_provider(Some(&bundle), "v9", length, layout);
             }
@@ -159,9 +157,7 @@ fn install(fixture: &WorkspaceFixture, bundle: Option<&OsStr>, args: &[&str]) {
 
 #[test]
 fn removing_injected_consumers_keeps_locked_cyclic_peers_stable() {
-    for format in ["v9", "v13"] {
-        check_removed_injected_consumers(None, format);
-    }
+    check_removed_injected_consumers(None, "v13");
     if let Some(bundle) = read_v11_bundle_path() {
         check_removed_injected_consumers(Some(&bundle), "v9");
     }
@@ -241,7 +237,7 @@ fn retained_cycle_provider_does_not_add_transitive_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
@@ -283,7 +279,7 @@ fn cyclic_provider_keeps_its_optional_dependency_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
@@ -325,7 +321,7 @@ fn removing_a_direct_provider_keeps_its_consumers_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();

@@ -98,8 +98,12 @@ fn import_converts_yarn_patches_into_patched_dependencies() {
         workspace_yaml.contains(r#""@pnpm.e2e/foo@1.0.0": patches/foo.patch"#),
         "pnpm-workspace.yaml:\n{workspace_yaml}",
     );
-    let lockfile = read_text(&workspace.join("pnpm-lock.yaml"));
-    assert!(lockfile.contains("version: 1.0.0(patch_hash="), "pnpm-lock.yaml:\n{lockfile}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = read_text(&lockfile_path);
+    let parsed = crate::_utils::read_lockfile(&lockfile_path);
+    let patched = parsed.patched_dependencies.as_ref().expect("patchedDependencies");
+    assert!(patched.contains_key("is-positive@1.0.0"), "{parsed:?}");
+    assert!(patched.contains_key("@pnpm.e2e/foo@1.0.0"), "{parsed:?}");
     assert!(!lockfile.contains("link:"), "pnpm-lock.yaml:\n{lockfile}");
 
     Command::cargo_bin("pnpm")
@@ -149,7 +153,7 @@ fn import_warns_about_a_missing_yarn_patch_file() {
         "pnpm-workspace.yaml:\n{workspace_yaml}",
     );
     let lockfile = read_text(&workspace.join("pnpm-lock.yaml"));
-    assert!(lockfile.contains("version: 1.0.0\n"), "pnpm-lock.yaml:\n{lockfile}");
+    assert!(lockfile.contains(r#""is-positive": "1.0.0""#), "pnpm-lock.yaml:\n{lockfile}");
 
     drop((root, mock_instance));
 }
@@ -262,15 +266,20 @@ fn import_keeps_a_configured_patch_when_the_yarn_patch_file_is_missing() {
     write_file(&workspace, "package.json", &manifest.to_string());
     write_file(&workspace, "yarn.lock", YARN_LOCKFILE);
 
-    let output = pacquet
+    pacquet
         .with_arg("import")
         .assert()
         .success();
 
-    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
-    assert!(!stdout.contains("was imported without the patch"), "stdout:\n{stdout}");
-    let lockfile = read_text(&workspace.join("pnpm-lock.yaml"));
-    assert!(lockfile.contains("version: 1.0.0(patch_hash="), "pnpm-lock.yaml:\n{lockfile}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let parsed = crate::_utils::read_lockfile(&lockfile_path);
+    assert!(
+        parsed.patched_dependencies
+            .as_ref()
+            .is_some_and(|patched| patched.contains_key("is-positive@1.0.0")),
+        "pnpm-lock.yaml:\n{}",
+        read_text(&lockfile_path),
+    );
 
     drop((root, mock_instance));
 }

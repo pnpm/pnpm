@@ -18,29 +18,37 @@ use tempfile::{
 /// The integrity is a placeholder: the run fails at the metadata lookup this
 /// test is about, so no artifact is ever fetched or hashed. What matters is
 /// the entry's name and its `npm.jsr.io` tarball.
-const JSR_LOCKFILE: &str = r"lockfileVersion: '9.0'
+const JSR_LOCKFILE: &str = r#"{
+	"lockfileVersion": "13.0",
 
-settings:
-  autoInstallPeers: true
-  excludeLinksFromLockfile: false
+	"settings": {
+		"autoDedupe": false,
+		"autoInstallPeers": true,
+		"dedupeInjectedDeps": true,
+		"dedupePeerDependents": true,
+		"excludeLinksFromLockfile": false,
+		"linkWorkspacePackages": false
+	},
 
-importers:
+	"projects": {
+		".": {
+			"dependencies": {
+				"@std/csv": {
+					"specifier": "jsr:^1.0.6",
+					"version": "@jsr/std__csv@1.0.6"
+				}
+			}
+		}
+	},
 
-  .:
-    dependencies:
-      '@std/csv':
-        specifier: jsr:^1.0.6
-        version: '@jsr/std__csv@1.0.6'
-
-packages:
-
-  '@jsr/std__csv@1.0.6':
-    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==, tarball: https://npm.jsr.io/~/11/@jsr/std__csv/1.0.6.tgz}
-
-snapshots:
-
-  '@jsr/std__csv@1.0.6': {}
-";
+	"packages": {
+		"@jsr/std__csv@1.0.6": {
+			"resolution": {"tarball": "https://npm.jsr.io/~/11/@jsr/std__csv/1.0.6.tgz"},
+			"integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+		}
+	}
+}
+"#;
 
 /// The default registry is deliberately neither npmjs nor a reachable host, so
 /// the only registry the run can succeed at naming is the built-in JSR route.

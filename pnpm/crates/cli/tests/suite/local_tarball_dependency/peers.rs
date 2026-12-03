@@ -141,11 +141,14 @@ fn inherited_and_own_tarball_providers_do_not_collapse() {
     let stderr = String::from_utf8(install.stderr).expect("read stderr");
     assert!(install.status.success(), "install failed:\n{stdout}\n{stderr}");
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert!(
-        lockfile.contains(
-            "@repro/consumer@file:../consumer.tgz(@repro/provider@file:../provider-b.tgz)"
-        ),
-        "consumer peer dependency must bind to provider-b.tgz:\n{lockfile}",
+        lockfile.snapshots.as_ref().is_some_and(|snapshots| {
+            snapshots.keys().any(|key| {
+                key.to_string()
+                    == "@repro/consumer@file:../consumer.tgz(@repro/provider@file:../provider-b.tgz)"
+            })
+        }),
+        "consumer peer dependency must bind to provider-b.tgz:\n{lockfile:#?}",
     );
 }

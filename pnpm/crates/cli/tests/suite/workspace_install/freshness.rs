@@ -145,9 +145,7 @@ fn missing_workspace_importer_is_not_accepted_by_frozen_install() {
         .assert()
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
     lockfile.importers.remove("pkg-a").expect("pkg-a importer exists");
     lockfile
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
@@ -184,9 +182,7 @@ fn frozen_install_accepts_missing_dependency_free_workspace_importer() {
         .assert()
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
     lockfile.importers.remove("pkg-b").expect("pkg-b importer exists");
     lockfile
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
@@ -225,9 +221,7 @@ fn normal_install_records_missing_dependency_free_workspace_importer() {
         .assert()
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
     lockfile.importers.remove("pkg-b").expect("pkg-b importer exists");
     lockfile
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
@@ -237,10 +231,7 @@ fn normal_install_records_missing_dependency_free_workspace_importer() {
         .with_arg("install")
         .assert()
         .success();
-    let rewritten: pnpm_lockfile::Lockfile = serde_saphyr::from_str(
-        &fs::read_to_string(&lockfile_path).expect("read rewritten pnpm-lock.yaml"),
-    )
-    .expect("parse rewritten pnpm-lock.yaml");
+    let rewritten = crate::_utils::read_lockfile(&lockfile_path);
     assert!(
         rewritten.importers.contains_key("pkg-b"),
         "the install must write back dependency-free pkg-b's importer",
@@ -271,9 +262,7 @@ fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependenci
         .assert()
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"))
-            .expect("parse pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
     lockfile.importers.remove("pkg-a").expect("pkg-a importer exists");
     lockfile
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
@@ -283,10 +272,7 @@ fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependenci
         .with_arg("install")
         .assert()
         .success();
-    let retained: pnpm_lockfile::Lockfile = serde_saphyr::from_str(
-        &fs::read_to_string(&lockfile_path).expect("read retained pnpm-lock.yaml"),
-    )
-    .expect("parse retained pnpm-lock.yaml");
+    let retained = crate::_utils::read_lockfile(&lockfile_path);
     assert!(
         !retained.importers.contains_key("pkg-a"),
         "ignored optional dependency should not force lockfile regeneration",

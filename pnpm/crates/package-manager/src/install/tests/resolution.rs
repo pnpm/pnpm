@@ -537,20 +537,32 @@ async fn root_dependency_does_not_override_peers_of_self_contained_subtree() {
     .await
     .expect("install should succeed");
 
-    let content = std::fs::read_to_string(dirs.path().join(Lockfile::FILE_NAME))
-        .expect("read pnpm-lock.yaml");
+    let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
+    let content = std::fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let lockfile = Lockfile::parse(&content, &lockfile_path)
+        .expect("parse pnpm-lock.yaml")
+        .expect("lockfile on disk");
+    let snapshot_keys: Vec<_> = lockfile.snapshots
+        .as_ref()
+        .expect("snapshots map")
+        .keys()
+        .map(ToString::to_string)
+        .collect();
     assert!(
-        !content.contains("(@pnpm.e2e/closure-peer-x@2.0.0)"),
+        !snapshot_keys
+            .iter()
+            .any(|key| key.contains("(@pnpm.e2e/closure-peer-x@2.0.0)")),
         "no peer inside the self-contained subtree may bind to the root's \
          closure-peer-x@2.0.0; lockfile:\n{content}",
     );
     assert!(
-        content.contains("(@pnpm.e2e/closure-peer-x@1.0.0)"),
+        snapshot_keys
+            .iter()
+            .any(|key| key.contains("(@pnpm.e2e/closure-peer-x@1.0.0)")),
         "the subtree's peers must bind to its own closure-peer-x@1.0.0; lockfile:\n{content}",
     );
 
     // The root keeps its own explicitly declared version.
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse pnpm-lock.yaml");
     let root_deps = lockfile
         .root_project()
         .expect("root importer recorded")
@@ -650,7 +662,8 @@ async fn fresh_install_records_user_written_specifier() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse fresh lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse fresh lockfile").expect("lockfile");
 
     let importer = lockfile.root_project().expect("root importer");
     let deps = importer.dependencies.as_ref().expect("prod deps");
@@ -686,15 +699,14 @@ async fn test_install_resolve_only_ignores_layout_mismatch() {
     let config_isolated = config_isolated.leak();
     let config_hoisted = config_hoisted.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .unwrap();
+    });
 
     // 1st install: Isolated node linker (default)
     Install {

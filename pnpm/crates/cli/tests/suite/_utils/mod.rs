@@ -630,10 +630,98 @@ pub fn dependency_spec(project: &Path, group: &str, name: &str) -> Option<String
 
 #[must_use]
 pub fn read_lockfile(path: &Path) -> Lockfile {
+    if path
+        .parent()
+        .is_some_and(|parent| parent.ends_with(".pnpm"))
+        && path
+            .file_name()
+            .is_some_and(|name| name == Lockfile::CURRENT_FILE_NAME)
+    {
+        return Lockfile::load_current_from_install_state_dir(
+            path.parent().expect(".pnpm directory"),
+        )
+        .unwrap_or_else(|error| panic!("parse current lockfile {}: {error}", path.display()))
+        .unwrap_or_else(|| panic!("empty current lockfile {}", path.display()));
+    }
     let contents = fs::read_to_string(path)
         .unwrap_or_else(|error| panic!("read lockfile {}: {error}", path.display()));
-    serde_saphyr::from_str(&contents)
+    Lockfile::parse(&contents, path)
         .unwrap_or_else(|error| panic!("parse lockfile {}: {error}\n{contents}", path.display()))
+        .unwrap_or_else(|| panic!("empty lockfile {}", path.display()))
+}
+
+#[must_use]
+pub fn snapshot_dependency_targets(
+    lockfile: &pnpm_lockfile::Lockfile,
+    snapshot_prefix: &str,
+    dep_name: &str,
+) -> Vec<String> {
+    let Some(snapshots) = &lockfile.snapshots else { return Vec::new() };
+    let mut targets = Vec::new();
+    for (key, entry) in snapshots {
+        if !key.to_string().starts_with(snapshot_prefix) {
+            continue;
+        }
+        let Some(deps) = &entry.dependencies else { continue };
+        for (name, target) in deps {
+            if name.to_string() == dep_name {
+                targets.push(target.to_string());
+            }
+        }
+    }
+    targets
+}
+
+fn advance_json_string(byte: u8, escaped: &mut bool) -> bool {
+    if *escaped {
+        *escaped = false;
+        true
+    } else if byte == b'\\' {
+        *escaped = true;
+        true
+    } else {
+        byte != b'"'
+    }
+}
+
+fn strip_json_trailing_commas(text: &str) -> Vec<u8> {
+    let mut bytes = text.as_bytes().to_vec();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut comma: Option<usize> = None;
+    for index in 0..bytes.len() {
+        if in_string {
+            in_string = advance_json_string(bytes[index], &mut escaped);
+            continue;
+        }
+        match bytes[index] {
+            b'"' => {
+                in_string = true;
+                comma = None;
+            }
+            b',' => comma = Some(index),
+            b'}' | b']' => {
+                if let Some(at) = comma.take() {
+                    bytes[at] = b' ';
+                }
+            }
+            b' ' | b'\t' | b'\r' | b'\n' => {}
+            _ => comma = None,
+        }
+    }
+    bytes
+}
+
+#[must_use]
+pub fn parse_lockfile_value(text: &str) -> serde_json::Value {
+    if text.trim_start().starts_with('{') {
+        let bytes = strip_json_trailing_commas(text);
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|error| panic!("parse JSON lockfile value: {error}\n{text}"))
+    } else {
+        serde_saphyr::from_str(text)
+            .unwrap_or_else(|error| panic!("parse YAML lockfile value: {error}\n{text}"))
+    }
 }
 
 /// Rewrite one snapshot's dependency pin in the lockfile at

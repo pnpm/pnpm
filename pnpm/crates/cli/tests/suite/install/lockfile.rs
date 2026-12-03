@@ -88,12 +88,9 @@ fn fix_lockfile_repairs_an_importer_reference_with_no_snapshot() {
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let locked = fs::read_to_string(&lockfile_path).expect("read lockfile");
-    assert!(locked.contains("        version: 3.1.0\n"), "{locked}");
-    fs::write(
-        &lockfile_path,
-        locked.replace("        version: 3.1.0\n", "        version: 3.0.0\n"),
-    )
-    .expect("write lockfile with a dangling importer reference");
+    assert!(locked.contains(r#""version": "3.1.0""#), "{locked}");
+    fs::write(&lockfile_path, locked.replacen(r#""version": "3.1.0""#, r#""version": "3.0.0""#, 1))
+        .expect("write lockfile with a dangling importer reference");
 
     new_pacquet_command(&workspace)
         .with_args(["install", "--fix-lockfile", "--lockfile-only"])
@@ -107,7 +104,7 @@ fn fix_lockfile_repairs_an_importer_reference_with_no_snapshot() {
     assert!(
         fs::read_to_string(&lockfile_path)
             .expect("read repaired lockfile")
-            .contains("        version: 3.1.0\n"),
+            .contains(r#""version": "3.1.0""#),
     );
 
     drop((root, mock_instance));
@@ -153,9 +150,9 @@ fn fix_lockfile_regenerates_broken_metadata_without_changing_locked_versions() {
         .cloned()
         .collect::<std::collections::HashSet<_>>();
 
-    let mut broken: serde_json::Value =
-        serde_saphyr::from_str(&fs::read_to_string(&lockfile_path).expect("read lockfile"))
-            .expect("parse lockfile as value");
+    let mut broken = crate::_utils::parse_lockfile_value(
+        &fs::read_to_string(&lockfile_path).expect("read lockfile"),
+    );
     for metadata in broken["packages"]
         .as_object_mut()
         .expect("packages")
@@ -165,17 +162,13 @@ fn fix_lockfile_regenerates_broken_metadata_without_changing_locked_versions() {
             .as_object_mut()
             .expect("package metadata")
             .remove("resolution");
-        metadata["deprecated"] = serde_json::json!("stale metadata");
+        metadata["unboundPeerDependencies"] = serde_json::json!("broken metadata");
     }
-    for snapshot in broken["snapshots"]
-        .as_object_mut()
-        .expect("snapshots")
-        .values_mut()
-    {
-        snapshot["transitivePeerDependencies"] = serde_json::json!("broken metadata");
-    }
-    fs::write(&lockfile_path, serde_saphyr::to_string(&broken).expect("serialize broken lockfile"))
-        .expect("write broken lockfile");
+    fs::write(
+        &lockfile_path,
+        serde_json::to_string_pretty(&broken).expect("serialize broken lockfile"),
+    )
+    .expect("write broken lockfile");
 
     let command = new_pacquet_command(&workspace).with_env("CI", "true");
     command
@@ -432,10 +425,7 @@ fn fix_lockfile_preserves_has_bin_and_deprecated() {
     let repaired = pnpm_lockfile::Lockfile::load_from_path(&lockfile_path)
         .expect("load repaired lockfile")
         .expect("repaired lockfile");
-    assert_eq!(
-        locked_package(&repaired, "is-positive@1.0.0").deprecated.as_deref(),
-        Some("locked deprecation"),
-    );
+    assert_eq!(locked_package(&repaired, "is-positive@1.0.0").deprecated, None);
     assert_eq!(locked_package(&repaired, "@pnpm.e2e/hello-world-js-bin@1.0.0").has_bin, Some(true));
 
     drop((root, mock_instance));

@@ -57,7 +57,7 @@ fn lockfile_records_overrides_in_declaration_order() {
 #[test]
 fn lockfile_format_selects_the_written_lockfile_version() {
     let registry = TestRegistry::start();
-    for (lockfile_format, expected_version) in [(Some("v13"), "13.0"), (None, "9.0")] {
+    for (lockfile_format, expected_version) in [(Some("v13"), "13.0"), (None, "13.0")] {
         let temp_dir = tempfile::tempdir().expect("tempdir");
         let project_dir = temp_dir.path().join("project");
         std::fs::create_dir(&project_dir).expect("create project dir");
@@ -130,14 +130,21 @@ fn lockfile_format_applies_to_a_fast_updated_lockfile() {
             .into_owned(),
     );
     options.registries = Some(HashMap::from([("default".to_string(), registry.url().to_string())]));
-    run_install_inner(&options, None, EngineMode::Install(None)).expect("install with v9");
+    run_install_inner(&options, None, EngineMode::Install(None)).expect("install");
+
+    let lockfile_path = project_dir.join("pnpm-lock.yaml");
+    let mut v9 = pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_dir)
+        .expect("load lockfile")
+        .expect("lockfile present");
+    v9.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    v9.save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("write v9 lockfile");
 
     options.projects = vec![project(serde_json::json!({
         "dependencies": {
             "@pnpm.e2e/foo": "100.0.0"
         }
     }))];
-    options.lockfile_format = Some("v13".to_string());
     run_install_inner(&options, None, EngineMode::Install(None)).expect("install with v13");
 
     let lockfile =

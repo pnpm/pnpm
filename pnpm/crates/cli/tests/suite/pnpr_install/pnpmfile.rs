@@ -265,11 +265,12 @@ fn pnpr_merge_git_branch_lockfiles_does_not_trust_cached_base_lockfile_stats() {
             "evil".parse().expect("parse evil name"),
             "https://example.com/evil.tgz".parse().expect("parse evil ref"),
         );
-    fs::write(
-        workspace.join("pnpm-lock.feat.yaml"),
-        branch_lockfile.to_yaml_string().expect("serialize branch lockfile"),
-    )
-    .expect("save branch lockfile");
+    branch_lockfile
+        .save_to_path(
+            &workspace.join("pnpm-lock.feat.yaml"),
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .expect("save branch lockfile");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         "blockExoticSubdeps: true\nmergeGitBranchLockfiles: true\n",
@@ -360,11 +361,12 @@ fn pnpr_detached_head_branch_candidate_does_not_trust_cached_shared_lockfile() {
             "evil".parse().expect("parse evil name"),
             "https://example.com/evil.tgz".parse().expect("parse evil ref"),
         );
-    fs::write(
-        workspace.join("pnpm-lock.feat.yaml"),
-        branch_lockfile.to_yaml_string().expect("serialize branch lockfile"),
-    )
-    .expect("save branch lockfile");
+    branch_lockfile
+        .save_to_path(
+            &workspace.join("pnpm-lock.feat.yaml"),
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .expect("save branch lockfile");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         "blockExoticSubdeps: true\ngitBranchLockfile: true\n",

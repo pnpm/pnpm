@@ -980,7 +980,10 @@ fn install_action_refuses_to_drop_settings_of_the_ignored_pnpm_field() {
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
-    assert!(lockfile.contains("overrides:"), "the lockfile must record the overrides:\n{lockfile}");
+    assert!(
+        lockfile.contains(r#""overrides":"#),
+        "the lockfile must record the overrides:\n{lockfile}",
+    );
 
     fs::remove_file(workspace.join("pnpm-workspace.yaml")).expect("remove pnpm-workspace.yaml");
     write_named_manifest_with_dependency_groups(

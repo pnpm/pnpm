@@ -21,7 +21,11 @@ fn try_fast_update_ignored_optional_dependencies(
 }
 
 fn lockfile(source: &str) -> Lockfile {
-    serde_saphyr::from_str(source).expect("parse lockfile")
+    let mut lockfile: Lockfile = serde_saphyr::from_str(source).expect("parse lockfile");
+    lockfile.settings.get_or_insert_with(|| {
+        crate::fast_update_settings::lockfile_settings_from_config(&pnpm_config::Config::default())
+    });
+    lockfile
 }
 
 #[test]
@@ -167,7 +171,7 @@ importers: {}
 /// entry, so the entry goes with it.
 #[test]
 fn prunes_a_catalog_entry_its_last_referent_was_ignored() {
-    let lockfile: Lockfile = serde_saphyr::from_str(
+    let lockfile = lockfile(
         r"
 lockfileVersion: '9.0'
 catalogs:
@@ -190,8 +194,7 @@ packages:
 snapshots:
   is-positive@1.0.0: {}
 ",
-    )
-    .expect("parse lockfile");
+    );
 
     let updated =
         try_fast_update_ignored_optional_dependencies(&lockfile, &["is-positive".to_string()])

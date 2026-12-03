@@ -220,15 +220,14 @@ async fn frozen_lockfile_flag_overrides_config_lockfile_false() {
     // run through `CreateVirtualStore` with an empty snapshot set,
     // which is a successful no-op. That's enough to prove we took
     // the frozen branch.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -423,12 +422,11 @@ async fn frozen_lockfile_errors_when_overrides_drift_from_lockfile() {
     let config = config.leak();
 
     // Lockfile fixture has *no* `overrides:` key.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .: {}"
-    })
-    .expect("parse minimal lockfile");
+    });
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -529,7 +527,7 @@ async fn frozen_lockfile_applies_overrides_to_manifest_before_freshness_check() 
     // Lockfile carries the SAME override map so the drift check
     // passes; the importer's specifier reflects the post-override
     // value `1.0.0`.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "overrides:"
         "  placeholder: 1.0.0"
@@ -544,8 +542,7 @@ async fn frozen_lockfile_applies_overrides_to_manifest_before_freshness_check() 
         "    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, tarball: 'http://0.0.0.0:1/placeholder.tgz'}"
         "snapshots:"
         "  placeholder@1.0.0: {}"
-    })
-    .expect("parse fixture lockfile with overrides");
+    });
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -666,7 +663,7 @@ async fn frozen_lockfile_resolves_catalog_protocol_in_overrides_before_freshness
     config.overrides = Some(overrides);
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "overrides:"
         "  placeholder: 1.0.0"
@@ -681,8 +678,7 @@ async fn frozen_lockfile_resolves_catalog_protocol_in_overrides_before_freshness
         "    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, tarball: 'http://0.0.0.0:1/placeholder.tgz'}"
         "snapshots:"
         "  placeholder@1.0.0: {}"
-    })
-    .expect("parse fixture lockfile with overrides");
+    });
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -773,8 +769,7 @@ async fn frozen_lockfile_errors_when_lockfile_has_no_root_importer() {
 
     // Empty-importers lockfile, valid v9 shape, but no entry for
     // the root project.
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse minimal lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings("lockfileVersion: '9.0'\n");
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -878,15 +873,14 @@ async fn frozen_lockfile_under_gvs_registers_project_and_runs_clean() {
     config.global_virtual_store_dir = dirs.store_dir.join("links");
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {

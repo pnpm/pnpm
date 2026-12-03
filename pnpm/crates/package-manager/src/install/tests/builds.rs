@@ -258,18 +258,27 @@ async fn fresh_install_uses_final_peer_suffix_for_transitive_pending_peer() {
     .await
     .expect("install should succeed");
 
-    let content = std::fs::read_to_string(dirs.path().join(Lockfile::FILE_NAME))
-        .expect("read pnpm-lock.yaml");
-    let expected = "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0(@pnpm.e2e/final-peer-c@1.0.0)))";
-    let provisional =
-        "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0))";
+    let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
+    let content = std::fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let lockfile = Lockfile::parse(&content, &lockfile_path)
+        .expect("parse pnpm-lock.yaml")
+        .expect("lockfile on disk");
+    let snapshots = lockfile.snapshots.as_ref().expect("snapshots");
+    let expected: pnpm_lockfile::PackageKey =
+        "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0(@pnpm.e2e/final-peer-c@1.0.0)))"
+            .parse()
+            .unwrap();
+    let provisional: pnpm_lockfile::PackageKey =
+        "@pnpm.e2e/final-peer-x@1.0.0(@pnpm.e2e/final-peer-b@1.0.0(@pnpm.e2e/final-peer-a@1.0.0))"
+            .parse()
+            .unwrap();
 
     assert!(
-        content.contains(expected),
+        snapshots.contains_key(&expected),
         "transitive peer must use the provider's final peer suffix; lockfile:\n{content}",
     );
     assert!(
-        !content.contains(provisional),
+        !snapshots.contains_key(&provisional),
         "lockfile must not keep the provider's provisional peer suffix; lockfile:\n{content}",
     );
 

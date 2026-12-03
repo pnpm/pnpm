@@ -338,13 +338,14 @@ fn deploy_normalizes_registry_specifiers_and_preserves_snapshot_references() {
             projects_by_path: HashMap::new(),
             workspace_projects: Vec::new(),
         };
+        let config = Config { lockfile_format: LockfileFormat::V9, ..Default::default() };
         let result = create_deploy_files(
             &lockfile,
             &selected,
             ".",
             tmp.path(),
             &tmp.path().join("out"),
-            &Config::default(),
+            &config,
             &[DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional],
         )
         .unwrap();
@@ -463,7 +464,7 @@ fn deploy_workspace_settings_omits_default_lockfile_format_and_tarball_url() {
 }
 
 #[test]
-fn deploy_workspace_settings_preserves_v13_lockfile_format_and_tarball_url() {
+fn deploy_workspace_settings_preserves_tarball_url_and_integrity_target() {
     let source_config = Config {
         lockfile_format: LockfileFormat::V13,
         lockfile_include_tarball_url: true,
@@ -477,7 +478,6 @@ fn deploy_workspace_settings_preserves_v13_lockfile_format_and_tarball_url() {
     assert_eq!(
         manifest.get("lockfile"),
         Some(&json!({
-            "format": "v13",
             "integrityTarget": "tar",
         })),
     );

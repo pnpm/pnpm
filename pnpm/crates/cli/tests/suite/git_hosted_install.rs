@@ -349,7 +349,8 @@ fn install_from_a_git_repo_whose_lockfile_records_an_integrity() {
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let written = fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let with_integrity = written.replace(", repo: ", &format!(", integrity: {INTEGRITY}, repo: "));
+    let with_integrity =
+        written.replace(r#", "repo": "#, &format!(r#", "integrity": "{INTEGRITY}", "repo": "#));
     assert_ne!(with_integrity, written, "the git resolution must have a `repo` key to edit");
     fs::write(&lockfile_path, &with_integrity).expect("write lockfile");
 

@@ -1033,8 +1033,10 @@ impl UpdateFixture {
         } else {
             self.project.join("pnpm-lock.yaml")
         };
-        let text = fs::read_to_string(lockfile_path).expect("read the wanted lockfile");
-        let lockfile: Lockfile = serde_saphyr::from_str(&text).expect("parse the wanted lockfile");
+        let text = fs::read_to_string(&lockfile_path).expect("read the wanted lockfile");
+        let lockfile = Lockfile::parse(&text, &lockfile_path)
+            .expect("parse the wanted lockfile")
+            .expect("wanted lockfile has content");
         let mut keys = lockfile.packages
             .into_iter()
             .flatten()

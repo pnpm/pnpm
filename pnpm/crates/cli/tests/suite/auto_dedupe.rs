@@ -115,10 +115,13 @@ fn frozen_install_does_not_record_a_dedupe_baseline_and_repeat_install_skips_aft
     write_settings(&workspace, "packages:\n  - low\n  - high\nautoDedupe: true\n").unwrap();
     let path = workspace.join("pnpm-lock.yaml");
     let original = fs::read(&path).unwrap();
-    pnpm_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
-        .assert()
-        .success();
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
     assert_eq!(fs::read(&path).unwrap(), original);
     pnpm_at(&workspace)
         .with_arg("install")

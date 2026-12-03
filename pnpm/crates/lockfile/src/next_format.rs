@@ -95,11 +95,14 @@ pub const NEXT_LOCKFILE_MAJOR: u16 = 13;
 #[serde(rename_all = "camelCase")]
 pub enum LockfileFormat {
     /// Snapshot keys and references carry the peer suffix.
-    #[default]
+    ///
+    /// Deserialization is disabled so user configuration cannot select `v9`
+    /// output; internal callers construct `V9` directly when needed.
+    #[serde(skip_deserializing)]
     V9,
     /// Snapshots keyed by name and version, with their peer bindings as
-    /// properties, under `lockfileVersion: '13.0'`. Experimental, see
-    /// pnpm/rfcs#72.
+    /// properties, under `lockfileVersion: '13.0'`. See pnpm/rfcs#72.
+    #[default]
     V13,
 }
 

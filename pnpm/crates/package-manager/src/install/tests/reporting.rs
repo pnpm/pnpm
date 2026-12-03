@@ -203,15 +203,14 @@ async fn install_emits_pnpm_event_sequence() {
 
     // Empty v9 lockfile: `--frozen-lockfile` walks an empty snapshot
     // set successfully, which is the cheapest "real" install path.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -398,15 +397,14 @@ async fn install_warns_when_the_default_store_bypasses_an_existing_home_store() 
     };
     config.store_relocation = Some(Box::new(relocation.clone()));
     let config = config.leak();
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {

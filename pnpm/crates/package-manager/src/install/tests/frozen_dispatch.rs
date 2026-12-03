@@ -100,7 +100,7 @@ async fn install_unmatchable_runtime_variant(dirs: &InstallDirs) -> InstallError
     // platform we're not running on. `runtime:22.0.0` is preserved
     // through `PkgVerPeer`'s `Prefix::Runtime` (<https://github.com/pnpm/pacquet/issues/511> / <https://github.com/pnpm/pacquet/pull/512>); the
     // depPath round-trips correctly through pacquet's parser.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -125,8 +125,7 @@ async fn install_unmatchable_runtime_variant(dirs: &InstallDirs) -> InstallError
         "              cpu: ppc64"
         "snapshots:"
         "  'node@runtime:22.0.0': {}"
-    })
-    .expect("parse variant-mismatch fixture lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -207,7 +206,7 @@ async fn frozen_lockfile_install_skips_runtime_when_skip_runtimes_set() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -232,8 +231,7 @@ async fn frozen_lockfile_install_skips_runtime_when_skip_runtimes_set() {
         "              cpu: ppc64"
         "snapshots:"
         "  'node@runtime:22.0.0': {}"
-    })
-    .expect("parse --no-runtime fixture lockfile");
+    });
 
     Install {
 lockfile_policy: crate::InstallLockfilePolicy {
@@ -366,7 +364,7 @@ async fn frozen_lockfile_gate_rejects_under_huge_minimum_release_age() {
     // before the tarball is fetched, so checksum verification never
     // runs and the value doesn't have to match the mock's actual
     // payload. The lockfile only needs to deserialize.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -379,8 +377,7 @@ async fn frozen_lockfile_gate_rejects_under_huge_minimum_release_age() {
         "    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==}"
         "snapshots:"
         "  '@pnpm.e2e/hello-world-js-bin@1.0.0': {}"
-    })
-    .expect("parse lockfile fixture");
+    });
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -873,7 +870,7 @@ async fn frozen_install_short_circuits_when_modules_and_lockfile_are_consistent(
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -883,8 +880,7 @@ async fn frozen_install_short_circuits_when_modules_and_lockfile_are_consistent(
         "        version: link:../sibling"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile with one link dep");
+    });
 
     let included = pnpm_modules_yaml::IncludedDependencies {
         dependencies: true,

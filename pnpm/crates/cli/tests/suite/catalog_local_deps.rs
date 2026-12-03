@@ -8,7 +8,6 @@
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_lockfile::Lockfile;
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,
     fixtures::tarball_with_manifest,
@@ -89,7 +88,8 @@ fn installed_version(project_dir: &Path, dep: &str) -> String {
 
 #[test]
 fn frozen_install_detects_a_catalog_entry_used_only_by_a_directory_peer() {
-    for format in ["v9", "v13"] {
+    let format = "v13";
+    {
         let CommandTempCwd { root, workspace, npmrc_info, .. } =
             CommandTempCwd::init().add_mocked_registry();
         let local = workspace.join("local");
@@ -223,10 +223,7 @@ fn the_lockfile_records_local_catalog_entries_as_the_catalog_writes_them() {
         .assert()
         .success();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(
-        &fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml"),
-    )
-    .expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let catalog = lockfile.catalogs
         .as_ref()
         .and_then(|catalogs| catalogs.get("default"))

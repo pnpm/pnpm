@@ -11,7 +11,6 @@ use pnpm_testing_utils_registry::{
     },
     command_env::CommandTestExt,
 };
-use pnpr_fixtures::RemovedVersionField;
 use std::{
     fs,
     path::{
@@ -209,64 +208,6 @@ fn dedupe_writes_lockfile() {
         "lockfile must record the dependency:\n{lockfile}",
     );
 
-    drop((root, mock_instance));
-}
-
-#[test]
-fn dedupe_refreshes_cached_registry_metadata_for_locked_versions() {
-    let CommandTempCwd {
-        pacquet,
-        root,
-        workspace,
-        npmrc_info,
-        ..
-    } = CommandTempCwd::init()
-        .add_recording_mocked_registry_without_fields(&[RemovedVersionField {
-            package: "@pnpm.e2e/deprecated",
-            version: "1.0.0",
-            field: "deprecated",
-        }]);
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    fs::write(
-        workspace.join("package.json"),
-        serde_json::json!({
-            "dependencies": {
-                "@pnpm.e2e/deprecated": "1.0.0",
-            },
-        })
-        .to_string(),
-    )
-    .expect("write package.json");
-
-    pacquet
-        .with_args(["install", "--lockfile-only"])
-        .assert()
-        .success();
-    let _ = mock_instance.take_requests();
-
-    let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    eprintln!("{lockfile}");
-    assert!(!lockfile.contains("deprecated: This package is deprecated."));
-    mock_instance.deprecate_version("@pnpm.e2e/deprecated", "1.0.0", "This package is deprecated.");
-
-    pacquet_at(&workspace)
-        .with_args(["dedupe", "--lockfile-only"])
-        .assert()
-        .success();
-
-    let dedupe_requests = mock_instance.take_requests();
-    dbg!(&dedupe_requests);
-    assert!(
-        dedupe_requests
-            .iter()
-            .any(|request| {
-                request.if_none_match.is_some() || request.if_modified_since.is_some()
-            }),
-    );
-    let deduped_lockfile = fs::read_to_string(&lockfile_path).expect("read deduped lockfile");
-    eprintln!("{deduped_lockfile}");
-    assert!(deduped_lockfile.contains("deprecated: This package is deprecated."));
     drop((root, mock_instance));
 }
 
@@ -639,13 +580,10 @@ fn dedupe_check_ignores_a_deprecation_the_lockfile_does_not_record() {
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let recorded = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let stale = recorded
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("deprecated: "))
-        .flat_map(|line| [line, "\n"])
-        .collect::<String>();
-    assert_ne!(stale, recorded, "the lockfile must record the deprecation:\n{recorded}");
-    fs::write(&lockfile_path, &stale).expect("write the pre-deprecation lockfile");
+    assert!(
+        !recorded.contains(r#""deprecated":"#),
+        "v13 lockfiles do not record deprecations:\n{recorded}",
+    );
     backdate_lockfile(&lockfile_path);
 
     assert_dedupe_check_leaves_lockfiles_untouched(&workspace, &[lockfile_path], 0);
@@ -679,12 +617,10 @@ fn dedupe_check_ignores_an_integrity_the_registry_now_reports_with_another_algor
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let recorded = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     let integrity_start =
-        recorded.find("integrity: sha512-").expect("the lockfile records a sha512 integrity")
-            + "integrity: ".len();
+        recorded.find(r#""integrity": "sha512-"#).expect("the lockfile records a sha512 integrity")
+            + r#""integrity": ""#.len();
     let integrity_end = integrity_start
-        + recorded[integrity_start..]
-            .find([',', '}'])
-            .expect("the resolution goes on after its integrity");
+        + recorded[integrity_start..].find('"').expect("the integrity quote closes");
     let stale = format!(
         "{}sha1-896/ULXBYCvzkqy0Er0z/W1+T5g={}",
         &recorded[..integrity_start],
@@ -778,10 +714,22 @@ fn dedupe_check_keeps_valid_lockfile_pins() {
         .success();
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
     fs::write(&manifest_path, manifest("^100.0.0")).expect("rewrite package.json");
-    let lockfile_before = lockfile.replacen("specifier: 100.0.0", "specifier: ^100.0.0", 1);
-    fs::write(&lockfile_path, &lockfile_before).expect("rewrite lockfile specifier");
+    let root_importer = lockfile.importers
+        .values_mut()
+        .next()
+        .expect("root importer");
+    root_importer.dependencies
+        .as_mut()
+        .expect("dependencies")
+        .get_mut(&"@pnpm.e2e/dep-of-pkg-with-1-dep".parse().unwrap())
+        .expect("dep-of-pkg-with-1-dep")
+        .specifier = "^100.0.0".to_string();
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("save rewritten lockfile");
+    let lockfile_before = fs::read_to_string(&lockfile_path).expect("read rewritten lockfile");
 
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
@@ -1117,6 +1065,70 @@ fn dedupe_check_does_not_persist_minimum_release_age_excludes() {
     drop((root, mock_instance));
 }
 
+fn strip_peer_from_dep_map(
+    deps: Option<
+        &mut std::collections::HashMap<pnpm_lockfile::PkgName, pnpm_lockfile::SnapshotDepRef>,
+    >,
+    suffix: &str,
+) {
+    let Some(deps) = deps else { return };
+    for dep_ref in deps.values_mut() {
+        *dep_ref = dep_ref
+            .to_string()
+            .replace(suffix, "")
+            .parse()
+            .unwrap();
+    }
+}
+
+fn strip_snapshot_entry_peer(entry: &mut pnpm_lockfile::SnapshotEntry, suffix: &str, peer: &str) {
+    strip_peer_from_dep_map(entry.dependencies.as_mut(), suffix);
+    strip_peer_from_dep_map(entry.optional_dependencies.as_mut(), suffix);
+    let Some(trans) = entry.transitive_peer_dependencies.as_mut() else { return };
+    trans.retain(|name| name != peer);
+    if trans.is_empty() {
+        entry.transitive_peer_dependencies = None;
+    }
+}
+
+fn strip_importer_peer_suffix(importer: &mut pnpm_lockfile::ProjectSnapshot, suffix: &str) {
+    let maps = [
+        &mut importer.dependencies,
+        &mut importer.dev_dependencies,
+        &mut importer.optional_dependencies,
+    ];
+    for dep_map in maps.into_iter().flatten() {
+        for resolved in dep_map.values_mut() {
+            resolved.version = resolved.version
+                .to_string()
+                .replace(suffix, "")
+                .parse()
+                .unwrap();
+        }
+    }
+}
+
+fn strip_hoisted_peer_suffix(lockfile: &mut pnpm_lockfile::Lockfile, suffix: &str, peer: &str) {
+    let snapshots = std::mem::take(&mut lockfile.snapshots).unwrap();
+    lockfile.snapshots = Some(
+        snapshots
+            .into_iter()
+            .map(|(key, mut entry)| {
+                let stripped_key: pnpm_lockfile::PackageKey = key
+                    .to_string()
+                    .replace(suffix, "")
+                    .parse()
+                    .unwrap();
+                strip_snapshot_entry_peer(&mut entry, suffix, peer);
+                (stripped_key, entry)
+            })
+            .collect(),
+    );
+    for importer in lockfile.importers.values_mut() {
+        strip_importer_peer_suffix(importer, suffix);
+    }
+}
+
 /// A lockfile whose snapshot keys carry no `(peer)` segment for an
 /// optional peer that only a sibling's subtree provides (the shape
 /// pnpm 11 writes for this graph) must be re-keyed completely.
@@ -1154,21 +1166,36 @@ fn dedupe_re_keys_a_hoisted_optional_peer_in_one_pass() {
         "(@pnpm.e2e/optional-peer-c-consumer-peer@1.0.0(@pnpm.e2e/peer-c@1.0.0))",
         "(@pnpm.e2e/peer-c@1.0.0)",
     );
+    let parsed_converged = crate::_utils::read_lockfile(&lockfile_path);
+    let converged_keys = parsed_converged.snapshots
+        .iter()
+        .flatten()
+        .map(|(key, _)| key.to_string())
+        .collect::<Vec<_>>();
     assert!(
-        converged.contains(consumer_key),
-        "a fresh resolution must hoist peer-c into the consumer's key:\n{converged}",
+        converged_keys
+            .iter()
+            .any(|key| key == consumer_key),
+        "a fresh resolution must hoist peer-c into the consumer's key: {converged_keys:#?}\n{converged}",
     );
 
-    let hoisted_host_snapshot = concat!(
-        "  '@pnpm.e2e/optional-peer-c-host@1.0.0(@pnpm.e2e/peer-c@1.0.0)':\n",
-        "    optionalDependencies:\n",
-        "      '@pnpm.e2e/peer-c': 1.0.0\n",
-    );
-    assert!(converged.contains(hoisted_host_snapshot), "unexpected lockfile shape:\n{converged}");
-    let stale = converged
-        .replace(hoisted_host_snapshot, "  '@pnpm.e2e/optional-peer-c-host@1.0.0': {}\n")
-        .replace("(@pnpm.e2e/peer-c@1.0.0)", "");
-    fs::write(&lockfile_path, &stale).expect("write the pre-hoisting lockfile");
+    let mut stale_lockfile = parsed_converged;
+    let unhoisted_host_key: pnpm_lockfile::PackageKey =
+        "@pnpm.e2e/optional-peer-c-host@1.0.0".parse().unwrap();
+    let old_host_key = stale_lockfile.snapshots
+        .as_ref()
+        .unwrap()
+        .keys()
+        .find(|key| key.to_string().starts_with("@pnpm.e2e/optional-peer-c-host@"))
+        .unwrap()
+        .clone();
+    let snapshots = stale_lockfile.snapshots.as_mut().unwrap();
+    snapshots.remove(&old_host_key);
+    snapshots.insert(unhoisted_host_key, pnpm_lockfile::SnapshotEntry::default());
+    strip_hoisted_peer_suffix(&mut stale_lockfile, "(@pnpm.e2e/peer-c@1.0.0)", "@pnpm.e2e/peer-c");
+    stale_lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("write the pre-hoisting lockfile");
 
     pacquet_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])

@@ -221,9 +221,7 @@ With `autoDedupe`, an install reuses a lockfile that records `autoDedupe: true` 
 
 The [`v13` format](#lockfileformat) always records these settings.
 
-pnpm v11 and earlier v12 versions do not keep these settings and remove them when they rewrite the lockfile. pnpm v12 versions before v12.10.0 fail to read a `pnpm-workspace.yaml` that sets `lockfile` to an object. Turn this setting on when everyone working on the project uses v12.10.0 or later.
-
-This setting needs local dependency resolution, so an install that is not frozen fails when `pnprServer` is set.
+pnpm v11 and earlier v12 versions do not keep these settings and remove them when they rewrite the lockfile. pnpm v12 versions before v12.10.0 fail to read a `pnpm-workspace.yaml` that sets `lockfile` to an object.
 
 ### lockfile.integrityTarget
 
@@ -254,17 +252,17 @@ pnpm versions before v12.15.0 cannot install from a lockfile that pins tars. Tur
 
 ### lockfile.format
 
-* Default: **v9**
-* Type: **v9**, **v13**
+* Default: **v13**
+* Type: **v13**
 
-The format pnpm writes `pnpm-lock.yaml` in. `v13` is the format planned for pnpm 13. It is experimental and may change before pnpm 13 is released.
+The format pnpm writes `pnpm-lock.yaml` in.
 
 ```yaml title="pnpm-workspace.yaml"
 lockfile:
   format: v13
 ```
 
-A lockfile in the `v13` format is JSON, indented with tabs, with a trailing comma after every entry. That is valid YAML, so `pnpm-lock.yaml` keeps its name and tools that read it as YAML still can. Its `lockfileVersion` is `13.0`, the pnpm major planned to write the format by default.
+A lockfile in the `v13` format is JSON, indented with tabs, with a trailing comma after every entry. That is valid YAML, so `pnpm-lock.yaml` keeps its name and tools that read it as YAML still can. Its `lockfileVersion` is `13.0`.
 
 The format differs from today's in these ways:
 
@@ -288,11 +286,11 @@ When a peer dependency is updated, only the lines that record it change.
 
 #### Reading and writing the format
 
-pnpm reads lockfiles in both formats whatever this setting is. A regular install converts the lockfile when you change this setting. `pnpm install --lockfile-only` also writes the selected format. Versions of pnpm without this setting cannot read a lockfile in the `v13` format. The format is still changing, so a lockfile written with this setting may need regenerating with a later pnpm.
+pnpm reads lockfiles in both `v9` and `v13` formats and writes `v13`. A regular install or `pnpm install --lockfile-only` converts an existing `v9` lockfile to `v13`. Versions of pnpm without `v13` support cannot read the written lockfile.
 
-The `v13` format records the [resolution settings](#lockfileincluderesolutionsettings). The next install resolves again a lockfile that does not record them yet, such as a `v9` lockfile written without `lockfile.includeResolutionSettings`, or a `v13` lockfile written by an earlier pnpm. `pnpm install --frozen-lockfile` fails on such a lockfile until a regular install records them. An install that is not frozen fails when `pnprServer` is set, because pnpr does not receive these settings.
+The `v13` format records the [resolution settings](#lockfileincluderesolutionsettings). The next install resolves again a lockfile that does not record them yet, such as a `v9` lockfile written without `lockfile.includeResolutionSettings`, or an earlier `v13` lockfile. `pnpm install --frozen-lockfile` fails on such a lockfile until a regular install records them.
 
-The boot document that records config dependencies and the pinned pnpm version follows the pinned pnpm, not this setting. While the project pins pnpm 13 or earlier, it keeps today's format, so that a pnpm from before this format can read the pinned version and switch to it. A project that pins pnpm 14 or later gets a boot document in the `v13` format.
+The boot document that records config dependencies and the pinned pnpm version follows the pinned pnpm, not this setting. While the project pins pnpm 13 or earlier, it keeps the `v9` boot document format, so that older pnpm versions can read the pinned version and switch to it. A project that pins pnpm 14 or later gets a boot document in the `v13` format.
 
 ### gitBranchLockfile
 

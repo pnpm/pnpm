@@ -13,9 +13,7 @@ const PROVIDER: &str = "@pnpm.e2e/bravo-dep";
 #[test]
 fn removing_a_deduplicated_peer_dependent_restores_required_children() {
     for auto_install in [false, true] {
-        for format in ["v9", "v13"] {
-            check_removal(None, auto_install, format);
-        }
+        check_removal(None, auto_install, "v13");
         if let Some(bundle) = read_v11_bundle_path() {
             check_removal(Some(&bundle), auto_install, "v9");
         }
@@ -78,11 +76,16 @@ fn conversion_resolves_peers_when_no_provider_set_matches_the_v9_hash() {
     };
     install();
     let path = fixture.workspace.join("pnpm-lock.yaml");
+    let parsed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+    parsed
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .unwrap();
     let original = std::fs::read_to_string(&path).unwrap();
-    let key = Lockfile::load_wanted_from_dir(&fixture.workspace)
-        .unwrap()
-        .unwrap()
-        .snapshots
+    let key = parsed.snapshots
         .unwrap()
         .into_keys()
         .find(|key| key.name.to_string() == CONSUMER)
@@ -92,7 +95,6 @@ fn conversion_resolves_peers_when_no_provider_set_matches_the_v9_hash() {
     let unmatched = original.replace(suffix, "(00000000000000000000000000000000)");
     assert!(unmatched != original, "the v9 lockfile must contain the peer suffix");
     std::fs::write(&path, unmatched).unwrap();
-    fixture.append_workspace_yaml("lockfile:\n  format: v13\n");
     install();
     let converted = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();

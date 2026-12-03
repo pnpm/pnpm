@@ -57,15 +57,14 @@ async fn frozen_lockfile_with_gvs_off_registers_the_project() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -168,7 +167,7 @@ async fn frozen_lockfile_under_gvs_registers_workspace_root_only() {
     // Two importers: `.` and `packages/web`. Empty dep graph so the
     // install reaches the registry-write call without doing any actual
     // fetch/link work.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -177,8 +176,7 @@ async fn frozen_lockfile_under_gvs_registers_workspace_root_only() {
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 workspace lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -311,15 +309,14 @@ async fn frozen_install_preserves_seeded_skipped_across_reinstall() {
 
     // Empty lockfile drives the constraint-free fast path. The
     // seed must survive verbatim.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -477,8 +474,7 @@ async fn frozen_install_swallows_and_reports_unreachable_optional_tarball() {
     config.minimum_release_age = None;
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(BROKEN_OPTIONAL_LOCKFILE)
-        .expect("parse broken-optional fixture lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings(BROKEN_OPTIONAL_LOCKFILE);
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -649,8 +645,7 @@ async fn frozen_install_propagates_non_optional_fetch_failure() {
     config.fetch_retries = 0;
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(NON_OPTIONAL_BROKEN_LOCKFILE)
-        .expect("parse non-optional broken-fixture lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings(NON_OPTIONAL_BROKEN_LOCKFILE);
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -779,8 +774,7 @@ async fn frozen_install_no_optional_drops_optional_only_snapshots() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(OPTIONAL_NO_METADATA_LOCKFILE)
-        .expect("parse optional-no-metadata fixture lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings(OPTIONAL_NO_METADATA_LOCKFILE);
 
     // The dispatch list excludes `DependencyGroup::Optional`, same
     // shape `--no-optional` produces from
@@ -900,8 +894,7 @@ async fn frozen_install_optional_included_surfaces_missing_metadata() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(OPTIONAL_NO_METADATA_LOCKFILE)
-        .expect("parse optional-no-metadata fixture lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings(OPTIONAL_NO_METADATA_LOCKFILE);
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -1017,8 +1010,7 @@ async fn frozen_install_no_optional_keeps_shared_non_optional_snapshot() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(SHARED_NON_OPTIONAL_LOCKFILE)
-        .expect("parse shared-non-optional fixture lockfile");
+    let lockfile: Lockfile = super::lockfile_with_default_settings(SHARED_NON_OPTIONAL_LOCKFILE);
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {

@@ -165,10 +165,7 @@ fn add_accepts_multiple_local_package_selectors() {
     assert_eq!(prod_spec(&workspace, "local-a"), "file:./fixtures/local-a");
     assert_eq!(prod_spec(&workspace, "local-b"), "file:./fixtures/local-b");
 
-    let lockfile_text =
-        std::fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-    let lockfile: Lockfile = serde_saphyr::from_str(&lockfile_text)
-        .unwrap_or_else(|error| panic!("parse pnpm-lock.yaml: {error}\n{lockfile_text}"));
+    let lockfile = crate::_utils::read_lockfile(&workspace.join(Lockfile::FILE_NAME));
     let dependencies = lockfile.importers
         .get(Lockfile::ROOT_IMPORTER_KEY)
         .and_then(|importer| importer.dependencies.as_ref())

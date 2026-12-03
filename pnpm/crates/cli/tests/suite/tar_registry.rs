@@ -40,7 +40,9 @@ fn use_tar_registry(workspace: &Path, tar_registry: &str, server_type: Option<&s
 }
 
 fn read_lockfile(workspace: &Path) -> serde_json::Value {
-    serde_saphyr::from_str(&fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap()).unwrap()
+    crate::_utils::parse_lockfile_value(
+        &fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap(),
+    )
 }
 
 fn sha512(bytes: &[u8]) -> String {
@@ -60,8 +62,9 @@ fn assert_pins_tar_hashes(workspace: &Path, tar_registry: &str) {
         "{packages:?}",
     );
     for (key, package) in packages {
-        let integrity = package["resolution"]["integrity"]
+        let integrity = package["integrity"]
             .as_str()
+            .or_else(|| package["resolution"]["integrity"].as_str())
             .unwrap_or_else(|| panic!("{key} has an integrity"));
         let tar = http_get(&format!("{tar_registry}{key}"));
         assert_eq!(integrity, sha512(&tar), "{key} pins the hash of its tar");

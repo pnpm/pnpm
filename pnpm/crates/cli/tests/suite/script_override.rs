@@ -302,7 +302,7 @@ mod scripts {
         );
         std::fs::write(
             workspace.join("pnpm-lock.yaml"),
-            "lockfileVersion: '9.0'\nimporters:\n  .: {}\n",
+            "lockfileVersion: '13.0'\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
         )
         .expect("write lockfile");
 

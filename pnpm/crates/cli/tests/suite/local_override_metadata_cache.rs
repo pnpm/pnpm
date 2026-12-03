@@ -31,10 +31,16 @@ fn an_override_to_a_local_directory_is_not_written_to_the_metadata_cache() {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert!(
-        lockfile.contains("'@pnpm.e2e/dep-of-pkg-with-1-dep': local-dep@file:local-dep"),
-        "the override must apply to the install:\n{lockfile}",
+        crate::_utils::snapshot_dependency_targets(
+            &lockfile,
+            "",
+            "@pnpm.e2e/dep-of-pkg-with-1-dep",
+        )
+        .iter()
+        .any(|target| target == "local-dep@file:local-dep"),
+        "the override must apply to the install:\n{lockfile:#?}",
     );
 
     let registry_name =

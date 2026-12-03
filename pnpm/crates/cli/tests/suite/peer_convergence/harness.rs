@@ -110,12 +110,13 @@ impl Row {
     }
 
     fn yaml(self) -> String {
-        let major = self.format.version().major;
+        let lockfile_section =
+            if self.format == LockfileFormat::V13 { "lockfile:\n  format: v13\n" } else { "" };
         let suffix = self.peers_suffix_max_length
             .map(|limit| format!("peersSuffixMaxLength: {limit}\n"))
             .unwrap_or_default();
         format!(
-            "{suffix}lockfile:\n  format: v{major}\nautoInstallPeers: {}\ndedupePeerDependents: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
+            "{suffix}{lockfile_section}autoInstallPeers: {}\ndedupePeerDependents: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
             self.auto_install_peers,
             self.dedupe_peer_dependents,
             self.inject_workspace_packages,
@@ -149,7 +150,7 @@ enum Cli {
 impl Cli {
     fn runs(&self, row: Row) -> bool {
         match row.format {
-            LockfileFormat::V9 => matches!(self, Self::V12) || !row.auto_dedupe,
+            LockfileFormat::V9 => matches!(self, Self::V11(_)) && !row.auto_dedupe,
             LockfileFormat::V13 => matches!(self, Self::V12),
         }
     }

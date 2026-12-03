@@ -327,10 +327,19 @@ fn an_edge_denied_reuse_keeps_the_subtree_instead_of_reading_the_synthesized_reu
         .assert()
         .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&lockfile_path);
     assert!(
-        lockfile.contains("'@pnpm.e2e/reuse-chain-target@1.0.0(@pnpm.e2e/peer-a@"),
-        "the fresh install must suffix the target with the auto-installed peers:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .is_some_and(|snapshots| {
+                snapshots
+                    .keys()
+                    .any(|key| {
+                        key.to_string()
+                            .starts_with("@pnpm.e2e/reuse-chain-target@1.0.0(@pnpm.e2e/peer-a@")
+                    })
+            }),
+        "the fresh install must suffix the target with the auto-installed peers:\n{lockfile:#?}",
     );
 
     // Bump `dep-of-pkg-with-1-dep` in pkg-b only: `target`'s snapshot
@@ -344,18 +353,39 @@ fn an_edge_denied_reuse_keeps_the_subtree_instead_of_reading_the_synthesized_reu
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml after bump");
+    let lockfile = crate::_utils::read_lockfile(&lockfile_path);
     assert!(
-        !lockfile.contains("'@pnpm.e2e/reuse-chain-target@1.0.0': {}"),
-        "the denied edge must not record the target as an empty leaf:\n{lockfile}",
+        !lockfile.snapshots
+            .as_ref()
+            .is_some_and(|snapshots| {
+                snapshots
+                    .keys()
+                    .any(|key| key.to_string() == "@pnpm.e2e/reuse-chain-target@1.0.0")
+            }),
+        "the denied edge must not record the target as an empty leaf:\n{lockfile:#?}",
     );
     assert!(
-        lockfile.contains("'@pnpm.e2e/reuse-chain-target@1.0.0(@pnpm.e2e/peer-a@"),
-        "the target must keep its peer-suffixed snapshot:\n{lockfile}",
+        lockfile.snapshots
+            .as_ref()
+            .is_some_and(|snapshots| {
+                snapshots
+                    .keys()
+                    .any(|key| {
+                        key.to_string()
+                            .starts_with("@pnpm.e2e/reuse-chain-target@1.0.0(@pnpm.e2e/peer-a@")
+                    })
+            }),
+        "the target must keep its peer-suffixed snapshot:\n{lockfile:#?}",
     );
     assert!(
-        lockfile.contains("'@pnpm.e2e/abc': 1.0.0("),
-        "the target's snapshot must keep its dependency on @pnpm.e2e/abc:\n{lockfile}",
+        crate::_utils::snapshot_dependency_targets(
+            &lockfile,
+            "@pnpm.e2e/reuse-chain-target@1.0.0(",
+            "@pnpm.e2e/abc",
+        )
+        .iter()
+        .any(|target| target.starts_with("1.0.0(")),
+        "the target's snapshot must keep its dependency on @pnpm.e2e/abc:\n{lockfile:#?}",
     );
 
     drop(fixture);

@@ -34,7 +34,7 @@ fn try_fast_update_importers(
 }
 
 fn lockfile() -> Lockfile {
-    serde_saphyr::from_str(
+    parsed_lockfile(
         r"
 lockfileVersion: '9.0'
 importers:
@@ -51,11 +51,14 @@ snapshots:
   foo@1.1.0: {}
 ",
     )
-    .expect("parse lockfile")
 }
 
 fn parsed_lockfile(source: &str) -> Lockfile {
-    serde_saphyr::from_str(source).expect("parse lockfile")
+    let mut lockfile: Lockfile = serde_saphyr::from_str(source).expect("parse lockfile");
+    lockfile.settings.get_or_insert_with(|| {
+        crate::fast_update_settings::lockfile_settings_from_config(&pnpm_config::Config::default())
+    });
+    lockfile
 }
 
 fn manifest_from(value: serde_json::Value) -> PackageManifest {

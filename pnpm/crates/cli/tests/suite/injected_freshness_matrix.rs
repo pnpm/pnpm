@@ -622,14 +622,6 @@ fn recorded_directory_specs_accept_deduplicated_optional_peer_also_in_dependenci
     fixture.run(["install", "--lockfile-only"]);
     let frozen =
         fixture.command_at(&fixture.workspace, ["install", "--lockfile-only", "--frozen-lockfile"]);
-    assert!(
-        !frozen.status.success(),
-        "the legacy check cannot recover the children owner's peer split",
-    );
-    fixture.append_workspace_yaml("lockfile:\n  format: v13\n");
-    fixture.run(["install", "--lockfile-only", "--no-frozen-lockfile"]);
-    let frozen =
-        fixture.command_at(&fixture.workspace, ["install", "--lockfile-only", "--frozen-lockfile"]);
     assert_success(&frozen);
 }
 
