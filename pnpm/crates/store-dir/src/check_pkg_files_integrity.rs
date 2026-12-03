@@ -187,8 +187,8 @@ pub type FilesMap = pnpm_fs::CasPaths;
 /// entry by the dep-state cache key (`<engine>` or
 /// `<engine>;deps=…;patch=…`, produced by `pnpm-graph-hasher`'s
 /// `calc_dep_state`) to decide whether the package is already built.
-/// A cache key whose recorded diff has nothing to restore is absent, so
-/// presence of an entry means there is build output to materialize.
+/// A diff that changed no files maps to the base `files_map`: the build
+/// ran, and restoring the package's own files reproduces it.
 #[derive(Debug)]
 pub struct VerifyResult {
     pub passed: bool,
@@ -305,14 +305,6 @@ pub fn side_effects_overlay(
     diff: &SideEffectsDiff,
     base_files: &FilesMap,
 ) -> Option<SideEffectsOverlay> {
-    if diff.is_empty() {
-        tracing::debug!(
-            target: "pacquet::store_index",
-            cache_key,
-            "side-effects row records no in-package change; dropping this cache_key entry entirely so the importer falls back to rebuild",
-        );
-        return None;
-    }
     let SideEffectsDiff { added, deleted, .. } = diff;
     let mut files: FilesMap = HashMap::with_capacity(base_files.len());
     let mut symlinks = HashMap::new();

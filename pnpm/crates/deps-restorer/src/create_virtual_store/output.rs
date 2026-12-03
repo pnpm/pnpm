@@ -68,7 +68,6 @@ impl CreateVirtualStoreOutput {
     ) -> crate::BuildPhaseCache<'a> {
         crate::BuildPhaseCache {
             maps_by_snapshot: &self.side_effects.maps,
-            diffs_by_snapshot: &self.side_effects.diffs,
             requires_build_by_snapshot: &self.requires_build_by_snapshot,
             engine_name,
             store_index_writer,
@@ -79,8 +78,7 @@ impl CreateVirtualStoreOutput {
 #[derive(Default)]
 pub struct SideEffectsOutput {
     pub maps: SideEffectsMapsBySnapshot,
-    /// The raw side-effects rows `maps` was built from, including the
-    /// empty rows the overlays leave out.
+    /// The raw side-effects rows `maps` was built from.
     pub diffs: SideEffectsBySnapshot,
 }
 

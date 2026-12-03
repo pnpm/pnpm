@@ -268,9 +268,6 @@ impl SharedSideEffectsPublisher {
         diff: pnpm_store_dir::SideEffectsDiff,
         store: &pnpm_store_dir::StoreDir,
     ) -> Result<(), String> {
-        if diff.is_empty() {
-            return Ok(());
-        }
         let Some(subject) = self.subject(&snapshot_key.without_peer(), metadata) else {
             return Ok(());
         };
