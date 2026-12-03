@@ -11,7 +11,6 @@ use super::{
         SaveSpecifier,
         declared_specifier,
     },
-    workspace_specifier::implicit_workspace_target,
 };
 use crate::resolution_policy::pick_package_context;
 use pnpm_package_manifest::PackageManifest;
@@ -21,6 +20,7 @@ use pnpm_resolving_npm_resolver::{
     PickPackageError,
     calc_version_range,
     parse_bare_specifier,
+    pick_matching_local_version_or_null,
     pick_package,
 };
 use std::sync::Arc;
@@ -41,12 +41,12 @@ pub(super) async fn resolve_types_selector(
     let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
         return Ok(None);
     };
-    let local_version = matching_local_version(package_name, specifier, inputs);
-    if prefer_local_workspace(local_version.as_deref(), inputs) {
+    let local_target = matching_local_target(package_name, specifier, inputs);
+    if prefer_local_workspace(local_target.is_some(), inputs) {
         return Ok(None);
     }
     let Some((package, registry)) =
-        pick_runtime_for_types(package_name, specifier, local_version.as_deref(), manifest, inputs)
+        pick_runtime_for_types(package_name, specifier, local_target.as_ref(), manifest, inputs)
             .await?
     else {
         return Ok(None);
@@ -72,22 +72,29 @@ pub(super) fn should_resolve_types(
         && !package_name.starts_with("@types/")
 }
 
-fn matching_local_version(
+struct LocalWorkspaceTarget {
+    name: String,
+    version: String,
+}
+
+fn matching_local_target(
     package_name: &str,
     specifier: &str,
     inputs: &AddResolveInputs<'_, '_>,
-) -> Option<String> {
-    implicit_workspace_target(
-        package_name,
-        Some(specifier),
-        inputs.add.config,
-        inputs.workspace_packages,
-    )
-    .and_then(|(_, version)| version)
+) -> Option<LocalWorkspaceTarget> {
+    if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
+        return None;
+    }
+    let registry = package_registry(inputs.add.config, package_name);
+    let parsed = parse_bare_specifier(specifier, Some(package_name), "latest", &registry)
+        .filter(|spec| spec.normalized_bare_specifier.is_none())?;
+    let versions = inputs.workspace_packages?.get(&parsed.name)?;
+    let version = pick_matching_local_version_or_null(versions, &parsed)?;
+    Some(LocalWorkspaceTarget { name: parsed.name, version })
 }
 
-fn prefer_local_workspace(local_version: Option<&str>, inputs: &AddResolveInputs<'_, '_>) -> bool {
-    local_version.is_some()
+fn prefer_local_workspace(has_local_target: bool, inputs: &AddResolveInputs<'_, '_>) -> bool {
+    has_local_target
         && inputs.add.config.prefer_workspace_packages
         && inputs.add.config.trust_policy != pnpm_config::TrustPolicy::NoDowngrade
 }
@@ -95,7 +102,7 @@ fn prefer_local_workspace(local_version: Option<&str>, inputs: &AddResolveInputs
 async fn pick_runtime_for_types(
     package_name: &str,
     specifier: &str,
-    local_version: Option<&str>,
+    local_target: Option<&LocalWorkspaceTarget>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
@@ -110,10 +117,10 @@ async fn pick_runtime_for_types(
     {
         Ok(Some(picked)) => picked,
         Ok(None) => return Ok(None),
-        Err(AddError::ResolveSpec(_)) if local_version.is_some() => return Ok(None),
+        Err(AddError::ResolveSpec(_)) if local_target.is_some() => return Ok(None),
         Err(error) => return Err(error),
     };
-    if local_shadows_picked(&picked.0, package_name, local_version, inputs) {
+    if local_shadows_picked(&picked.0, local_target, inputs) {
         return Ok(None);
     }
     Ok(Some(picked))
@@ -121,8 +128,7 @@ async fn pick_runtime_for_types(
 
 fn local_shadows_picked(
     picked: &PackageVersion,
-    alias: &str,
-    local_version: Option<&str>,
+    local_target: Option<&LocalWorkspaceTarget>,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> bool {
     if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
@@ -131,8 +137,9 @@ fn local_shadows_picked(
     let exact_match = inputs.workspace_packages
         .and_then(|packages| packages.get(picked.name.as_str()))
         .is_some_and(|versions| versions.contains_key(&picked.version.to_string()));
-    let higher_or_equal = local_version
-        .filter(|_| alias == picked.name.as_str())
+    let higher_or_equal = local_target
+        .filter(|target| target.name == picked.name.as_str())
+        .map(|target| target.version.as_str())
         .map(str::parse::<node_semver::Version>)
         .and_then(Result::ok)
         .is_some_and(|local| local >= picked.version);

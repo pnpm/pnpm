@@ -884,3 +884,51 @@ fn catalog_package_newer_on_registry_than_local_saves_types() {
     assert_eq!(result["devDependencies"]["@types/scope__ws-lib"], "^1.0.0");
     drop(root);
 }
+
+#[test]
+fn local_alias_target_falls_back_when_registry_is_unavailable() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    setup(&workspace, &server.url());
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: true\n",
+    )
+    .unwrap();
+    let lib_dir = workspace.join("packages/lib");
+    let app_dir = workspace.join("packages/app");
+    fs::create_dir_all(&lib_dir).unwrap();
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(
+        lib_dir.join("package.json"),
+        json!({"name": "example", "version": "1.0.0"}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        app_dir.join("package.json"),
+        json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": {
+                "renamed": "npm:example@^1.0.0"
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let _unavailable = server
+        .mock("GET", mockito::Matcher::Regex("(?i)^/example$".to_string()))
+        .with_status(404)
+        .expect_at_least(1)
+        .create();
+    let types_lookup = server
+        .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
+        .expect(0)
+        .create();
+    add(&app_dir, &["renamed"]).assert().success();
+    let result = manifest(&app_dir);
+    assert_eq!(result["dependencies"]["renamed"], "npm:example@^1.0.0");
+    assert_eq!(result["devDependencies"], Value::Null);
+    types_lookup.assert();
+    drop(root);
+}
