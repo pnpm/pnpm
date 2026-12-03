@@ -281,9 +281,9 @@ pub fn pnpm_workspace_yaml_cannot_supply_the_login_scope() {
     assert_eq!(config.workspace_key_issues.refused, vec!["scope".to_owned()]);
 }
 
-/// `globalShims` is read only from the global config file, the pnpm home's
-/// own `pnpm-workspace.yaml`, and the `PNPM_CONFIG_GLOBAL_SHIMS` environment
-/// variable. A project file's value is ignored, so a repository cannot grant
+/// `globalShims` is read only from the global config file and the
+/// `PNPM_CONFIG_GLOBAL_SHIMS` environment variable. A
+/// `pnpm-workspace.yaml`'s value is ignored, so a repository cannot grant
 /// itself the right to run its own binaries in place of the user's global
 /// ones. See the `globalShims` section of `docs/settings/other.md`.
 #[test]
@@ -328,10 +328,10 @@ pub fn pnpm_workspace_yaml_cannot_add_a_global_shim_entry() {
     assert!(!config.global_shims.is_enabled("typescript"));
 }
 
-/// A global command anchors its config at the pnpm home, so the manifest
-/// there is one of the trusted locations the `globalShims` docs name.
+/// The pnpm home is not a source of settings, so a manifest there is
+/// refused like any other.
 #[test]
-pub fn pnpm_home_manifest_sets_global_shims() {
+pub fn pnpm_home_manifest_cannot_set_global_shims() {
     fake_env!(load_with_fake_env);
     let pnpm_home = tempdir().expect("pnpm home tempdir");
     fs::write(pnpm_home.path().join("pnpm-workspace.yaml"), "globalShims: {typescript: true}\n")
@@ -340,8 +340,8 @@ pub fn pnpm_home_manifest_sets_global_shims() {
 
     let config = load_with_fake_env(pnpm_home.path());
 
-    assert!(config.global_shims.is_enabled("typescript"));
-    assert!(config.workspace_key_issues.refused.is_empty());
+    assert!(!config.global_shims.is_enabled("typescript"));
+    assert_eq!(config.workspace_key_issues.refused, ["globalShims"]);
 }
 
 #[test]

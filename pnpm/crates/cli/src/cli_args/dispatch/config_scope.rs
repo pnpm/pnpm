@@ -32,6 +32,10 @@ impl ConfigScope {
             Self::Dir | Self::PnpmHome => CommandTarget::Project,
         };
         let anchor = if is_global { &anchors.global_config } else { &anchors.dir };
-        ConfigTarget { anchor, is_global, command_target, store_use, warnings }
+        // The pnpm home is where the user's own settings live, not a
+        // project, so its `pnpm-workspace.yaml` and the ones above it are
+        // not read.
+        let skips_workspace = matches!(self, Self::PnpmHome);
+        ConfigTarget { anchor, is_global, skips_workspace, command_target, store_use, warnings }
     }
 }

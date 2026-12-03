@@ -3,11 +3,7 @@
 //! create real symlinks / bin shims, so they are Unix-gated.
 
 #[cfg(unix)]
-use crate::_utils::{
-    append_workspace_yaml_key,
-    set_minimum_release_age,
-    without_colors,
-};
+use crate::_utils::without_colors;
 use assert_cmd::cargo::CommandCargoExt;
 use command_extra::CommandExtra;
 #[cfg(unix)]
@@ -25,27 +21,40 @@ use std::{
     process::Command,
 };
 
-/// Create the global bin directory and seed the pnpm home with the mocked
-/// registry / store / cache. A `-g` install anchors its config at the pnpm
-/// home (not the caller project), so its network + store settings must be
-/// reachable from there rather than the workspace. The registry goes in
-/// `.npmrc`; `storeDir` / `cacheDir` go in `pnpm-workspace.yaml` (pnpm reads
-/// those from the yaml, not `.npmrc`), pinning a per-test store so a build's
-/// side-effects cache can't leak across runs.
+/// Create the global bin directory and seed the mocked registry / store /
+/// cache. A `-g` install anchors its config at the pnpm home (not the caller
+/// project), so its registry goes in the pnpm home's `.npmrc`. `storeDir` /
+/// `cacheDir` go in the global `config.yaml` of [`with_global_env`], pinning
+/// a per-test store so a build's side-effects cache can't leak across runs.
 #[cfg(unix)]
 pub(crate) fn prepare_global_home(pnpm_home: &Path, npmrc_info: &AddMockedRegistry) {
     fs::create_dir_all(pnpm_home.join("bin")).expect("create global bin dir");
     fs::write(pnpm_home.join(".npmrc"), format!("registry={}\n", npmrc_info.mock_instance.url()))
         .expect("seed the pnpm-home npmrc");
-    fs::write(
-        pnpm_home.join("pnpm-workspace.yaml"),
-        format!(
-            "storeDir: {}\ncacheDir: {}\n",
-            npmrc_info.store_dir.display(),
-            npmrc_info.cache_dir.display(),
-        ),
+    let config_yaml = global_config_yaml(pnpm_home);
+    fs::create_dir_all(config_yaml.parent().expect("config parent")).expect("create config home");
+    fs::write(config_yaml, global_store_settings(npmrc_info)).expect("seed the global config");
+}
+
+/// The `config.yaml` lines with which [`prepare_global_home`] pins the store
+/// and cache.
+#[cfg(unix)]
+pub(crate) fn global_store_settings(npmrc_info: &AddMockedRegistry) -> String {
+    format!(
+        "storeDir: {}\ncacheDir: {}\n",
+        npmrc_info.store_dir.display(),
+        npmrc_info.cache_dir.display(),
     )
-    .expect("seed the pnpm-home workspace yaml");
+}
+
+/// Append `yaml` to the global `config.yaml` that [`prepare_global_home`]
+/// seeds.
+#[cfg(unix)]
+pub(crate) fn append_global_config(pnpm_home: &Path, yaml: &str) {
+    let path = global_config_yaml(pnpm_home);
+    let mut config = fs::read_to_string(&path).expect("read the global config");
+    config.push_str(yaml);
+    fs::write(path, config).expect("write the global config");
 }
 
 /// Anchor `command` at `workspace` with `PNPM_HOME` set and the global bin
@@ -96,13 +105,10 @@ fn global_install_links_approved_agent_skill_into_home() {
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
 
-    let config_home = pnpm_home.join("config-home").join("pnpm");
-    fs::create_dir_all(&config_home).expect("create config home");
-    fs::write(
-        config_home.join("config.yaml"),
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/with-agent-skills':\n      skills: true\n",
-    )
-    .expect("write global config");
+    );
     fs::create_dir_all(pnpm_home.join(".claude").join("skills")).expect("create agent dir");
 
     global_command(&workspace, &pnpm_home)
@@ -267,13 +273,10 @@ fn global_permissions_migrate_effective_policy_and_keep_both_capabilities() {
         "allowBuilds:\n  undecided-build: false\npermissions:\n  undecided-build: {build: 'set this to true or false'}\n  denied: {build: true, skills: true}\n",
     )
     .expect("write legacy policy");
-    let config_path = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
-    fs::write(
-        &config_path,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    denied: {build: false, skills: false}\n",
-    )
-    .expect("write recorded policy");
+    );
 
     let output = run_global_prompt(
         &workspace,
@@ -283,7 +286,7 @@ fn global_permissions_migrate_effective_policy_and_keep_both_capabilities() {
     );
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
 
-    let config = fs::read_to_string(config_path).expect("read global config");
+    let config = fs::read_to_string(global_config_yaml(&pnpm_home)).expect("read global config");
     let config: serde_json::Value = serde_saphyr::from_str(&config).expect("read global policy");
     let permissions = &config["globalPackagesConfig"]["permissions"];
     assert_eq!(permissions["denied"], serde_json::json!({"build": false, "skills": false}));
@@ -345,13 +348,10 @@ fn global_build_approval_links_the_skills_the_build_creates() {
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
     fs::create_dir_all(pnpm_home.join(".claude/skills")).expect("create agent dir");
-    let config_path = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
-    fs::write(
-        &config_path,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    built-skill:\n      skills: true\n",
-    )
-    .expect("write global config");
+    );
     let source = root.path().join("built-skill");
     fs::create_dir_all(&source).expect("create package source");
     fs::write(
@@ -404,13 +404,10 @@ fn global_add_prompts_for_pending_skills() {
     )
     .expect("write build script");
     fs::write(package.join("skills/guide/SKILL.md"), "# guide").expect("write package skill");
-    let config_path = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
-    fs::write(
-        &config_path,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
-    )
-    .expect("write global config");
+    );
 
     let output = run_global_prompt(
         &workspace,
@@ -423,7 +420,7 @@ fn global_add_prompts_for_pending_skills() {
     assert!(stdout.contains("Choose which packages to approve"), "{stdout}");
     assert!(stdout.contains("with-build-and-skills  skills"), "{stdout}");
     assert!(stdout.contains("with-build-and-skills (local)  build"), "{stdout}");
-    let config = fs::read_to_string(config_path).expect("read global config");
+    let config = fs::read_to_string(global_config_yaml(&pnpm_home)).expect("read global config");
     assert!(config.contains("build: true"), "{config}");
     assert!(config.contains("skills: true"), "{config}");
     let group =
@@ -470,13 +467,10 @@ fn global_update_prompts_for_pending_skills_of_an_unchanged_group() {
         CommandTempCwd::init().add_mocked_registry();
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let config_path = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
-    fs::write(
-        &config_path,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
-    )
-    .expect("write global config");
+    );
     global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", "@pnpm.e2e/with-agent-skills"])
         .assert()
@@ -493,7 +487,7 @@ fn global_update_prompts_for_pending_skills_of_an_unchanged_group() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
     assert!(stdout.contains("@pnpm.e2e/with-agent-skills  skills"), "{stdout}");
-    let config = fs::read_to_string(config_path).expect("read global config");
+    let config = fs::read_to_string(global_config_yaml(&pnpm_home)).expect("read global config");
     assert!(config.contains("skills: true"), "{config}");
     assert!(
         !symlink_entries(&skills_dir).is_empty(),
@@ -791,13 +785,10 @@ fn global_add_does_not_publish_skills_or_summary_for_failed_activation() {
         CommandTempCwd::init().add_mocked_registry();
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let config_path = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_path.parent().expect("config parent")).expect("create config home");
-    fs::write(
-        config_path,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    alpha: {skills: true}\n    beta: {skills: true}\n",
-    )
-    .expect("approve both skills");
+    );
     let skill_dir = pnpm_home.join(".claude/skills");
     fs::create_dir_all(&skill_dir).expect("create agent directory");
     let selectors = ["alpha", "beta"].map(|name| {
@@ -866,15 +857,9 @@ fn global_add_creates_a_missing_global_bin_dir() {
     fs::create_dir_all(&pnpm_home).expect("create the pnpm home");
     fs::write(pnpm_home.join(".npmrc"), format!("registry={}\n", npmrc_info.mock_instance.url()))
         .expect("seed the pnpm-home npmrc");
-    fs::write(
-        pnpm_home.join("pnpm-workspace.yaml"),
-        format!(
-            "storeDir: {}\ncacheDir: {}\n",
-            npmrc_info.store_dir.display(),
-            npmrc_info.cache_dir.display(),
-        ),
-    )
-    .expect("seed the pnpm-home workspace yaml");
+    let config_yaml = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_yaml.parent().expect("config parent")).expect("create config home");
+    fs::write(config_yaml, global_store_settings(&npmrc_info)).expect("seed the global config");
 
     global_command(&workspace, &pnpm_home)
         .with_arg("add")
@@ -1078,20 +1063,21 @@ fn global_add_installs_standalone_package_files_without_scripts() {
     fs::write(&bundled_node_gyp, "").expect("write bundled node-gyp");
     fs::create_dir_all(pnpm_home.join("bin")).expect("create global bin dir");
     // Pin a per-test store/cache so `add -g` cannot read from or write to the
-    // developer/CI machine's default global store. The global install anchors
-    // its config at the pnpm home, so seed the store/cache there (as
-    // `prepare_global_home` does).
+    // developer/CI machine's default global store (as `prepare_global_home`
+    // does).
     let store_dir = root.path().join("pacquet-store");
     let cache_dir = root.path().join("pacquet-cache");
+    let config_yaml = global_config_yaml(&pnpm_home);
+    fs::create_dir_all(config_yaml.parent().expect("config parent")).expect("create config home");
     fs::write(
-        pnpm_home.join("pnpm-workspace.yaml"),
+        config_yaml,
         format!(
             "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\nignoreScripts: false\n",
             store_dir.display(),
             cache_dir.display(),
         ),
     )
-    .expect("seed the pnpm-home workspace yaml");
+    .expect("seed the global config");
     let global_pkg_dir = pnpm_home.join("global").join("v11");
     fs::create_dir_all(&global_pkg_dir).expect("create global package dir");
     fs::write(global_pkg_dir.join("pnpm-workspace.yaml"), "dangerouslyAllowAllBuilds: true\n")
@@ -1158,7 +1144,11 @@ fn global_add_persists_build_approvals_to_the_global_config() {
         .expect("the build decision should persist to the global config");
     assert_eq!(
         config_yaml,
-        "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n",
+        format!(
+            "{}{}",
+            global_store_settings(&npmrc_info),
+            "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n"
+        ),
     );
     assert!(!global_pkg_dir.join("pnpm-workspace.yaml").exists());
 
@@ -1291,7 +1281,11 @@ fn global_all_keeps_a_legacy_denial(command: &str) {
     );
     assert_eq!(
         fs::read_to_string(global_config_yaml(&pnpm_home)).expect("read the global config"),
-        "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n    '@pnpm.e2e/pre-and-postinstall-scripts-example':\n      build: false\n",
+        format!(
+            "{}{}",
+            global_store_settings(&npmrc_info),
+            "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n    '@pnpm.e2e/pre-and-postinstall-scripts-example':\n      build: false\n"
+        ),
     );
 
     drop(npmrc_info);
@@ -1308,13 +1302,10 @@ fn global_add_runs_the_builds_global_packages_allows() {
     let pnpm_home = root.path().join("pnpm-home");
     let global_pkg_dir = pnpm_home.join("global").join("v11");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let config_yaml = global_config_yaml(&pnpm_home);
-    fs::create_dir_all(config_yaml.parent().unwrap()).expect("create the global config dir");
-    fs::write(
-        &config_yaml,
+    append_global_config(
+        &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n",
-    )
-    .expect("write the global config");
+    );
 
     global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", "@pnpm.e2e/install-script-example@1.0.0"])
@@ -1381,7 +1372,11 @@ fn approve_builds_global_moves_the_decisions_of_the_global_packages_dir() {
 
     assert_eq!(
         fs::read_to_string(global_config_yaml(&pnpm_home)).expect("read the global config"),
-        "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n    '@pnpm.e2e/legacy-decision':\n      build: false\n",
+        format!(
+            "{}{}",
+            global_store_settings(&npmrc_info),
+            "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n    '@pnpm.e2e/legacy-decision':\n      build: false\n"
+        ),
     );
     assert_eq!(
         fs::read_to_string(&legacy_yaml).expect("read the legacy file"),
@@ -1701,15 +1696,7 @@ fn global_commands_read_group_lockfiles_when_the_lockfile_setting_is_off() {
 
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    fs::write(
-        pnpm_home.join("pnpm-workspace.yaml"),
-        format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\nlockfile: false\n",
-            npmrc_info.store_dir.display(),
-            npmrc_info.cache_dir.display(),
-        ),
-    )
-    .expect("disable the lockfile setting");
+    append_global_config(&pnpm_home, "enableGlobalVirtualStore: false\nlockfile: false\n");
 
     global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", "@pnpm.e2e/pkg-with-1-dep@100.0.0"])
@@ -1849,10 +1836,10 @@ fn global_update_latest_upgrades_npm_aliases_and_runtimes_across_majors_without_
 
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let yaml_path = pnpm_home.join("pnpm-workspace.yaml");
-    let yaml = fs::read_to_string(&yaml_path).expect("read workspace yaml");
-    fs::write(&yaml_path, format!("{yaml}nodeDownloadMirrors:\n  rc: '{}/'\n", node_server.url()))
-        .expect("write workspace yaml with node mirror");
+    append_global_config(
+        &pnpm_home,
+        &format!("nodeDownloadMirrors:\n  rc: '{}/'\n", node_server.url()),
+    );
 
     npmrc_info.set_dist_tag("@pnpm.e2e/multi-version-a", "1.0.0", "latest");
     global_command(&workspace, &pnpm_home)
@@ -2510,10 +2497,13 @@ fn prepare_immature_global_update(workspace: &Path, pnpm_home: &Path) {
     };
     fs::write(&manifest_path, manifest).expect("write the group manifest");
     // A cutoff further back than every mock release makes 2.1.0 immature.
-    for dir in [pnpm_home, workspace] {
-        set_minimum_release_age(dir, 60 * 24 * 365 * 100);
-        append_workspace_yaml_key(dir, "minimumReleaseAgeStrict", true);
-    }
+    append_global_config(
+        pnpm_home,
+        &format!(
+            "globalPackagesConfig:\n  minimumReleaseAge: {}\n  minimumReleaseAgeStrict: true\n",
+            60 * 24 * 365 * 100,
+        ),
+    );
 }
 
 #[cfg(unix)]
@@ -2615,6 +2605,41 @@ fn global_update_requires_approval_for_the_immature_version() {
     );
 
     drop((root, npmrc_info));
+}
+
+/// A `pnpm-workspace.yaml` in the pnpm home is not a settings file. A global
+/// install reports it once and keeps the store the global `config.yaml` names.
+#[cfg(unix)]
+#[test]
+fn global_add_reports_and_ignores_the_pnpm_home_workspace_yaml() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpm_home = root.path().join("pnpm-home");
+    prepare_global_home(&pnpm_home, &npmrc_info);
+    let ignored_store = root.path().join("ignored-store");
+    fs::write(
+        pnpm_home.join("pnpm-workspace.yaml"),
+        format!("storeDir: {}\n", ignored_store.display()),
+    )
+    .expect("write the pnpm-home workspace yaml");
+
+    let output = global_command(&workspace, &pnpm_home)
+        .with_args(["add", "-g", "@pnpm.e2e/foo"])
+        .output()
+        .expect("run add -g");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}\n{stderr}");
+    let all = format!("{stdout}{stderr}");
+    assert_eq!(
+        all.matches("pnpm-workspace.yaml is ignored. Move the settings of global packages under globalPackagesConfig").count(),
+        1,
+        "{all}",
+    );
+    assert!(!ignored_store.exists(), "the ignored storeDir must not be used");
+    assert!(npmrc_info.store_dir.exists(), "the configured store must be used");
+
+    drop(root);
 }
 
 #[cfg(unix)]

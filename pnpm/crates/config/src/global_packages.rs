@@ -4,11 +4,17 @@
 use crate::{
     CommandTarget,
     Config,
+    EnvVar,
     ExplicitPaths,
+    GLOBAL_CONFIG_YAML_FILENAME,
+    GetHomeDir,
+    WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
     collect_explicit_settings,
+    default_pnpm_home_dir,
     note_declared_registries,
 };
+use std::path::Path;
 
 /// The settings `globalPackagesConfig` names that a global group install does not
 /// apply. The group config drops them so that a caller's project cannot
@@ -16,39 +22,20 @@ use crate::{
 pub const GLOBAL_PACKAGES_UNSUPPORTED_KEYS: &[&str] =
     &["catalog", "catalogs", "overrides", "packageExtensions", "patchedDependencies"];
 
-/// The settings that decide which lifecycle scripts run and which agent
-/// skills link.
-const BUILD_POLICY_KEYS: &[&str] =
-    &["allowBuilds", "dangerouslyAllowAllBuilds", "permissions", "skills"];
-
-/// The build and agent skill policy the layers below the workspace layer
-/// set, restored over the workspace layer's own by
-/// [`Config::apply_global_packages_layer`], so a caller's project cannot
-/// approve builds or skills of the global packages.
-pub(super) struct BuildPolicy {
-    allow_builds: std::collections::HashMap<String, bool>,
-    allow_skills: std::collections::HashMap<String, crate::SkillsPermission>,
-    skills_dirs: Option<Vec<String>>,
-    dangerously_allow_all_builds: bool,
-    explicit_settings: Vec<(String, serde_json::Value)>,
-}
-
 impl Config {
     /// Apply [`Config::global_packages_config`] when the command acts on the global
-    /// packages, in the slot of the workspace layer. Relative paths resolve
-    /// against [`Config::dir`], as the rest of the global `config.yaml` does.
-    /// `below_workspace` is [`Config::global_packages_build_policy`], taken
-    /// before the workspace layer applied.
+    /// packages, in the slot of the workspace layer, which such a command
+    /// does not read; see [`Config::skips_workspace`]. Relative paths
+    /// resolve against [`Config::dir`], as the rest of the global
+    /// `config.yaml` does.
     pub(super) fn apply_global_packages_layer(
         &mut self,
-        below_workspace: Option<BuildPolicy>,
         explicit: &mut ExplicitPaths,
         declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
     ) {
-        let Some(below_workspace) = below_workspace else {
+        if self.cli.command_target != CommandTarget::GlobalPackages {
             return;
-        };
-        self.restore_build_policy(below_workspace);
+        }
         let Some(settings) = self.global_packages_config.as_deref().cloned() else {
             return;
         };
@@ -64,36 +51,36 @@ impl Config {
         self.workspace_dir = saved_workspace_dir;
     }
 
-    /// The build policy so far, for a command that acts on the global packages.
-    pub(super) fn global_packages_build_policy(&self) -> Option<BuildPolicy> {
-        (self.cli.command_target == CommandTarget::GlobalPackages).then(|| BuildPolicy {
-            allow_builds: self.allow_builds.clone(),
-            allow_skills: self.allow_skills.clone(),
-            skills_dirs: self.skills_dirs.clone(),
-            dangerously_allow_all_builds: self.dangerously_allow_all_builds,
-            explicit_settings: BUILD_POLICY_KEYS
-                .iter()
-                .filter_map(|key| {
-                    self.explicit_settings
-                        .get(*key)
-                        .map(|value| ((*key).to_string(), value.clone()))
-                })
-                .collect(),
-        })
-    }
-
-    /// Replace the workspace layer's build policy with `policy`, the one of
-    /// the layers below it. The global install fills in the decisions of the
-    /// global packages directory's `pnpm-workspace.yaml` beneath every layer.
-    fn restore_build_policy(&mut self, policy: BuildPolicy) {
-        self.allow_builds = policy.allow_builds;
-        self.allow_skills = policy.allow_skills;
-        self.skills_dirs = policy.skills_dirs;
-        self.dangerously_allow_all_builds = policy.dangerously_allow_all_builds;
-        for key in BUILD_POLICY_KEYS {
-            self.explicit_settings.remove(*key);
+    /// Warn that a `pnpm-workspace.yaml` in the pnpm home no longer applies
+    /// to the global packages, so a setting such as `storeDir` the user kept
+    /// there is not lost silently.
+    pub(super) fn warn_about_pnpm_home_workspace_yaml<Sys: EnvVar + GetHomeDir>(
+        &mut self,
+        start_dir: &Path,
+    ) {
+        if self.cli.command_target != CommandTarget::GlobalPackages
+            || default_pnpm_home_dir::<Sys>().as_deref() != Some(start_dir)
+        {
+            return;
         }
-        self.explicit_settings.extend(policy.explicit_settings);
+        let manifest = start_dir.join(WORKSPACE_MANIFEST_FILENAME);
+        if !manifest.is_file() {
+            return;
+        }
+        let config_file = self.config_dir
+            .as_deref()
+            .map_or_else(
+                || GLOBAL_CONFIG_YAML_FILENAME.to_string(),
+                |dir| {
+                    dir.join(GLOBAL_CONFIG_YAML_FILENAME)
+                        .display()
+                        .to_string()
+                },
+            );
+        self.npmrc_warnings.push(format!(
+            "{} is ignored. Move the settings of global packages under globalPackagesConfig in {config_file}, and machine settings such as storeDir to its top level.",
+            manifest.display(),
+        ));
     }
 
     fn warn_about_unsupported_global_packages_keys(&mut self, settings: &WorkspaceSettings) {

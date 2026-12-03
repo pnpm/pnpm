@@ -325,7 +325,7 @@ A package that is not installed globally at all can still get a dispatching comm
 
 :::note
 
-`globalShims` is deliberately not read from a project's `pnpm-workspace.yaml`. It is read only from the global configuration file, the pnpm home directory's own `pnpm-workspace.yaml`, and the environment. See the [setting's documentation](./settings/other.md#globalshims) for details.
+`globalShims` is deliberately not read from a `pnpm-workspace.yaml`. It is read only from the global configuration file and the environment. See the [setting's documentation](./settings/other.md#globalshims) for details.
 
 :::
 
@@ -348,7 +348,7 @@ This registers the package's `bin` entries so they can be invoked from anywhere.
 
 Global packages use the [global configuration](./configuring.md#global-configuration). To change a setting only for global packages, set it under [`globalPackagesConfig`](./configuring.md#settings-for-global-packages) in the global `config.yaml`.
 
-`pnpm add -g` and `pnpm update -g` do not read the caller project's `pnpm-workspace.yaml`, even when `PNPM_CONFIG_WORKSPACE_DIR` points at that project.
+Commands that act on global packages, such as `pnpm add -g` and `pnpm update -g`, read no `pnpm-workspace.yaml`. They ignore the caller project's file, even when `PNPM_CONFIG_WORKSPACE_DIR` points at that project. They also ignore a `pnpm-workspace.yaml` in the pnpm home directory and print a warning if one exists.
 
 ## Global package approval
 

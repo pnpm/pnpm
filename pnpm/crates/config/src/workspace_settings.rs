@@ -8,15 +8,12 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    MachineSettings,
     Path,
     PathBuf,
     TrustedSettings,
     WorkspaceSettings,
     collect_explicit_settings,
     collect_explicit_trusted_settings,
-    default_pnpm_home_dir,
-    naming_cases::to_camel_case,
     note_declared_registries,
     resolve_configured_state_dir,
     workspace_yaml::read_workspace_document,
@@ -35,7 +32,6 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        let below_workspace = self.global_packages_build_policy();
         // Capture the "did yaml set this field" booleans *before*
         // applying yaml so the GVS derivation downstream can tell apart
         // user-pinned values from SmartDefault fallbacks. Without these
@@ -99,7 +95,7 @@ impl Config {
                 )?;
             }
         }
-        self.apply_global_packages_layer(below_workspace, explicit, declared_registries);
+        self.apply_global_packages_layer(explicit, declared_registries);
         Ok(())
     }
 
@@ -143,7 +139,7 @@ impl Config {
             self.node_download_mirrors.insert("release".to_string(), release_mirror);
         }
         if !is_dlx {
-            self.finish_project_workspace_settings::<Sys>(base_dir)?;
+            self.finish_project_workspace_settings(base_dir)?;
         }
         Ok(())
     }
@@ -164,30 +160,12 @@ impl Config {
         }
     }
 
-    fn finish_project_workspace_settings<Sys: EnvVar + GetHomeDir>(
+    fn finish_project_workspace_settings(
         &mut self,
         base_dir: &Path,
     ) -> Result<(), LoadWorkspaceYamlError> {
-        if default_pnpm_home_dir::<Sys>().as_deref() == Some(base_dir) {
-            self.apply_pnpm_home_global_shims::<Sys>(base_dir)?;
-        }
         if let Some(overrides) = self.overrides.as_mut() {
             crate::override_version_references::resolve_version_references(overrides, base_dir)?;
-        }
-        Ok(())
-    }
-
-    /// A global command anchors its config at the pnpm home, whose
-    /// `pnpm-workspace.yaml` the user owns, so `globalShims` is read from it.
-    fn apply_pnpm_home_global_shims<Sys: EnvVar>(
-        &mut self,
-        pnpm_home: &Path,
-    ) -> Result<(), LoadWorkspaceYamlError> {
-        self.workspace_key_issues.refused.retain(|key| to_camel_case(key) != "globalShims");
-        if let Some(global_shims) =
-            MachineSettings::load_pnpm_home_global_shims::<Sys>(pnpm_home, self.settings_read)?
-        {
-            self.global_shims.apply(&global_shims);
         }
         Ok(())
     }
@@ -264,18 +242,16 @@ impl Config {
         // makes the flag mean "standalone project": with no workspace dir
         // there is no shared lockfile, no sibling projects, and no
         // `pnpm-workspace.yaml` settings layer. Only the flag reaches
-        // this far; see [`Config::ignore_workspace`].
+        // this far; see [`Config::ignore_workspace`]. A global packages
+        // command stops it too; see [`Config::skips_workspace`].
         let env_workspace_dir = pnpm_workspace::WORKSPACE_DIR_ENV_VARS
             .iter()
             .copied()
             .map(Sys::var_os)
             .find_map(|variable| variable.filter(|value| !value.is_empty()))
             .map(PathBuf::from);
-        let workspace_yaml = if self.ignore_workspace {
+        let workspace_yaml = if self.skips_workspace() {
             None
-        } else if self.limits_workspace_to_pnpm_home() {
-            WorkspaceSettings::read_at(start_dir, self.settings_read)?
-                .map(|settings| (start_dir.to_path_buf(), Some(settings)))
         } else if let Some(env_dir) = env_workspace_dir {
             Some(read_env_workspace_yaml::<Sys>(env_dir, self.settings_read)?)
         } else {

@@ -115,16 +115,16 @@ fn environment_overrides_global_packages_settings() {
 fn a_project_manifest_cannot_set_global_packages_settings() {
     fake_env!();
     let machine = Machine::with_global_config("");
+    let project = tempdir().expect("project tempdir");
     write_file(
-        &machine.pnpm_home.path().join("pnpm-workspace.yaml"),
+        &project.path().join("pnpm-workspace.yaml"),
         "globalPackagesConfig:\n  trustPolicyExclude:\n    - from-a-project\n",
     );
     set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
 
-    let config =
-        global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
+    let config = Config::default().current::<FakeEnv>(project.path()).expect("load config");
 
-    assert_eq!(config.trust_policy_exclude, None);
+    assert_eq!(config.global_packages_config, None);
     assert_eq!(config.workspace_key_issues.refused, ["globalPackagesConfig"]);
 }
 
@@ -161,50 +161,82 @@ fn environment_overrides_the_global_packages_build_policy() {
     assert!(!config.dangerously_allow_all_builds);
 }
 
-/// The workspace layer of a global command may be a repository's, so its
-/// build policy does not reach the global packages.
+/// The settings of the global packages live in the global `config.yaml`. A
+/// `pnpm-workspace.yaml` in the pnpm home is reported and not applied.
 #[test]
-fn a_global_packages_load_drops_the_build_policy_of_the_workspace_layer() {
+fn a_global_packages_load_ignores_the_pnpm_home_workspace_yaml() {
     fake_env!();
     let machine = Machine::with_global_config("");
+    let manifest = machine.pnpm_home.path().join("pnpm-workspace.yaml");
     write_file(
-        &machine.pnpm_home.path().join("pnpm-workspace.yaml"),
-        "dangerouslyAllowAllBuilds: true\nallowBuilds:\n  esbuild: true\n",
+        &manifest,
+        "storeDir: ./from-pnpm-home\nregistry: http://127.0.0.1:1/\ndangerouslyAllowAllBuilds: true\n\
+         allowBuilds:\n  esbuild: true\nskills:\n  dirs:\n    - .claude/skills\nglobalShims: false\n",
     );
-    set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
+    set_fake_env(&[
+        ("XDG_CONFIG_HOME", machine.xdg_config_home()),
+        (
+            "PNPM_HOME",
+            machine.pnpm_home
+                .path()
+                .to_str()
+                .expect("UTF-8 path"),
+        ),
+    ]);
 
     let config =
         global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
 
+    assert_eq!(config.workspace_dir, None);
+    assert_eq!(config.registry, NPM_DEFAULT_REGISTRY);
     assert!(!config.dangerously_allow_all_builds);
     assert!(config.allow_builds.is_empty());
+    assert_eq!(config.skills_dirs, None);
+    assert!(!config.global_shims.dispatches_nothing());
+    assert!(!config.explicit_settings.contains_key("storeDir"));
+    assert_eq!(
+        config.npmrc_warnings,
+        [format!(
+            "{} is ignored. Move the settings of global packages under globalPackagesConfig in {}, and machine settings such as storeDir to its top level.",
+            manifest.display(),
+            machine.xdg
+                .path()
+                .join("pnpm")
+                .join("config.yaml")
+                .display(),
+        )],
+    );
 }
 
+/// The warning names the pnpm home's file only. A global command that falls
+/// back to another anchor does not report the workspace there.
 #[test]
-fn a_global_packages_load_drops_the_skill_policy_of_the_workspace_layer() {
+fn a_global_packages_load_reports_only_the_pnpm_home_workspace_yaml() {
     fake_env!();
     let machine = Machine::with_global_config("");
-    write_file(
-        &machine.pnpm_home.path().join("pnpm-workspace.yaml"),
-        "permissions:\n  some-skills: {skills: true}\nskills:\n  dirs:\n    - .claude/skills\n",
-    );
-    set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
+    let elsewhere = tempdir().expect("anchor tempdir");
+    write_file(&elsewhere.path().join("pnpm-workspace.yaml"), "registry: http://127.0.0.1:1/\n");
+    set_fake_env(&[
+        ("XDG_CONFIG_HOME", machine.xdg_config_home()),
+        (
+            "PNPM_HOME",
+            machine.pnpm_home
+                .path()
+                .to_str()
+                .expect("UTF-8 path"),
+        ),
+    ]);
 
-    let config =
-        global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
+    let config = global_packages_load().current::<FakeEnv>(elsewhere.path()).expect("load config");
 
-    assert!(config.allow_skills.is_empty());
-    assert_eq!(config.skills_dirs, None);
+    assert_eq!(config.registry, NPM_DEFAULT_REGISTRY);
+    assert!(config.npmrc_warnings.is_empty());
 }
 
 #[test]
 fn a_global_packages_load_keeps_the_top_level_build_policy() {
     fake_env!();
     let machine = Machine::with_global_config("dangerouslyAllowAllBuilds: true\n");
-    write_file(
-        &machine.pnpm_home.path().join("pnpm-workspace.yaml"),
-        "dangerouslyAllowAllBuilds: false\n",
-    );
     set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
 
     let config =

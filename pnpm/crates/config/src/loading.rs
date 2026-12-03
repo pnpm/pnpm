@@ -133,11 +133,13 @@ impl Config {
         }
     }
 
-    // Global commands must not take settings from a caller project's
-    // workspace, including one named by `PNPM_CONFIG_WORKSPACE_DIR`: a
-    // project could otherwise redirect the user's registry and build policy.
-    pub(super) fn limits_workspace_to_pnpm_home(&self) -> bool {
-        self.cli.command_target == crate::CommandTarget::GlobalPackages
+    /// Whether the load reads no `pnpm-workspace.yaml` at all. A command
+    /// that acts on the global packages takes its settings from the global
+    /// `config.yaml` only: a caller's project, including one named by
+    /// `PNPM_CONFIG_WORKSPACE_DIR`, could otherwise redirect the user's
+    /// registry and build policy.
+    pub(super) fn skips_workspace(&self) -> bool {
+        self.ignore_workspace || self.cli.command_target == crate::CommandTarget::GlobalPackages
     }
 
     /// The workspace root the directory tree places, without reading its
@@ -146,14 +148,8 @@ impl Config {
         &self,
         start_dir: &std::path::Path,
     ) -> Option<(std::path::PathBuf, Option<WorkspaceSettings>)> {
-        if self.ignore_workspace {
+        if self.skips_workspace() {
             return None;
-        }
-        if self.limits_workspace_to_pnpm_home() {
-            return start_dir
-                .join(crate::workspace_yaml::WORKSPACE_MANIFEST_FILENAME)
-                .is_file()
-                .then(|| (start_dir.to_path_buf(), None));
         }
         pnpm_workspace::WORKSPACE_DIR_ENV_VARS
             .iter()
@@ -207,6 +203,7 @@ impl Config {
         // only the CLI-seeded value suppresses the search.
         self.workspace_search_skipped = self.ignore_workspace;
         let workspace_yaml = self.resolve_workspace_yaml::<Sys>(start_dir)?;
+        self.warn_about_pnpm_home_workspace_yaml::<Sys>(start_dir);
 
         let AuthSources { mut npmrc_auth, trusted_auth } = self.read_auth_sources::<Sys>(
             start_dir,
