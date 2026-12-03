@@ -64,9 +64,9 @@ impl Config {
             return;
         }
         let manifest = start_dir.join(WORKSPACE_MANIFEST_FILENAME);
-        if !manifest.is_file() {
+        let Ok(text) = std::fs::read_to_string(&manifest) else {
             return;
-        }
+        };
         let config_file = match self.config_dir.as_deref() {
             Some(dir) => dir
                 .join(GLOBAL_CONFIG_YAML_FILENAME)
@@ -74,8 +74,12 @@ impl Config {
                 .to_string(),
             None => GLOBAL_CONFIG_YAML_FILENAME.to_string(),
         };
+        let ignored_keys = match top_level_keys(&text) {
+            Some(keys) if !keys.is_empty() => format!(" It sets {}.", keys.join(", ")),
+            _ => String::new(),
+        };
         self.npmrc_warnings.push(format!(
-            "{} is ignored. Move the settings of global packages under globalPackagesConfig in {config_file}, and machine settings such as storeDir to its top level.",
+            "{} is ignored.{ignored_keys} Move the settings of global packages under globalPackagesConfig in {config_file}, and machine settings such as storeDir to its top level.",
             manifest.display(),
         ));
     }
@@ -99,4 +103,12 @@ impl Config {
             ));
         }
     }
+}
+
+/// The top-level keys of a YAML mapping, in file order, or `None` when
+/// `text` is not one.
+fn top_level_keys(text: &str) -> Option<Vec<String>> {
+    serde_saphyr::from_str::<indexmap::IndexMap<String, serde::de::IgnoredAny>>(text)
+        .ok()
+        .map(|mapping| mapping.into_keys().collect())
 }

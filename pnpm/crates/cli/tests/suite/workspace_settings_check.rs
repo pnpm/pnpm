@@ -442,11 +442,8 @@ fn a_global_command_warns_under_a_satisfied_pin() {
 
     assert_success(&output);
     let stderr = stderr(&output);
-    assert_contains(&stderr, "pnpm-workspace.yaml is ignored.");
-    assert!(
-        !stderr.contains("minimumReleaseAg"),
-        "the pnpm home's file must not be read: {stderr}",
-    );
+    assert_contains(&stderr, "pnpm-workspace.yaml is ignored. It sets minimumReleaseAg.");
+    assert!(!stderr.contains("not recognized"), "the pnpm home's file must not be read: {stderr}");
     assert!(
         !stderr.contains("projectUnknownKey"),
         "caller project's pnpm-workspace.yaml must not be read on --global: {stderr}",

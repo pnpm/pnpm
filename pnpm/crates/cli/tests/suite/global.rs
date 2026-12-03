@@ -2630,7 +2630,10 @@ fn global_add_reports_and_ignores_the_pnpm_home_workspace_yaml() {
     assert!(output.status.success(), "{stdout}\n{stderr}");
     let all = format!("{stdout}{stderr}");
     assert_eq!(
-        all.matches("pnpm-workspace.yaml is ignored. Move the settings of global packages under globalPackagesConfig").count(),
+        all.matches(
+            "pnpm-workspace.yaml is ignored. It sets storeDir. Move the settings of global packages"
+        )
+        .count(),
         1,
         "{all}",
     );

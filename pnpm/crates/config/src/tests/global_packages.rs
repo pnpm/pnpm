@@ -197,7 +197,7 @@ fn a_global_packages_load_ignores_the_pnpm_home_workspace_yaml() {
     assert_eq!(
         config.npmrc_warnings,
         [format!(
-            "{} is ignored. Move the settings of global packages under globalPackagesConfig in {}, and machine settings such as storeDir to its top level.",
+            "{} is ignored. It sets storeDir, registry, dangerouslyAllowAllBuilds, allowBuilds, skills, globalShims. Move the settings of global packages under globalPackagesConfig in {}, and machine settings such as storeDir to its top level.",
             manifest.display(),
             machine.xdg
                 .path()
