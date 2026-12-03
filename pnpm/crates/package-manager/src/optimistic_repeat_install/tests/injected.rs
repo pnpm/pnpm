@@ -8,6 +8,7 @@ use super::{
     isolated_included,
     record_installed,
     write_state,
+    write_state_with_pnpmfiles,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
@@ -311,4 +312,98 @@ fn recorded_injected_inputs_do_not_vouch_for_a_changed_nested_project() {
     };
     assert_eq!(decision(&pkg_b), Decision::UpToDate);
     assert_skipped_for_local_file_dependency(&decision(&changed));
+}
+
+#[test]
+fn recorded_injected_inputs_with_pnpmfile_allow_dedicated_repeat_install_off_tokio() {
+    let dir = tempdir().unwrap();
+    let workspace_root = dir.path();
+    let sibling_dir = workspace_root.join("pkg-a");
+    fs::create_dir_all(&sibling_dir).unwrap();
+    let lockfile = v13_lockfile()
+        .replace(
+            "packages:\n\n  pkg-a@file:pkg-a:\n    resolution: {directory: pkg-a, type: directory}\n\nsnapshots:\n\n  pkg-a@file:pkg-a: {}",
+            "packages:\n\n  is-positive@1.0.0:\n    integrity: sha512-AAAA\n\n  pkg-a@file:pkg-a:\n    resolution: {directory: pkg-a, type: directory}\n    dependencies:\n      is-positive:\n        specifier: 1.0.0\n        version: 1.0.0",
+        );
+    fs::write(workspace_root.join(Lockfile::FILE_NAME), &lockfile).unwrap();
+    fs::write(
+        workspace_root.join(".pnpmfile.cjs"),
+        "module.exports = { hooks: { readPackage (pkg) { if (pkg.name === 'pkg-a') pkg.dependencies = { ...pkg.dependencies, 'is-positive': '1.0.0' }; return pkg } } }\n",
+    )
+    .unwrap();
+    fs::write(sibling_dir.join("package.json"), r#"{"name":"pkg-a","version":"1.0.0"}"#).unwrap();
+    backdate_validated_files(&sibling_dir);
+
+    let mut config = Config::new();
+    config.modules_dir = workspace_root.join("node_modules");
+    config.install_state_dir = config.modules_dir.join(".pnpm");
+    config.inject_workspace_packages = true;
+    config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
+    config.shared_workspace_lockfile = false;
+    fs::create_dir_all(&config.modules_dir).unwrap();
+    fs::create_dir_all(config.modules_dir.join("pkg-a")).unwrap();
+    fs::create_dir_all(sibling_dir.join("node_modules")).unwrap();
+    let config = config.leak();
+
+    let settings = crate::install_state::settings::current_settings(
+        config,
+        pnpm_config::NodeLinker::Isolated,
+        isolated_included(),
+        None,
+    );
+    let projects = BTreeMap::from([(
+        workspace_root.to_string_lossy().into_owned(),
+        ProjectEntry {
+            name: Some("root".into()),
+            version: Some("1.0.0".into()),
+            has_modules_dir: true,
+        },
+    )]);
+    write_state_with_pnpmfiles(
+        workspace_root,
+        backdate_validated_files(workspace_root),
+        settings,
+        projects,
+        crate::install_state::current_pnpmfiles(workspace_root, config),
+    );
+    let root_manifest = PackageManifest::from_value(
+        workspace_root.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "version": "1.0.0",
+            "dependencies": { "pkg-a": "workspace:*" },
+        }),
+    );
+    let sibling_manifest = PackageManifest::from_value(
+        sibling_dir.join("package.json"),
+        serde_json::json!({
+            "name": "pkg-a",
+            "version": "1.0.0",
+        }),
+    );
+    record_installed(workspace_root, config, &[(workspace_root.to_path_buf(), &root_manifest)]);
+
+    let lockfile = Lockfile::load_wanted_from_dir(dir.path()).expect("parse pnpm-lock.yaml");
+    let project_manifests = [(workspace_root.to_path_buf(), &root_manifest)];
+    let workspace_projects =
+        [(workspace_root.to_path_buf(), &root_manifest), (sibling_dir, &sibling_manifest)];
+    let decision =
+        super::super::check_optimistic_repeat_install(&crate::OptimisticRepeatInstallCheck {
+            workspace_root,
+            config,
+            project_manifests: crate::DeclaredManifests::new(&project_manifests),
+            is_workspace_install: true,
+            lockfile: pnpm_lockfile::MaybeLazyLockfile::Loaded(lockfile.as_ref()),
+            catalogs: &BTreeMap::default(),
+            layout: crate::RepeatInstallLayout {
+                node_linker: pnpm_config::NodeLinker::Isolated,
+                included: isolated_included(),
+                supported_architectures: None,
+            },
+            manifests: crate::RepeatInstallManifests {
+                workspace_projects: Some(&workspace_projects),
+                ..crate::RepeatInstallManifests::ON_DISK
+            },
+        });
+    assert_eq!(decision, Decision::UpToDate);
 }
