@@ -71,6 +71,31 @@ fn pick_matches_any_target_in_a_variant() {
     assert!(picked.is_some());
 }
 
+/// Node.js variants name the CPU as nodejs.org names its archives, and a
+/// host selector names it as Node.js does.
+#[test]
+fn pick_matches_a_target_spelled_as_a_nodejs_archive() {
+    for (os, host_cpu, archive_cpu) in
+        [("linux", "arm", "armv7l"), ("win32", "ia32", "x86"), ("linux", "ppc64", "ppc64le")]
+    {
+        let variants = vec![variant("node", vec![target(os, archive_cpu, None)])];
+        assert!(
+            select_platform_variant(&variants, &selector(os, host_cpu, None)).is_some(),
+            "{os}-{host_cpu} should pick the {os}-{archive_cpu} archive",
+        );
+    }
+}
+
+#[test]
+fn pick_does_not_alias_a_cpu_on_an_os_nodejs_spells_it_as_is() {
+    let variants = vec![
+        variant("linux-x86", vec![target("linux", "x86", None)]),
+        variant("aix-ppc64le", vec![target("aix", "ppc64le", None)]),
+    ];
+    assert!(select_platform_variant(&variants, &selector("linux", "ia32", None)).is_none());
+    assert!(select_platform_variant(&variants, &selector("aix", "ppc64", None)).is_none());
+}
+
 #[test]
 fn pick_returns_none_when_no_variant_matches() {
     let variants = vec![variant("darwin-arm64", vec![target("darwin", "arm64", None)])];
