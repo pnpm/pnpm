@@ -738,12 +738,57 @@ fn jsr_sources_and_direct_jsr_registry_packages_use_their_own_metadata_policy() 
 
 #[test]
 fn local_catalog_packages_do_not_trigger_a_registry_types_lookup() {
+    for status in [404, 500] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        let mut server = mockito::Server::new();
+        setup(&workspace, &server.url());
+        fs::write(
+            workspace.join("pnpm-workspace.yaml"),
+            "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: true\ncatalog:\n  '@scope/ws-lib': '^1.0.0'\n",
+        )
+        .unwrap();
+        let lib_dir = workspace.join("packages/lib");
+        let app_dir = workspace.join("packages/app");
+        fs::create_dir_all(&lib_dir).unwrap();
+        fs::create_dir_all(&app_dir).unwrap();
+        fs::write(
+            lib_dir.join("package.json"),
+            json!({"name": "@scope/ws-lib", "version": "1.2.3"}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            app_dir.join("package.json"),
+            json!({"name": "app", "version": "1.0.0"}).to_string(),
+        )
+        .unwrap();
+        let _unpublished = server
+            .mock("GET", mockito::Matcher::Regex("(?i)^/@scope%2fws-lib$".to_string()))
+            .with_status(status)
+            .expect_at_least(0)
+            .create();
+        let types_lookup = server
+            .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
+            .expect(0)
+            .create();
+        add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+        let result = manifest(&app_dir);
+        assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
+        assert_eq!(result["devDependencies"], Value::Null);
+        types_lookup.assert();
+        drop(root);
+    }
+}
+
+#[test]
+fn disabled_linking_does_not_skip_types_for_matching_local_version() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let mut server = mockito::Server::new();
+    let _package = serve_package(&mut server, "@scope/ws-lib", &json!({}));
+    let _types = serve_package(&mut server, "@types/scope__ws-lib", &json!({}));
     setup(&workspace, &server.url());
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: true\ncatalog:\n  '@scope/ws-lib': '^1.0.0'\n",
+        "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: false\ncatalog:\n  '@scope/ws-lib': '^1.0.0'\n",
     )
     .unwrap();
     let lib_dir = workspace.join("packages/lib");
@@ -752,25 +797,45 @@ fn local_catalog_packages_do_not_trigger_a_registry_types_lookup() {
     fs::create_dir_all(&app_dir).unwrap();
     fs::write(
         lib_dir.join("package.json"),
-        json!({"name": "@scope/ws-lib", "version": "1.2.3"}).to_string(),
+        json!({"name": "@scope/ws-lib", "version": "1.0.0"}).to_string(),
     )
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    let _unpublished = server
-        .mock("GET", mockito::Matcher::Regex("(?i)^/@scope%2fws-lib$".to_string()))
-        .with_status(404)
-        .expect_at_least(0)
-        .create();
-    let types_lookup = server
-        .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
-        .expect(0)
-        .create();
     add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
-    assert_eq!(result["devDependencies"], Value::Null);
-    types_lookup.assert();
+    assert_eq!(result["devDependencies"]["@types/scope__ws-lib"], "^1.0.0");
+    drop(root);
+}
+
+#[test]
+fn alias_collision_with_local_package_still_saves_types() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let _package = serve_package(&mut server, "example", &json!({}));
+    let _types = serve_package(&mut server, "@types/example", &json!({}));
+    setup(&workspace, &server.url());
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nlinkWorkspacePackages: true\n",
+    )
+    .unwrap();
+    let lib_dir = workspace.join("packages/lib");
+    let app_dir = workspace.join("packages/app");
+    fs::create_dir_all(&lib_dir).unwrap();
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(
+        lib_dir.join("package.json"),
+        json!({"name": "renamed", "version": "1.0.0"}).to_string(),
+    )
+    .unwrap();
+    fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
+        .unwrap();
+    add(&app_dir, &["renamed@npm:example@1"]).assert().success();
+    let result = manifest(&app_dir);
+    assert_eq!(result["dependencies"]["renamed"], "npm:example@^1.0.0");
+    assert_eq!(result["devDependencies"]["@types/renamed"], "npm:@types/example@^1.0.0");
     drop(root);
 }
 

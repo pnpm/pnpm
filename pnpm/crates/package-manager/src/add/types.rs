@@ -110,30 +110,32 @@ async fn pick_runtime_for_types(
     {
         Ok(Some(picked)) => picked,
         Ok(None) => return Ok(None),
-        Err(AddError::ResolveSpec(error)) if local_version.is_some() && is_not_found(&error) => {
-            return Ok(None);
-        }
+        Err(AddError::ResolveSpec(_)) if local_version.is_some() => return Ok(None),
         Err(error) => return Err(error),
     };
-    if local_shadows_picked(package_name, &picked.0.version, local_version, inputs) {
+    if local_shadows_picked(&picked.0, package_name, local_version, inputs) {
         return Ok(None);
     }
     Ok(Some(picked))
 }
 
 fn local_shadows_picked(
-    package_name: &str,
-    picked_version: &node_semver::Version,
+    picked: &PackageVersion,
+    alias: &str,
     local_version: Option<&str>,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> bool {
+    if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
+        return false;
+    }
     let exact_match = inputs.workspace_packages
-        .and_then(|packages| packages.get(package_name))
-        .is_some_and(|versions| versions.contains_key(&picked_version.to_string()));
+        .and_then(|packages| packages.get(picked.name.as_str()))
+        .is_some_and(|versions| versions.contains_key(&picked.version.to_string()));
     let higher_or_equal = local_version
+        .filter(|_| alias == picked.name.as_str())
         .map(str::parse::<node_semver::Version>)
         .and_then(Result::ok)
-        .is_some_and(|local| local >= *picked_version);
+        .is_some_and(|local| local >= picked.version);
     exact_match || higher_or_equal
 }
 
