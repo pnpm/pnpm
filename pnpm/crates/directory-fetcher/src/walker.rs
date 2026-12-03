@@ -75,11 +75,7 @@ pub(crate) fn walk_all_files_with_extra_roots(
     let mut out = FilesMap::new();
     let mut visited = HashSet::new();
     let primary_root = if allow_path_escape { None } else { Some(canonicalize_path(dir)?) };
-    let extra: Vec<PathBuf> = extra_symlink_roots
-        .iter()
-        .map(fs::canonicalize)
-        .filter_map(Result::ok)
-        .collect();
+    let extra = pnpm_fs::CanonicalTargetRoots::canonicalize_paths(extra_symlink_roots);
     let confined = primary_root
         .as_deref()
         .map(|primary| ConfinedRoots { primary, extra: &extra });
@@ -245,11 +241,8 @@ fn resolve_confined_entry(
         });
     }
     if symlinks == Symlinks::Preserve {
-        let extra: Vec<&Path> = confined.extra
-            .iter()
-            .map(PathBuf::as_path)
-            .collect();
-        let admitted = pnpm_fs::admit_internal_symlink_within(root, path, &extra)
+        let roots = pnpm_fs::CanonicalTargetRoots { primary: Some(root), extra: confined.extra };
+        let admitted = pnpm_fs::admit_internal_symlink_with_roots(root, path, roots)
             .map_err(|source| DirectoryFetcherError::Io {
                 dir: path.display().to_string(),
                 source,
@@ -328,11 +321,11 @@ pub(crate) fn resolve_paths_in_directory(
     extra_symlink_roots: &[&Path],
 ) -> Result<(), DirectoryFetcherError> {
     let root = canonicalize_path(directory)?;
+    let extra = pnpm_fs::CanonicalTargetRoots::canonicalize_paths(extra_symlink_roots);
+    let roots = pnpm_fs::CanonicalTargetRoots { primary: Some(&root), extra: &extra };
     let mut resolved_map = FilesMap::with_capacity(files_map.len());
     for (rel, original) in files_map.drain() {
-        if let Some(resolved) =
-            resolve_entry_in_directory(&root, original, symlinks, extra_symlink_roots)?
-        {
+        if let Some(resolved) = resolve_entry_in_directory(&root, original, symlinks, roots)? {
             resolved_map.insert(rel, resolved);
         }
     }
@@ -344,10 +337,10 @@ fn resolve_entry_in_directory(
     root: &Path,
     original: PathBuf,
     symlinks: Symlinks,
-    extra_symlink_roots: &[&Path],
+    roots: pnpm_fs::CanonicalTargetRoots<'_>,
 ) -> Result<Option<PathBuf>, DirectoryFetcherError> {
     if symlinks == Symlinks::Preserve && pnpm_fs::is_symlink(&original) {
-        let admitted = pnpm_fs::admit_internal_symlink_within(root, &original, extra_symlink_roots)
+        let admitted = pnpm_fs::admit_internal_symlink_with_roots(root, &original, roots)
             .map_err(|source| DirectoryFetcherError::Io {
                 dir: original.display().to_string(),
                 source,

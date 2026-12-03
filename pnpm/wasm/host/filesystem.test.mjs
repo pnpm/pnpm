@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { test } from 'node:test'
-import { TextEncoder } from 'node:util'
+import { TextDecoder, TextEncoder } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
 
 import { createWasiFilesystem } from './filesystem.mjs'
@@ -386,4 +386,26 @@ test('WASI fd_readdir validates descriptor state, capability rights, and directo
   const fileDescriptor = new DataView(memory.buffer).getUint32(16, true)
   assert.equal(wasi.fd_readdir(fileDescriptor, 1024, 96, 0n, 20), errno.ENOTDIR)
   assert.equal(wasi.fd_close(fileDescriptor), 0)
+})
+
+test('WASI fd_readdir handles guest memory offset zero and validates invalid descriptors at offset zero', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const targetDir = path.join(directory, 'offset-zero')
+  fs.mkdirSync(targetDir)
+  fs.writeFileSync(path.join(targetDir, 'a.txt'), 'ok')
+
+  assert.equal(wasi.fd_readdir(9999, 0, 96, 0n, 0), errno.EBADF)
+
+  assert.equal(wasi.path_open(3, 1, ...guestPath(targetDir), 0, 1n << 14n, 1n << 14n, 0, 16), 0)
+  const descriptor = new DataView(memory.buffer).getUint32(16, true)
+
+  assert.equal(wasi.fd_readdir(descriptor, 0, 96, 0n, 96), 0)
+  const usedAtZeroBuf = new DataView(memory.buffer).getUint32(96, true)
+  assert.equal(usedAtZeroBuf, 29)
+  const name = new TextDecoder().decode(Uint8Array.from(new Uint8Array(memory.buffer, 24, 5)))
+  assert.equal(name, 'a.txt')
+
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 0), 0)
+  assert.equal(new DataView(memory.buffer).getUint32(0, true), 29)
+  assert.equal(wasi.fd_close(descriptor), 0)
 })

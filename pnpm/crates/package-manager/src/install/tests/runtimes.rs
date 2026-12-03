@@ -341,6 +341,11 @@ async fn hoisted_node_linker_does_not_create_virtual_store_root() {
         "hoisted install must not materialize the virtual-store root at {:?}",
         dirs.virtual_store_dir,
     );
+    assert!(
+        !config.virtual_store_dir().exists(),
+        "hoisted install must not materialize the global virtual-store root at {:?}",
+        config.virtual_store_dir(),
+    );
 
     drop(dirs.dir);
 }
@@ -439,6 +444,11 @@ async fn fresh_install_hoisted_node_linker_records_modules_yaml() {
         !dirs.virtual_store_dir.exists(),
         "hoisted install must not materialize the virtual-store root at {:?}",
         dirs.virtual_store_dir,
+    );
+    assert!(
+        !config.virtual_store_dir().exists(),
+        "hoisted install must not materialize the global virtual-store root at {:?}",
+        config.virtual_store_dir(),
     );
 
     drop(dirs.dir);

@@ -304,6 +304,11 @@ discovered_workspace: None
         std::fs::symlink_metadata(&runtime_slot).is_err(),
         "runtime slot should not be materialized under --no-runtime, got {runtime_slot:?}",
     );
+    assert!(
+        std::fs::symlink_metadata(&config.global_virtual_store_dir).is_err(),
+        "global virtual store should have no slots under --no-runtime, got {:?}",
+        config.global_virtual_store_dir,
+    );
     // Neither should the direct-dep symlink under the project's
     // `node_modules/`. Same `symlink_metadata` rationale.
     let direct_dep = dirs.modules_dir.join("node");
@@ -447,6 +452,10 @@ async fn frozen_lockfile_gate_rejects_under_huge_minimum_release_age() {
     // materialization, no slot, no project-side symlink.
     let slot = dirs.project_root.join("node_modules/.pacquet/@pnpm.e2e+hello-world-js-bin@1.0.0");
     assert!(!slot.exists(), "the gate must fail before any virtual-store materialization");
+    assert!(
+        !config.global_virtual_store_dir.exists(),
+        "the gate must fail before any global virtual-store materialization",
+    );
     assert!(
         !dirs.project_root.join("node_modules/@pnpm.e2e/hello-world-js-bin").exists(),
         "the gate must fail before any project-side symlinks are created",

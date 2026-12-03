@@ -337,7 +337,7 @@ fn normalize_node_path(value: &str, workspace_root: &Path) -> String {
     let delimiter = if cfg!(windows) { ';' } else { ':' };
     let roots: Vec<PathBuf> = [
         Some(pnpm_fs::lexical_normalize(workspace_root)),
-        std::fs::canonicalize(workspace_root).ok(),
+        dunce::canonicalize(workspace_root).ok(),
     ]
     .into_iter()
     .flatten()
@@ -351,16 +351,26 @@ fn normalize_node_path(value: &str, workspace_root: &Path) -> String {
 
 fn normalize_node_path_entry(entry: &str, roots: &[PathBuf]) -> String {
     let normalized = pnpm_fs::lexical_normalize(Path::new(entry));
-    let Some(rel) = roots
+    if let Some(rel) = roots
         .iter()
         .find_map(|root| normalized.strip_prefix(root).ok())
-    else {
-        return entry.to_string();
-    };
-    if rel.as_os_str().is_empty() {
-        return "<workspace>".to_string();
+    {
+        if rel.as_os_str().is_empty() {
+            return "<workspace>".to_string();
+        }
+        return format!(
+            "<workspace>/{}",
+            rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"),
+        );
     }
-    format!("<workspace>/{}", rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"))
+    if entry == "<workspace>"
+        || entry.starts_with("<workspace>/")
+        || entry.starts_with(r"<workspace>\")
+        || entry.starts_with("<literal>:")
+    {
+        return format!("<literal>:{entry}");
+    }
+    entry.to_string()
 }
 
 fn project_output_patterns<'a>(
@@ -386,3 +396,6 @@ fn project_output_patterns<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

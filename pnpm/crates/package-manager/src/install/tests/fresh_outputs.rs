@@ -139,6 +139,10 @@ async fn install_rejects_invalid_minimum_release_age_exclude_pattern() {
         !dirs.project_root.join("node_modules/.pacquet").exists(),
         "BuildVerifiers must abort before virtual-store materialization",
     );
+    assert!(
+        !config.global_virtual_store_dir.exists(),
+        "BuildVerifiers must abort before global virtual-store materialization",
+    );
 
     drop(dirs.dir);
 }

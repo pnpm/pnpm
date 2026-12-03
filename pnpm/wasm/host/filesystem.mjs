@@ -205,7 +205,6 @@ function trackDirectoryReads (wasi, state, memory, resolveDescriptor) {
     const bufPointer = buf >>> 0
     const maxLength = bufLength >>> 0
     const usedPointer = bufused >>> 0
-    if (bufPointer === 0 || usedPointer === 0) return 0
     try {
       if (!state.descriptors.has(descriptor)) return errno.EBADF
       if (!state.readdirAllowed.has(descriptor)) return errno.ENOTCAPABLE

@@ -132,6 +132,37 @@ fn canonicalize_preserving_leaf(path: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Pre-canonicalized package and extra target roots passed to
+/// [`admit_internal_symlink_with_roots`], avoiding repeated canonicalization
+/// per symlink during a directory walk.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CanonicalTargetRoots<'a> {
+    pub primary: Option<&'a Path>,
+    pub extra: &'a [PathBuf],
+}
+
+impl CanonicalTargetRoots<'_> {
+    /// Canonicalize any existing extra roots once.
+    #[must_use]
+    pub fn canonicalize_paths(extra_roots: &[&Path]) -> Vec<PathBuf> {
+        extra_roots
+            .iter()
+            .map(fs::canonicalize)
+            .filter_map(Result::ok)
+            .collect()
+    }
+
+    fn contains(&self, canon_target: &Path) -> bool {
+        let Some(canon_root) = self.primary else {
+            return true;
+        };
+        canon_target.starts_with(canon_root)
+            || self.extra
+                .iter()
+                .any(|extra| canon_target.starts_with(extra))
+    }
+}
+
 /// Admit `symlink` when its target stays inside `pkg_dir`, returning
 /// `Ok(Err(link_target))` when the target escapes `pkg_dir`.
 pub fn admit_internal_symlink(
@@ -150,6 +181,21 @@ pub fn admit_internal_symlink_within(
     symlink: &Path,
     extra_target_roots: &[&Path],
 ) -> io::Result<Result<AdmittedSymlink, PathBuf>> {
+    let primary = fs::canonicalize(pkg_dir).ok();
+    let extra = CanonicalTargetRoots::canonicalize_paths(extra_target_roots);
+    admit_internal_symlink_with_roots(
+        pkg_dir,
+        symlink,
+        CanonicalTargetRoots { primary: primary.as_deref(), extra: &extra },
+    )
+}
+
+/// Like [`admit_internal_symlink_within`], reusing pre-canonicalized roots.
+pub fn admit_internal_symlink_with_roots(
+    pkg_dir: &Path,
+    symlink: &Path,
+    roots: CanonicalTargetRoots<'_>,
+) -> io::Result<Result<AdmittedSymlink, PathBuf>> {
     let (link_target, target_in_package) =
         match resolve_internal_link_target(symlink, pkg_dir, symlink)? {
             Ok(resolved) => resolved,
@@ -157,7 +203,7 @@ pub fn admit_internal_symlink_within(
         };
     let target_kind = match fs::canonicalize(symlink) {
         Ok(canon_target) => {
-            if !target_within_roots(&canon_target, pkg_dir, extra_target_roots) {
+            if !roots.contains(&canon_target) {
                 return Ok(Err(link_target));
             }
             match fs::metadata(&canon_target) {
@@ -170,18 +216,6 @@ pub fn admit_internal_symlink_within(
         Err(_) => return Ok(Err(link_target)),
     };
     Ok(Ok(AdmittedSymlink { link_target, target_in_package, target_kind }))
-}
-
-fn target_within_roots(canon_target: &Path, pkg_dir: &Path, extra_roots: &[&Path]) -> bool {
-    let Ok(canon_root) = fs::canonicalize(pkg_dir) else {
-        return true;
-    };
-    canon_target.starts_with(&canon_root)
-        || extra_roots
-            .iter()
-            .map(fs::canonicalize)
-            .filter_map(Result::ok)
-            .any(|extra| canon_target.starts_with(&extra))
 }
 
 /// Classify how `source_link` (placed at `dest_link` under `ctx.dest_root`)
@@ -301,3 +335,6 @@ pub fn symlink_file_or_copy(contents: &Path, original: &Path, link: &Path) -> io
 
 #[cfg(windows)]
 const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+#[cfg(all(test, unix))]
+mod tests;

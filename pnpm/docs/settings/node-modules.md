@@ -153,7 +153,9 @@ mount a modules directory with FUSE: [@pnpm/mount-modules].
 
 ### virtualStoreDir
 
-* Default: **node_modules/.pnpm**
+* Default:
+  * When `virtualStoreType` is `global` (the default): `<store-path>/links`
+  * When `virtualStoreType` is `project`: `node_modules/.pnpm`
 * Types: **path**
 
 The directory with links to the store. All direct and indirect dependencies of
@@ -169,7 +171,7 @@ Or you can set the virtual store to `.pnpm` and add it to `.gitignore`. This
 will make stacktraces cleaner as paths to dependencies will be one directory
 higher.
 
-When [`virtualStoreType`](#virtualstoretype) is `project`, `virtualStoreDir` defaults to `node_modules/.pnpm`. When `virtualStoreType` is `global` (the default), `virtualStoreDir` defaults to `<store-path>/links`, and setting `virtualStoreDir` sets the location of the global virtual store, which several projects can share. Each project still keeps its current lockfile and hidden hoisted dependencies in its own `node_modules/.pnpm`.
+When [`virtualStoreType`](#virtualstoretype) is `project`, `virtualStoreDir` defaults to `node_modules/.pnpm`. When `virtualStoreType` is `global` (the default), `virtualStoreDir` defaults to `<store-path>/links`. Unless [`globalVirtualStoreDir`](#globalvirtualstoredir) is set, setting `virtualStoreDir` sets the location of the global virtual store, which several projects can share. Each project still keeps its current lockfile and hidden hoisted dependencies in its own `node_modules/.pnpm`.
 
 ### virtualStoreDirMaxLength
 
