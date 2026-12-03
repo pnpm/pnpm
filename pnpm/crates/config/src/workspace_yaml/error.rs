@@ -35,7 +35,7 @@ pub enum LoadWorkspaceYamlError {
     #[display(r#"The "storeDir" setting in {} is not an absolute path: {store_dir:?}"#, path.display())]
     #[diagnostic(
         code(ERR_PNPM_RELATIVE_STORE_DIR),
-        help("Set it to an absolute path or to a path that starts with ~/.")
+        help("Edit that file to set an absolute path or a path that starts with ~/.")
     )]
     RelativeGlobalStoreDir { path: PathBuf, store_dir: String },
     #[display("Failed to replace env in config: {var}")]

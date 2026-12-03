@@ -74,3 +74,34 @@ fn readable_load_leaves_out_a_relative_global_store_dir() {
 
     assert_eq!(store_dir("storeDir: ../store\n"), store_dir("cacheDir: /cache\n"));
 }
+
+#[test]
+fn global_home_store_dir_without_a_home_directory_fails_the_load() {
+    set_fake_env(&[]);
+
+    let error = load_with_global_yaml("storeDir: ~/store\n", SettingsRead::All).unwrap_err();
+
+    assert!(
+        matches!(&error, LoadWorkspaceYamlError::RelativeGlobalStoreDir { .. }),
+        "unexpected error: {error:?}",
+    );
+}
+
+#[test]
+fn writable_global_store_dir_forms() {
+    use crate::is_writable_global_store_dir;
+
+    assert!(is_writable_global_store_dir("~/store"));
+    assert!(is_writable_global_store_dir(r"~\store"));
+    assert!(is_writable_global_store_dir("${PNPM_STORE_ROOT}/store"));
+    assert!(!is_writable_global_store_dir("store"));
+    assert!(!is_writable_global_store_dir("../store"));
+    assert!(!is_writable_global_store_dir(""));
+    assert!(!is_writable_global_store_dir("~"));
+    if cfg!(windows) {
+        assert!(is_writable_global_store_dir(r"C:\store"));
+        assert!(!is_writable_global_store_dir(r"\store"));
+    } else {
+        assert!(is_writable_global_store_dir("/store"));
+    }
+}

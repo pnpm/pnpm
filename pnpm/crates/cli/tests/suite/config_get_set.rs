@@ -762,6 +762,11 @@ fn relative_global_store_dir_is_rejected() {
     assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
     assert!(!global_config.exists());
 
+    let set = pnpm(&["config", "set", "--global", "--json", "store-dir", "123"]);
+    let stderr = String::from_utf8_lossy(&set.stderr);
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+    assert!(!global_config.exists());
+
     let set = pnpm(&["config", "set", "--global", "store-dir", "~/store"]);
     assert!(set.status.success(), "stderr={}", String::from_utf8_lossy(&set.stderr));
 

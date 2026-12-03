@@ -41,20 +41,25 @@ pub struct RelativeGlobalStoreDirError {
     value: String,
 }
 
-/// Refuse to write `value` as the global `storeDir` when it is relative.
+/// Refuse to write `value` as the global `storeDir` when it is relative. The
+/// YAML reader reads a number or a boolean as its text, so those are checked
+/// as text too.
 pub(super) fn reject_relative_global_store_dir(
     camel_key: &str,
     value: &Value,
     target: YamlConfigTarget,
 ) -> Result<(), RelativeGlobalStoreDirError> {
-    match value.as_str() {
-        Some(store_dir)
-            if target == YamlConfigTarget::Global
-                && camel_key == "storeDir"
-                && !is_writable_global_store_dir(store_dir) =>
-        {
-            Err(RelativeGlobalStoreDirError { value: store_dir.to_owned() })
-        }
-        _ => Ok(()),
+    if target != YamlConfigTarget::Global || camel_key != "storeDir" {
+        return Ok(());
     }
+    let store_dir = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
+        Value::Bool(flag) => flag.to_string(),
+        _ => return Ok(()),
+    };
+    if is_writable_global_store_dir(&store_dir) {
+        return Ok(());
+    }
+    Err(RelativeGlobalStoreDirError { value: store_dir })
 }

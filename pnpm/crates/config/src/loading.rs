@@ -304,13 +304,13 @@ impl Config {
 
     /// The global `config.yaml`, or none in its place when it cannot be
     /// read at all and [`Config::settings_read`] skips unreadable ones.
-    pub(super) fn load_global_settings<Sys: EnvVar>(
+    pub(super) fn load_global_settings<Sys: EnvVar + GetHomeDir>(
         &self,
     ) -> Result<Option<TrustedSettings>, LoadWorkspaceYamlError> {
         self.skip_if_unreadable(self.read_global_settings::<Sys>(), || None)
     }
 
-    fn read_global_settings<Sys: EnvVar>(
+    fn read_global_settings<Sys: EnvVar + GetHomeDir>(
         &self,
     ) -> Result<Option<TrustedSettings>, LoadWorkspaceYamlError> {
         let Some(config_dir) = self.config_dir.as_deref() else { return Ok(None) };
@@ -324,7 +324,7 @@ impl Config {
         } else {
             global_settings.substitute_env_trusted::<Sys>()?;
         }
-        global_settings.reject_relative_store_dir(config_dir, self.settings_read)?;
+        global_settings.reject_relative_store_dir::<Sys>(config_dir, self.settings_read)?;
         Ok(Some(global_settings))
     }
 

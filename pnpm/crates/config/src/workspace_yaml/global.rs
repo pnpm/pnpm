@@ -4,6 +4,7 @@ use super::{
     DroppedKeys,
     ErrorKind,
     GLOBAL_CONFIG_YAML_FILENAME,
+    GetHomeDir,
     IgnoredAny,
     IndexMap,
     LoadWorkspaceYamlError,
@@ -12,6 +13,7 @@ use super::{
     SCHEMA_DIRECTIVE_KEY,
     SystemEnv,
     TrustedSettings,
+    expand_home_prefix,
     fs,
     has_env_placeholder,
     parse_settings,
@@ -81,18 +83,20 @@ impl TrustedSettings {
     }
 
     /// Reject a relative `storeDir`, which commands would otherwise resolve
-    /// against different directories. An absolute path and a `~/` path pass.
+    /// against different directories. An absolute path passes, and so does a
+    /// `~/` path when there is a home directory to expand it to.
     ///
     /// Call this after environment substitution, which can make the value
     /// absolute. When `settings_read` skips unreadable settings, a relative
     /// `storeDir` is left out instead.
-    pub(crate) fn reject_relative_store_dir(
+    pub(crate) fn reject_relative_store_dir<Sys: GetHomeDir>(
         &mut self,
         config_dir: &Path,
         settings_read: SettingsRead,
     ) -> Result<(), LoadWorkspaceYamlError> {
         let Some(store_dir) = self.settings.store_dir.as_deref() else { return Ok(()) };
-        if is_global_store_dir_anchored(store_dir) {
+        let expanded = expand_home_prefix::<Sys>(store_dir);
+        if Path::new(expanded.as_deref().unwrap_or(store_dir)).is_absolute() {
             return Ok(());
         }
         if settings_read.skips_unreadable() {
@@ -157,16 +161,12 @@ fn read_global<Settings: DeserializeOwned + Default>(
         .map_err(|source| LoadWorkspaceYamlError::ParseYaml { path: path.to_path_buf(), source })
 }
 
-/// Whether `pnpm config set` may write `store_dir` as the global `storeDir`.
-/// A value with a `${VAR}` placeholder passes: the load checks what it expands
-/// to.
+/// Whether `pnpm config set` may write `store_dir` as the global `storeDir`:
+/// an absolute path or a `~/` path. A value with a `${VAR}` placeholder passes
+/// too: the load checks what it expands to.
 #[must_use]
 pub fn is_writable_global_store_dir(store_dir: &str) -> bool {
-    has_env_placeholder(store_dir) || is_global_store_dir_anchored(store_dir)
-}
-
-/// Whether `store_dir` names one directory whatever the current directory:
-/// an absolute path or a `~/` path.
-fn is_global_store_dir_anchored(store_dir: &str) -> bool {
-    Path::new(store_dir).is_absolute() || strip_home_prefix(store_dir).is_some()
+    has_env_placeholder(store_dir)
+        || Path::new(store_dir).is_absolute()
+        || strip_home_prefix(store_dir).is_some()
 }
