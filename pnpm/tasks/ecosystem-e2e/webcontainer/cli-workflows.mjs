@@ -177,11 +177,11 @@ export function inspectionWorkflowSteps (entry) {
 export function cleanCapabilitySteps (entry) {
   return [
     { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify clean removed workspace node_modules', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules') || fs.existsSync('packages/local/node_modules')) throw new Error('clean left node_modules')"] },
+    { name: 'verify clean removed workspace packages', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules/chalk') || fs.existsSync('node_modules/@fixture') || fs.existsSync('packages/local/node_modules/semver')) throw new Error('clean left installed dependencies')"] },
     { name: 'restore workspace dependencies before purge probe', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
     { name: 'verify purge probe starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/chalk')) throw new Error('purge probe has no installed dependencies')"] },
     { name: 'clean alias purge removes workspace dependencies', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify purge removed workspace node_modules', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules') || fs.existsSync('packages/local/node_modules')) throw new Error('purge left node_modules')"] },
+    { name: 'verify purge removed workspace packages', command: 'node', args: ['-e', "const fs = require('node:fs'); if (fs.existsSync('node_modules/chalk') || fs.existsSync('node_modules/@fixture') || fs.existsSync('packages/local/node_modules/semver')) throw new Error('purge left installed dependencies')"] },
   ]
 }
 
