@@ -32,7 +32,6 @@ use pnpm_config::{
     WORKSPACE_MANIFEST_FILENAME,
     YamlConfigTarget,
     config_types,
-    is_writable_global_store_dir,
     naming_cases,
     property_path,
     property_path::Segment,
@@ -230,13 +229,6 @@ pub enum ConfigError {
     )]
     SetStructuredValue { key: String, reason: String },
 
-    #[display("The global storeDir cannot be the relative path {value:?}")]
-    #[diagnostic(
-        code(ERR_PNPM_RELATIVE_STORE_DIR),
-        help("Set it to an absolute path or to a path that starts with ~/.")
-    )]
-    SetRelativeGlobalStoreDir { value: String },
-
     #[display("Invalid property path: {_0}")]
     #[diagnostic(code(ERR_PNPM_CONFIG_INVALID_PROPERTY_PATH))]
     InvalidPropertyPath(#[error(not(source))] property_path::ParsePropertyPathError),
@@ -405,12 +397,8 @@ fn set_yaml_setting(
     let key = validate_yaml_target_key(key, target)?;
     validate_structured_setting(&key, &cast, target)
         .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
-    if target == YamlConfigTarget::Global
-        && key == "storeDir"
-        && let Some(store_dir) = cast.as_str()
-        && !is_writable_global_store_dir(store_dir)
-    {
-        return Err(ConfigError::SetRelativeGlobalStoreDir { value: store_dir.to_owned() }.into());
+    if target == YamlConfigTarget::Global {
+        store_dir::reject_relative_global_store_dir(&key, &cast)?;
     }
     write(&key, &cast)
 }
@@ -586,4 +574,5 @@ fn global_config_dir(config: &Config) -> Result<PathBuf, ConfigError> {
 
 mod incomplete;
 mod nested;
+mod store_dir;
 mod values;
