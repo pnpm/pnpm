@@ -657,9 +657,6 @@ fn global_shims_setting_off_disables_dispatch() {
     assert_eq!(stdout.trim(), "global");
 }
 
-/// The pnpm home's `pnpm-workspace.yaml` is not a source of settings, so a
-/// `globalShims` there neither disables dispatch nor, when malformed,
-/// breaks it.
 #[cfg(unix)]
 #[test]
 fn pnpm_home_workspace_yaml_does_not_affect_dispatch() {
