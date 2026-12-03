@@ -18,7 +18,10 @@ use crate::{
         OidcFetch,
     },
     display_error::display_diagnostic,
-    global_log::global_warn,
+    global_log::{
+        global_debug,
+        global_warn,
+    },
     oidc::{
         DetermineProvenanceError,
         GetIdTokenError,
@@ -163,34 +166,22 @@ where
     Sys: EnvVar + Clock + OidcFetch,
     Reporter: self::Reporter,
 {
-    // GitHub Packages authenticates publishes with a registry token.
-    if url::Url::parse(registry)
-        .is_ok_and(|url| {
-            url.host_str()
-                .is_some_and(|host| host.strip_suffix('.').unwrap_or(host) == "npm.pkg.github.com")
-        })
-    {
-        return Ok(None);
-    }
-
     let id_token = match get_id_token::<Sys, Reporter>(registry, http).await {
         Ok(token) => token,
         Err(GetIdTokenError::IdToken(error)) => {
-            global_warn::<Reporter>(format!("Skipped OIDC: {}", display_diagnostic(&error)));
+            global_debug::<Reporter>(format!("Skipped OIDC: {}", display_diagnostic(&error)));
             return Ok(None);
         }
         Err(error) => return Err(FetchTokenAndProvenanceError::IdToken(error)),
     };
     let Some(id_token) = id_token else {
-        // OIDC is not applicable (local publish / non-OIDC CI). Stay
-        // silent, only configuration errors in a supported CI warn.
         return Ok(None);
     };
 
     let auth_token = match fetch_auth_token::<Sys>(&id_token, package_name, registry, http).await {
         Ok(token) => token,
         Err(error) => {
-            global_warn::<Reporter>(format!("Skipped OIDC: {}", display_diagnostic(&error)));
+            global_debug::<Reporter>(format!("Skipped OIDC: {}", display_diagnostic(&error)));
             return Ok(None);
         }
     };

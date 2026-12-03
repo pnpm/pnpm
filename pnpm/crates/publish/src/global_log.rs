@@ -1,4 +1,4 @@
-//! Emit `pnpm:global` info / warn messages through the `R: Reporter` seam.
+//! Emit `pnpm:global` messages through the `R: Reporter` seam.
 
 use pnpm_reporter::{
     GlobalLog,
@@ -6,6 +6,10 @@ use pnpm_reporter::{
     LogLevel,
     Reporter,
 };
+
+pub(crate) fn global_debug<Reporter: self::Reporter>(message: String) {
+    Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Debug, message }));
+}
 
 pub(crate) fn global_info<Reporter: self::Reporter>(message: String) {
     Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Info, message }));

@@ -74,9 +74,7 @@ fn token_has_audience(payload: &serde_json::Value, expected: &str) -> bool {
     }
 }
 
-/// A skippable id-token error: surfaced as a warning by the publish flow,
-/// which then falls back to static credentials.
-///
+/// An id-token error that allows fallback to configured credentials.
 #[derive(Debug, derive_more::Display, derive_more::Error, Diagnostic)]
 pub enum IdTokenError {
     #[display("NPM_ID_TOKEN is invalid or does not match the selected registry audience")]

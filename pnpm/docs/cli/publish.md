@@ -256,7 +256,7 @@ If the registry requests web-based authentication, pnpm will print a scannable Q
 
 When publishing from a supported cloud CI/CD system, the package will be publicly linked to where it was built and published from.
 
-When publishing to GitHub Packages (`npm.pkg.github.com`), pnpm uses your configured registry credentials and skips trusted publishing.
+Use `--loglevel=debug` to see why a trusted publishing attempt fell back to your configured credentials.
 
 Under trusted publishing, pnpm attaches provenance to a public package from a public repository on its own.
 Use `--no-provenance` (or `--provenance=false`) to publish without it, for example from a self-hosted runner.

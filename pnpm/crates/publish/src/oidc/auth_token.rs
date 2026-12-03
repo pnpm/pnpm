@@ -27,8 +27,7 @@ use crate::{
 mod tests;
 
 /// Exchange `id_token` for an `authToken` scoped to `package_name` on
-/// `registry`. Every failure is an [`AuthTokenError`], which the publish flow
-/// turns into a warning and skips.
+/// `registry`.
 pub async fn fetch_auth_token<Sys: OidcFetch>(
     id_token: &str,
     package_name: &str,
@@ -95,8 +94,7 @@ fn auth_token_from_response(
     }
 }
 
-/// A skippable auth-token error: surfaced as a warning by the publish flow.
-///
+/// An auth-token exchange error that allows fallback to configured credentials.
 #[derive(Debug, derive_more::Display, derive_more::Error, Diagnostic)]
 pub enum AuthTokenError {
     #[display(

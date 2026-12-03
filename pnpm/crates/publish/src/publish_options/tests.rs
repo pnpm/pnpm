@@ -197,23 +197,6 @@ async fn oidc_happy_path_returns_token_and_provenance() {
 }
 
 #[tokio::test]
-async fn github_packages_skips_oidc_in_github_actions() {
-    github_sys!(Sys, |_: OidcRequest<'_>| unreachable!("unexpected OIDC request"));
-
-    for registry in ["https://npm.pkg.github.com/", "https://npm.pkg.github.com./"] {
-        let result = fetch_token_and_provenance_by_oidc::<Sys, SilentReporter>(
-            "pkg",
-            registry,
-            None,
-            &OidcHttpOptions::default(),
-        )
-        .await
-        .unwrap();
-        assert_eq!(result, None);
-    }
-}
-
-#[tokio::test]
 async fn oidc_returns_none_outside_ci() {
     struct Sys;
     impl Clock for Sys {
