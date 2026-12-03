@@ -274,7 +274,10 @@ impl Config {
         // Not left out when unreadable: an empty bootstrap would download the
         // pinned pnpm from the public registry, past the machine's mirror and
         // credentials.
-        self.package_manager_bootstrap = build_package_manager_bootstrap::<Sys>(trusted_auth)?;
+        self.package_manager_bootstrap = build_package_manager_bootstrap::<Sys>(
+            trusted_auth,
+            global_settings.map(|global| &global.settings),
+        )?;
         if let Some(global_settings) = global_settings {
             let bootstrap = &mut self.package_manager_bootstrap;
             global_settings.settings.apply_proxy_to(

@@ -163,11 +163,17 @@ The value follows these rules:
 * `authToken` is the only credential field. It is a bearer token.
 * `authToken` can reference an environment variable as `${NAME}`.
 
-Entries from `pnpm_config__auth` also route packages to their URL. `"@"` makes
-the URL the default registry, and `"@org"` sends `@org/*` packages there. These
-routes override the `registry` and `registries` settings, so CI can use them to
-force a proxy registry. Only `--registry` and `--@scope:registry` on the
-command line win over them.
+Entries from `pnpm_config__auth` also route packages to their URL:
+
+* `"@org"` sends `@org/*` packages there.
+* `"@"` makes the URL the default registry, unless a `registries` entry routes
+  a scope to that URL.
+
+These routes override the `registry` and `registries` settings, so CI can use
+them to force a proxy registry. Only `--registry` and `--@scope:registry` on
+the command line win over them. If the variable holds several `"@"` entries
+and a setting names the default registry, pnpm keeps the entry for that
+registry, or the setting if no entry matches.
 
 Entries in the global `config.yaml` only authenticate. To resolve packages from
 the registry a token is for, declare it under
@@ -182,6 +188,9 @@ _auth:
     "@":
       authToken: npm-token
 ```
+
+These routes also apply to `pnpm self-update` and to the download of the pnpm
+version a project pins.
 
 Before v13, entries in the global `config.yaml` also routed packages wherever
 no `registry` or `registries` setting chose a registry.

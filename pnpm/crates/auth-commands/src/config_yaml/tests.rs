@@ -124,6 +124,23 @@ _auth:
     );
 }
 
+/// The reader matches a credential by its scheme-less key, so a token stored
+/// under the other scheme is the one the new login replaces.
+#[test]
+fn a_scoped_login_drops_the_scope_s_token_under_another_scheme() {
+    let document = "\
+_auth:
+  http://registry.example/:
+    '@acme': { authToken: stale-token }
+    '@kept': { authToken: kept-token }
+";
+
+    assert_eq!(
+        field(&login(Some(document), Some("@acme")), "_auth"),
+        Some(json!({ "http://registry.example/": { "@kept": { "authToken": "kept-token" } } })),
+    );
+}
+
 #[test]
 fn a_route_joins_the_registry_s_existing_declaration() {
     let document = "\

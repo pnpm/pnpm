@@ -140,16 +140,28 @@ pub fn is_json_auth_scope(scope: &str) -> bool {
     scope == DEFAULT_REGISTRY_SCOPE || is_package_scope(scope)
 }
 
+/// The `//host/path/` credential key an `_auth` registry URL authenticates,
+/// the key a token under that URL is matched by. Two `_auth` keys that share
+/// it hold the same credential, whatever their scheme.
+pub fn json_auth_credential_key(value: &str) -> Result<String, String> {
+    let normalized = validate_json_auth_registry(value)?;
+    Ok(credential_key(value, &normalized))
+}
+
+fn credential_key(value: &str, normalized: &str) -> String {
+    if canonicalize_npm_registry_url(value) == value {
+        nerf_dart(normalized)
+    } else {
+        nerf_dart(value)
+    }
+}
+
 impl TryFrom<String> for JsonAuthRegistry {
     type Error = String;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let normalized = validate_json_auth_registry(&value)?;
-        let nerfed = if canonicalize_npm_registry_url(&value) == value {
-            nerf_dart(&normalized)
-        } else {
-            nerf_dart(&value)
-        };
+        let nerfed = credential_key(&value, &normalized);
         Ok(JsonAuthRegistry { normalized, nerfed })
     }
 }

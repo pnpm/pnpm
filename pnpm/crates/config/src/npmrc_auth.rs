@@ -7,6 +7,7 @@ pub use credentials::{
 pub use json::{
     DeclaredRegistries,
     is_json_auth_scope,
+    json_auth_credential_key,
     validate_json_auth_registry,
 };
 pub(crate) use tls::parse_no_proxy;

@@ -164,6 +164,38 @@ pub fn an_npmrc_registry_beats_the_global_auth_file_in_the_bootstrap() {
     assert_eq!(bootstrap_headers.for_url("https://user-choice.example/@pnpm%2Fexe"), None);
 }
 
+/// The global `config.yaml` is trusted, so the routes it declares steer the
+/// package manager download the way they steer installs, and its stored
+/// credential authenticates there.
+#[test]
+pub fn global_config_yaml_routes_reach_the_bootstrap() {
+    let config = load_with_auth_file(
+        &format!(
+            "{STORED_LOGIN}registries:\n  https://private.example/:\n    scopes: ['@', '@org']\n",
+        ),
+        None,
+    );
+
+    let bootstrap = &config.package_manager_bootstrap;
+    assert_eq!(bootstrap.registry, "https://private.example/");
+    assert_eq!(
+        bootstrap.registries.get("@org").map(String::as_str),
+        Some("https://private.example/"),
+    );
+    assert_eq!(
+        bootstrap.auth_headers.for_url("https://private.example/@pnpm%2Fexe").as_deref(),
+        Some("Bearer stored-token"),
+    );
+}
+
+/// A bare `_auth` token routes the bootstrap no more than it routes installs.
+#[test]
+pub fn the_global_auth_file_does_not_route_the_bootstrap() {
+    let config = load_with_auth_file(STORED_LOGIN, None);
+
+    assert_eq!(config.package_manager_bootstrap.registry, "https://registry.npmjs.org/");
+}
+
 /// The older `registries: { default: … }` spelling names the default
 /// registry as much as a declaration routing the bare `@` does, and the
 /// reader treats it that way, so the declaration must be seen through it too.

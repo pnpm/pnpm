@@ -180,6 +180,20 @@ impl WorkspaceSettings {
         }
     }
 
+    /// Apply the default registry and the scope routes `self` declares,
+    /// leaving `self` intact for the layer that consumes it later.
+    pub(crate) fn apply_registry_routes_to(&self, config: &mut Config) {
+        let mut routes = Self {
+            registry: self.registry.clone(),
+            registries: self.registries.clone(),
+            ..Self::default()
+        };
+        routes.apply_registry_declarations(config);
+        if let Some(registry) = routes.registry {
+            config.registry = normalize_registry_url(&registry).into_owned();
+        }
+    }
+
     pub(crate) fn trusted_registry_prefixes<'a>(
         layers: impl Iterator<Item = &'a Self>,
     ) -> std::collections::BTreeMap<String, String> {
