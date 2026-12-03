@@ -1,9 +1,11 @@
 use super::{
+    CAPS,
+    SessionState,
+    admit_session,
     end_account_sessions,
     reload_sessions,
     renew_session,
-    session_record,
-    store_session,
+    still_bound,
 };
 use crate::server::{
     AppState,
@@ -21,16 +23,22 @@ use axum::{
 use pnpr_auth::{
     AuthState,
     oidc::{
+        OidcState,
         SessionBinding,
-        SessionLimits,
+        SessionRecord,
         SessionUser,
     },
 };
 use pnpr_config::oidc::OidcTeamGrant;
-use pnpr_storage::database::StoredSession;
 use std::{
     net::SocketAddr,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+    },
 };
 use tower::ServiceExt as _;
 
@@ -57,8 +65,34 @@ auth:
               teamId: platform
 ";
 
+const HOUR: i64 = 3600;
+
 fn grant(group: &str, team_id: &str) -> OidcTeamGrant {
     OidcTeamGrant { group: group.to_string(), team_id: team_id.to_string() }
+}
+
+/// A session of `user_id` and its token. It expires in `lifetime` seconds
+/// and writes for ten minutes.
+fn session(user_id: &str, lifetime: i64) -> (String, SessionRecord) {
+    static ISSUED: AtomicUsize = AtomicUsize::new(0);
+    let token = format!("pnpr_oidc_test-{}", ISSUED.fetch_add(1, Ordering::Relaxed));
+    let now = jiff::Timestamp::now().as_second();
+    let binding = SessionBinding {
+        provider: "company".to_string(),
+        subject: format!("subject-of-{user_id}"),
+        through_scim: false,
+    };
+    let record = SessionRecord {
+        key: OidcState::session_key(&token),
+        user: SessionUser {
+            user_id: user_id.to_string(),
+            teams: Vec::new(),
+            binding: Some(binding),
+        },
+        expires: now + lifetime,
+        writes_until: now + 600,
+    };
+    (token, record)
 }
 
 /// One pnpr process. Every replica of a [`Deployment`] shares its database
@@ -85,28 +119,19 @@ impl Replica {
         self.status(whoami).await == StatusCode::OK
     }
 
-    /// A session of `user_id` in memory only, as a sign-in leaves it before
-    /// it is written. It writes for `write_window` more seconds, or only
-    /// reads when that is `None`.
-    fn issue(&self, user_id: &str, teams: Vec<OidcTeamGrant>, write_window: Option<i64>) -> String {
-        let now = jiff::Timestamp::now().as_second();
-        let limits = SessionLimits {
-            expires: now + 3600,
-            writes_until: write_window.map(|window| now + window),
-        };
-        let binding = SessionBinding {
-            provider: "company".to_string(),
-            subject: format!("subject-of-{user_id}"),
-        };
-        let user = SessionUser { user_id: user_id.to_string(), teams, binding: Some(binding) };
-        self.state.inner.identity.oidc.issue_session_for_tests(user, limits).unwrap()
+    /// Sign `user_id` in here. Returns the session's token.
+    async fn sign_in(&self, user_id: &str) -> String {
+        let (token, record) = session(user_id, HOUR);
+        admit_session(&self.state, record, None).await.unwrap();
+        token
     }
 
-    /// Sign `user_id` in here: a session in memory, written to the database.
-    async fn sign_in(&self, user_id: &str, teams: Vec<OidcTeamGrant>) -> String {
-        let session = self.issue(user_id, teams, Some(600));
-        store_session(&self.state, &session, Vec::new()).await.unwrap();
-        session
+    /// [`Self::sign_in`] with a session that can only read.
+    async fn sign_in_past_the_write_window(&self, user_id: &str) -> String {
+        let (token, mut record) = session(user_id, HOUR);
+        record.writes_until = jiff::Timestamp::now().as_second() - 1;
+        admit_session(&self.state, record, None).await.unwrap();
+        token
     }
 
     fn can_write(&self, session: &str) -> bool {
@@ -159,31 +184,31 @@ impl Deployment {
 #[tokio::test]
 async fn a_session_outlives_the_process_that_issued_it() {
     let deployment = Deployment::new().await;
-    let teams = vec![grant("eng", "platform")];
-    let session = deployment.start().sign_in(&deployment.alice, teams.clone()).await;
+    let (token, mut record) = session(&deployment.alice, HOUR);
+    record.user.teams = vec![grant("eng", "platform")];
+    admit_session(&deployment.start().state, record, None).await.unwrap();
 
     let restarted = deployment.start();
 
-    assert!(restarted.authenticates(&session).await);
-    assert!(restarted.can_write(&session));
+    assert!(restarted.authenticates(&token).await);
+    assert!(restarted.can_write(&token));
     let oidc = &restarted.state.inner.identity.oidc;
-    let user = oidc.session(&session).unwrap().unwrap();
-    assert_eq!(user.teams, teams);
+    let user = oidc.session(&token).unwrap().unwrap();
+    assert_eq!(user.teams, [grant("eng", "platform")]);
 }
 
 #[tokio::test]
 async fn a_renewal_and_its_spent_proof_outlive_the_process() {
     let deployment = Deployment::new().await;
     let replica = deployment.start();
-    let session = replica.issue(&deployment.alice, Vec::new(), None);
-    store_session(&replica.state, &session, Vec::new()).await.unwrap();
-    let proof = replica.sign_in(&deployment.alice, Vec::new()).await;
+    let session = replica.sign_in_past_the_write_window(&deployment.alice).await;
+    let proof = replica.sign_in(&deployment.alice).await;
     assert!(!replica.can_write(&session));
 
     let renewed = renew_session(&replica.state, &session, &proof).await.unwrap();
     assert_eq!(renewed.as_deref(), Some(deployment.alice.as_str()));
-    let refused = renew_session(&replica.state, &session, &proof).await.unwrap();
-    assert_eq!(refused, None, "a proof renews once");
+    assert!(replica.can_write(&session));
+    assert!(!replica.authenticates(&proof).await, "the proof is spent here at once");
 
     let restarted = deployment.start();
     assert!(restarted.authenticates(&session).await);
@@ -191,11 +216,60 @@ async fn a_renewal_and_its_spent_proof_outlive_the_process() {
     assert!(!restarted.authenticates(&proof).await);
 }
 
+/// A replica that has not reloaded yet still holds what another one ended or
+/// spent. The database refuses what depends on it.
+#[tokio::test]
+async fn a_replica_that_has_not_reloaded_cannot_renew_what_another_ended_or_spent() {
+    let deployment = Deployment::new().await;
+    let (first, stale) = (deployment.start(), deployment.start());
+    let ended = first.sign_in_past_the_write_window(&deployment.alice).await;
+    let ended_proof = first.sign_in(&deployment.alice).await;
+    let session = first.sign_in_past_the_write_window(&deployment.bob).await;
+    let other_session = first.sign_in_past_the_write_window(&deployment.bob).await;
+    let proof = first.sign_in(&deployment.bob).await;
+    assert!(reload_sessions(&stale.state).await);
+
+    end_account_sessions(&first.state, &deployment.alice).await.unwrap();
+    let renewed = renew_session(&stale.state, &ended, &ended_proof).await.unwrap();
+    assert_eq!(renewed, None, "the account's sessions were ended");
+
+    let renewed = renew_session(&first.state, &session, &proof).await.unwrap();
+    assert!(renewed.is_some());
+    let renewed = renew_session(&stale.state, &other_session, &proof).await.unwrap();
+    assert_eq!(renewed, None, "the proof was spent on the other replica");
+
+    let restarted = deployment.start();
+    assert!(!restarted.authenticates(&ended).await);
+    assert!(restarted.can_write(&session));
+    assert!(!restarted.can_write(&other_session));
+}
+
+#[tokio::test]
+async fn a_sign_in_past_the_account_cap_ends_the_session_that_expires_first() {
+    let deployment = Deployment::new().await;
+    let (first, second) = (deployment.start(), deployment.start());
+    let (earliest, record) = session(&deployment.alice, HOUR);
+    admit_session(&first.state, record, None).await.unwrap();
+    // The cap holds across replicas: the two fill it between them.
+    for index in 1..CAPS.per_account {
+        let replica = if index % 2 == 0 { &first } else { &second };
+        let (_, record) = session(&deployment.alice, 2 * HOUR);
+        admit_session(&replica.state, record, None).await.unwrap();
+    }
+    assert!(first.authenticates(&earliest).await);
+
+    let newest = first.sign_in(&deployment.alice).await;
+
+    assert!(!first.authenticates(&earliest).await, "ended here at once");
+    assert!(first.authenticates(&newest).await);
+    assert!(!deployment.start().authenticates(&earliest).await);
+}
+
 #[tokio::test]
 async fn a_sign_out_reaches_the_other_replicas() {
     let deployment = Deployment::new().await;
     let (first, second) = (deployment.start(), deployment.start());
-    let session = first.sign_in(&deployment.alice, Vec::new()).await;
+    let session = first.sign_in(&deployment.alice).await;
     assert!(reload_sessions(&second.state).await);
     assert!(second.authenticates(&session).await);
 
@@ -213,8 +287,8 @@ async fn a_sign_out_reaches_the_other_replicas() {
 async fn ending_an_accounts_sessions_reaches_the_ones_another_replica_issued() {
     let deployment = Deployment::new().await;
     let (first, second) = (deployment.start(), deployment.start());
-    let session = first.sign_in(&deployment.alice, Vec::new()).await;
-    let kept = first.sign_in(&deployment.bob, Vec::new()).await;
+    let session = first.sign_in(&deployment.alice).await;
+    let kept = first.sign_in(&deployment.bob).await;
 
     // The second replica has not read the session yet.
     end_account_sessions(&second.state, &deployment.alice).await.unwrap();
@@ -225,30 +299,11 @@ async fn ending_an_accounts_sessions_reaches_the_ones_another_replica_issued() {
 }
 
 #[tokio::test]
-async fn a_reload_keeps_a_session_that_is_not_stored_yet() {
-    let deployment = Deployment::new().await;
-    let replica = deployment.start();
-    let stored = replica.sign_in(&deployment.alice, Vec::new()).await;
-    let pending = replica.issue(&deployment.alice, Vec::new(), Some(600));
-
-    // Another replica's write moves the generation, so the reload replaces
-    // what this one holds.
-    deployment
-        .start()
-        .sign_in(&deployment.bob, Vec::new())
-        .await;
-    assert!(reload_sessions(&replica.state).await);
-
-    assert!(replica.authenticates(&stored).await);
-    assert!(replica.authenticates(&pending).await);
-}
-
-#[tokio::test]
 async fn a_restart_ends_a_session_whose_binding_left_the_config() {
     let deployment = Deployment::new().await;
     let replica = deployment.start();
-    let unbound = replica.sign_in(&deployment.alice, Vec::new()).await;
-    let bound = replica.sign_in(&deployment.bob, Vec::new()).await;
+    let unbound = replica.sign_in(&deployment.alice).await;
+    let bound = replica.sign_in(&deployment.bob).await;
 
     deployment.configure(&CONFIG.replace("subject-of-ALICE", "another-subject"));
     let restarted = deployment.start();
@@ -258,27 +313,49 @@ async fn a_restart_ends_a_session_whose_binding_left_the_config() {
 }
 
 #[tokio::test]
-async fn a_stored_session_is_read_back_as_the_config_still_backs_it() {
+async fn a_stored_session_is_held_as_far_as_the_config_still_backs_it() {
     let deployment = Deployment::new().await;
     let providers = deployment.start().state.inner.config.identity.auth.oidc.clone();
-    let stored = |provider: &str, user_id: &str, teams: &str| StoredSession {
-        key: "key".to_string(),
-        user_id: user_id.to_string(),
-        provider: provider.to_string(),
-        subject: format!("subject-of-{}", deployment.alice),
-        expires_at: 2,
-        writes_until: 1,
-        teams: teams.to_string(),
-    };
     let alice = deployment.alice.as_str();
-    let teams = r#"[["eng","platform"],["eng","removed"],["ops","platform"]]"#;
+    let bound_as = |user_id: &str, change: fn(&mut SessionBinding)| {
+        let (_, mut record) = session(alice, HOUR);
+        record.user.user_id = user_id.to_string();
+        change(record.user.binding.as_mut().unwrap());
+        still_bound(&providers, record)
+    };
 
-    let record = session_record(&providers, stored("company", alice, teams)).unwrap();
-    assert_eq!(record.user.teams, [grant("eng", "platform")], "only the grants still made");
-    assert_eq!(record.user.binding.unwrap().provider, "company");
+    let (_, mut record) = session(alice, HOUR);
+    record.user.teams =
+        vec![grant("eng", "platform"), grant("eng", "gone"), grant("ops", "platform")];
+    let held = still_bound(&providers, record).unwrap();
+    assert_eq!(held.user.teams, [grant("eng", "platform")], "only the grants still made");
 
-    assert!(session_record(&providers, stored("removed-provider", alice, "[]")).is_none());
-    assert!(session_record(&providers, stored("company", &deployment.bob, "[]")).is_none());
-    assert!(session_record(&providers, stored("company", alice, "{}")).is_none());
-    assert!(session_record(&providers, stored("company", alice, "")).is_none());
+    assert!(bound_as(alice, |_| {}).is_some());
+    assert!(bound_as(&deployment.bob, |_| {}).is_none(), "the subject binds another account");
+    assert!(bound_as(alice, |binding| binding.provider = "gone".to_string()).is_none());
+    assert!(bound_as(alice, |binding| binding.subject = "gone".to_string()).is_none());
+    let through_scim = bound_as(alice, |binding| binding.through_scim = true);
+    assert!(through_scim.is_none(), "the provider binds through `users`");
+}
+
+/// Stored sessions read before a change this replica made lack the change,
+/// so applying them would undo it in memory.
+#[test]
+fn stored_sessions_read_before_a_change_made_here_are_not_applied() {
+    let sessions = SessionState::default();
+    let applied = |generation: u64| {
+        let mut ran = false;
+        let applied = sessions.apply_stored(generation, || ran = true);
+        assert_eq!(applied, ran);
+        applied
+    };
+    assert!(applied(3));
+    assert_eq!(sessions.known(), Some(3));
+
+    sessions.apply_change(5, || {});
+
+    assert!(!applied(4));
+    assert_eq!(sessions.known(), Some(3), "so the next reload reads again");
+    assert!(applied(5));
+    assert_eq!(sessions.known(), Some(5));
 }

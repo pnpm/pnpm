@@ -34,25 +34,29 @@ pub(super) fn verify_workload(
 }
 
 /// Bind verified login claims to an account and its session team grants.
+///
+/// A SCIM binding is resolved here against this replica's copy of the
+/// directory. The session store checks it again when it stores the session,
+/// so a deprovision that commits meanwhile is not missed.
 pub(super) fn bound_user<SubjectBinding: AsRef<str>>(
     config: &OidcProvider,
     token: &CoreIdToken,
     resolve_subject: impl FnOnce(&str) -> Result<SubjectBinding>,
-) -> Result<(SessionUser, Option<SubjectBinding>)> {
+) -> Result<SessionUser> {
     let payload = token_payload(&token.to_string())?;
     validate_claims(config, &payload)?;
     let login = config.login.as_ref().ok_or_else(rejected)?;
-    let (user_id, subject, subject_binding) = if login.scim {
+    let (user_id, subject) = if login.scim {
         let subject = scim_subject(config, &payload)?;
-        let resolved = resolve_subject(subject)?;
-        (resolved.as_ref().to_string(), subject.to_string(), Some(resolved))
+        (resolve_subject(subject)?.as_ref().to_string(), subject.to_string())
     } else {
         let binding = unique_binding(login.users.iter(), &payload)?;
-        (binding.user_id.clone(), binding.subject.clone(), None)
+        (binding.user_id.clone(), binding.subject.clone())
     };
     let teams = super::groups::granted_teams(login, &payload);
-    let binding = Some(SessionBinding { provider: config.name.clone(), subject });
-    Ok((SessionUser { user_id, teams, binding }, subject_binding))
+    let binding =
+        Some(SessionBinding { provider: config.name.clone(), subject, through_scim: login.scim });
+    Ok(SessionUser { user_id, teams, binding })
 }
 
 /// The subject a SCIM-bound login verified, which no workload may share.

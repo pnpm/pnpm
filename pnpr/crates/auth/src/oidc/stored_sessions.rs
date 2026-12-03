@@ -1,8 +1,6 @@
-//! What the server needs to keep the browser sessions in a store that
-//! outlives the process: each session as a record, and a way to replace the
-//! sessions held here with the store's.
-
-use jiff::Timestamp;
+//! The browser sessions this process holds are a copy of the session store,
+//! which decides every change. The server applies what the store accepted
+//! through the functions here.
 
 use super::{
     OidcState,
@@ -10,7 +8,7 @@ use super::{
     sessions::Session,
 };
 
-/// A browser session as a store holds it. Times are Unix seconds.
+/// A browser session as the store holds it. Times are Unix seconds.
 #[derive(Debug, Clone)]
 pub struct SessionRecord {
     /// The [key](OidcState::session_key) of the session's token.
@@ -18,6 +16,12 @@ pub struct SessionRecord {
     pub user: SessionUser,
     pub expires: i64,
     pub writes_until: i64,
+}
+
+impl From<SessionRecord> for Session {
+    fn from(record: SessionRecord) -> Self {
+        Session { user: record.user, expires: record.expires, writes_until: record.writes_until }
+    }
 }
 
 impl OidcState {
@@ -28,44 +32,27 @@ impl OidcState {
         super::super::sha256_hex(raw.as_bytes())
     }
 
-    /// The record of the unexpired session `raw`.
-    pub fn session_record(&self, raw: &str) -> Option<SessionRecord> {
-        let now = Timestamp::now().as_second();
-        let key = Self::session_key(raw);
-        let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        sessions
-            .get(&key)
-            .filter(|session| session.expires > now)
-            .map(|session| SessionRecord {
-                key: key.clone(),
-                user: session.user.clone(),
-                expires: session.expires,
-                writes_until: session.writes_until,
-            })
+    /// Hold `record`, which the store accepted, in place of any session with
+    /// its key.
+    pub fn admit_session(&self, record: SessionRecord) {
+        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
+        sessions.insert(record.key.clone(), record.into());
     }
 
-    /// Record that the store holds the session `key`.
-    pub fn mark_session_stored(&self, key: &str) {
+    /// End the sessions with these keys, which the store no longer holds.
+    pub fn end_stored_sessions(&self, keys: &[String]) {
         let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        if let Some(session) = sessions.get_mut(key) {
-            session.stored = true;
+        for key in keys {
+            sessions.remove(key);
         }
     }
 
-    /// Replace the sessions held here with `stored`, the store's. A session
-    /// issued here that the store does not hold yet is kept, so a reload
-    /// between its sign-in and its write does not drop it.
+    /// Replace the sessions held here with `stored`, the store's.
     pub fn replace_stored_sessions(&self, stored: Vec<SessionRecord>) {
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        sessions.retain(|_, session| !session.stored);
-        for record in stored {
-            let session = Session {
-                user: record.user,
-                expires: record.expires,
-                writes_until: record.writes_until,
-                stored: true,
-            };
-            sessions.entry(record.key).or_insert(session);
-        }
+        let replacement = stored
+            .into_iter()
+            .map(|record| (record.key.clone(), record.into()))
+            .collect();
+        *self.browser.sessions.lock().expect("OIDC session mutex poisoned") = replacement;
     }
 }

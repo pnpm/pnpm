@@ -67,6 +67,22 @@ use std::{
 };
 use url::Url;
 
+impl OidcState {
+    /// The session of a sign-in, held here as the server holds one the
+    /// session store accepted.
+    fn issue_session(
+        &self,
+        user: SessionUser,
+        token_expiration: i64,
+        lifetime: Duration,
+        returns_to: LoginReturn,
+    ) -> super::Result<super::LoginSession> {
+        let session = self.prepare_session(user, token_expiration, lifetime, returns_to)?;
+        self.admit_session(session.record.clone());
+        Ok(session)
+    }
+}
+
 fn signing_key() -> SigningKey {
     SigningKey::from_bytes((&[42u8; 32]).into()).unwrap()
 }

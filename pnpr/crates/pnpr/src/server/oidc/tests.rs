@@ -21,6 +21,10 @@ use axum::{
         header,
     },
 };
+use pnpr_auth::oidc::{
+    SessionRecord,
+    SessionUser,
+};
 use pnpr_config::Config;
 use std::net::SocketAddr;
 use tower::ServiceExt as _;
@@ -291,11 +295,18 @@ async fn invalid_oidc_credentials_fail_closed_on_public_endpoints() {
 async fn a_ui_sign_in_hands_the_token_only_to_the_browser_and_flow_that_signed_in() {
     let oidc = OidcState::new(&[], "https://registry.example").unwrap();
     let sign_in = |flow: &str, token: &str| {
+        let record = SessionRecord {
+            key: OidcState::session_key(token),
+            user: SessionUser { user_id: "alice".to_string(), teams: Vec::new(), binding: None },
+            expires: jiff::Timestamp::now().as_second() + 60,
+            writes_until: jiff::Timestamp::now().as_second() + 60,
+        };
         let session = LoginSession {
             token: token.to_string(),
-            expires: jiff::Timestamp::now().as_second() + 60,
+            expires: record.expires,
             returns_to: LoginReturn::Ui,
-            ended: Vec::new(),
+            record,
+            renews: None,
         };
         let landed = signed_in(&oidc, flow, session);
         assert!(landed.status().is_redirection());

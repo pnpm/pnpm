@@ -458,35 +458,22 @@ async fn finish_sign_in(
     (provider, flow): (&str, &str),
     session: LoginSession,
 ) -> Response {
-    let verified = async {
-        let user = state.inner.identity.oidc
-            .session(&session.token)?
-            .ok_or_else(|| RegistryError::Unauthenticated {
-                resource: "OIDC browser session".to_string(),
-            })?;
-        let name = super::authentication::active_account_name(state, &user.user_id).await?;
-        if super::scim::is_deprovisioned(state, &user.user_id)? {
+    let user_id = &session.record.user.user_id;
+    let admitted = async {
+        let name = super::authentication::active_account_name(state, user_id).await?;
+        if super::scim::is_deprovisioned(state, user_id)? {
             return Err(RegistryError::Unauthenticated {
                 resource: "an inactive account".to_string(),
             });
         }
-        Ok((user.user_id, name))
+        let kept = session.renews.clone();
+        super::session_store::admit_session(state, session.record.clone(), kept).await?;
+        Ok(name)
     }
     .await;
-    let stored = match verified {
-        Ok(account) => {
-            super::session_store::store_session(state, &session.token, session.ended.clone())
-                .await
-                .map(|()| account)
-        }
-        Err(err) => Err(err),
-    };
-    let (id, name) = match stored {
-        Ok(account) => account,
-        Err(err) => {
-            state.inner.identity.oidc.revoke_session(&session.token);
-            return err.into_response();
-        }
+    let (id, name) = match admitted {
+        Ok(name) => (user_id.clone(), name),
+        Err(err) => return err.into_response(),
     };
     let actor = crate::audit::Actor { id: &id, name: &name };
     crate::audit!(

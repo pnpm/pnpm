@@ -163,6 +163,9 @@ pub struct SessionUser {
 pub struct SessionBinding {
     pub provider: String,
     pub subject: String,
+    /// Whether the SCIM directory bound the subject to the account, and not
+    /// a `login.users` entry of the provider.
+    pub through_scim: bool,
 }
 
 pub struct LoginStart {
@@ -256,8 +259,7 @@ impl OidcState {
             &Nonce::new(login.nonce),
         )
         .await?;
-        // Keep the binding locked until the session exists, so revocation cannot miss it.
-        let (user, _subject_binding) = bound_user(&provider.config, token, resolve_subject)?;
+        let user = bound_user(&provider.config, token, resolve_subject)?;
         let now = Timestamp::now().as_second();
         if login.expires <= now {
             return Err(rejected());
@@ -270,7 +272,7 @@ impl OidcState {
         let lifetime = provider.config.login
             .as_ref()
             .map_or(OidcLogin::DEFAULT_SESSION_LIFETIME, |login| login.session_lifetime);
-        let session = self.issue_session(user, expiration, lifetime, login.returns_to)?;
+        let session = self.prepare_session(user, expiration, lifetime, login.returns_to)?;
         consumed.insert(login.state_hash, login.expires);
         Ok(session)
     }

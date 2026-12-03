@@ -91,9 +91,9 @@ impl OidcState {
         self.create_pending_web_login(None)
     }
 
-    /// Creates a pending web login whose sign-in is to
-    /// [renew](Self::renew_session_writes) `session`. Issuing that sign-in's
-    /// session does not end `session` to make room.
+    /// Creates a pending web login whose sign-in is to renew `session`: it
+    /// answers that session's write challenge. Storing the sign-in's session
+    /// must not end `session` to make room.
     pub fn create_renewal_web_login(&self, session: &str) -> Result<WebLoginTokens> {
         self.create_pending_web_login(Some(super::super::sha256_hex(session.as_bytes())))
     }

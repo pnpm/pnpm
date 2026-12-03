@@ -45,6 +45,9 @@ pub use scim::{
     StoredScimUser,
 };
 pub use sessions::{
+    AddedSession,
+    RenewedSession,
+    SessionCaps,
     StoredSession,
     StoredSessions,
 };

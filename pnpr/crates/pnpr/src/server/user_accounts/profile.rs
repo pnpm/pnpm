@@ -73,17 +73,16 @@ async fn update_password(
     };
     let user_id = identity.user_id().expect("authenticated caller");
     let auth = &state.inner.identity.auth;
+    // Before the password changes, so a failure here changes nothing and the
+    // request can be repeated.
+    crate::server::session_store::end_account_sessions(state, user_id).await?;
     let changed =
         auth.change_password_if_current(user_id, &update.password.new, &verified_hash).await;
-    if let Err(error) = &changed {
-        crate::server::session_store::end_committed_password_sessions(state, error).await;
-    }
     if !changed? {
         return Err(RegistryError::Unauthenticated {
             resource: "the current password".to_string(),
         });
     }
-    crate::server::session_store::end_account_sessions(state, user_id).await?;
     let actor = crate::audit::Actor::of(identity);
     crate::audit!(
         actor,

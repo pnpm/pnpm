@@ -17,13 +17,20 @@ use axum::{
 use pnpr_auth::{
     AuthState,
     oidc::{
+        OidcState,
         SessionBinding,
-        SessionLimits,
+        SessionRecord,
         SessionUser,
     },
 };
 use serde_json::Value;
-use std::net::SocketAddr;
+use std::{
+    net::SocketAddr,
+    sync::atomic::{
+        AtomicUsize,
+        Ordering,
+    },
+};
 use tower::ServiceExt as _;
 
 const CONFIG: &str = "
@@ -67,19 +74,32 @@ impl Registry {
         Registry { state, router, account, directory }
     }
 
-    /// A session of `user_id` that expires in a day and writes for
-    /// `write_window` more seconds, or only reads when that is `None`.
-    fn session(&self, user_id: &str, write_window: Option<i64>) -> String {
+    /// A session of `user_id`, stored and held as a sign-in's is. It expires
+    /// in a day and writes for `write_window` more seconds, or only reads
+    /// when that is `None`.
+    async fn session(&self, user_id: &str, write_window: Option<i64>) -> String {
+        static ISSUED: AtomicUsize = AtomicUsize::new(0);
+        let token = format!("pnpr_oidc_test-{}", ISSUED.fetch_add(1, Ordering::Relaxed));
         let now = jiff::Timestamp::now().as_second();
-        let limits = SessionLimits {
-            expires: now + 24 * HOUR,
-            writes_until: write_window.map(|window| now + window),
+        let binding = SessionBinding {
+            provider: "company".to_string(),
+            subject: "subject-1".to_string(),
+            through_scim: false,
         };
-        let binding =
-            SessionBinding { provider: "company".to_string(), subject: "subject-1".to_string() };
-        let user =
-            SessionUser { user_id: user_id.to_string(), teams: Vec::new(), binding: Some(binding) };
-        self.state.inner.identity.oidc.issue_session_for_tests(user, limits).unwrap()
+        let record = SessionRecord {
+            key: OidcState::session_key(&token),
+            user: SessionUser {
+                user_id: user_id.to_string(),
+                teams: Vec::new(),
+                binding: Some(binding),
+            },
+            expires: now + 24 * HOUR,
+            writes_until: now + write_window.unwrap_or(-1),
+        };
+        crate::server::session_store::admit_session(&self.state, record, None)
+            .await
+            .unwrap();
+        token
     }
 
     async fn send(&self, request: axum::http::request::Builder, body: &'static str) -> Response {
@@ -214,7 +234,7 @@ fn a_path_that_resembles_an_exempt_route_needs_a_recent_sign_in() {
 #[tokio::test]
 async fn a_session_past_its_write_window_reads_and_is_challenged_on_a_write() {
     let registry = Registry::start().await;
-    let session = registry.session(&registry.account, None);
+    let session = registry.session(&registry.account, None).await;
 
     let whoami = Request::get("/-/whoami").header(header::AUTHORIZATION, bearer(&session));
     let whoami = registry.send(whoami, "").await;
@@ -240,7 +260,7 @@ async fn a_session_past_its_write_window_reads_and_is_challenged_on_a_write() {
 #[tokio::test]
 async fn a_challenged_session_can_still_sign_out() {
     let registry = Registry::start().await;
-    let session = registry.session(&registry.account, None);
+    let session = registry.session(&registry.account, None).await;
     let sign_out = Request::delete(format!("/npm/~private/-/user/token/{session}"))
         .header(header::AUTHORIZATION, bearer(&session));
     assert_eq!(registry.send(sign_out, "").await.status(), StatusCode::OK);
@@ -252,14 +272,14 @@ async fn a_challenged_session_can_still_sign_out() {
 async fn a_newer_sign_in_of_the_account_lets_the_session_write_again() {
     let registry = Registry::start().await;
     let other = registry.state.inner.identity.auth.users.provision_user("bob").await.unwrap();
-    let session = registry.session(&registry.account, None);
+    let session = registry.session(&registry.account, None).await;
 
-    for wrong in [registry.session(&other, Some(HOUR)), "123456".to_string()] {
+    for wrong in [registry.session(&other, Some(HOUR)).await, "123456".to_string()] {
         let refused = registry.create_token(&session, Some(&wrong), "{}").await;
         assert!(is_challenge(&refused), "{wrong}");
     }
 
-    let proof = registry.session(&registry.account, Some(HOUR));
+    let proof = registry.session(&registry.account, Some(HOUR)).await;
     let (renewed, renewal) = registry.renew(&session, &proof).await;
     assert_eq!(renewed.status(), StatusCode::OK);
     assert!(renewal.contains(&registry.account), "{renewal}");
@@ -275,8 +295,8 @@ async fn a_newer_sign_in_of_the_account_lets_the_session_write_again() {
 #[tokio::test]
 async fn a_renewal_is_audited_when_its_account_cannot_be_resolved() {
     let registry = Registry::start().await;
-    let session = registry.session(&registry.account, None);
-    let proof = registry.session(&registry.account, Some(HOUR));
+    let session = registry.session(&registry.account, None).await;
+    let proof = registry.session(&registry.account, Some(HOUR)).await;
     registry.state.inner.identity.auth.users.delete_user(&registry.account).await.unwrap();
 
     let (refused, renewal) = registry.renew(&session, &proof).await;
@@ -289,7 +309,7 @@ async fn a_renewal_is_audited_when_its_account_cannot_be_resolved() {
 #[tokio::test]
 async fn a_token_from_a_session_outlives_its_write_window_only_when_read_only() {
     let registry = Registry::start().await;
-    let session = registry.session(&registry.account, Some(HOUR));
+    let session = registry.session(&registry.account, Some(HOUR)).await;
     let now = jiff::Timestamp::now().as_millisecond();
     let expires_in = |token: Value| {
         let expires: jiff::Timestamp = token["expires"]

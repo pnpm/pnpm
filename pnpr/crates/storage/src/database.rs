@@ -47,6 +47,7 @@ pub use publication::{
     ReleaseRecords,
 };
 pub use sql::{
+    AddedSession,
     CdnInvalidation,
     GrantContent,
     GrantWrite,
@@ -58,9 +59,11 @@ pub use sql::{
     RegistryGraphRevision,
     RegistryGraphWrite,
     RenderStats,
+    RenewedSession,
     ScimStatus,
     ScimUserRemoval,
     ScimUserWrite,
+    SessionCaps,
     SqlDatabase,
     StarAction,
     StoredGrant,

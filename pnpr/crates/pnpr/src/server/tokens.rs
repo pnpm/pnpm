@@ -320,7 +320,7 @@ async fn try_logout_session(
         Ok(Some(owner)) if Some(owner.user_id.as_str()) == identity.user_id() => {
             let ended = super::session_store::end_session(state, raw_token).await;
             Some(match ended {
-                Ok(_) => json_response(StatusCode::OK, &json!({ "ok": true })),
+                Ok(()) => json_response(StatusCode::OK, &json!({ "ok": true })),
                 Err(err) => err.into_response(),
             })
         }
