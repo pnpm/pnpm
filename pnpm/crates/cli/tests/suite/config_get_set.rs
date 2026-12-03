@@ -76,6 +76,22 @@ fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
     drop(root);
 }
 
+#[test]
+fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "\u{feff}packages: []\n").expect("write BOM-prefixed workspace manifest");
+
+    pacquet_in(&workspace)
+        .with_args(["config", "set", "--location=project", "allowBuilds.fixture", "true"])
+        .assert()
+        .success();
+
+    let text = fs::read_to_string(path).expect("read updated workspace manifest");
+    assert_eq!(text, "\u{feff}packages: []\nallowBuilds:\n  fixture: true\n");
+    drop(root);
+}
+
 /// Run from a workspace sub-package, `--location=project` writes the
 /// workspace root's `pnpm-workspace.yaml`. A manifest created in the
 /// sub-package would make it the workspace root.
