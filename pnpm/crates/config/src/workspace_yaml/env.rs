@@ -221,12 +221,17 @@ fn ignored_setting_warning(setting: &str) -> String {
 }
 
 pub(super) fn expand_home_prefix<Sys: GetHomeDir>(dir: &str) -> Option<String> {
-    let relative = dir
-        .strip_prefix("~/")
-        .or_else(|| dir.strip_prefix(r"~\"))?;
+    let relative = strip_home_prefix(dir)?;
     Sys::home_dir()
         .map(|home_dir| join_fragment(&home_dir, relative))?
         .into_os_string()
         .into_string()
         .ok()
+}
+
+/// The part of `dir` after a leading `~/` or `~\`, which
+/// [`expand_home_prefix`] places under the home directory.
+pub(super) fn strip_home_prefix(dir: &str) -> Option<&str> {
+    dir.strip_prefix("~/")
+        .or_else(|| dir.strip_prefix(r"~\"))
 }

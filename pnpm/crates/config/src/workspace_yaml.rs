@@ -1,6 +1,7 @@
 pub mod package_configs;
 pub mod registries;
 pub use error::LoadWorkspaceYamlError;
+pub use global::is_writable_global_store_dir;
 pub(crate) use includes::read_workspace_document;
 pub use machine::{
     MachineSettings,
@@ -540,7 +541,10 @@ mod permissions;
 mod workspace_scope;
 
 mod env;
-use env::expand_home_prefix;
+use env::{
+    expand_home_prefix,
+    strip_home_prefix,
+};
 
 mod environment_values;
 use environment_values::{

@@ -170,6 +170,7 @@ pub use workspace_yaml::{
     decided_allow_builds,
     decided_permissions,
     deserialize_permissions,
+    is_writable_global_store_dir,
     package_configs::{
         self,
         PackageConfigsSetting,
