@@ -2,6 +2,7 @@ pub use handoffs::HANDOFF_TTL;
 pub use sessions::{
     LoginReturn,
     LoginSession,
+    SessionLimits,
 };
 pub use web_login::{
     WEB_LOGIN_TTL,
@@ -252,7 +253,8 @@ impl OidcState {
         if consumed.contains_key(&login.state_hash) || consumed.len() >= MAX_ENTRIES {
             return Err(rejected());
         }
-        let session = self.issue_session(user, expiration, login.returns_to)?;
+        let lifetime = provider.config.login.as_ref().and_then(|login| login.session_lifetime);
+        let session = self.issue_session(user, expiration, lifetime, login.returns_to)?;
         consumed.insert(login.state_hash, login.expires);
         Ok(session)
     }

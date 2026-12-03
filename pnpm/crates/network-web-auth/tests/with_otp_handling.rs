@@ -6,7 +6,12 @@ use std::{
     rc::Rc,
 };
 
+use pnpm_diagnostics::miette::{
+    self,
+    Diagnostic,
+};
 use pnpm_network_web_auth::{
+    OtpChallenge,
     OtpError,
     OtpErrorBody,
     OtpSession,
@@ -348,6 +353,40 @@ async fn web_auth_flow_polls_done_url_and_uses_returned_token() {
         "the auth URL should be surfaced, got {:?}",
         infos(),
     );
+}
+
+/// A web-auth challenge whose response carried `npm-notice` headers.
+#[derive(Debug, derive_more::Display, derive_more::Error, Diagnostic)]
+#[display("otp challenge with notices")]
+struct NoticedChallenge;
+
+impl OtpError for NoticedChallenge {
+    fn as_otp_challenge(&self) -> Option<OtpChallenge> {
+        let notices = vec![
+            "Enter the code \u{1b}[31mBCDF-GHJK in the browser".to_owned(),
+            "\u{7}".to_owned(),
+        ];
+        Some(OtpChallenge { body: web_auth_body(), notices })
+    }
+}
+
+#[tokio::test]
+async fn web_auth_flow_shows_the_notices_of_the_challenge_before_the_auth_url() {
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch, infos);
+    reset();
+    set_fetch(Box::new(|| Ok(ok_token("web-token-123"))));
+
+    let result = with_otp_handling::<FakeHost, RecordingReporter, String, NoticedChallenge, _, _>(
+        WebAuthFetchOptions::default(),
+        |otp| async move { otp.ok_or(NoticedChallenge) },
+    )
+    .await
+    .expect("a result");
+
+    assert_eq!(result, "web-token-123");
+    let infos = infos();
+    assert_eq!(infos[0], "Enter the code [31mBCDF-GHJK in the browser", "{infos:?}");
+    assert!(infos[1].contains("https://registry.npmjs.org/auth/abc"), "{infos:?}");
 }
 
 /// Drives the token-body cap through the same `WebAuthFetch` seam the

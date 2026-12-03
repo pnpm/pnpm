@@ -189,17 +189,37 @@ async fn authenticate_caller(
         }
     }
 
-    let resolved = resolve_caller(&state, header.as_deref(), &method, &path, client_ip).await;
+    run_as_resolved_caller(&state, header.as_deref(), request, next, client_ip).await
+}
+
+/// Run the rest of the stack for the caller that `header` resolves to. A
+/// browser session past its write window is first
+/// [held to reads](super::step_up::require_writable_session).
+async fn run_as_resolved_caller(
+    state: &AppState,
+    header: Option<&str>,
+    mut request: Request,
+    next: Next,
+    client_ip: Option<IpAddr>,
+) -> Response {
+    if let Some(raw) = header.and_then(token_credentials)
+        && let Err(challenge) = super::step_up::require_writable_session(state, &raw, &request)
+    {
+        return challenge;
+    }
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let resolved = resolve_caller(state, header, &method, &path, client_ip).await;
     let caller = match resolved.and_then(|resolved| {
-        refuse_deprovisioned(&state, &resolved.0)?;
+        refuse_deprovisioned(state, &resolved.0)?;
         Ok(resolved)
     }) {
         Ok(resolved) => attach_caller(&mut request, resolved),
-        Err(err) => return token_failure_response(err.into_response(), header.as_deref()),
+        Err(err) => return token_failure_response(err.into_response(), header),
     };
     let mut response = next.run(request).await;
     response.extensions_mut().insert(caller);
-    token_failure_response(response, header.as_deref())
+    token_failure_response(response, header)
 }
 
 async fn check_request_schema(state: &AppState, path: &str) -> Result<(), RegistryError> {

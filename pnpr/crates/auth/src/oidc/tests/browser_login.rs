@@ -21,6 +21,7 @@ async fn browser_login_binds_verified_subjects_through_scim() {
         client_secret: Some("secret".to_string().into()),
         users: vec![],
         groups: Some(groups(&[("platform-eng", "platform")])),
+        session_lifetime: None,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     for resolves in [true, false] {
@@ -82,6 +83,7 @@ fn scim_and_static_login_bindings_are_mutually_exclusive() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: None,
     });
     assert!(OidcState::new(&[config], "https://registry.example").is_err());
 }
@@ -95,6 +97,7 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
         client_secret: Some("secret".to_string().into()),
         users: vec![config.workloads.remove(0).identity],
         groups: Some(groups(&[("platform-eng", "platform"), ("finance", "finance")])),
+        session_lifetime: None,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -199,6 +202,7 @@ async fn binding_revocation_waits_until_the_finishing_login_has_a_session() {
         client_secret: Some("secret".to_string().into()),
         users: vec![],
         groups: None,
+        session_lifetime: None,
     });
     let state = Arc::new(OidcState::new(&[config], "https://registry.example").unwrap());
     let directory = Arc::new(RwLock::new("scim-account".to_string()));
@@ -238,6 +242,7 @@ async fn scim_login_rejects_workload_subjects_before_directory_lookup() {
         client_secret: Some("secret".to_string().into()),
         users: vec![],
         groups: None,
+        session_lifetime: None,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();

@@ -290,7 +290,7 @@ pnpr-storage = 6
 # lowered. `just crate-layers dependencies --crate <name>` lists a crate's
 # dependencies.
 [direct_dependencies]
-pnpm-auth-commands = 9
+pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
@@ -338,7 +338,7 @@ pnpm-micro-benchmark = 14
 pnpm-modules-yaml = 2
 pnpm-napi = 30
 pnpm-network = 3
-pnpm-network-web-auth = 5
+pnpm-network-web-auth = 6
 pnpm-network-web-auth-testing = 3
 pnpm-pack = 13
 pnpm-package-extensions = 2

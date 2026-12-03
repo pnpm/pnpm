@@ -264,6 +264,7 @@ mod grant_admin;
 mod grant_directory;
 mod staged;
 mod staged_archives;
+mod step_up;
 mod striped_locks;
 mod team_access;
 mod team_directory;

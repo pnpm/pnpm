@@ -14,6 +14,9 @@ repository.workspace = true
 backend-libsql = ["dep:libsql", "dep:pnpr-libsql", "pnpr-error/backend-libsql", "pnpr-sql/backend-libsql"]
 backend-mysql = ["dep:sqlx", "sqlx/mysql", "pnpr-error/backend-mysql", "pnpr-sql/backend-mysql"]
 backend-postgres = ["dep:sqlx", "sqlx/postgres", "pnpr-error/backend-postgres", "pnpr-sql/backend-postgres"]
+# Sessions that no sign-in backs, for tests of the code that authenticates
+# requests.
+testing = []
 
 [dependencies]
 pnpr-sql = { workspace = true }

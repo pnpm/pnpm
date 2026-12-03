@@ -160,7 +160,7 @@ fn unpublish_args(registry: &str, otp: Option<&str>, params: &[&str]) -> Unpubli
 /// under `npm-auth-type: web` and `npm-command: unpublish`.
 #[tokio::test]
 async fn a_web_auth_challenge_is_answered_and_the_delete_retried_with_the_token() {
-    web_auth_fake!(FakeHost, RecordingReporter, set_fetch);
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch, infos);
     reset();
     set_fetch(Box::new(|| Ok(ok_token("web-token"))));
 
@@ -179,6 +179,7 @@ async fn a_web_auth_challenge_is_answered_and_the_delete_retried_with_the_token(
         .match_header("npm-command", "unpublish")
         .match_header("npm-otp", Matcher::Missing)
         .with_status(401)
+        .with_header("npm-notice", "Enter the code BCDF-GHJK in the browser to sign in")
         .with_body(
             json!({
                 "error": "one-time pass required",
@@ -205,6 +206,7 @@ async fn a_web_auth_challenge_is_answered_and_the_delete_retried_with_the_token(
         .expect("the challenge is answered and the unpublish succeeds");
 
     assert_eq!(output, "Successfully unpublished all 2 version(s) of test-pkg");
+    assert_eq!(infos()[0], "Enter the code BCDF-GHJK in the browser to sign in");
     get_mock.assert_async().await;
     challenge_mock.assert_async().await;
     retry_mock.assert_async().await;

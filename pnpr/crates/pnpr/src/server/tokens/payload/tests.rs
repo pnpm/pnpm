@@ -211,6 +211,7 @@ fn within(
             .map(ToString::to_string)
             .collect(),
         expires_at,
+        writes_until: expires_at,
     };
     parse_json(request)?.within(limits)?.into_new_token(FIXED_NOW)
 }

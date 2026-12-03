@@ -54,7 +54,12 @@ impl TokenExpiry {
 /// creates without a password.
 pub(super) struct CredentialLimits {
     pub(super) cidr_whitelist: Vec<String>,
+    /// When the credential stops authenticating requests, in Unix
+    /// milliseconds. `None` means never.
     pub(super) expires_at: Option<u64>,
+    /// When the credential stops authenticating writes. A token differs from
+    /// `expires_at` only for a browser session.
+    pub(super) writes_until: Option<u64>,
 }
 
 pub(super) struct ValidatedTokenRequest {
@@ -75,8 +80,9 @@ impl ValidatedTokenRequest {
 
     /// Narrow the request to `limits`. Without a requested CIDR whitelist the
     /// token takes the caller's. A requested network outside the caller's
-    /// whitelist is refused. The token expires no later than the caller's
-    /// credential.
+    /// whitelist is refused. A read-only token expires no later than the
+    /// caller's credential, and any other token no later than the caller's
+    /// credential may write.
     pub(super) fn within(mut self, limits: CredentialLimits) -> Result<Self, RegistryError> {
         if !limits.cidr_whitelist.is_empty() {
             if self.cidr_whitelist.is_empty() {
@@ -85,7 +91,11 @@ impl ValidatedTokenRequest {
                 check_cidr_whitelist_within(&self.cidr_whitelist, &limits.cidr_whitelist)?;
             }
         }
-        Ok(self.expiring_by(limits.expires_at))
+        let latest = match self.access {
+            TokenAccess::ReadOnly => limits.expires_at,
+            TokenAccess::ReadWrite => limits.writes_until,
+        };
+        Ok(self.expiring_by(latest))
     }
 
     /// Make the token expire no later than `latest`, a Unix-millisecond

@@ -1,6 +1,15 @@
-use super::null_default::deserialize_null_default;
+use super::{
+    null_default::deserialize_null_default,
+    upstream::{
+        Interval,
+        parse_interval,
+    },
+};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    time::Duration,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -27,6 +36,30 @@ pub struct OidcLogin {
     /// lists.
     #[serde(default)]
     pub groups: Option<OidcGroups>,
+    /// How long a session authenticates requests. `None` ends the session
+    /// when it can no longer write.
+    #[serde(default, deserialize_with = "deserialize_session_lifetime")]
+    pub session_lifetime: Option<Duration>,
+}
+
+impl OidcLogin {
+    /// The shortest configurable [`Self::session_lifetime`].
+    pub const MIN_SESSION_LIFETIME: Duration = Duration::from_mins(1);
+}
+
+fn deserialize_session_lifetime<'de, De>(deserializer: De) -> Result<Option<Duration>, De::Error>
+where
+    De: serde::Deserializer<'de>,
+{
+    let Some(Interval(raw)) = Option::<Interval>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    match parse_interval(&raw) {
+        Some(lifetime) if lifetime >= OidcLogin::MIN_SESSION_LIFETIME => Ok(Some(lifetime)),
+        _ => Err(serde::de::Error::custom(format!(
+            "sessionLifetime {raw:?} is not an interval of at least 1m",
+        ))),
+    }
 }
 
 /// Which ID-token claim lists a user's groups, and which teams each group
@@ -60,6 +93,7 @@ impl std::fmt::Debug for OidcLogin {
             .field("users", &self.users)
             .field("scim", &self.scim)
             .field("groups", &self.groups)
+            .field("session_lifetime", &self.session_lifetime)
             .finish_non_exhaustive()
     }
 }

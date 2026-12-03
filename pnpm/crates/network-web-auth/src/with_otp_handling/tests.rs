@@ -14,6 +14,7 @@ fn a_body_with_both_web_auth_urls_is_a_web_challenge() {
                 auth_url: Some("https://auth.example/login".to_owned()),
                 done_url: Some("https://auth.example/done".to_owned()),
             }),
+            notices: Vec::new(),
         }),
     );
 }
@@ -30,6 +31,7 @@ fn non_string_web_auth_urls_are_dropped_from_the_challenge() {
                 auth_url: None,
                 done_url: Some("https://auth.example/done".to_owned()),
             }),
+            notices: Vec::new(),
         }),
     );
 }
@@ -43,10 +45,10 @@ fn one_of_the_two_urls_is_not_a_web_challenge() {
 #[test]
 fn the_classic_wording_is_a_challenge_without_a_body() {
     let body = br#"{"error":"You must provide a One-Time Pass. Upgrade your client to npm@latest in order to use 2FA."}"#;
-    assert_eq!(otp_challenge_from_unauthorized_body(body), Some(OtpChallenge { body: None }));
+    assert_eq!(otp_challenge_from_unauthorized_body(body), Some(OtpChallenge::default()));
     assert_eq!(
         otp_challenge_from_unauthorized_body(b"one-time pass"),
-        Some(OtpChallenge { body: None }),
+        Some(OtpChallenge::default()),
         "the wording is recognized outside JSON too",
     );
 }

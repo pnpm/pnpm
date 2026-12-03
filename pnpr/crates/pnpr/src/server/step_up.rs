@@ -1,0 +1,137 @@
+//! A browser session writes for a limited time after its sign-in and reads
+//! for the rest of its lifetime (`auth.oidc[].login.sessionLifetime`). A
+//! write past that time is answered with the web-auth challenge npm clients
+//! complete on their own: they send the user to sign in again and repeat the
+//! request with the new session in `npm-otp`, which renews the first one.
+
+use axum::{
+    Json,
+    extract::{
+        ConnectInfo,
+        Request,
+    },
+    http::{
+        HeaderValue,
+        Method,
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_registry::Ecosystem;
+use serde_json::json;
+
+use super::{
+    AppState,
+    ClientIp,
+    PeerAddr,
+    oidc::WORKLOAD_ARCHIVES_ROUTE as ARCHIVES_ROUTE,
+    private_no_cache,
+    restrictions::{
+        is_write_request,
+        strip_registry_prefix,
+    },
+    web_login::start_web_login,
+};
+
+#[cfg(test)]
+mod tests;
+
+/// The header an npm client repeats a challenged request with, carrying the
+/// token its web login returned.
+const PROOF_HEADER: &str = "npm-otp";
+
+/// Refuse `request` when the browser session `raw` can only read and the
+/// request [needs a recent sign-in](needs_recent_sign_in). The refusal is the
+/// challenge. A request that proves a newer sign-in of the same account
+/// renews the session and passes.
+pub(super) fn require_writable_session(
+    state: &AppState,
+    raw: &str,
+    request: &Request,
+) -> Result<(), Response> {
+    let oidc = &state.inner.identity.oidc;
+    let Some(limits) = oidc.session_limits(raw) else {
+        return Ok(());
+    };
+    if limits.writes_until.is_some()
+        || !needs_recent_sign_in(request.method(), request.uri().path())
+    {
+        return Ok(());
+    }
+    let proof = request
+        .headers()
+        .get(PROOF_HEADER)
+        .map(HeaderValue::to_str)
+        .and_then(Result::ok)
+        .map(str::trim);
+    if proof.is_some_and(|proof| oidc.renew_session_writes(raw, proof)) {
+        return Ok(());
+    }
+    Err(challenge(state, request))
+}
+
+/// Whether a session must have signed in recently to make the request: every
+/// [write](is_write_request), except the ones a session that can only read
+/// still needs.
+///
+/// - Signing in and out (`/-/v1/login`, `/-/user/`).
+/// - [Staging an archive](stages_archive), which publishes nothing until a
+///   commit, itself a write, references it.
+fn needs_recent_sign_in(method: &Method, path: &str) -> bool {
+    if !is_write_request(method, path) {
+        return false;
+    }
+    let account_path = strip_registry_prefix(path);
+    let signs_in_or_out = account_path == "/-/v1/login"
+        || account_path.starts_with("/-/v1/login/")
+        || account_path.starts_with("/-/user/");
+    !signs_in_or_out && !stages_archive(path)
+}
+
+/// Whether `path` is one archive under [`ARCHIVES_ROUTE`], at the server
+/// root, the npm base, or a registry's address.
+fn stages_archive(path: &str) -> bool {
+    let npm_base = Ecosystem::Npm.base_path();
+    let path = path.strip_prefix(npm_base.as_str()).unwrap_or(path);
+    strip_registry_prefix(path)
+        .strip_prefix(ARCHIVES_ROUTE)
+        .and_then(|archive| archive.strip_prefix('/'))
+        .filter(|archive| !archive.is_empty())
+        .is_some_and(|archive| !archive.contains('/'))
+}
+
+/// The `401` that starts a web login for the caller to sign in again with.
+fn challenge(state: &AppState, request: &Request) -> Response {
+    let client_ip = request
+        .extensions()
+        .get::<ClientIp>()
+        .map(|ClientIp(ip)| *ip);
+    let peer_ip = request
+        .extensions()
+        .get::<ConnectInfo<PeerAddr>>()
+        .map(|info| info.0.0.ip());
+    let login = match start_web_login(state, None, client_ip, peer_ip) {
+        Ok(login) => login,
+        Err(refusal) => return refusal,
+    };
+    let body = json!({
+        "error": "This session can no longer write. Sign in again to continue.",
+        "authUrl": login.login_url,
+        "doneUrl": login.done_url,
+    });
+    private_no_cache(
+        (
+            StatusCode::UNAUTHORIZED,
+            [
+                (header::WWW_AUTHENTICATE, HeaderValue::from_static("otp")),
+                (header::HeaderName::from_static("npm-notice"), login.notice),
+            ],
+            Json(body),
+        )
+            .into_response(),
+    )
+}

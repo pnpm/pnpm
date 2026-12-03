@@ -69,6 +69,7 @@ async fn a_committed_password_error_revokes_browser_sessions_when_token_cleanup_
         .issue_session(
             SessionUser { user_id: id.clone(), teams: Vec::new() },
             jiff::Timestamp::now().as_second() + 60,
+            None,
             LoginReturn::Token,
         )
         .unwrap();

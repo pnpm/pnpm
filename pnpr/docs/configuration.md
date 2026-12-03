@@ -931,7 +931,7 @@ Two settings limit how long a token from a password login or
 Both apply when pnpr issues a token. A token keeps the expiry it was issued
 with, so changing either setting does not affect existing tokens. Each must be
 at least `1m`. Units are `s`, `m`, `h`, `d`, and `w`. A
-[browser sign-in](oidc.md) keeps its session's expiry of at most an hour.
+[browser sign-in](oidc.md) has its own [session lifetime](oidc.md#session-lifetime).
 
 ```yaml title="pnpr.yaml"
 auth:
