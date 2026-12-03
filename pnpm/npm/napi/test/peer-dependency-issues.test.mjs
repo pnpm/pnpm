@@ -67,6 +67,11 @@ describe('getPeerDependencyIssues', () => {
 
     assert.deepEqual(result['.'], {
       missing: {
+        '@types/host': [{
+          parents: [{ name: 'plugin', version: '' }],
+          optional: true,
+          wantedRange: '*',
+        }],
         host: [{
           parents: [{ name: 'plugin', version: '' }],
           optional: false,

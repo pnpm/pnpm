@@ -1,4 +1,5 @@
 use super::moving_providers::{
+    append_v11_compat_workspace_yaml,
     install_lockfile,
     normalize_registry_origin,
     registry_from_manifests,
@@ -39,7 +40,12 @@ fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
             json!({"name":"consumer", "version":"2.0.0"}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+    append_v11_compat_workspace_yaml(
+        &fixture,
+        &format!(
+            "autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n",
+        ),
+    );
     fixture.project(
         "shared",
         "shared",

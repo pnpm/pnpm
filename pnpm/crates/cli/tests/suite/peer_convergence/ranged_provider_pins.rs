@@ -1,4 +1,5 @@
 use super::moving_providers::{
+    append_v11_compat_workspace_yaml,
     install_lockfile,
     normalize_registry_origin,
     registry_from_manifests,
@@ -62,9 +63,12 @@ fn check_repeated_installs(
             json!({ "name": "provider", "version": "2.1.0" }),
         ],
     );
-    fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: {auto_dedupe}\nlockfile:\n  format: {format}\n",
-    ));
+    append_v11_compat_workspace_yaml(
+        &fixture,
+        &format!(
+            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: {auto_dedupe}\nlockfile:\n  format: {format}\n",
+        ),
+    );
     fixture.project("a", "app", ManifestDeps::default());
     let shared = fixture.project("shared", "shared", ManifestDeps::default());
     fs::write(
@@ -167,7 +171,12 @@ fn check_cyclic_provider(bundle: Option<&OsStr>, format: &str) -> Lockfile {
             json!({"name":"p1", "version":"2.0.0"}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: false\nlockfile:\n  format: {format}\n"));
+    append_v11_compat_workspace_yaml(
+        &fixture,
+        &format!(
+            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: false\nlockfile:\n  format: {format}\n",
+        ),
+    );
     fixture.project("a", "app", ManifestDeps::default());
     let shared = fixture.project("shared", "shared", ManifestDeps::default());
     fs::write(

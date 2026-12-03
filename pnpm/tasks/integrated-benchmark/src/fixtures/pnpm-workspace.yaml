@@ -8,6 +8,9 @@ storeDir: ./store-dir
 # override to benchmark the GVS path on its own terms.
 enableGlobalVirtualStore: false
 
+# Pin to match `fixtures/pnpm-lock.yaml` (resolved with the setting off).
+addMissingPeerTypes: false
+
 # Force pnpm to install every optional dependency in the lockfile
 # regardless of the runner's own os/cpu/libc, so its install payload
 # matches pacquet's (which currently installs every snapshot in the

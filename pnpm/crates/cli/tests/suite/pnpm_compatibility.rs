@@ -471,7 +471,8 @@ impl DifferentialRow {
     fn workspace_yaml(self) -> String {
         let mut yaml = format!(
             "\npackages:\n  - 'packages/*'\nsharedWorkspaceLockfile: {}\nnodeLinker: {}\n\
-             injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n",
+             injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n\
+             addMissingPeerTypes: false\n",
             self.shared_lockfile,
             if self.hoisted { "hoisted" } else { "isolated" },
             self.inject_workspace_packages,

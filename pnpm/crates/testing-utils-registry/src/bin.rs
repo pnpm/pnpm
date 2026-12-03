@@ -4,8 +4,12 @@ use command_extra::CommandExtra;
 use pnpm_testing_utils::command_env::CommandTestExt;
 use pnpr_fixtures::RemovedVersionField;
 use std::{
+    ffi::OsString,
     fs,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
     process::Command,
 };
 use tempfile::TempDir;
@@ -56,14 +60,41 @@ impl CommandTempCwd<()> {
             .expect("find the pnpm binary")
             .with_current_dir(&workspace)
             .without_ambient_pnpm_config();
+        // On Windows, cargo-nextest prepends target/debug to PATH for DLLs, so a bare
+        // `Command::new("pnpm")` resolves to pacquet itself instead of external pnpm.
+        let external_pnpm = external_pnpm_program(Path::new(pacquet.get_program()));
         let pnpm = match read_v11_bundle_path() {
             Some(bundle) => Command::new("node").with_arg(bundle),
-            None => Command::new("pnpm"),
+            None => Command::new(external_pnpm),
         }
         .with_current_dir(&workspace)
         .without_ambient_pnpm_config();
         CommandTempCwd { pacquet, pnpm, root, workspace, npmrc_info: () }
     }
+}
+
+fn external_pnpm_program(pacquet_bin: &Path) -> OsString {
+    #[cfg(windows)]
+    const CANDIDATES: &[&str] = &["pnpm.exe", "pnpm.cmd", "pnpm.bat", "pnpm"];
+    #[cfg(not(windows))]
+    const CANDIDATES: &[&str] = &["pnpm"];
+
+    let Some(path_env) = std::env::var_os("PATH") else {
+        return OsString::from("pnpm");
+    };
+    let pacquet_dir = pacquet_bin.parent();
+    for dir in std::env::split_paths(&path_env) {
+        if pacquet_dir.is_some_and(|skip| same_file::is_same_file(&dir, skip).unwrap_or(false)) {
+            continue;
+        }
+        for name in CANDIDATES {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return candidate.into_os_string();
+            }
+        }
+    }
+    OsString::from("pnpm")
 }
 
 /// Information after the creation of an `.npmrc` file and a mocked registry from assets provided by [`CommandTempCwd`].

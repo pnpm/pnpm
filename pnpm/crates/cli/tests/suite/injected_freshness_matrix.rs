@@ -286,15 +286,21 @@ impl Scenario {
     }
 
     /// The lockfiles a clean install without lockfiles writes.
-    fn resolved_from_scratch(&mut self, v11_bundle: Option<&OsStr>) -> BTreeMap<String, String> {
+    fn resolved_from_scratch(
+        &mut self,
+        v11_bundle: Option<&OsStr>,
+        extra_args: &[&str],
+    ) -> BTreeMap<String, String> {
         let copy = self.clean_copy();
         for lockfile in Self::lockfiles(&copy).keys() {
             fs::remove_file(copy.join(lockfile)).expect("remove a lockfile");
         }
+        let mut args = vec!["install", "--no-frozen-lockfile"];
+        args.extend_from_slice(extra_args);
         let output = if let Some(bundle) = v11_bundle {
-            self.fixture.v11_command_at(bundle, &copy, ["install", "--no-frozen-lockfile"])
+            self.fixture.v11_command_at(bundle, &copy, args)
         } else {
-            self.fixture.command_at(&copy, ["install", "--no-frozen-lockfile"])
+            self.fixture.command_at(&copy, args)
         };
         assert_success(&output);
         Self::lockfiles(&copy)
@@ -359,7 +365,7 @@ fn check(layout: Layout, edit: Edit, filter: &[&str]) {
         let dedupe = scenario.fixture.command_at(scenario.workspace(), ["dedupe", "--check"]);
         assert_success(&dedupe);
     }
-    let mut expected = scenario.resolved_from_scratch(None);
+    let mut expected = scenario.resolved_from_scratch(None, &[]);
     let mut actual = after;
     if !filter.is_empty() {
         if layout.shared_lockfile {
@@ -378,10 +384,13 @@ fn check(layout: Layout, edit: Edit, filter: &[&str]) {
         && let Some(bundle) = read_v11_bundle_path()
     {
         let v11_expected =
-            normalize_lockfiles_for_v11(scenario.resolved_from_scratch(Some(&bundle)));
+            normalize_lockfiles_for_v11(scenario.resolved_from_scratch(Some(&bundle), &[]));
+        let compat_actual = normalize_lockfiles_for_v11(scenario.resolved_from_scratch(
+            None,
+            &["--config.add-missing-peer-types=false"],
+        ));
         assert_eq!(
-            normalize_lockfiles_for_v11(actual),
-            v11_expected,
+            compat_actual, v11_expected,
             "{layout:?}, {edit:?}: the v13 lockfiles differ from a v11 resolution from scratch",
         );
     }
