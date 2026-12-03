@@ -74,27 +74,18 @@ impl CommandTempCwd<()> {
 }
 
 fn external_pnpm_program(pacquet_bin: &Path) -> OsString {
-    #[cfg(windows)]
-    const CANDIDATES: &[&str] = &["pnpm.exe", "pnpm.cmd", "pnpm.bat", "pnpm"];
-    #[cfg(not(windows))]
-    const CANDIDATES: &[&str] = &["pnpm"];
-
-    let Some(path_env) = std::env::var_os("PATH") else {
-        return OsString::from("pnpm");
-    };
     let pacquet_dir = pacquet_bin.parent();
-    for dir in std::env::split_paths(&path_env) {
-        if pacquet_dir.is_some_and(|skip| same_file::is_same_file(&dir, skip).unwrap_or(false)) {
-            continue;
-        }
-        for name in CANDIDATES {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return candidate.into_os_string();
-            }
-        }
-    }
-    OsString::from("pnpm")
+    which::which_all("pnpm")
+        .into_iter()
+        .flatten()
+        .map(|candidate| std::path::absolute(&candidate).unwrap_or(candidate))
+        .find(|candidate| {
+            !pacquet_dir
+                .zip(candidate.parent())
+                .is_some_and(|(skip, dir)| same_file::is_same_file(dir, skip).unwrap_or(false))
+        })
+        .map(PathBuf::into_os_string)
+        .unwrap_or_else(|| OsString::from("pnpm"))
 }
 
 /// Information after the creation of an `.npmrc` file and a mocked registry from assets provided by [`CommandTempCwd`].
