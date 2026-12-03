@@ -51,6 +51,7 @@
     "@pnpm/exec.npm-lifecycle": "workspace:*",
     "@pnpm/prepare": "workspace:*",
     "@types/which": "catalog:",
+    "tar": "catalog:",
     "tempy": "catalog:"
   },
   "engines": {
