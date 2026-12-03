@@ -2607,8 +2607,6 @@ fn global_update_requires_approval_for_the_immature_version() {
     drop((root, npmrc_info));
 }
 
-/// A `pnpm-workspace.yaml` in the pnpm home is not a settings file. A global
-/// install reports it once and keeps the store the global `config.yaml` names.
 #[cfg(unix)]
 #[test]
 fn global_add_reports_and_ignores_the_pnpm_home_workspace_yaml() {
