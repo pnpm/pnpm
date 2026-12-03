@@ -46,7 +46,7 @@ pub(crate) fn retry_delay(attempt: u32) -> Duration {
 }
 
 /// The latest schema version this pnpr creates and reads (`STEPS.len()`).
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// The table recording each applied migration step (`1..=SCHEMA_VERSION`).
 pub const MARKER: &str = "schema_migrations";
@@ -89,9 +89,15 @@ const STARS: DialectSql = DialectSql {
     mysql: include_str!("schema/stars.mysql.sql"),
 };
 
+const SESSIONS: DialectSql = DialectSql {
+    sqlite: include_str!("schema/sessions.sqlite.sql"),
+    postgres: include_str!("schema/sessions.postgres.sql"),
+    mysql: include_str!("schema/sessions.mysql.sql"),
+};
+
 /// The `SQLite` statements of every step, so a cache of databases can tell a
 /// layout that changed under one version apart.
-pub const SQLITE_STATEMENTS: &[&str] = &[TABLES.sqlite, STARS.sqlite];
+pub const SQLITE_STATEMENTS: &[&str] = &[TABLES.sqlite, STARS.sqlite, SESSIONS.sqlite];
 
 /// One forward-only migration step.
 ///
@@ -102,7 +108,7 @@ pub const SQLITE_STATEMENTS: &[&str] = &[TABLES.sqlite, STARS.sqlite];
 pub type Step = fn(&dyn Connection) -> Result<()>;
 
 /// Every numbered migration step in order (`1..=SCHEMA_VERSION`).
-pub const STEPS: &[Step] = &[step_1, step_2];
+pub const STEPS: &[Step] = &[step_1, step_2, step_3];
 
 const _: () = assert!(
     SCHEMA_VERSION > 0 && STEPS.len() == SCHEMA_VERSION.cast_unsigned() as usize,
@@ -116,6 +122,10 @@ pub fn step_1(connection: &dyn Connection) -> Result<()> {
 
 fn step_2(connection: &dyn Connection) -> Result<()> {
     execute_schema(connection, &STARS)
+}
+
+fn step_3(connection: &dyn Connection) -> Result<()> {
+    execute_schema(connection, &SESSIONS)
 }
 
 fn execute_schema(connection: &dyn Connection, script: &DialectSql) -> Result<()> {

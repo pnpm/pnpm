@@ -258,6 +258,7 @@ mod request_id;
 mod routing;
 mod scim;
 mod security_audit;
+mod session_store;
 mod singleflight;
 use singleflight::Singleflight;
 mod grant_admin;

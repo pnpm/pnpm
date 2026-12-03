@@ -5,7 +5,7 @@ use super::{
     SessionUser,
     Timestamp,
 };
-use pnpr_config::oidc::OidcTeamGrant;
+use crate::oidc::SessionRecord;
 
 const HOUR: i64 = 3600;
 const DAY: Duration = Duration::from_hours(24);
@@ -15,10 +15,9 @@ fn state() -> OidcState {
 }
 
 fn user(name: &str) -> SessionUser {
-    SessionUser { user_id: name.to_string(), teams: Vec::new() }
+    SessionUser { user_id: name.to_string(), teams: Vec::new(), binding: None }
 }
 
-/// A session of `name` that a sign-in just issued with `lifetime`.
 fn sign_in(state: &OidcState, name: &str, lifetime: Duration) -> String {
     let token_expiration = Timestamp::now().as_second() + 2 * HOUR;
     state
@@ -27,13 +26,21 @@ fn sign_in(state: &OidcState, name: &str, lifetime: Duration) -> String {
         .token
 }
 
-/// End the write window of every session, as an hour passing does.
-fn end_write_windows(state: &OidcState) {
-    state.browser.sessions
-        .lock()
-        .unwrap()
-        .values_mut()
-        .for_each(|session| session.writes_until = 0);
+fn record(token: &str, name: &str) -> SessionRecord {
+    let now = Timestamp::now().as_second();
+    SessionRecord {
+        key: OidcState::session_key(token),
+        user: user(name),
+        expires: now + HOUR,
+        writes_until: now + 60,
+    }
+}
+
+fn keys(tokens: &[&str]) -> Vec<String> {
+    tokens
+        .iter()
+        .map(|token| OidcState::session_key(token))
+        .collect()
 }
 
 #[test]
@@ -59,128 +66,161 @@ fn a_session_never_writes_past_its_lifetime() {
 #[test]
 fn a_session_past_its_write_window_still_authenticates() {
     let state = state();
-    let session = sign_in(&state, "alice", DAY);
-    end_write_windows(&state);
-    assert_eq!(state.session_limits(&session).unwrap().writes_until, None);
-    assert_eq!(
-        state
-            .session(&session)
-            .unwrap()
-            .unwrap()
-            .user_id,
-        "alice",
-    );
-}
-
-#[test]
-fn a_newer_sign_in_of_the_account_renews_the_write_window() {
-    let state = state();
-    let session = sign_in(&state, "alice", DAY);
-    end_write_windows(&state);
-    let grant = OidcTeamGrant { group: "eng".to_string(), team_id: "platform".to_string() };
-    let proof = state
-        .issue_session(
-            SessionUser { user_id: "alice".to_string(), teams: vec![grant.clone()] },
-            Timestamp::now().as_second() + 2 * HOUR,
-            DAY,
-            LoginReturn::Token,
-        )
+    let stale = SessionRecord {
+        writes_until: Timestamp::now().as_second() - 1,
+        ..record("pnpr_oidc_stale", "alice")
+    };
+    state.admit_session(stale, 1);
+    let limits = state.session_limits("pnpr_oidc_stale").unwrap();
+    assert_eq!(limits.writes_until, None);
+    let held = state
+        .session("pnpr_oidc_stale")
         .unwrap()
-        .token;
-
-    assert_eq!(state.renew_session_writes(&session, &proof).as_deref(), Some("alice"));
-    let renewed = state.session_limits(&session).unwrap();
-    assert!(renewed.writes_until.is_some());
-    assert_eq!(
-        state
-            .session(&session)
-            .unwrap()
-            .unwrap()
-            .teams,
-        [grant],
-    );
-    assert!(state.session(&proof).is_err(), "a proof renews one session");
-    assert_eq!(state.renew_session_writes(&session, &proof), None);
+        .unwrap();
+    assert_eq!(held.user_id, "alice");
 }
 
 #[test]
-fn only_a_writable_session_of_the_same_account_renews() {
+fn the_sessions_held_follow_the_store() {
     let state = state();
-    let session = sign_in(&state, "alice", DAY);
-    let stale_proof = sign_in(&state, "alice", DAY);
-    end_write_windows(&state);
-    let other_account = sign_in(&state, "bob", DAY);
+    state.admit_session(record("pnpr_oidc_a", "alice"), 1);
+    state.admit_session(record("pnpr_oidc_b", "bob"), 2);
+    assert_eq!(state.stored_generation(), None);
 
-    assert_eq!(state.renew_session_writes(&session, &other_account), None);
-    assert_eq!(state.renew_session_writes(&session, &stale_proof), None);
-    assert_eq!(state.renew_session_writes(&session, &session), None);
-    assert_eq!(state.renew_session_writes(&session, "pnpr_oidc_unknown"), None);
-    assert_eq!(state.renew_session_writes(&session, "123456"), None);
-    assert_eq!(state.session_limits(&session).unwrap().writes_until, None);
-    assert!(state.session(&other_account).is_ok(), "a refused proof stays valid");
+    state.end_stored_sessions(&keys(&["pnpr_oidc_a"]), 3);
+    assert!(state.session("pnpr_oidc_a").is_err());
+    assert!(state.session("pnpr_oidc_b").is_ok());
+
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_c", "carol")], 4));
+    assert_eq!(state.stored_generation(), Some(4));
+    assert!(state.session("pnpr_oidc_c").is_ok());
+    assert!(state.session("pnpr_oidc_b").is_err(), "the store no longer holds it");
+}
+
+/// The store commits a renewal at generation 5 and a sign-out of the same
+/// session at 6, and they reach this process the other way round.
+#[test]
+fn a_change_that_arrives_after_a_later_one_does_not_undo_it() {
+    let state = state();
+    state.admit_session(record("pnpr_oidc_a", "alice"), 4);
+
+    state.end_stored_sessions(&keys(&["pnpr_oidc_a"]), 6);
+    state.admit_session(record("pnpr_oidc_a", "alice"), 5);
+    assert!(state.session("pnpr_oidc_a").is_err(), "the earlier renewal brings nothing back");
+
+    // The same for an account's sessions that were all ended.
+    state.end_account_sessions("bob", 8);
+    state.admit_session(record("pnpr_oidc_b", "bob"), 7);
+    assert!(state.session("pnpr_oidc_b").is_err());
+    state.admit_session(record("pnpr_oidc_b2", "bob"), 9);
+    assert!(state.session("pnpr_oidc_b2").is_ok(), "a sign-in after it is held");
 }
 
 #[test]
-fn an_account_holds_a_bounded_number_of_sessions() {
+fn ending_an_accounts_sessions_keeps_the_ones_admitted_since() {
     let state = state();
-    let bob = sign_in(&state, "bob", DAY);
-    let first = sign_in(&state, "alice", Duration::from_hours(1));
-    let later: Vec<String> = (0..super::super::sessions::MAX_ACCOUNT_SESSIONS)
-        .map(|_| sign_in(&state, "alice", DAY))
-        .collect();
+    state.admit_session(record("pnpr_oidc_old", "alice"), 2);
+    state.admit_session(record("pnpr_oidc_new", "alice"), 6);
+    state.admit_session(record("pnpr_oidc_bob", "bob"), 3);
 
-    assert!(state.session(&first).is_err(), "the session that expires first ends");
-    for session in &later {
-        assert!(state.session(session).is_ok());
-    }
-    assert!(state.session(&bob).is_ok());
+    state.end_account_sessions("alice", 5);
+
+    assert!(state.session("pnpr_oidc_old").is_err());
+    assert!(state.session("pnpr_oidc_new").is_ok());
+    assert!(state.session("pnpr_oidc_bob").is_ok());
 }
 
-/// The sign-in that answers a write challenge must not end the challenged
-/// session to make room for itself, or nothing is left to renew.
+/// Stored sessions are read at one generation and can be applied after
+/// changes the store committed later.
 #[test]
-fn answering_a_challenge_at_the_account_limit_keeps_the_challenged_session() {
+fn stored_sessions_do_not_undo_what_is_newer_than_them() {
     let state = state();
-    let challenged = sign_in(&state, "alice", Duration::from_hours(2));
-    let next_to_expire = sign_in(&state, "alice", Duration::from_hours(3));
-    for _ in 2..super::super::sessions::MAX_ACCOUNT_SESSIONS {
-        sign_in(&state, "alice", DAY);
-    }
-    end_write_windows(&state);
+    state.admit_session(record("pnpr_oidc_new", "alice"), 7);
+    state.end_stored_sessions(&keys(&["pnpr_oidc_ended"]), 8);
+    state.end_account_sessions("carol", 9);
+    let stored = || {
+        vec![
+            record("pnpr_oidc_ended", "alice"),
+            record("pnpr_oidc_carol", "carol"),
+            record("pnpr_oidc_bob", "bob"),
+        ]
+    };
 
-    let login = state.create_renewal_web_login(&challenged).unwrap();
-    let login_id = state.claim_web_login(&login.user_code).unwrap();
-    let proof = state
-        .issue_session(
-            user("alice"),
-            Timestamp::now().as_second() + 2 * HOUR,
-            DAY,
-            LoginReturn::Cli { login_id },
-        )
-        .unwrap()
-        .token;
+    // Read at generation 6: it lacks the sign-in and still lists what ended.
+    assert!(state.replace_stored_sessions(stored(), 6));
+    assert!(state.session("pnpr_oidc_new").is_ok());
+    assert!(state.session("pnpr_oidc_ended").is_err());
+    assert!(state.session("pnpr_oidc_carol").is_err());
+    assert!(state.session("pnpr_oidc_bob").is_ok());
 
-    assert!(state.session(&next_to_expire).is_err(), "another session made room");
-    assert!(state.renew_session_writes(&challenged, &proof).is_some());
+    // Read at generation 9, the stored sessions decide all of it.
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_new", "alice")], 9));
+    assert!(state.session("pnpr_oidc_new").is_ok());
+    assert!(state.session("pnpr_oidc_bob").is_err());
+    state.admit_session(record("pnpr_oidc_carol", "carol"), 10);
+    assert!(state.session("pnpr_oidc_carol").is_ok());
 }
 
 #[test]
-fn a_full_process_ends_the_session_that_expires_first() {
+fn stored_sessions_older_than_the_ones_applied_are_left_out() {
     let state = state();
-    let first = sign_in(&state, "account-first", Duration::from_hours(1));
-    let later: Vec<String> = (1..super::super::sessions::MAX_SESSIONS)
-        .map(|index| sign_in(&state, &format!("account-{index}"), DAY))
-        .collect();
-    assert!(state.session(&first).is_ok());
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_a", "alice")], 8));
 
-    let newest = sign_in(&state, "account-newest", DAY);
+    // Another replica signed the session out at 8, and a read from 7 lands last.
+    assert!(!state.replace_stored_sessions(vec![record("pnpr_oidc_gone", "alice")], 7));
 
-    assert!(state.session(&first).is_err());
-    assert!(state.session(&newest).is_ok());
-    assert!(state.session(&later[0]).is_ok());
-    let held = state.browser.sessions
-        .lock()
-        .unwrap()
-        .len();
-    assert_eq!(held, super::super::sessions::MAX_SESSIONS);
+    assert_eq!(state.stored_generation(), Some(8));
+    assert!(state.session("pnpr_oidc_gone").is_err());
+    assert!(state.session("pnpr_oidc_a").is_ok());
+}
+
+/// The stored sessions at a generation reflect every change up to it, so a
+/// sign-in from before them that arrives later is one the store has ended.
+#[test]
+fn a_change_older_than_the_stored_sessions_applied_adds_nothing() {
+    let state = state();
+    state.admit_session(record("pnpr_oidc_a", "alice"), 3);
+    state.end_stored_sessions(&keys(&["pnpr_oidc_a"]), 4);
+    assert!(state.replace_stored_sessions(Vec::new(), 4));
+
+    state.admit_session(record("pnpr_oidc_a", "alice"), 3);
+    state.admit_session(record("pnpr_oidc_late", "alice"), 4);
+
+    assert!(state.session("pnpr_oidc_a").is_err());
+    assert!(state.session("pnpr_oidc_late").is_err());
+    state.admit_session(record("pnpr_oidc_new", "alice"), 5);
+    assert!(state.session("pnpr_oidc_new").is_ok());
+}
+
+#[test]
+fn stored_sessions_applied_again_at_their_generation_are_kept() {
+    let state = state();
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_a", "alice")], 4));
+    assert!(state.replace_stored_sessions(vec![record("pnpr_oidc_a", "alice")], 4));
+    assert!(state.session("pnpr_oidc_a").is_ok());
+}
+
+#[test]
+fn revoking_an_account_here_drops_only_its_sessions() {
+    let state = state();
+    state.admit_session(record("pnpr_oidc_a", "alice"), 1);
+    state.admit_session(record("pnpr_oidc_a2", "alice"), 2);
+    state.admit_session(record("pnpr_oidc_b", "bob"), 3);
+
+    assert!(state.replace_stored_sessions(Vec::new(), 0));
+    assert_eq!(state.stored_generation(), Some(0));
+
+    assert_eq!(state.revoke_user_sessions("alice"), 2);
+
+    assert!(state.session("pnpr_oidc_a").is_err());
+    assert!(state.session("pnpr_oidc_b").is_ok());
+    // The store has not confirmed the removal, so its sessions are read
+    // whether or not their generation moved.
+    assert_eq!(state.stored_generation(), None);
+    assert_eq!(state.revoke_user_sessions("carol"), 0);
+    let restored = vec![record("pnpr_oidc_a2", "alice"), record("pnpr_oidc_b", "bob")];
+    assert!(state.replace_stored_sessions(restored, 3));
+    assert_eq!(state.stored_generation(), Some(3));
+    assert!(state.session("pnpr_oidc_a2").is_ok(), "the store still holds it");
+    assert!(state.session("pnpr_oidc_a").is_err());
 }

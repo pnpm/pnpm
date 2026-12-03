@@ -12,13 +12,16 @@ use serde::{
 
 use super::{
     OidcState,
-    RegistryError,
     Result,
     SESSION_PREFIX,
     SessionUser,
     handoffs::Handoff,
     random_secret,
     rejected,
+    stored_sessions::{
+        HeldSessions,
+        SessionRecord,
+    },
     web_login::WebLogins,
 };
 
@@ -27,7 +30,7 @@ use super::{
 /// sessions for CLI authentication.
 #[derive(Default)]
 pub(super) struct BrowserSessions {
-    pub(super) sessions: Mutex<HashMap<String, Session>>,
+    pub(super) sessions: Mutex<HeldSessions>,
     pub(super) handoffs: Mutex<HashMap<String, Handoff>>,
     pub(super) web_logins: Mutex<WebLogins>,
 }
@@ -36,17 +39,8 @@ pub(super) struct BrowserSessions {
 /// expires first.
 const WRITE_WINDOW: Duration = Duration::from_hours(1);
 
-/// How many sessions one account holds, so its repeated sign-ins cannot fill
-/// [`MAX_SESSIONS`].
-pub(super) const MAX_ACCOUNT_SESSIONS: usize = 16;
-
-/// How many sessions the process holds. Past either limit a sign-in ends the
-/// session that expires first, because refusing it would lock everyone out
-/// for as long as the sessions live.
-pub(super) const MAX_SESSIONS: usize = 16_384;
-
 pub(super) struct Session {
-    user: SessionUser,
+    pub(super) user: SessionUser,
     /// When the session stops authenticating requests, in Unix seconds.
     pub(super) expires: i64,
     /// When the session stops authenticating writes, never after `expires`.
@@ -61,10 +55,16 @@ pub struct SessionLimits {
     pub writes_until: Option<i64>,
 }
 
+/// A verified sign-in. Its session authenticates no request until the
+/// server has stored `record` and [admitted](OidcState::admit_session) it.
 pub struct LoginSession {
     pub token: String,
     pub expires: i64,
     pub returns_to: LoginReturn,
+    /// The session of the sign-in.
+    pub record: SessionRecord,
+    /// The key of the session whose write challenge the sign-in answers.
+    pub renews: Option<String>,
 }
 
 /// Where a browser goes after signing in.
@@ -88,15 +88,12 @@ impl OidcState {
             return Ok(None);
         }
         let now = Timestamp::now().as_second();
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        let hash = super::super::sha256_hex(raw.as_bytes());
-        if let Some(session) = sessions.get(&hash)
-            && session.expires > now
-        {
-            return Ok(Some(session.user.clone()));
-        }
-        sessions.remove(&hash);
-        Err(rejected())
+        let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
+        sessions
+            .get(&Self::session_key(raw))
+            .filter(|session| session.expires > now)
+            .map(|session| Some(session.user.clone()))
+            .ok_or_else(rejected)
     }
 
     /// The limits of the unexpired browser session `raw`.
@@ -107,7 +104,7 @@ impl OidcState {
         let now = Timestamp::now().as_second();
         let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
         sessions
-            .get(&super::super::sha256_hex(raw.as_bytes()))
+            .get(&Self::session_key(raw))
             .filter(|session| session.expires > now)
             .map(|session| SessionLimits {
                 expires: session.expires,
@@ -115,68 +112,22 @@ impl OidcState {
             })
     }
 
-    /// Let the session `raw` write again on the strength of `proof`, a
-    /// session its account signed in to since. `raw` takes the write window
-    /// and team grants of `proof`, and `proof` is revoked. Returns the
-    /// account ID when `raw` was renewed.
-    pub fn renew_session_writes(&self, raw: &str, proof: &str) -> Option<String> {
-        if !proof.starts_with(SESSION_PREFIX) {
-            return None;
-        }
-        let now = Timestamp::now().as_second();
-        let session_hash = super::super::sha256_hex(raw.as_bytes());
-        let proof_hash = super::super::sha256_hex(proof.as_bytes());
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        let proves = |session: &Session, proof: &Session| {
-            session.expires > now
-                && proof.writes_until > now
-                && proof.user.user_id == session.user.user_id
-        };
-        let renews = session_hash != proof_hash
-            && sessions
-                .get(&session_hash)
-                .zip(sessions.get(&proof_hash))
-                .is_some_and(|(session, proof)| proves(session, proof));
-        if !renews {
-            return None;
-        }
-        let proof = sessions.remove(&proof_hash).expect("the proof was just read");
-        let session = sessions.get_mut(&session_hash).expect("the session was just read");
-        session.writes_until = proof.writes_until.min(session.expires);
-        session.user.teams = proof.user.teams;
-        Some(session.user.user_id.clone())
-    }
-
-    pub fn revoke_session(&self, raw: &str) -> bool {
+    /// Stop holding the browser sessions of `user_id` on this process,
+    /// returning how many there were. For the paths that react to a change
+    /// of the SCIM directory, whose write removes the stored sessions. The
+    /// stored sessions applied next restore any that the store still holds.
+    pub fn revoke_user_sessions(&self, user_id: &str) -> usize {
         self.browser.sessions
             .lock()
             .expect("OIDC session mutex poisoned")
-            .remove(&super::super::sha256_hex(raw.as_bytes()))
-            .is_some()
+            .forget_account(user_id)
     }
 
-    /// Revoke every browser session `user_id` holds on this process,
-    /// returning how many there were.
-    pub fn revoke_user_sessions(&self, user_id: &str) -> usize {
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        let before = sessions.len();
-        sessions.retain(|_, session| session.user.user_id != user_id);
-        before - sessions.len()
-    }
-
-    /// Revoke browser sessions when a failed password operation still committed.
-    pub fn revoke_committed_password_sessions(&self, error: &RegistryError) -> usize {
-        error
-            .committed_password_user()
-            .map(|user_id| self.revoke_user_sessions(user_id))
-            .unwrap_or(0)
-    }
-
-    /// Issue a session for a sign-in whose ID token expires at
-    /// `token_expiration`. The session authenticates requests for `lifetime`,
-    /// and writes until the earliest of its expiry, `token_expiration`, and
+    /// The session of a sign-in whose ID token expires at
+    /// `token_expiration`. It authenticates requests for `lifetime`, and
+    /// writes until the earliest of its expiry, `token_expiration`, and
     /// [`WRITE_WINDOW`] from now.
-    pub(super) fn issue_session(
+    pub(super) fn prepare_session(
         &self,
         user: SessionUser,
         token_expiration: i64,
@@ -191,13 +142,13 @@ impl OidcState {
         if writes_until <= now {
             return Err(rejected());
         }
-        let limits = SessionLimits { expires, writes_until: Some(writes_until) };
+        let token = format!("{SESSION_PREFIX}{}", random_secret()?);
+        let record = SessionRecord { key: Self::session_key(&token), user, expires, writes_until };
         let renews = self.session_to_renew(&returns_to);
-        let token = self.store_session(user, limits, renews.as_deref())?;
-        Ok(LoginSession { token, expires, returns_to })
+        Ok(LoginSession { token, expires, returns_to, record, renews })
     }
 
-    /// The hash of the session that a sign-in returning to `returns_to` is to
+    /// The key of the session that a sign-in returning to `returns_to` is to
     /// renew, when it answers a write challenge.
     fn session_to_renew(&self, returns_to: &LoginReturn) -> Option<String> {
         let LoginReturn::Cli { login_id } = returns_to else {
@@ -205,69 +156,6 @@ impl OidcState {
         };
         let logins = self.browser.web_logins.lock().expect("OIDC web login mutex poisoned");
         logins.entries.get(login_id).and_then(|login| login.renews.clone())
-    }
-
-    /// Store a session with `limits` and return its token. Making room for it
-    /// never ends the session hashed `kept`.
-    fn store_session(
-        &self,
-        user: SessionUser,
-        limits: SessionLimits,
-        kept: Option<&str>,
-    ) -> Result<String> {
-        let now = Timestamp::now().as_second();
-        let token = format!("{SESSION_PREFIX}{}", random_secret()?);
-        let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        sessions.retain(|_, session| session.expires > now);
-        make_room(&mut sessions, (MAX_ACCOUNT_SESSIONS, kept), |session| {
-            session.user.user_id == user.user_id
-        });
-        make_room(&mut sessions, (MAX_SESSIONS, kept), |_| true);
-        let session = Session {
-            user,
-            expires: limits.expires,
-            writes_until: limits.writes_until.unwrap_or(now),
-        };
-        sessions.insert(super::super::sha256_hex(token.as_bytes()), session);
-        Ok(token)
-    }
-
-    /// A session with `limits` that no sign-in backs, for tests of the code
-    /// that authenticates requests.
-    #[cfg(feature = "testing")]
-    pub fn issue_session_for_tests(
-        &self,
-        user: SessionUser,
-        limits: SessionLimits,
-    ) -> Result<String> {
-        self.store_session(user, limits, None)
-    }
-}
-
-/// End the sessions that `counts` selects and that expire first, until one
-/// more of them fits under `limit`. The session hashed `kept` counts but is
-/// never ended.
-fn make_room(
-    sessions: &mut HashMap<String, Session>,
-    (limit, kept): (usize, Option<&str>),
-    counts: impl Fn(&Session) -> bool,
-) {
-    let mut counted = sessions
-        .values()
-        .filter(|session| counts(session))
-        .count();
-    while counted >= limit {
-        let first_to_expire = sessions
-            .iter()
-            .filter(|(hash, _)| Some(hash.as_str()) != kept)
-            .filter(|(_, session)| counts(session))
-            .min_by_key(|&(hash, session)| (session.expires, hash))
-            .map(|(hash, _)| hash.clone());
-        let Some(hash) = first_to_expire else {
-            return;
-        };
-        sessions.remove(&hash);
-        counted -= 1;
     }
 }
 
