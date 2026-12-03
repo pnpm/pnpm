@@ -2,6 +2,7 @@ use super::{
     BinaryArchive,
     BinaryResolution,
     BinarySpec,
+    ByteOrder,
     DirectoryResolution,
     GitResolution,
     LockfileFormError,

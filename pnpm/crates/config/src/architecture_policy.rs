@@ -1,5 +1,6 @@
 use crate::Config;
 use pnpm_lockfile::{
+    ByteOrder,
     PlatformSelector,
     selector_cpu,
 };
@@ -40,9 +41,16 @@ impl Config {
     pub fn platform_selector(platform: &NamedPlatform) -> PlatformSelector {
         PlatformSelector {
             os: platform.os().to_string(),
-            cpu: selector_cpu(platform.cpu(), platform.architecture == Some(Architecture::Ppc64Be))
-                .to_string(),
+            cpu: selector_cpu(platform.os(), platform.cpu(), byte_order(platform)).to_string(),
             libc: platform.libc().map(str::to_string),
         }
+    }
+}
+
+fn byte_order(platform: &NamedPlatform) -> ByteOrder {
+    if platform.architecture == Some(Architecture::Ppc64Be) {
+        ByteOrder::Big
+    } else {
+        ByteOrder::Little
     }
 }

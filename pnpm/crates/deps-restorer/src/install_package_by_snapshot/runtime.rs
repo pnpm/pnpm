@@ -10,6 +10,7 @@ use pnpm_graph_hasher::{
 use pnpm_lockfile::{
     BinaryArchive,
     BinaryResolution,
+    ByteOrder,
     LockfileResolution,
     PackageKey,
     PlatformSelector,
@@ -90,9 +91,10 @@ pub fn host_platform_selector() -> PlatformSelector {
         "unknown" => None,
         other => Some(other.to_string()),
     };
+    let byte_order = ByteOrder::of_target_arch(pnpm_detect_libc::host_target_arch());
     PlatformSelector {
         os: host_platform().to_string(),
-        cpu: selector_cpu(host_arch(), cfg!(target_endian = "big")).to_string(),
+        cpu: selector_cpu(host_platform(), host_arch(), byte_order).to_string(),
         libc,
     }
 }
