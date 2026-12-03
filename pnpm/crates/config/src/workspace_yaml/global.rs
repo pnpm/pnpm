@@ -13,11 +13,13 @@ use super::{
     SystemEnv,
     TrustedSettings,
     fs,
+    has_env_placeholder,
     parse_settings,
     parse_settings_file,
     read_readable_settings,
     redact_and_sanitize,
     select_settings,
+    strip_home_prefix,
 };
 use crate::SettingsRead;
 use serde::de::DeserializeOwned;
@@ -78,6 +80,31 @@ impl TrustedSettings {
         Ok(Some(settings))
     }
 
+    /// Reject a relative `storeDir`, which commands would otherwise resolve
+    /// against different directories. An absolute path and a `~/` path pass.
+    ///
+    /// Call this after environment substitution, which can make the value
+    /// absolute. When `settings_read` skips unreadable settings, a relative
+    /// `storeDir` is left out instead.
+    pub(crate) fn reject_relative_store_dir(
+        &mut self,
+        config_dir: &Path,
+        settings_read: SettingsRead,
+    ) -> Result<(), LoadWorkspaceYamlError> {
+        let Some(store_dir) = self.settings.store_dir.as_deref() else { return Ok(()) };
+        if is_global_store_dir_anchored(store_dir) {
+            return Ok(());
+        }
+        if settings_read.skips_unreadable() {
+            self.settings.store_dir = None;
+            return Ok(());
+        }
+        Err(LoadWorkspaceYamlError::RelativeGlobalStoreDir {
+            path: config_dir.join(GLOBAL_CONFIG_YAML_FILENAME),
+            store_dir: store_dir.to_owned(),
+        })
+    }
+
     /// Warn about the keys of the global `config.yaml` that never reach the
     /// settings, in the messages pnpm emits for that file.
     ///
@@ -128,4 +155,18 @@ fn read_global<Settings: DeserializeOwned + Default>(
     }
     read_readable_settings(text, parse_settings::<SystemEnv, Settings>)
         .map_err(|source| LoadWorkspaceYamlError::ParseYaml { path: path.to_path_buf(), source })
+}
+
+/// Whether `pnpm config set` may write `store_dir` as the global `storeDir`.
+/// A value with a `${VAR}` placeholder passes, since only the load knows what
+/// it expands to; see [`TrustedSettings::reject_relative_store_dir`].
+#[must_use]
+pub fn is_writable_global_store_dir(store_dir: &str) -> bool {
+    has_env_placeholder(store_dir) || is_global_store_dir_anchored(store_dir)
+}
+
+/// Whether `store_dir` names one directory whatever the current directory:
+/// an absolute path or a `~/` path.
+fn is_global_store_dir_anchored(store_dir: &str) -> bool {
+    Path::new(store_dir).is_absolute() || strip_home_prefix(store_dir).is_some()
 }

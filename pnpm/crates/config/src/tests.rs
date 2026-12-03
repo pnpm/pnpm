@@ -431,5 +431,7 @@ mod global_packages;
 
 mod dlx;
 
+mod global_store_dir;
+
 mod publish_settings;
 mod reference_time;

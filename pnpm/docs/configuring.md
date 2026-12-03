@@ -37,6 +37,8 @@ Not every setting may be set in the global `config.yaml`. Settings that apply to
 
 `pnpm config set --global` refuses project-only settings with `ERR_PNPM_CONFIG_SET_UNSUPPORTED_YAML_CONFIG_KEY`. If they are written to `config.yaml` by hand, pnpm prints a warning that names them and ignores them.
 
+`storeDir` in `config.yaml` must be an absolute path or start with `~/`. A relative path has no fixed base there, so pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR`, and `pnpm config set --global` refuses to write one.
+
 To share project-only settings across several projects, publish them as a [config dependency](./config-dependencies.md) and add it to each project.
 
 ### Settings for global packages

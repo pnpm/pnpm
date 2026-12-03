@@ -740,3 +740,36 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
 
     drop(root);
 }
+
+/// A relative `storeDir` in the global `config.yaml` has no fixed base, so
+/// `pnpm config set` refuses to write one and a load refuses to read one.
+#[test]
+fn relative_global_store_dir_is_rejected() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("config-home");
+    let global_config = config_home.join("config.yaml");
+    let pnpm = |args: &[&str]| {
+        pacquet_in(&workspace)
+            .with_env("PNPM_CONFIG_HOME", &config_home)
+            .with_args(args)
+            .output()
+            .expect("run pnpm")
+    };
+
+    let set = pnpm(&["config", "set", "--global", "store-dir", "../store"]);
+    let stderr = String::from_utf8_lossy(&set.stderr);
+    assert!(!set.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+    assert!(!global_config.exists());
+
+    let set = pnpm(&["config", "set", "--global", "store-dir", "~/store"]);
+    assert!(set.status.success(), "stderr={}", String::from_utf8_lossy(&set.stderr));
+
+    fs::write(&global_config, "storeDir: ../store\n").expect("write global config");
+    let load = pnpm(&["store", "path"]);
+    let stderr = String::from_utf8_lossy(&load.stderr);
+    assert!(!load.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+
+    drop(root);
+}
