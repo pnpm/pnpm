@@ -12,6 +12,10 @@ reviews:
     - path: "**/*"
       instructions: |
         Apply the review framework in .agents/skills/review-code/references/REVIEW_GUIDE.md (it is stack-agnostic). The repo's priority order — security first, performance second, then correctness and conventions — applies to every reviewer. You are one of two bots: to avoid duplicate comments, Qodo provides the primary depth on security and performance while you provide the primary depth on correctness, maintainability, and the documented conventions; always still report any security or performance issue you find. Focus your added depth on: (1) bugs and logic errors; (2) violations of the documented code style, comment rules, and engineering conventions — see AGENTS.md ("Code Style", "Comments", "Conventions") and CONTRIBUTING.md; (3) missed reuse or duplication across the monorepo. Still raise any clear security or performance problem you notice. Do not repeat issues the linters already enforce (eslint). Surface only issues tied to changed code, and name the bug or the specific documented rule that is violated.
+  auto_review:
+    # The default branch is always reviewed. Patterns are regular expressions.
+    base_branches:
+      - "^release/.*"
   labeling_instructions:
     - label: "product: pnpm@11"
       instructions: "Apply only when changes are in the pnpm11/ directory (the TypeScript pnpm CLI, frozen at v11)."
