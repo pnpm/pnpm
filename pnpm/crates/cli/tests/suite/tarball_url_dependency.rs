@@ -30,7 +30,12 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
-    fixtures::minimal_tarball,
+    diagnostics::assert_diagnostic_contains,
+    fixtures::{
+        minimal_tarball,
+        tarball_with_manifest,
+        tarball_without_manifest,
+    },
     fs::bump_mtime,
 };
 use std::{
@@ -981,4 +986,81 @@ fn remote_tarball_resolves_an_immutable_redirect_with_one_download() {
     redirect_mock.assert();
     get_mock.assert();
     drop((tarball_server, root, mock_instance));
+}
+
+/// A `package.json` that keeps none of the fields the store index records
+/// still names no package, so the install fails as it does for a `file:`
+/// tarball.
+#[test]
+fn a_remote_tarball_whose_manifest_has_no_name_fails_the_install() {
+    for manifest in [serde_json::json!({}), serde_json::json!({ "private": true })] {
+        let CommandTempCwd { workspace, root, npmrc_info, .. } =
+            CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+        let mut tarball_server = mockito::Server::new();
+        let get_mock = tarball_server
+            .mock("GET", "/nameless-1.0.0.tgz")
+            .with_status(200)
+            .with_body(tarball_with_manifest(&manifest))
+            .create();
+        let tarball_url = format!("{}/nameless-1.0.0.tgz", tarball_server.url());
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::json!({ "dependencies": { "nameless": &tarball_url } }).to_string(),
+        )
+        .expect("write package.json");
+
+        let output = pacquet_at(&workspace)
+            .with_arg("install")
+            .assert()
+            .failure()
+            .get_output()
+            .clone();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_diagnostic_contains(&stderr, "ERR_PNPM_MISSING_PACKAGE_NAME");
+        assert!(
+            !workspace.join("pnpm-lock.yaml").exists(),
+            "no lockfile may be written for {manifest}",
+        );
+        drop((get_mock, tarball_server, root, mock_instance));
+    }
+}
+
+#[test]
+fn a_remote_tarball_without_a_manifest_installs_under_its_alias() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let mut tarball_server = mockito::Server::new();
+    let get_mock = tarball_server
+        .mock("GET", "/no-manifest-1.0.0.tgz")
+        .with_status(200)
+        .with_body(tarball_without_manifest())
+        .create();
+    let tarball_url = format!("{}/no-manifest-1.0.0.tgz", tarball_server.url());
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { "no-manifest": &tarball_url } }).to_string(),
+    )
+    .expect("write package.json");
+
+    pacquet_at(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(
+        package_integrity(&lockfile, &format!("no-manifest@{tarball_url}")).is_some(),
+        "the alias must key the tarball entry:\n{lockfile}",
+    );
+    assert!(
+        lockfile.contains("version: 0.0.0"),
+        "a package with no manifest is recorded at version 0.0.0:\n{lockfile}",
+    );
+
+    drop((get_mock, tarball_server, root, mock_instance));
 }

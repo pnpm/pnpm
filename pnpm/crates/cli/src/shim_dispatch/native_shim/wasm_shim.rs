@@ -19,5 +19,5 @@ pub(super) fn publish(_source: &Path, executable: &Path) -> io::Result<()> {
 }})().catch(error => {{ console.error(error); process.exitCode = 1; }});
 "
     );
-    crate::executable_link::replace_script(script.as_bytes(), executable)
+    pnpm_cmd_shim::replace_script(script.as_bytes(), executable)
 }

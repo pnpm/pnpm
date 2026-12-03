@@ -313,6 +313,9 @@ pub struct WorkspaceStateSettings {
     /// pnpm v11 has no such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_virtual_store_dir: Option<String>,
+    /// The hash of each `ghReleaseTools` entry, by `<owner>/<repo>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh_release_tools: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hoist_pattern: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

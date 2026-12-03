@@ -138,14 +138,14 @@ async fn set_user_password(
         let Some(name) = auth.users.account_name(&path.id).await? else {
             return Err(RegistryError::NotFound);
         };
-        let changed = auth.change_password(&path.id, &password).await;
-        if let Err(error) = &changed {
-            state.inner.identity.oidc.revoke_committed_password_sessions(error);
-        }
-        if changed? == PasswordChange::NoSuchUser {
-            return Err(RegistryError::NotFound);
-        }
-        state.inner.identity.oidc.revoke_user_sessions(&path.id);
+        pnpr_auth::validate_password(&password)?;
+        let change = async {
+            match auth.change_password(&path.id, &password).await? {
+                PasswordChange::Changed => Ok(()),
+                PasswordChange::NoSuchUser => Err(RegistryError::NotFound),
+            }
+        };
+        super::session_store::end_sessions_around(&state, &path.id, change).await?;
         let actor = crate::audit::Actor::of(&identity);
         crate::audit!(
             actor,
@@ -171,8 +171,10 @@ async fn delete_user(
             .account_name(&path.id)
             .await?
             .unwrap_or_else(|| format!("deleted:{}", path.id));
+        // Before the account is deleted, so a failure here changes nothing
+        // and the request can be repeated.
+        super::session_store::end_account_sessions(&state, &path.id).await?;
         let removed = auth.users.delete_user(&path.id).await?;
-        state.inner.identity.oidc.revoke_user_sessions(&path.id);
         let revoked_total = auth.revoke_all_tokens(&path.id).await?;
         {
             let _reload = state.inner.identity.managed.reload.lock().await;

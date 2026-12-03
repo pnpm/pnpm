@@ -246,7 +246,7 @@ impl NodeResolver {
     ) -> Result<Vec<PlatformAssetResolution>, ResolveError> {
         match self.read_node_assets(&picked.mirror, &picked.version, &picked.release_channel).await
         {
-            Ok(variants) => Ok(self.retain_variants(variants)),
+            Ok(variants) => Ok(self.platforms.retain(variants)),
             Err(error) if picked.resolved_without_index => {
                 let error = match resolve_node_version_with_auth(
                     &self.http_client,

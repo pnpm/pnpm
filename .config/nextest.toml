@@ -20,6 +20,18 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 filter = 'test(/^peer_convergence::/) | test(/^pnpm_compatibility::same_/) | test(/^repeat_install_oracle::/) | test(/^injected_freshness_matrix::/)'
 slow-timeout = { period = "120s", terminate-after = 5 }
 
+[test-groups]
+console-events = { max-threads = 1 }
+
+# Tests that deliver a console control event on a console of their own run one
+# at a time. On the Windows CI runner the Ctrl+C test of the cmd shim
+# was ended by a control event while the Ctrl+Break test ran beside it, before
+# it had sent one itself (zkochan/pnpm-tasks#278).
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = 'binary_id(pnpm-cli::suite) & (test(/^interrupt_windows::/) | test(/^pnpm_cli_cmd_shim::/) | test(/^process_lifetime::interrupt::/))'
+test-group = 'console-events'
+
 # One end-to-end test per area of CLI behavior, for a run that finishes in
 # seconds rather than an hour. It answers "is anything grossly broken", not
 # "is this change correct": CI runs the full suite on three platforms before

@@ -140,7 +140,7 @@ pnpm verifies the release manifest against the Rust release signing key and chec
 
 `pnpm run`, `pnpm exec`, and the `cargo` commands pnpm runs during an install use the linked toolchain. A machine without rustup can build the workspace with `pnpm exec cargo build` or with a script. To run a different release for one command, such as a nightly, use [`pnx --package=rust@<channel>`](./cli/pnx.md#running-a-rust-release).
 
-A channel that moves, such as `stable`, is checked once a day, so a new release is installed when it comes out. Offline, or when the server cannot be reached, pnpm uses the newest release of the channel already in the store. Pin a version to avoid the check.
+A channel that moves, such as `stable`, is checked once a day, so a new release is installed when it comes out. Offline, when the server cannot be reached, or when the download takes longer than 15 minutes, pnpm uses the newest release of the channel already in the store. Pin a version to avoid the check.
 
 `pnpm add rust@1.95` writes the toolchain file for you. [`pnpm outdated`](./cli/outdated.md) lists a pinned release that has a newer one, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves it. `pnpm add -g rust` installs a toolchain globally and makes the bare `cargo`, `rustc`, and the other Rust tools in your shell run the toolchain the project's toolchain file names, and the global one elsewhere. On a machine with rustup, `pnpm shim add rust` does the same without a global toolchain. See [Adding the Rust toolchain](./cli/add.md#adding-the-rust-toolchain) and [`pnpm shim`](./cli/shim.md#how-a-version-is-chosen).
 

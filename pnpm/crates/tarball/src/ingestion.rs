@@ -196,7 +196,7 @@ impl ArchiveIngestion<'_> {
             let cached = load_legacy_synthesized_cas_paths::<Reporter>(
                 self.store.index.clone(),
                 &self.store.dir,
-                &package_integrity.to_string(),
+                package_integrity,
                 self.package.id,
                 self.store.verify_integrity,
                 Arc::clone(&self.store.verified_files_cache),
@@ -390,10 +390,10 @@ impl ArchiveIngestion<'_> {
     ) -> Result<(), TarballError> {
         match self.store_projection {
             ArchiveStoreProjection::Package { append_manifest } => {
-                if let Some(manifest_bytes) = append_manifest {
+                if let Some(manifest) = append_manifest {
                     apply_append_manifest(
                         &self.store.dir,
-                        manifest_bytes,
+                        manifest.bytes,
                         cas_paths,
                         pkg_files_idx,
                     )?;

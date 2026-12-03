@@ -348,6 +348,7 @@ pub(super) fn command_cache_dir(
         allow_build,
         supported_architectures: resolved_architectures.as_ref(),
         engine: engine.as_deref(),
+        release_tools: config.gh_release_tools.as_ref(),
         policy: CachePolicyInputs::from_config(config),
     });
     dlx_command_cache_dir(config, &cache_key)

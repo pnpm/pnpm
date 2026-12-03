@@ -71,11 +71,9 @@ inline_style = "external_only"
 ["perfectionist::bare_issue_reference"]
 include_plain_comments = true
 
-# Narrowed to names that resolve in the documenting item's own module,
-# multi-word only. Widening tracked in
-# <https://github.com/pnpm/pnpm/issues/12716>.
 ["perfectionist::bare_identifier_reference"]
-reference_scope = "own_module"
+# Keep clap-derived doc comments as code spans; intra-doc links leak into `--help`.
+reference_scope = "module_tree"
 min_words = 2
 
 # Scan comments only: forge URLs in string literals are test data, not

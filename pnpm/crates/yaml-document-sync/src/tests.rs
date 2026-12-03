@@ -131,6 +131,26 @@ fn fills_empty_documents_without_discarding_markers_or_comments() {
 }
 
 #[test]
+fn keeps_a_leading_byte_order_mark() {
+    for (source, target, expected) in [
+        (
+            "\u{feff}name: fixture\n",
+            json!({"name":"fixture","version":"1.0.0"}),
+            "\u{feff}name: fixture\nversion: 1.0.0\n",
+        ),
+        (
+            "\u{feff}name: fixture\nversion: 1.0.0\n",
+            json!({"version":"1.0.0"}),
+            "\u{feff}version: 1.0.0\n",
+        ),
+        ("\u{feff}# project\n", json!({"name":"fixture"}), "\u{feff}# project\nname: fixture\n"),
+        ("\u{feff}", json!({"name":"fixture"}), "\u{feff}name: fixture\n"),
+    ] {
+        assert_eq!(sync(source, &target).unwrap(), expected);
+    }
+}
+
+#[test]
 fn preserves_explicit_scalar_tags_in_alias_groups() {
     let source =
         "name: fixture\nmetadata:\n  binary: &bytes !!binary SGVsbG8= # data\n  copy: *bytes\n";

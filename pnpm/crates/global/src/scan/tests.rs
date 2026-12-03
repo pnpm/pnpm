@@ -143,6 +143,21 @@ fn installed_bin_names_rejects_a_malformed_declared_alias_manifest() {
 }
 
 #[test]
+fn installed_bin_names_rejects_non_utf8_manifest_bytes() {
+    let tmp = TempDir::new().unwrap();
+    let manifest_path = tmp.path().join("node_modules/malformed/package.json");
+    std::fs::create_dir_all(manifest_path.parent().unwrap()).unwrap();
+    std::fs::write(&manifest_path, b"{\"name\":\"bad\",\"bin\":{\"\xff\":\"cli.js\"}}").unwrap();
+    let info = package_group(tmp.path(), &["malformed"]);
+
+    assert!(matches!(
+        get_installed_bin_names(&info),
+        Err(PackageManifestError::Read { path, source })
+            if path == manifest_path && source.kind() == io::ErrorKind::InvalidData
+    ));
+}
+
+#[test]
 fn installed_bin_names_treats_an_absent_dependency_dir_as_binless() {
     let tmp = TempDir::new().unwrap();
     write_readable_manifest(tmp.path());

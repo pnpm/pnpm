@@ -3,7 +3,10 @@
 //! Wheels and runtime binaries use ZIP decoding within the shared artifact
 //! request, integrity, retry, progress and store-publication lifecycle.
 
-pub use single_file::IngestFileToStore;
+pub use single_file::{
+    DownloadLayout,
+    IngestDownloadToStore,
+};
 
 pub(crate) use download::check_zip_size;
 pub(crate) use single_file::{
@@ -163,8 +166,8 @@ fn store_zip_entry(
 /// The canonical, prefix-stripped path of one zip entry, or `None` when the
 /// entry carries no payload to store (a directory, the prefix directory
 /// itself, or an ignored file).
-fn zip_entry_path(
-    entry: &zip::read::ZipFile<'_, Cursor<Vec<u8>>>,
+pub(crate) fn zip_entry_path<Source: Read>(
+    entry: &zip::read::ZipFile<'_, Source>,
     package_url: &str,
     basename_prefix: Option<&str>,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
@@ -408,12 +411,11 @@ impl ZipExtraction {
         // the buffer alive through the whole read.
         let archive_prefix = match &self.layout {
             OwnedBufferedLayout::Zip { prefix } => prefix.as_deref(),
-            OwnedBufferedLayout::File { path } => {
-                return single_file::store_single_file(
-                    &self.buffer,
-                    &self.package_url,
-                    path,
+            OwnedBufferedLayout::Download(download) => {
+                return download.store(
+                    (&self.buffer, &self.package_url),
                     store_dir,
+                    self.ignore_file_pattern.as_deref(),
                     self.limits,
                 );
             }
@@ -563,4 +565,5 @@ impl IngestZipArchiveToStore<'_> {
 
 mod download;
 mod single_file;
+mod tar_xz;
 use download::download_zip_body;

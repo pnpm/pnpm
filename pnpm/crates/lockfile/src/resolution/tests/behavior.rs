@@ -1,6 +1,7 @@
 use super::{
     ARTIFACTORY_REGISTRY,
     BTreeMap,
+    ByteOrder,
     GIT_COMMIT,
     LockfileResolution,
     RegistryOptions,
@@ -11,6 +12,7 @@ use super::{
     registry_server_type,
     select_platform_variant,
     selector,
+    selector_cpu,
     target,
     variant,
 };
@@ -69,6 +71,47 @@ fn pick_matches_any_target_in_a_variant() {
     )];
     let picked = select_platform_variant(&variants, &selector("darwin", "x64", None));
     assert!(picked.is_some());
+}
+
+/// Node.js variants name the CPU as nodejs.org names its archives, and a
+/// host selector names it as Node.js does.
+#[test]
+fn pick_matches_a_target_spelled_as_a_nodejs_archive() {
+    for (os, host_cpu, archive_cpu) in
+        [("linux", "arm", "armv7l"), ("win32", "ia32", "x86"), ("linux", "ppc64", "ppc64le")]
+    {
+        let variants = vec![variant("node", vec![target(os, archive_cpu, None)])];
+        assert!(
+            select_platform_variant(&variants, &selector(os, host_cpu, None)).is_some(),
+            "{os}-{host_cpu} should pick the {os}-{archive_cpu} archive",
+        );
+    }
+}
+
+#[test]
+fn pick_matches_no_little_endian_archive_for_big_endian_power() {
+    let variants = vec![variant("node", vec![target("linux", "ppc64le", None)])];
+    let power = |byte_order| selector("linux", selector_cpu("linux", "ppc64", byte_order), None);
+    assert!(select_platform_variant(&variants, &power(ByteOrder::Big)).is_none());
+    assert!(select_platform_variant(&variants, &power(ByteOrder::Little)).is_some());
+}
+
+/// nodejs.org names its big-endian AIX archive `ppc64`.
+#[test]
+fn pick_matches_the_aix_archive_for_big_endian_power() {
+    let variants = vec![variant("node-aix", vec![target("aix", "ppc64", None)])];
+    let aix = selector("aix", selector_cpu("aix", "ppc64", ByteOrder::Big), None);
+    assert!(select_platform_variant(&variants, &aix).is_some());
+}
+
+#[test]
+fn pick_does_not_alias_a_cpu_on_an_os_nodejs_spells_it_as_is() {
+    let variants = vec![
+        variant("linux-x86", vec![target("linux", "x86", None)]),
+        variant("aix-ppc64le", vec![target("aix", "ppc64le", None)]),
+    ];
+    assert!(select_platform_variant(&variants, &selector("linux", "ia32", None)).is_none());
+    assert!(select_platform_variant(&variants, &selector("aix", "ppc64", None)).is_none());
 }
 
 #[test]

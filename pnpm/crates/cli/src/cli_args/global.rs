@@ -139,10 +139,7 @@ use pnpm_global::{
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_package_is_installable::SupportedArchitectures;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    safe_read_package_json_from_dir,
-};
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::{
@@ -223,7 +220,7 @@ pub enum GlobalError {
     )]
     NoGlobalBinDir,
 
-    #[display("{selector} is a tool of the aqua registry, which cannot be installed globally yet")]
+    #[display("{selector} is an aqua: or gh-release: tool, which cannot be installed globally yet")]
     #[diagnostic(
         code(ERR_PNPM_GLOBAL_REGISTRY_TOOL_NOT_SUPPORTED),
         help("Add it to a project, or run it once with pnx.")

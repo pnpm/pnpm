@@ -147,7 +147,7 @@ pub(crate) fn check_lockfile_settings_drift(
         )
         .map_err(FreshnessCheckError::Stale);
     }
-    if let Some(reason) = crate::fast_update_settings::platform_drift(lockfile, config) {
+    if let Some(reason) = crate::fast_update_settings::tool_downloads_drift(lockfile, config) {
         return Err(FreshnessCheckError::Stale(reason));
     }
     let overrides_map: Option<std::collections::HashMap<String, String>> = opts

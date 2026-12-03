@@ -8,10 +8,18 @@ pub use archive_integrity::{
     ArchiveIntegrity,
     IntegrityKind,
 };
+pub use archive_listing::{
+    ArchiveFile,
+    list_archive_files,
+};
 pub use archive_options::*;
 pub use archive_request::CacheHeaders;
 pub(crate) use body_hasher::BodyHasher;
 pub use bounded_reader::BoundedReader;
+pub use cas_manifest::{
+    read_cas_package_json,
+    read_subdir_manifest,
+};
 pub use download::*;
 pub use error::*;
 pub use extract::{
@@ -30,6 +38,7 @@ pub use extract::{
     tar_requires_build,
 };
 pub(crate) use extract::{
+    PLACEHOLDER_PACKAGE_JSON,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
@@ -67,16 +76,19 @@ pub use mem_cache::{
     MemCache,
     alias_available_cache_entry,
 };
+pub use pnpm_lockfile::BinaryArchive;
 pub use pnpm_network::RetryOpts;
 pub use prefetch::*;
 pub use zip_archive::*;
 
 mod archive_integrity;
+mod archive_listing;
 mod archive_options;
 mod archive_request;
 mod archive_retry;
 mod body_hasher;
 mod bounded_reader;
+mod cas_manifest;
 mod content_coding;
 mod download;
 mod error;

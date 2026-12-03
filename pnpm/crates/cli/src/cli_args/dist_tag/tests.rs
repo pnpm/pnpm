@@ -26,7 +26,7 @@ fn dist_tag_args(registry: &str, params: &[&str]) -> DistTagArgs {
 
 #[tokio::test]
 async fn add_answers_a_web_auth_challenge_and_retries_with_the_token() {
-    web_auth_fake!(FakeHost, RecordingReporter, set_fetch);
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch, infos);
     reset();
     set_fetch(Box::new(|| Ok(ok_token("web-token"))));
 
@@ -37,6 +37,7 @@ async fn add_answers_a_web_auth_challenge_and_retries_with_the_token() {
         .match_header("npm-command", "dist-tag")
         .match_header("npm-otp", Matcher::Missing)
         .with_status(401)
+        .with_header("npm-notice", "Enter the code BCDF-GHJK in the browser to sign in")
         .with_body(
             json!({
                 "authUrl": "https://auth.example/login",
@@ -63,6 +64,7 @@ async fn add_answers_a_web_auth_challenge_and_retries_with_the_token() {
         .expect("the challenge is answered and the tag is set");
 
     assert_eq!(output.as_deref(), Some("+beta: pkg@1.0.0"));
+    assert_eq!(infos()[0], "Enter the code BCDF-GHJK in the browser to sign in");
     challenge_mock.assert_async().await;
     retry_mock.assert_async().await;
 }

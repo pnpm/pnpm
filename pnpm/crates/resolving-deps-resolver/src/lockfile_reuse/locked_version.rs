@@ -27,7 +27,7 @@ pub(super) fn admits_locked_version(
 ) -> Option<bool> {
     let ver_peer = spec.version.ver_peer()?;
     if let Some((_, version)) = ver_peer.registry_tool() {
-        return Some(aqua_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
+        return Some(tool_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
     }
     if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
@@ -76,10 +76,11 @@ fn runtime_selector_keeps_locked_version(
     }
 }
 
-/// Whether an `aqua:` dependency keeps its locked version: the edited
-/// specifier names the same tool, and its range admits `locked_version`. A
-/// selector that is not a range keeps it only when it is unchanged.
-fn aqua_selector_keeps_locked_version(
+/// Whether an `aqua:` or `gh-release:` dependency keeps its locked version:
+/// the edited specifier names the same tool, and its range admits
+/// `locked_version`. A selector that is not a range keeps it only when it is
+/// unchanged.
+fn tool_selector_keeps_locked_version(
     locked_specifier: &str,
     bare_specifier: &str,
     locked_version: &str,
@@ -91,7 +92,10 @@ fn aqua_selector_keeps_locked_version(
     };
     let range = wanted.selector.parse::<Range>().ok();
     match (range, locked_version.parse::<Version>()) {
-        (Some(range), Ok(version)) => locked.name == wanted.name && range.satisfies(&version),
+        (Some(range), Ok(version)) => {
+            (locked.source, locked.name) == (wanted.source, wanted.name)
+                && range.satisfies(&version)
+        }
         _ => locked == wanted,
     }
 }

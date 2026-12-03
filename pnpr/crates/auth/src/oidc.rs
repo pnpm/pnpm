@@ -2,7 +2,9 @@ pub use handoffs::HANDOFF_TTL;
 pub use sessions::{
     LoginReturn,
     LoginSession,
+    SessionLimits,
 };
+pub use stored_sessions::SessionRecord;
 pub use web_login::{
     WEB_LOGIN_TTL,
     WebLoginPoll,
@@ -14,6 +16,7 @@ mod workload_verification;
 mod groups;
 mod handoffs;
 mod sessions;
+mod stored_sessions;
 mod web_login;
 use sessions::BrowserSessions;
 
@@ -90,6 +93,7 @@ use p256::ecdsa::{
 };
 use pnpr_config::oidc::{
     OidcBinding,
+    OidcLogin,
     OidcProvider,
     OidcTeamGrant,
     OidcWorkload,
@@ -148,6 +152,23 @@ pub struct SessionUser {
     pub user_id: String,
     /// The team grants the session's groups claim earned at sign-in.
     pub teams: Vec<OidcTeamGrant>,
+    /// What bound the sign-in to the account. `None` only for a session no
+    /// sign-in issued.
+    pub binding: Option<SessionBinding>,
+}
+
+/// The provider a session signed in through and the subject it verified,
+/// which a stored session is checked against when it is read back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionBinding {
+    pub provider: String,
+    /// The provider's issuer, which a provider that keeps its name can
+    /// change.
+    pub issuer: String,
+    pub subject: String,
+    /// Whether the SCIM directory bound the subject to the account, and not
+    /// a `login.users` entry of the provider.
+    pub through_scim: bool,
 }
 
 pub struct LoginStart {
@@ -241,8 +262,7 @@ impl OidcState {
             &Nonce::new(login.nonce),
         )
         .await?;
-        // Keep the binding locked until the session exists, so revocation cannot miss it.
-        let (user, _subject_binding) = bound_user(&provider.config, token, resolve_subject)?;
+        let user = bound_user(&provider.config, token, resolve_subject)?;
         let now = Timestamp::now().as_second();
         if login.expires <= now {
             return Err(rejected());
@@ -252,7 +272,10 @@ impl OidcState {
         if consumed.contains_key(&login.state_hash) || consumed.len() >= MAX_ENTRIES {
             return Err(rejected());
         }
-        let session = self.issue_session(user, expiration, login.returns_to)?;
+        let lifetime = provider.config.login
+            .as_ref()
+            .map_or(OidcLogin::DEFAULT_SESSION_LIFETIME, |login| login.session_lifetime);
+        let session = self.prepare_session(user, expiration, lifetime, login.returns_to)?;
         consumed.insert(login.state_hash, login.expires);
         Ok(session)
     }

@@ -29,7 +29,7 @@ ssri = { workspace = true }
 [dev-dependencies]
 pnpm-fs = { workspace = true, features = ["test"] }
 pretty_assertions = { workspace = true }
-similar = { workspace = true }
+similar = { workspace = true, features = ["std"] }
 tempfile = { workspace = true }
 text-block-macros = { workspace = true }
 

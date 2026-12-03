@@ -182,7 +182,7 @@ bytes = { version = "1.12.2" }
 cap-primitives = { version = "4.0.3" }
 cargo-lock = { version = "11.1.0" }
 cargo-util-schemas = { version = "0.15.0" }
-jiff = { version = "1.0.3" }
+jiff = { version = "1.1.0" }
 console = { version = "0.16.6" }
 core-foundation = { version = "0.10.1" }
 # Specifications for the Creusot verifier. Every dependent declares it under
@@ -198,7 +198,7 @@ diffy = { version = "0.5.2", features = ["binary"] }
 ed25519-dalek = { version = "2.2.0", default-features = false, features = ["std", "zeroize"] }
 dunce = { version = "1.0.5" }
 home = { version = "0.5.12" }
-http = { version = "1.5.0" }
+http = { version = "1.6.0" }
 http-0-2 = { package = "http", version = "0.2.12" }
 httpdate = { version = "1.0.3" }
 hyper = { version = "1.13.0", default-features = false, features = ["http1"] }
@@ -216,6 +216,7 @@ insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
 itertools = { version = "0.15.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
 libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
+lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 gethostname = { version = "1.1.0" }
@@ -283,10 +284,10 @@ jsonc-parser = { version = "0.34.0", features = ["cst"] }
 semver = { version = "1.0.28" }
 shell-words = { version = "1.1.1" }
 rustc-hash = { version = "2.1.3" }
-rustls = { version = "0.23.46", default-features = false, features = ["std"] }
+rustls = { version = "0.23.47", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 serde-saphyr = { version = "2.2.0" }
-similar = { version = "2.7.0", default-features = false, features = ["text"] }
+similar = { version = "3.2.1", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
 sha2 = { version = "0.10.9" }

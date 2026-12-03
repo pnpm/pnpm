@@ -24,6 +24,8 @@ export interface ShadowingPnpm {
    * once the directory is added ahead of `executable`.
    */
   binOnPath: boolean
+  /** The shell this result applies to when the Windows lookups differ. */
+  shell?: 'Command Prompt' | 'PowerShell'
 }
 
 const REMOVAL_COMMANDS: Record<InstallOrigin, string | undefined> = {
@@ -59,8 +61,8 @@ export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: Nod
 }
 
 /**
- * The `pnpm` that a lookup through `pathEnv` finds ahead of the one `pnpm
- * setup` installed under `pnpmHome`, if any.
+ * The `pnpm` each shell would find ahead of the one `pnpm setup` installed
+ * under `pnpmHome`. Shells that agree share a single result.
  *
  * A `pnpm` from another installer (npm, Homebrew, Corepack, Volta, Scoop)
  * that sits ahead of `$PNPM_HOME/bin` on PATH keeps running after the
@@ -74,10 +76,31 @@ export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: Nod
 export function findShadowingPnpm (
   pnpmHome: string,
   opts: { pathEnv: string | undefined, platform?: NodeJS.Platform, pathExt?: string | undefined }
-): ShadowingPnpm | undefined {
-  if (opts.pathEnv == null) return undefined
+): ShadowingPnpm[] {
+  if (opts.pathEnv == null) return []
   const platform = opts.platform ?? process.platform
-  const [executable, ...others] = lookUpAll(opts.pathEnv, platform, opts.pathExt)
+  const directories = opts.pathEnv.split(platform === 'win32' ? ';' : ':')
+  const shadowing = findShadowingExecutable(lookUpAll(directories, platform, opts.pathExt), pnpmHome)
+  if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing == null ? [] : [shadowing]
+
+  const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
+  return mergeWindowsShadowingResults(commandPrompt, shadowing)
+}
+
+function mergeWindowsShadowingResults (
+  commandPrompt: ShadowingPnpm | undefined,
+  powerShell: ShadowingPnpm | undefined
+): ShadowingPnpm[] {
+  if (commandPrompt?.executable === powerShell?.executable && commandPrompt?.binOnPath === powerShell?.binOnPath) {
+    return powerShell == null ? [] : [powerShell]
+  }
+  const matches: ShadowingPnpm[] = []
+  if (commandPrompt != null) matches.push({ ...commandPrompt, shell: 'Command Prompt' })
+  if (powerShell != null) matches.push({ ...powerShell, shell: 'PowerShell' })
+  return matches
+}
+
+function findShadowingExecutable ([executable, ...others]: string[], pnpmHome: string): ShadowingPnpm | undefined {
   if (executable == null || isOwnPnpm(executable, pnpmHome)) return undefined
   return {
     executable,
@@ -101,13 +124,15 @@ export function renderShadowingPnpmWarning (
   const reorder = `move ${bin} ahead of ${path.dirname(shadowing.executable)} in PATH`
   const removal = REMOVAL_COMMANDS[shadowing.origin]
   const fix = removal != null ? `run "${removal}" or ${reorder}` : reorder
+  const location = shadowing.shell == null ? 'on PATH' : `in ${shadowing.shell}`
+  const shell = shadowing.shell ?? 'Your shell'
   if (shadowing.binOnPath) {
-    return `Warning: "pnpm" on PATH is ${shadowing.executable} (${origin}), which comes before ${bin}.\n` +
-      `Your shell keeps running that pnpm, not the one pnpm installed to ${bin}.\n` +
+    return `Warning: "pnpm" ${location} is ${shadowing.executable} (${origin}), which comes before ${bin}.\n` +
+      `${shell} keeps running that pnpm, not the one pnpm installed to ${bin}.\n` +
       `To finish switching, ${fix}.`
   }
   const when = modifiedPath ? 'Once a new shell adds it' : 'When you add it'
-  return `Warning: "pnpm" on PATH is ${shadowing.executable} (${origin}), and ${bin} is not on PATH yet.\n` +
+  return `Warning: "pnpm" ${location} is ${shadowing.executable} (${origin}), and ${bin} is not on PATH yet.\n` +
     `${when}, it has to come first: ${fix}.`
 }
 
@@ -118,18 +143,37 @@ export function detectInstallOrigin (executable: string): InstallOrigin {
     'unknown'
 }
 
-/** Every `pnpm` on `pathEnv`, in lookup order, the way the shell would find them. */
-function lookUpAll (pathEnv: string, platform: NodeJS.Platform, pathExt: string | undefined): string[] {
+/** Every `pnpm` in `directories`, in lookup order, the way the shell would find them. */
+function lookUpAll (directories: string[], platform: NodeJS.Platform, pathExt: string | undefined): string[] {
   const names = platform === 'win32'
     ? (pathExt ?? process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean).map((ext) => `pnpm${ext}`)
     : ['pnpm']
-  return pathEnv.split(platform === 'win32' ? ';' : ':').flatMap((dir) => {
+  return directories.flatMap((dir) => {
     const base = dir === '' ? '.' : dir
     const spellings = platform === 'win32' ? spellingsOnDisk(base) : undefined
     return names
       .map((name) => path.join(base, spellings?.get(name.toLowerCase()) ?? name))
       .filter((candidate) => isExecutableFile(candidate, platform))
   })
+}
+
+/** The directories Command Prompt reads from `pathEnv`. It drops the quotes and keeps a `;` between them. */
+function splitCommandPromptPath (pathEnv: string): string[] {
+  const directories: string[] = []
+  let directory = ''
+  let quoted = false
+  for (const char of pathEnv) {
+    if (char === '"') {
+      quoted = !quoted
+    } else if (char === ';' && !quoted) {
+      directories.push(directory)
+      directory = ''
+    } else {
+      directory += char
+    }
+  }
+  directories.push(directory)
+  return directories
 }
 
 /**

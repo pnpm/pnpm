@@ -67,8 +67,9 @@ async fn a_committed_password_error_revokes_browser_sessions_when_token_cleanup_
     let oidc = OidcState::new(&[], "https://example.test").unwrap();
     let session = oidc
         .issue_session(
-            SessionUser { user_id: id.clone(), teams: Vec::new() },
+            SessionUser { user_id: id.clone(), teams: Vec::new(), binding: None },
             jiff::Timestamp::now().as_second() + 60,
+            pnpr_config::oidc::OidcLogin::DEFAULT_SESSION_LIFETIME,
             LoginReturn::Token,
         )
         .unwrap();
@@ -78,7 +79,7 @@ async fn a_committed_password_error_revokes_browser_sessions_when_token_cleanup_
             .is_some(),
     );
     let invalid = auth.change_password_if_current(&id, "short", &hash).await.unwrap_err();
-    assert_eq!(oidc.revoke_committed_password_sessions(&invalid), 0);
+    assert_eq!(invalid.committed_password_user(), None);
     assert!(
         oidc.session(&session.token)
             .unwrap()
@@ -87,7 +88,7 @@ async fn a_committed_password_error_revokes_browser_sessions_when_token_cleanup_
     let error = auth.change_password_if_current(&id, "new-password", &hash).await.unwrap_err();
     assert_eq!(error.committed_password_user(), Some(id.as_str()));
     assert_eq!(error.status_code(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(oidc.revoke_committed_password_sessions(&error), 1);
+    assert_eq!(oidc.revoke_user_sessions(&id), 1);
     assert!(oidc.session(&session.token).is_err());
     assert!(auth.users.add_or_login("example-user", "new-password").await.is_ok());
 }

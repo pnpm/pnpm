@@ -150,6 +150,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("force_legacy_deploy", NotAnInput(OTHER_COMMAND)),
     ("frozen_lockfile", NotAnInput("whether the lockfile may be rewritten, not what is installed")),
     ("frozen_store", NotAnInput(STORE_INTERNALS)),
+    ("gh_release_tools", Recorded { key: "ghReleaseTools", change: |config| config.gh_release_tools = serde_json::from_value(serde_json::json!({ "acme/kit": { "asset": "kit-{{.OS}}" } })).unwrap() }),
     ("git_branch_lockfile_candidates", Through(LOCKFILE_LOCATION)),
     ("git_branch_lockfile_name", Through(LOCKFILE_LOCATION)),
     ("git_checks", NotAnInput(OTHER_COMMAND)),

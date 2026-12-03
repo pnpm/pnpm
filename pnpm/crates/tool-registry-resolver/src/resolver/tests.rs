@@ -259,8 +259,19 @@ async fn resolution_targets_limit_hashing_and_required_targets_must_exist() {
     let missing =
         pnpm_lockfile::PlatformSelector { os: "freebsd".into(), cpu: "x64".into(), libc: None };
     let error = resolver(&server)
-        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .with_platforms(Some(vec![missing.clone()]), vec![missing.clone()])
         .resolve(&wanted("aqua:acme/tool"), &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "acme/tool 1.0.0 has no download for required platform freebsd-x64",
+    );
+
+    let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
+    let error = resolver(&server)
+        .with_platforms(Some(vec![missing.clone()]), vec![missing])
+        .selected_version(&spec, None, None)
         .await
         .unwrap_err();
     assert_eq!(
@@ -407,7 +418,7 @@ async fn the_selected_version_is_found_without_a_download() {
         serde_json::json!([{"tag_name": "v1.0.0", "assets": platform_assets(&server, None)}]);
     serve(&mut server, ENTRY, releases).await;
     let spec = pnpm_tool_protocol::RegistryToolRequest::parse("aqua:acme/tool").unwrap();
-    assert_eq!(resolver(&server).selected_version(&spec, None).await.unwrap(), "1.0.0");
+    assert_eq!(resolver(&server).selected_version(&spec, None, None).await.unwrap(), "1.0.0");
 }
 
 #[tokio::test]
@@ -575,7 +586,7 @@ async fn selected_version_and_resolve_share_registry_revision_entry_and_releases
 
     let resolver = resolver(&server);
     let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@^1.0.0").unwrap();
-    let version = resolver.selected_version(&spec, None).await.unwrap();
+    let version = resolver.selected_version(&spec, None, None).await.unwrap();
     assert_eq!(version, "1.3.0");
 
     let cloned = resolver.clone();
@@ -685,4 +696,23 @@ async fn hash_with_limit_drops_buffer_when_download_exceeds_limit() {
     assert_eq!(integrity, expected);
     assert_eq!(cached_count.load(std::sync::atomic::Ordering::SeqCst), 0);
     download_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn an_archive_larger_than_the_limit_is_an_error() {
+    let mut server = Server::new_async().await;
+    server
+        .mock("GET", "/download/large-archive")
+        .with_body(b"0123456789abcdef".as_slice())
+        .create_async()
+        .await;
+    let client = ThrottledClient::new_for_installs();
+    let url = format!("{}/download/large-archive", server.url());
+    let error = crate::resolver::hashing::download_with_hash(&client, &url, 4)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, crate::error::ToolResolverError::ArchiveTooLarge { max_bytes: 4, .. }),
+        "{error}",
+    );
 }

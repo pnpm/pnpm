@@ -88,6 +88,7 @@ fn from_resolved_reports_every_setting() {
         supported_architectures: Some(SupportedArchitectures::default()),
         config_dependencies: Some(BTreeMap::new()),
         package_extensions: Some(IndexMap::default()),
+        gh_release_tools: Some(BTreeMap::default()),
         catalogs: Some(BTreeMap::default()),
         remote_side_effects_cache: Some(RemoteSideEffectsCacheSettings::default()),
         runtime_on_fail: Some(RuntimeOnFail::Warn),

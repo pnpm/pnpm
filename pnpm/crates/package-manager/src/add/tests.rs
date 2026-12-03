@@ -10,6 +10,9 @@ mod reporting;
 
 mod installation;
 
+#[cfg(feature = "runtime-provisioning")]
+mod release_tools;
+
 mod workspace;
 
 use super::{

@@ -75,7 +75,7 @@ pub(super) struct ShimSpec<'a> {
 
 impl ShimSpec<'_> {
     fn installed_modules_dir(&self) -> Option<&Path> {
-        self.options.installed_modules_dir.as_deref()
+        self.options.custom_modules_dir.installed.as_deref()
     }
 
     fn relocatable_root(&self) -> Option<&Path> {
@@ -98,15 +98,7 @@ impl ShimSpec<'_> {
     }
 
     fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
-        // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
-        // resolves `..` before crossing the junction through which it ran.
-        let package = self.shim_path.ancestors().nth(3);
-        if self.options.shared_package_shims
-            && package.is_some_and(|dir| !self.target_path.starts_with(dir))
-        {
-            return std::borrow::Cow::Borrowed(self.target_path);
-        }
-        std::borrow::Cow::Owned(shim_relative_target(self.target_path, self.shim_path))
+        windows_target(self.target_path, self.shim_path, self.options)
     }
 
     fn sh_body(&self, runtime: Option<&ScriptRuntime>) -> Result<String, LinkBinsError> {
@@ -118,6 +110,21 @@ impl ShimSpec<'_> {
             self.relocatable_root(),
         ))
     }
+}
+
+/// How the Windows shims at `shim_path` name `target_path`.
+pub(super) fn windows_target<'target>(
+    target_path: &'target Path,
+    shim_path: &Path,
+    options: &LinkBinsOptions,
+) -> std::borrow::Cow<'target, Path> {
+    // A slot bin sits at <package>/node_modules/.bin/<command>. Windows
+    // resolves `..` before crossing the junction through which it ran.
+    let package = shim_path.ancestors().nth(3);
+    if options.shared_package_shims && package.is_some_and(|dir| !target_path.starts_with(dir)) {
+        return std::borrow::Cow::Borrowed(target_path);
+    }
+    std::borrow::Cow::Owned(shim_relative_target(target_path, shim_path))
 }
 
 /// Write the canonical bin shim for `target_path` at `shim_path`,
@@ -502,7 +509,8 @@ pub(super) fn with_extension_appended(path: &Path, ext: &str) -> PathBuf {
 /// Remove a bin shim previously written by [`link_bins_of_packages`](super::link_bins_of_packages).
 ///
 /// Deletes `<name>`, plus the `<name>.ps1`, `<name>.cmd`, and `<name>.exe`
-/// flavors on Windows; just `<name>` elsewhere. The `<name>.exe` flavor
+/// flavors on Windows, and what records a `<name>.exe`; just
+/// `<name>` elsewhere. The `<name>.exe` flavor
 /// matters because the `node` runtime bin is linked as `<name>.exe` by the
 /// linker's node special-case, so without this a `node.exe` would survive
 /// `remove -g` / `update -g` and stay reachable on `PATH`. A missing file is
@@ -512,7 +520,33 @@ pub fn remove_bin(bin_path: &Path) -> io::Result<()> {
     if cfg!(windows) {
         remove_if_exists(&with_extension_appended(bin_path, "ps1"))?;
         remove_if_exists(&with_extension_appended(bin_path, "cmd"))?;
-        remove_if_exists(&with_extension_appended(bin_path, "exe"))?;
+        remove_executable(bin_path)?;
+    }
+    Ok(())
+}
+
+/// Remove `<name>.exe` and what records it. A recorded one that is in use
+/// stays, with its record, and is not an error.
+fn remove_executable(bin_path: &Path) -> io::Result<()> {
+    use super::native_executable::{
+        has_record,
+        record_file_names,
+        remove_unless_in_use,
+    };
+    let executable = with_extension_appended(bin_path, "exe");
+    let Some((bin_dir, name)) = bin_path
+        .parent()
+        .zip(bin_path.file_name().and_then(|name| name.to_str()))
+    else {
+        return remove_if_exists(&executable);
+    };
+    if !has_record(bin_dir, name) {
+        return remove_if_exists(&executable);
+    }
+    if remove_unless_in_use(&executable) {
+        for record in record_file_names(name) {
+            remove_if_exists(&bin_dir.join(record))?;
+        }
     }
     Ok(())
 }

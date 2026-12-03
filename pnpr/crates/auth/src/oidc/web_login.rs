@@ -39,6 +39,8 @@ pub(super) struct WebLoginEntry {
     pub(super) expires: i64,
     pub(super) poll_hash: String,
     pub(super) code_hash: String,
+    /// The hash of the session whose write challenge this login answers.
+    pub(super) renews: Option<String>,
 }
 
 /// Pending CLI web logins, keyed by a login ID that only the server and the
@@ -86,6 +88,17 @@ pub enum WebLoginPoll {
 impl OidcState {
     /// Creates a pending web login session for the CLI web login flow.
     pub fn create_web_login(&self) -> Result<WebLoginTokens> {
+        self.create_pending_web_login(None)
+    }
+
+    /// Creates a pending web login whose sign-in is to renew `session`: it
+    /// answers that session's write challenge. Storing the sign-in's session
+    /// must not end `session` to make room.
+    pub fn create_renewal_web_login(&self, session: &str) -> Result<WebLoginTokens> {
+        self.create_pending_web_login(Some(super::super::sha256_hex(session.as_bytes())))
+    }
+
+    fn create_pending_web_login(&self, renews: Option<String>) -> Result<WebLoginTokens> {
         let login_id = random_secret()?;
         let poll_token = random_secret()?;
         let letters = random_user_code_letters()?;
@@ -107,6 +120,7 @@ impl OidcState {
                 expires: now + WEB_LOGIN_TTL.as_secs() as i64,
                 poll_hash: poll_hash.clone(),
                 code_hash: code_hash.clone(),
+                renews,
             },
         );
         logins.poll_to_login.insert(poll_hash, login_id.clone());

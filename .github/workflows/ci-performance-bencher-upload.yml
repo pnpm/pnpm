@@ -120,7 +120,7 @@ jobs:
 
       - name: Install Bencher CLI
         if: steps.artifacts.outputs.count != '0'
-        uses: bencherdev/bencher@ee597380226aee1d6a6e09646842ccbe3921878a # v0.6.18
+        uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
 
       - name: Upload results to Bencher
         if: steps.artifacts.outputs.count != '0'

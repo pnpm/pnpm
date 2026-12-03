@@ -341,7 +341,7 @@ const WORKLOAD_PUBLISH_ROUTE: &str = "/-/pnpr/v0/publish";
 /// Where a workload stages the release archives its commit references, one
 /// archive per path segment below it, under the same bases as
 /// [`WORKLOAD_PUBLISH_ROUTE`].
-const WORKLOAD_ARCHIVES_ROUTE: &str = "/-/pnpr/v0/publish/archives";
+pub(super) const WORKLOAD_ARCHIVES_ROUTE: &str = "/-/pnpr/v0/publish/archives";
 
 pub(super) fn check_workload_request(
     workload: &pnpr_config::oidc::OidcWorkload,
@@ -458,27 +458,22 @@ async fn finish_sign_in(
     (provider, flow): (&str, &str),
     session: LoginSession,
 ) -> Response {
-    let verified = async {
-        let user = state.inner.identity.oidc
-            .session(&session.token)?
-            .ok_or_else(|| RegistryError::Unauthenticated {
-                resource: "OIDC browser session".to_string(),
-            })?;
-        let name = super::authentication::active_account_name(state, &user.user_id).await?;
-        if super::scim::is_deprovisioned(state, &user.user_id)? {
+    let user_id = &session.record.user.user_id;
+    let admitted = async {
+        let name = super::authentication::active_account_name(state, user_id).await?;
+        if super::scim::is_deprovisioned(state, user_id)? {
             return Err(RegistryError::Unauthenticated {
                 resource: "an inactive account".to_string(),
             });
         }
-        Ok((user.user_id, name))
+        let kept = session.renews.clone();
+        super::session_store::admit_session(state, session.record.clone(), kept).await?;
+        Ok(name)
     }
     .await;
-    let (id, name) = match verified {
-        Ok(account) => account,
-        Err(err) => {
-            state.inner.identity.oidc.revoke_session(&session.token);
-            return err.into_response();
-        }
+    let (id, name) = match admitted {
+        Ok(name) => (user_id.clone(), name),
+        Err(err) => return err.into_response(),
     };
     let actor = crate::audit::Actor { id: &id, name: &name };
     crate::audit!(

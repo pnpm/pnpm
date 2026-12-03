@@ -21,6 +21,7 @@ async fn browser_login_binds_verified_subjects_through_scim() {
         client_secret: Some("secret".to_string().into()),
         users: vec![],
         groups: Some(groups(&[("platform-eng", "platform")])),
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     for resolves in [true, false] {
@@ -39,12 +40,11 @@ async fn browser_login_binds_verified_subjects_through_scim() {
             })
             .await;
         if resolves {
-            let user = state
-                .session(&session.unwrap().token)
-                .unwrap()
-                .unwrap();
+            let user = session.unwrap().record.user;
             assert_eq!(user.user_id, "scim-account");
             assert_eq!(user.teams[0].team_id, "platform");
+            let binding = user.binding.unwrap();
+            assert_eq!((binding.subject, binding.through_scim), (subject.clone(), true));
         } else {
             assert!(session.is_err());
         }
@@ -82,6 +82,7 @@ fn scim_and_static_login_bindings_are_mutually_exclusive() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     assert!(OidcState::new(&[config], "https://registry.example").is_err());
 }
@@ -95,6 +96,7 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
         client_secret: Some("secret".to_string().into()),
         users: vec![config.workloads.remove(0).identity],
         groups: Some(groups(&[("platform-eng", "platform"), ("finance", "finance")])),
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -111,17 +113,25 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
         })
         .await
         .unwrap();
+    assert!(state.session(&session.token).is_err(), "not held until the store accepts it");
+    state.admit_session(session.record.clone(), 1);
     let user = state
         .session(&session.token)
         .unwrap()
         .unwrap();
     assert_eq!(user.user_id, "ci");
+    let binding = user.binding.as_ref().unwrap();
+    assert_eq!((binding.provider.as_str(), binding.through_scim), ("example", false));
     let teams: Vec<&str> = user.teams
         .iter()
         .map(|grant| grant.team_id.as_str())
         .collect();
     assert_eq!(teams, ["platform"]);
-    assert!(session.expires <= Timestamp::now().as_second() + 300);
+    let now = Timestamp::now().as_second();
+    let limits = state.session_limits(&session.token).unwrap();
+    assert!(limits.writes_until.unwrap() <= now + 300, "the ID token's expiry bounds writes");
+    assert_eq!(limits.expires, session.expires);
+    assert!(session.expires > now + 29 * 24 * 3600, "the default lifetime bounds reads");
     assert_eq!(session.returns_to, LoginReturn::Token);
     assert!(
         state
@@ -131,7 +141,7 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
             .await
             .is_err(),
     );
-    assert!(state.revoke_session(&session.token));
+    state.end_stored_sessions(std::slice::from_ref(&session.record.key), 2);
     assert!(state.session(&session.token).is_err());
     let start = state.start("example", LoginReturn::Ui).await.unwrap();
     assert!(
@@ -159,76 +169,6 @@ async fn browser_login_uses_pkce_nonce_cookie_binding_and_single_use_state() {
     task.abort();
 }
 
-struct LockedSubject<'account> {
-    account: Option<std::sync::RwLockReadGuard<'account, String>>,
-    revoker: Option<std::thread::JoinHandle<usize>>,
-}
-
-impl AsRef<str> for LockedSubject<'_> {
-    fn as_ref(&self) -> &str {
-        self.account.as_ref().unwrap().as_str()
-    }
-}
-
-impl Drop for LockedSubject<'_> {
-    fn drop(&mut self) {
-        drop(self.account.take());
-        assert_eq!(
-            self.revoker
-                .take()
-                .unwrap()
-                .join()
-                .unwrap(),
-            1,
-        );
-    }
-}
-
-#[tokio::test]
-async fn binding_revocation_waits_until_the_finishing_login_has_a_session() {
-    use std::sync::{
-        Arc,
-        RwLock,
-    };
-
-    let (provider, task) = mock_provider().await;
-    let mut config = config(&provider.issuer);
-    config.workloads.clear();
-    config.login = Some(OidcLogin {
-        scim: true,
-        client_secret: Some("secret".to_string().into()),
-        users: vec![],
-        groups: None,
-    });
-    let state = Arc::new(OidcState::new(&[config], "https://registry.example").unwrap());
-    let directory = Arc::new(RwLock::new("scim-account".to_string()));
-    let start = state.start("example", LoginReturn::Token).await.unwrap();
-    let query: HashMap<_, _> = Url::parse(&start.url)
-        .unwrap()
-        .query_pairs()
-        .into_owned()
-        .collect();
-    *provider.nonce.lock().unwrap() = Some(query["nonce"].clone());
-    *provider.challenge.lock().unwrap() = Some(query["code_challenge"].clone());
-    let session = state
-        .finish("example", &start.state, &start.browser_secret, "code", |_| {
-            let account = directory.read().unwrap();
-            let changed_directory = Arc::clone(&directory);
-            let revocation_state = Arc::clone(&state);
-            let revoker = std::thread::spawn(move || {
-                let mut account = changed_directory.write().unwrap();
-                let revoked = revocation_state.revoke_user_sessions(&account);
-                *account = "replacement-account".to_string();
-                revoked
-            });
-            Ok(LockedSubject { account: Some(account), revoker: Some(revoker) })
-        })
-        .await
-        .unwrap();
-    assert!(state.session(&session.token).is_err());
-    task.abort();
-}
-
 #[tokio::test]
 async fn scim_login_rejects_workload_subjects_before_directory_lookup() {
     let (provider, task) = mock_provider().await;
@@ -238,6 +178,7 @@ async fn scim_login_rejects_workload_subjects_before_directory_lookup() {
         client_secret: Some("secret".to_string().into()),
         users: vec![],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();

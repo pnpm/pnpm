@@ -1,6 +1,7 @@
 pub use pnpm_resolving_resolver_base::{
     PackageExtension,
     PeerDependencyMeta,
+    ReleaseToolEntry,
 };
 pub use remote::{
     RemoteCacheSettings,

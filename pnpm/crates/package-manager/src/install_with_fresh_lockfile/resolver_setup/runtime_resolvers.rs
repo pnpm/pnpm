@@ -50,8 +50,13 @@ fn refreshes_variants(inputs: &ResolverChainInputs<'_>) -> bool {
 
 fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver> {
     let refresh_variants = refreshes_variants(inputs);
+    let changed_release_tools = inputs.project.lockfile
+        .map(|lockfile| crate::fast_update_settings::changed_release_tools(lockfile, inputs.config))
+        .unwrap_or_default();
     if let Some(resolver) = inputs.fetching.tool_resolver {
-        let resolver = ToolRegistryResolver::clone(resolver).with_variant_refresh(refresh_variants);
+        let resolver = ToolRegistryResolver::clone(resolver)
+            .with_variant_refresh(refresh_variants)
+            .with_changed_release_tools(changed_release_tools);
         return Box::new(resolver);
     }
     let (resolve, required) = inputs.config.tool_platforms();
@@ -60,7 +65,9 @@ fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver>
         pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
     )
     .with_platforms(resolve, required)
-    .with_variant_refresh(refresh_variants);
+    .with_variant_refresh(refresh_variants)
+    .with_release_tools(inputs.config.gh_release_tools.clone().unwrap_or_default())
+    .with_changed_release_tools(changed_release_tools);
     let resolver = if inputs.fetching.prefetch {
         let cache = Arc::clone(inputs.fetching.tarballs);
         resolver.with_download_cache(move |url, integrity, bytes| {

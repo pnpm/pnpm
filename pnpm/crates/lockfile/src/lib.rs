@@ -155,6 +155,10 @@ pub struct LockfileSettings {
     pub integrity_target: Option<IntegrityTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolve_platforms: Option<Vec<String>>,
+    /// The hash of each `ghReleaseTools` entry the lockfile's `gh-release:`
+    /// tools were resolved with, by `<owner>/<repo>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gh_release_tools: Option<BTreeMap<String, String>>,
     #[serde(flatten)]
     pub resolution: ResolutionSettings,
 }
@@ -255,7 +259,7 @@ pub struct LockfileDocument<
     /// wrote this lockfile. Top-level in the v9 wire shape,
     /// **not** inside `settings`. On a subsequent install, drift
     /// between this set and `Config::ignored_optional_dependencies` is
-    /// what `satisfies_package_manifest` flags as outdated.
+    /// what [`satisfies_package_manifest`] flags as outdated.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
 

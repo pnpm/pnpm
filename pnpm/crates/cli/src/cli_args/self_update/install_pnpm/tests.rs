@@ -610,7 +610,7 @@ fn reuse_cached_engine_accepts_a_healthy_slot() {
     assert!(package_dir(temp.path(), PNPM_EXE_PACKAGE_NAME).join("pnpm").exists());
 }
 
-/// `pnpm_package_to_install` resolves v12 to `pnpm`, but the standalone
+/// pnpm resolves v12 to the `pnpm` package, but the standalone
 /// install script installs the engine as `@pnpm/exe` (pnpm/pnpm#14823).
 #[cfg(unix)]
 #[test]

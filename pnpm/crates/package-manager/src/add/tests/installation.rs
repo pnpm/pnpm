@@ -618,16 +618,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
 #[cfg(feature = "runtime-provisioning")]
 #[tokio::test]
 async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
-    use crate::add::{
-        AddResolution,
-        AddResolveInputs,
-        finish::finish_single_add,
-        install::{
-            add_install,
-            single_add_seed,
-        },
-        manifest::SingleAddPreparation,
-    };
+    use super::release_tools::add_tool;
 
     let mut server = mockito::Server::new_async().await;
     let reg_releases = serde_json::json!([
@@ -710,76 +701,6 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     );
     let cfg1: &'static Config = cfg1.leak();
 
-    async fn run_add(
-        package_name: &str,
-        config: &'static Config,
-        lockfile: Option<&'static pnpm_lockfile::Lockfile>,
-        manifest: &mut PackageManifest,
-        server_url: &str,
-        registry_url: &str,
-    ) -> Result<(), AddError> {
-        let http_client = ThrottledClient::default();
-        let resolved_packages = ResolvedPackages::default();
-        let package_names = [package_name.to_string()];
-        let add = crate::AddOptions {
-            resolved_packages: &resolved_packages,
-            http_client: &http_client,
-            config,
-            lockfile: crate::CommandLockfile::loaded(lockfile, None),
-            package_names: &package_names,
-            range_spec_style: RangeSpecStyle::Major,
-            lockfile_only: true,
-            save_types: false,
-        };
-        let owned = crate::add::AddOwned {
-            tarball_mem_cache: Arc::default(),
-            http_client_arc: Arc::new(ThrottledClient::default()),
-            dependency_groups: None,
-            included_groups: None,
-            save_catalog_name: None,
-            supported_architectures: None,
-        };
-        let resolution = AddResolution::new(config);
-        let (resolve, required) = config.tool_platforms();
-        let seeded_resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
-            Arc::clone(&owned.http_client_arc),
-            pnpm_tool_registry_resolver::GitHubAuth::Anonymous,
-        )
-        .with_platforms(resolve, required)
-        .with_sources(server_url, registry_url);
-        let _ = resolution.tool_resolver.set(seeded_resolver);
-
-        let git_source_cache = Arc::new(pnpm_git_fetcher::GitSourceCache::default());
-        let catalog_ctx = crate::add::manifest::read_catalog_ctx(manifest, config).unwrap();
-        let prepared = crate::add::manifest::prepare_manifest::<SilentReporter>(
-            manifest,
-            &AddResolveInputs {
-                add,
-                owned: &owned,
-                git_source_cache: &git_source_cache,
-                resolution: &resolution,
-                preferred_versions: &std::sync::OnceLock::new(),
-                catalogs: &catalog_ctx.catalogs,
-                prefix: &catalog_ctx.prefix,
-                workspace_packages: None,
-            },
-            None,
-        )
-        .await
-        .unwrap();
-        let preparation = SingleAddPreparation {
-            catalog_ctx,
-            prepared,
-            workspace: None,
-            tool_resolver: resolution.into_tool_resolver(),
-        };
-        let (seed, workspace_dir) = single_add_seed(add, &owned, manifest, preparation);
-        let (install, tool_resolver) = add_install(add, owned, manifest, seed);
-        let install_result =
-            install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
-        finish_single_add::<SilentReporter>(add, manifest, &workspace_dir, install_result)
-    }
-
     fn tool_a_has_darwin(lockfile: &pnpm_lockfile::Lockfile) -> bool {
         let packages = lockfile.packages.as_ref().expect("packages in lockfile");
         let tool_a = packages
@@ -799,7 +720,7 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
             })
     }
 
-    run_add("aqua:acme/tool-a", cfg1, None, &mut manifest, &server.url(), &registry_url)
+    add_tool("aqua:acme/tool-a", cfg1, None, &mut manifest, &server.url(), &registry_url)
         .await
         .expect("initial add should succeed");
     let lockfile1 = Box::leak(Box::new(
@@ -829,9 +750,16 @@ async fn add_aqua_tool_refreshes_existing_tool_variants_on_platform_drift() {
     );
     let cfg2: &'static Config = cfg2.leak();
 
-    run_add("aqua:acme/tool-b", cfg2, Some(lockfile1), &mut manifest, &server.url(), &registry_url)
-        .await
-        .expect("add after platform expansion should refresh existing tool variants");
+    add_tool(
+        "aqua:acme/tool-b",
+        cfg2,
+        Some(lockfile1),
+        &mut manifest,
+        &server.url(),
+        &registry_url,
+    )
+    .await
+    .expect("add after platform expansion should refresh existing tool variants");
 
     let lockfile2 = pnpm_lockfile::Lockfile::load_wanted_from_dir(&project_root)
         .unwrap()

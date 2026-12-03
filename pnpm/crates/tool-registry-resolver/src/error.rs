@@ -12,6 +12,7 @@ use crate::{
     asset::AssetError,
     entry::EntryError,
     release::ReleaseError,
+    release_assets::ReleaseAssetError,
 };
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -55,7 +56,7 @@ pub enum ToolResolverError {
     #[diagnostic(
         code(ERR_PNPM_TOOL_NO_DOWNLOADS),
         help(
-            "The release may lack the files the aqua registry names, or publish them without a checksum for this platform."
+            "The release may have no file for the platforms pnpm locks, or publish them without a checksum. supportedArchitectures.resolve sets the platforms."
         )
     )]
     NoDownloads { name: String, version: String },
@@ -83,6 +84,48 @@ pub enum ToolResolverError {
         url: String,
         #[error(source)]
         error: Arc<reqwest::Error>,
+    },
+
+    #[display(
+        "The release of {name} {version} has no asset built for a platform pnpm installs tools on"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_NO_MATCHING_ASSETS),
+        help(
+            "pnpm installs an asset whose name says its system (linux, darwin or macos, windows) and its architecture (x86_64 or amd64, aarch64 or arm64). The ghReleaseTools setting can name an asset that does not."
+        )
+    )]
+    NoMatchingAssets { name: String, version: String },
+
+    #[display("The assets of {name} {version} cannot be installed: {reason}")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_RELEASE_ASSETS),
+        help("The ghReleaseTools setting can name the asset and the commands of {name}.")
+    )]
+    ReleaseAssets {
+        name: String,
+        version: String,
+        #[error(source)]
+        reason: ReleaseAssetError,
+    },
+
+    #[display("{url} does not match the checksum GitHub reports for it")]
+    #[diagnostic(code(ERR_PNPM_TOOL_CHECKSUM_MISMATCH))]
+    ChecksumMismatch {
+        #[error(not(source))]
+        url: String,
+    },
+
+    #[display("{url} is larger than the {max_bytes} bytes pnpm reads to find the tool's program")]
+    #[diagnostic(code(ERR_PNPM_TOOL_ARCHIVE_TOO_LARGE))]
+    ArchiveTooLarge { url: String, max_bytes: usize },
+
+    #[display("Failed to list the files of {url}: {error}")]
+    #[diagnostic(code(ERR_PNPM_TOOL_ARCHIVE_UNREADABLE))]
+    ListArchive {
+        url: String,
+        #[error(source)]
+        error: Arc<dyn std::error::Error + Send + Sync>,
     },
 
     #[diagnostic(transparent)]

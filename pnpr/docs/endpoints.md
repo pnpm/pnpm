@@ -37,6 +37,12 @@ When a supplied token is invalid, the explanation is "Invalid authentication
 token" and the challenge includes `error="invalid_token"`. Missing credentials
 produce an "Authentication required" explanation.
 
+A write from a browser session that [can no longer write](oidc.md#session-lifetime)
+gets a `401` with `WWW-Authenticate: otp`. Its body holds the `authUrl` and
+`doneUrl` of a web login, and its `npm-notice` header the code to enter there.
+The request passes when it is repeated with the token from `doneUrl` in an
+`npm-otp` header.
+
 ## Always available
 
 | Method | Path | Description |
@@ -783,8 +789,8 @@ resolver-only server that exposes no registry surface.
 | `GET` | `/-/user/{name}` | Requires authentication. Also accepts legacy `/-/user/org.couchdb.user:{name}`. Returns the public user document when the account exists. |
 | `GET` | `/-/whoami` | Returns `{"username": ...}` for the authenticated caller. |
 | `GET` | `/-/npm/v1/user` | npm profile endpoint. Returns the authenticated username and placeholder profile fields. |
-| `POST` | `/-/npm/v1/user` | Change the authenticated user's password. Accepts `{"password":{"old":"current-password","new":"new-password"}}`. Revokes the account's existing bearer tokens. Also revokes browser sessions on the serving replica. |
-| `POST` | `/-/npm/v1/tokens` | Creates a bearer token for the authenticated caller. Personal tokens use the `pnpr_` prefix with a base62 payload and CRC-32 checksum. An account with a password must send it as `password`. For an account without one, the caller must authenticate with a browser session or a token, and the new token expires no later than the calling session or token and stays within its CIDR whitelist. Accepts `kind` (`"classic"` or `"granular"`), `readonly` (`true` or `false`) or `packages_and_scopes_permission` (`"read-only"` or `"read-write"`), `cidr_whitelist`, `name`, `expires` (positive integer days or an RFC 3339 timestamp), and `expires_in` (positive integer seconds). Without `expires` or `expires_in`, the token expires after [`auth.tokens.defaultLifetime`](configuration.md#auth). The token expires no later than `auth.tokens.maxLifetime` allows. Unsupported package, scope, organization, and stage-only restrictions return `400`. Expired tokens are rejected at lookup and swept from storage on startup and hourly. |
+| `POST` | `/-/npm/v1/user` | Change the authenticated user's password. Accepts `{"password":{"old":"current-password","new":"new-password"}}`. Revokes the account's existing bearer tokens. Also revokes the account's browser sessions. |
+| `POST` | `/-/npm/v1/tokens` | Creates a bearer token for the authenticated caller. Personal tokens use the `pnpr_` prefix with a base62 payload and CRC-32 checksum. An account with a password must send it as `password`. For an account without one, the caller must authenticate with a browser session or a token, and the new token expires no later than the calling session or token and stays within its CIDR whitelist. A token that is not read-only expires no later than the calling session [can write](oidc.md#session-lifetime). Accepts `kind` (`"classic"` or `"granular"`), `readonly` (`true` or `false`) or `packages_and_scopes_permission` (`"read-only"` or `"read-write"`), `cidr_whitelist`, `name`, `expires` (positive integer days or an RFC 3339 timestamp), and `expires_in` (positive integer seconds). Without `expires` or `expires_in`, the token expires after [`auth.tokens.defaultLifetime`](configuration.md#auth). The token expires no later than `auth.tokens.maxLifetime` allows. Unsupported package, scope, organization, and stage-only restrictions return `400`. Expired tokens are rejected at lookup and swept from storage on startup and hourly. |
 | `GET` | `/-/npm/v1/tokens` | Lists bearer tokens for the authenticated caller in npm-compatible shape. The server records a token's last use at most once a minute. |
 | `DELETE` | `/-/npm/v1/tokens/token/{key}` | Revokes one of the caller's tokens by listing-side token key. |
 | `DELETE` | `/-/user/token/{token}` | npm logout endpoint. Revokes the raw bearer token in the path when it belongs to the authenticated caller. |
@@ -799,7 +805,7 @@ get `401` when anonymous and `403` when signed in.
 | --- | --- | --- |
 | `GET` | `/-/pnpr/v0/admin/users` | Every active account, as `{"users": [{"id": ..., "name": ...}]}`, sorted by name. |
 | `POST` | `/-/pnpr/v0/admin/users` | Create an account with `{"name": "...", "password": "..."}`. Returns `201` with `{"id": ..., "name": ...}`, or `409` when the login name is taken. Ignores `maxUsers`. |
-| `PUT` | `/-/pnpr/v0/admin/users/{id}` | Replace an account's password with `{"password": "..."}`. Revokes the account's bearer tokens and revokes browser sessions on the serving replica. Returns `200` with `{"id": ..., "name": ...}`, or `404` when the account does not exist. |
+| `PUT` | `/-/pnpr/v0/admin/users/{id}` | Replace an account's password with `{"password": "..."}`. Revokes the account's bearer tokens and browser sessions. Returns `200` with `{"id": ..., "name": ...}`, or `404` when the account does not exist. |
 | `PATCH` | `/-/pnpr/v0/admin/users/{id}` | Rename an account with `{"name": "..."}`. Its ID, tokens, and grants stay with it. |
 | `DELETE` | `/-/pnpr/v0/admin/users/{id}` | Delete the account and revoke its credentials. The login name becomes available; a replacement account receives a fresh ID. Returns `204`. |
 | `GET` | `/-/pnpr/v0/admin/users/{id}/tokens` | The account's tokens, in the shape of `GET /-/npm/v1/tokens`. |

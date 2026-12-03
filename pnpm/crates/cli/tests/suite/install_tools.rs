@@ -63,6 +63,42 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
         .unwrap();
 }
 
+/// A project that depends on `gh-release:acme/kit@^2` as `kit-cli`, with a
+/// lockfile that pins it to `resolution`, for the host only.
+fn write_release_tool_project(workspace: &Path, resolution: &serde_json::Value) {
+    let manifest = json!({ "devDependencies": { "kit-cli": "gh-release:acme/kit@^2" } });
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            ".": {
+                "devDependencies": {
+                    "kit-cli": {
+                        "specifier": "gh-release:acme/kit@^2",
+                        "version": "gh-release:acme/kit@2.0.0",
+                    },
+                },
+            },
+        },
+        "packages": {
+            "kit-cli@gh-release:acme/kit@2.0.0": {
+                "hasBin": true,
+                "version": "2.0.0",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
+                        "resolution": resolution,
+                    }],
+                },
+            },
+        },
+        "snapshots": { "kit-cli@gh-release:acme/kit@2.0.0": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+}
+
 fn integrity_of(bytes: &[u8]) -> String {
     ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha256)
@@ -115,6 +151,230 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
         .assert()
         .success();
     assert!(program.exists());
+}
+
+/// A `gh-release:` archive is stored without its top-level directory, at
+/// the path its resolution recorded for the command.
+#[cfg(unix)]
+#[test]
+fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(SCRIPT.len() as u64);
+    header.set_mode(0o755);
+    // Written raw: `set_path` would drop the leading `./`, which extraction
+    // removes in place of the top-level directory.
+    let path = b"./kit-x86_64-unknown-linux-musl/kit-cli";
+    header.as_old_mut().name[..path.len()].copy_from_slice(path);
+    header.set_cksum();
+    tar.append(&header, SCRIPT.as_bytes()).unwrap();
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = archive.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "kit-x86_64-unknown-linux-musl/kit-cli" },
+        }),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
+/// A `.tar.gz` archive of programs under `kit/`, each printing its name.
+#[cfg(unix)]
+fn programs_archive(names: &[&str]) -> Vec<u8> {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    for name in names {
+        let body = format!("#!/bin/sh\necho {name}\n");
+        let mut header = tar::Header::new_gnu();
+        header.set_size(body.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        tar.append_data(&mut header, format!("kit/{name}"), body.as_bytes())
+            .unwrap();
+    }
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    archive.finish().unwrap()
+}
+
+/// A corrected `format` locks the download the store already holds as a
+/// program, now as an archive to unpack. The command's path stays the same:
+/// the archive's program is named as the bare download was stored.
+#[cfg(unix)]
+#[test]
+fn an_install_unpacks_a_download_first_locked_as_a_program() {
+    let archive = programs_archive(&["kit-cli"]);
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit")
+        .with_body(&archive)
+        .create();
+    for kind in ["file", "tarball"] {
+        let resolution = json!({
+            "type": "binary",
+            "archive": kind,
+            "url": format!("{}/kit", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "kit-cli" },
+        });
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+    }
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "kit-cli\n");
+}
+
+/// The slot of the global virtual store is found by the package and its
+/// download, which a corrected command or format leaves as they were.
+#[cfg(unix)]
+#[test]
+fn the_global_virtual_store_replaces_a_tool_whose_command_or_format_changed() {
+    let archive = programs_archive(&["kit-cli", "other"]);
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("workspace");
+    fs::create_dir(&workspace).unwrap();
+    let settings = "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: true\n";
+    fs::write(workspace.join("pnpm-workspace.yaml"), settings).unwrap();
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit")
+        .with_body(&archive)
+        .create();
+    let locked_as = |kind: &str, command: &str| {
+        json!({
+            "type": "binary",
+            "archive": kind,
+            "url": format!("{}/kit", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": command },
+        })
+    };
+    let locked = [
+        (locked_as("file", "kit-cli"), None),
+        (locked_as("tarball", "kit-cli"), Some("kit-cli\n")),
+        (locked_as("tarball", "other"), Some("other\n")),
+    ];
+    for (resolution, expected) in locked {
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        if let Some(expected) = expected {
+            let output =
+                Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+        }
+    }
+}
+
+/// A changed `ghReleaseTools` entry locks another download, or another
+/// program of the same archive, under the key the tool already has.
+#[cfg(unix)]
+#[test]
+fn an_install_replaces_a_tool_whose_locked_download_or_command_changed() {
+    let program = |output: &str| format!("#!/bin/sh\necho {output}\n");
+    let archive = programs_archive(&["first", "second"]);
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .create();
+    server
+        .mock("GET", "/kit")
+        .with_body(program("alone"))
+        .create();
+    let from_archive = |command: &str| {
+        json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": command },
+        })
+    };
+    let alone = json!({
+        "type": "binary",
+        "archive": "file",
+        "url": format!("{}/kit", server.url()),
+        "integrity": integrity_of(program("alone").as_bytes()),
+        "bin": { "kit-cli": "kit-cli" },
+    });
+
+    let locked = [
+        (from_archive("first"), "first\n"),
+        (from_archive("second"), "second\n"),
+        (alone, "alone\n"),
+    ];
+    for (resolution, expected) in locked {
+        write_release_tool_project(&workspace, &resolution);
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    }
+}
+
+/// The lockfile was written without the entry `ghReleaseTools` now has for
+/// the tool's repository.
+#[test]
+fn frozen_install_reports_a_changed_release_tool_entry() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace =
+        prepare_workspace(&root, "ghReleaseTools:\n  acme/kit:\n    asset: kit-{{.OS}}\n");
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "file",
+            "url": "https://example.invalid/kit",
+            "integrity": integrity_of(SCRIPT.as_bytes()),
+            "bin": { "kit-cli": "kit-cli" },
+        }),
+    );
+    let output = command(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
+    assert!(stderr.contains("ghReleaseTools"), "{stderr}");
 }
 
 #[test]
@@ -278,8 +538,9 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
 
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let expected =
-            format!("The {field} field named 'tool' of package 'app' asks for an aqua tool");
+        let expected = format!(
+            "The {field} field named 'tool' of package 'app' asks for an aqua: or gh-release: tool",
+        );
         assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
         assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
     }
@@ -302,7 +563,8 @@ fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "tool is an aqua tool, which can only be a development dependency";
+    let expected =
+        "tool is an aqua: or gh-release: tool, which can only be a development dependency";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
     assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
     let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
@@ -323,7 +585,7 @@ fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua tool";
+    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua: or gh-release: tool";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
 }
 
@@ -352,7 +614,9 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
-            stderr.contains("depends on an aqua tool: 'tool@aqua:acme/tool@^1.2.0'"),
+            stderr.contains(
+                "depends on an aqua: or gh-release: tool: 'tool@aqua:acme/tool@^1.2.0'"
+            ),
             "{field}: stderr was:\n{stderr}",
         );
     }

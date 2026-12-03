@@ -42,15 +42,6 @@ auditConfig:
     # .config/pnpm/patches/minimatch@10.2.6.patch. minimatch 3 and 5 predate the
     # affected range.
     - GHSA-c859-jr93-m5j4
-    # GHSA-25mm-r35j-6hgm: tar's synchronous stream extraction never ends after
-    # a failing or skipped entry. The fix ships only in tar 8, which cacache and
-    # node-gyp cannot use. It is patched locally into tar 7 via
-    # .config/pnpm/patches/tar@7.5.24.patch.
-    - GHSA-25mm-r35j-6hgm
-    # GHSA-3g3m-2fjr-6pw4: glob keeps walking directories after its AbortSignal
-    # fires. The fix ships in glob 13.0.7 and 14.0.2, and is patched locally into
-    # glob 11 via .config/pnpm/patches/glob@11.1.0.patch.
-    - GHSA-3g3m-2fjr-6pw4
 
 minimumReleaseAge: 1440 # At least a day
 
@@ -63,7 +54,6 @@ minimumReleaseAgeExclude:
   - cmd-extension
   - dir-is-case-sensitive
   - '@esbuild/*'
-  - glob@11.1.0
   - is-subdir
   - make-empty-dir
   - normalize-registry-url
@@ -105,10 +95,15 @@ overrides:
     # undici's EnvHttpProxyAgent, which undici 7 keeps. undici 7 needs a global
     # File, which .config/pnpm/patches/node-gyp@12.3.0.patch adds on Node.js 18.
     node-gyp@12>undici: 'catalog:'
+    # node-gyp 11 shares the node-gyp 12 that is patched for tar 8.
+    '@pnpm/npm-lifecycle>node-gyp': 'catalog:'
     request: npm:postman-request@2.88.1-postman.40
     semver@<7.5.2: 'catalog:'
     socks@2: 'catalog:'
-    tar@<=7.5.9: '^7.5.10'
+    # tar 7 has advisories that only tar 8 fixes. node-gyp is its only user
+    # that imports it, and .config/pnpm/patches/node-gyp@12.3.0.patch moves it
+    # to the tar 8 API.
+    tar@<8.0.2: '^8.0.4'
     tmp@<=0.2.3: '>=0.2.4'
 
 packageExtensions:

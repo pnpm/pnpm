@@ -141,3 +141,142 @@ fn node_binary_replacement_recovers_after_transient_lock() {
     assert_eq!(fs::read_to_string(old_target).unwrap(), "old node binary");
     assert_eq!(fs::read_to_string(target).unwrap(), content);
 }
+
+fn package_with_executable(root: &Path) -> [PackageBinSource; 1] {
+    let package = root.join("tool");
+    fs::create_dir(&package).unwrap();
+    fs::write(package.join("tool.exe"), "tool").unwrap();
+    fs::write(package.join("tool.dll"), "library").unwrap();
+    [PackageBinSource::new(
+        package,
+        Arc::new(json!({"name": "tool", "version": "1.0.0", "bin": "tool.exe"})),
+    )]
+}
+
+fn options_with_pnpm(root: &Path) -> LinkBinsOptions {
+    let pnpm = root.join("pnpm.exe");
+    fs::write(&pnpm, "pnpm").unwrap();
+    LinkBinsOptions { native_shim_source: Some(pnpm), ..LinkBinsOptions::default() }
+}
+
+fn file_names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .into_string()
+                .unwrap()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn an_executable_target_gets_an_executable_beside_its_shims() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let options = options_with_pnpm(root.path());
+    let bins = root.path().join(".bin");
+
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+
+    assert_eq!(
+        file_names(&bins),
+        [".pnpm-shim-v1-tool-target", "tool", "tool.cmd", "tool.exe", "tool.ps1"],
+    );
+    assert!(same_file::is_same_file(bins.join("tool.exe"), root.path().join("pnpm.exe")).unwrap());
+    assert_eq!(
+        crate::read_native_shim_target(&bins, "tool").unwrap(),
+        Some(crate::ShimTarget::Executable(Path::new("..").join("tool").join("tool.exe"))),
+    );
+}
+
+#[test]
+fn without_a_pnpm_executable_an_executable_target_gets_only_its_shims() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let bins = root.path().join(".bin");
+
+    link_bins_of_packages::<Host>(&packages, &bins, &LinkBinsOptions::default()).unwrap();
+
+    assert_eq!(file_names(&bins), ["tool", "tool.cmd", "tool.ps1"]);
+}
+
+#[test]
+fn a_target_that_stops_being_an_executable_loses_its_executable() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let options = options_with_pnpm(root.path());
+    let bins = root.path().join(".bin");
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+    let package = &packages[0].location;
+    fs::write(package.join("cli.js"), "#!/usr/bin/env node\n").unwrap();
+    let packages = [PackageBinSource::new(
+        package.clone(),
+        Arc::new(json!({"name": "tool", "version": "2.0.0", "bin": "cli.js"})),
+    )];
+
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+
+    assert_eq!(file_names(&bins), ["tool", "tool.cmd", "tool.ps1"]);
+}
+
+#[test]
+fn removing_a_bin_removes_its_executable_and_recorded_target() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let options = options_with_pnpm(root.path());
+    let bins = root.path().join(".bin");
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+
+    remove_bin(&bins.join("tool")).unwrap();
+
+    assert_eq!(file_names(&bins), [] as [&str; 0]);
+}
+
+/// A directory stands in for an `.exe` that is in use.
+#[test]
+fn removing_a_bin_leaves_an_executable_that_cannot_be_removed() {
+    let root = tempdir().unwrap();
+    let bins = root.path().join(".bin");
+    fs::create_dir_all(bins.join("tool.exe")).unwrap();
+    fs::write(bins.join("tool.exe").join("in-use"), "").unwrap();
+    fs::write(bins.join(".pnpm-exe-link-v1-tool"), "").unwrap();
+    fs::write(bins.join("tool.cmd"), "shim").unwrap();
+
+    remove_bin(&bins.join("tool")).unwrap();
+
+    assert_eq!(file_names(&bins), [".pnpm-exe-link-v1-tool", "tool.exe"]);
+}
+
+#[test]
+fn pruning_removes_the_executable_of_an_unclaimed_bin() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let options = options_with_pnpm(root.path());
+    let bins = root.path().join(".bin");
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+
+    crate::prune_stale_bins(&bins, &std::collections::HashSet::new()).unwrap();
+
+    assert_eq!(file_names(&bins), [] as [&str; 0]);
+}
+
+#[test]
+fn pruning_keeps_the_executable_of_a_claimed_bin() {
+    let root = tempdir().unwrap();
+    let packages = package_with_executable(root.path());
+    let options = options_with_pnpm(root.path());
+    let bins = root.path().join(".bin");
+    link_bins_of_packages::<Host>(&packages, &bins, &options).unwrap();
+
+    crate::prune_stale_bins(&bins, &std::collections::HashSet::from(["tool".to_owned()])).unwrap();
+
+    assert_eq!(
+        file_names(&bins),
+        [".pnpm-shim-v1-tool-target", "tool", "tool.cmd", "tool.exe", "tool.ps1"],
+    );
+}

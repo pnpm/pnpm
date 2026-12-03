@@ -49,6 +49,7 @@ pub use limited_body::{
     read_limited_self_delimiting_body,
     read_self_delimiting_body,
 };
+pub use npm_notices::npm_notices;
 pub use package_request::PackageRequest;
 pub use proxy::{
     NoProxySetting,
@@ -95,6 +96,7 @@ mod auth;
 mod error_chain;
 mod host_socket_limit;
 mod limited_body;
+mod npm_notices;
 mod origin_gate;
 mod package_request;
 mod priority_semaphore;

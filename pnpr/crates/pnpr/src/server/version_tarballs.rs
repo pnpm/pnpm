@@ -228,7 +228,7 @@ impl VersionRequest<'_> {
                     Ok(None) => return None,
                     Err(err) => return Some(err.into_response()),
                 };
-                let tgz = self.state.inner.proxy.version_tgzs.get(
+                let tgz = self.state.inner.proxy.dists.version_tgzs.get(
                     cached.namespace.clone(),
                     name,
                     self.version.to_owned(),

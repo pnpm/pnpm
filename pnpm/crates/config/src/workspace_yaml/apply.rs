@@ -376,6 +376,9 @@ impl WorkspaceSettings {
         if let Some(v) = self.package_extensions.take() {
             config.package_extensions = (!v.is_empty()).then_some(v);
         }
+        if let Some(v) = self.gh_release_tools.take() {
+            config.gh_release_tools = (!v.is_empty()).then_some(v);
+        }
         if let Some(v) = self.package_configs.take() {
             let record = v.into_record();
             config.package_configs = (!record.is_empty()).then_some(record);

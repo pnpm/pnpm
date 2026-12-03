@@ -187,6 +187,7 @@ use revision_tarballs::serve_revision_tarball;
 mod upstream_tarballs;
 use upstream_tarballs::{
     BackgroundTarScans,
+    BoundTarballDists,
     TarballOrigin,
     UpstreamTarball,
     cached_upstream_tarball,
@@ -257,12 +258,14 @@ mod request_id;
 mod routing;
 mod scim;
 mod security_audit;
+mod session_store;
 mod singleflight;
 use singleflight::Singleflight;
 mod grant_admin;
 mod grant_directory;
 mod staged;
 mod staged_archives;
+mod step_up;
 mod striped_locks;
 mod team_access;
 mod team_directory;

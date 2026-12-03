@@ -7,6 +7,7 @@ pub(crate) use recorded_values::{
     filter_null_object_values,
     link_workspace_packages_to_json,
     map_node_linker,
+    release_tool_hashes,
 };
 pub(crate) use registry_prefixes::{
     ResolvedImporters,
@@ -306,6 +307,11 @@ impl SettingsComparison<'_> {
             live.package_extensions.as_ref(),
         );
         return_drift_if!(self, "packageExtensions", package_extensions_drift);
+        return_drift_if!(
+            self,
+            "ghReleaseTools",
+            recorded.gh_release_tools != live.gh_release_tools,
+        );
         None
     }
     fn workspace_policy_drift(&self) -> Option<&'static str> {
@@ -371,6 +377,7 @@ pub(crate) fn current_settings(
         // is `true`; an off store maps back to the omitted `None`.
         enable_global_virtual_store: config.enable_global_virtual_store.then_some(true),
         exclude_links_from_lockfile: Some(config.exclude_links_from_lockfile),
+        gh_release_tools: release_tool_hashes(config),
         hoist_pattern: config.hoist_pattern.clone(),
         hoist_workspace_packages: Some(config.hoist_workspace_packages),
         ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),

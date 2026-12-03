@@ -110,6 +110,29 @@ fn auth_token_lifetimes_are_intervals() {
 }
 
 #[test]
+fn an_oidc_session_lifetime_is_an_interval_of_at_least_a_minute() {
+    use std::time::Duration;
+    let login_with = |setting: &str| {
+        let yaml = format!(
+            "storage: ./s\nauth:\n  oidc:\n    - name: company\n      issuer: https://identity.example\n      audience: client\n      login:\n{setting}        users:\n          - subject: subject-1\n            userId: alice\n",
+        );
+        Config::from_yaml_str(&yaml, Path::new("/x"), listen(), None)
+            .map(|config| config.identity.auth.oidc[0].login.clone().unwrap())
+    };
+    assert_eq!(login_with("").unwrap().session_lifetime, Duration::from_hours(30 * 24));
+    let lifetime = |raw: &str| {
+        login_with(&format!("        sessionLifetime: {raw}\n")).map(|login| login.session_lifetime)
+    };
+    assert_eq!(lifetime("90d").unwrap(), Duration::from_hours(90 * 24));
+    assert_eq!(lifetime("1m").unwrap(), Duration::from_mins(1));
+    assert_eq!(lifetime("3600").unwrap(), Duration::from_hours(1));
+    for invalid in ["0", "59s", "soon"] {
+        let error = lifetime(invalid).unwrap_err();
+        assert!(error.to_string().contains("sessionLifetime"), "{invalid}: {error}");
+    }
+}
+
+#[test]
 fn team_and_member_names_are_validated() {
     for name in ["$all", "a:b", "two words", ""] {
         assert!(crate::validate_team_name(name).is_err(), "accepted the team name {name:?}");

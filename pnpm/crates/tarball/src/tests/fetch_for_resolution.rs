@@ -12,6 +12,7 @@ use super::{
     TarballError,
     ThrottledClient,
     fast_retry_opts,
+    gzipped_tar,
     integrity,
     tempdir_with_leaked_path,
     test_retry_opts,
@@ -373,4 +374,170 @@ async fn cancelled_pinned_resolution_read_releases_slot_for_next_caller() {
     assert!(mem_cache.contains_key("alias"));
     mock.assert_async().await;
     drop(store_dir_keep);
+}
+
+/// An unpinned resolve-time read of the manifest at `manifest_subdir` of the
+/// archive `body`, served at `/pkg.tgz`.
+async fn read_unpinned_archive(
+    body: Vec<u8>,
+    manifest_subdir: Option<&str>,
+) -> Option<serde_json::Value> {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/pkg.tgz")
+        .with_status(200)
+        .with_body(body)
+        .create_async()
+        .await;
+    let url = format!("{}/pkg.tgz", server.url());
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let resolved = FetchTarballForResolution {
+        http_client: &client,
+        store: crate::ResolutionStore { dir: store_path, index_writer: None },
+        package: crate::TarballPackage {
+            integrity_kind: crate::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: &url,
+            id: &url,
+        },
+        auth_headers: &auth_headers,
+        retry_opts: fast_retry_opts(),
+        tar_limits: crate::TarLimits::default(),
+        manifest_subdir,
+        revision_addressed: false,
+    }
+    .run::<SilentReporter>(None)
+    .await
+    .expect("read the archive");
+    mock.assert_async().await;
+    drop(store_dir_keep);
+    resolved.manifest
+}
+
+/// A `package.json` that keeps no bundled field still tells the resolver
+/// the archive has a manifest, one that names no package.
+#[tokio::test]
+async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
+    for manifest in [&b"{}"[..], br#"{"private":true}"#, b"not json"] {
+        let body = gzipped_tar(&[("package/package.json", manifest)]);
+        assert_eq!(
+            read_unpinned_archive(body, None).await,
+            Some(serde_json::json!({})),
+            "manifest {}",
+            String::from_utf8_lossy(manifest),
+        );
+    }
+}
+
+/// The placeholder extraction writes for an archive without a
+/// `package.json` is not the package's manifest.
+#[tokio::test]
+async fn resolution_read_reports_no_manifest_for_an_archive_without_one() {
+    let without = gzipped_tar(&[("package/README.md", b"readme")]);
+    assert_eq!(read_unpinned_archive(without, None).await, None);
+}
+
+/// A pinned read of the files-only cache slot whose root `package.json` is
+/// `package_json`.
+async fn read_files_only_slot(package_json: &[u8]) -> Option<serde_json::Value> {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let url = "http://127.0.0.1:9/pkg.tgz";
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let pkg_integrity = integrity(FASTIFY_ERROR_INTEGRITY);
+    let mem_cache = MemCache::default();
+    let cas_file = store_dir_keep.path().join("package.json");
+    std::fs::write(&cas_file, package_json).expect("write cas package.json");
+    let mut files = HashMap::new();
+    files.insert("package.json".to_string(), cas_file.into());
+    mem_cache.insert(
+        package_mem_cache_key(url, Some(&pkg_integrity), false),
+        Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
+    );
+
+    let resolved = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path)
+        .run::<SilentReporter>(Some(&mem_cache))
+        .await
+        .expect("the read takes package.json from the files-only slot");
+    drop(store_dir_keep);
+    resolved.manifest
+}
+
+/// A files-only slot no longer says whether extraction wrote the root
+/// `package.json`, so the same bytes must resolve the same way from the
+/// slot as from a fresh fetch.
+#[tokio::test]
+async fn fresh_and_files_only_reads_agree_on_a_root_manifest() {
+    for (package_json, expected) in [
+        (crate::PLACEHOLDER_PACKAGE_JSON, None),
+        (br#"{"_pnpmPlaceholder":"x"}"#, Some(serde_json::json!({}))),
+        (
+            br#"{"_pnpmPlaceholder":"x","version":"1.0.0"}"#,
+            Some(serde_json::json!({ "version": "1.0.0" })),
+        ),
+        (b"{}", Some(serde_json::json!({}))),
+    ] {
+        let shown = String::from_utf8_lossy(package_json);
+        let fresh =
+            read_unpinned_archive(gzipped_tar(&[("package/package.json", package_json)]), None)
+                .await;
+        assert_eq!(fresh, expected, "fresh read of {shown}");
+        assert_eq!(
+            read_files_only_slot(package_json).await,
+            expected,
+            "files-only read of {shown}",
+        );
+    }
+}
+
+/// pnpm writes its placeholder only at the archive root, so a subdirectory
+/// manifest is read whatever fields it carries.
+#[tokio::test]
+async fn pinned_resolution_read_keeps_a_subdirectory_manifest_with_a_placeholder_field() {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let url = "http://127.0.0.1:9/pkg.tgz";
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let pkg_integrity = integrity(FASTIFY_ERROR_INTEGRITY);
+    let mem_cache = MemCache::default();
+    let cas_file = store_dir_keep.path().join("package.json");
+    std::fs::write(&cas_file, r#"{"name":"sub","_pnpmPlaceholder":"x"}"#)
+        .expect("write cas package.json");
+    let mut files = HashMap::new();
+    files.insert("packages/sub/package.json".to_string(), cas_file.into());
+    mem_cache.insert(
+        package_mem_cache_key(url, Some(&pkg_integrity), false),
+        Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
+    );
+
+    let mut read = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path);
+    read.manifest_subdir = Some("/packages/sub");
+    let resolved = read
+        .run::<SilentReporter>(Some(&mem_cache))
+        .await
+        .expect("the read takes the subdirectory manifest from the slot");
+
+    assert_eq!(resolved.manifest, Some(serde_json::json!({ "name": "sub" })));
+    drop(store_dir_keep);
+}
+
+/// A `#path:` package is named by its own manifest, not the archive root's.
+#[tokio::test]
+async fn resolution_read_reports_a_nameless_subdirectory_manifest_as_empty() {
+    for manifest in [&b"{}"[..], b"not json"] {
+        let body = gzipped_tar(&[
+            ("package/package.json", br#"{"name":"repo-root"}"#),
+            ("package/packages/foo/package.json", manifest),
+        ]);
+        assert_eq!(
+            read_unpinned_archive(body, Some("/packages/foo")).await,
+            Some(serde_json::json!({})),
+            "manifest {}",
+            String::from_utf8_lossy(manifest),
+        );
+    }
 }

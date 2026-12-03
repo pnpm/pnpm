@@ -2,6 +2,7 @@ use super::variants;
 use crate::{
     asset::AssetError,
     entry::Entry,
+    platform::Libc,
 };
 use pnpm_github_releases::Release;
 use pnpm_lockfile::{
@@ -142,12 +143,12 @@ fn a_tool_pnpm_cannot_install_is_an_error() {
     );
     let packed = entry(serde_json::json!({
         "type": "github_release",
-        "asset": "tool.tar.xz",
-        "format": "tar.xz",
+        "asset": "tool.tar.zst",
+        "format": "tar.zst",
     }));
     assert_eq!(
-        downloads(&packed, &release(&[("tool.tar.xz", Some(DIGEST))]), &host("linux")),
-        Err(AssetError::UnsupportedFormat("tar.xz".to_string())),
+        downloads(&packed, &release(&[("tool.tar.zst", Some(DIGEST))]), &host("linux")),
+        Err(AssetError::UnsupportedFormat("tar.zst".to_string())),
     );
     assert_eq!(downloads(&tool(), &release(&[]), &host("linux")), Ok(Vec::new()));
 }
@@ -166,5 +167,82 @@ fn a_platform_the_tool_cannot_be_installed_on_fails_only_on_that_platform() {
     assert_eq!(
         downloads(&tool, &release, &host("win32")),
         Err(AssetError::UnsupportedType("cargo".to_string())),
+    );
+}
+
+#[test]
+fn a_glibc_build_is_not_offered_to_musl() {
+    let tool = entry(serde_json::json!({
+        "type": "github_release",
+        "repo_name": "tool",
+        "asset": "tool-{{.Arch}}-unknown-linux-{{.OS}}.tar.gz",
+        "format": "tar.gz",
+        "supported_envs": ["linux"],
+        "replacements": {"amd64": "x86_64", "arm64": "aarch64"},
+        "overrides": [
+            {"goarch": "amd64", "replacements": {"linux": "musl"}},
+            {"goarch": "arm64", "replacements": {"linux": "gnu"}},
+        ],
+    }));
+    let release = release(&[
+        ("tool-x86_64-unknown-linux-musl.tar.gz", Some(DIGEST)),
+        ("tool-aarch64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+    ]);
+    let found = downloads(&tool, &release, &host("linux")).unwrap();
+    let variants = variants(&found, None);
+    let targets: Vec<Vec<_>> = variants
+        .iter()
+        .map(|variant| {
+            variant.targets
+                .iter()
+                .map(|target| (target.cpu.as_str(), target.libc.as_deref()))
+                .collect()
+        })
+        .collect();
+    assert_eq!(targets, [vec![("x64", None), ("x64", Some("musl"))], vec![("arm64", None)]]);
+    let musl_arm64 = PlatformSelector {
+        os: "linux".to_string(),
+        cpu: "arm64".to_string(),
+        libc: Some("musl".to_string()),
+    };
+    dbg!(&found);
+    assert!(
+        !found
+            .iter()
+            .any(|download| download.is_for(&musl_arm64)),
+    );
+    let for_musl_arm64 =
+        super::downloads_for(&tool, &release, &host("linux"), Some(&[musl_arm64])).unwrap();
+    assert_eq!(for_musl_arm64, []);
+}
+
+#[test]
+fn a_glibc_build_picked_for_a_musl_target_is_left_out() {
+    let tool = entry(serde_json::json!({
+        "type": "github_release",
+        "repo_name": "tool",
+        "asset": "tool-{{.Arch}}-unknown-linux-gnu.tar.gz",
+        "format": "tar.gz",
+        "supported_envs": ["linux"],
+        "replacements": {"amd64": "x86_64", "arm64": "aarch64"},
+        "overrides": [{
+            "goarch": "amd64",
+            "asset": "tool-{{.Arch}}-unknown-linux-musl.tar.gz",
+            "variants": [{"key": "libc", "value": "musl"}],
+        }],
+    }));
+    let release = release(&[
+        ("tool-x86_64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+        ("tool-x86_64-unknown-linux-musl.tar.gz", Some(DIGEST)),
+        ("tool-aarch64-unknown-linux-gnu.tar.gz", Some(DIGEST)),
+    ]);
+    let found = downloads(&tool, &release, &host("linux")).unwrap();
+    let targets: Vec<_> = found
+        .iter()
+        .map(|download| (download.target.goarch, download.target.libc.map(Libc::as_str)))
+        .collect();
+    assert_eq!(
+        targets,
+        [("amd64", Some("glibc")), ("amd64", Some("musl")), ("arm64", Some("glibc"))],
     );
 }

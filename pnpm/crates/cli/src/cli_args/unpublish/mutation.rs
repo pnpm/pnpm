@@ -144,6 +144,7 @@ async fn send_once(
 async fn unauthorized_unpublish(
     response: reqwest::Response,
 ) -> Result<reqwest::Response, UnpublishHttpError> {
+    let notices = pnpm_network::npm_notices(response.headers());
     let body = read_limited_body(response, DEPRECATION_ERROR_BODY_LIMIT).await
         .map_err(|source| {
             UnpublishHttpError::Registry(registry_operation_failed(
@@ -152,7 +153,7 @@ async fn unauthorized_unpublish(
             ))
         })?;
     if let Some(challenge) = otp_challenge_from_unauthorized_body(&body.bytes) {
-        return Err(UnpublishHttpError::Otp { challenge });
+        return Err(UnpublishHttpError::Otp { challenge: challenge.with_notices(notices) });
     }
     Err(UnpublishHttpError::Registry(write_error_for_status(
         StatusCode::UNAUTHORIZED,

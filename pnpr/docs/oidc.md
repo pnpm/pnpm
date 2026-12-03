@@ -73,8 +73,9 @@ auth:
   [team](configuration.md#teams) `teamId`, as if the team listed its account
   ID.
 - The membership lasts as long as the session. Removing someone from a group
-  takes effect at their next sign-in, within an hour. It never applies to the
-  user's password logins or `npm token`s.
+  takes effect at their next sign-in. That is within an hour for writes, and
+  within the [session lifetime](#session-lifetime) for reads. It never applies
+  to the user's password logins or `npm token`s.
 - A grant whose team does not exist gives nothing. pnpr logs a warning that
   names the group and the team ID.
 
@@ -106,10 +107,18 @@ for example in your private user `.npmrc`:
 //registry.example/:_authToken=THE_DISPLAYED_TOKEN
 ```
 
-The browser session expires at the earlier of one hour or the ID token's expiry,
-and `npm logout` revokes it. Sessions live in memory and disappear on restart,
-so a multi-replica deployment needs affinity for both the login flow and the
-authenticated requests that follow. They do not appear in `npm token list`. The
+The browser session lasts for its [session lifetime](#session-lifetime), 30
+days by default, and `npm logout` revokes it. pnpr keeps sessions in its
+database, so they outlive a restart. A change applies at once on the replica
+that made it. The other replicas accept a new session, and stop accepting an
+ended one, at their next [reload](configuration.md#replica-reloads). The
+login flow itself stays on the replica that started it, so a multi-replica
+deployment needs affinity for the login flow and for the requests that follow
+it until the other replicas have reloaded. A restart ends the sessions of a
+provider whose `issuer` changed and of a `users` binding that was removed
+from the config, and drops the team memberships of a removed `groups.teams`
+grant. Sessions do not appear in
+`npm token list`. The
 [web UI](web-ui.md) lists these providers on its sign-in screen and returns to
 the UI after sign-in.
 
@@ -129,12 +138,54 @@ A passwordless account can create personal access tokens while signed in.
 These are separate account credentials. They carry the account's ordinary
 permissions, not the session's provider-group memberships. They expire no
 later than the session or token that created them, and inherit its CIDR
-whitelist when the request names none. A requested CIDR network outside the
+whitelist when the request names none. A token that is not read-only expires
+no later than its session can write. A requested CIDR network outside the
 caller's whitelist is refused. SCIM deactivation revokes both kinds of
 credential. Accounts with a password must provide it to create a personal
 access token, and their tokens use the requested expiry and CIDR whitelist.
 
 An OIDC session cannot yet be exchanged for an [OCI scoped bearer token](container-images.md#authentication).
+
+### Session lifetime
+
+Added in: v0.1.0-alpha.23
+
+A session authenticates reads for 30 days, so installs need no new sign-in in
+that time. It can write for an hour after its sign-in, or until the ID token
+expires when that is sooner. Set `sessionLifetime` to change how long it reads:
+
+```yaml title="pnpr.yaml"
+auth:
+  oidc:
+    - name: company
+      issuer: https://<your-org>.okta.com
+      audience: your-client-id
+      login:
+        sessionLifetime: 12h
+        scim: true
+```
+
+- The value is at least `1m`. Units are `s`, `m`, `h`, `d`, and `w`. Writes
+  end no later than the session does.
+- pnpr does not ask the identity provider again during a session. A user the
+  provider no longer signs in keeps reading until the session ends, unless
+  [SCIM deprovisioning](scim.md#what-deprovisioning-does) or an admin deleting
+  the account ends it first.
+- Once the session can no longer write, pnpr refuses the requests it refuses a
+  read-only token, such as a publication, a dist-tag change, or a new token.
+  The session can still sign out and
+  [stage archives](ecosystems.md#staged-archives).
+- pnpr answers a refused request with a web login, as `/-/v1/login` does.
+  `npm` and `pnpm` print its code, open the browser, and repeat the request
+  after the sign-in. Printing the code takes pnpm v12.27.0 or later. With
+  another client, run its login command again.
+- That sign-in must be of the same account. The session can then write for
+  another hour, and takes the team memberships of the new sign-in.
+- A non-interactive client cannot answer the web login. Give automation a
+  [workload identity](#github-actions-keyless-publishing) or a personal
+  access token.
+- An account holds at most 16 sessions, and a pnpr instance 16,384. A sign-in
+  past either limit ends the session that expires first.
 
 ## GitHub Actions keyless publishing
 
@@ -239,6 +290,7 @@ Every block rejects unknown keys.
 | `login.clientSecret` | no | Client secret for browser sign-in. Omit for public clients with PKCE. |
 | `login.users` | unless `login.scim` is true | Bindings of `subject`, `userId`, and optional `claims`. |
 | `login.scim` | no | Match the verified `sub` to a provisioned SCIM `externalId`. Requires `auth.scim`; only one provider may enable it. Mutually exclusive with nonempty `login.users`. |
+| `login.sessionLifetime` | no | How long a session authenticates requests. Defaults to `30d`. See [Session lifetime](#session-lifetime). |
 | `login.groups.claim` | no | The ID-token claim that lists groups. Defaults to `groups`. |
 | `login.groups.teams` | yes, with `groups` | Grants of `group` and `teamId`. See [Teams from groups](#teams-from-groups). |
 | `workloads[].identity` | yes | A binding of `subject`, `userId`, and optional `claims`. |
@@ -265,8 +317,9 @@ every 30 seconds per provider, so an unavailable provider can never turn an
 invalid credential into anonymous access.
 
 Login state lives in a signed HttpOnly cookie for five minutes. Anonymous login
-starts reserve no server-side entries. Successful login replays and browser
-sessions are each capped at 1,024 per process, and a separate 1,024-entry
+starts reserve no server-side entries. Browser sessions are
+[limited per account and per instance](#session-lifetime). Successful login
+replays are capped at 1,024 per process, and a separate 1,024-entry
 callback-attempt history rejects recent failed and concurrent replays before
 token exchange, evicting the oldest attempt when full. At most 16 browser
 callbacks perform network operations concurrently.

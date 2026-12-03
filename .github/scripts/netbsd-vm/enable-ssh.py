@@ -32,8 +32,10 @@ for command in [
     'echo sshd=YES >> /etc/rc.conf && echo dhcpcd=YES >> /etc/rc.conf',
     'echo "PermitRootLogin prohibit-password" >> /etc/ssh/sshd_config',
     f'mkdir -p /root/.ssh && echo "{authorized_key}" > /root/.ssh/authorized_keys && chmod -R go= /root/.ssh',
-    # The quotes keep the console's echo of this line from matching the marker.
-    '/etc/rc.d/dhcpcd start && /etc/rc.d/sshd start && echo "SSH-""READY"',
 ]:
+    # Typeahead sent while the shell is busy can be lost on the serial console.
     session.sendline(command)
+    session.expect('# ')
+# The quotes keep the console's echo of this line from matching the marker.
+session.sendline('/etc/rc.d/dhcpcd start && /etc/rc.d/sshd start && echo "SSH-""READY"')
 session.expect('SSH-READY')

@@ -13,12 +13,15 @@ use pnpm_resolving_resolver_base::{
     ResolvedPackageInfo,
     WantedDependency,
 };
-use pnpm_tool_protocol::AQUA_PROTOCOL;
+use pnpm_tool_protocol::ToolSource;
 
 use crate::spec::ToolSpec;
 
-/// What the lockfile's exotic-dependency rules know the resolver by.
+/// What the lockfile's exotic-dependency rules know an `aqua:` tool by.
 pub const RESOLVED_VIA: &str = "github.com/aquaproj/aqua-registry";
+
+/// What the lockfile's exotic-dependency rules know a `gh-release:` tool by.
+const GITHUB_RELEASE_RESOLVED_VIA: &str = "github-release";
 
 /// One version of a tool with its downloads.
 pub(super) struct Resolved<'a> {
@@ -33,7 +36,7 @@ impl Resolved<'_> {
         spec: &ToolSpec<'_>,
         published_at: Option<String>,
     ) -> ResolveResult {
-        let name = spec.short_name();
+        let name = package_name(spec, wanted_dependency);
         let version = self.version
             .rsplit('@')
             .next()
@@ -44,9 +47,13 @@ impl Resolved<'_> {
             "bin": host_commands(&self.resolution),
         });
         ResolveResult {
-            id: format!("{name}@{AQUA_PROTOCOL}{}", spec.locked_version(version)).into(),
+            id: format!("{name}@{}{}", spec.source.protocol(), spec.locked_version(version)).into(),
             resolution: self.resolution,
-            resolved_via: RESOLVED_VIA.to_string(),
+            resolved_via: match spec.source {
+                ToolSource::Aqua => RESOLVED_VIA,
+                ToolSource::GitHubRelease => GITHUB_RELEASE_RESOLVED_VIA,
+            }
+            .to_string(),
             normalized_bare_specifier: Some(spec.with_selector(spec.selector)),
             alias: wanted_dependency.alias.clone(),
             policy_violation: None,
@@ -56,6 +63,20 @@ impl Resolved<'_> {
                 ..Default::default()
             },
         }
+    }
+}
+
+/// The name a tool is locked and installed under. An `aqua:` tool's commands
+/// come from the registry, so it is named after its registry name. A
+/// `gh-release:` tool's command is the alias, which therefore has to be part
+/// of the package's identity.
+pub(super) fn package_name<'a>(
+    spec: &ToolSpec<'a>,
+    wanted_dependency: &'a WantedDependency,
+) -> &'a str {
+    match (spec.source, wanted_dependency.alias.as_deref()) {
+        (ToolSource::GitHubRelease, Some(alias)) => alias,
+        _ => spec.short_name(),
     }
 }
 
@@ -80,7 +101,12 @@ fn host_commands(resolution: &LockfileResolution) -> serde_json::Value {
 pub(super) fn host() -> PlatformSelector {
     PlatformSelector {
         os: pnpm_detect_libc::host_platform().to_string(),
-        cpu: pnpm_detect_libc::host_arch().to_string(),
+        cpu: pnpm_lockfile::selector_cpu(
+            pnpm_detect_libc::host_platform(),
+            pnpm_detect_libc::host_arch(),
+            pnpm_lockfile::ByteOrder::of_target_arch(pnpm_detect_libc::host_target_arch()),
+        )
+        .to_string(),
         libc: pnpm_detect_libc::detect().map(|libc| libc.as_str().to_string()),
     }
 }

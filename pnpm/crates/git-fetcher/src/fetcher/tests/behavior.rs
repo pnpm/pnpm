@@ -633,7 +633,7 @@ async fn fetcher_uses_shallow_fetch_for_allowed_hosts() {
 /// the URL's host *outside* `git_shallow_hosts`. The shim must
 /// observe a `git clone <url> <dir>` invocation and no `init` /
 /// `remote add` / `fetch --depth 1`. Pins both branches of the
-/// `should_use_shallow` gate so a future refactor can't silently
+/// shallow-clone gate so a future refactor can't silently
 /// degrade one to the other.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]

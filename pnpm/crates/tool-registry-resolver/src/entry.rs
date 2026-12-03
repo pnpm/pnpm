@@ -12,6 +12,7 @@ use derive_more::{
     Display,
     Error,
 };
+use pnpm_resolving_resolver_base::ReleaseToolEntry;
 use serde_json::{
     Map,
     Value,
@@ -55,6 +56,23 @@ impl Entry {
             Some(Value::Object(fields)) => Ok(Self(fields)),
             _ => Err(EntryError::Empty),
         }
+    }
+
+    /// The entry of a tool that no registry lists: every release of the
+    /// repository `<owner>/<repo>` is a version of it. `described` is what
+    /// `ghReleaseTools` says about the repository. Its downloads stay the
+    /// assets of the repository's releases.
+    #[must_use]
+    pub fn for_repository(repository: &str, described: Option<&ReleaseToolEntry>) -> Self {
+        let (owner, name) = repository.split_once('/').unwrap_or_default();
+        let mut fields = match described.map(serde_json::to_value) {
+            Some(Ok(Value::Object(fields))) => fields,
+            _ => Map::new(),
+        };
+        fields.insert("type".to_string(), Value::from("github_release"));
+        fields.insert("repo_owner".to_string(), Value::from(owner));
+        fields.insert("repo_name".to_string(), Value::from(name));
+        Self(fields)
     }
 
     /// An entry from the fields of one tool.

@@ -161,12 +161,7 @@ async fn provisioned_subjects_follow_scim_lifecycle_and_reload() {
     let body: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
     let user_id = body["id"].as_str().unwrap();
-    assert_eq!(super::resolve_subject(&state, "subject-one").unwrap().as_ref(), user_id);
-    let binding = super::resolve_subject(&state, "subject-one").unwrap();
-    let subjects = &state.inner.identity.managed.scim.as_ref().unwrap().subjects;
-    assert!(subjects.try_write().is_err());
-    drop(binding);
-    assert!(subjects.try_write().is_ok());
+    assert_eq!(super::resolve_subject(&state, "subject-one").unwrap(), user_id);
     let directory = super::ScimState::default();
     assert!(super::reload_directory(&state, &directory).await);
     assert_eq!(

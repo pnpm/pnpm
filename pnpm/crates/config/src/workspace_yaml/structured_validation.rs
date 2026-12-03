@@ -64,6 +64,7 @@ pub fn validate_structured_setting(
         "globalPackagesConfig" => validate_global_packages(value),
         "permissions"
         | "overrides"
+        | "ghReleaseTools"
         | "catalog"
         | "remoteSideEffectsCache"
         | "remoteCache"

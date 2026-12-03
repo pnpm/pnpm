@@ -24,15 +24,16 @@ pub(crate) use limits::{
     clean_archive_entry_path,
     oversized_manifest_error,
 };
+pub(crate) use manifest::{
+    PLACEHOLDER_PACKAGE_JSON,
+    apply_append_manifest,
+    apply_placeholder_manifest,
+};
 pub use manifest::{
     TarInspection,
     inspect_tar,
     read_buffered_tar_entry,
     tar_requires_build,
-};
-pub(crate) use manifest::{
-    apply_append_manifest,
-    apply_placeholder_manifest,
 };
 pub use publication::{
     MAX_PUBLICATION_ARCHIVE_ENTRIES,
@@ -49,7 +50,9 @@ pub(crate) use streaming::{
     STREAM_ENTRY_BUFFER_MAX,
     StreamedResource,
     body_chunk_channel,
+    drain_after_archive,
     extract_resource_stream,
+    extract_tarball_entries_streaming,
     stream_extract_channel,
     stream_extract_gzipped_tarball_with_tar,
     tar_entry_payload,

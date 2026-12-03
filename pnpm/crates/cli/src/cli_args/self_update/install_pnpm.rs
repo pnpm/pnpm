@@ -21,7 +21,6 @@ use super::SelfUpdateError;
 use crate::{
     State,
     cli_args::add::add_package,
-    executable_link::replace_executable,
     process::Command,
 };
 use miette::{
@@ -32,6 +31,7 @@ use miette::{
 use pnpm_cmd_shim::{
     Host as CmdShimHost,
     get_bins_from_package_manifest,
+    replace_executable,
 };
 use pnpm_config::Config;
 use pnpm_global::{

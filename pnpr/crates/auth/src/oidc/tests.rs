@@ -67,6 +67,22 @@ use std::{
 };
 use url::Url;
 
+impl OidcState {
+    /// The session of a sign-in, held here as the server holds one the
+    /// session store accepted.
+    fn issue_session(
+        &self,
+        user: SessionUser,
+        token_expiration: i64,
+        lifetime: Duration,
+        returns_to: LoginReturn,
+    ) -> super::Result<super::LoginSession> {
+        let session = self.prepare_session(user, token_expiration, lifetime, returns_to)?;
+        self.admit_session(session.record.clone(), 0);
+        Ok(session)
+    }
+}
+
 fn signing_key() -> SigningKey {
     SigningKey::from_bytes((&[42u8; 32]).into()).unwrap()
 }
@@ -311,16 +327,32 @@ async fn discovers_caches_and_enforces_workload_bindings() {
 #[test]
 fn revoking_a_user_drops_only_that_users_sessions() {
     let state = OidcState::new(&[], "http://localhost").unwrap();
-    let user = |name: &str| SessionUser { user_id: name.to_string(), teams: Vec::new() };
+    let user =
+        |name: &str| SessionUser { user_id: name.to_string(), teams: Vec::new(), binding: None };
     let expires = Timestamp::now().as_second() + 60;
     let alice = state
-        .issue_session(user("alice"), expires, LoginReturn::Token)
+        .issue_session(
+            user("alice"),
+            expires,
+            OidcLogin::DEFAULT_SESSION_LIFETIME,
+            LoginReturn::Token,
+        )
         .unwrap();
     let alice_again = state
-        .issue_session(user("alice"), expires, LoginReturn::Token)
+        .issue_session(
+            user("alice"),
+            expires,
+            OidcLogin::DEFAULT_SESSION_LIFETIME,
+            LoginReturn::Token,
+        )
         .unwrap();
     let bob = state
-        .issue_session(user("bob"), expires, LoginReturn::Token)
+        .issue_session(
+            user("bob"),
+            expires,
+            OidcLogin::DEFAULT_SESSION_LIFETIME,
+            LoginReturn::Token,
+        )
         .unwrap();
 
     assert_eq!(state.revoke_user_sessions("alice"), 2);
@@ -339,19 +371,24 @@ fn revoking_a_user_drops_only_that_users_sessions() {
 #[test]
 fn sessions_expire_and_configuration_fails_closed() {
     let state = OidcState::new(&[], "http://localhost").unwrap();
-    let alice = || SessionUser { user_id: "alice".to_string(), teams: Vec::new() };
+    let alice = || SessionUser { user_id: "alice".to_string(), teams: Vec::new(), binding: None };
     assert!(
         state
-            .issue_session(alice(), 0, LoginReturn::Token)
+            .issue_session(alice(), 0, OidcLogin::DEFAULT_SESSION_LIFETIME, LoginReturn::Token)
             .is_err(),
     );
     let session = state
-        .issue_session(alice(), Timestamp::now().as_second() + 60, LoginReturn::Token)
+        .issue_session(
+            alice(),
+            Timestamp::now().as_second() + 60,
+            OidcLogin::DEFAULT_SESSION_LIFETIME,
+            LoginReturn::Token,
+        )
         .unwrap();
     state.browser.sessions
         .lock()
         .unwrap()
-        .values_mut()
+        .live_mut()
         .for_each(|session| session.expires = 0);
     assert!(state.session(&session.token).is_err());
     let mut config = config("https://issuer.example");
@@ -379,6 +416,7 @@ async fn workloads_verify_against_issuers_without_an_authorization_endpoint() {
         client_secret: None,
         users: vec![login.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[login], "https://registry.example").unwrap();
     assert!(state.start("example", LoginReturn::Token).await.is_err());
@@ -481,6 +519,7 @@ async fn rejects_expired_state_and_wrong_nonce() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -499,12 +538,11 @@ async fn rejects_expired_state_and_wrong_nonce() {
             .await
             .is_err(),
     );
-    assert!(
-        state.browser.sessions
-            .lock()
-            .unwrap()
-            .is_empty(),
-    );
+    let held = state.browser.sessions
+        .lock()
+        .unwrap()
+        .len();
+    assert_eq!(held, 0);
     let start = state.start("example", LoginReturn::Token).await.unwrap();
     let mut login = state.open_login(&start.browser_secret).unwrap();
     login.expires = Timestamp::now().as_second() - 1;
@@ -529,6 +567,7 @@ async fn selects_client_secret_post_from_discovery() {
         client_secret: Some("secret".to_string().into()),
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     *provider.advertised.auth_method.lock().unwrap() = "client_secret_post".to_string();
@@ -558,6 +597,7 @@ async fn anonymous_login_starts_cannot_exhaust_or_evict_active_flows() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -629,6 +669,7 @@ async fn failed_callbacks_are_rejected_on_repeated_and_concurrent_attempts() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -655,12 +696,11 @@ async fn failed_callbacks_are_rejected_on_repeated_and_concurrent_attempts() {
             .is_err(),
     );
     assert_eq!(*provider.token_requests.lock().unwrap(), 1);
-    assert!(
-        state.browser.sessions
-            .lock()
-            .unwrap()
-            .is_empty(),
-    );
+    let held = state.browser.sessions
+        .lock()
+        .unwrap()
+        .len();
+    assert_eq!(held, 0);
     task.abort();
 }
 
@@ -673,6 +713,7 @@ async fn callback_capacity_recovers_without_blocking_unattempted_logins() {
         client_secret: None,
         users: vec![config.workloads.remove(0).identity],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let state = OidcState::new(&[config], "https://registry.example").unwrap();
     let start = state.start("example", LoginReturn::Token).await.unwrap();
@@ -742,6 +783,7 @@ fn a_groups_claim_grants_the_teams_of_the_groups_it_lists() {
         client_secret: None,
         users: Vec::new(),
         groups: Some(groups(&[("eng", "platform"), ("eng", "release"), ("ops", "ops")])),
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     };
     let teams = |payload: Value| -> Vec<String> {
         granted_teams(&login, &payload)
@@ -761,9 +803,14 @@ fn a_groups_claim_grants_the_teams_of_the_groups_it_lists() {
 #[test]
 fn a_handoff_code_redeems_its_session_once() {
     let state = OidcState::new(&[], "https://registry.example").unwrap();
-    let alice = SessionUser { user_id: "alice".to_string(), teams: Vec::new() };
+    let alice = SessionUser { user_id: "alice".to_string(), teams: Vec::new(), binding: None };
     let session = state
-        .issue_session(alice, Timestamp::now().as_second() + 60, LoginReturn::Ui)
+        .issue_session(
+            alice,
+            Timestamp::now().as_second() + 60,
+            OidcLogin::DEFAULT_SESSION_LIFETIME,
+            LoginReturn::Ui,
+        )
         .unwrap();
     let token = session.token.clone();
     let code = state.hand_off(session).unwrap();
@@ -787,6 +834,7 @@ fn empty_client_secret_is_rejected() {
             claims: BTreeMap::new(),
         }],
         groups: None,
+        session_lifetime: OidcLogin::DEFAULT_SESSION_LIFETIME,
     });
     let Err(err) = OidcState::new(&[config], "https://registry.example") else {
         panic!("expected invalid config error");
@@ -797,3 +845,5 @@ fn empty_client_secret_is_rejected() {
 mod password_cleanup;
 
 mod browser_login;
+
+mod session_limits;

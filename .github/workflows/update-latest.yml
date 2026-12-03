@@ -337,7 +337,7 @@ jobs:
     steps:
       - name: Send toot to Mastodon
         id: mastodon
-        uses: cbrgm/mastodon-github-action@69546c2a09678575ded3a0ac3a28f10ca38a759d # v2.2.6
+        uses: cbrgm/mastodon-github-action@7fa0c6282ec0b9ec833ee9d3f3f98297d40af1fc # v2.2.7
         with:
           # The instance and the token are `with:` inputs, not environment
           # variables: the action turns each input into an argv entry for the

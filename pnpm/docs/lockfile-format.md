@@ -111,6 +111,7 @@ keys by name regardless of their order.
 | `injectWorkspacePackages` | As `true`, when [`injectWorkspacePackages`](./workspaces.md#injectworkspacepackages) is on. |
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
 | `integrityTarget` | As `tar`, when [`lockfile.integrityTarget`](./settings/store.md#lockfileintegritytarget) is `tar`. |
+| `ghReleaseTools` | When [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) has entries: a hash of each, by repository. |
 | `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents`, `linkWorkspacePackages` | When [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) is on. |
 
 ### catalogs

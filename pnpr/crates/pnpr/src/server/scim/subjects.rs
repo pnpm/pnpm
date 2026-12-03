@@ -10,10 +10,7 @@ use std::{
         BTreeSet,
         HashMap,
     },
-    sync::{
-        PoisonError,
-        RwLockReadGuard,
-    },
+    sync::PoisonError,
 };
 
 #[derive(Debug, Default)]
@@ -55,30 +52,19 @@ impl SubjectDirectory {
     }
 }
 
-/// Holds the directory read lock through session creation. Binding updates take
-/// its write lock before revoking sessions.
-pub(in super::super) struct SubjectBinding<'state> {
-    _directory: RwLockReadGuard<'state, SubjectDirectory>,
-    user_id: String,
-}
-
-impl AsRef<str> for SubjectBinding<'_> {
-    fn as_ref(&self) -> &str {
-        &self.user_id
-    }
-}
-
-pub(in super::super) fn resolve_subject<'state>(
-    state: &'state AppState,
-    subject: &str,
-) -> Result<SubjectBinding<'state>> {
+/// The account the SCIM directory binds `subject` to, as this replica last
+/// read it. The session store checks the binding again when it stores the
+/// session.
+pub(in super::super) fn resolve_subject(state: &AppState, subject: &str) -> Result<String> {
     let scim = state.inner.identity.managed.scim.as_ref().ok_or_else(rejected)?;
-    let directory = scim.subjects.read().unwrap_or_else(PoisonError::into_inner);
-    let user_id = directory.resolve(subject)?;
+    let user_id = scim.subjects
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .resolve(subject)?;
     if super::is_deprovisioned(state, &user_id)? {
         return Err(rejected());
     }
-    Ok(SubjectBinding { _directory: directory, user_id })
+    Ok(user_id)
 }
 
 pub(in super::super) fn validate_oidc(config: &Config) -> Result<()> {

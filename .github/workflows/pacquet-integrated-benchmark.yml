@@ -37,7 +37,8 @@ on:
       - '.config/pnpm/**'
       - 'pnpm/tasks/integrated-benchmark/src/fixtures/**'
       - '.github/actions/rustup/**'
-      - '.github/actions/binstall/**'
+      - '.github/actions/dev-tools/**'
+      - '.config/tools/**'
       - '.github/actions/install-crates/**'
       - '.github/workflows/pacquet-integrated-benchmark.yml'
       - '.github/workflows/pacquet-integrated-benchmark-comment.yml'
@@ -67,7 +68,8 @@ on:
       - '.config/pnpm/**'
       - 'pnpm/tasks/integrated-benchmark/src/fixtures/**'
       - '.github/actions/rustup/**'
-      - '.github/actions/binstall/**'
+      - '.github/actions/dev-tools/**'
+      - '.config/tools/**'
       - '.github/actions/install-crates/**'
       - '.github/workflows/pacquet-integrated-benchmark.yml'
       - '.github/workflows/pacquet-integrated-benchmark-comment.yml'
@@ -468,16 +470,14 @@ jobs:
         continue-on-error: true
 
       - name: Install hyperfine
-        uses: $/.github/actions/binstall
-        with:
-          packages: hyperfine@1.18.0
+        uses: $/.github/actions/dev-tools
 
       # Every comparison also counts each install's syscalls under strace.
       - name: Install strace
         run: sudo apt-get update && sudo apt-get install --yes strace
 
       - name: Install just
-        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: just
 
@@ -1178,7 +1178,7 @@ jobs:
 
       - name: Install Bencher CLI
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.head_ref
-        uses: bencherdev/bencher@ee597380226aee1d6a6e09646842ccbe3921878a # v0.6.18
+        uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
 
       - name: Upload results to Bencher
         # Runs on push and workflow_dispatch — both execute in the

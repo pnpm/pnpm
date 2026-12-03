@@ -52,25 +52,12 @@ impl VariantPlatforms {
 
     /// `variants` without the platforms outside `resolve`.
     #[must_use]
-    pub fn retain(&self, variants: Vec<PlatformAssetResolution>) -> Vec<PlatformAssetResolution> {
-        self.retain_named(variants, PlatformSelector::clone)
-    }
-
-    /// [`Self::retain`] for variants whose targets name a CPU differently
-    /// from `supportedArchitectures`: `target_name` spells each `resolve`
-    /// platform as the targets do.
-    #[must_use]
-    pub fn retain_named(
+    pub fn retain(
         &self,
         mut variants: Vec<PlatformAssetResolution>,
-        target_name: impl Fn(&PlatformSelector) -> PlatformSelector,
     ) -> Vec<PlatformAssetResolution> {
         if let Some(resolve) = &self.resolve {
-            let named: Vec<_> = resolve
-                .iter()
-                .map(target_name)
-                .collect();
-            retain_platform_variants(&mut variants, &named);
+            retain_platform_variants(&mut variants, resolve);
         }
         variants
     }

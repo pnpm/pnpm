@@ -255,6 +255,7 @@ async fn write_error_from_response(response: Response, action: String) -> DistTa
         .canonical_reason()
         .unwrap_or_default()
         .to_string();
+    let notices = pnpm_network::npm_notices(response.headers());
     let body = match read_limited_body(response, DIST_TAG_ERROR_BODY_LIMIT).await {
         Ok(body) => body,
         Err(source) => {
@@ -268,7 +269,7 @@ async fn write_error_from_response(response: Response, action: String) -> DistTa
         && !body.truncated
         && let Some(challenge) = otp_challenge_from_unauthorized_body(&body.bytes)
     {
-        return DistTagHttpError::Otp { challenge };
+        return DistTagHttpError::Otp { challenge: challenge.with_notices(notices) };
     }
     let body = sanitize::body_display_string(&body);
     DistTagHttpError::Registry(match status {

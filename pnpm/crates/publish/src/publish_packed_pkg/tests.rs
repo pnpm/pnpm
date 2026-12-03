@@ -556,8 +556,8 @@ async fn non_interactive_terminal_rejects_the_otp_challenge() {
 }
 
 /// The web-auth flow: the 401 carries `authUrl`/`doneUrl`, the fake host
-/// polls (202, 202, token), and the retry PUT carries the web token. The auth
-/// URL is surfaced to the user.
+/// polls (202, 202, token), and the retry PUT carries the web token. The
+/// challenge's notice and the auth URL are surfaced to the user.
 #[tokio::test]
 async fn web_auth_flow_polls_then_retries_with_the_web_token() {
     web_auth_fake!(FakeHost, RecordingReporter, set_fetch, infos);
@@ -574,6 +574,7 @@ async fn web_auth_flow_polls_then_retries_with_the_web_token() {
         .match_header("npm-otp", mockito::Matcher::Missing)
         .with_status(401)
         .with_header("www-authenticate", "otp")
+        .with_header("npm-notice", "Enter the code BCDF-GHJK in the browser to sign in")
         .with_body(challenge_body)
         .expect(1)
         .create_async()
@@ -602,6 +603,7 @@ async fn web_auth_flow_polls_then_retries_with_the_web_token() {
     .await
     .expect("the web-auth retry succeeds");
     assert!(response.ok);
+    assert_eq!(infos()[0], "Enter the code BCDF-GHJK in the browser to sign in");
     assert!(
         infos()
             .iter()

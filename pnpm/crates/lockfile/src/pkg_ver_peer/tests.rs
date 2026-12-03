@@ -166,6 +166,16 @@ fn a_registry_tool_names_itself_in_the_version_part() {
     }
 }
 
+#[test]
+fn a_github_release_tool_names_its_repository_in_the_version_part() {
+    let parsed: PkgVerPeer =
+        "gh-release:mitsuhiko/insta@1.49.0".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::GhRelease);
+    assert!(parsed.prefix().is_tool());
+    assert_eq!(parsed.registry_tool(), Some(("mitsuhiko/insta", "1.49.0")));
+    assert_eq!(parsed.to_string(), "gh-release:mitsuhiko/insta@1.49.0");
+}
+
 /// The `runtime:` prefix composes with the peer-dependency suffix.
 /// In real lockfiles a runtime entry never carries a peer (pnpm
 /// doesn't write one), but pacquet's parser doesn't need to make

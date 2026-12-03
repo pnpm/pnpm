@@ -98,6 +98,10 @@ use tempfile::{
     tempdir,
 };
 
+fn tarball_manifest(bytes: &[u8]) -> crate::SynthesizedManifest<'_> {
+    crate::SynthesizedManifest { bytes, archive: pnpm_lockfile::BinaryArchive::Tarball }
+}
+
 /// The store file each name maps to, without the modes the install read.
 fn store_paths(files: &pnpm_fs::CasPaths) -> HashMap<&str, &Path> {
     files

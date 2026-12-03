@@ -64,6 +64,37 @@ fn a_program_released_on_its_own_is_one_command_named_after_the_repository() {
 }
 
 #[test]
+fn a_gzipped_program_is_one_command_stored_under_its_name() {
+    let tool = serde_json::json!({
+        "type": "github_release",
+        "repo_owner": "acme",
+        "repo_name": "tool",
+        "asset": "tool-{{.OS}}-{{.Arch}}.{{.Format}}",
+        "format": "gz",
+        "files": [{"name": "tool", "src": "tool-{{.OS}}-{{.Arch}}"}],
+    });
+    assert_eq!(
+        asset(tool.clone(), "linux", "amd64"),
+        Ok(Some(Asset {
+            source: Source::ReleaseAsset("tool-linux-amd64.gz".to_string()),
+            format: Format::Gz,
+            commands: commands(&[("tool", "tool")]),
+        })),
+    );
+    assert_eq!(
+        asset(tool, "windows", "amd64"),
+        Ok(Some(Asset {
+            source: Source::ReleaseAsset("tool-windows-amd64.gz".to_string()),
+            format: Format::Gz,
+            commands: commands(&[("tool", "tool.exe")]),
+        })),
+    );
+    let by_suffix =
+        serde_json::json!({"type": "github_release", "repo_name": "tool", "asset": "tool.gz"});
+    assert_eq!(asset(by_suffix, "linux", "amd64").unwrap().unwrap().format, Format::Gz);
+}
+
+#[test]
 fn a_tar_archive_is_stored_without_its_top_level_directory() {
     let tool = serde_json::json!({
         "type": "github_release",
@@ -96,6 +127,29 @@ fn a_tar_archive_is_stored_without_its_top_level_directory() {
             ]),
         })),
     );
+}
+
+#[test]
+fn an_xz_tar_archive_is_stored_without_its_top_level_directory() {
+    let tool = serde_json::json!({
+        "type": "github_release",
+        "repo_owner": "acme",
+        "repo_name": "tool",
+        "asset": "tool-{{.Version}}-{{.OS}}.{{.Format}}",
+        "format": "tar.xz",
+        "files": [{"name": "tool", "src": "{{.AssetWithoutExt}}/tool"}],
+    });
+    assert_eq!(
+        asset(tool, "linux", "amd64"),
+        Ok(Some(Asset {
+            source: Source::ReleaseAsset("tool-v1.2.3-linux.tar.xz".to_string()),
+            format: Format::TarXz,
+            commands: commands(&[("tool", "tool")]),
+        })),
+    );
+    let by_suffix =
+        serde_json::json!({"type": "github_release", "repo_name": "tool", "asset": "tool.txz"});
+    assert_eq!(asset(by_suffix, "linux", "amd64").unwrap().unwrap().format, Format::TarXz);
 }
 
 #[test]
@@ -156,9 +210,9 @@ fn what_pnpm_cannot_install_is_an_error_that_names_the_reason() {
     );
     assert_eq!(
         reason(
-            serde_json::json!({"type": "github_release", "asset": "a.tar.xz", "format": "tar.xz"})
+            serde_json::json!({"type": "github_release", "asset": "a.tar.zst", "format": "tar.zst"})
         ),
-        AssetError::UnsupportedFormat("tar.xz".to_string()),
+        AssetError::UnsupportedFormat("tar.zst".to_string()),
     );
     assert_eq!(
         reason(serde_json::json!({"type": "github_release", "asset": "a.tar.bz2"})),
@@ -227,4 +281,15 @@ fn a_name_without_the_extension_of_its_format_gets_it() {
     };
     assert_eq!(name(None), "tool-linux-amd64.tar.gz");
     assert_eq!(name(Some(false)), "tool-linux-amd64");
+}
+
+#[test]
+fn a_file_name_is_the_release_asset_name_or_the_last_url_segment() {
+    let with = |source: Source| Asset { source, format: Format::File, commands: BTreeMap::new() };
+    assert_eq!(
+        with(Source::ReleaseAsset("tool-linux-gnu".to_string())).file_name(),
+        "tool-linux-gnu",
+    );
+    let url = "https://example.com/v1/tool-linux-gnu.tar.gz?raw=1#top".to_string();
+    assert_eq!(with(Source::Url(url)).file_name(), "tool-linux-gnu.tar.gz");
 }

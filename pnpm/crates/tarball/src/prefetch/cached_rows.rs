@@ -13,6 +13,7 @@ use super::{
     TarballError,
 };
 use pnpm_package_manifest::PackageBin;
+use ssri::Integrity;
 use std::collections::BTreeMap;
 
 /// Files reconstructed from a store-index row, plus the bundled
@@ -226,20 +227,21 @@ fn read_row(index: &SharedReadonlyStoreIndex, cache_key: &str) -> Option<Package
 }
 
 /// Reuse a pre-projection-key runtime row only when its synthesized
-/// `package.json` is byte-for-byte the one requested by this projection.
-/// This keeps offline upgrades working without letting two runtime manifests
-/// share the legacy row.
+/// `package.json` is byte-for-byte the one requested by this projection,
+/// and its files can be those of the layout the projection unpacks.
+/// This keeps offline upgrades working without letting two runtime manifests,
+/// or two layouts of one download, share the legacy row.
 pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>(
     index: Option<SharedReadonlyStoreIndex>,
     store_dir: &StoreDir,
-    integrity: &str,
+    integrity: &Integrity,
     package_id: &str,
     verify_store_integrity: bool,
     verified_files_cache: SharedVerifiedFilesCache,
     store_projection: ArchiveStoreProjection<'_>,
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
-    let Some((legacy_key, expected_manifest)) =
-        store_projection.legacy_synthesized_store_row(integrity, package_id)
+    let Some((legacy_key, expected)) =
+        store_projection.legacy_synthesized_store_row(&integrity.to_string(), package_id)
     else {
         return Ok(None);
     };
@@ -261,7 +263,7 @@ pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>
     let Ok(cached_manifest) = tokio::fs::read(package_json_path).await else {
         return Ok(None);
     };
-    if cached_manifest != expected_manifest {
+    if cached_manifest != expected.bytes {
         tracing::debug!(
             target: "pacquet::download",
             ?package_id,
@@ -269,7 +271,14 @@ pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>
         );
         return Ok(None);
     }
-    Ok(Some(Arc::unwrap_or_clone(cached.files)))
+    let (files, integrity, archive) =
+        (Arc::clone(&cached.files), integrity.clone(), expected.archive);
+    let fits = tokio::task::spawn_blocking(move || {
+        crate::download::row_fits_layout(&files, &integrity, archive)
+    })
+    .await
+    .unwrap_or(false);
+    Ok(fits.then(|| Arc::unwrap_or_clone(cached.files)))
 }
 
 /// Read every requested row's undecoded bytes, holding the store-index
