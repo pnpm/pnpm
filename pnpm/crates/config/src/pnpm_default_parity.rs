@@ -519,7 +519,7 @@ fn every_pnpm_default_is_classified() {
             let overlap: Vec<_> = a.intersection(b).collect();
             assert!(
                 overlap.is_empty(),
-                "keys classified twice ({a_label} ∩ {b_label}): {overlap:?}"
+                "keys classified twice ({a_label} ∩ {b_label}): {overlap:?}",
             );
         }
     }
