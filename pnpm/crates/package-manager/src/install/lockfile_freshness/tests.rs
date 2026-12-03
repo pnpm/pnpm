@@ -229,8 +229,6 @@ importers:
     );
 }
 
-/// `foo` is recorded by its override and `bar` is the dependency the manifest
-/// dropped.
 const OVERRIDDEN_LOCKFILE: &str = r"
 lockfileVersion: '9.0'
 overrides:
