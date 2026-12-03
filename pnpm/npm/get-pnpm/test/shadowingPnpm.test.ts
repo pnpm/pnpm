@@ -111,6 +111,29 @@ describe('findShadowingPnpm', () => {
       executable
     )
   })
+
+  test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'pnpm home')
+    const bin = path.join(home, 'bin')
+    writeExecutable(bin, 'pnpm.cmd')
+    for (const name of ['existing shim', 'existing;shim']) {
+      const directory = path.join(root, name)
+      const executable = writeExecutable(directory, 'pnpm.cmd')
+      const shadowing = findShadowingPnpm(home, {
+        pathEnv: `"${directory}";"${bin}"`,
+        platform: 'win32',
+        pathExt: '.CMD',
+      })
+      assert.deepEqual(shadowing, {
+        executable,
+        origin: 'unknown',
+        binOnPath: true,
+        commandPromptOnly: true,
+      })
+      assert.match(renderShadowingPnpmWarning(shadowing!, home), /"pnpm" in Command Prompt/)
+    }
+  })
 })
 
 describe('detectInstallOrigin', () => {
