@@ -12,6 +12,7 @@ use super::{
     TarballError,
     ThrottledClient,
     fast_retry_opts,
+    gzipped_tar,
     integrity,
     tempdir_with_leaked_path,
     test_retry_opts,
@@ -372,5 +373,99 @@ async fn cancelled_pinned_resolution_read_releases_slot_for_next_caller() {
     crate::alias_available_cache_entry(mem_cache, &cache_key, "alias".to_owned());
     assert!(mem_cache.contains_key("alias"));
     mock.assert_async().await;
+    drop(store_dir_keep);
+}
+
+/// An unpinned resolve-time read of the archive `body`, served at `/pkg.tgz`.
+async fn read_unpinned_archive(body: Vec<u8>) -> Option<serde_json::Value> {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/pkg.tgz")
+        .with_status(200)
+        .with_body(body)
+        .create_async()
+        .await;
+    let url = format!("{}/pkg.tgz", server.url());
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let resolved = FetchTarballForResolution {
+        http_client: &client,
+        store: crate::ResolutionStore { dir: store_path, index_writer: None },
+        package: crate::TarballPackage {
+            integrity_kind: crate::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: &url,
+            id: &url,
+        },
+        auth_headers: &auth_headers,
+        retry_opts: fast_retry_opts(),
+        tar_limits: crate::TarLimits::default(),
+        manifest_subdir: None,
+        revision_addressed: false,
+    }
+    .run::<SilentReporter>(None)
+    .await
+    .expect("read the archive");
+    mock.assert_async().await;
+    drop(store_dir_keep);
+    resolved.manifest
+}
+
+/// A `package.json` that keeps no bundled field still tells the resolver
+/// the archive has a manifest, one that names no package.
+#[tokio::test]
+async fn resolution_read_reports_a_manifest_that_keeps_no_field_as_empty() {
+    for manifest in [&b"{}"[..], br#"{"private":true}"#, b"not json"] {
+        let body = gzipped_tar(&[("package/package.json", manifest)]);
+        assert_eq!(
+            read_unpinned_archive(body).await,
+            Some(serde_json::json!({})),
+            "manifest {}",
+            String::from_utf8_lossy(manifest),
+        );
+    }
+}
+
+/// The placeholder extraction writes for an archive without a
+/// `package.json` is not the package's manifest.
+#[tokio::test]
+async fn resolution_read_reports_no_manifest_for_an_archive_without_one() {
+    let body = gzipped_tar(&[("package/README.md", b"readme")]);
+    assert_eq!(read_unpinned_archive(body).await, None);
+}
+
+/// A files-only slot is read back from the CAS, where an archive without
+/// a `package.json` holds the placeholder.
+#[tokio::test]
+async fn pinned_resolution_read_skips_the_placeholder_in_a_files_only_slot() {
+    let (store_dir_keep, store_path) = tempdir_with_leaked_path();
+    let url = "http://127.0.0.1:9/pkg.tgz";
+    let client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let pkg_integrity = integrity(FASTIFY_ERROR_INTEGRITY);
+
+    for (package_json, expected) in
+        [(crate::extract::PLACEHOLDER_PACKAGE_JSON, None), (b"{}", Some(serde_json::json!({})))]
+    {
+        let mem_cache = MemCache::default();
+        let cas_file = store_dir_keep.path().join("package.json");
+        std::fs::write(&cas_file, package_json).expect("write cas package.json");
+        let mut files = HashMap::new();
+        files.insert("package.json".to_string(), cas_file.into());
+        mem_cache.insert(
+            package_mem_cache_key(url, Some(&pkg_integrity), false),
+            Arc::new(RwLock::new(CacheValue::Available(CachedTarball::from_files(files)))),
+        );
+
+        let resolved = resolution_read(&client, &auth_headers, url, &pkg_integrity, store_path)
+            .run::<SilentReporter>(Some(&mem_cache))
+            .await
+            .expect("the read takes package.json from the files-only slot");
+
+        assert_eq!(resolved.manifest, expected);
+    }
     drop(store_dir_keep);
 }

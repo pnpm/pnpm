@@ -22,9 +22,11 @@ use crate::{
         AttemptedFetch,
         fetch_and_extract_conditional,
     },
+    local_tarball::{
+        read_resolution_manifest,
+        subdir_manifest_path,
+    },
     package_mem_cache_key,
-    read_cas_package_json,
-    read_subdir_manifest,
     wait_for_cached_tarball,
 };
 use pnpm_network::{
@@ -61,6 +63,10 @@ pub struct ResolvedTarball {
     /// The tar's integrity, when the archive decodes in full. `None` also
     /// when the archive came from the in-memory cache, which keeps no hash.
     pub tar_integrity: Option<Integrity>,
+    /// `None` when the archive ships no `package.json` where
+    /// [`FetchTarballForResolution::manifest_subdir`] points. An empty
+    /// object when it ships one that keeps no bundled field, so the
+    /// resolver reports the missing name.
     pub manifest: Option<serde_json::Value>,
     /// Caching headers of the response that produced this archive. Empty
     /// when the bytes came from the in-memory cache rather than the network.
@@ -270,7 +276,7 @@ impl FetchTarballForResolution<'_> {
         };
         let integrity =
             self.package.integrity.cloned().expect("a pinned read claims a hashed cache identity");
-        let manifest = self.manifest_from_cached(&cached).await?;
+        let manifest = self.resolution_manifest(&cached.files, cached.manifest.as_ref()).await?;
         Ok(Some(ResolvedTarball {
             integrity,
             tar_integrity: None,
@@ -280,14 +286,19 @@ impl FetchTarballForResolution<'_> {
         }))
     }
 
-    async fn manifest_from_cached(
+    /// See [`ResolvedTarball::manifest`]. `root_manifest` is the
+    /// archive-root bundled subset extraction recorded, if any.
+    async fn resolution_manifest(
         &self,
-        cached: &CachedTarball,
+        files: &pnpm_fs::CasPaths,
+        root_manifest: Option<&serde_json::Value>,
     ) -> Result<Option<serde_json::Value>, TarballError> {
-        match (&self.manifest_subdir, cached.manifest.as_ref()) {
-            (Some(subdir), _) => read_subdir_manifest(&cached.files, subdir).await,
+        match (self.manifest_subdir, root_manifest) {
+            (Some(subdir), _) => {
+                read_resolution_manifest(files, &subdir_manifest_path(subdir)).await
+            }
             (None, Some(manifest)) => Ok(Some(manifest.clone())),
-            (None, None) => read_cas_package_json(&cached.files, "package.json").await,
+            (None, None) => read_resolution_manifest(files, "package.json").await,
         }
     }
 
@@ -480,10 +491,7 @@ impl FetchTarballForResolution<'_> {
         let integrity = extracted.integrity;
         apply_placeholder_manifest(self.store.dir, &mut cas_paths, &mut pkg_files_idx)?;
         let root_manifest = pkg_files_idx.manifest.clone();
-        let manifest = match self.manifest_subdir {
-            Some(subdir) => read_subdir_manifest(&cas_paths, subdir).await?,
-            None => root_manifest.clone(),
-        };
+        let manifest = self.resolution_manifest(&cas_paths, root_manifest.as_ref()).await?;
         self.record_store_index_row(&integrity, pkg_files_idx);
         Ok(ExtractedWithValidators {
             body: ExtractedTarball {
