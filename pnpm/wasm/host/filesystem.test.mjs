@@ -388,6 +388,24 @@ test('WASI fd_readdir validates descriptor state, capability rights, and directo
   assert.equal(wasi.fd_close(fileDescriptor), 0)
 })
 
+test('WASI fd_readdir honors fd_fdstat_set_rights capability reduction', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const targetDir = path.join(directory, 'rights-drop')
+  fs.mkdirSync(targetDir)
+  fs.writeFileSync(path.join(targetDir, 'entry.txt'), 'ok')
+
+  const fdReaddirRight = 1n << 14n
+  assert.equal(wasi.path_open(3, 1, ...guestPath(targetDir), 0, fdReaddirRight, fdReaddirRight, 0, 16), 0)
+  const descriptor = new DataView(memory.buffer).getUint32(16, true)
+
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 20), 0)
+  assert.ok(new DataView(memory.buffer).getUint32(20, true) > 0)
+
+  assert.equal(wasi.fd_fdstat_set_rights(descriptor, 0n, 0n), 0)
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 20), errno.ENOTCAPABLE)
+  assert.equal(wasi.fd_close(descriptor), 0)
+})
+
 test('WASI fd_readdir handles guest memory offset zero and validates invalid descriptors at offset zero', context => {
   const { directory, memory, wasi, guestPath } = fixture(context)
   const targetDir = path.join(directory, 'offset-zero')

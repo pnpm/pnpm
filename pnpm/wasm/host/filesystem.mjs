@@ -197,6 +197,14 @@ function trackDescriptorChanges (wasi, state) {
     }
     return result
   }
+  const setRights = wasi.wasiImport.fd_fdstat_set_rights
+  wasi.wasiImport.fd_fdstat_set_rights = (descriptor, rightsBase, rightsInheriting) => {
+    const result = setRights(descriptor, rightsBase, rightsInheriting)
+    if (result === 0 && (BigInt(rightsBase) & fdReaddirRight) === 0n) {
+      readdirAllowed.delete(descriptor)
+    }
+    return result
+  }
 }
 
 function trackDirectoryReads (wasi, state, memory, resolveDescriptor) {

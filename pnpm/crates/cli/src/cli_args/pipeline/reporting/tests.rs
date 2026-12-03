@@ -66,19 +66,29 @@ fn normalize_node_path_distinguishes_literal_workspace_tokens() {
             .to_string(),
         workspace,
     );
-    let literal = ["<workspace>", "<workspace>/lib", "<literal>:<workspace>/lib"].join(delimiter);
+    let literal = ["<workspace>", "<workspace>/lib", "<literal><workspace>/lib"].join(delimiter);
     let normalized_literal = normalize_node_path(&literal, workspace);
     assert_eq!(normalized_real, "<workspace>/lib");
     assert_eq!(
         normalized_literal,
-        [
-            "<literal>:<workspace>",
-            "<literal>:<workspace>/lib",
-            "<literal>:<literal>:<workspace>/lib",
-        ]
-        .join(delimiter),
+        ["<literal><workspace>", "<literal><workspace>/lib", "<literal><literal><workspace>/lib",]
+            .join(delimiter),
     );
     assert_ne!(normalized_real, normalized_literal);
+
+    let single_literal = normalize_node_path("<workspace>/lib", workspace);
+    let two_entries = normalize_node_path(
+        &[
+            "<literal>",
+            &workspace
+                .join("lib")
+                .display()
+                .to_string(),
+        ]
+        .join(delimiter),
+        workspace,
+    );
+    assert_ne!(single_literal, two_entries);
 }
 
 #[cfg(windows)]
@@ -88,6 +98,6 @@ fn normalize_node_path_handles_windows_delimiters_and_separators() {
     let raw = r"C:\work\tree-one\packages\app\node_modules;C:\work\tree-one;D:\external\modules;<workspace>\lib";
     assert_eq!(
         normalize_node_path(raw, workspace),
-        r"<workspace>/packages/app/node_modules;<workspace>;D:\external\modules;<literal>:<workspace>\lib",
+        r"<workspace>/packages/app/node_modules;<workspace>;D:\external\modules;<literal><workspace>\lib",
     );
 }

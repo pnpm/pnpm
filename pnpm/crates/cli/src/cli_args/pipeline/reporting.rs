@@ -366,9 +366,9 @@ fn normalize_node_path_entry(entry: &str, roots: &[PathBuf]) -> String {
     if entry == "<workspace>"
         || entry.starts_with("<workspace>/")
         || entry.starts_with(r"<workspace>\")
-        || entry.starts_with("<literal>:")
+        || entry.starts_with("<literal>")
     {
-        return format!("<literal>:{entry}");
+        return format!("<literal>{entry}");
     }
     entry.to_string()
 }
