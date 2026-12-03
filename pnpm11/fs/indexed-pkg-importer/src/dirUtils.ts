@@ -38,6 +38,36 @@ function dirFitsAt (dir: string): boolean {
   }
 }
 
+/** Whether `target` is a symbolic link or a junction. A missing `target` is not one. */
+export function isLink (target: string): boolean {
+  try {
+    return lstatWithRetry(target).isSymbolicLink()
+  } catch (err) {
+    if (isError(err) && 'code' in err && err.code === 'ENOENT') return false
+    throw err
+  }
+}
+
+/**
+ * Removes `target` when it is a symbolic link or a junction, and reports
+ * whether it was one. What the link points to is not read or removed.
+ *
+ * Links are kept away from the recursive removal. In the Node.js versions
+ * whose `fs.rmSync` is implemented in `lib/internal/fs/rimraf.js`, an EPERM
+ * from unlinking on Windows leads to `fixWinEPERMSync`, which stats the path
+ * through the link and, when `rmdir` on it also fails with EPERM, removes the
+ * entries of the directory it points to.
+ */
+export function unlinkIfLink (target: string): boolean {
+  if (!isLink(target)) return false
+  try {
+    unlinkWithRetry(target)
+  } catch (err) {
+    if (!(isError(err) && 'code' in err && err.code === 'ENOENT')) throw err
+  }
+  return true
+}
+
 export function clearDirBlockingFile (dest: string): void {
   let stats
   try {

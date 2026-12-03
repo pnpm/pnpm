@@ -11,7 +11,7 @@ import { makeEmptyDirSync } from 'make-empty-dir'
 import { fastPathTemp as pathTemp } from 'path-temp'
 
 import { copyInternalSymlink, type SymlinkDirs } from './copyInternalSymlink.js'
-import { makeFileMapDirs } from './dirUtils.js'
+import { isLink, makeFileMapDirs } from './dirUtils.js'
 import {
   getUniqueFileMap,
   moveOrMergeModulesDirs,
@@ -98,7 +98,9 @@ function importWithStaging (dirImport: IndexedDirImport): void {
         symlinks: opts.symlinks,
       }
     )
-    if (opts.keepModulesDir) {
+    // The `node_modules` behind a link at the target belongs to the link's
+    // target, so it stays there.
+    if (opts.keepModulesDir && !isLink(newDir)) {
       moveOrMergeModulesDirs(path.join(newDir, 'node_modules'), path.join(stage, 'node_modules'))
     }
   } catch (err: unknown) {
@@ -118,7 +120,7 @@ function commitStagedDir (stage: string, { newDir, filenames, opts }: IndexedDir
   try {
     let attempt = 0
     withFileLockRetry(() => {
-      if (attempt++ > 0 && allImportedEntriesMatchExactly(entries)) {
+      if (attempt++ > 0 && targetHoldsThisImport(entries)) {
         acceptExistingImport(stage, newDir, keepModulesDir)
         return
       }
@@ -144,11 +146,23 @@ function acceptExistingImport (stage: string, newDir: string, keepModulesDir: bo
 // A concurrent import that is mid-swap leaves the destination absent or
 // incomplete for a moment. Give it that moment before concluding that the
 // destination is not this package.
-function destinationHoldsThisImport (entries: Parameters<typeof allImportedEntriesMatchExactly>[0]): boolean {
+function destinationHoldsThisImport (entries: ExpectedImport): boolean {
   for (let attempt = 1; ; attempt++) {
-    if (allImportedEntriesMatchExactly(entries)) return true
+    if (targetHoldsThisImport(entries)) return true
     if (attempt === CONCURRENT_IMPORT_SETTLE_ATTEMPTS) return false
     Atomics.wait(concurrentImportSettleSleep, 0, 0, CONCURRENT_IMPORT_SETTLE_DELAY_MS)
+  }
+}
+
+type ExpectedImport = Parameters<typeof allImportedEntriesMatchExactly>[0]
+
+// A link at the target is never this import, even when the directory it
+// points to holds the same files.
+function targetHoldsThisImport (entries: ExpectedImport): boolean {
+  try {
+    return !isLink(entries.dir) && allImportedEntriesMatchExactly(entries)
+  } catch {
+    return false
   }
 }
 
