@@ -39,6 +39,7 @@ test('node-gyp installs the headers of a tarball that matches its checksum', asy
 
   const result = await runNodeGypInstall(distUrl, dirs)
 
+  expect(result.stderr).not.toMatch(/gyp ERR!/)
   expect(result).toMatchObject({ exitCode: 0 })
   expect(fs.readFileSync(path.join(dirs.devDir, NODE_VERSION, HEADER_FILE), 'utf8')).toBe(HEADER_CONTENT)
   expect(fs.readdirSync(dirs.tmpDir)).toStrictEqual([])
