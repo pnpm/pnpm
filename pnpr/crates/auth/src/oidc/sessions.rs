@@ -192,20 +192,37 @@ impl OidcState {
             return Err(rejected());
         }
         let limits = SessionLimits { expires, writes_until: Some(writes_until) };
-        let token = self.store_session(user, limits)?;
+        let renews = self.session_to_renew(&returns_to);
+        let token = self.store_session(user, limits, renews.as_deref())?;
         Ok(LoginSession { token, expires, returns_to })
     }
 
-    /// Store a session with `limits` and return its token.
-    fn store_session(&self, user: SessionUser, limits: SessionLimits) -> Result<String> {
+    /// The hash of the session that a sign-in returning to `returns_to` is to
+    /// renew, when it answers a write challenge.
+    fn session_to_renew(&self, returns_to: &LoginReturn) -> Option<String> {
+        let LoginReturn::Cli { login_id } = returns_to else {
+            return None;
+        };
+        let logins = self.browser.web_logins.lock().expect("OIDC web login mutex poisoned");
+        logins.entries.get(login_id).and_then(|login| login.renews.clone())
+    }
+
+    /// Store a session with `limits` and return its token. Making room for it
+    /// never ends the session hashed `kept`.
+    fn store_session(
+        &self,
+        user: SessionUser,
+        limits: SessionLimits,
+        kept: Option<&str>,
+    ) -> Result<String> {
         let now = Timestamp::now().as_second();
         let token = format!("{SESSION_PREFIX}{}", random_secret()?);
         let mut sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
         sessions.retain(|_, session| session.expires > now);
-        make_room(&mut sessions, MAX_ACCOUNT_SESSIONS, |session| {
+        make_room(&mut sessions, (MAX_ACCOUNT_SESSIONS, kept), |session| {
             session.user.user_id == user.user_id
         });
-        make_room(&mut sessions, MAX_SESSIONS, |_| true);
+        make_room(&mut sessions, (MAX_SESSIONS, kept), |_| true);
         let session = Session {
             user,
             expires: limits.expires,
@@ -223,33 +240,34 @@ impl OidcState {
         user: SessionUser,
         limits: SessionLimits,
     ) -> Result<String> {
-        self.store_session(user, limits)
+        self.store_session(user, limits, None)
     }
 }
 
 /// End the sessions that `counts` selects and that expire first, until one
-/// more of them fits under `limit`.
+/// more of them fits under `limit`. The session hashed `kept` counts but is
+/// never ended.
 fn make_room(
     sessions: &mut HashMap<String, Session>,
-    limit: usize,
+    (limit, kept): (usize, Option<&str>),
     counts: impl Fn(&Session) -> bool,
 ) {
-    let counted = sessions
+    let mut counted = sessions
         .values()
         .filter(|session| counts(session))
         .count();
-    let surplus = (counted + 1).saturating_sub(limit);
-    if surplus == 0 {
-        return;
-    }
-    let mut held: Vec<(i64, String)> = sessions
-        .iter()
-        .filter(|(_, session)| counts(session))
-        .map(|(hash, session)| (session.expires, hash.clone()))
-        .collect();
-    held.sort_unstable();
-    for (_, hash) in held.into_iter().take(surplus) {
+    while counted >= limit {
+        let first_to_expire = sessions
+            .iter()
+            .filter(|(hash, _)| Some(hash.as_str()) != kept)
+            .filter(|(_, session)| counts(session))
+            .min_by_key(|&(hash, session)| (session.expires, hash))
+            .map(|(hash, _)| hash.clone());
+        let Some(hash) = first_to_expire else {
+            return;
+        };
         sessions.remove(&hash);
+        counted -= 1;
     }
 }
 

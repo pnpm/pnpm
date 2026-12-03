@@ -1186,6 +1186,7 @@ Events about another account name it with `user` and `user_id`. The operation-sp
 
 - **Sign-in and tokens**:
   - `auth.sign_in`: signing in with a password through `npm login`, or through an OIDC provider (`method` is `password` or `oidc`, `provider` for OIDC).
+  - `auth.session_renew`: a new sign-in letting a browser session [write again](oidc.md#session-lifetime). The `auth.sign_in` of that sign-in precedes it.
   - `auth.login_failed`: a refused password sign-in, or a wrong password when a signed-in account confirms it (`user`, `method`).
   - `auth.workload_use`: a request authenticated with OIDC workload credentials (`subject`, `registry`). The actor is the account the workload is bound to.
   - `token.create`: creating a token (`token_key`, `readonly`).

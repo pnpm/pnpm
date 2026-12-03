@@ -202,11 +202,14 @@ async fn run_as_resolved_caller(
     next: Next,
     client_ip: Option<IpAddr>,
 ) -> Response {
-    if let Some(raw) = header.and_then(token_credentials)
-        && let Err(challenge) = super::step_up::require_writable_session(state, &raw, &request)
+    let renewed = match header
+        .and_then(token_credentials)
+        .map(|raw| super::step_up::require_writable_session(state, &raw, &request))
     {
-        return challenge;
-    }
+        Some(Err(challenge)) => return challenge,
+        Some(Ok(renewed)) => renewed,
+        None => false,
+    };
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let resolved = resolve_caller(state, header, &method, &path, client_ip).await;
@@ -217,6 +220,10 @@ async fn run_as_resolved_caller(
         Ok(resolved) => attach_caller(&mut request, resolved),
         Err(err) => return token_failure_response(err.into_response(), header),
     };
+    if renewed {
+        let actor = crate::audit::Actor::of(&caller.0);
+        crate::audit!(actor, "auth.session_renew", "browser session renewed for writes");
+    }
     let mut response = next.run(request).await;
     response.extensions_mut().insert(caller);
     token_failure_response(response, header)

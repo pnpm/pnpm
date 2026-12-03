@@ -158,8 +158,8 @@ auth:
         scim: true
 ```
 
-- The value is at least `1m`. Units are `s`, `m`, `h`, `d`, and `w`. With `1h`
-  or less, the session ends when it can no longer write.
+- The value is at least `1m`. Units are `s`, `m`, `h`, `d`, and `w`. Writes
+  end no later than the session does.
 - pnpr does not ask the identity provider again during a session. A user the
   provider no longer signs in keeps reading until the session ends, unless
   [SCIM deprovisioning](scim.md#what-deprovisioning-does), an admin deleting

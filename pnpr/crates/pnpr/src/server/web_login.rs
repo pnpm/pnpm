@@ -91,12 +91,13 @@ pub(super) struct WebLoginStart {
 }
 
 /// Start a CLI web login for the client at `ip_address`, addressed through
-/// `registry`. `Err` is the response that refuses it.
+/// `registry`. With `renews`, its sign-in is to renew that browser session.
+/// `Err` is the response that refuses it.
 pub(super) fn start_web_login(
     state: &AppState,
     registry: Option<&str>,
-    ip_address: Option<IpAddr>,
-    peer_ip: Option<IpAddr>,
+    renews: Option<&str>,
+    (ip_address, peer_ip): (Option<IpAddr>, Option<IpAddr>),
 ) -> Result<WebLoginStart, Response> {
     if login_providers(state).is_empty() {
         return Err(not_found());
@@ -106,8 +107,12 @@ pub(super) fn start_web_login(
     {
         return Err(super::user_accounts::login_throttled_response(state, retry_after));
     }
-    let tokens =
-        state.inner.identity.oidc.create_web_login().map_err(IntoResponse::into_response)?;
+    let oidc = &state.inner.identity.oidc;
+    let tokens = match renews {
+        Some(session) => oidc.create_renewal_web_login(session),
+        None => oidc.create_web_login(),
+    }
+    .map_err(IntoResponse::into_response)?;
     let (login_url, done_url) =
         build_login_urls(&state.inner.config.http.public_url(), registry, &tokens);
     let notice = format!("Enter the code {} in the browser to sign in", tokens.user_code);
@@ -130,8 +135,8 @@ pub(crate) async fn post_v1_login(
     client_ip: ClientIpExtension,
     peer_addr: PeerAddrExtension,
 ) -> Response {
-    let (ip_address, peer_ip) = resolve_rate_limit_ips(client_ip, peer_addr);
-    let login = match start_web_login(&state, registry.as_deref(), ip_address, peer_ip) {
+    let ips = resolve_rate_limit_ips(client_ip, peer_addr);
+    let login = match start_web_login(&state, registry.as_deref(), None, ips) {
         Ok(login) => login,
         Err(refusal) => return refusal,
     };

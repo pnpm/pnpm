@@ -333,10 +333,10 @@ where
     Reporter: self::Reporter,
     Error: Diagnostic + 'static,
 {
+    report_npm_notices::<Reporter>(&challenge.notices);
     if !Sys::stdin_is_tty() || !Sys::stdout_is_tty() {
         return Err(WithOtpError::NonInteractive(OtpNonInteractiveError::new(challenge.body)));
     }
-    report_npm_notices::<Reporter>(&challenge.notices);
 
     let web_auth_urls = match &challenge.body {
         Some(OtpErrorBody {

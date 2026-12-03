@@ -47,20 +47,22 @@ const PROOF_HEADER: &str = "npm-otp";
 /// Refuse `request` when the browser session `raw` can only read and the
 /// request [needs a recent sign-in](needs_recent_sign_in). The refusal is the
 /// challenge. A request that proves a newer sign-in of the same account
-/// renews the session and passes.
+/// renews the session and passes. `Ok` holds whether it did.
+///
+/// The path is checked first, so a read costs no session lookup here.
 pub(super) fn require_writable_session(
     state: &AppState,
     raw: &str,
     request: &Request,
-) -> Result<(), Response> {
+) -> Result<bool, Response> {
+    if !needs_recent_sign_in(request.method(), request.uri().path()) {
+        return Ok(false);
+    }
     let oidc = &state.inner.identity.oidc;
-    let Some(limits) = oidc.session_limits(raw) else {
-        return Ok(());
-    };
-    if limits.writes_until.is_some()
-        || !needs_recent_sign_in(request.method(), request.uri().path())
-    {
-        return Ok(());
+    let can_only_read =
+        oidc.session_limits(raw).is_some_and(|limits| limits.writes_until.is_none());
+    if !can_only_read {
+        return Ok(false);
     }
     let proof = request
         .headers()
@@ -69,9 +71,9 @@ pub(super) fn require_writable_session(
         .and_then(Result::ok)
         .map(str::trim);
     if proof.is_some_and(|proof| oidc.renew_session_writes(raw, proof)) {
-        return Ok(());
+        return Ok(true);
     }
-    Err(challenge(state, request))
+    Err(challenge(state, raw, request))
 }
 
 /// Whether a session must have signed in recently to make the request: every
@@ -127,8 +129,9 @@ fn is_one_segment(tail: &str) -> bool {
     !tail.is_empty() && !tail.contains('/')
 }
 
-/// The `401` that starts a web login for the caller to sign in again with.
-fn challenge(state: &AppState, request: &Request) -> Response {
+/// The `401` that starts a web login for the holder of the session `raw` to
+/// sign in again with.
+fn challenge(state: &AppState, raw: &str, request: &Request) -> Response {
     let client_ip = request
         .extensions()
         .get::<ClientIp>()
@@ -137,7 +140,7 @@ fn challenge(state: &AppState, request: &Request) -> Response {
         .extensions()
         .get::<ConnectInfo<PeerAddr>>()
         .map(|info| info.0.0.ip());
-    let login = match start_web_login(state, None, client_ip, peer_ip) {
+    let login = match start_web_login(state, None, Some(raw), (client_ip, peer_ip)) {
         Ok(login) => login,
         Err(refusal) => return refusal,
     };

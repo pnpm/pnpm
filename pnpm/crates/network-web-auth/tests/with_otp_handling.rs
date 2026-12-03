@@ -389,6 +389,25 @@ async fn web_auth_flow_shows_the_notices_of_the_challenge_before_the_auth_url() 
     assert!(infos[1].contains("https://registry.npmjs.org/auth/abc"), "{infos:?}");
 }
 
+/// The notice may hold what finishing the authentication elsewhere takes,
+/// so a terminal that cannot prompt still shows it.
+#[tokio::test]
+async fn shows_the_notices_of_the_challenge_when_the_terminal_is_not_interactive() {
+    web_auth_fake!(FakeHost, RecordingReporter, set_stdout_tty, infos);
+    reset();
+    set_stdout_tty(false);
+
+    let error = with_otp_handling::<FakeHost, RecordingReporter, String, NoticedChallenge, _, _>(
+        WebAuthFetchOptions::default(),
+        |otp| async move { otp.ok_or(NoticedChallenge) },
+    )
+    .await
+    .expect_err("an error");
+
+    assert!(matches!(error, WithOtpError::NonInteractive(_)), "got {error:?}");
+    assert_eq!(infos(), ["Enter the code [31mBCDF-GHJK in the browser"]);
+}
+
 /// Drives the token-body cap through the same `WebAuthFetch` seam the
 /// `login` and `publish` OTP flows use, so the truncated-body branch is
 /// covered by their DI-based tests rather than only by a real transport.

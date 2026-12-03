@@ -136,6 +136,34 @@ fn an_account_holds_a_bounded_number_of_sessions() {
     assert!(state.session(&bob).is_ok());
 }
 
+/// The sign-in that answers a write challenge must not end the challenged
+/// session to make room for itself, or nothing is left to renew.
+#[test]
+fn answering_a_challenge_at_the_account_limit_keeps_the_challenged_session() {
+    let state = state();
+    let challenged = sign_in(&state, "alice", Duration::from_hours(2));
+    let next_to_expire = sign_in(&state, "alice", Duration::from_hours(3));
+    for _ in 2..super::super::sessions::MAX_ACCOUNT_SESSIONS {
+        sign_in(&state, "alice", DAY);
+    }
+    end_write_windows(&state);
+
+    let login = state.create_renewal_web_login(&challenged).unwrap();
+    let login_id = state.claim_web_login(&login.user_code).unwrap();
+    let proof = state
+        .issue_session(
+            user("alice"),
+            Timestamp::now().as_second() + 2 * HOUR,
+            DAY,
+            LoginReturn::Cli { login_id },
+        )
+        .unwrap()
+        .token;
+
+    assert!(state.session(&next_to_expire).is_err(), "another session made room");
+    assert!(state.renew_session_writes(&challenged, &proof));
+}
+
 #[test]
 fn a_full_process_ends_the_session_that_expires_first() {
     let state = state();

@@ -47,7 +47,7 @@ struct Registry {
     state: AppState,
     router: Router,
     account: String,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 impl Registry {
@@ -63,7 +63,7 @@ impl Registry {
         let auth = AuthState::in_memory();
         let account = auth.users.provision_user("alice").await.unwrap();
         let (state, router) = state_and_router(config, auth, None).unwrap();
-        Registry { state, router, account, _directory: directory }
+        Registry { state, router, account, directory }
     }
 
     /// A session of `user_id` that expires in a day and writes for
@@ -235,8 +235,22 @@ async fn a_newer_sign_in_of_the_account_lets_the_session_write_again() {
     }
 
     let proof = registry.session(&registry.account, Some(HOUR));
-    let renewed = registry.create_token(&session, Some(&proof), "{}").await;
+    let log = registry.directory.path().join("audit.log");
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(std::fs::File::create(&log).unwrap())
+        .finish();
+    let renewed = {
+        let _default = tracing::subscriber::set_default(subscriber);
+        registry.create_token(&session, Some(&proof), "{}").await
+    };
     assert_eq!(renewed.status(), StatusCode::OK);
+    let audit = std::fs::read_to_string(&log).unwrap();
+    let renewal = audit
+        .lines()
+        .find(|line| line.contains("auth.session_renew"))
+        .unwrap_or_else(|| panic!("no renewal record in {audit}"));
+    assert!(renewal.contains(&registry.account), "{renewal}");
     let again = registry.create_token(&session, None, "{}").await;
     assert_eq!(again.status(), StatusCode::OK, "the session stays writable");
     let whoami = Request::get("/-/whoami").header(header::AUTHORIZATION, bearer(&proof));
