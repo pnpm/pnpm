@@ -3118,6 +3118,7 @@ snapshots:
 				},
 				"@pnpm/prepare": "workspace:*",
 				"@types/which": "catalog:",
+				"tar": "catalog:",
 				"tempy": "catalog:",
 			},
 		},
