@@ -496,8 +496,8 @@ pub fn global_config_yaml_registries_cannot_redirect_json_env_token() {
 }
 
 /// End-to-end: the `_auth` key of the global pnpm `config.yaml`
-/// configures registry auth and the inferred routes, just like the
-/// `pnpm_config__auth` env var.
+/// configures registry auth. Unlike the `pnpm_config__auth` env var, it
+/// infers no routes.
 #[test]
 pub fn global_config_yaml_auth_configures_registry_auth() {
     fake_env!(load_with_fake_env);
@@ -522,11 +522,14 @@ pub fn global_config_yaml_auth_configures_registry_auth() {
         config.auth_headers.for_url("https://global-auth.example.com/pkg").as_deref(),
         Some("Bearer yaml-token"),
     );
-    assert_eq!(config.registry, "https://global-auth.example.com/");
     assert_eq!(
-        config.registries_by_scope.get("@org").map(String::as_str),
-        Some("https://global-auth.example.com/"),
+        config.auth_headers
+            .for_url_with_package("https://global-auth.example.com/@org%2Fpkg", Some("@org/pkg"))
+            .as_deref(),
+        Some("Bearer org-yaml-token"),
     );
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
+    assert_eq!(config.registries_by_scope.get("@org"), None);
 }
 
 /// End-to-end: the `pnpm_config__auth` env var wins over the global

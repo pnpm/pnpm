@@ -159,13 +159,6 @@ pub(crate) struct NpmrcRoutes {
     /// Candidates for the default registry route from `_auth` env var.
     /// Collected when `"@"` is used in registry entries.
     pub json_env_default_candidates: Vec<String>,
-    /// The same routes inferred from the `_auth` of the global config
-    /// **file**. That file is the user's own store rather than a mandate
-    /// (it is where `pnpm login` puts a credential) so a `registry` or
-    /// `registries` a config file declares, whether an `.npmrc` or a yaml,
-    /// outranks these, and they fill in only what nothing else declares. See
-    /// [`NpmrcAuth::apply_json_env_registries`].
-    pub json_file: BTreeMap<String, String>,
 }
 
 /// Default registry used when a source declares credentials but no
@@ -236,7 +229,6 @@ impl NpmrcAuth {
             declared.registry = true;
             config.registry = pnpm_network::normalize_registry_url(&registry).into_owned();
         }
-        declared.scopes.extend(self.routes.scoped.keys().cloned());
         config.registries_by_scope.append(&mut self.routes.scoped);
         self.move_warnings_to(config);
     }
@@ -416,9 +408,6 @@ impl NpmrcRoutes {
             if !self.json_env_default_candidates.contains(&candidate) {
                 self.json_env_default_candidates.push(candidate);
             }
-        }
-        for (scope, registry) in lower.json_file {
-            self.json_file.entry(scope).or_insert(registry);
         }
     }
 }

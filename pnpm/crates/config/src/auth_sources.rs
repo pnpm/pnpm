@@ -139,23 +139,16 @@ fn merge_auth_sources(sources: impl IntoIterator<Item = Option<NpmrcAuth>>) -> N
     merged
 }
 
-/// Record what `settings` declares about registry routing, before
+/// Record whether `settings` declares the default registry, before
 /// [`WorkspaceSettings::apply_to`] consumes it.
 pub(super) fn note_declared_registries(
     declared: &mut crate::npmrc_auth::DeclaredRegistries,
     settings: &WorkspaceSettings,
 ) {
-    declared.registry |= settings.registry.is_some();
-    let Some(entries) = settings.registries.as_ref() else {
-        return;
-    };
-    for scope in crate::workspace_yaml::registries::routed_scopes(entries) {
-        if scope == crate::workspace_yaml::registries::DEFAULT_REGISTRY_SCOPE {
-            declared.registry = true;
-        } else {
-            declared.scopes.insert(scope);
-        }
-    }
+    declared.registry |= settings.registry.is_some()
+        || settings.registries
+            .as_ref()
+            .is_some_and(crate::workspace_yaml::registries::routes_default_registry);
 }
 
 fn npm_registry_urls(settings: &WorkspaceSettings) -> impl Iterator<Item = &String> {

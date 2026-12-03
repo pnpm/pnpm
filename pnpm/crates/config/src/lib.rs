@@ -428,8 +428,8 @@ fn build_package_manager_bootstrap<Sys: EnvVar>(
     trusted_auth.warnings.clear();
     let mut config = Config::default();
     // The trusted `.npmrc` files are the only config files that reach the
-    // bootstrap cascade, so only what they declare holds the `_auth` file's
-    // routes back here.
+    // bootstrap cascade, so only what they declare picks among the `_auth`
+    // env var's default registry candidates here.
     let mut declared_registries = crate::npmrc_auth::DeclaredRegistries::default();
     trusted_auth.apply_registry_and_warn(&mut config, &mut declared_registries);
     trusted_auth.apply_json_env_registries(&mut config, &declared_registries);

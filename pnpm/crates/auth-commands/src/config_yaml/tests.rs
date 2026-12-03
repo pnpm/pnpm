@@ -39,14 +39,15 @@ fn an_unscoped_login_records_no_route() {
 }
 
 /// `_auth` outranks `auth.ini`, so a credential the new token replaces must
-/// not stay behind to shadow it. Other grants stay.
+/// not stay behind to shadow it. Other grants stay, the same scope's token at
+/// another registry among them.
 #[test]
-fn a_scoped_login_drops_the_scope_s_old_tokens_and_keeps_the_rest() {
+fn a_scoped_login_drops_the_scope_s_old_token_and_keeps_the_rest() {
     let document = "\
 _auth:
   https://other.example/:
     '@': { authToken: other-token }
-    '@acme': { authToken: moved-token }
+    '@acme': { authToken: other-scope-token }
   https://registry.example/:
     '@': { authToken: own-token }
     '@acme': { authToken: stale-token }
@@ -56,7 +57,10 @@ _auth:
     assert_eq!(
         field(&login(Some(document), Some("@acme")), "_auth"),
         Some(json!({
-            "https://other.example/": { "@": { "authToken": "other-token" } },
+            "https://other.example/": {
+                "@": { "authToken": "other-token" },
+                "@acme": { "authToken": "other-scope-token" },
+            },
             "https://registry.example/": {
                 "@": { "authToken": "own-token" },
                 "@kept": { "authToken": "kept-token" },
@@ -88,12 +92,12 @@ _auth:
 }
 
 /// A registry left holding nothing goes with its last credential, rather than
-/// staying as an empty entry the reader would still read a route from.
+/// staying as an empty entry.
 #[test]
 fn a_login_that_empties_the_setting_deletes_it() {
     let document = "\
 _auth:
-  https://zzz-old.example/:
+  https://registry.example/:
     '@acme': { authToken: old-token }
 ";
 

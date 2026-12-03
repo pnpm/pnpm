@@ -163,16 +163,28 @@ The value follows these rules:
 * `authToken` is the only credential field. It is a bearer token.
 * `authToken` can reference an environment variable as `${NAME}`.
 
-Each entry also routes packages to its URL. `"@"` makes the URL the default
-registry, and `"@org"` sends `@org/*` packages there. The priority of this
-routing depends on where the entry comes from:
+Entries from `pnpm_config__auth` also route packages to their URL. `"@"` makes
+the URL the default registry, and `"@org"` sends `@org/*` packages there. These
+routes override the `registry` and `registries` settings, so CI can use them to
+force a proxy registry. Only `--registry` and `--@scope:registry` on the
+command line win over them.
 
-1. `--registry` and `--@scope:registry` on the command line win.
-2. Entries from `pnpm_config__auth` override the `registry` and `registries`
-   settings. CI can use this to force a proxy registry.
-3. Entries from the global `config.yaml` apply only where no `registry` or
-   `registries` setting chooses a registry. The token is still sent to its own
-   URL.
+Entries in the global `config.yaml` only authenticate. To resolve packages from
+the registry a token is for, declare it under
+[`registries`](./registries.md#scopes) in the same file:
+
+```yaml title="config.yaml"
+registries:
+  https://npm.example.com/:
+    scopes: ["@", "@org"]
+_auth:
+  https://npm.example.com:
+    "@":
+      authToken: npm-token
+```
+
+Before v13, entries in the global `config.yaml` also routed packages wherever
+no `registry` or `registries` setting chose a registry.
 
 From v12.1.0 to v12.15.0, `pnpm login` saved tokens here. Since v12.16.0 it
 saves them in `auth.ini` and removes the token it replaces from `_auth`.

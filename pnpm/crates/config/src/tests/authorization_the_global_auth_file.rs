@@ -48,16 +48,17 @@ fn npm_alias_normalizes_workspace_routes_and_json_credentials() {
     }
 }
 
-/// Only what something else declares is kept back; the stored credential
-/// still supplies a route nothing competes for.
+/// A stored credential authenticates its registry and routes nothing: a
+/// token for a registry is not a statement that packages come from it.
 #[test]
-pub fn the_global_auth_file_routes_what_nothing_else_declares() {
+pub fn the_global_auth_file_routes_nothing() {
     let config = load_with_auth_file(STORED_LOGIN, None);
 
-    assert_eq!(config.registry, "https://private.example/");
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
+    assert_eq!(config.registries_by_scope.get("@org"), None);
     assert_eq!(
-        config.registries_by_scope.get("@org").map(String::as_str),
-        Some("https://private.example/"),
+        config.auth_headers.for_url("https://private.example/is-positive").as_deref(),
+        Some("Bearer stored-token"),
     );
 }
 
@@ -115,8 +116,7 @@ pub fn an_npmrc_scope_route_beats_the_global_auth_file() {
         config.registries_by_scope.get("@org").map(String::as_str),
         Some("https://from-npmrc.example/"),
     );
-    // The default registry is not declared, so the stored credential still routes it.
-    assert_eq!(config.registry, "https://private.example/");
+    assert_eq!(config.registry, "https://registry.npmjs.org/");
     assert_eq!(
         config.auth_headers
             .for_url_with_package("https://private.example/@org%2Fpkg", Some("@org/pkg"))
