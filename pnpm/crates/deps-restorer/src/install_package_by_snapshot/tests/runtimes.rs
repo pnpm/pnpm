@@ -7,6 +7,7 @@ use super::{
     leaked_offline_config,
 };
 use crate::install_package_by_snapshot::runtime::{
+    binary_variant_for_host,
     runtime_platform_of,
     synthesize_runtime_manifest_bytes,
 };
@@ -16,7 +17,10 @@ use pnpm_lockfile::{
     BinarySpec,
     LockfileResolution,
     PackageKey,
+    PlatformAssetResolution,
+    PlatformAssetTarget,
     PlatformSelector,
+    VariationsResolution,
 };
 use pnpm_package_is_installable::{
     ArchitectureAxes,
@@ -129,6 +133,43 @@ fn runtime_platform_selector_reads_current_in_a_list_as_the_host() {
     let selector = runtime_platform_selector(Some(&supported));
 
     assert_eq!(selector, host_platform_selector());
+}
+
+/// The lockfile names a Node.js archive's CPU as nodejs.org does, which
+/// for POWER is not the name the host selector uses.
+#[test]
+fn a_nodejs_archive_is_picked_for_the_platform_a_list_names() {
+    let key: PackageKey = "node@22.0.0".parse().expect("parse node key");
+    let archive = |name: &str| {
+        BinaryResolution {
+        url: format!("https://nodejs.org/dist/v22.0.0/node-v22.0.0-{name}.tar.gz"),
+        integrity: "sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa==".parse().expect("parse integrity"),
+        bin: BinarySpec::Single("bin/node".to_string()),
+        archive: BinaryArchive::Tarball,
+        prefix: None,
+    }
+    };
+    let variant = |name: &str, cpu: &str, libc: Option<&str>| PlatformAssetResolution {
+        resolution: LockfileResolution::Binary(archive(name)),
+        targets: vec![PlatformAssetTarget {
+            os: "linux".to_string(),
+            cpu: cpu.to_string(),
+            libc: libc.map(str::to_string),
+        }],
+    };
+    let variations = VariationsResolution {
+        variants: vec![
+            variant("linux-x64", "x64", None),
+            variant("linux-ppc64le-musl", "ppc64le", Some("musl")),
+        ],
+    };
+    let supported = SupportedArchitectures::Platforms(vec!["linux-ppc64le-musl".parse().unwrap()]);
+
+    let picked =
+        binary_variant_for_host(&variations, &key, &runtime_platform_selector(Some(&supported)))
+            .expect("a variant for linux-ppc64le-musl");
+
+    assert_eq!(picked.url, archive("linux-ppc64le-musl").url);
 }
 
 #[test]

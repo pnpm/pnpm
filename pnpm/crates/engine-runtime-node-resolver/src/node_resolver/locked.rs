@@ -4,14 +4,9 @@ use super::{
     NodeResolver,
     NodeResolverError,
 };
-use crate::{
-    normalize_arch::get_normalized_arch,
-    parse_node_specifier::parse_node_specifier,
-};
+use crate::parse_node_specifier::parse_node_specifier;
 use pnpm_lockfile::{
     LockfileResolution,
-    PlatformAssetResolution,
-    PlatformSelector,
     VariationsResolution,
 };
 use pnpm_resolving_resolver_base::{
@@ -40,20 +35,8 @@ impl NodeResolver {
             .await
             .map_err(|err| Box::new(err) as ResolveError)?;
         Ok(LockfileResolution::Variations(VariationsResolution {
-            variants: self.retain_variants(variants),
+            variants: self.platforms.retain(variants),
         }))
-    }
-
-    /// `variants` for the `resolve` platforms, whose CPUs are spelled as
-    /// nodejs.org names its archives.
-    pub(super) fn retain_variants(
-        &self,
-        variants: Vec<PlatformAssetResolution>,
-    ) -> Vec<PlatformAssetResolution> {
-        self.platforms.retain_named(variants, |platform| PlatformSelector {
-            cpu: archive_arch(&platform.os, &platform.cpu),
-            ..platform.clone()
-        })
     }
 }
 
@@ -65,14 +48,4 @@ pub(super) fn locked_on_release_channel(version: &str, release_channel: &str) ->
         .is_ok_and(|locked| {
             locked.release_channel == "release" || locked.release_channel == release_channel
         })
-}
-
-/// The CPU name of nodejs.org's archive for `os` and `cpu`: `armv7l`, `x86`
-/// on Windows, and `ppc64le` on Linux, where nodejs.org publishes no
-/// big-endian build.
-fn archive_arch(os: &str, cpu: &str) -> String {
-    if os == "linux" && cpu == "ppc64" {
-        return "ppc64le".to_string();
-    }
-    get_normalized_arch(os, cpu, None)
 }

@@ -404,11 +404,27 @@ pub fn retain_platform_variants(
 
 impl PlatformAssetTarget {
     /// Whether the host `selector` describes installs this target's variant.
+    /// The target may spell the CPU as [`node_archive_cpu`] does.
     #[must_use]
     pub fn admits(&self, selector: &PlatformSelector) -> bool {
         self.os == selector.os
-            && self.cpu == selector.cpu
+            && (self.cpu == selector.cpu
+                || self.cpu == node_archive_cpu(&selector.os, &selector.cpu))
             && libc_matches(self.libc.as_deref(), selector.libc.as_deref())
+    }
+}
+
+/// The CPU name of nodejs.org's archive for the Node.js `os` and `cpu`:
+/// `armv7l`, `x86` on Windows, and `ppc64le` on Linux, where nodejs.org
+/// publishes no big-endian build. Node.js runtime variants name their
+/// targets' CPUs this way.
+#[must_use]
+pub fn node_archive_cpu<'cpu>(os: &str, cpu: &'cpu str) -> &'cpu str {
+    match (os, cpu) {
+        (_, "arm") => "armv7l",
+        ("win32", "ia32") => "x86",
+        ("linux", "ppc64") => "ppc64le",
+        _ => cpu,
     }
 }
 
