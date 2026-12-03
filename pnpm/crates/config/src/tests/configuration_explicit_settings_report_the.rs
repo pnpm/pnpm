@@ -501,7 +501,7 @@ pub fn clearing_a_lockfile_pin_reanchors_workspace_virtual_store_settings() {
     fs::create_dir_all(&project).expect("create project directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: custom\nvirtualStoreDir: cache\n",
+        "packages:\n  - packages/*\nvirtualStoreType: project\nlockfileDir: custom\nvirtualStoreDir: cache\n",
     )
     .expect("write to pnpm-workspace.yaml");
 
@@ -540,6 +540,7 @@ pub fn clearing_a_lockfile_pin_preserves_env_virtual_store_anchor() {
         fn var(name: &str) -> Option<String> {
             match name {
                 "PNPM_CONFIG_VIRTUAL_STORE_DIR" => Some("cache".to_owned()),
+                "PNPM_CONFIG_VIRTUAL_STORE_TYPE" => Some("project".to_owned()),
                 _ => safe_host_var(name),
             }
         }

@@ -132,6 +132,7 @@ impl BundleWalk<'_> {
                 manifest: &manifest,
                 include_alternate_manifests: false,
             },
+            &[],
         )?;
         for (rel, source) in own.files {
             out.files.insert(format!("{prefix}/{rel}"), source);

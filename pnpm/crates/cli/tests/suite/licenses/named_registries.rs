@@ -33,7 +33,7 @@ fn write_licenses_named_registries_fixture() -> TempDir {
     .expect("write package.json");
     fs::write(
         workspace.path().join("pnpm-workspace.yaml"),
-        "namedRegistries:\n  work: https://npm.work.example.com/\n",
+        "virtualStoreType: project\nnamedRegistries:\n  work: https://npm.work.example.com/\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(
@@ -252,7 +252,7 @@ fn licenses_list_hoisted_without_locations_does_not_assign_public_package_to_nam
     .expect("write package.json");
     fs::write(
         workspace.path().join("pnpm-workspace.yaml"),
-        "nodeLinker: hoisted\nnamedRegistries:\n  work: https://npm.work.example.com/\n",
+        "nodeLinker: hoisted\nvirtualStoreType: project\nnamedRegistries:\n  work: https://npm.work.example.com/\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(

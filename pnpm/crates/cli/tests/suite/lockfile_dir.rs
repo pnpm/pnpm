@@ -72,7 +72,13 @@ fn external_lockfile_dir_holds_the_lockfile_and_the_virtual_store() {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(&project_dir)
-        .with_args(["install", "is-positive@1.0.0", "--lockfile-dir", ".."])
+        .with_args([
+            "install",
+            "is-positive@1.0.0",
+            "--lockfile-dir",
+            "..",
+            "--config.virtual-store-type=project",
+        ])
         .assert()
         .success();
 

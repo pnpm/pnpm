@@ -30,6 +30,7 @@ fn selects_only_missing_configured_directories() {
     let config = Config {
         modules_dir,
         install_state_dir: virtual_store_dir.clone(),
+        enable_global_virtual_store: false,
         store_dir: StoreDir::new(&store_dir),
         macos_backup: pnpm_config::MacosBackupConfig {
             exclude_modules_dir: true,
@@ -70,6 +71,7 @@ fn selects_a_missing_embedded_virtual_store_under_existing_modules() {
     let config = Config {
         modules_dir,
         install_state_dir: virtual_store_dir.clone(),
+        enable_global_virtual_store: false,
         macos_backup: pnpm_config::MacosBackupConfig {
             exclude_modules_dir: true,
             ..Default::default()
@@ -163,6 +165,7 @@ fn normalizes_virtual_store_containment() {
     let config = Config {
         modules_dir: modules_dir.clone(),
         install_state_dir: virtual_store_dir,
+        enable_global_virtual_store: false,
         macos_backup: pnpm_config::MacosBackupConfig {
             exclude_modules_dir: true,
             ..Default::default()

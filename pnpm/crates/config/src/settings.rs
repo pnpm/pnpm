@@ -402,7 +402,7 @@ pub struct Config {
     /// project keeps its own virtual store at
     /// `<project>/node_modules/.pnpm`.
     ///
-    /// Defaults to `false`, matching the TypeScript CLI.
+    /// Defaults to `true` (`virtualStoreType: global`).
     #[default(_code = "default_enable_global_virtual_store()")]
     pub enable_global_virtual_store: bool,
 
@@ -428,15 +428,15 @@ pub struct Config {
     /// `enableModulesDir`: pnpm's setting for suppressing the
     /// `node_modules` directory entirely. Default `true`.
     ///
-    /// A `false` value (with the global virtual store off) makes the
-    /// install "resolve and write the lockfile, materialize nothing";
+    /// A `false` value makes an ordinary install "resolve and write the
+    /// lockfile, fetch into the store, materialize no `node_modules`";
     /// it rides the `--lockfile-only` pipeline in
-    /// `pnpm_package_manager::Install::run`. With the global virtual
-    /// store on, materialization proceeds into the store (pnpm's
-    /// `enableModulesDir !== false || enableGlobalVirtualStore` gate).
-    /// It also gates the [`virtual_store_only`] config conflict (a
-    /// store-only install with no modules dir needs the global virtual
-    /// store to have anywhere to put packages).
+    /// `pnpm_package_manager::Install::run`. With both
+    /// [`virtual_store_only`] and the global virtual store on,
+    /// materialization proceeds into the global virtual store. It also
+    /// gates the [`virtual_store_only`] config conflict (a store-only
+    /// install with no modules dir needs the global virtual store to
+    /// have anywhere to put packages).
     ///
     /// [`virtual_store_only`]: Self::virtual_store_only
     #[default(true)]

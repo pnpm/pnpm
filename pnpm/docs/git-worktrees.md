@@ -64,18 +64,9 @@ git worktree add ./fix-api fix/api-error
 
 Each worktree is a full checkout with its own files, but they all share the same `.git` object store.
 
-### 3. Enable the global virtual store
+### 3. Install dependencies in each worktree
 
-Add `virtualStoreType: global` to the `pnpm-workspace.yaml` in your repository:
-
-```yaml title="pnpm-workspace.yaml"
-packages:
-  - 'packages/*'
-
-virtualStoreType: global
-```
-
-### 4. Install dependencies in each worktree
+pnpm uses the [global virtual store](./global-virtual-store.md) (`virtualStoreType: global`) by default, so no extra configuration is needed. Run `pnpm install` in each worktree:
 
 ```sh
 cd main && pnpm install
@@ -107,7 +98,7 @@ your-monorepo/                      (bare git repo)
 ```
 
 This means:
-- **Near-zero per-worktree overhead**: the local `node_modules` contains only symlinks to the shared global virtual store. Unlike pnpm's default behavior, which hardlinks files from the content-addressable store into a local `node_modules/.pnpm` directory, the global virtual store means no files are copied or hardlinked into the worktree at all.
+- **Near-zero per-worktree overhead**: the local `node_modules` contains only symlinks to the shared global virtual store. Unlike a per-project virtual store (`virtualStoreType: project`), which hardlinks files from the content-addressable store into a local `node_modules/.pnpm` directory, the global virtual store means no files are copied or hardlinked into the worktree at all.
 - **Instant installs for new worktrees**: packages are already in the global store.
 - **No conflicts**: each worktree has its own `node_modules` tree, so agents can install different dependency versions on different branches without interference.
 

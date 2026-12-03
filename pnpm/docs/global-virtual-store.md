@@ -3,13 +3,26 @@ id: global-virtual-store
 title: Global Virtual Store
 ---
 
-By default, pnpm creates a `.pnpm` directory inside each project's `node_modules`. This is the "virtual store". It contains hardlinks to files in the [content-addressable store](./settings/store.md#storedir). Every project gets its own projection of this virtual store: pnpm hardlinks files from the content-addressable store into the `.pnpm` directory structure. The actual file contents exist only once on disk, but the directory structure is recreated for each project so that Node.js's module resolution algorithm can find the right dependencies for each package.
+By default, pnpm uses the **global virtual store** (`virtualStoreType: global`). Instead of each project having its own `.pnpm` virtual store in `node_modules/.pnpm` containing hardlinks to files in the [content-addressable store](./settings/store.md#storedir), pnpm maintains a single shared virtual store (located at `<store-path>/links/`, run `pnpm store path` to find `<store-path>`, or at [`virtualStoreDir`](./settings/node-modules.md#virtualstoredir) when it is set). Each project's `node_modules` contains only symlinks pointing into this shared location.
 
-The **global virtual store** (`virtualStoreType: global`) changes this. Instead of each project having its own virtual store in `node_modules/.pnpm`, pnpm maintains a single shared virtual store (located at `<store-path>/links/`, run `pnpm store path` to find `<store-path>`, or at [`virtualStoreDir`](./settings/node-modules.md#virtualstoredir) when it is set). Each project's `node_modules` contains only symlinks pointing into this shared location.
+When `virtualStoreType` is set to `project`, pnpm creates a `.pnpm` directory inside each project's `node_modules` instead.
 
-## Default behavior vs global virtual store
+## Global virtual store (default) vs per-project virtual store
 
-### Default (per-project virtual store)
+### Default (`virtualStoreType: global`)
+
+```text
+project-a/
+└── node_modules/
+    └── lodash → <global-store>/links/@/lodash/4.17.21/<hash>/node_modules/lodash
+project-b/
+└── node_modules/
+    └── lodash → <global-store>/links/@/lodash/4.17.21/<hash>/node_modules/lodash  ← same target
+```
+
+Both projects symlink directly to the same location in the global virtual store. No packages are linked into a per-project `.pnpm` directory: each project's `node_modules/.pnpm` holds only its current lockfile and hidden hoisted dependencies. The global virtual store itself contains the hardlinks to the content-addressable store, but that happens only once per dependency graph (more on that below), not per project.
+
+### Per-project virtual store (`virtualStoreType: project`)
 
 ```text
 project-a/
@@ -29,19 +42,6 @@ project-b/
 ```
 
 Each project has its own `.pnpm` with hardlinks. The file contents aren't duplicated on disk (hardlinks share inodes), but the directory structure is. With large monorepos or many parallel checkouts, the time spent creating thousands of hardlinks during `pnpm install` adds up.
-
-### With global virtual store
-
-```text
-project-a/
-└── node_modules/
-    └── lodash → <global-store>/links/@/lodash/4.17.21/<hash>/node_modules/lodash
-project-b/
-└── node_modules/
-    └── lodash → <global-store>/links/@/lodash/4.17.21/<hash>/node_modules/lodash  ← same target
-```
-
-Both projects symlink directly to the same location in the global virtual store. No packages are linked into a per-project `.pnpm` directory: each project's `node_modules/.pnpm` holds only its current lockfile and hidden hoisted dependencies. The global virtual store itself contains the hardlinks to the content-addressable store, but that happens only once per dependency graph (more on that below), not per project.
 
 ## How package identity works
 
@@ -64,7 +64,7 @@ It also speeds up installations across unrelated projects on the same machine, s
 
 :::note
 
-The global virtual store is currently disabled by default for project installs and marked as experimental, as some tools may not work correctly with symlinked `node_modules`. You need to explicitly set `virtualStoreType: global` in `pnpm-workspace.yaml` to use it for project installs. It is enabled by default for globally installed packages. [`pnx`](./cli/pnx.md) does not use it: each `pnx` cache entry keeps its own virtual store. The goal is to enable it by default for all installations in a future version.
+The global virtual store is enabled by default for project and global installations. [`pnx`](./cli/pnx.md), [`pnpm dlx`](./cli/dlx.md), and [`pnpm deploy`](./cli/deploy.md) do not use it: each cache entry or deploy target keeps its own virtual store. Set `virtualStoreType: project` in `pnpm-workspace.yaml` to opt a project back into a per-project virtual store.
 
 :::
 

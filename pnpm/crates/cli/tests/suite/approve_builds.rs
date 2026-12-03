@@ -636,7 +636,7 @@ fn install_project_with_its_own_lockfile()
     fs::create_dir_all(&project).expect("create workspace project");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nstrictDepBuilds: false\n",
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nstrictDepBuilds: false\nvirtualStoreType: project\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(workspace.join("package.json"), r#"{ "name": "root", "private": true }"#)

@@ -81,6 +81,13 @@ pub struct DirectoryFetchOutput {
 
 impl DirectoryFetcher {
     pub fn run(&self) -> Result<DirectoryFetchOutput, DirectoryFetcherError> {
+        self.run_with_extra_symlink_roots(&[])
+    }
+
+    pub fn run_with_extra_symlink_roots(
+        &self,
+        extra_symlink_roots: &[&Path],
+    ) -> Result<DirectoryFetchOutput, DirectoryFetcherError> {
         // An injected dependency whose packed content is the output of its
         // own lifecycle scripts (a project with `publishConfig.directory`
         // built by `prepare`) has no source directory on a fresh install:
@@ -106,7 +113,7 @@ impl DirectoryFetcher {
             });
         }
 
-        let files_map = self.walk_files()?;
+        let files_map = self.walk_files(extra_symlink_roots)?;
         let manifest = safe_read_project_manifest_from_dir(&self.directory)
             .map_err(DirectoryFetcherError::ReadManifest)?;
         // `pkg_requires_build(pkg_root)` checks scripts.preinstall /
@@ -126,7 +133,7 @@ impl DirectoryFetcher {
     /// that only compares file listings and must not fail on a
     /// `package.json` another process is still writing.
     pub fn list_files(&self) -> Result<HashMap<String, PathBuf>, DirectoryFetcherError> {
-        self.walk_files()
+        self.walk_files(&[])
     }
 
     /// Every file under [`Self::directory`], which may be reached through a
@@ -140,16 +147,30 @@ impl DirectoryFetcher {
         walker::walk_all_files_within(&self.directory, root, self.symlinks())
     }
 
-    fn walk_files(&self) -> Result<HashMap<String, PathBuf>, DirectoryFetcherError> {
+    fn walk_files(
+        &self,
+        extra_symlink_roots: &[&Path],
+    ) -> Result<HashMap<String, PathBuf>, DirectoryFetcherError> {
         let symlinks = self.symlinks();
         if self.include_only_package_files {
-            let mut files_map = walker::walk_package_files(&self.directory)?;
+            let mut files_map =
+                walker::walk_package_files_with_extra_roots(&self.directory, extra_symlink_roots)?;
             if !self.allow_path_escape {
-                walker::resolve_paths_in_directory(&self.directory, &mut files_map, symlinks)?;
+                walker::resolve_paths_in_directory(
+                    &self.directory,
+                    &mut files_map,
+                    symlinks,
+                    extra_symlink_roots,
+                )?;
             }
             Ok(files_map)
         } else {
-            walker::walk_all_files(&self.directory, symlinks, self.allow_path_escape)
+            walker::walk_all_files_with_extra_roots(
+                &self.directory,
+                symlinks,
+                self.allow_path_escape,
+                extra_symlink_roots,
+            )
         }
     }
 

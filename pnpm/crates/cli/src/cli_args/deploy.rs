@@ -373,10 +373,15 @@ impl DeployArgs {
             deploy_dir,
             self.install_args.materialization.force,
         )?;
+        let extra_symlink_roots: Vec<&Path> = config.enable_global_virtual_store
+            .then(|| config.virtual_store_dir())
+            .into_iter()
+            .collect();
         copy_project(
             selected.project.root_dir.clone(),
             deploy_dir,
             CopyFiles::from_deploy_all_files(config.deploy_all_files),
+            &extra_symlink_roots,
         )?;
 
         Ok(())

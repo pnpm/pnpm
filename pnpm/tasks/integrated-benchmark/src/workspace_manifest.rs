@@ -59,14 +59,9 @@ pub struct MinimalWorkspaceManifest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dedupe_injected_deps: Option<bool>,
     /// The `enableGlobalVirtualStore` setting. Effective default is
-    /// `false` for non-`--global` installs in both pnpm v11 and pacquet
-    /// (the `true` value is forced only by the `pnpm install --global`
-    /// branch). The
-    /// benchmark fixture still pins this to `false` so a future
-    /// default flip surfaces in CI rather than silently changing
-    /// the on-disk layout being measured: with GVS on, slot
-    /// directories move to `<storeDir>/links/<scope>/<name>/<version>/<hash>`,
-    /// a different shape from the project-local baseline.
+    /// `true`, so the benchmark fixture pins this to `false` to preserve
+    /// the project-local `<project>/node_modules/.pnpm` baseline layout
+    /// rather than writing slots under `<storeDir>/links/<scope>/<name>/<version>/<hash>`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enable_global_virtual_store: Option<bool>,
     /// The `enableModulesDir` setting. `false` makes an install resolve,

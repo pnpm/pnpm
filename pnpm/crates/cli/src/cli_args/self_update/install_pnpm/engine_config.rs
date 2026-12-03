@@ -21,7 +21,8 @@ use std::{
 /// trusted bootstrap registry/auth/network, supply-chain policy, and reporting
 /// settings from `source`.
 pub(crate) fn build_engine_base_config(source: &Config, store_dir: StoreDir) -> Config {
-    let mut cfg = Config { ignore_pnpmfile: true, ..Config::default() };
+    let mut cfg =
+        Config { ignore_pnpmfile: true, enable_global_virtual_store: false, ..Config::default() };
     apply_store_settings(&mut cfg, source, store_dir);
     apply_bootstrap_network_settings(&mut cfg, source);
     apply_supply_chain_settings(&mut cfg, source);

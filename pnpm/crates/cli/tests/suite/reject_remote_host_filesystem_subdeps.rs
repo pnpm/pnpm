@@ -441,7 +441,7 @@ fn preserves_workspace_overrides_and_deep_workspace_links_on_install_and_frozen_
         .expect("write .npmrc");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlinkWorkspacePackages: deep\noverrides:\n  remote-pkg>helper: file:./local-helper\n",
+        "packages:\n  - packages/*\nlinkWorkspacePackages: deep\nvirtualStoreType: project\noverrides:\n  remote-pkg>helper: file:./local-helper\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(

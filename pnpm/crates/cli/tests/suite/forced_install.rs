@@ -27,6 +27,7 @@ fn forced_install_removes_obsolete_child_links() {
         fs::write(
             &config,
             concat!(
+                "virtualStoreType: project\n",
                 "packageExtensions:\n",
                 "  '@pnpm.e2e/foobar':\n",
                 "    dependencies:\n",
@@ -45,7 +46,7 @@ fn forced_install_removes_obsolete_child_links() {
         for child in &obsolete {
             assert!(child.symlink_metadata().is_ok(), "extension child must be linked: {child:?}");
         }
-        fs::write(&config, "{}\n").unwrap();
+        fs::write(&config, "virtualStoreType: project\n").unwrap();
         if frozen {
             pacquet_in(&workspace)
                 .with_args(["install", "--lockfile-only"])

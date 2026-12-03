@@ -480,6 +480,7 @@ fn scripts_run_entry_points_loaded_by_commonjs_require_hooks() {
 #[test]
 fn virtual_store_type_selects_where_packages_are_materialized() {
     for (yaml, expect_shared) in [
+        ("", true),
         ("virtualStoreType: project\n", false),
         ("virtualStoreType: global\n", true),
         ("enableGlobalVirtualStore: false\n", false),

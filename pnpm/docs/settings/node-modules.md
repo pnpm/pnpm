@@ -169,14 +169,7 @@ Or you can set the virtual store to `.pnpm` and add it to `.gitignore`. This
 will make stacktraces cleaner as paths to dependencies will be one directory
 higher.
 
-**NOTE:** without a global virtual store, the virtual store cannot be shared
-between several projects. Every project should have its own virtual store
-(except for in workspaces where the root is shared).
-
-When [`enableGlobalVirtualStore`](#enableglobalvirtualstore) is on,
-`virtualStoreDir` sets the location of the global virtual store, which several
-projects can share. Each project still keeps its current lockfile and hidden
-hoisted dependencies in its own `node_modules/.pnpm`.
+When [`virtualStoreType`](#virtualstoretype) is `project`, `virtualStoreDir` defaults to `node_modules/.pnpm`. When `virtualStoreType` is `global` (the default), `virtualStoreDir` defaults to `<store-path>/links`, and setting `virtualStoreDir` sets the location of the global virtual store, which several projects can share. Each project still keeps its current lockfile and hidden hoisted dependencies in its own `node_modules/.pnpm`.
 
 ### virtualStoreDirMaxLength
 
@@ -339,16 +332,16 @@ After executing a dlx command, pnpm keeps a cache that omits the installation st
 
 ### virtualStoreType
 
-* Default: **project**
+* Default: **global**
 * Type: **project**, **global**
 
 Names where the virtual store lives: one store per project, or one store per machine.
 
 ```yaml title="pnpm-workspace.yaml"
-virtualStoreType: global
+virtualStoreType: project
 ```
 
-`project` is the default layout: every project gets its own virtual store inside `node_modules/.pnpm`. `global` is the [global virtual store](../global-virtual-store.md): a single store shared by every project on the machine, with each project's `node_modules` holding only symlinks into it.
+`global` is the default layout: a single [global virtual store](../global-virtual-store.md) shared by every project on the machine, with each project's `node_modules` holding only symlinks into it. `project` gives every project its own virtual store inside `node_modules/.pnpm`.
 
 This is the canonical spelling of [`enableGlobalVirtualStore`](#enableglobalvirtualstore), which keeps working; when a project sets both, `virtualStoreType` wins. It can also be set through the `PNPM_CONFIG_VIRTUAL_STORE_TYPE` env variable and read back with `pnpm config get virtualStoreType`.
 
@@ -356,7 +349,7 @@ The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` 
 
 ### enableGlobalVirtualStore
 
-* Default: **false**
+* Default: **true**
 * Type: **Boolean**
 
 :::note
@@ -367,7 +360,7 @@ The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` 
 
 :::note
 
-Global installs (`pnpm add -g`) use the global virtual store by default. `pnpm dlx` does not: each entry of the dlx cache keeps its own virtual store.
+`pnpm dlx` and `pnpm deploy` do not use the global virtual store: each dlx cache entry and each deploy target keeps its own project-local virtual store.
 
 :::
 
@@ -419,7 +412,7 @@ default, all packages are hoisted - however, if you know that only some flawed
 packages have phantom dependencies, you can use this option to exclusively hoist
 the phantom dependencies (recommended).
 
-With the default virtual store, adding a direct dependency to the workspace root removes its hidden hoist link on the next full install. An external virtual store can keep the link to resolve that dependency.
+With `virtualStoreType: project`, adding a direct dependency to the workspace root removes its hidden hoist link on the next full install. An external virtual store can keep the link to resolve that dependency.
 
 For instance:
 

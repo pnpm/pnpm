@@ -696,6 +696,7 @@ async fn install_with_pnpmfile_reporter<Reporter: self::Reporter + 'static>(
     std::fs::write(root.join(".pnpmfile.cjs"), pnpmfile_src).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = root.join("pacquet-store").into();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;

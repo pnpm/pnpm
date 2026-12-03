@@ -53,7 +53,14 @@ fn sbom_cyclonedx_emits_spdx_identifiers_and_expressions() {
 fn cyclonedx_bom(workspace: &Path, spec_version: &str) -> serde_json::Value {
     let output = pacquet(
         workspace,
-        ["sbom", "--sbom-format", "cyclonedx", "--sbom-spec-version", spec_version],
+        [
+            "sbom",
+            "--sbom-format",
+            "cyclonedx",
+            "--sbom-spec-version",
+            spec_version,
+            "--config.virtual-store-type=project",
+        ],
     )
     .output()
     .expect("run pnpm sbom");

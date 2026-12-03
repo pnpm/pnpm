@@ -183,6 +183,10 @@ impl TaskCache {
         })
     }
 
+    pub(super) fn workspace_root(&self) -> &Path {
+        &self.workspace_root
+    }
+
     pub fn lookup(&self, key: &str) -> Option<StoredTask> {
         let entry_dir = self.entry_dir(key);
         check_ancestors(&self.tasks_dir, entry_dir.strip_prefix(&self.tasks_dir).ok()?).ok()?;

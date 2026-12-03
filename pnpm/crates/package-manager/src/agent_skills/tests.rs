@@ -836,6 +836,7 @@ fn workspace_with_peer_variant(skill: &str) -> (TempDir, Lockfile, Config, Strin
     pnpm_fs::force_symlink_dir(&package, &root.path().join("node_modules/foo")).unwrap();
     let yaml = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo:\n        specifier: 1.0.0\n        version: 1.0.0(peer@2.0.0)\n";
     let mut config = config(&[("foo", true)], Some(&[".claude/skills"]));
+    config.enable_global_virtual_store = false;
     config.install_state_dir = store;
     let entry = Path::new(skill)
         .file_name()

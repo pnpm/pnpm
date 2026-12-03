@@ -370,6 +370,7 @@ fn filesystem_check_resolves_symlinks_before_parent_segments() {
         store_dir: StoreDir::new(link_path.join("../store")),
         modules_dir: modules_dir.clone(),
         install_state_dir: modules_dir.join(".pnpm"),
+        enable_global_virtual_store: false,
         ..Config::default()
     };
     config.apply_global_virtual_store_derivation(false, false);

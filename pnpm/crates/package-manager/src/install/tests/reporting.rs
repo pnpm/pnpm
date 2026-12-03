@@ -189,6 +189,7 @@ async fn install_emits_pnpm_event_sequence() {
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
@@ -383,6 +384,7 @@ async fn install_warns_when_the_default_store_bypasses_an_existing_home_store() 
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();

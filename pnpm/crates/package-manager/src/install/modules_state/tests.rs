@@ -54,6 +54,7 @@ fn shared_workspace_lockfile() -> Lockfile {
 
 fn tree_intact(root: &Path, node_linker: NodeLinker, lockfile: &Lockfile) -> bool {
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
     tree_intact_with_config(root, node_linker, lockfile, &config)
@@ -361,6 +362,7 @@ fn symlink_disabled_install_requires_a_complete_local_virtual_store() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
     config.symlink = false;

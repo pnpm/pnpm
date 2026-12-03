@@ -138,6 +138,18 @@ pub fn admit_internal_symlink(
     pkg_dir: &Path,
     symlink: &Path,
 ) -> io::Result<Result<AdmittedSymlink, PathBuf>> {
+    admit_internal_symlink_within(pkg_dir, symlink, &[])
+}
+
+/// Like [`admit_internal_symlink`], also accepting symlinks whose lexical
+/// target stays inside `pkg_dir` and whose resolved target on disk lands inside
+/// any trusted root in `extra_target_roots` (for example a global virtual
+/// store during `pnpm deploy`).
+pub fn admit_internal_symlink_within(
+    pkg_dir: &Path,
+    symlink: &Path,
+    extra_target_roots: &[&Path],
+) -> io::Result<Result<AdmittedSymlink, PathBuf>> {
     let (link_target, target_in_package) =
         match resolve_internal_link_target(symlink, pkg_dir, symlink)? {
             Ok(resolved) => resolved,
@@ -145,9 +157,7 @@ pub fn admit_internal_symlink(
         };
     let target_kind = match fs::canonicalize(symlink) {
         Ok(canon_target) => {
-            if let Ok(canon_root) = fs::canonicalize(pkg_dir)
-                && !canon_target.starts_with(&canon_root)
-            {
+            if !target_within_roots(&canon_target, pkg_dir, extra_target_roots) {
                 return Ok(Err(link_target));
             }
             match fs::metadata(&canon_target) {
@@ -160,6 +170,18 @@ pub fn admit_internal_symlink(
         Err(_) => return Ok(Err(link_target)),
     };
     Ok(Ok(AdmittedSymlink { link_target, target_in_package, target_kind }))
+}
+
+fn target_within_roots(canon_target: &Path, pkg_dir: &Path, extra_roots: &[&Path]) -> bool {
+    let Ok(canon_root) = fs::canonicalize(pkg_dir) else {
+        return true;
+    };
+    canon_target.starts_with(&canon_root)
+        || extra_roots
+            .iter()
+            .map(fs::canonicalize)
+            .filter_map(Result::ok)
+            .any(|extra| canon_target.starts_with(&extra))
 }
 
 /// Classify how `source_link` (placed at `dest_link` under `ctx.dest_root`)

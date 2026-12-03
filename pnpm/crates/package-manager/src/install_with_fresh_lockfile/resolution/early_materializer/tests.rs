@@ -25,11 +25,12 @@ fn eligible_fit(config: &Config) -> EarlyMaterializationFit<'_> {
 /// regardless of the other inputs.
 #[test]
 fn the_baseline_fit_tracks_the_directory_clone_cache() {
-    let config = Config::default();
+    let config = Config { enable_global_virtual_store: false, ..Config::default() };
     assert_eq!(
         early_materialization_eligible(eligible_fit(&config)),
         !pnpm_deps_restorer::DirCloneCache::eligible(&config, NodeLinker::Isolated),
     );
+    assert!(!early_materialization_eligible(eligible_fit(&Config::default())));
 }
 
 #[test]

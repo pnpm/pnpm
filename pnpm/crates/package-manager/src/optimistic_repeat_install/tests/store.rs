@@ -3,7 +3,6 @@ use super::{
     backdate_validated_files,
     check,
     isolated_included,
-    setup_fresh_install,
     write_state,
 };
 use crate::install_state::settings::current_settings;
@@ -71,8 +70,15 @@ fn returns_skipped_when_enable_global_virtual_store_drifts() {
 /// file from tripping a needless reinstall.
 #[test]
 fn returns_up_to_date_when_recorded_global_virtual_store_is_explicit_off() {
-    let (dir, config, manifest) =
-        setup_fresh_install(pnpm_config::NodeLinker::Isolated, "root", "1.0.0", "");
+    let (dir, config, manifest) = super::setup_fresh_install_with_config(
+        pnpm_config::NodeLinker::Isolated,
+        "root",
+        "1.0.0",
+        "",
+        |config| {
+            config.enable_global_virtual_store = false;
+        },
+    );
 
     let mut settings =
         current_settings(config, pnpm_config::NodeLinker::Isolated, isolated_included(), None);

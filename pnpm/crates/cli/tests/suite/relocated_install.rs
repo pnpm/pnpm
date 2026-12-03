@@ -367,6 +367,7 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
         )
         .expect("write package.json");
         pacquet_in(&workspace)
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
             .with_args(["add", "@pnpm.e2e/hello-world-js-bin@1.0.0"])
             .assert()
             .success();
@@ -374,6 +375,7 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
         let moved = workspace.with_file_name("moved");
         fs::rename(&workspace, &moved).expect("move the project");
         let run = pacquet_in(&moved)
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
             .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
             .assert()
             .success();
@@ -387,6 +389,7 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
         let moved_again = workspace.with_file_name("moved-again");
         fs::rename(&moved, &moved_again).expect("move the project again");
         pacquet_in(&moved_again)
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
             .with_arg("install")
             .assert()
             .success();

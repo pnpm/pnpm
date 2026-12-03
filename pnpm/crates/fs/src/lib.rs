@@ -36,6 +36,7 @@ pub use internal_symlink::{
     SymlinkTargetKind,
     SymlinkTargets,
     admit_internal_symlink,
+    admit_internal_symlink_within,
     is_symlink,
     is_symlink_metadata,
     recreate_internal_symlink,

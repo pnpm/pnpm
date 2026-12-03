@@ -50,7 +50,11 @@ async fn repeated_resolution_rounds_schedule_each_slot_once() {
 async fn a_package_that_requires_a_build_is_left_to_the_link_phase() {
     let dir = tempfile::tempdir().unwrap();
     let virtual_store_dir = dir.path().join(".pnpm");
-    let config = Config { install_state_dir: virtual_store_dir.clone(), ..Config::default() };
+    let config = Config {
+        install_state_dir: virtual_store_dir.clone(),
+        enable_global_virtual_store: false,
+        ..Config::default()
+    };
     let mem_cache = Arc::new(MemCache::default());
     for (name, manifest) in [
         ("built", r#"{"name":"built","version":"1.0.0","scripts":{"postinstall":"node x.js"}}"#),
@@ -84,7 +88,11 @@ async fn a_package_that_requires_a_build_is_left_to_the_link_phase() {
 async fn pnpr_requires_build_hint_skips_scheduling_and_never_bypasses_tarball_verdict() {
     let dir = tempfile::tempdir().unwrap();
     let virtual_store_dir = dir.path().join(".pnpm");
-    let config = Config { install_state_dir: virtual_store_dir.clone(), ..Config::default() };
+    let config = Config {
+        install_state_dir: virtual_store_dir.clone(),
+        enable_global_virtual_store: false,
+        ..Config::default()
+    };
     let mem_cache = Arc::new(MemCache::default());
 
     let built = finalized_package_with_requires_build("built", "1.0.0", Some(true));
