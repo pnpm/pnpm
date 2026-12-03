@@ -37,15 +37,21 @@ pub(super) fn upgrade(
             .ok()
             .flatten()
     };
-    if row_at(&target).is_some() {
-        return Ok(None);
-    }
+    let mut current = row_at(&target);
     for (candidate, generated) in earlier_rows(manifest, binary, &package_id) {
         let Some(row) = row_at(&candidate).filter(|row| has_manifest(row, &generated)) else {
             continue;
         };
         if pnpm_store_dir::pkg_content_mismatch(row.manifest.as_ref(), &candidate).is_some() {
             continue;
+        }
+        // An earlier row is needed only when the row under the target key
+        // cannot be used. The install reads that row itself.
+        if current
+            .take()
+            .is_some_and(|current| verified_files(store, &current).is_some())
+        {
+            return Ok(None);
         }
         if let Some(paths) = upgrade_row(store, row, (binary, manifest), target.clone())? {
             return Ok(Some(paths));
@@ -96,23 +102,13 @@ fn upgrade_row(
     (binary, manifest): (&BinaryResolution, &[u8]),
     target: String,
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
-    let files = PackageFilesIndex {
-        algo: row.algo.clone(),
-        files: row.files.clone(),
-        ..Default::default()
-    };
-    let mut verified = if store.verify_integrity {
-        pnpm_store_dir::check_pkg_files_integrity(&store.dir, files, &store.verified_files_cache)
-    } else {
-        pnpm_store_dir::build_file_maps_from_index(&store.dir, files)
-    };
-    if !verified.passed
-        || !pnpm_tarball::row_fits_layout(&verified.files_map, &binary.integrity, binary.archive)
-    {
+    let Some(mut files) = verified_files(store, &row)
+        .filter(|files| pnpm_tarball::row_fits_layout(files, &binary.integrity, binary.archive))
+    else {
         return Ok(None);
-    }
+    };
     let Some(writer) = store.index_writer.as_ref().filter(|writer| writer.is_enabled()) else {
-        return Ok(Some(verified.files_map));
+        return Ok(Some(files));
     };
     row.side_effects = None;
     row.remote_side_effects_quarantine = None;
@@ -120,7 +116,25 @@ fn upgrade_row(
     row.manifest = pnpm_package_manifest::normalize_bundled_manifest(&parsed);
     let written = store.dir.write_cas_file(manifest, false).map_err(TarballError::WriteCasFile)?;
     row.files.insert("package.json".into(), written.index_entry(0o644, None));
-    verified.files_map.insert("package.json".into(), written.file);
+    files.insert("package.json".into(), written.file);
     writer.queue(target, row);
-    Ok(Some(verified.files_map))
+    Ok(Some(files))
+}
+
+/// The files of `row`, when the store holds them as the row says.
+fn verified_files(
+    store: &ArchiveStoreContext<'_>,
+    row: &PackageFilesIndex,
+) -> Option<pnpm_fs::CasPaths> {
+    let files = PackageFilesIndex {
+        algo: row.algo.clone(),
+        files: row.files.clone(),
+        ..Default::default()
+    };
+    let verified = if store.verify_integrity {
+        pnpm_store_dir::check_pkg_files_integrity(&store.dir, files, &store.verified_files_cache)
+    } else {
+        pnpm_store_dir::build_file_maps_from_index(&store.dir, files)
+    };
+    verified.passed.then_some(verified.files_map)
 }

@@ -221,9 +221,12 @@ async fn installing_a_runtime_persists_the_synthesized_manifest_into_the_store_i
 
 #[tokio::test]
 async fn offline_reinstall_takes_over_a_runtime_row_under_an_earlier_key() {
-    for key in
-        [LegacyRuntimeKey::WithoutLayout, LegacyRuntimeKey::Manifest, LegacyRuntimeKey::Plain]
-    {
+    for key in [
+        LegacyRuntimeKey::WithoutLayout,
+        LegacyRuntimeKey::Manifest,
+        LegacyRuntimeKey::ManifestBesideUnusableCurrentRow,
+        LegacyRuntimeKey::Plain,
+    ] {
         assert_runtime_offline_reinstall(Some(key)).await;
     }
 }
@@ -238,6 +241,9 @@ enum LegacyRuntimeKey {
     /// The current manifest, under the key from before it named a layout.
     WithoutLayout,
     Manifest,
+    /// The row under the current key is still there, without the
+    /// `package.json` it names.
+    ManifestBesideUnusableCurrentRow,
     Plain,
     FrozenManifest,
 }
@@ -396,9 +402,9 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
         // it generated into the row when that is not the current one.
         let (earlier_key, generated) = match legacy_key {
             LegacyRuntimeKey::WithoutLayout => (without_layout(&current), None),
-            LegacyRuntimeKey::Manifest | LegacyRuntimeKey::FrozenManifest => {
-                (without_layout(&previous), Some(&previous))
-            }
+            LegacyRuntimeKey::Manifest
+            | LegacyRuntimeKey::ManifestBesideUnusableCurrentRow
+            | LegacyRuntimeKey::FrozenManifest => (without_layout(&previous), Some(&previous)),
             LegacyRuntimeKey::Plain => (
                 pnpm_store_dir::store_index_key(&integrity.to_string(), &package_key.pkg_id()),
                 Some(&previous),
@@ -412,9 +418,11 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
         }
         let mut index = StoreIndex::open_in(&config.store_dir).unwrap();
         index.set(&earlier_key, &earlier_row).unwrap();
-        index
-            .delete_many(std::slice::from_ref(&index_key))
-            .unwrap();
+        if !matches!(legacy_key, LegacyRuntimeKey::ManifestBesideUnusableCurrentRow) {
+            index
+                .delete_many(std::slice::from_ref(&index_key))
+                .unwrap();
+        }
     }
 
     // Warm reinstall, nodeRuntime.ts's `rimraf node_modules` + offline
