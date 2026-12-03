@@ -164,7 +164,12 @@ where
     Reporter: self::Reporter,
 {
     // GitHub Packages authenticates publishes with a registry token.
-    if url::Url::parse(registry).is_ok_and(|url| url.host_str() == Some("npm.pkg.github.com")) {
+    if url::Url::parse(registry)
+        .is_ok_and(|url| {
+            url.host_str()
+                .is_some_and(|host| host.strip_suffix('.').unwrap_or(host) == "npm.pkg.github.com")
+        })
+    {
         return Ok(None);
     }
 
