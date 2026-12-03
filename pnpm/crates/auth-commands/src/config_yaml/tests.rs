@@ -141,6 +141,22 @@ _auth:
     );
 }
 
+/// The npm registry's `.com` alias authenticates the canonical host too, so a
+/// login there replaces the token stored under the alias.
+#[test]
+fn a_login_to_the_npm_registry_drops_the_token_under_its_alias() {
+    let document = "\
+_auth:
+  https://registry.npmjs.com/:
+    '@': { authToken: stale-token }
+";
+
+    let fields = login_fields(Some(document), "https://registry.npmjs.org/", None)
+        .expect("the document parses");
+
+    assert_eq!(field(&fields, "_auth"), Some(Value::Null));
+}
+
 #[test]
 fn a_route_joins_the_registry_s_existing_declaration() {
     let document = "\
