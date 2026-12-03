@@ -163,6 +163,11 @@ where
     Sys: EnvVar + Clock + OidcFetch,
     Reporter: self::Reporter,
 {
+    // GitHub Packages authenticates publishes with a registry token.
+    if url::Url::parse(registry).is_ok_and(|url| url.host_str() == Some("npm.pkg.github.com")) {
+        return Ok(None);
+    }
+
     let id_token = match get_id_token::<Sys, Reporter>(registry, http).await {
         Ok(token) => token,
         Err(GetIdTokenError::IdToken(error)) => {
