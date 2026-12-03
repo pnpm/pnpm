@@ -38,13 +38,16 @@ pub(super) async fn resolve_types_selector(
     if types_already_requested(&types_alias, manifest, inputs) {
         return Ok(None);
     }
-    let Some(specifier) = resolve_registry_types_specifier(package_name, &saved.specifier, inputs)
-    else {
+    let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
         return Ok(None);
     };
-    let preferred_versions = inputs.preferred_versions(manifest);
+    let local_version = matching_local_version(package_name, specifier, inputs);
+    if prefer_local_workspace(local_version.as_deref(), inputs) {
+        return Ok(None);
+    }
     let Some((package, registry)) =
-        pick_types_metadata(package_name, specifier, inputs, Some(preferred_versions)).await?
+        pick_runtime_for_types(package_name, specifier, local_version.as_deref(), manifest, inputs)
+            .await?
     else {
         return Ok(None);
     };
@@ -69,21 +72,69 @@ pub(super) fn should_resolve_types(
         && !package_name.starts_with("@types/")
 }
 
-fn resolve_registry_types_specifier<'a>(
+fn matching_local_version(
     package_name: &str,
-    specifier: &'a str,
-    inputs: &'a AddResolveInputs<'_, '_>,
-) -> Option<&'a str> {
-    let specifier = catalog_specifier(package_name, specifier, inputs)?;
-    // A `catalog:` entry can resolve to a local workspace package when `linkWorkspacePackages` is active.
+    specifier: &str,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Option<String> {
     implicit_workspace_target(
         package_name,
         Some(specifier),
         inputs.add.config,
         inputs.workspace_packages,
     )
-    .is_none()
-    .then_some(specifier)
+    .and_then(|(_, version)| version)
+}
+
+fn prefer_local_workspace(local_version: Option<&str>, inputs: &AddResolveInputs<'_, '_>) -> bool {
+    local_version.is_some()
+        && inputs.add.config.prefer_workspace_packages
+        && inputs.add.config.trust_policy != pnpm_config::TrustPolicy::NoDowngrade
+}
+
+async fn pick_runtime_for_types(
+    package_name: &str,
+    specifier: &str,
+    local_version: Option<&str>,
+    manifest: &PackageManifest,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
+    let preferred_versions = inputs.preferred_versions(manifest);
+    let picked = match pick_types_metadata(
+        package_name,
+        specifier,
+        inputs,
+        Some(preferred_versions),
+    )
+    .await
+    {
+        Ok(Some(picked)) => picked,
+        Ok(None) => return Ok(None),
+        Err(AddError::ResolveSpec(error)) if local_version.is_some() && is_not_found(&error) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error),
+    };
+    if local_shadows_picked(package_name, &picked.0.version, local_version, inputs) {
+        return Ok(None);
+    }
+    Ok(Some(picked))
+}
+
+fn local_shadows_picked(
+    package_name: &str,
+    picked_version: &node_semver::Version,
+    local_version: Option<&str>,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    let exact_match = inputs.workspace_packages
+        .and_then(|packages| packages.get(package_name))
+        .is_some_and(|versions| versions.contains_key(&picked_version.to_string()));
+    let higher_or_equal = local_version
+        .map(str::parse::<node_semver::Version>)
+        .and_then(Result::ok)
+        .is_some_and(|local| local >= *picked_version);
+    exact_match || higher_or_equal
 }
 
 fn can_discover_types(registry: &str, types_name: &str, inputs: &AddResolveInputs<'_, '_>) -> bool {

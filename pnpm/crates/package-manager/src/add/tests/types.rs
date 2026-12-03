@@ -112,6 +112,7 @@ async fn resolve_types_selector_skips_workspace_offline_and_local_catalog_target
 
     let mut config = Config::new();
     config.link_workspace_packages = LinkWorkspacePackages::DirectOnly;
+    config.prefer_workspace_packages = true;
     let config = config.leak();
     let (mut add, owned) = test_add(config, &http_client, &names, None);
     add.save_types = true;
