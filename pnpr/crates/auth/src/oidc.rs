@@ -4,6 +4,7 @@ pub use sessions::{
     LoginSession,
     SessionLimits,
 };
+pub use stored_sessions::SessionRecord;
 pub use web_login::{
     WEB_LOGIN_TTL,
     WebLoginPoll,
@@ -15,6 +16,7 @@ mod workload_verification;
 mod groups;
 mod handoffs;
 mod sessions;
+mod stored_sessions;
 mod web_login;
 use sessions::BrowserSessions;
 

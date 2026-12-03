@@ -67,6 +67,8 @@ pub use sql::{
     StoredGrants,
     StoredRegistryGraph,
     StoredScimUser,
+    StoredSession,
+    StoredSessions,
     StoredTeam,
     StoredTeams,
     TagHistoryEntry,

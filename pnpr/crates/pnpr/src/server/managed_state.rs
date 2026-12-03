@@ -14,6 +14,10 @@ use super::{
         ScimState,
         reload_directory,
     },
+    session_store::{
+        SessionState,
+        reload_sessions,
+    },
     team_directory::{
         TeamState,
         reload_teams,
@@ -51,7 +55,8 @@ const STATE_RETRY: Duration = Duration::from_secs(1);
 pub(super) const WRITE_ATTEMPTS: usize = 5;
 
 /// The state admins and identity providers manage at runtime: the registry
-/// graph, the teams, and the SCIM directory (`auth.scim`).
+/// graph, the teams, the SCIM directory (`auth.scim`), and the browser
+/// sessions.
 ///
 /// The database holds them, so every replica sees the same state.
 pub(super) struct ManagedState {
@@ -63,6 +68,7 @@ pub(super) struct ManagedState {
     pub(super) scim: Option<ScimState>,
     pub(super) teams: TeamState,
     pub(super) grants: GrantState,
+    pub(super) sessions: SessionState,
     /// When the state is next due for a reload. `None` before the first.
     due_at: Mutex<Option<Instant>>,
     /// Held by a reload and by every edit, so a reload that read the store
@@ -82,6 +88,7 @@ impl ManagedState {
             scim,
             teams: TeamState::default(),
             grants: GrantState::default(),
+            sessions: SessionState::default(),
             due_at: Mutex::new(None),
             reload: Arc::default(),
             completed_reloads: AtomicU64::new(0),
@@ -166,28 +173,37 @@ async fn reload_stale_graph(state: &AppState, patience: Patience) {
     reload_managed_state(state.clone(), guard).await;
 }
 
-/// Reload the registry graph alongside the teams and the SCIM directory.
+/// Reload the managed state and schedule the next reload.
 async fn reload_managed_state(state: AppState, _reload: OwnedMutexGuard<()>) {
+    let managed = &state.inner.identity.managed;
+    let records_read = reload_records(&state).await;
+    // After the graph, so the grants cover the registries it now serves.
+    let grants_read = reload_grants(&state).await;
+    managed.schedule(if records_read && grants_read { STATE_TTL } else { STATE_RETRY });
+    managed.completed_reloads.fetch_add(1, Ordering::Release);
+}
+
+/// Reload the registry graph alongside the SCIM directory, the teams, and
+/// the browser sessions. Reports whether every one of them was read.
+async fn reload_records(state: &AppState) -> bool {
     let managed = &state.inner.identity.managed;
     let directory = async {
         match &managed.scim {
-            Some(scim) => reload_directory(&state, scim).await,
+            Some(scim) => reload_directory(state, scim).await,
             None => true,
         }
     };
     let registries = async {
         match &managed.graph {
-            Some(graph) => reload_graph(&state, graph).await,
+            Some(graph) => reload_graph(state, graph).await,
             None => true,
         }
     };
-    let teams = reload_teams(&state);
-    let (registries_read, scim_read, teams_read) = tokio::join!(registries, directory, teams);
-    // After the graph, so the grants cover the registries it now serves.
-    let grants_read = reload_grants(&state).await;
-    let all_read = registries_read && scim_read && teams_read && grants_read;
-    managed.schedule(if all_read { STATE_TTL } else { STATE_RETRY });
-    managed.completed_reloads.fetch_add(1, Ordering::Release);
+    let teams = reload_teams(state);
+    let sessions = reload_sessions(state);
+    let (registries_read, scim_read, teams_read, sessions_read) =
+        tokio::join!(registries, directory, teams, sessions);
+    registries_read && scim_read && teams_read && sessions_read
 }
 
 /// Bound refresh reads without cancelling writes whose commit outcome could be unknown.

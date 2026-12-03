@@ -305,17 +305,24 @@ pub(super) async fn logout(state: &AppState, identity: &Identity, raw_token: &st
     if let Err(err) = require_caller(identity, "logout") {
         return err.into_response();
     }
-    if let Some(resp) = try_logout_session(state, identity, raw_token) {
+    if let Some(resp) = try_logout_session(state, identity, raw_token).await {
         return resp;
     }
     logout_bearer_token(state, identity, raw_token).await
 }
 
-fn try_logout_session(state: &AppState, identity: &Identity, raw_token: &str) -> Option<Response> {
+async fn try_logout_session(
+    state: &AppState,
+    identity: &Identity,
+    raw_token: &str,
+) -> Option<Response> {
     match state.inner.identity.oidc.session(raw_token) {
         Ok(Some(owner)) if Some(owner.user_id.as_str()) == identity.user_id() => {
-            state.inner.identity.oidc.revoke_session(raw_token);
-            Some(json_response(StatusCode::OK, &json!({ "ok": true })))
+            let ended = super::session_store::end_session(state, raw_token).await;
+            Some(match ended {
+                Ok(_) => json_response(StatusCode::OK, &json!({ "ok": true })),
+                Err(err) => err.into_response(),
+            })
         }
         Ok(Some(_)) => Some(
             RegistryError::Forbidden {

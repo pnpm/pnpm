@@ -194,7 +194,7 @@ async fn authenticate_caller(
 
 /// Run the rest of the stack for the caller that `header` resolves to. A
 /// browser session past its write window is first
-/// [held to reads](super::step_up::require_writable_session).
+/// [held to reads](super::step_up::require_recent_sign_in).
 async fn run_as_resolved_caller(
     state: &AppState,
     header: Option<&str>,
@@ -202,13 +202,12 @@ async fn run_as_resolved_caller(
     next: Next,
     client_ip: Option<IpAddr>,
 ) -> Response {
-    let renewed = match header
+    let stale_write = header
         .and_then(token_credentials)
-        .map(|raw| super::step_up::require_writable_session(state, &raw, &request))
-    {
-        Some(Err(challenge)) => return challenge,
-        Some(Ok(renewed)) => renewed,
-        None => None,
+        .and_then(|raw| super::step_up::stale_write(state, &raw, &request));
+    let renewed = match super::step_up::require_recent_sign_in(state, stale_write).await {
+        Ok(renewed) => renewed,
+        Err(refusal) => return refusal,
     };
     let method = request.method().clone();
     let path = request.uri().path().to_owned();

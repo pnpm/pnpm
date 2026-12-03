@@ -76,14 +76,14 @@ async fn update_password(
     let changed =
         auth.change_password_if_current(user_id, &update.password.new, &verified_hash).await;
     if let Err(error) = &changed {
-        state.inner.identity.oidc.revoke_committed_password_sessions(error);
+        crate::server::session_store::end_committed_password_sessions(state, error).await;
     }
     if !changed? {
         return Err(RegistryError::Unauthenticated {
             resource: "the current password".to_string(),
         });
     }
-    state.inner.identity.oidc.revoke_user_sessions(user_id);
+    crate::server::session_store::end_account_sessions(state, user_id).await?;
     let actor = crate::audit::Actor::of(identity);
     crate::audit!(
         actor,

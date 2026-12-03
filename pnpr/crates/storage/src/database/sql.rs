@@ -44,6 +44,10 @@ pub use scim::{
     ScimUserWrite,
     StoredScimUser,
 };
+pub use sessions::{
+    StoredSession,
+    StoredSessions,
+};
 pub(crate) use staged::{
     StagedEntry,
     StagedId,
@@ -86,6 +90,7 @@ mod removed;
 mod render;
 mod schema_monitor;
 mod scim;
+mod sessions;
 mod staged;
 mod stars;
 mod store_binding;

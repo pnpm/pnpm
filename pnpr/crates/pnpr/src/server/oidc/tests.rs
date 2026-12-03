@@ -295,6 +295,7 @@ async fn a_ui_sign_in_hands_the_token_only_to_the_browser_and_flow_that_signed_i
             token: token.to_string(),
             expires: jiff::Timestamp::now().as_second() + 60,
             returns_to: LoginReturn::Ui,
+            ended: Vec::new(),
         };
         let landed = signed_in(&oidc, flow, session);
         assert!(landed.status().is_redirection());

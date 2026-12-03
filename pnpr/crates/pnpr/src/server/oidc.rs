@@ -473,7 +473,15 @@ async fn finish_sign_in(
         Ok((user.user_id, name))
     }
     .await;
-    let (id, name) = match verified {
+    let stored = match verified {
+        Ok(account) => {
+            super::session_store::store_session(state, &session.token, session.ended.clone())
+                .await
+                .map(|()| account)
+        }
+        Err(err) => Err(err),
+    };
+    let (id, name) = match stored {
         Ok(account) => account,
         Err(err) => {
             state.inner.identity.oidc.revoke_session(&session.token);

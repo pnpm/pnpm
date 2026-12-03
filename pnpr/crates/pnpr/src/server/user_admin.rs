@@ -140,12 +140,12 @@ async fn set_user_password(
         };
         let changed = auth.change_password(&path.id, &password).await;
         if let Err(error) = &changed {
-            state.inner.identity.oidc.revoke_committed_password_sessions(error);
+            super::session_store::end_committed_password_sessions(&state, error).await;
         }
         if changed? == PasswordChange::NoSuchUser {
             return Err(RegistryError::NotFound);
         }
-        state.inner.identity.oidc.revoke_user_sessions(&path.id);
+        super::session_store::end_account_sessions(&state, &path.id).await?;
         let actor = crate::audit::Actor::of(&identity);
         crate::audit!(
             actor,
@@ -172,7 +172,7 @@ async fn delete_user(
             .await?
             .unwrap_or_else(|| format!("deleted:{}", path.id));
         let removed = auth.users.delete_user(&path.id).await?;
-        state.inner.identity.oidc.revoke_user_sessions(&path.id);
+        super::session_store::end_account_sessions(&state, &path.id).await?;
         let revoked_total = auth.revoke_all_tokens(&path.id).await?;
         {
             let _reload = state.inner.identity.managed.reload.lock().await;
