@@ -226,6 +226,10 @@ impl TarjanWalk {
         self.discover(root);
         #[cfg(creusot)]
         proof_assert! { rooted_reaching(*self, adjacency@, removed@, root@); self.reaching(adjacency@, removed@) };
+        #[cfg(creusot)]
+        proof_assert! { self.components_strong(adjacency@, removed@) };
+        #[cfg(creusot)]
+        proof_assert! { self.finished_settled(adjacency@, removed@) };
         #[cfg_attr(creusot, invariant(self.walking(adjacency@, removed@)))]
         #[cfg_attr(creusot, invariant(before.discovered_within(*self)))]
         #[cfg_attr(creusot, invariant(self.discovery@[root@]@ != none()))]
@@ -340,17 +344,33 @@ impl TarjanWalk {
         if removed[to] {
             return;
         }
+        #[cfg(creusot)]
+        let before = snapshot!(*self);
         if self.discovery[to] == StronglyConnectedComponents::NONE {
-            #[cfg(creusot)]
-            let before = snapshot!(*self);
             self.discover(to);
             #[cfg(creusot)]
             proof_assert! {
                 forall<depth> 0 <= depth && depth < before.frames@.len() ==>
                     self.frames@[depth] == before.frames@[depth]
             };
+            #[cfg(creusot)]
+            proof_assert! {
+                forall<other> 0 <= other && other < before.node_count()
+                    && self.on_stack@[other] && !self.framed(other) ==>
+                        before.on_stack@[other] && !before.framed(other)
+            };
+            #[cfg(creusot)]
+            proof_assert! { self.low_links_nested() };
+            #[cfg(creusot)]
+            proof_assert! { self.finished_low() };
         } else if self.on_stack[to] {
             self.low_link[node] = self.low_link[node].min(self.discovery[to]);
+            #[cfg(creusot)]
+            proof_assert! { lowered(before.low_link@, self.low_link@, node@, before.discovery@[to@]@) };
+            #[cfg(creusot)]
+            proof_assert! { self.low_links_nested() };
+            #[cfg(creusot)]
+            proof_assert! { self.finished_low() };
         }
     }
 

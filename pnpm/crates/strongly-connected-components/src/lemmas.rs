@@ -184,6 +184,12 @@ pub fn reaches_step(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, from: Int, b
     }
 }
 
+/// A walk's first `len` nodes are a walk.
+#[logic]
+#[requires(walks(adjacency, removed, path) && 0 < len && len <= path.len())]
+#[ensures(walks(adjacency, removed, path.subsequence(0, len)))]
+pub fn walk_prefix(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, path: Seq<Int>, len: Int) {}
+
 /// A node reaches the end of any walk that starts at a node it reaches.
 #[logic]
 #[requires(well_formed(adjacency, removed) && walks(adjacency, removed, path))]
@@ -194,6 +200,7 @@ pub fn reaches_along(adjacency: Seq<Vec<usize>>, removed: Seq<bool>, from: Int, 
     pearlite! {
         if path.len() > 1 {
             let last = path.len() - 1;
+            walk_prefix(adjacency, removed, path, last);
             reaches_along(adjacency, removed, from, path.subsequence(0, last));
             let edge = such_that(|edge: Int| 0 <= edge && edge < adjacency[path[last - 1]]@.len()
                 && adjacency[path[last - 1]]@[edge]@ == path[last]);
@@ -322,6 +329,7 @@ pub(crate) fn finishing_keeps_components_strong(
     pearlite! {
         if before.low_link@[root] == before.discovery@[root] {
             reaching_closed(adjacency, removed);
+            reaching_parts(before, adjacency, removed);
             stacked_discoveries_differ(before);
             back_to_root(before, adjacency, removed, root, before.next_discovery@)
         } else {
@@ -356,6 +364,8 @@ pub(crate) fn following_keeps_reaching(
         removed@[to@] || forall<depth> 0 <= depth && depth < before.frames@.len() ==>
             reaches(adjacency@, removed@, before.frames@[depth].0@, to@)
     };
+    proof_assert! { after.frames_reach(adjacency@, removed@) };
+    proof_assert! { after.low_links_reached(adjacency@, removed@) };
 }
 
 /// Finishing the top frame keeps every frame reaching what was discovered
@@ -375,6 +385,8 @@ pub(crate) fn finishing_keeps_reaching(
     node: usize,
 ) {
     proof_assert! { reaching_closed(adjacency@, removed@); reach_closed(adjacency@, removed@) };
+    proof_assert! { after.frames_reach(adjacency@, removed@) };
+    proof_assert! { after.low_links_reached(adjacency@, removed@) };
 }
 
 /// A walk that has only discovered `root` reaches what it should.
@@ -459,6 +471,10 @@ pub(crate) fn follow_keeps_walking(
             || (after.frames@.len() == before.frames@.len() + 1
                 && after.frames@[before.frames@.len()].0 == to)
     };
+    proof_assert! { after.frames_settled(adjacency@, removed@, false) };
+    proof_assert! { after.finished_settled(adjacency@, removed@) };
+    proof_assert! { after.frames_within(adjacency@, 0) };
+    proof_assert! { after.components_ordered(adjacency@, removed@) };
 }
 
 /// Closing the top frame keeps every edge the walk has looked at settled,
