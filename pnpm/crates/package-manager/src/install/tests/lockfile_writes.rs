@@ -296,6 +296,7 @@ pub(super) async fn context_log_reflects_current_lockfile_after_first_install() 
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
         "settings:"
+        "  addMissingPeerTypes: true"
         "  autoDedupe: false"
         "  autoInstallPeers: true"
         "  dedupeInjectedDeps: true"
@@ -509,6 +510,7 @@ async fn hoisted_node_linker_empty_lockfile_writes_modules_yaml() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
         "settings:"
+        "  addMissingPeerTypes: true"
         "  autoDedupe: false"
         "  autoInstallPeers: true"
         "  dedupeInjectedDeps: true"

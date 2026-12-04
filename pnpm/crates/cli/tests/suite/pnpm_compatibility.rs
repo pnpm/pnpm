@@ -316,7 +316,12 @@ fn install_then_compare_gvs(
         .to_path_buf();
     eprintln!("Converting pnpm's v9 lockfile to v13 before frozen GVS install...");
     pacquet_in(&pacquet_dir)
-        .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
+        .with_args([
+            "install",
+            "--lockfile-only",
+            "--no-frozen-lockfile",
+            "--config.add-missing-peer-types=false",
+        ])
         .assert()
         .success();
 

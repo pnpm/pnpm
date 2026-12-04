@@ -404,7 +404,7 @@ fn large_lockfile(tail: Option<&str>) -> String {
     const COMMENT_LINE: &str =
         "# padding padding padding padding padding padding padding padding\n";
     let mut lockfile = String::from(
-        "lockfileVersion: '9.0'\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
+        "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
     );
     let target = 17 * 1024 * 1024;
     lockfile.reserve(target + COMMENT_LINE.len());
@@ -604,6 +604,7 @@ fn setup_changed_lockfile_with_outdated_registry_keys()
 const WORK_FOO_LOCKFILE: &str = "lockfileVersion: '9.0'
 
 settings:
+  addMissingPeerTypes: true
   autoDedupe: false
   autoInstallPeers: true
   dedupeInjectedDeps: true
@@ -634,6 +635,7 @@ snapshots:
 const FOO_LOCKFILE_WITH_UNREACHABLE_BAR_AND_EXTENSION: &str = "lockfileVersion: '9.0'
 
 settings:
+  addMissingPeerTypes: true
   autoDedupe: false
   autoInstallPeers: true
   dedupeInjectedDeps: true
