@@ -3,18 +3,14 @@
 // Arguments go to each run, so `--no-cache` and `--replay` work as they do
 // on `cargo creusot` itself.
 //
-// A run fails unless it proved every Coma file it generated for the member.
-// `cargo creusot` exits 0 with a warning when why3find cannot read the files,
-// as with a Why3 whose plugins came from another build, so its exit status
-// alone would pass a run that proved nothing.
+// A run fails unless it proved every Coma file it generated for the member,
+// since `cargo creusot` exits 0 when why3find cannot read the files.
 //
-// A run also fails when rustc warns about a crate it builds. Clippy and Dylint
-// build without `cfg(creusot)`, so rustc's own lints in this build are the one
-// automatic check the code that exists only under that cfg gets. The run reads
-// cargo's summary of each crate's warnings, which cargo repeats from its cache
-// for a crate it does not rebuild, rather than passing `-D warnings`: a change
-// to `RUSTFLAGS` rebuilds every crate in `target/creusot`, and a `cargo
-// creusot` run without that flag in between would rebuild them again.
+// A run also fails when rustc warns about a crate it builds, the one lint
+// check the code under `cfg(creusot)` gets. It reads cargo's per-crate warning
+// summary, which cargo repeats for a crate it does not rebuild. `-D warnings`
+// would change `RUSTFLAGS` and rebuild `target/creusot` after every plain
+// `cargo creusot` run.
 //
 // `cargo creusot` builds with the nightly its release pins, which only
 // rustup's `cargo` selects, so rustup's proxies go first on `PATH` as in

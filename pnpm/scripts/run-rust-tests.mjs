@@ -5,7 +5,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// The variables pnpm reads as proxy settings, in any case.
+// The proxy variables pnpm reads, compared in lower case.
 const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
 
 /**

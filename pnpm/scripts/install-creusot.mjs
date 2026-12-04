@@ -91,7 +91,6 @@ export function dataHome (env = process.env, home = os.homedir()) {
   return path.join(home, '.local', 'share', 'creusot')
 }
 
-// Where rustup keeps its toolchains, by the rules it follows.
 export function rustupHome (env = process.env, home = os.homedir()) {
   return env.RUSTUP_HOME || path.join(home, '.rustup')
 }
@@ -194,8 +193,7 @@ async function installRelease (downloads, data) {
   }
 }
 
-// Install the nightly's components into a new directory, then put it where
-// rustup looks for the toolchain, in place of whatever was there.
+// Replaces rustup's directory for the nightly with the pinned components.
 async function installNightly (downloads) {
   const toolchains = path.join(rustupHome(), 'toolchains')
   const toolchain = path.join(toolchains, NIGHTLY.toolchain)

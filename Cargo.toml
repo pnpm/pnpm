@@ -185,9 +185,7 @@ cargo-util-schemas = { version = "0.15.0" }
 jiff = { version = "1.1.0" }
 console = { version = "0.16.6" }
 core-foundation = { version = "0.10.1" }
-# Specifications for the Creusot verifier. Every dependent declares it under
-# `[target.'cfg(creusot)'.dependencies]`, so it is compiled only by
-# `cargo creusot` and never reaches a shipped build.
+# Declared only under `[target.'cfg(creusot)'.dependencies]`. See `pnpm/VERIFICATION.md`.
 creusot-std = { version = "0.15.0" }
 crossterm = { version = "0.29.0" }
 dashmap = { version = "7.0.0-rc2" }
@@ -381,9 +379,7 @@ allow_branch = "main"
 # entry tells stable `cargo check` that the cfg name is expected even
 # though it's never set off-dylint.
 #
-# `cfg(creusot)` is set by `cargo creusot` alone. It gates the Creusot
-# specifications and the `creusot-std` dependency, so an ordinary build
-# compiles neither. See `pnpm/VERIFICATION.md`.
+# `cfg(creusot)` is set by `cargo creusot` alone. See `pnpm/VERIFICATION.md`.
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(dylint_lib, values("perfectionist"))', 'cfg(creusot)'] }
 
