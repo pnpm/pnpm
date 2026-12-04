@@ -381,3 +381,12 @@ fn a_c_library_may_follow_the_command() {
         pairs(&[("linux-amd64-glibc", "tool-gnu-linux-amd64.tar.gz")]),
     );
 }
+
+#[test]
+fn a_word_that_starts_with_gnu_may_name_a_tool() {
+    let release = release("v1", &["tool-linux-arm64.tar.gz", "tool-gnuplot-linux-amd64.tar.gz"]);
+    assert_eq!(
+        chosen(&release, tool("repo", "tool")),
+        pairs(&[("linux-arm64", "tool-linux-arm64.tar.gz")]),
+    );
+}
