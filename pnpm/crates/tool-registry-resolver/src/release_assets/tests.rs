@@ -355,7 +355,11 @@ fn an_asset_named_after_the_command_for_another_system_is_counted() {
 /// build of it.
 #[test]
 fn only_a_build_named_after_the_command_is_counted() {
-    for other in ["tool-v1.2.3-source.tar.gz", "tool-v1.2.3-windows-x64-installer.zip"] {
+    for other in [
+        "tool-v1.2.3-source.tar.gz",
+        "tool-v1.2.3-linux-source.tar.gz",
+        "tool-v1.2.3-windows-x64-installer.zip",
+    ] {
         let release = release("v1.2.3", &[other, "tool-bin-linux-amd64.tar.gz"]);
         assert_eq!(
             chosen(&release, tool("tool", "tool")),

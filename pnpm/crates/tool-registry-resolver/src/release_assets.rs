@@ -186,16 +186,20 @@ fn is_named_after(name: &str, command: &str) -> bool {
             .is_some_and(|word| !is_name_word(word))
 }
 
-/// Whether `name` is a build of the tool for a system, one pnpm locks tools
-/// for or not. A source archive names no system, and an installer is not
-/// the tool.
+/// Whether `name` is a build of the tool: it names a system and an
+/// architecture, ones pnpm locks tools for or not, and is not an installer.
+/// A source archive names no architecture.
 fn is_build(name: &str, tool_names: ToolNames<'_>) -> bool {
     let text = platform_text(name, tool_names);
     let tokens = Tokens::of(&text);
-    !tokens.has_any(&INSTALLERS)
-        && [&LINUX[..], &DARWIN, &WINDOWS, &OTHER_SYSTEMS]
+    let names_any = |lists: &[&[&str]]| {
+        lists
             .iter()
-            .any(|systems| tokens.has_any(systems))
+            .any(|words| tokens.has_any(words))
+    };
+    !tokens.has_any(&INSTALLERS)
+        && names_any(&[&LINUX, &DARWIN, &WINDOWS, &OTHER_SYSTEMS])
+        && names_any(&[&AMD64, &ARM64, &UNIVERSAL, &OTHER_ARCHITECTURES])
 }
 
 /// Whether `token` may be a word of a tool's name: not a version, a
