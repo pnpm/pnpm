@@ -32,10 +32,8 @@ use std::{
 const TSCONFIG_FILE_NAME: &str = "tsconfig.json";
 
 impl AddOptions<'_> {
-    /// These options for an add into the project at `project_dir`.
-    ///
-    /// An unset [`Self::save_types`] turns on when `project_dir` or the
-    /// workspace root holds a `tsconfig.json`.
+    /// These options for an add into the project at `project_dir`, with
+    /// [`Self::save_types`] resolved.
     pub(super) fn for_project(self, project_dir: &Path) -> Self {
         let save_types = self.save_types.unwrap_or_else(|| {
             has_tsconfig(project_dir)
