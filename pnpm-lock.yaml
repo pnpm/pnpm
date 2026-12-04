@@ -234,10 +234,6 @@ snapshots:
 					"specifier": "^5.0.0",
 					"version": "5.0.0",
 				},
-				"node-gyp": {
-					"specifier": "^12.3.0",
-					"version": "12.3.0",
-				},
 				"npm-packlist": "10.0.4",
 				"playwright-core": {
 					"specifier": "^1.65.2",
@@ -279,7 +275,6 @@ snapshots:
 			"@yarnpkg/pnp@4.1.8": "5679b75f737d6a035d80ca67056cd14f6c4e45a200f902fe8a992128702605a2",
 			"graceful-fs@^4.2.11": "68ebc232025360cb3dcd3081f4067f4e9fc022ab6b6f71a3230e86c7a5b337d1",
 			"minimatch@10.2.6": "931dada362da5b2adb6b28071d6452a1597f89c79c46ad1cfc82359bea17d8f2",
-			"node-gyp@12.3.0": "873b3523086a96bbb772a2902d84162a394420c6ea5d33601a858fa80c239724",
 			"normalize-registry-url@2.0.1": "e80227ac379f28c9f982c0588f5dfbcd517912bdd3a5c77a75e944c328fd8932",
 			"picomatch@2.3.2": "ff42fd927db2cb7dbc4c5e30218fe750dd472369dc9747d41e5b47a6b0f6836f",
 			"picomatch@4.0.7": "458f9ff4508e0dbee543e69ef85f4fabbdd5f1fd1fe1d110f98f73d5ed5862f9",
@@ -340,7 +335,6 @@ snapshots:
 		"pnpm/npm/pnpm": {
 			"dependencies": {
 				"get-pnpm": "workspace:~",
-				"node-gyp": "catalog:",
 			},
 			"devDependencies": {
 				"nm-prune": "catalog:",
@@ -6055,24 +6049,6 @@ snapshots:
 				"meow": "9.0.0",
 				"pretty-bytes": "4.0.2",
 				"walk-filtered": "0.9.3",
-			},
-		},
-
-		"node-gyp@12.3.0": {
-			"integrity": "sha512-QNcUWM+HgJplcPzBvFBZ9VXacyGZ4+VTOb80PwWR+TlVzoHbRKULNEzpRsnaoxG3Wzr7Qh7BYxGDU3CbKib2Yg==",
-			"engines": {"node": "^20.17.0 || >=22.9.0"},
-			"hasBin": true,
-			"dependencies": {
-				"env-paths": "2.2.1",
-				"exponential-backoff": "3.1.3",
-				"graceful-fs": "4.2.12",
-				"nopt": "9.0.0",
-				"proc-log": "6.1.0",
-				"semver": "7.8.6",
-				"tar": "8.0.5",
-				"tinyglobby": "0.2.17",
-				"undici": "7.30.2",
-				"which": "6.0.1",
 			},
 		},
 

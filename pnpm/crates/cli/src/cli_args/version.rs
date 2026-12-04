@@ -412,7 +412,6 @@ fn run_version_lifecycle_hook<Reporter: pnpm_reporter::Reporter>(
         environment: super::run::script_environment(config, init_cwd, &extra_env),
         execution: pnpm_executor::ScriptExecutionOptions {
             extra_bin_paths: &config.extra_bin_paths,
-            node_gyp_bin: pnpm_executor::bundled_node_gyp_bin(),
             shell: script_shell.as_deref(),
             shell_emulator: config.shell_emulator,
             wd_bin_dir: Some(&bin_dir),

@@ -11,12 +11,11 @@
 // Corepack installs no dependencies and runs no lifecycle scripts, so the
 // `@pnpm/exe.<target>` package that carries the binary is absent and
 // `install.js` never ran. The binary is therefore downloaded on first use and
-// kept next to this wrapper — where the native binary also finds the `dist/`
-// payload it ships node-gyp in. The placeholder's installs usually do carry
+// kept next to this wrapper. The placeholder's installs usually do carry
 // that package, and the binary is taken from there.
 //
 // The download itself is `get-pnpm`, the installer in ../../get-pnpm,
-// which already knows how to verify one; it travels in that same `dist/`
+// which already knows how to verify one; it travels in the wrapper's `dist/`
 // payload, and reads the registry, credentials, and signing keys from pnpm's
 // and Corepack's config.
 import { spawn, spawnSync } from 'node:child_process'
@@ -47,7 +46,7 @@ await run(await nativeBinary())
 
 async function run (binary) {
   const args = process.argv.slice(2)
-  const env = childEnv(binary) ?? process.env
+  const env = process.env
   // Keep the caller's PID and foreground group so both PID-directed and
   // terminal signals reach the binary exactly once.
   if (isMainThread && typeof process.execve === 'function' && !['win32', 'os400'].includes(process.platform)) {
@@ -98,27 +97,6 @@ async function run (binary) {
   process.exitCode = result.signal == null
     ? result.status ?? 1
     : 128 + (os.constants.signals[result.signal] ?? 0)
-}
-
-function childEnv (binary) {
-  // Binaries beside the wrapper can discover the payload on their own.
-  if (path.dirname(binary) === wrapperDir) return undefined
-  const binDir = path.join(wrapperDir, 'dist', 'node-gyp-bin')
-  const wrapper = path.join(binDir, process.platform === 'win32' ? 'node-gyp.cmd' : 'node-gyp')
-  const entry = path.join(wrapperDir, 'dist', 'node_modules', 'node-gyp', 'bin', 'node-gyp.js')
-  if (binDir.includes(path.delimiter) ||
-      fs.statSync(wrapper, { throwIfNoEntry: false })?.isFile() !== true ||
-      fs.statSync(entry, { throwIfNoEntry: false })?.isFile() !== true) return undefined
-
-  const env = { ...process.env }
-  const envKey = (name) => process.platform === 'win32'
-    ? Object.keys(env).find(key => key.toLowerCase() === name.toLowerCase()) ?? name
-    : name
-  const pathKey = envKey('PATH')
-  const nodeGypKey = envKey('npm_config_node_gyp')
-  env[pathKey] = env[pathKey] ? `${binDir}${path.delimiter}${env[pathKey]}` : binDir
-  env[nodeGypKey] ||= entry
-  return env
 }
 
 async function runUnix (binary, args, env, wasInterrupted) {

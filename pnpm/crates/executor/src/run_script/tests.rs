@@ -196,13 +196,11 @@ fn run_with_output(
             init_cwd: pkg_root,
             node_execpath: None,
             npm_execpath: None,
-            node_gyp_path: None,
             user_agent: None,
             extra_env,
         },
         execution: crate::ScriptExecutionOptions {
             extra_bin_paths: &[],
-            node_gyp_bin: None,
             shell: None,
             shell_emulator: false,
             wd_bin_dir: None,

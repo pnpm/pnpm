@@ -484,7 +484,7 @@ fn prepare_lifecycle_path(
         opts.pkg_root,
         opts.execution.wd_bin_dir,
         original_path.as_ref(),
-        opts.execution.node_gyp_bin,
+        crate::node_gyp_shim::configured_bin(&built.env),
         opts.execution.extra_bin_paths,
     );
 

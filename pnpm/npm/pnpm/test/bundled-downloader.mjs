@@ -1,5 +1,5 @@
 // The entry point loads get-pnpm from the wrapper's `dist/node_modules`, where
-// scripts/bundle-node-gyp.mjs puts it and its dependencies for the release. A
+// scripts/bundle-downloader.mjs puts it and its dependencies for the release. A
 // fixture that runs the entry point stands in for that.
 import fs from 'node:fs'
 import { createRequire } from 'node:module'

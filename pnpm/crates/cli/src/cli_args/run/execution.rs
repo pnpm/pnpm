@@ -493,7 +493,6 @@ pub(in super::super) fn run_stage(
             extra_bin_paths: &crate::ecosystem_install::execution_paths(
                 ctx.config, ctx.dir, ctx.dir,
             ),
-            node_gyp_bin: None,
             shell: ctx.config.script_shell.as_deref().map(Path::new),
             shell_emulator: ctx.config.shell_emulator,
             wd_bin_dir: Some(&modules_bin_dir),

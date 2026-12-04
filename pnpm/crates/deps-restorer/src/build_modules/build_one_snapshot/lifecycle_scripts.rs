@@ -116,13 +116,11 @@ pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(
             init_cwd: context.directories.lockfile_dir,
             node_execpath: None,
             npm_execpath: None,
-            node_gyp_path: pnpm_executor::bundled_node_gyp_entry(),
             user_agent: Some(context.scripts.user_agent),
             extra_env: context.scripts.extra_env,
         },
         execution: pnpm_executor::ScriptExecutionOptions {
             extra_bin_paths,
-            node_gyp_bin: pnpm_executor::bundled_node_gyp_bin(),
             shell: context.scripts.shell,
             shell_emulator: context.scripts.shell_emulator,
             wd_bin_dir: None,

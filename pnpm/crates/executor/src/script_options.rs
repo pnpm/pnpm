@@ -18,12 +18,6 @@ pub struct ScriptEnvironment<'a> {
     /// the package manager. When `None`, `std::env::current_exe()`
     /// is used.
     pub npm_execpath: Option<&'a Path>,
-    /// `node-gyp` entry point written into `npm_config_node_gyp`.
-    /// `None` leaves the variable unset, which is what pnpm does: the
-    /// wrapper found through the `node_gyp_bin` execution option reads
-    /// this variable and falls back to the shipped copy when it is
-    /// unset, so setting it here would override a user's own choice.
-    pub node_gyp_path: Option<&'a Path>,
     /// Value written into `npm_config_user_agent`. Caller-supplied
     /// (typically `"pnpm/<version>"`); `None` skips the stamp.
     pub user_agent: Option<&'a str>,
@@ -33,11 +27,6 @@ pub struct ScriptEnvironment<'a> {
 #[derive(Clone, Copy)]
 pub struct ScriptExecutionOptions<'a> {
     pub extra_bin_paths: &'a [PathBuf],
-    /// Directory holding the shipped `node-gyp` wrapper, prepended to
-    /// `PATH` so install scripts that shell out to `node-gyp` resolve
-    /// it. Supplied by [`crate::bundled_node_gyp_bin`]; `None` when
-    /// nothing was shipped beside the executable.
-    pub node_gyp_bin: Option<&'a Path>,
     /// Custom shell from `scriptShell` config (e.g. `bash`,
     /// `/usr/local/bin/bash`). `None` means the platform default
     /// that [`crate::select_shell`] picks.

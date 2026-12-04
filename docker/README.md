@@ -21,7 +21,7 @@ Based on `debian:stable-slim` with the pnpm standalone binary. Node.js is **not*
 
 The `-alpine` tags are based on `alpine:3.24` and contain the musl build of pnpm in `/opt/pnpm`. They are published for pnpm 12 and later.
 
-To add pnpm to an existing image, such as `node:<version>-alpine`, copy the whole directory. The `dist` directory next to the binary holds the bundled `node-gyp`:
+To add pnpm to an existing image, such as `node:<version>-alpine`, copy the whole directory. This includes the command aliases.
 
 ```dockerfile
 FROM node:24-alpine

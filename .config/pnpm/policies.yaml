@@ -91,18 +91,13 @@ overrides:
     lodash@>=4.0.0 <=4.17.22: '^4.17.23'
     minimatch@>=7.0.0 <7.4.7: '^7.4.7'
     minimatch@>=9.0.0 <10.0.0: '^10.2.4'
-    # CVE-2026-84947: no undici 6 release has the fix. node-gyp 12 only uses
-    # undici's EnvHttpProxyAgent, which undici 7 keeps. undici 7 needs a global
-    # File, which .config/pnpm/patches/node-gyp@12.3.0.patch adds on Node.js 18.
+    # CVE-2026-84947 has no fix in undici 6.
     node-gyp@12>undici: 'catalog:'
-    # node-gyp 11 shares the node-gyp 12 that is patched for tar 8.
     '@pnpm/npm-lifecycle>node-gyp': 'catalog:'
     request: npm:postman-request@2.88.1-postman.40
     semver@<7.5.2: 'catalog:'
     socks@2: 'catalog:'
-    # tar 7 has advisories that only tar 8 fixes. node-gyp is its only user
-    # that imports it, and .config/pnpm/patches/node-gyp@12.3.0.patch moves it
-    # to the tar 8 API.
+    # tar 7 has advisories that only tar 8 fixes.
     tar@<8.0.2: '^8.0.4'
     tmp@<=0.2.3: '>=0.2.4'
 

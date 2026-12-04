@@ -189,14 +189,7 @@ fn request_colors(child_env: &mut HashMap<String, String>, output: ScriptOutput<
 fn child_env(opts: &RunScript<'_>) -> HashMap<String, String> {
     let parent_env: HashMap<String, String> = env::vars().collect();
     let env_opts = EnvOptions {
-        environment: crate::ScriptEnvironment {
-            init_cwd: opts.environment.init_cwd,
-            node_execpath: opts.environment.node_execpath,
-            npm_execpath: opts.environment.npm_execpath,
-            node_gyp_path: opts.environment.node_gyp_path,
-            user_agent: opts.environment.user_agent,
-            extra_env: opts.environment.extra_env,
-        },
+        environment: opts.environment,
         stage: opts.invocation.stage,
         script: opts.invocation.script,
         pkg_root: opts.pkg_root,
@@ -214,7 +207,7 @@ fn child_env(opts: &RunScript<'_>) -> HashMap<String, String> {
         opts.pkg_root,
         opts.execution.wd_bin_dir,
         original_path.as_ref(),
-        crate::bundled_node_gyp_bin(),
+        crate::node_gyp_shim::configured_bin(&built.env),
         opts.execution.extra_bin_paths,
     );
 

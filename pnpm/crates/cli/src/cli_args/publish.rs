@@ -370,7 +370,6 @@ fn run_publish_scripts<Reporter: self::Reporter>(
         environment: super::run::script_environment(config, dir, &config.extra_env),
         execution: pnpm_executor::ScriptExecutionOptions {
             extra_bin_paths: &config.extra_bin_paths,
-            node_gyp_bin: pnpm_executor::bundled_node_gyp_bin(),
             shell: None,
             shell_emulator: false,
             wd_bin_dir: None,

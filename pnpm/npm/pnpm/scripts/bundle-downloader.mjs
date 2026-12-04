@@ -1,31 +1,3 @@
-// Builds the `dist/` payload that ships beside the native binary in the `pnpm`
-// and `@pnpm/exe` wrapper packages:
-//
-//     pnpm/npm/pnpm
-//     ├── dist
-//     │   ├── node-gyp-bin       <- wrappers put on a lifecycle script's PATH
-//     │   │   ├── node-gyp
-//     │   │   └── node-gyp.cmd
-//     │   └── node_modules
-//     │       ├── get-pnpm       <- downloads the binary for bin/pnpm.mjs
-//     │       └── node-gyp       <- the frozen tree, plus its dependencies
-//     ├── pnpm                   <- the native binary, placed by install.js
-//     └── package.json
-//
-// pnpm ships node-gyp so packages whose install scripts shell out to it build
-// out of the box, and get-pnpm so the Corepack entry point can fetch the native
-// binary Corepack does not install. Both are the wrapper's production
-// dependencies, deployed by `pnpm deploy` against this repo's lockfile, so they
-// are frozen and reviewed per pnpm release rather than resolved on the user's
-// machine. get-pnpm is the workspace package in pnpm/npm/get-pnpm, so a pnpm
-// release ships its source as of that release — see pnpm/crates/executor/src/bundled_node_gyp.rs for node-gyp's
-// runtime half, and pnpm/npm/pnpm/bin/pnpm.mjs for get-pnpm's. The wrapper
-// depends on it as `workspace:~`, not `workspace:*`: an exact range would make
-// every get-pnpm release force a pnpm release too.
-//
-// The TypeScript CLI builds the same payload for its own package, and both
-// read the node-gyp version from the `node-gyp` catalog entry.
-
 import { execFileSync } from 'node:child_process'
 import console from 'node:console'
 import fs from 'node:fs'
@@ -38,9 +10,7 @@ const REPO_ROOT = path.resolve(PNPM_ROOT, '../../..')
 const DEPLOY_DIR = path.join(PNPM_ROOT, 'temp-deploy')
 const DIST_DIR = path.join(PNPM_ROOT, 'dist')
 
-const NODE_GYP_BIN_SRC = path.join(PNPM_ROOT, 'node-gyp-bin')
-
-function deployNodeGyp () {
+function deployDownloader () {
   fs.rmSync(DEPLOY_DIR, { recursive: true, force: true })
 
   // get-pnpm is a workspace package, and the deploy injects its packed files,
@@ -74,8 +44,6 @@ function deployNodeGyp () {
   for (const stateFile of ['node_modules/.pnpm', 'node_modules/.modules.yaml']) {
     fs.rmSync(path.join(DEPLOY_DIR, stateFile), { recursive: true, force: true })
   }
-  // nm-prune keeps source maps, and a dependency's are dead weight in every
-  // distribution channel — they outnumber the code they map in `tar`.
   removeSourceMaps(path.join(DEPLOY_DIR, 'node_modules'))
 
   fs.rmSync(DIST_DIR, { recursive: true, force: true })
@@ -95,33 +63,10 @@ function removeSourceMaps (dir) {
   }
 }
 
-function copyNodeGypBin () {
-  const dest = path.join(DIST_DIR, 'node-gyp-bin')
-  fs.cpSync(NODE_GYP_BIN_SRC, dest, { recursive: true })
-  // pnpm pack normalizes modes to 0644 unless publishConfig.executableFiles
-  // lists the file; the mode here is what that listing preserves.
-  for (const wrapper of fs.readdirSync(dest)) {
-    fs.chmodSync(path.join(dest, wrapper), 0o755)
-  }
-}
-
-// The payload is only useful if a lifecycle script can actually reach node-gyp
-// through it, and if the Corepack entry point can reach get-pnpm. A silently
-// incomplete dist/ would ship a PATH entry that resolves nothing and a pnpm
-// that cannot fetch its own binary, which is worse than shipping none at all.
 function verifyPayload () {
-  const required = [
-    path.join(DIST_DIR, 'node-gyp-bin', 'node-gyp'),
-    path.join(DIST_DIR, 'node-gyp-bin', 'node-gyp.cmd'),
-    path.join(DIST_DIR, 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
-    // The Corepack entry point loads its downloader from here.
-    path.join(DIST_DIR, 'node_modules', 'get-pnpm', 'lib', 'index.js'),
-  ]
-  const missing = required.filter((file) => !fs.existsSync(file))
-  if (missing.length > 0) {
-    throw new Error(
-      `The dist/ payload is incomplete; missing:\n${missing.map((file) => `  ${file}`).join('\n')}`
-    )
+  const entry = path.join(DIST_DIR, 'node_modules', 'get-pnpm', 'lib', 'index.js')
+  if (!fs.statSync(entry, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`Missing bundled downloader: ${entry}`)
   }
   // A symlink never reaches a consumer: `pnpm pack` drops it from the tarball
   // without a warning, so it would leave the same hole as a missing file.
@@ -141,7 +86,6 @@ function findSymlinks (dir) {
   })
 }
 
-deployNodeGyp()
-copyNodeGypBin()
+deployDownloader()
 verifyPayload()
-console.log(`Bundled node-gyp and get-pnpm into ${DIST_DIR}`)
+console.log(`Bundled get-pnpm into ${DIST_DIR}`)
