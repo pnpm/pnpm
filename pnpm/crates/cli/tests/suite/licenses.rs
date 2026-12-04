@@ -422,6 +422,7 @@ snapshots:
     )
     .expect("write lockfile");
 
+    assert_eq!(listed_names(workspace.path(), &["licenses", "list", "--json"]), ["alpha", "zeta"]);
     let project_dir = workspace.path().join("bar");
     assert_eq!(listed_names(&project_dir, &["licenses", "list", "--json"]), ["zeta"]);
     assert_eq!(

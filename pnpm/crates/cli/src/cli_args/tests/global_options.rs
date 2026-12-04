@@ -463,7 +463,9 @@ fn recursive_by_default_command_is_promoted_inside_workspace() {
     let workspace = tempfile::tempdir().expect("creates workspace");
     std::fs::write(workspace.path().join("pnpm-workspace.yaml"), "packages: []\n")
         .expect("writes workspace manifest");
-    for command in ["install", "dedupe", "prune", "import", "list", "why", "peers"] {
+    for command in
+        ["install", "outdated", "update", "dedupe", "prune", "import", "list", "why", "peers"]
+    {
         let mut parsed = CliArgs::try_parse_from([
             "pacquet",
             "--dir",
@@ -532,7 +534,7 @@ fn color_accepts_modes_and_boolean_spellings() {
 fn recursive_by_default_command_stays_non_recursive_outside_workspace() {
     let project = tempfile::tempdir().expect("creates project");
     std::fs::write(project.path().join("package.json"), "{}\n").expect("writes package.json");
-    for command in ["dedupe", "prune", "list", "why", "peers"] {
+    for command in ["update", "dedupe", "prune", "list", "why", "peers"] {
         let mut parsed = CliArgs::try_parse_from([
             "pacquet",
             "--dir",
@@ -565,7 +567,7 @@ fn commands_without_recursive_by_default_stay_non_recursive_in_workspace() {
             .path()
             .to_str()
             .expect("UTF-8 path"),
-        "outdated",
+        "rebuild",
     ])
     .expect("parses");
 

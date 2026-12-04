@@ -227,12 +227,12 @@ fn update_workspace_with_latest_is_rejected() {
     drop((root, anchor));
 }
 
-/// An unmatched `--latest` selector is a no-op and must not read or parse
+/// An unmatched single-project `--latest` selector is a no-op and must not read or parse
 /// the workspace catalogs: a malformed catalog config (here, the default
 /// catalog defined through both `catalog:` and `catalogs.default`) does not
 /// make the no-op fail.
 #[test]
-fn update_latest_unmatched_selector_does_not_read_catalogs() {
+fn non_recursive_update_latest_unmatched_selector_does_not_read_catalogs() {
     let (root, workspace, anchor) = setup();
 
     // A valid `catalog:` dependency (so the eager read would have triggered)
@@ -253,7 +253,9 @@ fn update_latest_unmatched_selector_does_not_read_catalogs() {
 
     // The selector matches no direct dependency, so the update returns early
     // without ever reading the (malformed) catalogs.
-    pacquet(&workspace, ["update", "--latest", "not-a-dependency"]).assert().success();
+    pacquet(&workspace, ["--no-recursive", "update", "--latest", "not-a-dependency"])
+        .assert()
+        .success();
 
     drop((root, anchor));
 }

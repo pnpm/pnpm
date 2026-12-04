@@ -8,7 +8,10 @@ Aliases: `up`, `upgrade`
 `pnpm update` updates packages to their latest version based on the specified
 range.
 
-When used without arguments, updates all dependencies.
+When used without arguments, updates all dependencies. Inside a workspace,
+`pnpm update` updates dependencies across all workspace projects by default,
+even when run from a member directory. Use `pnpm --no-recursive update` to update
+only the current project.
 
 ## TL;DR
 

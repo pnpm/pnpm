@@ -454,6 +454,9 @@ impl CliCommand {
         matches!(
             self,
             CliCommand::Install(_)
+                | CliCommand::Update(_)
+                | CliCommand::Outdated(_)
+                | CliCommand::Licenses(_)
                 | CliCommand::Dedupe(_)
                 | CliCommand::Prune(_)
                 | CliCommand::InstallTest(_)

@@ -200,13 +200,16 @@ impl CliArgs {
         // selection discover the project's own subdirectories as if they
         // were workspace projects.
         if !self.workspace.recursive
+            && !self.workspace.no_recursive_from_command_line
             && !self.paths.ignore_workspace
             && !self.command.is_global()
             && self.command.recursive_by_default()
             && let Ok(Some(workspace_dir)) = pnpm_workspace::find_workspace_dir(&dir)
         {
-            if matches!(self.command, CliCommand::List(_) | CliCommand::Ll(_))
-                && dir != resolve_real_dir(&workspace_dir)
+            if matches!(
+                self.command,
+                CliCommand::List(_) | CliCommand::Ll(_) | CliCommand::Licenses(_),
+            ) && dir != resolve_real_dir(&workspace_dir)
             {
                 return;
             }
