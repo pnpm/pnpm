@@ -419,6 +419,7 @@ fn fresh_frozen_input_lockfile_accepts_v13_auto_dedupe_lockfile() {
         "\
 lockfileVersion: '13.0'
 settings:
+  addMissingPeerTypes: true
   autoInstallPeers: true
   excludeLinksFromLockfile: false
   autoDedupe: true
