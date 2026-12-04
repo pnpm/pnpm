@@ -9,10 +9,10 @@ use creusot_std::{
 };
 
 extern_spec! {
-    impl<T> [T] {
+    impl<Element> [Element] {
         #[ensures(result == exists<index> 0 <= index && index < self@.len()
-            && self.deep_model()[index] == x.deep_model())]
-        fn contains(&self, x: &T) -> bool
-            where T: PartialEq + DeepModel;
+            && self.deep_model()[index] == value.deep_model())]
+        fn contains(&self, value: &Element) -> bool
+            where Element: PartialEq + DeepModel;
     }
 }

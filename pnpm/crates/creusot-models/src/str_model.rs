@@ -1,19 +1,6 @@
 //! The [`str`], [`String`] and [`char`] methods the verified crates call.
 
 use crate::utf8::is_boundary;
-use core::{
-    ops::{
-        Index,
-        Range,
-        RangeFrom,
-        RangeTo,
-    },
-    slice::SliceIndex,
-    str::pattern::{
-        Pattern,
-        ReverseSearcher,
-    },
-};
 use creusot_std::{
     logic::{
         Int,
@@ -25,6 +12,19 @@ use creusot_std::{
         logic,
         requires,
         trusted,
+    },
+};
+use std::{
+    ops::{
+        Index,
+        Range,
+        RangeFrom,
+        RangeTo,
+    },
+    slice::SliceIndex,
+    str::pattern::{
+        Pattern,
+        ReverseSearcher,
     },
 };
 
@@ -99,16 +99,16 @@ extern_spec! {
                 && self@ == before@.concat(Seq::singleton(self@[before@.len()])).concat(after@)
                 && free_of(before@, delimiter),
         })]
-        fn split_once<P: Pattern>(&self, delimiter: P) -> Option<(&str, &str)>
-            where P: CharPattern;
+        fn split_once<Delimiter: Pattern>(&self, delimiter: Delimiter) -> Option<(&str, &str)>
+            where Delimiter: CharPattern;
 
         #[ensures(result == (self@.len() > 0 && pat.matches(self@[0])))]
-        fn starts_with<P: Pattern>(&self, pat: P) -> bool
-            where P: CharPattern;
+        fn starts_with<Needle: Pattern>(&self, pat: Needle) -> bool
+            where Needle: CharPattern;
 
         #[ensures(result == !free_of(self@, pat))]
-        fn contains<P: Pattern>(&self, pat: P) -> bool
-            where P: CharPattern;
+        fn contains<Needle: Pattern>(&self, pat: Needle) -> bool
+            where Needle: CharPattern;
 
         #[ensures(result == (self@.len() == 0))]
         fn is_empty(&self) -> bool;
@@ -119,22 +119,22 @@ extern_spec! {
                 && index@ == self@.subsequence(0, at).to_bytes().len()
                 && forall<earlier: Int> earlier < at ==> !occurs_at(self@, pat.text(), earlier),
         })]
-        fn find<P: Pattern>(&self, pat: P) -> Option<usize>
-            where P: TextPattern;
+        fn find<Needle: Pattern>(&self, pat: Needle) -> Option<usize>
+            where Needle: TextPattern;
 
         #[ensures(match result {
             None => !occurs_at(self@, prefix.text(), 0),
             Some(rest) => self@ == prefix.text().concat(rest@),
         })]
-        fn strip_prefix<P: Pattern>(&self, prefix: P) -> Option<&str>
-            where P: TextPattern;
+        fn strip_prefix<Prefix: Pattern>(&self, prefix: Prefix) -> Option<&str>
+            where Prefix: TextPattern;
 
         #[ensures(match result {
             None => !occurs_at(self@, suffix.text(), self@.len() - suffix.text().len()),
             Some(rest) => self@ == rest@.concat(suffix.text()),
         })]
-        fn strip_suffix<P: Pattern>(&self, suffix: P) -> Option<&str>
-            where P: TextPattern, for<'a> P::Searcher<'a>: ReverseSearcher<'a>;
+        fn strip_suffix<Suffix: Pattern>(&self, suffix: Suffix) -> Option<&str>
+            where Suffix: TextPattern, for<'a> Suffix::Searcher<'a>: ReverseSearcher<'a>;
     }
 
     impl String {

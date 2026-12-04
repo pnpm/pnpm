@@ -1,7 +1,6 @@
 //! [`pipe_trait::Pipe`]: each method applies `f` to the receiver, or to
 //! what `as_ref` or `deref` returns for it.
 
-use core::ops::Deref;
 use creusot_std::{
     macros::{
         ensures,
@@ -14,6 +13,7 @@ use creusot_std::{
     },
 };
 use pipe_trait::Pipe;
+use std::ops::Deref;
 
 extern_spec! {
     mod pipe_trait {

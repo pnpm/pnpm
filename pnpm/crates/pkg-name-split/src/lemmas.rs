@@ -28,7 +28,13 @@ use pnpm_creusot_models::{
 #[requires(first.len() == other_first.len())]
 #[ensures(first.ext_eq(other_first))]
 #[ensures(first == other_first)]
-pub fn equal_prefixes<T>(first: Seq<T>, rest: Seq<T>, other_first: Seq<T>, other_rest: Seq<T>) {}
+pub fn equal_prefixes<Element>(
+    first: Seq<Element>,
+    rest: Seq<Element>,
+    other_first: Seq<Element>,
+    other_rest: Seq<Element>,
+) {
+}
 
 /// Two ways of cutting one string whose first parts have as many bytes
 /// cut it in the same place.

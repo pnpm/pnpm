@@ -71,7 +71,7 @@ pub fn chars_before(text: Seq<char>, offset: Int) -> Int {
 }
 
 /// An ASCII byte of `text`'s encoding is the whole of the character
-/// `chars_before` counts to, so the offsets before and after it are
+/// [`chars_before`] counts to, so the offsets before and after it are
 /// boundaries.
 #[logic]
 #[variant(text.len())]
