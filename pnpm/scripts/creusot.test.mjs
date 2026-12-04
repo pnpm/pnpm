@@ -41,6 +41,8 @@ test('expects proofs unless the arguments stop cargo creusot before proving', ()
   assert.equal(expectsProofs(['--no-cache']), true)
   assert.equal(expectsProofs(['--only', 'coma']), false)
   assert.equal(expectsProofs(['--only=coma']), false)
+  assert.equal(expectsProofs(['--only', 'prove']), true)
+  assert.equal(expectsProofs(['--only=prove']), true)
   assert.equal(expectsProofs(['--dry-run-why3find']), false)
 })
 

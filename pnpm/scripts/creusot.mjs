@@ -23,8 +23,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const exe = process.platform === 'win32' ? '.exe' : ''
 
-// Arguments with which a run proves nothing by design.
-const NO_PROOF_ARGS = ['--only', '--dry-run-why3find', '--ide-always', '--help', '-h']
+// Flags with which a run proves nothing by design.
+const NO_PROOF_FLAGS = ['--dry-run-why3find', '--ide-always', '--help', '-h']
 
 export function verifiedPackages (metadata) {
   return metadata.packages
@@ -38,8 +38,18 @@ export function provedFileCount (output) {
   return match == null ? 0 : Number(match[1])
 }
 
+// `--only coma` stops after writing the Coma, and `--only prove` proves it.
+function onlyStage (args) {
+  let stage
+  args.forEach((arg, index) => {
+    if (arg === '--only') stage = args[index + 1]
+    else if (arg.startsWith('--only=')) stage = arg.slice('--only='.length)
+  })
+  return stage
+}
+
 export function expectsProofs (args) {
-  return !args.some((arg) => NO_PROOF_ARGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`)))
+  return !args.some((arg) => NO_PROOF_FLAGS.includes(arg)) && onlyStage(args) !== 'coma'
 }
 
 // Cargo's summary of one target's compiler warnings. Cargo reports its own
