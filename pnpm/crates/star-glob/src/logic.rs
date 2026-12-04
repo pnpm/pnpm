@@ -67,7 +67,9 @@ pub fn no_star_in(segments: Seq<String>, from: Int, to: Int) -> bool {
 #[variant(segments.len() - from)]
 pub fn joined(segments: Seq<String>, from: Int) -> Seq<char> {
     pearlite! {
-        if from + 1 >= segments.len() {
+        if from >= segments.len() {
+            Seq::empty()
+        } else if from + 1 == segments.len() {
             segments[from]@
         } else {
             segments[from]@.concat(Seq::singleton('*')).concat(joined(segments, from + 1))
