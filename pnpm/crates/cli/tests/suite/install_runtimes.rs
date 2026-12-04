@@ -1480,7 +1480,7 @@ fn write_runtime_lockfile_for_group(
         "lockfileVersion": "9.0",
         "settings": {
             "addMissingPeerTypes": true,
-            "autoDedupe": false,
+            "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
             "dedupePeerDependents": true,

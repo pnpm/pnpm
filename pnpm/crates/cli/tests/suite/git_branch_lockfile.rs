@@ -289,6 +289,7 @@ fn merging_drops_a_dependency_the_manifest_no_longer_declares() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     let write_manifest = |dependencies: serde_json::Value| {
         fs::write(
@@ -542,6 +543,7 @@ fn merging_preserves_importer_publish_config_and_dependencies_meta_on_frozen_ins
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     set_branch(&workspace, "main");
     fs::create_dir_all(workspace.join("local-dep")).expect("create local-dep");
@@ -606,6 +608,7 @@ fn merging_drops_removed_importer_publish_config_and_dependencies_meta_on_frozen
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     set_branch(&workspace, "main");
     fs::create_dir_all(workspace.join("local-dep")).expect("create local-dep");
@@ -689,6 +692,7 @@ fn merging_reconciles_injected_and_link_resolutions_across_stale_branch_lockfile
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     set_branch(&workspace, "main");
     append_workspace_yaml_key(&workspace, "packages", "['app', 'local-dep']");

@@ -929,7 +929,7 @@ fn a_repeat_frozen_install_keeps_each_projects_own_nested_copy() {
     }
     write_workspace_yaml(
         &workspace,
-        "nodeLinker: hoisted\noptimisticRepeatInstall: false\npackages:\n  - packages/*\n",
+        "nodeLinker: hoisted\noptimisticRepeatInstall: false\nautoDedupe: false\npackages:\n  - packages/*\n",
     );
     pacquet
         .with_arg("install")

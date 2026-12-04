@@ -14,6 +14,7 @@ fn adding_and_removing_an_ignored_optional_dependency_uses_the_safe_path() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let manifest_path = workspace.join("package.json");
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     fs::write(
@@ -154,6 +155,7 @@ fn dropping_a_dependency_from_the_manifest_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let manifest_path = workspace.join("package.json");
     fs::write(
         &manifest_path,
@@ -233,6 +235,7 @@ fn remove_command_drops_the_dependency_without_resolving() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -335,6 +338,7 @@ fn moving_a_dependency_between_groups_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -439,6 +443,7 @@ fn a_remove_with_an_unchanged_pnpmfile_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join(".pnpmfile.cjs"),
         r"module.exports = { hooks: { readPackage: (pkg) => {
@@ -518,6 +523,7 @@ fn a_remove_keeps_the_specifiers_a_project_rewriting_pnpmfile_recorded() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join(".pnpmfile.cjs"),
         r"module.exports = { hooks: { readPackage: (pkg) => {
@@ -618,6 +624,7 @@ fn removing_a_workspace_project_prunes_its_importer_without_resolving() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     write_two_member_workspace(&workspace);
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     let workspace_yaml =
@@ -680,6 +687,7 @@ fn add_command_reuses_a_locked_version_without_resolving() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -740,6 +748,7 @@ fn promoting_the_locked_version_through_a_range_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({

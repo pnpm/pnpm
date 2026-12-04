@@ -190,7 +190,7 @@ Skip verifying the lockfile against supply-chain policies. `--no-trust-lockfile`
 
 ### --auto-dedupe
 
-Deduplicate compatible dependency versions during installation. `--no-auto-dedupe` turns it off when the configuration turns it on. See [`autoDedupe`](../settings/dependency-resolution.md#autodedupe).
+Deduplicate compatible dependency versions during installation. This is on by default. `--no-auto-dedupe` turns it off for one install. See [`autoDedupe`](../settings/dependency-resolution.md#autodedupe).
 
 ### --minimum-release-age &lt;minutes\>
 

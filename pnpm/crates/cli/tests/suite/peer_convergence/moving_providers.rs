@@ -938,7 +938,7 @@ fn check_injected_children_owner(bundle: Option<&OsStr>, format: &str, suffix_le
     ];
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(registry_dir.path(), manifests);
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\ndedupePeers: false\ndedupeInjectedDeps: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n"));
     fixture.write_root_manifest("root", ManifestDeps::default());
     fixture.project("a", "app", ManifestDeps::default());
     fixture.project("shared", "shared", ManifestDeps::default());

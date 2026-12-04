@@ -43,6 +43,9 @@ pub struct MinimalWorkspaceManifest {
     /// Pin `addMissingPeerTypes` to match `fixtures/pnpm-lock.yaml` across revisions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub add_missing_peer_types: Option<bool>,
+    /// Pin `autoDedupe` to match `fixtures/pnpm-lock.yaml` across revisions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_dedupe: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore_scripts: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

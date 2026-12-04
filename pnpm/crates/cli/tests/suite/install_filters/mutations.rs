@@ -70,6 +70,7 @@ fn filtered_add_mutates_only_selected_importers() {
 #[test]
 fn filtered_update_mutates_only_selected_importers() {
     let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     let selected_a = fixture.project(
         "selected-a",
         "selected-a",
@@ -246,6 +247,7 @@ fn filtered_update_from_selected_child_uses_discovered_manifest_as_source_of_tru
 #[test]
 fn filtered_update_preserves_prior_importer_when_unselected_manifest_changed_externally() {
     let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     let selected = fixture.project(
         "selected",
         "selected",
@@ -291,7 +293,7 @@ fn filtered_compatible_update_keeps_workspace_manifest_preferences_when_deduping
 
 #[test]
 fn filtered_compatible_update_ignores_another_projects_manifest_without_dedupe() {
-    assert_filtered_compatible_update("", "100.1.0");
+    assert_filtered_compatible_update("autoDedupe: false\n", "100.1.0");
 }
 
 fn assert_filtered_compatible_update(settings: &str, expected: &str) {
@@ -469,6 +471,7 @@ fn recursive_add_auto_excludes_workspace_root() {
 #[test]
 fn filtered_install_after_full_install_preserves_unselected_materialization() {
     let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     fixture.append_workspace_yaml(
         "nodeExperimentalPackageMap: true\nhoistPattern:\n  - '*'\nmodulesCacheMaxAge: 0\n",
     );

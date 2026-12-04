@@ -211,7 +211,7 @@ const PARTIAL_INSTALL_LOCKFILE: &str = text_block! {
     "lockfileVersion: '9.0'"
     "settings:"
     "  addMissingPeerTypes: true"
-    "  autoDedupe: false"
+    "  autoDedupe: true"
     "  autoInstallPeers: true"
     "  dedupeInjectedDeps: true"
     "  dedupePeerDependents: true"

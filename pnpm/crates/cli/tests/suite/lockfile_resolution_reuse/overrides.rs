@@ -495,6 +495,7 @@ fn config_drift_full_resolve_keeps_still_satisfied_pins() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     let workspace_yaml =
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");

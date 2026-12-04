@@ -83,7 +83,8 @@ snapshots:
     assert!(!candidates.covers("foo", None));
     assert!(candidates.covers("bar", None));
     assert!(targets(&config, Some(&lockfile), false).covers("foo", None));
-    assert!(!targets(&Config::default(), Some(&lockfile), false).covers("bar", None));
+    let without_dedupe = Config { auto_dedupe: false, ..Config::default() };
+    assert!(!targets(&without_dedupe, Some(&lockfile), false).covers("bar", None));
 }
 
 #[test]

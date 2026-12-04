@@ -185,9 +185,7 @@ fn build_config(
     config.exclude_links_from_lockfile = resolver_settings.exclude_links_from_lockfile;
     config.add_missing_peer_types = resolver_settings.add_missing_peer_types;
     config.inject_workspace_packages = request.inject_workspace_packages;
-    if let Some(auto_dedupe) = request.auto_dedupe {
-        config.auto_dedupe = auto_dedupe;
-    }
+    config.auto_dedupe = request.auto_dedupe.unwrap_or(false);
     if let Some(dedupe_injected_deps) = request.dedupe_injected_deps {
         config.dedupe_injected_deps = dedupe_injected_deps;
     }

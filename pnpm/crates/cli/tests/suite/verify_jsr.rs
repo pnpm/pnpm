@@ -23,7 +23,7 @@ const JSR_LOCKFILE: &str = r#"{
 
 	"settings": {
 		"addMissingPeerTypes": true,
-		"autoDedupe": false,
+		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
 		"dedupePeerDependents": true,

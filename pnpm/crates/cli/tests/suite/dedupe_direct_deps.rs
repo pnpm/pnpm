@@ -335,7 +335,7 @@ fn dedupe_off_by_default_keeps_shared_workspace_link() {
         r#"lockfileVersion: "9.0"
 settings:
   addMissingPeerTypes: true
-  autoDedupe: false
+  autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
   dedupePeerDependents: true

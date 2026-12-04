@@ -34,6 +34,7 @@ fn compatible_package_range_update_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let manifest_path = workspace.join("package.json");
     fs::write(
         &manifest_path,
@@ -440,6 +441,7 @@ fn peer_setting_change_on_a_peerless_lockfile_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -544,6 +546,7 @@ fn an_unused_patch_is_recorded_without_resolution_and_a_used_one_is_not() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     fs::write(
         workspace.join("package.json"),
@@ -706,6 +709,7 @@ fn patching_a_package_with_an_install_script_rebuilds_it() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     fs::write(
         workspace.join("package.json"),
@@ -801,6 +805,7 @@ fn combined_manifest_and_ignore_list_drift_skips_resolution() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, npmrc_path, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({

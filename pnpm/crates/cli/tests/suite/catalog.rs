@@ -1632,7 +1632,9 @@ fn add_moving_a_catalog_leaves_an_untargeted_project_alone() {
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
         &workspace,
-        &format!("packages:\n  - 'packages/*'\ncatalogMode: strict\ncatalog:\n  '{FOO}': 1.0.0\n"),
+        &format!(
+            "packages:\n  - 'packages/*'\ncatalogMode: strict\nautoDedupe: false\ncatalog:\n  '{FOO}': 1.0.0\n",
+        ),
     );
     for (name, spec) in [("a", "catalog:"), ("b", "^1.0.0")] {
         let dir = workspace.join("packages").join(name);

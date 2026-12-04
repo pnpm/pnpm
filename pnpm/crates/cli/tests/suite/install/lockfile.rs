@@ -574,6 +574,7 @@ fn install_regenerates_lockfile_from_node_modules_when_wanted_is_missing() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     eprintln!("Creating package.json...");
     let manifest_path = workspace.join("package.json");
