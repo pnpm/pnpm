@@ -350,3 +350,13 @@ fn an_asset_named_after_the_command_for_another_system_is_counted() {
     let release = release("v1", &["first-freebsd-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
     assert_eq!(chosen(&release, tool("repo", "first")), []);
 }
+
+/// A source archive is named after the command, but is no build of it.
+#[test]
+fn a_source_archive_named_after_the_command_is_not_counted() {
+    let release = release("v1.2.3", &["tool-v1.2.3-source.tar.gz", "tool-bin-linux-amd64.tar.gz"]);
+    assert_eq!(
+        chosen(&release, tool("tool", "tool")),
+        pairs(&[("linux-amd64", "tool-bin-linux-amd64.tar.gz")]),
+    );
+}
