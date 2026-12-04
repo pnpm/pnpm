@@ -32,6 +32,21 @@ fn non_object_project_manifests_are_rejected() {
     }
 }
 
+fn gvs_package_slot_count(store_dir: &std::path::Path, package_name: &str, version: &str) -> usize {
+    let mut version_dir = store_dir.join(pnpm_store_dir::STORE_VERSION).join("links");
+    for segment in package_name.split('/') {
+        version_dir = version_dir.join(segment);
+    }
+    version_dir = version_dir.join(version);
+    let Ok(entries) = std::fs::read_dir(&version_dir) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .count()
+}
+
 /// The `pnpm fetch` shape: every importer the lockfile records is imported
 /// into the virtual store, and nothing is linked out of it, no importer
 /// symlink for a direct dependency, and no top-level `.bin` entry. The
@@ -78,20 +93,12 @@ fn ignore_package_manifest_populates_the_virtual_store_without_linking() {
     run_install_inner(&options, None, EngineMode::Install(None)).expect("fetch-shaped install");
 
     let modules_dir = project_dir.join("node_modules");
-    let virtual_store = modules_dir.join(".pnpm");
-    let fetched: Vec<String> = std::fs::read_dir(&virtual_store)
-        .expect("read the virtual store")
-        .map(|entry| {
-            entry
-                .expect("virtual store entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| name.starts_with("@pnpm.e2e+hello-world-js-bin"))
-        .collect();
-    dbg!(&fetched);
-    assert_eq!(fetched.len(), 1, "the recorded dependency must be imported into the virtual store");
+    let store_dir = temp_dir.path().join("store");
+    assert_eq!(
+        gvs_package_slot_count(&store_dir, "@pnpm.e2e/hello-world-js-bin", "1.0.0"),
+        1,
+        "the recorded dependency must be imported into the virtual store",
+    );
 
     assert!(
         !modules_dir.join("@pnpm.e2e/hello-world-js-bin").exists(),
@@ -141,19 +148,15 @@ fn ignore_package_manifest_survives_an_ambient_lockfile_false() {
     run_install_inner(&options, None, EngineMode::Install(None))
         .expect("a fetch-shaped install must read the lockfile despite `lockfile: false`");
 
-    let fetched: Vec<String> = std::fs::read_dir(project_dir.join("node_modules/.pnpm"))
-        .expect("read the virtual store")
-        .map(|entry| {
-            entry
-                .expect("virtual store entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| name.starts_with("@pnpm.e2e+hello-world-js-bin"))
-        .collect();
-    dbg!(&fetched);
-    assert_eq!(fetched.len(), 1, "the recorded dependency must still be imported");
+    assert_eq!(
+        gvs_package_slot_count(
+            &temp_dir.path().join("store"),
+            "@pnpm.e2e/hello-world-js-bin",
+            "1.0.0"
+        ),
+        1,
+        "the recorded dependency must still be imported",
+    );
 }
 
 /// The fetch shape covers every importer the lockfile records, not just the
@@ -210,19 +213,15 @@ fn ignore_package_manifest_fetches_importers_the_caller_did_not_pass() {
     options.ignore_package_manifest = Some(true);
     run_install_inner(&options, None, EngineMode::Install(None)).expect("fetch-shaped install");
 
-    let fetched: Vec<String> = std::fs::read_dir(root_dir.join("node_modules/.pnpm"))
-        .expect("read the virtual store")
-        .map(|entry| {
-            entry
-                .expect("virtual store entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| name.starts_with("@pnpm.e2e+hello-world-js-bin"))
-        .collect();
-    dbg!(&fetched);
-    assert_eq!(fetched.len(), 1, "the unnamed importer's dependency must still be fetched");
+    assert_eq!(
+        gvs_package_slot_count(
+            &temp_dir.path().join("store"),
+            "@pnpm.e2e/hello-world-js-bin",
+            "1.0.0"
+        ),
+        1,
+        "the unnamed importer's dependency must still be fetched",
+    );
     assert!(
         !member_dir.join("node_modules/@pnpm.e2e/hello-world-js-bin").exists(),
         "a fetch-shaped install links no importer symlinks",
@@ -387,6 +386,7 @@ fn injected_dependency_manifest_options(
             .to_string_lossy()
             .into_owned(),
     );
+    options.enable_global_virtual_store = Some(false);
     options.registries = Some(HashMap::from([("default".to_string(), registry_url.to_string())]));
     options
 }
@@ -524,16 +524,15 @@ fn ignore_package_manifest_accepts_no_projects() {
 
     options.ignore_package_manifest = Some(true);
     run_install_inner(&options, None, EngineMode::Install(None)).expect("fetch-shaped install");
-    let fetched = std::fs::read_dir(project_dir.join("node_modules/.pnpm"))
-        .expect("read the virtual store")
-        .filter_map(Result::ok)
-        .any(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("@pnpm.e2e+hello-world-js-bin")
-        });
-    assert!(fetched, "the locked dependency must be fetched");
+    assert_eq!(
+        gvs_package_slot_count(
+            &temp_dir.path().join("store"),
+            "@pnpm.e2e/hello-world-js-bin",
+            "1.0.0"
+        ),
+        1,
+        "the locked dependency must be fetched",
+    );
 }
 
 /// With no projects, an `ignorePackageManifest` install still reads no member
@@ -575,14 +574,13 @@ fn ignore_package_manifest_without_projects_skips_member_manifests() {
     options.projects.clear();
     options.ignore_package_manifest = Some(true);
     run_install_inner(&options, None, EngineMode::Install(None)).expect("fetch-shaped install");
-    let fetched = std::fs::read_dir(root_dir.join("node_modules/.pnpm"))
-        .expect("read the virtual store")
-        .filter_map(Result::ok)
-        .any(|entry| {
-            entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("@pnpm.e2e+hello-world-js-bin")
-        });
-    assert!(fetched, "the locked dependency must be fetched");
+    assert_eq!(
+        gvs_package_slot_count(
+            &temp_dir.path().join("store"),
+            "@pnpm.e2e/hello-world-js-bin",
+            "1.0.0"
+        ),
+        1,
+        "the locked dependency must be fetched",
+    );
 }

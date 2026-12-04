@@ -348,7 +348,7 @@ fn run_exports_node_path_from_a_custom_virtual_store_dir() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "virtualStoreDir: {}\npreferSymlinkedExecutables: true\n",
+            "virtualStoreType: project\nvirtualStoreDir: {}\npreferSymlinkedExecutables: true\n",
             virtual_store_dir.display(),
         ),
     )

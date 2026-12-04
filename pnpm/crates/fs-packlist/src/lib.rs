@@ -118,6 +118,9 @@ pub struct PacklistOptions<'a> {
     /// Project directory whose `node_modules` holds the bundled dependencies
     /// when `pkg_dir` is a subdirectory of it, such as `publishConfig.directory`.
     pub bundled_dependencies_dir: Option<&'a Path>,
+    /// Trusted roots outside `pkg_dir` that a package-local symlink chain
+    /// may resolve into (such as the global virtual store during deploy).
+    pub extra_symlink_roots: &'a [&'a Path],
 }
 
 /// Variant of [`packlist`] that lets callers pass workspace context.
@@ -165,12 +168,15 @@ pub fn select_package_files(
 ) -> Result<SelectedPackageFiles, PacklistError> {
     let workspace_dir =
         options.workspace_dir.filter(|workspace_dir| pkg_dir.starts_with(workspace_dir));
+    let extra_symlink_roots =
+        pnpm_fs::CanonicalTargetRoots::canonicalize_paths(options.extra_symlink_roots);
     let mut selected = collect_own_files(
         pkg_dir,
         PackageRules { workspace_dir, manifest, include_alternate_manifests: true },
+        &extra_symlink_roots,
     )?;
     let boundary = workspace_dir.or(options.bundled_dependencies_dir).unwrap_or(pkg_dir);
-    collect_bundled_files(pkg_dir, manifest, boundary, &mut selected)?;
+    collect_bundled_files(pkg_dir, manifest, boundary, &extra_symlink_roots, &mut selected)?;
     Ok(selected)
 }
 
@@ -179,10 +185,16 @@ pub fn select_package_files(
 fn collect_own_files(
     pkg_dir: &Path,
     options: PackageRules<'_>,
+    extra_symlink_roots: &[PathBuf],
 ) -> Result<SelectedPackageFiles, PacklistError> {
+    let canonical_pkg_dir = fs::canonicalize(pkg_dir).ok();
+    let roots = pnpm_fs::CanonicalTargetRoots {
+        primary: canonical_pkg_dir.as_deref(),
+        extra: extra_symlink_roots,
+    };
     let mut out = SelectedPackageFiles::default();
     walk_files::<Host>(pkg_dir, options, &mut |path, file_type| {
-        if let Some(entry) = classify_entry(pkg_dir, path, file_type) {
+        if let Some(entry) = classify_entry(pkg_dir, path, file_type, roots) {
             let rel = relative_forward_slash(pkg_dir, path);
             out.files.insert(rel.clone(), pkg_dir.join(&rel));
             if let PackableEntry::Symlink(admitted) = entry {

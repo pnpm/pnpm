@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { test } from 'node:test'
-import { TextEncoder } from 'node:util'
+import { TextDecoder, TextEncoder } from 'node:util'
 import { setTimeout } from 'node:timers/promises'
 
 import { createWasiFilesystem } from './filesystem.mjs'
@@ -330,4 +330,100 @@ test('WASI preserves relative symlink targets with parent segments', context => 
   assert.equal(fs.readFileSync(path.join(nested, 'link'), 'utf8'), 'linked bytes')
   assert.equal(wasi.path_open(3, 1, ...guestPath(link), 0, 2n | 2097152n, 0n, 0, 16), 0)
   assert.equal(wasi.fd_close(new DataView(memory.buffer).getUint32(16, true)), 0)
+})
+
+test('WASI fd_readdir snapshots entries across unlinks and tolerates broken symlinks', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const targetDir = path.join(directory, 'readdir-unlink')
+  fs.mkdirSync(targetDir)
+  for (let index = 0; index < 6; index++) fs.writeFileSync(path.join(targetDir, `file-${index}.txt`), 'x')
+  fs.symlinkSync('missing-target', path.join(targetDir, 'dangling-link'))
+
+  assert.equal(wasi.path_open(3, 1, ...guestPath(targetDir), 0, 1n << 14n, 1n << 14n, 0, 16), 0)
+  const descriptor = new DataView(memory.buffer).getUint32(16, true)
+
+  let cookie = 0n
+  const seen = []
+  while (true) {
+    assert.equal(wasi.fd_readdir(descriptor, 1024, 96, cookie, 20), 0)
+    const used = new DataView(memory.buffer).getUint32(20, true)
+    if (used === 0) break
+    let offset = 0
+    let advanced = false
+    while (offset + 24 <= used) {
+      const view = new DataView(memory.buffer, 1024 + offset)
+      const next = view.getBigUint64(0, true)
+      const nameLength = view.getUint32(16, true)
+      if (offset + 24 + nameLength > used) break
+      const name = new TextDecoder().decode(Uint8Array.from(new Uint8Array(memory.buffer, 1024 + offset + 24, nameLength)))
+      offset += 24 + nameLength
+      cookie = next
+      advanced = true
+      seen.push(name)
+      fs.unlinkSync(path.join(targetDir, name))
+    }
+    if (!advanced) break
+  }
+
+  assert.equal(seen.length, 7)
+  assert.deepEqual(fs.readdirSync(targetDir), [])
+  assert.equal(wasi.fd_close(descriptor), 0)
+  assert.equal(wasi.path_remove_directory(3, ...guestPath(targetDir)), 0)
+})
+
+test('WASI fd_readdir validates descriptor state, capability rights, and directory type', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const file = path.join(directory, 'plain.txt')
+  fs.writeFileSync(file, 'hello')
+
+  assert.equal(wasi.path_open(3, 1, ...guestPath(directory), 0, 2n, 0n, 0, 16), 0)
+  const deniedDescriptor = new DataView(memory.buffer).getUint32(16, true)
+  assert.equal(wasi.fd_readdir(deniedDescriptor, 1024, 96, 0n, 20), errno.ENOTCAPABLE)
+  assert.equal(wasi.fd_close(deniedDescriptor), 0)
+  assert.equal(wasi.fd_readdir(deniedDescriptor, 1024, 96, 0n, 20), errno.EBADF)
+
+  assert.equal(wasi.path_open(3, 1, ...guestPath(file), 0, 1n << 14n, 0n, 0, 16), 0)
+  const fileDescriptor = new DataView(memory.buffer).getUint32(16, true)
+  assert.equal(wasi.fd_readdir(fileDescriptor, 1024, 96, 0n, 20), errno.ENOTDIR)
+  assert.equal(wasi.fd_close(fileDescriptor), 0)
+})
+
+test('WASI fd_readdir honors fd_fdstat_set_rights capability reduction', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const targetDir = path.join(directory, 'rights-drop')
+  fs.mkdirSync(targetDir)
+  fs.writeFileSync(path.join(targetDir, 'entry.txt'), 'ok')
+
+  const fdReaddirRight = 1n << 14n
+  assert.equal(wasi.path_open(3, 1, ...guestPath(targetDir), 0, fdReaddirRight, fdReaddirRight, 0, 16), 0)
+  const descriptor = new DataView(memory.buffer).getUint32(16, true)
+
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 20), 0)
+  assert.ok(new DataView(memory.buffer).getUint32(20, true) > 0)
+
+  assert.equal(wasi.fd_fdstat_set_rights(descriptor, 0n, 0n), 0)
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 20), errno.ENOTCAPABLE)
+  assert.equal(wasi.fd_close(descriptor), 0)
+})
+
+test('WASI fd_readdir handles guest memory offset zero and validates invalid descriptors at offset zero', context => {
+  const { directory, memory, wasi, guestPath } = fixture(context)
+  const targetDir = path.join(directory, 'offset-zero')
+  fs.mkdirSync(targetDir)
+  fs.writeFileSync(path.join(targetDir, 'a.txt'), 'ok')
+
+  assert.equal(wasi.fd_readdir(9999, 0, 96, 0n, 0), errno.EBADF)
+
+  assert.equal(wasi.path_open(3, 1, ...guestPath(targetDir), 0, 1n << 14n, 1n << 14n, 0, 16), 0)
+  const descriptor = new DataView(memory.buffer).getUint32(16, true)
+
+  assert.equal(wasi.fd_readdir(descriptor, 0, 96, 0n, 96), 0)
+  const usedAtZeroBuf = new DataView(memory.buffer).getUint32(96, true)
+  assert.equal(usedAtZeroBuf, 29)
+  const name = new TextDecoder().decode(Uint8Array.from(new Uint8Array(memory.buffer, 24, 5)))
+  assert.equal(name, 'a.txt')
+
+  assert.equal(wasi.fd_readdir(descriptor, 1024, 96, 0n, 0), 0)
+  assert.equal(new DataView(memory.buffer).getUint32(0, true), 29)
+  assert.equal(wasi.fd_close(descriptor), 0)
 })

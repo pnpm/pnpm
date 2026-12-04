@@ -744,6 +744,7 @@ fn pkg_root_for_key_isolated_uses_layout() {
     let dir = tempdir().unwrap();
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.enable_global_virtual_store = false;
     config.modules_dir = dir.path().join("node_modules");
     config.install_state_dir = dir.path().join("node_modules/.pacquet");
     let config = config.leak();
@@ -769,6 +770,7 @@ fn pkg_root_for_key_uses_parsed_name_for_non_registry_version() {
     let dir = tempdir().unwrap();
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.enable_global_virtual_store = false;
     config.modules_dir = dir.path().join("node_modules");
     config.install_state_dir = dir.path().join("node_modules/.pacquet");
     let config = config.leak();
@@ -814,6 +816,7 @@ fn discard_skipped_optional_dependency_unlinks_the_hoisted_alias_too() {
     let dir = tempdir().unwrap();
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.enable_global_virtual_store = false;
     config.modules_dir = dir.path().join("node_modules");
     config.install_state_dir = dir.path().join("node_modules/.pacquet");
     let config = config.leak();

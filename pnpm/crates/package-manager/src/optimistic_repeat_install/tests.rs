@@ -512,6 +512,7 @@ fn setup_content_check_project() -> (tempfile::TempDir, &'static Config) {
     let manifest = PackageManifest::from_path(workspace_root.join("package.json")).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = workspace_root.join("node_modules/.pnpm");
     fs::create_dir_all(&config.install_state_dir).unwrap();
@@ -1341,6 +1342,7 @@ fn linked_sibling_decision_for_spec(
     .unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = workspace_root.join("node_modules/.pnpm");
     config.link_workspace_packages = link_workspace_packages;

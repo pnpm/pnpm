@@ -91,6 +91,7 @@ async fn install_unmatchable_runtime_variant(dirs: &InstallDirs) -> InstallError
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -201,6 +202,7 @@ async fn frozen_lockfile_install_skips_runtime_when_skip_runtimes_set() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -302,6 +304,11 @@ discovered_workspace: None
         std::fs::symlink_metadata(&runtime_slot).is_err(),
         "runtime slot should not be materialized under --no-runtime, got {runtime_slot:?}",
     );
+    assert!(
+        std::fs::symlink_metadata(&config.global_virtual_store_dir).is_err(),
+        "global virtual store should have no slots under --no-runtime, got {:?}",
+        config.global_virtual_store_dir,
+    );
     // Neither should the direct-dep symlink under the project's
     // `node_modules/`. Same `symlink_metadata` rationale.
     let direct_dep = dirs.modules_dir.join("node");
@@ -344,6 +351,7 @@ async fn frozen_lockfile_gate_rejects_under_huge_minimum_release_age() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -445,6 +453,10 @@ async fn frozen_lockfile_gate_rejects_under_huge_minimum_release_age() {
     let slot = dirs.project_root.join("node_modules/.pacquet/@pnpm.e2e+hello-world-js-bin@1.0.0");
     assert!(!slot.exists(), "the gate must fail before any virtual-store materialization");
     assert!(
+        !config.global_virtual_store_dir.exists(),
+        "the gate must fail before any global virtual-store materialization",
+    );
+    assert!(
         !dirs.project_root.join("node_modules/@pnpm.e2e/hello-world-js-bin").exists(),
         "the gate must fail before any project-side symlinks are created",
     );
@@ -467,6 +479,7 @@ async fn prefer_frozen_install_writes_missing_current_lockfile() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -855,6 +868,7 @@ async fn frozen_install_short_circuits_when_modules_and_lockfile_are_consistent(
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();

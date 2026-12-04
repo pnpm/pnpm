@@ -1,7 +1,9 @@
 use super::{
     InstallExecution,
+    effective_lockfile_only,
     fetches_into_store,
 };
+use pnpm_config::Config;
 
 fn execution(lockfile_only: bool, dry_run: bool) -> InstallExecution {
     InstallExecution {
@@ -12,6 +14,22 @@ fn execution(lockfile_only: bool, dry_run: bool) -> InstallExecution {
         lockfile_only,
         dry_run,
     }
+}
+
+#[test]
+fn disabled_modules_dir_is_lockfile_only_unless_populating_global_virtual_store() {
+    let mut config = Config::new();
+    config.enable_modules_dir = false;
+    config.virtual_store_only = false;
+    config.enable_global_virtual_store = true;
+    assert!(effective_lockfile_only(&config, false, None));
+
+    config.virtual_store_only = true;
+    assert!(!effective_lockfile_only(&config, false, None));
+
+    config.enable_global_virtual_store = false;
+    config.virtual_store_only = false;
+    assert!(effective_lockfile_only(&config, false, None));
 }
 
 #[test]

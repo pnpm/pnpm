@@ -45,6 +45,10 @@ pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an u
 
 Commands that act on [global packages](./global-packages.md), such as `pnpm add -g`, no longer read settings from a `pnpm-workspace.yaml` in the pnpm home directory. pnpm prints a warning if the file exists. Move settings for global packages under [`globalPackagesConfig`](./configuring.md#settings-for-global-packages) in the global `config.yaml`. Move machine settings, such as `storeDir` and [`globalShims`](./settings/other.md#globalshims), to the top level of that file. Then delete the `pnpm-workspace.yaml` from the pnpm home.
 
+### Projects use the global virtual store
+
+By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Existing `enableGlobalVirtualStore: false` or `virtualStoreType: project` settings remain effective, and you can set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project.
+
 ### pnpm saves build approvals under `permissions`
 
 `pnpm approve-builds` and `pnpm add --allow-build` save build decisions under [`permissions`](./settings/build.md#permissions) as `build: true` or `build: false`. Decisions in [`allowBuilds`](./settings/build.md#allowbuilds) still apply, but pnpm warns about them. Move each one to `permissions.<package>.build`. If the package already has a `permissions` decision, keep it and delete the `allowBuilds` entry. pnpm 12 reads these entries only from version 12.11, so update any pnpm 12 that still installs the project.

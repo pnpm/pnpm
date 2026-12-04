@@ -765,7 +765,12 @@ fn sbom_without_a_lockfile_reports_the_missing_lockfile_not_missing_importers() 
 
 fn run_sbom_json_from_store(workspace: &Path, format: &str) -> serde_json::Value {
     parse_sbom_output(
-        &pacquet(workspace, ["sbom", "--sbom-format", format]).output().expect("run pacquet"),
+        &pacquet(
+            workspace,
+            ["sbom", "--sbom-format", format, "--config.virtual-store-type=project"],
+        )
+        .output()
+        .expect("run pacquet"),
     )
 }
 

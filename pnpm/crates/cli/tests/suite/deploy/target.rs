@@ -595,7 +595,7 @@ fn deploy_preserves_links_to_dependencies_and_copies_file_links_to_unselected_ta
     .unwrap();
     fs::write(workspace.join("vendor/local-dep/index.cjs"), "module.exports = 42").unwrap();
     pacquet
-        .with_args(["install", "--offline", "--ignore-scripts"])
+        .with_args(["install", "--ignore-scripts"])
         .assert()
         .success();
     fs::create_dir_all(workspace.join(".next/node_modules/@scope")).unwrap();
@@ -702,6 +702,141 @@ fn deployed_files_get_the_umask_mode() {
         let path = deploy_dir.join(file);
         assert_eq!(mode(&path), mode(&reference), "{file} is {:o}", mode(&path));
     }
+
+    drop((root, mock_instance));
+}
+
+#[cfg(unix)]
+#[test]
+fn deploy_preserves_links_into_external_global_virtual_store() {
+    use std::{
+        os::unix::fs::symlink,
+        path::Path,
+    };
+
+    for deploy_all_files in [false, true] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+        let external_store = root.path().join("external-gvs");
+        let outside = root.path().join("unrelated-outside");
+        fs::create_dir_all(&external_store).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("secret.txt"), "secret").unwrap();
+
+        write_workspace(&workspace, true);
+        write_project(
+            &workspace,
+            "app",
+            &serde_json::json!({
+                "name": "app",
+                "version": "1.0.0",
+                "files": ["linked", "package.json"],
+                "dependencies": { "@pnpm.e2e/foo": "100.0.0" },
+            }),
+        );
+        let store_yaml = serde_json::to_string(&external_store).unwrap();
+        let workspace_yaml = format!(
+            "{}globalVirtualStoreDir: {store_yaml}\ndeployAllFiles: {deploy_all_files}\n",
+            fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+                .unwrap()
+                .replace("enableGlobalVirtualStore: false\n", ""),
+        );
+        fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
+
+        pacquet
+            .with_args(["install", "--ignore-scripts"])
+            .assert()
+            .success();
+
+        let source_dep = workspace.join("packages/app/node_modules/@pnpm.e2e/foo");
+        assert!(
+            fs::canonicalize(&source_dep)
+                .unwrap()
+                .starts_with(fs::canonicalize(&external_store).unwrap()),
+            "expected dependency in external GVS {external_store:?}, got {:?}",
+            fs::canonicalize(&source_dep),
+        );
+
+        fs::create_dir_all(workspace.join("packages/app/linked")).unwrap();
+        let relative_target = "../node_modules/@pnpm.e2e/foo";
+        symlink(relative_target, workspace.join("packages/app/linked/foo")).unwrap();
+
+        let destination = root
+            .path()
+            .join(format!("deployed-{deploy_all_files}"));
+        pacquet_cmd(&workspace)
+            .with_args(["--filter", "app", "deploy", "--prod", "--offline", "--ignore-scripts"])
+            .with_arg(&destination)
+            .assert()
+            .success();
+
+        // Removing both source workspace and external global store proves the
+        // deployed link resolves self-contained inside `destination`.
+        fs::remove_dir_all(&workspace).unwrap();
+        fs::remove_dir_all(&external_store).unwrap();
+
+        let deployed_link = destination.join("linked/foo");
+        assert_eq!(fs::read_link(&deployed_link).unwrap(), Path::new(relative_target));
+        let deployed_manifest = deployed_link.join("package.json");
+        assert!(
+            deployed_manifest.is_file(),
+            "deployed link target missing after source and store removal",
+        );
+        assert!(
+            fs::canonicalize(&deployed_manifest)
+                .unwrap()
+                .starts_with(fs::canonicalize(&destination).unwrap()),
+            "{deployed_manifest:?} must resolve inside {destination:?}",
+        );
+
+        drop((root, mock_instance));
+    }
+
+    // Unrelated outside symlink targets must still be rejected even with GVS active.
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let external_store = root.path().join("external-gvs");
+    let outside = root.path().join("unrelated-outside");
+    fs::create_dir_all(&external_store).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("secret.txt"), "secret").unwrap();
+    write_workspace(&workspace, true);
+    let store_yaml = serde_json::to_string(&external_store).unwrap();
+    let workspace_yaml = format!(
+        "{}globalVirtualStoreDir: {store_yaml}\ndeployAllFiles: true\n",
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+            .unwrap()
+            .replace("enableGlobalVirtualStore: false\n", ""),
+    );
+    fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
+    pacquet
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    symlink(&outside, workspace.join("packages/app/outside")).unwrap();
+
+    let output = pacquet_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "--legacy", "deploy"])
+        .output()
+        .expect("run pacquet deploy");
+    assert!(!output.status.success(), "unrelated outside symlink must be rejected");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        flatten_miette_report(&stderr).contains("ERR_PNPM_DIRECTORY_FETCHER_PATH_ESCAPE"),
+        "unexpected stderr:\n{stderr}",
+    );
 
     drop((root, mock_instance));
 }

@@ -126,6 +126,7 @@ async fn run_hands_the_set_request_off_to_add_package() {
     let dir = tempdir().expect("temp dir");
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dir.path().join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pacquet");
     config.offline = true;

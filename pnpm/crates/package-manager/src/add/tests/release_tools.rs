@@ -132,6 +132,7 @@ fn locked_download(lockfile: &Lockfile, alias: &str) -> String {
 fn linux_config(project_root: &Path, kit_asset: &str) -> &'static Config {
     let mut config = Config::new();
     config.store_dir = pnpm_store_dir::StoreDir::new(project_root.join("../store"));
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = project_root.join("../cache");
     config.modules_dir = project_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");

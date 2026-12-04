@@ -859,7 +859,10 @@ fn injected_copy_gets_the_output_of_the_prepare_script_with_a_nested_modules_dir
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    write_workspace_with_prepare(&workspace, "modulesDir: deps/vendor\n");
+    write_workspace_with_prepare(
+        &workspace,
+        "modulesDir: deps/vendor\nvirtualStoreType: project\n",
+    );
     pacquet
         .with_arg("install")
         .assert()

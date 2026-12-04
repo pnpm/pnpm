@@ -44,6 +44,7 @@ struct BundleWalk<'a> {
     pkg_dir: &'a Path,
     real_pkg_dir: &'a Path,
     boundary: &'a Path,
+    extra_symlink_roots: &'a [PathBuf],
     /// Names the packed root depends on without bundling them at the top.
     /// A transitive bundle is not hoisted over them.
     root_dependency_names: HashSet<String>,
@@ -72,6 +73,7 @@ pub(super) fn collect_bundled_files(
     pkg_dir: &Path,
     root_manifest: &Value,
     boundary: &Path,
+    extra_symlink_roots: &[PathBuf],
     out: &mut SelectedPackageFiles,
 ) -> Result<(), PacklistError> {
     let Some(real_pkg_dir) = fs::canonicalize(pkg_dir).ok() else { return Ok(()) };
@@ -80,6 +82,7 @@ pub(super) fn collect_bundled_files(
         pkg_dir,
         real_pkg_dir: &real_pkg_dir,
         boundary: &boundary,
+        extra_symlink_roots,
         root_dependency_names: dependency_names(root_manifest).into_iter().collect(),
         placed: vec![PlacedPackage { packed: Vec::new(), real_dir: real_pkg_dir.clone() }],
         slots: HashMap::new(),
@@ -132,6 +135,7 @@ impl BundleWalk<'_> {
                 manifest: &manifest,
                 include_alternate_manifests: false,
             },
+            self.extra_symlink_roots,
         )?;
         for (rel, source) in own.files {
             out.files.insert(format!("{prefix}/{rel}"), source);

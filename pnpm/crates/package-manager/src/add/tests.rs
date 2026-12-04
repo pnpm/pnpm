@@ -144,6 +144,7 @@ async fn add_npm_selector_in_workspace(
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
     config.registry = registry_url;
@@ -232,6 +233,7 @@ async fn add_jsr_selector(selector: &str) -> Option<String> {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
     config.registry = format!("{}/", default_registry.url());

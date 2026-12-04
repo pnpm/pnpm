@@ -60,6 +60,7 @@ async fn install_rejects_invalid_minimum_release_age_exclude_pattern() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.minimum_release_age = Some(60);
@@ -138,6 +139,10 @@ async fn install_rejects_invalid_minimum_release_age_exclude_pattern() {
         !dirs.project_root.join("node_modules/.pacquet").exists(),
         "BuildVerifiers must abort before virtual-store materialization",
     );
+    assert!(
+        !config.global_virtual_store_dir.exists(),
+        "BuildVerifiers must abort before global virtual-store materialization",
+    );
 
     drop(dirs.dir);
 }
@@ -169,6 +174,7 @@ async fn fresh_install_writes_pnpm_lock_yaml_with_expected_shape() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -281,6 +287,7 @@ async fn fresh_install_splits_dev_and_prod_dependency_sections() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -382,6 +389,7 @@ async fn fresh_install_marks_optional_snapshots_in_pnpm_lock_yaml() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -653,6 +661,7 @@ fn is_modules_yaml_consistent_returns_true_when_settings_match() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -697,6 +706,7 @@ fn is_modules_yaml_consistent_returns_false_when_included_drifts() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -750,6 +760,7 @@ fn included_drift_alone_does_not_make_the_layout_inconsistent() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -806,6 +817,7 @@ fn layout_drift_still_makes_the_layout_inconsistent() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();

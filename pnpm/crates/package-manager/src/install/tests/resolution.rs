@@ -45,6 +45,7 @@ async fn install_with_drop_all_seed_policy_bumps_dependency_within_range() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = true;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
@@ -210,6 +211,7 @@ async fn auto_install_peers_does_not_cascade_optional_peers() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -343,6 +345,7 @@ async fn meta_only_optional_peers_absent_from_the_graph_are_not_installed() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -468,6 +471,7 @@ async fn root_dependency_does_not_override_peers_of_self_contained_subtree() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -578,6 +582,7 @@ async fn fresh_install_records_user_written_specifier() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -666,12 +671,14 @@ async fn test_install_resolve_only_ignores_layout_mismatch() {
     let mut config_isolated = Config::new();
     config_isolated.lockfile = false;
     config_isolated.store_dir = dirs.store_dir.clone().into();
+    config_isolated.global_virtual_store_dir = config_isolated.store_dir.links();
     config_isolated.modules_dir = dirs.modules_dir.clone();
     config_isolated.install_state_dir = dirs.virtual_store_dir.clone();
 
     let mut config_hoisted = Config::new();
     config_hoisted.lockfile = false;
     config_hoisted.store_dir = dirs.store_dir.clone().into();
+    config_hoisted.global_virtual_store_dir = config_hoisted.store_dir.links();
     config_hoisted.modules_dir = dirs.modules_dir.clone();
     config_hoisted.install_state_dir = dirs.virtual_store_dir.clone();
     config_hoisted.hoist_pattern = Some(vec![]);

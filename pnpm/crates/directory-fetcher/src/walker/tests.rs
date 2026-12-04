@@ -1,8 +1,10 @@
 use super::super::walker::{
+    FilesMap,
     Symlinks,
-    walk_all_files,
-    walk_package_files,
+    walk_all_files_with_extra_roots,
+    walk_package_files_with_extra_roots,
 };
+use crate::error::DirectoryFetcherError;
 use pretty_assertions::assert_eq;
 use std::{
     collections::BTreeMap,
@@ -10,6 +12,18 @@ use std::{
     path::Path,
 };
 use tempfile::tempdir;
+
+fn walk_all_files(
+    dir: &Path,
+    symlinks: Symlinks,
+    allow_path_escape: bool,
+) -> Result<FilesMap, DirectoryFetcherError> {
+    walk_all_files_with_extra_roots(dir, symlinks, allow_path_escape, &[])
+}
+
+fn walk_package_files(dir: &Path) -> Result<FilesMap, DirectoryFetcherError> {
+    walk_package_files_with_extra_roots(dir, &[])
+}
 
 fn touch(root: &Path, rel: &str) {
     let path = root.join(rel);

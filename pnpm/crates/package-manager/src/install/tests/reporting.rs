@@ -77,6 +77,7 @@ async fn fresh_install_reports_strict_minimum_release_age_violations_before_writ
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir;
     config.registry = mock_instance.url().to_string();
@@ -189,6 +190,7 @@ async fn install_emits_pnpm_event_sequence() {
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
@@ -383,6 +385,7 @@ async fn install_warns_when_the_default_store_bypasses_an_existing_home_store() 
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();

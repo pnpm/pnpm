@@ -116,6 +116,7 @@ async fn should_install_dependencies() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = store_dir.into();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir.clone();
@@ -312,6 +313,7 @@ async fn install_prunes_surplus_virtual_store_dir() {
     std::fs::create_dir_all(&surplus).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -407,6 +409,7 @@ async fn npm_alias_dependency_installs_under_alias_key() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -512,6 +515,7 @@ async fn unversioned_npm_alias_defaults_to_latest() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -612,6 +616,7 @@ pub(super) async fn install_writes_modules_yaml() {
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
@@ -755,6 +760,7 @@ async fn install_optional_failing_postinstall_dep_via_registry_mock_succeeds() {
     manifest.save().unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
@@ -862,6 +868,7 @@ async fn ignore_manifest_check_bypasses_manifest_freshness_gate() {
     let manifest = PackageManifest::create_if_needed(manifest_path).unwrap();
 
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dirs.store_dir.clone().into();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();

@@ -160,6 +160,7 @@ async fn fresh_install_persists_loose_minimum_release_age_picks_to_workspace_man
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir;
     config.registry = mock_instance.url().to_string();
@@ -255,6 +256,7 @@ async fn install_writes_workspace_state() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -598,6 +600,7 @@ async fn optimistic_repeat_install_round_trips_on_single_project_install() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -1007,6 +1010,7 @@ async fn install_succeeds_even_when_workspace_state_write_fails() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();

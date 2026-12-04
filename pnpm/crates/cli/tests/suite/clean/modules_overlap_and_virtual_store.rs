@@ -192,7 +192,7 @@ fn ci_dedicated_workspace_with_external_install_state_preserves_current_lockfile
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nstoreDir: {}\nvirtualStoreDir: {}\n",
+            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nvirtualStoreType: project\nstoreDir: {}\nvirtualStoreDir: {}\n",
             serde_json::to_string(&store_dir).expect("quote storeDir"),
             serde_json::to_string(&external_vs).expect("quote virtualStoreDir"),
         ),

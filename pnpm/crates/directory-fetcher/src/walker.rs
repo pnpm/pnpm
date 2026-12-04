@@ -3,9 +3,9 @@
 //!
 //! Two modes:
 //!
-//! - [`walk_all_files`]: recursive walk, exclude `node_modules`, drop
+//! - [`walk_all_files_with_extra_roots`]: recursive walk, exclude `node_modules`, drop
 //!   broken symlinks, optionally resolve symlinks via a real-path stat.
-//! - [`walk_package_files`]: delegate to
+//! - [`walk_package_files_with_extra_roots`]: delegate to
 //!   [`pnpm_fs_packlist::select_package_files`] for the npm-packlist
 //!   filtered set.
 
@@ -27,13 +27,14 @@ use std::{
     },
 };
 
-/// Output of [`walk_all_files`] / [`walk_package_files`]: the
+/// Output of [`walk_all_files_with_extra_roots`] /
+/// [`walk_package_files_with_extra_roots`]: the
 /// relative-path → absolute-source-path map a downstream CAS-write
 /// pass reads from. Forward-slash separators on every host (matches
 /// the rest of pacquet's CAS plumbing).
 pub(crate) type FilesMap = HashMap<String, PathBuf>;
 
-/// What [`walk_all_files`] lists for a symlink it meets.
+/// What [`walk_all_files_with_extra_roots`] lists for a symlink it meets.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Symlinks {
     /// The link's real path, and the contents of a linked directory.
@@ -47,27 +48,47 @@ pub(crate) enum Symlinks {
     Preserve,
 }
 
+#[derive(Clone, Copy)]
+struct ConfinedRoots<'a> {
+    primary: &'a Path,
+    extra: &'a [PathBuf],
+}
+
+impl ConfinedRoots<'_> {
+    fn contains(&self, path: &Path) -> bool {
+        path.starts_with(self.primary)
+            || self.extra
+                .iter()
+                .any(|root| path.starts_with(root))
+    }
+}
+
 /// Recursive walk of `dir`, skipping `node_modules` at any depth and
 /// dropping entries whose `stat` (or `realpath` under [`Symlinks::Resolve`])
 /// fails with `ENOENT`.
-pub(crate) fn walk_all_files(
+pub(crate) fn walk_all_files_with_extra_roots(
     dir: &Path,
     symlinks: Symlinks,
     allow_path_escape: bool,
+    extra_symlink_roots: &[&Path],
 ) -> Result<FilesMap, DirectoryFetcherError> {
     let mut out = FilesMap::new();
     let mut visited = HashSet::new();
-    let confined_root = if allow_path_escape { None } else { Some(canonicalize_path(dir)?) };
+    let primary_root = if allow_path_escape { None } else { Some(canonicalize_path(dir)?) };
+    let extra = pnpm_fs::CanonicalTargetRoots::canonicalize_paths(extra_symlink_roots);
+    let confined = primary_root
+        .as_deref()
+        .map(|primary| ConfinedRoots { primary, extra: &extra });
     // Descending the resolved root rather than `dir` keeps the tree
     // being read the one the containment check approved: retargeting a
     // linked `dir` mid-walk would otherwise feed entries that are
     // ordinary files, and so never checked against the root at all.
-    let root = confined_root.as_deref().unwrap_or(dir);
-    walk_all_inner(root, "", symlinks, confined_root.as_deref(), &mut visited, &mut out)?;
+    let root = primary_root.as_deref().unwrap_or(dir);
+    walk_all_inner(root, "", symlinks, confined, &mut visited, &mut out)?;
     Ok(out)
 }
 
-/// [`walk_all_files`] of `dir`, a directory inside `root`, confining links to
+/// [`walk_all_files_with_extra_roots`] of `dir`, a directory inside `root`, confining links to
 /// `root`.
 pub(crate) fn walk_all_files_within(
     dir: &Path,
@@ -84,7 +105,8 @@ pub(crate) fn walk_all_files_within(
     }
     let mut out = FilesMap::new();
     let mut visited = HashSet::new();
-    walk_all_inner(&start, "", symlinks, Some(&confined_root), &mut visited, &mut out)?;
+    let confined = Some(ConfinedRoots { primary: &confined_root, extra: &[] });
+    walk_all_inner(&start, "", symlinks, confined, &mut visited, &mut out)?;
     Ok(out)
 }
 
@@ -96,7 +118,7 @@ fn walk_all_inner(
     dir: &Path,
     rel_prefix: &str,
     symlinks: Symlinks,
-    confined_root: Option<&Path>,
+    confined_root: Option<ConfinedRoots<'_>>,
     visited: &mut HashSet<PathBuf>,
     out: &mut FilesMap,
 ) -> Result<(), DirectoryFetcherError> {
@@ -175,7 +197,7 @@ struct ResolvedEntry {
 fn resolve_entry(
     path: &Path,
     symlinks: Symlinks,
-    confined_root: Option<&Path>,
+    confined_root: Option<ConfinedRoots<'_>>,
 ) -> Result<Option<ResolvedEntry>, DirectoryFetcherError> {
     if let Some(root) = confined_root {
         return resolve_confined_entry(path, root, symlinks);
@@ -199,9 +221,10 @@ fn resolve_entry(
 /// directory is an error, not a skip.
 fn resolve_confined_entry(
     path: &Path,
-    root: &Path,
+    confined: ConfinedRoots<'_>,
     symlinks: Symlinks,
 ) -> Result<Option<ResolvedEntry>, DirectoryFetcherError> {
+    let root = confined.primary;
     let Some(lstat) = stat_or_skip(path, |path| fs::symlink_metadata(path))? else {
         return Ok(None);
     };
@@ -211,14 +234,15 @@ fn resolve_confined_entry(
     let Some(real) = stat_or_skip(path, |path| fs::canonicalize(path))? else {
         return Ok(None);
     };
-    if !real.starts_with(root) {
+    if !confined.contains(&real) {
         return Err(DirectoryFetcherError::PathOutsideDirectory {
             path: path.to_path_buf(),
             directory: root.to_path_buf(),
         });
     }
     if symlinks == Symlinks::Preserve {
-        let admitted = pnpm_fs::admit_internal_symlink(root, path)
+        let roots = pnpm_fs::CanonicalTargetRoots { primary: Some(root), extra: confined.extra };
+        let admitted = pnpm_fs::admit_internal_symlink_with_roots(root, path, roots)
             .map_err(|source| DirectoryFetcherError::Io {
                 dir: path.display().to_string(),
                 source,
@@ -294,11 +318,14 @@ pub(crate) fn resolve_paths_in_directory(
     directory: &Path,
     files_map: &mut FilesMap,
     symlinks: Symlinks,
+    extra_symlink_roots: &[&Path],
 ) -> Result<(), DirectoryFetcherError> {
     let root = canonicalize_path(directory)?;
+    let extra = pnpm_fs::CanonicalTargetRoots::canonicalize_paths(extra_symlink_roots);
+    let roots = pnpm_fs::CanonicalTargetRoots { primary: Some(&root), extra: &extra };
     let mut resolved_map = FilesMap::with_capacity(files_map.len());
     for (rel, original) in files_map.drain() {
-        if let Some(resolved) = resolve_entry_in_directory(&root, original, symlinks)? {
+        if let Some(resolved) = resolve_entry_in_directory(&root, original, symlinks, roots)? {
             resolved_map.insert(rel, resolved);
         }
     }
@@ -310,9 +337,10 @@ fn resolve_entry_in_directory(
     root: &Path,
     original: PathBuf,
     symlinks: Symlinks,
+    roots: pnpm_fs::CanonicalTargetRoots<'_>,
 ) -> Result<Option<PathBuf>, DirectoryFetcherError> {
     if symlinks == Symlinks::Preserve && pnpm_fs::is_symlink(&original) {
-        let admitted = pnpm_fs::admit_internal_symlink(root, &original)
+        let admitted = pnpm_fs::admit_internal_symlink_with_roots(root, &original, roots)
             .map_err(|source| DirectoryFetcherError::Io {
                 dir: original.display().to_string(),
                 source,
@@ -347,7 +375,10 @@ fn canonicalize_path(path: &Path) -> Result<PathBuf, DirectoryFetcherError> {
 
 /// Read the manifest for packlist filtering and run
 /// [`pnpm_fs_packlist::select_package_files`].
-pub(crate) fn walk_package_files(dir: &Path) -> Result<FilesMap, DirectoryFetcherError> {
+pub(crate) fn walk_package_files_with_extra_roots(
+    dir: &Path,
+    extra_symlink_roots: &[&Path],
+) -> Result<FilesMap, DirectoryFetcherError> {
     // packlist requires *some* manifest; pass the JSON just read from
     // disk. When the manifest is missing the
     // packlist filter still works against an empty object (no `files`
@@ -359,7 +390,7 @@ pub(crate) fn walk_package_files(dir: &Path) -> Result<FilesMap, DirectoryFetche
     let selected = pnpm_fs_packlist::select_package_files(
         dir,
         &manifest,
-        pnpm_fs_packlist::PacklistOptions::default(),
+        pnpm_fs_packlist::PacklistOptions { extra_symlink_roots, ..Default::default() },
     )
     .map_err(DirectoryFetcherError::Packlist)?;
     Ok(selected.files.into_iter().collect())
