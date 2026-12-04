@@ -105,8 +105,8 @@ fn allow_build_rejects_a_package_the_root_disallows() {
         .expect("the rejection explains how to allow the build")
         .to_string();
     assert!(
-        help.contains("permissions") && help.contains("allowBuilds"),
-        "a denial can come from either setting, got: {help}",
+        help.contains("`build: true` for them in permissions") && help.contains("allowBuilds"),
+        "the help names the setting that outranks allowBuilds, got: {help}",
     );
     assert!(
         !dir.path()
