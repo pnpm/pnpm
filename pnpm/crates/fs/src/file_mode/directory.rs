@@ -243,30 +243,7 @@ fn reachable_mode(path: &Path) -> io::Result<Option<FileMode>> {
 #[cfg(target_os = "wasi")]
 fn add_dir_mode_bits(path: &Path, template: &Path, extra: FileMode) -> io::Result<()> {
     match crate::wasi_fs::grant_directory_mode_beneath(path, template, extra.mode()) {
-        Ok(()) => return Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::Unsupported => {}
-        Err(error) if is_unchangeable(&error) || error.kind() == io::ErrorKind::NotFound => {
-            return Ok(());
-        }
-        Err(error) => return Err(error),
-    }
-    let file = match crate::wasi_fs::open_directory_nofollow_beneath(path, template) {
-        Ok(file) => file,
-        Err(error) if is_unchangeable(&error) || error.kind() == io::ErrorKind::NotFound => {
-            return Ok(());
-        }
-        Err(error) => return Err(error),
-    };
-    if !file.metadata()?.is_dir() {
-        return Err(io::Error::from(io::ErrorKind::NotADirectory));
-    }
-    let mode = FileMode::from_mode(crate::wasi_fs::file_mode(&file)?);
-    let merged = FileMode::from_mode(mode.mode() | extra.mode());
-    if merged == mode {
-        return Ok(());
-    }
-    match crate::wasi_fs::set_file_mode(&file, merged.mode()) {
-        Err(error) if is_unchangeable(&error) => Ok(()),
-        result => result,
+        Err(error) if is_unchangeable(&error) || error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }

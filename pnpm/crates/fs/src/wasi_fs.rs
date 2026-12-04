@@ -20,7 +20,6 @@ pub use pnpm_ffi_webcontainer::fs::{
     executable_access,
     file_mode,
     grant_directory_mode_beneath,
-    open_directory_nofollow_beneath,
     open_nofollow,
     register_sqlite_permissions,
 };

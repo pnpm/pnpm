@@ -48,38 +48,12 @@ pub fn open_nofollow(path: &Path) -> io::Result<File> {
     })
 }
 
-/// Open the directory at `path`, refusing a symlink at every component
-/// below `template`. `template` itself may be a symlink.
-///
-/// The host's path walk and its final open are separate operations because
-/// the supervisor offers no descriptor-stable `openat`.
-pub fn open_directory_nofollow_beneath(path: &Path, template: &Path) -> io::Result<File> {
-    with_absolute_path(path, |path| {
-        with_absolute_path(template, |template| {
-            let mut descriptor = 0;
-            // SAFETY: both slices are borrowed for the whole synchronous
-            // call, which retains neither pointer, and the output is a
-            // fully initialized stack local that outlives it.
-            check(unsafe {
-                sys::open_directory_nofollow_beneath(
-                    path.as_ptr(),
-                    path.len(),
-                    template.as_ptr(),
-                    template.len(),
-                    &raw mut descriptor,
-                )
-            })?;
-            adopt(descriptor)
-        })
-    })
-}
-
 /// Add `extra` to the mode of every directory from `path` up to, but not
 /// including, `template`.
 ///
-/// Fails with [`io::ErrorKind::Unsupported`] on a host that cannot resolve
-/// `/proc/self/fd`, which is the signal to fall back to the caller's own
-/// WASI descriptor walk.
+/// Fails with [`io::ErrorKind::FilesystemLoop`] when the host detects that a
+/// walked directory was replaced; it has then reverted any mode change it
+/// made.
 pub fn grant_directory_mode_beneath(path: &Path, template: &Path, extra: u32) -> io::Result<()> {
     with_absolute_path(path, |path| {
         with_absolute_path(template, |template| {

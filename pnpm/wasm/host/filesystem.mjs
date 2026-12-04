@@ -190,45 +190,30 @@ function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescrip
   }
   return {
     ...createOpenImports({ options, rootDescriptor, open }),
-    open_directory_nofollow_beneath (pointer, length, templatePointer, templateLength, output) {
-      try {
-        const directory = guestPath(pointer, length)
-        const template = guestPath(templatePointer, templateLength)
-        let current = template
-        for (const component of descendantComponents(directory, template)) {
-          current = path.join(current, component)
-          const metadata = fs.lstatSync(current)
-          if (metadata.isSymbolicLink()) return errno.ELOOP
-          if (!metadata.isDirectory()) return errno.ENOTDIR
-        }
-        return open([rootDescriptor, 0, pointer, length, 0, readRights, 0n, 4, output])
-      } catch (error) {
-        return errorNumber(error)
-      }
-    },
     grant_directory_mode_beneath (pointer, length, templatePointer, templateLength, extra) {
-      if ('webcontainer' in process.versions) return errno.ENOTSUP
-      if (process.platform !== 'linux' || !fs.existsSync('/proc/self/fd')) return errno.ENOTSUP
       if (extra < 0 || extra > 0o7777) return errno.EINVAL
       try {
         const directory = guestPath(pointer, length)
         const template = guestPath(templatePointer, templateLength)
         const components = descendantComponents(directory, template)
-        let descriptor = fs.openSync(template, linuxOPath | fs.constants.O_DIRECTORY)
-        try {
-          for (const component of components) {
-            const child = fs.openSync(`/proc/self/fd/${descriptor}/${component}`, linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW)
+        if (process.platform === 'linux' && !('webcontainer' in process.versions) && fs.existsSync('/proc/self/fd')) {
+          let descriptor = fs.openSync(template, linuxOPath | fs.constants.O_DIRECTORY)
+          try {
+            for (const component of components) {
+              const child = fs.openSync(`/proc/self/fd/${descriptor}/${component}`, linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW)
+              fs.closeSync(descriptor)
+              descriptor = child
+            }
+            const metadata = fs.fstatSync(descriptor)
+            if (metadata.uid !== process.getuid()) return errno.EACCES
+            const current = metadata.mode & 0o7777
+            if ((current | extra) !== current) fs.chmodSync(`/proc/self/fd/${descriptor}`, current | extra)
+            return 0
+          } finally {
             fs.closeSync(descriptor)
-            descriptor = child
           }
-          const metadata = fs.fstatSync(descriptor)
-          if (metadata.uid !== process.getuid()) return errno.EACCES
-          const current = metadata.mode & 0o7777
-          if ((current | extra) !== current) fs.chmodSync(`/proc/self/fd/${descriptor}`, current | extra)
-          return 0
-        } finally {
-          fs.closeSync(descriptor)
         }
+        return grantVerifiedDirectoryMode(template, components, extra)
       } catch (error) {
         return errorNumber(error)
       }
@@ -281,6 +266,42 @@ function secureDirectory (directory) {
   } finally {
     fs.closeSync(descriptor)
   }
+}
+
+// The host cannot resolve an open relative to a directory descriptor, so
+// every step re-resolves a path and a concurrent rename can redirect it.
+// The walked components' identities are therefore checked again immediately
+// before the mode change and after it, and a replaced component reverts the
+// change instead of leaving a redirected grant behind. A rename that lands
+// between those checks is still unseen; the host offers no way to pin an
+// inode.
+function grantVerifiedDirectoryMode (template, components, extra) {
+  const walked = []
+  let current = template
+  for (const component of components) {
+    current = path.join(current, component)
+    const metadata = fs.lstatSync(current)
+    if (metadata.isSymbolicLink()) return errno.ELOOP
+    if (!metadata.isDirectory()) return errno.ENOTDIR
+    walked.push({ path: current, dev: metadata.dev, ino: metadata.ino })
+  }
+  const target = walked[walked.length - 1]
+  const verified = fs.lstatSync(target.path)
+  if (verified.isSymbolicLink() || verified.dev !== target.dev || verified.ino !== target.ino) return errno.ELOOP
+  if (!verified.isDirectory()) return errno.ENOTDIR
+  if (verified.uid !== process.getuid?.()) return errno.EACCES
+  const mode = verified.mode & 0o7777
+  const merged = mode | extra
+  if (merged === mode) return 0
+  fs.chmodSync(target.path, merged)
+  for (const entry of walked) {
+    const metadata = fs.lstatSync(entry.path)
+    if (metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino) {
+      fs.chmodSync(target.path, mode)
+      return errno.ELOOP
+    }
+  }
+  return 0
 }
 
 function createOpenImports ({ options, rootDescriptor, open }) {
