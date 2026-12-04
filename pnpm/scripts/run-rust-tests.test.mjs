@@ -51,6 +51,21 @@ test('drops the proxy variables pnpm reads from the environment', () => {
   assert.equal(passed.HOME, '/home/user')
 })
 
+test('passes the proxy cargo would use as CARGO_HTTP_PROXY', () => {
+  const { calls, spawn } = recordingSpawn()
+  runRustTests([], { spawn, env: { https_proxy: 'http://https.test', http_proxy: 'http://http.test' } })
+  runRustTests([], { spawn, env: { http_proxy: 'http://http.test' } })
+  runRustTests([], { spawn, env: { CARGO_HTTP_PROXY: 'http://cargo.test', HTTPS_PROXY: 'http://https.test' } })
+  runRustTests([], { spawn, env: {} })
+
+  assert.deepEqual(calls.map((call) => call.env.CARGO_HTTP_PROXY), [
+    'http://https.test',
+    'http://http.test',
+    'http://cargo.test',
+    undefined,
+  ])
+})
+
 test('drops npm and pnpm configuration from the environment', () => {
   const { calls, spawn } = recordingSpawn()
   const env = { HOME: '/home/user', npm_config_registry: 'https://example.test', PNPM_CONFIG_STORE_DIR: '/store' }

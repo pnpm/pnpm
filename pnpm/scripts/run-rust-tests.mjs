@@ -10,6 +10,10 @@ const TOOLS_BIN_DIR = path.resolve(import.meta.dirname, '../../.config/tools/nod
 // The proxy variables pnpm reads, compared in lower case.
 const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
 
+// The variables cargo takes its proxy from, in its order, when its
+// `http.proxy` setting is unset.
+const CARGO_PROXY_VARIABLES = ['HTTPS_PROXY', 'https_proxy', 'http_proxy']
+
 /**
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
  * pnpm configuration of the user's and writes nothing to the user's pnpm
@@ -25,6 +29,10 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       const lowerName = name.toLowerCase()
       return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_') && !PROXY_VARIABLES.has(lowerName)
     }))
+    // The tests must not see the proxy, but cargo downloads through it.
+    // pnpm does not read `CARGO_HTTP_PROXY`.
+    const cargoProxy = parentEnv.CARGO_HTTP_PROXY ?? CARGO_PROXY_VARIABLES.map((name) => parentEnv[name]).find(Boolean)
+    if (cargoProxy) env.CARGO_HTTP_PROXY = cargoProxy
     const npmrcPath = path.join(configDir, 'npmrc')
     fs.writeFileSync(npmrcPath, '')
     Object.assign(env, {
