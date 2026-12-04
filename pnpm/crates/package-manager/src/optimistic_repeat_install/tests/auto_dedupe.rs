@@ -75,3 +75,43 @@ fn a_pending_dedupe_baseline_is_not_drift_when_the_install_would_run_frozen() {
         assert_eq!(status, expected);
     }
 }
+
+/// Even when `Gate::Run` rehashes an untrusted-timestamp lockfile and refreshes
+/// the workspace state under a CI override that skipped `autoDedupe`, it must
+/// carry the recorded `autoDedupe` baseline rather than writing the unverified
+/// `v13` config value before any resolution ran.
+#[test]
+fn run_gate_state_refresh_on_ci_keeps_pending_auto_dedupe_baseline() {
+    let (dir, config) = setup_content_check_project();
+    let mut ci_config = config.clone();
+    ci_config.auto_dedupe = true;
+    ci_config.ci = true;
+    let ci_config = ci_config.leak();
+
+    let mut non_ci_config = config.clone();
+    non_ci_config.auto_dedupe = true;
+    non_ci_config.ci = false;
+    let non_ci_config = non_ci_config.leak();
+
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
+    state.settings.auto_dedupe = None;
+    let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
+    super::set_mtime_ms(&lockfile_path, state.last_validated_timestamp);
+    update_workspace_state(dir.path(), &state).unwrap();
+
+    let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
+    let projects = [(dir.path().to_path_buf(), &manifest)];
+    assert_eq!(workspace_deps_status(&dir, ci_config, &projects), RunDepsStatus::UpToDate);
+    assert_eq!(
+        load_workspace_state(dir.path()).unwrap().unwrap().settings.auto_dedupe,
+        None,
+        "a CI run check must not mark a pending autoDedupe baseline as established",
+    );
+    assert_eq!(
+        workspace_deps_status(&dir, non_ci_config, &projects),
+        RunDepsStatus::Outdated {
+            issue: "The value of the autoDedupe setting has changed".to_string(),
+            install_args: Vec::new(),
+        },
+    );
+}
