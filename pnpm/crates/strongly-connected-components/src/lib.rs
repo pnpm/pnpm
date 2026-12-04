@@ -49,6 +49,7 @@ use lemmas::{
 };
 #[cfg(creusot)]
 use logic::{
+    TopEdge,
     discovered_prefix,
     edges_descend,
     lists_popped,
@@ -257,7 +258,7 @@ impl TarjanWalk {
         proof_assert! {
             stepped.frames@[stepped.frames@.len() - 1].0 == node
                 && stepped.frames@[stepped.frames@.len() - 1].1@ == edge_index@ + 1
-                && stepped.frames_settled(adjacency@, removed@, true)
+                && stepped.frames_settled(adjacency@, removed@, TopEdge::Pending)
                 && stepped.low_links_nested()
         };
         #[cfg(creusot)]

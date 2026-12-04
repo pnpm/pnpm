@@ -8,6 +8,7 @@ use super::{
 use crate::{
     TarjanWalk,
     logic::{
+        TopEdge,
         none,
         reach_closed,
         reaches,
@@ -191,14 +192,14 @@ pub(crate) fn advance_keeps_reaching(
 #[check(ghost)]
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(before.core() && before.respects(removed@) && before.node_count() == adjacency@.len())]
-#[requires(before.frames_settled(adjacency@, removed@, true) && before.finished_settled(adjacency@, removed@))]
+#[requires(before.frames_settled(adjacency@, removed@, TopEdge::Pending) && before.finished_settled(adjacency@, removed@))]
 #[requires(before.reaching(adjacency@, removed@))]
 #[requires(before.frames@.len() > 0 && before.frames@[before.frames@.len() - 1].0 == node)]
 #[requires(before.frames@[before.frames@.len() - 1].1@ == edge@ + 1)]
 #[requires(edge@ < adjacency@[node@]@.len() && adjacency@[node@]@[edge@] == to)]
 #[requires(before.follows(*after, removed@, node@, to))]
 #[requires(before.frames_within(adjacency@, 1) && before.components_ordered(adjacency@, removed@))]
-#[ensures(after.frames_settled(adjacency@, removed@, false) && after.finished_settled(adjacency@, removed@))]
+#[ensures(after.frames_settled(adjacency@, removed@, TopEdge::Settled) && after.finished_settled(adjacency@, removed@))]
 #[ensures(after.reaching(adjacency@, removed@))]
 #[ensures(after.frames_within(adjacency@, 0) && after.components_ordered(adjacency@, removed@))]
 pub(crate) fn follow_keeps_walking(
@@ -227,7 +228,7 @@ pub(crate) fn follow_keeps_walking(
             || (after.frames@.len() == before.frames@.len() + 1
                 && after.frames@[before.frames@.len()].0 == to)
     };
-    proof_assert! { after.frames_settled(adjacency@, removed@, false) };
+    proof_assert! { after.frames_settled(adjacency@, removed@, TopEdge::Settled) };
     proof_assert! { after.finished_settled(adjacency@, removed@) };
     proof_assert! { after.frames_within(adjacency@, 0) };
     proof_assert! { after.components_ordered(adjacency@, removed@) };
@@ -238,12 +239,12 @@ pub(crate) fn follow_keeps_walking(
 #[check(ghost)]
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(before.core() && before.respects(removed@) && before.node_count() == adjacency@.len())]
-#[requires(before.frames_settled(adjacency@, removed@, true) && before.finished_settled(adjacency@, removed@))]
+#[requires(before.frames_settled(adjacency@, removed@, TopEdge::Pending) && before.finished_settled(adjacency@, removed@))]
 #[requires(before.components_ordered(adjacency@, removed@) && before.low_links_nested())]
 #[requires(before.frames@.len() > 0 && before.frames@[before.frames@.len() - 1].0 == node)]
 #[requires(before.frames@[before.frames@.len() - 1].1@ > adjacency@[node@]@.len())]
 #[requires(before.finishes(*after, node@) && after.core())]
-#[ensures(after.frames_settled(adjacency@, removed@, false) && after.finished_settled(adjacency@, removed@))]
+#[ensures(after.frames_settled(adjacency@, removed@, TopEdge::Settled) && after.finished_settled(adjacency@, removed@))]
 #[ensures(after.components_ordered(adjacency@, removed@))]
 pub(crate) fn finish_keeps_settled(
     before: Snapshot<TarjanWalk>,
@@ -282,14 +283,14 @@ pub(crate) fn finish_keeps_settled(
 #[check(ghost)]
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(before.core() && before.respects(removed@) && before.node_count() == adjacency@.len())]
-#[requires(before.frames_settled(adjacency@, removed@, true) && before.finished_settled(adjacency@, removed@))]
+#[requires(before.frames_settled(adjacency@, removed@, TopEdge::Pending) && before.finished_settled(adjacency@, removed@))]
 #[requires(before.reaching(adjacency@, removed@) && before.finished_low() && before.low_links_nested())]
 #[requires(before.components_strong(adjacency@, removed@) && before.components_ordered(adjacency@, removed@))]
 #[requires(before.frames@.len() > 0 && before.frames@[before.frames@.len() - 1].0 == node)]
 #[requires(before.frames@[before.frames@.len() - 1].1@ > adjacency@[node@]@.len())]
 #[requires(before.finishes(*after, node@) && after.core())]
 #[requires(before.frames_within(adjacency@, 1))]
-#[ensures(after.frames_settled(adjacency@, removed@, false) && after.finished_settled(adjacency@, removed@))]
+#[ensures(after.frames_settled(adjacency@, removed@, TopEdge::Settled) && after.finished_settled(adjacency@, removed@))]
 #[ensures(after.reaching(adjacency@, removed@) && after.components_strong(adjacency@, removed@))]
 #[ensures(after.components_ordered(adjacency@, removed@) && after.frames_within(adjacency@, 0))]
 pub(crate) fn finish_keeps_walking(

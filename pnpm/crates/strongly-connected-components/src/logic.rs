@@ -17,6 +17,8 @@ use creusot_std::{
 mod walk_invariant;
 mod walk_steps;
 
+pub(crate) use walk_invariant::TopEdge;
+
 /// The value a node's discovery index or component holds while it has none.
 #[logic(open)]
 pub fn none() -> Int {

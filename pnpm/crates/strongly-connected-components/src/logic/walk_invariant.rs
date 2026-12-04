@@ -16,6 +16,15 @@ use creusot_std::{
     macros::logic,
 };
 
+/// What [`TarjanWalk::frames_settled`] allows of the last edge before the top
+/// frame's position.
+pub(crate) enum TopEdge {
+    /// The walk has taken the edge and not yet settled it.
+    Pending,
+    /// The edge is settled.
+    Settled,
+}
+
 /// Each predicate reads the node count off `discovery`.
 #[cfg(creusot)]
 impl TarjanWalk {
@@ -239,14 +248,14 @@ impl TarjanWalk {
     }
 
     /// Each open frame's edges before its position are settled, except that
-    /// the last one may lead to the frame above, or, on the top frame, be
-    /// `pending`.
+    /// the last one may lead to the frame above, or, on the top frame, be as
+    /// `top_edge` allows.
     #[logic(open(crate), inline)]
     pub(crate) fn frames_settled(
         self,
         adjacency: Seq<Vec<usize>>,
         removed: Seq<bool>,
-        pending: bool,
+        top_edge: TopEdge,
     ) -> bool {
         pearlite! {
             forall<depth, edge> 0 <= depth && depth < self.frames@.len()
@@ -256,7 +265,10 @@ impl TarjanWalk {
                     || (edge == self.frames@[depth].1@ - 1
                         && ((depth + 1 < self.frames@.len()
                             && self.frames@[depth + 1].0@ == adjacency[self.frames@[depth].0@]@[edge]@)
-                            || (depth + 1 == self.frames@.len() && pending)))
+                            || (depth + 1 == self.frames@.len() && match top_edge {
+                                TopEdge::Pending => true,
+                                TopEdge::Settled => false,
+                            })))
         }
     }
 
@@ -327,7 +339,7 @@ impl TarjanWalk {
                 && self.frames_within(adjacency, 0)
                 && self.components_ordered(adjacency, removed)
                 && self.finished_settled(adjacency, removed)
-                && self.frames_settled(adjacency, removed, false)
+                && self.frames_settled(adjacency, removed, TopEdge::Settled)
                 && self.low_links_nested()
                 && self.finished_low()
                 && self.reaching(adjacency, removed)
