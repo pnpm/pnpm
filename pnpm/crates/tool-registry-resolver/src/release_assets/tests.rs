@@ -372,3 +372,12 @@ fn a_build_for_an_unknown_architecture_is_counted() {
         assert_eq!(chosen(&release, tool("repo", "first")), [], "{first}");
     }
 }
+
+#[test]
+fn a_c_library_may_follow_the_command() {
+    let release = release("v1", &["tool-gnu-linux-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
+    assert_eq!(
+        chosen(&release, tool("repo", "tool")),
+        pairs(&[("linux-amd64-glibc", "tool-gnu-linux-amd64.tar.gz")]),
+    );
+}

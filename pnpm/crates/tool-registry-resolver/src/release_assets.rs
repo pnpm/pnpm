@@ -203,7 +203,7 @@ fn is_build(name: &str, tool_names: ToolNames<'_>) -> bool {
 }
 
 /// Whether `token` may be a word of a tool's name: not a version, a
-/// system, or an architecture.
+/// system, an architecture, or a C library.
 fn is_name_word(token: &str) -> bool {
     let starts_with_digit =
         |text: &str| text.starts_with(|character: char| character.is_ascii_digit());
@@ -220,6 +220,7 @@ fn is_name_word(token: &str) -> bool {
         &OTHER_ARCHITECTURES,
     ];
     !is_version
+        && libc_of_word(token).is_none()
         && !platform_words
             .iter()
             .any(|words| words.contains(&token))
@@ -422,14 +423,22 @@ impl Tokens<'_> {
     }
 
     fn libc(&self) -> Option<Libc> {
-        let is_gnu = |token: &&str| token.starts_with("gnu") || *token == "glibc";
-        if self.has_any(&["musl"]) {
-            Some(Libc::Musl)
-        } else if self.0.iter().any(is_gnu) {
-            Some(Libc::Glibc)
-        } else {
-            None
-        }
+        let libcs: Vec<Libc> = self.0
+            .iter()
+            .filter_map(|token| libc_of_word(token))
+            .collect();
+        if libcs.contains(&Libc::Musl) { Some(Libc::Musl) } else { libcs.first().copied() }
+    }
+}
+
+/// The C library a word of an asset name says: `musl`, `glibc`, or a GNU
+/// ABI such as `gnu` or `gnueabihf`.
+fn libc_of_word(token: &str) -> Option<Libc> {
+    match token {
+        "musl" => Some(Libc::Musl),
+        "glibc" => Some(Libc::Glibc),
+        _ if token.starts_with("gnu") => Some(Libc::Glibc),
+        _ => None,
     }
 }
 
