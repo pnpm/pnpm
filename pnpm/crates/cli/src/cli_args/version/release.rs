@@ -81,11 +81,23 @@ struct WorkspaceReleaseInputs {
     notes_registries: HashMap<String, String>,
 }
 
+/// Checks every workspace project's host requirements before planning when
+/// `emit_requirement_warnings` is set, as a run that applies the plan does.
 async fn plan_workspace_release(
     config: &Config,
     workspace_dir: &Path,
+    emit_requirement_warnings: Option<fn(&pnpm_reporter::LogEvent)>,
 ) -> miette::Result<PlannedWorkspaceRelease> {
     let inputs = workspace_release_inputs(config, workspace_dir)?;
+    if let Some(emit) = emit_requirement_warnings {
+        let selection = select_recursive_projects(
+            &inputs.workspace_projects,
+            config,
+            workspace_dir,
+            AutoExcludeRoot::Disabled,
+        )?;
+        check_workspace_requirements(&selection, config, workspace_dir, emit)?;
+    }
     let filter = filtered_project_dirs(&inputs.workspace_projects, config, workspace_dir)?;
     let plan =
         assemble_workspace_release_plan(config, workspace_dir, &inputs, filter.clone()).await?;
@@ -302,19 +314,11 @@ impl VersionArgs {
         };
 
         self.check_working_tree(config, &workspace_dir, super::working_tree::Scope::Repository)?;
-        if !self.dry_run {
-            let (projects, _) = discover_workspace_projects(&workspace_dir, config)?;
-            let selection =
-                select_recursive_projects(&projects, config, dir, AutoExcludeRoot::Disabled)?;
-            check_workspace_requirements(
-                &selection,
-                config,
-                &workspace_dir,
-                <Reporter as pnpm_reporter::Reporter>::emit,
-            )?;
-        }
 
-        plan_workspace_release(config, &workspace_dir).await?
+        let emit_requirement_warnings =
+            (!self.dry_run).then_some(<Reporter as pnpm_reporter::Reporter>::emit as fn(&_));
+        plan_workspace_release(config, &workspace_dir, emit_requirement_warnings)
+            .await?
             .apply::<Reporter>(self, config, (&workspace_dir, dir))
             .await
     }

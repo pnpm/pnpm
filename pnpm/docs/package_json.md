@@ -48,8 +48,8 @@ the project prints a warning. The required dependencies with an incompatible
 
 In a workspace, these checks apply to every workspace project, even when
 `pnpm add` or `pnpm remove` changes only one of them. `pnpm run -r`,
-`pnpm exec -r`, `pnpm pack -r`, `pnpm publish -r`, and `pnpm version` with
-`-r` run them too, before running anything. A project whose `os`,
+`pnpm exec -r`, `pnpm pack -r`, `pnpm publish -r`, and `pnpm version -r`
+run them too, before running anything. A project whose `os`,
 `cpu`, or `libc` excludes the current platform prints a warning.
 
 A project's `engines.node` is checked against the first of these that applies:
