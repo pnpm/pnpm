@@ -291,7 +291,8 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   const verified = fs.lstatSync(target.path, { bigint: true })
   if (verified.isSymbolicLink() || verified.dev !== target.dev || verified.ino !== target.ino) return errno.ELOOP
   if (!verified.isDirectory()) return errno.ENOTDIR
-  if (Number(verified.uid) !== process.getuid?.()) return errno.EACCES
+  const uid = process.getuid?.()
+  if (uid !== undefined && Number(verified.uid) !== uid) return errno.EACCES
   const mode = Number(verified.mode) & 0o7777
   const merged = mode | extra
   if (merged === mode) return 0
@@ -320,7 +321,13 @@ function grantVerifiedDirectoryMode (template, components, extra) {
         const restored = holder.dev === verified.dev && holder.ino === verified.ino
           ? mode
           : Number(holder.mode) & ~extra
-        fs.chmodSync(target.path, restored)
+        // The detected replacement is the failure to report; a rollback that
+        // fails on its own must not override it with a less meaningful errno.
+        try {
+          fs.chmodSync(target.path, restored)
+        } catch {
+          return errno.ELOOP
+        }
       }
       return errno.ELOOP
     }

@@ -228,6 +228,20 @@ test('the portable directory grant fails closed when the target disappears after
   fs.chmodSync(path.join(outside, 'b'), 0o755)
 })
 
+test('the portable directory grant applies the bits on a host without an owner check', context => {
+  const { imports, guestPath, target, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const ownedGetuid = process.getuid
+  delete process.getuid
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), 0)
+  } finally {
+    process.getuid = ownedGetuid
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(target).mode & 0o7777, 0o2370)
+  fs.chmodSync(target, 0o755)
+})
+
 test('ordinary WASI opens join the same descriptor mapping and follow relative symlinks', context => {
   const { directory, memory, wasi, imports, guestPath } = fixture(context)
   const target = path.join(directory, 'target')
