@@ -104,9 +104,11 @@ fn allow_build_rejects_a_package_the_root_disallows() {
         .help()
         .expect("the rejection explains how to allow the build")
         .to_string();
-    assert!(
-        help.contains("`build: true` for them in permissions") && help.contains("allowBuilds"),
-        "the help names the setting that outranks allowBuilds, got: {help}",
+    assert_eq!(
+        help,
+        "If you are sure you want to allow those dependencies to run installation scripts, \
+         set `build: true` for them in permissions. A permissions entry outranks the \
+         package's allowBuilds entry.",
     );
     assert!(
         !dir.path()
