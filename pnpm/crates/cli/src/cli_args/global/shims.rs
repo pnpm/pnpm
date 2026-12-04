@@ -59,10 +59,7 @@ pub(super) fn link_global_bins(
         .filter_map(|pkg| pkg.manifest.get("name")?.as_str());
     let newly_enabled = record_package_manager_shims(config, names)?;
 
-    let (tools, packages): (Vec<_>, Vec<_>) = pkgs
-        .iter()
-        .cloned()
-        .partition(|pkg| is_registry_tool(pkg, dependencies));
+    let (tools, packages) = split_registry_tools(pkgs, dependencies);
     let (direct, context_aware): (Vec<_>, Vec<_>) = packages
         .into_iter()
         .partition(|pkg| {
@@ -99,7 +96,17 @@ pub(super) fn link_global_bins(
             .into_diagnostic()
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
     }
-    for (command, _) in choose_bins::<CmdShimHost>(&tools, bins_to_skip) {
+    link_registry_tool_commands(&tools, global_bin_dir, bins_to_skip)
+}
+
+/// Link the commands of `tools` as executables: Cargo cannot start a `.cmd`
+/// file as a subcommand on Windows.
+fn link_registry_tool_commands(
+    tools: &[PackageBinSource],
+    global_bin_dir: &Path,
+    bins_to_skip: &HashSet<String>,
+) -> miette::Result<()> {
+    for (command, _) in choose_bins::<CmdShimHost>(tools, bins_to_skip) {
         install_native_shim(global_bin_dir, &command.name, &ShimTarget::Executable(command.path))
             .into_diagnostic()
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
@@ -107,9 +114,16 @@ pub(super) fn link_global_bins(
     Ok(())
 }
 
-/// Whether `pkg` is an `aqua:` or `gh-release:` tool. Its commands are
-/// programs, linked as executables: Cargo cannot start a `.cmd` file as a
-/// subcommand on Windows.
+/// `pkgs` split into the `aqua:` and `gh-release:` tools and the rest.
+fn split_registry_tools(
+    pkgs: &[PackageBinSource],
+    dependencies: &[(String, String)],
+) -> (Vec<PackageBinSource>, Vec<PackageBinSource>) {
+    pkgs.iter()
+        .cloned()
+        .partition(|pkg| is_registry_tool(pkg, dependencies))
+}
+
 fn is_registry_tool(pkg: &PackageBinSource, dependencies: &[(String, String)]) -> bool {
     dependencies
         .iter()
