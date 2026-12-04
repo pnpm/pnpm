@@ -35,6 +35,7 @@ pub use options::{
     ResolveImporterResult,
 };
 
+mod direct_peer_upgrades;
 mod direct_seeds;
 mod hoist_rounds;
 mod hoist_state;
@@ -75,6 +76,7 @@ use crate::{
         extend_tree,
         record_changed_direct_deps,
         resolve_direct_dependency_detached,
+        walk_direct_dependencies,
     },
     resolve_peers::{
         CandidatePeer,
@@ -304,14 +306,16 @@ impl SeededImporter {
     where
         Chain: Resolver + ?Sized,
     {
-        let direct = extend_tree(
+        let mut direct = walk_direct_dependencies(
             &self.ctx,
             resolver,
-            std::mem::take(&mut self.seeds.initial_wanted),
+            self.seeds.initial_wanted.clone(),
             Some(&self.importer_id),
             &ParentPkgAliases::root(self.seeds.parent_pkg_aliases.clone()),
         )
         .await?;
+        Box::pin(self.upgrade_direct_peers(resolver, &mut direct)).await?;
+        self.ctx.publish_direct_dependencies(&direct);
         self.seeds.parent_pkg_aliases.extend(direct.iter().map(|dep| dep.alias.clone()));
         self.ctx.resolve_new_direct_deps_as_subdeps();
         let retained = direct
