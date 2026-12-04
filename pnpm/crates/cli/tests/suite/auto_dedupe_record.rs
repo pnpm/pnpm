@@ -136,6 +136,13 @@ fn a_changed_catalog_misses_the_record_although_the_lockfile_stays_fresh() {
     drop((root, mock_instance));
 }
 
+fn has_recorded_auto_dedupe_baseline(cache_dir: &Path) -> bool {
+    let Ok(mut entries) = fs::read_dir(cache_dir.join("auto-dedupe-baselines")) else {
+        return false;
+    };
+    entries.next().is_some()
+}
+
 #[test]
 fn a_lockfile_an_after_all_resolved_hook_returned_is_not_recorded() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -148,9 +155,10 @@ fn a_lockfile_an_after_all_resolved_hook_returned_is_not_recorded() {
     )
     .unwrap();
     install(&workspace, &[]);
-    // `--ignore-pnpmfile` disables trusting the lockfile's recorded `autoDedupe`,
-    // so only a saved auto-dedupe baseline could let the repeat offline run skip resolution.
-    assert!(resolves_offline_without_metadata(&workspace, &cache_dir, &["--ignore-pnpmfile"]));
+    assert!(
+        !has_recorded_auto_dedupe_baseline(&cache_dir),
+        "a lockfile returned by afterAllResolved must not be saved as an autoDedupe baseline",
+    );
     drop((root, mock_instance));
 }
 

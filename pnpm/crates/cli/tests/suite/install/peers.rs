@@ -265,7 +265,8 @@ fn peer_shared_through_a_diamond_is_resolved_consistently() {
     assert!(
         !snapshots
             .keys()
-            .any(|key| key.to_string() == inconsistent),
+            .map(ToString::to_string)
+            .any(|key| key.contains(inconsistent)),
         "the plugin must not be paired with a ts@2.0.0 parser; lockfile:\n{lockfile:#?}",
     );
 

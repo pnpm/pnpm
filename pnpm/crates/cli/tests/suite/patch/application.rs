@@ -386,14 +386,16 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let pnpm_10_text = lockfile_text.replace(
-        &format!(r#""is-positive@1.0.0": "{patch_hash}""#),
+    let v13_lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    save_wanted_lockfile_as_v9(&workspace);
+    let v9_lockfile_text = fs::read_to_string(&lockfile_path).expect("read v9 pnpm-lock.yaml");
+    let pnpm_10_text = v9_lockfile_text.replace(
+        &format!("  is-positive@1.0.0: {patch_hash}\n"),
         &format!(
-            r#""is-positive@1.0.0": {{ "hash": "{patch_hash}", "path": "patches/is-positive@1.0.0.patch" }}"#,
+            "  is-positive@1.0.0:\n    hash: {patch_hash}\n    path: patches/is-positive@1.0.0.patch\n",
         ),
     );
-    assert_ne!(pnpm_10_text, lockfile_text, "lockfile: {lockfile_text}");
+    assert_ne!(pnpm_10_text, v9_lockfile_text, "lockfile: {v9_lockfile_text}");
     fs::write(&lockfile_path, &pnpm_10_text).expect("write the pnpm 10 lockfile");
 
     remove_dir_if_exists(&workspace.join("node_modules"));
@@ -419,7 +421,7 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
     let rewritten = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     assert_eq!(
         rewritten,
-        lockfile_text.replace(&patch_hash, &edited_hash),
+        v13_lockfile_text.replace(&patch_hash, &edited_hash),
         "an install that rewrites the lockfile normalizes the entry to the bare hash",
     );
 

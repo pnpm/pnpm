@@ -672,51 +672,10 @@ pub fn snapshot_dependency_targets(
     targets
 }
 
-fn advance_json_string(byte: u8, escaped: &mut bool) -> bool {
-    if *escaped {
-        *escaped = false;
-        true
-    } else if byte == b'\\' {
-        *escaped = true;
-        true
-    } else {
-        byte != b'"'
-    }
-}
-
-fn strip_json_trailing_commas(text: &str) -> Vec<u8> {
-    let mut bytes = text.as_bytes().to_vec();
-    let mut in_string = false;
-    let mut escaped = false;
-    let mut comma: Option<usize> = None;
-    for index in 0..bytes.len() {
-        if in_string {
-            in_string = advance_json_string(bytes[index], &mut escaped);
-            continue;
-        }
-        match bytes[index] {
-            b'"' => {
-                in_string = true;
-                comma = None;
-            }
-            b',' => comma = Some(index),
-            b'}' | b']' => {
-                if let Some(at) = comma.take() {
-                    bytes[at] = b' ';
-                }
-            }
-            b' ' | b'\t' | b'\r' | b'\n' => {}
-            _ => comma = None,
-        }
-    }
-    bytes
-}
-
 #[must_use]
 pub fn parse_lockfile_value(text: &str) -> serde_json::Value {
-    if text.trim_start().starts_with('{') {
-        let bytes = strip_json_trailing_commas(text);
-        serde_json::from_slice(&bytes)
+    if pnpm_lockfile::is_json_document(text) {
+        pnpm_lockfile::from_json_str(text)
             .unwrap_or_else(|error| panic!("parse JSON lockfile value: {error}\n{text}"))
     } else {
         serde_saphyr::from_str(text)

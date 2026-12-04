@@ -529,20 +529,34 @@ fn normalize_lockfile_for_v11(path: &str, text: &str) -> pnpm_lockfile::Lockfile
     lockfile
 }
 
+fn remap_validation_digest(
+    slot: &mut Option<String>,
+    normalized_key: String,
+    local_dependencies: &BTreeMap<String, pnpm_workspace_state::LocalDependencies>,
+    remapped_local_deps: &mut BTreeMap<String, pnpm_workspace_state::LocalDependencies>,
+) {
+    let Some(old_digest) = slot.take() else { return };
+    *slot = Some(normalized_key.clone());
+    if let Some(local_deps) = local_dependencies.get(&old_digest) {
+        remapped_local_deps.insert(normalized_key, local_deps.clone());
+    }
+}
+
 fn normalize_validation_digests(validation: &mut pnpm_workspace_state::Validation) {
     let mut remapped_local_deps = BTreeMap::new();
-    if let Some(old_digest) = validation.lockfile.replace("normalized".to_string())
-        && let Some(local_deps) = validation.local_dependencies.get(&old_digest)
-    {
-        remapped_local_deps.insert("normalized".to_string(), local_deps.clone());
-    }
+    remap_validation_digest(
+        &mut validation.lockfile,
+        "normalized".to_string(),
+        &validation.local_dependencies,
+        &mut remapped_local_deps,
+    );
     for (project_id, entry) in &mut validation.lockfiles {
-        let Some(old_digest) = entry.take() else { continue };
-        let normalized_key = format!("normalized:{project_id}");
-        *entry = Some(normalized_key.clone());
-        if let Some(local_deps) = validation.local_dependencies.get(&old_digest) {
-            remapped_local_deps.insert(normalized_key, local_deps.clone());
-        }
+        remap_validation_digest(
+            entry,
+            format!("normalized:{project_id}"),
+            &validation.local_dependencies,
+            &mut remapped_local_deps,
+        );
     }
     validation.local_dependencies = remapped_local_deps;
     for (file_path, sig) in &mut validation.files {

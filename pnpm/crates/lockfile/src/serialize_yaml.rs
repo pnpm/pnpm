@@ -246,6 +246,24 @@ where
     map_serializer.end()
 }
 
+pub(crate) struct SortedMap<'a, Key, Value>(pub(crate) &'a HashMap<Key, Value>);
+
+impl<Key, Value> SortedMap<'_, Key, Value> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl<Key, Value> Serialize for SortedMap<'_, Key, Value>
+where
+    Key: Serialize + Display,
+    Value: Serialize + Sync,
+{
+    fn serialize<Ser: Serializer>(&self, serializer: Ser) -> Result<Ser::Ok, Ser::Error> {
+        sorted_map(self.0, serializer)
+    }
+}
+
 /// [`sorted_map`] for an `Option<HashMap<…>>` field. The `None` arm is
 /// unreachable in practice; every call site pairs this with
 /// `skip_serializing_if = "Option::is_none"`, but is handled so the helper

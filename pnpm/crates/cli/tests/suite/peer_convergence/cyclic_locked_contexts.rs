@@ -1,6 +1,6 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
+    normalize_for_v11_comparison,
     registry_from_manifests,
 };
 use crate::_utils::{
@@ -54,13 +54,11 @@ fn new_ancestor_does_not_reuse_another_occurrences_peer_context() {
         install_lockfile(&fixture, bundle);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(fresh, reused, "{bundle:?} {format} {dedupe} {suffix_length}");
-        if format == "v9" {
-            let normalized = normalize_registry_origin(fresh, &fixture);
-            if let Some(previous) =
-                fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
-            {
-                assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
-            }
+        let normalized = normalize_for_v11_comparison(fresh, &fixture);
+        if let Some(previous) =
+            fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
+        {
+            assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
         }
     }
 }

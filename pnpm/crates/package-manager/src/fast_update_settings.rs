@@ -24,7 +24,7 @@ use std::{
 /// The `settings` block an install under `config` records, matching
 /// what [`fn@crate::dependencies_graph_to_lockfile`] writes after a full
 /// resolution.
-pub(crate) fn lockfile_settings_from_config(config: &Config) -> LockfileSettings {
+pub fn lockfile_settings_from_config(config: &Config) -> LockfileSettings {
     LockfileSettings {
         auto_install_peers: config.auto_install_peers,
         dedupe_peers: config.dedupe_peers.then_some(true),
@@ -153,6 +153,13 @@ pub fn resolution_settings_from_config(config: &Config) -> ResolutionSettings {
     if !config.lockfile_records_resolution_settings() {
         return ResolutionSettings::default();
     }
+    recorded_resolution_settings(config)
+}
+
+/// The [`ResolutionSettings`] values carried by `config`, regardless of
+/// `config.lockfile_format`.
+#[must_use]
+pub fn recorded_resolution_settings(config: &Config) -> ResolutionSettings {
     ResolutionSettings {
         auto_dedupe: Some(config.auto_dedupe),
         dedupe_injected_deps: Some(config.dedupe_injected_deps),

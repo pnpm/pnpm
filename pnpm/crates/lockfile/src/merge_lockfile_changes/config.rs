@@ -12,13 +12,26 @@ use super::{
     winner,
 };
 
+fn graph_affecting_settings(settings: &LockfileSettings) -> impl PartialEq + '_ {
+    (
+        settings.auto_install_peers,
+        settings.dedupe_peers,
+        settings.exclude_links_from_lockfile,
+        settings.add_missing_peer_types,
+        settings.inject_workspace_packages,
+        settings.peers_suffix_max_length,
+        settings.integrity_target,
+        &settings.resolution,
+    )
+}
+
 fn agreed_resolution_settings(
     ours: Option<&LockfileSettings>,
     theirs: Option<&LockfileSettings>,
 ) -> crate::ResolutionSettings {
     match (ours, theirs) {
         (Some(ours), Some(theirs))
-            if ours.resolution == theirs.resolution
+            if graph_affecting_settings(ours) == graph_affecting_settings(theirs)
                 && !ours.resolution.auto_dedupe.unwrap_or(false) =>
         {
             ours.resolution.clone()

@@ -104,19 +104,6 @@ struct Workspace<'a> {
 /// `pnpm-workspace.yaml` listing their dirs) so pacquet's install path
 /// discovers and resolves every importer in one pass, producing a lockfile
 /// keyed by the same POSIX importer dirs the client sent.
-fn resolve_install_config<'a>(
-    config: &'a Config,
-    input_lockfile: Option<&Lockfile>,
-) -> std::borrow::Cow<'a, Config> {
-    if input_lockfile.is_some_and(Lockfile::is_next_format) {
-        let mut v13_config = config.clone();
-        v13_config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
-        std::borrow::Cow::Owned(v13_config)
-    } else {
-        std::borrow::Cow::Borrowed(config)
-    }
-}
-
 pub async fn resolve(
     config: &Config,
     client: &Arc<ThrottledClient>,
@@ -131,8 +118,7 @@ pub async fn resolve(
     let lockfile_path = write_input_lockfile(dir, request.lockfile.as_ref())?;
 
     let resolved_packages: ResolvedPackages = DashMap::new();
-    let install_config = resolve_install_config(config, request.lockfile.as_ref());
-    ResolutionInstall { config: install_config.as_ref(), client, request, auth_headers, observer }
+    ResolutionInstall { config, client, request, auth_headers, observer }
         .build(&resolved_packages, &manifest, &lockfile_path)
         .run_with_prompt_eligibility::<SilentReporter>(false)
         .await
@@ -450,11 +436,7 @@ fn check_frozen_settings(
     let no_catalogs = Catalogs::new();
     let resolution_settings = lockfile
         .is_next_format()
-        .then(|| {
-            let mut v13_config = config.clone();
-            v13_config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
-            pnpm_package_manager::resolution_settings_from_config(&v13_config)
-        });
+        .then(|| pnpm_package_manager::recorded_resolution_settings(config));
     check_lockfile_settings(
         lockfile,
         LockfileSettingsCheck {
