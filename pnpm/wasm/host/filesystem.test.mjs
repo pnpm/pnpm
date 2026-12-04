@@ -200,8 +200,30 @@ test('the portable directory grant fails closed when the target is swapped befor
     fs.chmodSync = originalChmod
     fs.existsSync = originalExists
   }
-  assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o2070, 0)
+  assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o7777, 0o300)
   assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o300)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+  fs.chmodSync(path.join(outside, 'b'), 0o755)
+})
+
+test('the portable directory grant fails closed when the target disappears after the mode change', context => {
+  const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalChmod = fs.chmodSync
+  fs.chmodSync = (file, ...args) => {
+    if (file === target) {
+      const result = originalChmod(file, ...args)
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      return result
+    }
+    return originalChmod(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.chmodSync = originalChmod
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o2370)
   fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
   fs.chmodSync(path.join(outside, 'b'), 0o755)
 })

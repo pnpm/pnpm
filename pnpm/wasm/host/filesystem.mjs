@@ -270,34 +270,58 @@ function secureDirectory (directory) {
 
 // The host cannot resolve an open relative to a directory descriptor, so
 // every step re-resolves a path and a concurrent rename can redirect it.
-// The walked components' identities are therefore checked again immediately
-// before the mode change and after it, and a replaced component reverts the
-// change instead of leaving a redirected grant behind. A rename that lands
-// between those checks is still unseen; the host offers no way to pin an
-// inode.
+// The target's identity is checked immediately before the mode change and
+// every walked component's after it. A replacement reverts the grant, but
+// only while the path still holds the directory the change landed on: its
+// exact prior mode when that is also the directory verified before the
+// change, otherwise just the granted bits, whose prior mode is unknowable.
+// Renames that land between the final checks stay unseen; the host offers
+// no way to pin an inode.
 function grantVerifiedDirectoryMode (template, components, extra) {
   const walked = []
   let current = template
   for (const component of components) {
     current = path.join(current, component)
-    const metadata = fs.lstatSync(current)
+    const metadata = fs.lstatSync(current, { bigint: true })
     if (metadata.isSymbolicLink()) return errno.ELOOP
     if (!metadata.isDirectory()) return errno.ENOTDIR
     walked.push({ path: current, dev: metadata.dev, ino: metadata.ino })
   }
   const target = walked[walked.length - 1]
-  const verified = fs.lstatSync(target.path)
+  const verified = fs.lstatSync(target.path, { bigint: true })
   if (verified.isSymbolicLink() || verified.dev !== target.dev || verified.ino !== target.ino) return errno.ELOOP
   if (!verified.isDirectory()) return errno.ENOTDIR
-  if (verified.uid !== process.getuid?.()) return errno.EACCES
-  const mode = verified.mode & 0o7777
+  if (Number(verified.uid) !== process.getuid?.()) return errno.EACCES
+  const mode = Number(verified.mode) & 0o7777
   const merged = mode | extra
   if (merged === mode) return 0
   fs.chmodSync(target.path, merged)
+  let changed
+  try {
+    changed = fs.lstatSync(target.path, { bigint: true })
+  } catch {
+    return errno.ELOOP
+  }
   for (const entry of walked) {
-    const metadata = fs.lstatSync(entry.path)
-    if (metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino) {
-      fs.chmodSync(target.path, mode)
+    let metadata
+    try {
+      metadata = fs.lstatSync(entry.path, { bigint: true })
+    } catch {
+      metadata = undefined
+    }
+    if (metadata === undefined || metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino) {
+      let holder
+      try {
+        holder = fs.lstatSync(target.path, { bigint: true })
+      } catch {
+        return errno.ELOOP
+      }
+      if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
+        const restored = holder.dev === verified.dev && holder.ino === verified.ino
+          ? mode
+          : Number(holder.mode) & ~extra
+        fs.chmodSync(target.path, restored)
+      }
       return errno.ELOOP
     }
   }
