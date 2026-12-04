@@ -2,7 +2,6 @@ use super::{
     CliArgs,
     CliCommand,
     Config,
-    ConfigWarnings,
     Context,
     DefaultReporterSetup,
     Host,
@@ -129,6 +128,10 @@ impl RunSetup {
 pub(super) struct ConfigTarget<'a> {
     pub(super) anchor: &'a Path,
     pub(super) is_global: bool,
+    /// Whether the load reads no `pnpm-workspace.yaml`, as
+    /// `--ignore-workspace` makes it. A load that acts on the global
+    /// packages reads none by its [`CommandTarget`] alone.
+    pub(super) skips_workspace: bool,
     pub(super) command_target: CommandTarget,
     pub(super) store_use: StoreUse,
     pub(super) warnings: crate::cli_args::config_warnings::ConfigWarnings,
@@ -433,23 +436,21 @@ pub(super) fn apply_run_output_config(args: &CliArgs, cfg: &mut Config) {
 impl CliArgs {
     pub(super) fn load_config_at(
         &self,
-        anchor: &Path,
-        command_target: CommandTarget,
+        target: &ConfigTarget<'_>,
         place_store: bool,
         config_overrides: &ConfigOverrides,
-        warnings: ConfigWarnings,
     ) -> miette::Result<Config> {
         let mut seed = seed_config(
             self.paths.npmrc_auth_file.as_deref(),
-            self.paths.ignore_workspace,
+            self.paths.ignore_workspace || target.skips_workspace,
             config_overrides,
             self.network.registry.as_deref(),
         );
         seed.skip_store_dir_resolution = !place_store;
-        seed.cli.command_target = command_target;
-        seed.current_keeping_warnings::<Host>(anchor)
+        seed.cli.command_target = target.command_target;
+        seed.current_keeping_warnings::<Host>(target.anchor)
             .map_err(|failure| {
-                warnings.report_failed_load(&failure.warnings);
+                target.warnings.report_failed_load(&failure.warnings);
                 miette::Report::new(failure.error)
             })
             .wrap_err("load configuration")

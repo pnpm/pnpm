@@ -77,8 +77,6 @@ use pnpm_config::{
     GlobalShimsSetting,
     Host,
     LoadWorkspaceYamlError,
-    MachineSettings,
-    SettingsRead,
     ShimPolicy,
     TrustedSettings,
     default_config_dir,

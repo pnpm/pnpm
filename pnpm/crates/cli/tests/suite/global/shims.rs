@@ -4,6 +4,7 @@ use super::{
     CommandExtra,
     CommandTempCwd,
     CommandTestExt,
+    append_global_config,
     fs,
     global_command,
     global_shim_command,
@@ -27,10 +28,7 @@ fn global_shims_all_prefers_local_bins() {
     let pnpm_home = root.path().join("pnpm-home");
     let global_bin = pnpm_home.join("bin");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let yaml_path = pnpm_home.join("pnpm-workspace.yaml");
-    let yaml = fs::read_to_string(&yaml_path).unwrap();
-    fs::write(&yaml_path, format!("{yaml}globalShims: {{'@foo/touch-file-one-bin': true}}\n"))
-        .unwrap();
+    append_global_config(&pnpm_home, "globalShims: {'@foo/touch-file-one-bin': true}\n");
 
     global_command(&workspace, &pnpm_home)
         .with_arg("add")
@@ -77,7 +75,7 @@ fn global_shims_all_prefers_local_bins() {
         .with_current_dir(&project)
         .with_env("PNPM_HOME", &pnpm_home)
         .with_env("XDG_STATE_HOME", root.path().join("state"))
-        .with_env("XDG_CONFIG_HOME", root.path().join("config"))
+        .with_env("XDG_CONFIG_HOME", pnpm_home.join("config-home"))
         .with_env("PNPM_AUTO_APPROVE_PROJECT_BINS_FOR_TESTS", "1")
         .output()
         .expect("run the generated shim inside the project");
@@ -90,7 +88,7 @@ fn global_shims_all_prefers_local_bins() {
         .with_current_dir(&outside)
         .with_env("PNPM_HOME", &pnpm_home)
         .with_env("XDG_STATE_HOME", root.path().join("state"))
-        .with_env("XDG_CONFIG_HOME", root.path().join("config"))
+        .with_env("XDG_CONFIG_HOME", pnpm_home.join("config-home"))
         .assert()
         .success();
 
@@ -345,10 +343,7 @@ fn global_shims_auto_writes_native_dispatcher_for_node_runtime() {
 
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let yaml_path = pnpm_home.join("pnpm-workspace.yaml");
-    let yaml = fs::read_to_string(&yaml_path).unwrap();
-    fs::write(&yaml_path, format!("{yaml}nodeDownloadMirrors:\n  rc: '{}/'\n", server.url()))
-        .unwrap();
+    append_global_config(&pnpm_home, &format!("nodeDownloadMirrors:\n  rc: '{}/'\n", server.url()));
 
     global_command(&workspace, &pnpm_home)
         .with_args(["runtime", "set", "node", version, "--global"])

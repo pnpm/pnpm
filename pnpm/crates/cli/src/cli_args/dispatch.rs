@@ -373,9 +373,9 @@ impl CliArgs {
         let ConfigTarget {
             anchor,
             is_global,
-            command_target,
             store_use,
             warnings,
+            ..
         } = *target;
         let cfg = match preloaded {
             Some(Ok(cfg)) if !cfg.skip_store_dir_resolution => cfg,
@@ -384,7 +384,7 @@ impl CliArgs {
                 return Err(miette::Report::new(failure.error)).wrap_err("load configuration");
             }
             Some(Ok(_)) | None => store_use.load(|place_store| {
-                self.load_config_at(anchor, command_target, place_store, config_overrides, warnings)
+                self.load_config_at(target, place_store, config_overrides)
             })?,
         };
         warnings.report(&cfg, anchor)?;
