@@ -68,7 +68,7 @@ pub(super) fn side_effects_cache_key(
 /// snapshot would otherwise run its scripts, but if the prefetch
 /// surfaced a matching side-effects-cache entry, the build is already
 /// represented on disk (seeded on a previous install) and can be
-/// skipped. An explicit `pacquet rebuild` (`force_rebuild`) re-runs the
+/// skipped. An explicit `pnpm rebuild` (`force_rebuild`) re-runs the
 /// scripts, so it bypasses this gate unless
 /// [`RebuildOptions::skip_if_has_side_effects_cache`] is set.
 ///

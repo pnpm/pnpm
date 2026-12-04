@@ -80,7 +80,7 @@ fn prefix_walks_up_from_node_modules() {
     drop(root);
 }
 
-/// `pacquet prefix -g` prints the global dir root (the parent of the
+/// `pnpm prefix -g` prints the global dir root (the parent of the
 /// global packages dir, without the layout-version leaf), matching pnpm's
 /// `prefix` handler. Like pnpm's config reader it creates and validates
 /// the global bin dir first, without the writability requirement

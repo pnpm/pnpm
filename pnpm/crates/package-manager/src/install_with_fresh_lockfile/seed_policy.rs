@@ -40,7 +40,7 @@ impl From<PreferredVersions> for PreferredVersionsOverride {
 /// A name whose pin is withheld no longer carries its previously-locked
 /// version at the existing-version weight, so the resolver falls back to
 /// picking the highest version satisfying the manifest range, the
-/// compatible re-resolution `pacquet update` performs. This is the
+/// compatible re-resolution `pnpm update` performs. This is the
 /// `update: 'compatible'` resolver mode, which ignores the lockfile
 /// version for the dependency being updated.
 ///
@@ -50,25 +50,25 @@ impl From<PreferredVersions> for PreferredVersionsOverride {
 /// [`UpdateDepth`].
 #[derive(Debug, Default, Clone)]
 pub enum UpdateSeedPolicy {
-    /// Seed every lockfile pin. `pacquet install` / `pacquet add`.
+    /// Seed every lockfile pin. `pnpm install` / `pnpm add`.
     #[default]
     KeepAll,
     /// Seed every lockfile pin but re-resolve every dependency edge.
-    /// `pacquet dedupe` uses this to preserve valid pins while rebuilding
+    /// `pnpm dedupe` uses this to preserve valid pins while rebuilding
     /// the graph around the fewest compatible versions.
     KeepAllResolveAll,
     /// Preserve locked versions while regenerating all derived lockfile data.
     FixLockfile,
     /// Re-resolve every registry edge at its locked version using fresh
-    /// metadata. `pacquet update --patches` uses this to pick the registry's
+    /// metadata. `pnpm update --patches` uses this to pick the registry's
     /// current revision without allowing semver movement.
     RefreshRevisions,
-    /// Withhold every lockfile pin. `pacquet update` with no package
+    /// Withhold every lockfile pin. `pnpm update` with no package
     /// selectors, the whole graph re-resolves to highest-in-range.
     DropAll {
         max_depth: UpdateDepth,
     },
-    /// Withhold only the update targets' pins. `pacquet update <pattern>`,
+    /// Withhold only the update targets' pins. `pnpm update <pattern>`,
     /// a matched name re-resolves while everything else keeps its pin,
     /// and a selector that pinned an exact version narrows the target to
     /// that version line. Keyed by package name (scope included); see
@@ -124,7 +124,7 @@ pub(crate) fn prefer_requested_version(
 }
 impl UpdateSeedPolicy {
     /// Withhold every pin at every depth, the re-resolve `pacquet
-    /// dedupe` / `pacquet import` and the napi install perform, none of
+    /// dedupe` / `pnpm import` and the napi install perform, none of
     /// which expose a `--depth`.
     #[must_use]
     pub fn drop_all() -> Self {

@@ -539,7 +539,7 @@ pub fn invalid_workspace_yaml_propagates_error() {
     );
 }
 
-/// Running `pacquet install` from a workspace subdirectory must
+/// Running `pnpm install` from a workspace subdirectory must
 /// not leave `modules_dir` / `install_state_dir` anchored at the
 /// CLI `--dir`. The presence of `pnpm-workspace.yaml` in an
 /// ancestor signals that the workspace root is the install anchor,

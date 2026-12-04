@@ -1,4 +1,4 @@
-//! `pacquet pack-app`.
+//! `pnpm pack-app`.
 //!
 //! Packs a `CommonJS` entry file into a standalone executable for one or
 //! more target platforms, embedding a Node.js binary through the Node.js
@@ -131,7 +131,7 @@ pub struct PackAppArgs {
     pub output_name: Option<String>,
 }
 
-/// Errors raised by `pacquet pack-app`.
+/// Errors raised by `pnpm pack-app`.
 ///
 /// The codes mirror pnpm's `PnpmError('PACK_APP_*', …)` (which prepends
 /// `ERR_PNPM_`) so log consumers parse identical strings.

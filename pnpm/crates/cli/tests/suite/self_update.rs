@@ -1,4 +1,4 @@
-//! `pacquet self-update`: dispatch-level coverage.
+//! `pnpm self-update`: dispatch-level coverage.
 //!
 //! `self-update` routes through the `config_self_update` closure, which
 //! drops the release-age and trust policies a repo-controlled

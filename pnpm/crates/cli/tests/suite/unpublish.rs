@@ -1,4 +1,4 @@
-//! `pacquet unpublish` removes a package, or a range of its versions, from
+//! `pnpm unpublish` removes a package, or a range of its versions, from
 //! the registry.
 //!
 //! Ported from the upstream suite `registry-access/commands/test/unpublish.ts`

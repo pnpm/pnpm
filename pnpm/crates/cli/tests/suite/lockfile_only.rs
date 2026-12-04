@@ -1,4 +1,4 @@
-//! `--lockfile-only` coverage for `pacquet install`.
+//! `--lockfile-only` coverage for `pnpm install`.
 //!
 //! Resolving with `lockfileOnly` writes `pnpm-lock.yaml` (direct and
 //! transitive deps) without fetching any tarball into the store or
@@ -50,7 +50,7 @@ fn cas_blobs(store_dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// `pacquet install --lockfile-only` resolves the graph, writes
+/// `pnpm install --lockfile-only` resolves the graph, writes
 /// `pnpm-lock.yaml` (direct + transitive deps), and stops: no tarball
 /// reaches the store, and no `node_modules` is created. A second
 /// `--lockfile-only` run against the now-present lockfile keeps both
@@ -566,7 +566,7 @@ fn write_registry_workspace(workspace: &Path, registry: &str) {
     .expect("write pnpm-workspace.yaml");
 }
 
-/// `pacquet install --lockfile-only` fetches nothing, so resolution itself
+/// `pnpm install --lockfile-only` fetches nothing, so resolution itself
 /// reports each package it resolves, once, for the progress line.
 #[test]
 fn reports_each_resolved_package_once() {

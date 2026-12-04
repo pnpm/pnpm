@@ -269,7 +269,7 @@ pub struct EnginePolicyViolation {
 /// package-manager bootstrap registry (never the repository-controlled
 /// project registries), applying the same `minimumReleaseAge` and
 /// `trustPolicy` gates the install path uses. Returns `None` when the
-/// specifier cannot be resolved. Backs `pacquet self-update`'s "check for
+/// specifier cannot be resolved. Backs `pnpm self-update`'s "check for
 /// updates" probe and every package-manager provisioning path.
 ///
 /// The metadata mode follows [`Config::requires_full_metadata_for_resolution`]

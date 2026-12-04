@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-crypto-hash"
-description = "Hash helpers shared across pacquet crates"
+description = "Hash helpers shared across pnpm crates"
 version = "0.0.1"
 publish = false
 authors.workspace = true

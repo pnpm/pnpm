@@ -154,7 +154,7 @@ pub struct DlxArgs {
     pub libc: Vec<String>,
 }
 
-/// Errors from `pacquet dlx`.
+/// Errors from `pnpm dlx`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum DlxError {
@@ -487,7 +487,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
 fn get_pkg_name(cached_dir: &Path) -> Result<String, DlxError> {
     let mut manifest = read_json(&cached_dir.join("package.json"))?;
     // The manifest writer records a `runtime:` dependency (e.g.
-    // `pnpm dlx node@runtime:26.4.0`) as `engines.runtime` on disk;
+    // `pacquet dlx node@runtime:26.4.0`) as `engines.runtime` on disk;
     // reify it back into the dependency map (the same conversion the
     // manifest reader applies) so the runtime is discoverable here.
     convert_engines_runtime_to_dependencies(&mut manifest, "devEngines", "devDependencies");

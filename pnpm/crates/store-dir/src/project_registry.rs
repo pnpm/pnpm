@@ -2,7 +2,7 @@
 //! `<store_dir>/projects/<short-hash>` that point back to every project
 //! installed from the store. The prune sweep walks this directory
 //! to learn which projects still reference the shared `<store_dir>/links`
-//! slots, without it, a `pacquet store prune` could
+//! slots, without it, a `pnpm store prune` could
 //! not distinguish abandoned packages from packages a project still uses.
 //!
 //! [`register_project`] (the write half) lives here alongside

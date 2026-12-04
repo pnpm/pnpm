@@ -1,4 +1,4 @@
-//! Tests for `pacquet search`.
+//! Tests for `pnpm search`.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

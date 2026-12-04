@@ -1,6 +1,6 @@
-//! `--dry-run` coverage for `pacquet install`.
+//! `--dry-run` coverage for `pnpm install`.
 //!
-//! `pacquet install --dry-run` runs a full resolution and reports what a
+//! `pnpm install --dry-run` runs a full resolution and reports what a
 //! real install would change, but writes nothing to disk (no
 //! `pnpm-lock.yaml`, no `node_modules`) and exits 0 regardless of whether
 //! changes were found. Mirrors pnpm's `install --dry-run` (pnpm/pnpm#7340).

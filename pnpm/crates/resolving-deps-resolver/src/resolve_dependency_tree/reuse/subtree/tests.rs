@@ -59,7 +59,7 @@ fn ctx_for(lockfile: &str, dedupe: &[&str]) -> (TreeCtx, Arc<Lockfile>) {
     (TreeCtx::with_workspace(Arc::new(workspace), ResolveOptions::default()), lockfile)
 }
 
-/// A context for `pacquet update <targets> --depth <depth>` over `lockfile`.
+/// A context for `pnpm update <targets> --depth <depth>` over `lockfile`.
 fn update_ctx(lockfile: &str, targets: &[&str], depth: usize) -> (TreeCtx, Arc<Lockfile>) {
     let lockfile = Lockfile::parse(lockfile, Path::new("pnpm-lock.yaml"))
         .expect("parse the lockfile")

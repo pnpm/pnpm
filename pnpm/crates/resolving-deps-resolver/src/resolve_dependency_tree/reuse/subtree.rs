@@ -1,6 +1,6 @@
 //! Whether a lockfile node's whole transitive subtree can be synthesized
 //! from the snapshot graph ([`fn@subtree_fully_reusable`]), and how far
-//! each node is from a `pacquet update` target ([`TargetDistances`]).
+//! each node is from a `pnpm update` target ([`TargetDistances`]).
 
 pub(crate) use target_distance::TargetDistances;
 
@@ -33,7 +33,7 @@ use super::super::{
 /// `true` when `key` and its entire transitive subtree can be
 /// synthesized from `lockfile`: every node a plain-semver registry
 /// package without declared peers present in `packages:`, every snapshot child non-`link:`, no
-/// node a dedupe target, and no `pacquet update` target at a depth the
+/// node a dedupe target, and no `pnpm update` target at a depth the
 /// update reaches. Memoised on [`LockfileReuseCache::reusable`] so each
 /// package is checked once.
 ///
@@ -74,7 +74,7 @@ pub(super) fn subtree_fully_reusable(
     reusable
 }
 
-/// Whether the `pacquet update` reaches a target in `key`'s subtree:
+/// Whether the `pnpm update` reaches a target in `key`'s subtree:
 /// `key` itself or a node below it, at a depth within the `--depth`
 /// ceiling. Such a subtree re-resolves whole, so the bump's new
 /// transitive deps are picked up.
@@ -89,7 +89,7 @@ fn update_reaches_target_below(ctx: &TreeCtx, key: &PkgNameVerPeer, depth: i32) 
 pub(crate) struct LockfileReuseCache {
     /// Per snapshot key: `true` means the package and its entire transitive
     /// subtree can be synthesized from the prior lockfile. Whether a
-    /// `pacquet update` reaches a target inside the subtree is settled
+    /// `pnpm update` reaches a target inside the subtree is settled
     /// before the memo, by [`Self::target_distances`], so the answer holds
     /// for every importer and depth.
     pub(crate) reusable: Mutex<HashMap<PkgNameVerPeer, bool>>,

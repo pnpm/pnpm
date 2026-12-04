@@ -4,7 +4,7 @@ use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use serde_json::json;
 use std::fs;
 
-/// `pacquet restart` runs "stop", "restart", and "start" scripts
+/// `pnpm restart` runs "stop", "restart", and "start" scripts
 /// sequentially. Each script appends to a log file; their order
 /// in the file proves execution order.
 #[cfg(unix)]
@@ -75,7 +75,7 @@ fn restart_runs_stop_and_start_when_restart_script_is_missing() {
     drop(root);
 }
 
-/// When a "stop" script exits non-zero, `pacquet restart` terminates
+/// When a "stop" script exits non-zero, `pnpm restart` terminates
 /// without running the subsequent "restart" and "start" scripts.
 #[cfg_attr(target_os = "windows", ignore = "uses a POSIX shell `exit` builtin")]
 #[test]
@@ -104,7 +104,7 @@ fn restart_fails_when_stop_script_fails() {
     drop(root);
 }
 
-/// When a "restart" script exits non-zero, `pacquet restart` terminates
+/// When a "restart" script exits non-zero, `pnpm restart` terminates
 /// without running the subsequent "start" script.
 #[cfg_attr(target_os = "windows", ignore = "uses a POSIX shell `exit` builtin")]
 #[test]
@@ -204,7 +204,7 @@ fn restart_passes_args_to_scripts() {
     drop(root);
 }
 
-/// `pacquet stop` runs the "stop" script.
+/// `pnpm stop` runs the "stop" script.
 #[cfg(unix)]
 #[test]
 fn stop_runs_declared_script() {
@@ -229,7 +229,7 @@ fn stop_runs_declared_script() {
     drop(root);
 }
 
-/// `pacquet stop` with no "stop" script fails (exit code 1) when --if-present is absent.
+/// `pnpm stop` with no "stop" script fails (exit code 1) when --if-present is absent.
 #[test]
 fn stop_without_script_fails() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -249,7 +249,7 @@ fn stop_without_script_fails() {
     drop(root);
 }
 
-/// `pacquet stop` with no "stop" script succeeds with --if-present, which
+/// `pnpm stop` with no "stop" script succeeds with --if-present, which
 /// has to precede the command: `stop` stands for a script, so everything
 /// after it is that script's, as it is under pnpm.
 #[test]
@@ -295,7 +295,7 @@ fn stop_without_script_fails_when_if_present_follows_the_command() {
     drop(root);
 }
 
-/// `pacquet start` runs the "start" script (regression guard for the
+/// `pnpm start` runs the "start" script (regression guard for the
 /// existing command, ensuring it still works alongside the new restart
 /// and stop commands).
 #[cfg(unix)]

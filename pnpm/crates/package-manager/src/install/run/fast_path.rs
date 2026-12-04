@@ -43,12 +43,12 @@ pub(super) struct UpToDateCheck<'a> {
 /// before any of the install setup (no lockfile reads, no verifier fan-out, no
 /// `getContext`).
 ///
-/// Only a full `pacquet install` may short-circuit. `add` and `remove` mutate
+/// Only a full `pnpm install` may short-circuit. `add` and `remove` mutate
 /// the manifest in memory and persist it after this run returns, so the
 /// on-disk mtimes the check reads still describe the pre-mutation project,
 /// without this gate a fresh workspace state would read as "nothing changed →
 /// already up to date" and the mutation would never be resolved or
-/// materialized. `pacquet update` is excluded through its seed policy: a
+/// materialized. `pnpm update` is excluded through its seed policy: a
 /// compatible bump leaves the manifest byte-identical, which the check would
 /// likewise read as up to date and skip the registry re-resolution. A
 /// `--frozen-lockfile` install never short-circuits: it always goes through

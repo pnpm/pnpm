@@ -105,7 +105,7 @@ pub(super) fn pin_patched_revision(
 ///
 /// Mirrors the TypeScript resolver's `replaceVersionInBareSpecifier` under
 /// `!update`: direct deps (depth 0) keep recomputing their specifier, and an
-/// edge a `pacquet update` reaches keeps re-picking. Only plain semver ranges
+/// edge a `pnpm update` reaches keeps re-picking. Only plain semver ranges
 /// pin; aliased (`npm:`), named-registry, and exotic specifiers keep today's
 /// behavior.
 pub(super) fn pin_locked_version(
@@ -135,7 +135,7 @@ pub(super) fn keeps_locked_runtime(ctx: &TreeCtx, current_pkg: &CurrentPkg) -> b
 }
 
 /// Whether an edge stays on the version the lockfile recorded
-/// for it. A deduplication target and an edge a `pacquet update` reaches
+/// for it. A deduplication target and an edge a `pnpm update` reaches
 /// re-pick through the preferred versions instead.
 pub(super) fn keeps_locked_version(
     ctx: &TreeCtx,

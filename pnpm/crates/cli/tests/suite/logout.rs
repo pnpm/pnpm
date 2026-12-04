@@ -41,7 +41,7 @@ fn logout_revokes_token_and_removes_it_from_auth_ini() {
     assert!(!remaining.contains(TOKEN), "token should be removed: {remaining:?}");
 }
 
-/// `pacquet logout` with no configured token exits non-zero and reports
+/// `pnpm logout` with no configured token exits non-zero and reports
 /// `ERR_PNPM_NOT_LOGGED_IN`.
 #[test]
 fn logout_errors_when_not_logged_in() {
@@ -61,7 +61,7 @@ fn logout_errors_when_not_logged_in() {
     assert!(stderr.contains("Not logged in to https://registry.npmjs.org/"), "stderr: {stderr}");
 }
 
-/// End-to-end `pacquet logout` against the file `pnpm login` writes: the
+/// End-to-end `pnpm logout` against the file `pnpm login` writes: the
 /// binary reads the token out of `config.yaml`'s `_auth`, revokes it, and
 /// takes the registry's entry back out of the document.
 #[test]

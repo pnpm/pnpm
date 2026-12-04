@@ -1,4 +1,4 @@
-//! `pacquet with <version|current> <args...>`: run pnpm at a specific
+//! `pnpm with <version|current> <args...>`: run pnpm at a specific
 //! version (or the currently running one) for a single invocation,
 //! ignoring the project's `packageManager` / `devEngines.packageManager`
 //! pin.
@@ -47,7 +47,7 @@ use std::path::{
     PathBuf,
 };
 
-/// Errors specific to `pacquet with`. The codes carry the shared
+/// Errors specific to `pnpm with`. The codes carry the shared
 /// `ERR_PNPM_` prefix.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum WithError {

@@ -875,7 +875,7 @@ fn returns_skipped_when_dedupe_direct_deps_drifts() {
 /// Pacquet ignores those fields because its install pipeline
 /// doesn't react to them, invalidating the fast path on a value
 /// pacquet can't actually consume would force a redundant reinstall
-/// every time a user runs `pacquet install` after `pnpm install` in
+/// every time a user runs `pnpm install` after `pnpm install` in
 /// the same project, which is the scenario the vlt benchmark
 /// exercises.
 #[test]

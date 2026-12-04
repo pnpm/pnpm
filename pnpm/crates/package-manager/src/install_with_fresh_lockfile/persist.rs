@@ -70,7 +70,7 @@ pub(super) async fn verify_repair_if_filtered<Reporter: pnpm_reporter::Reporter>
     )
     .await
 }
-/// The repair copy `pacquet install --fix-lockfile` resolves against, which
+/// The repair copy `pnpm install --fix-lockfile` resolves against, which
 /// drops what the repair is meant to rebuild.
 pub(super) fn fix_lockfile_copy(
     update_seed_policy: &UpdateSeedPolicy,

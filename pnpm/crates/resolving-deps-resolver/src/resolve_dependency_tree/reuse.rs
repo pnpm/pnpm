@@ -3,7 +3,7 @@
 //! the snapshot graph, and the snapshot-driven walk a reused node's
 //! children take ([`fn@seed_reused_node`], [`fn@finish_reused_node`]).
 //!
-//! What a `pacquet update` reaches, and so excludes from reuse, is
+//! What a `pnpm update` reaches, and so excludes from reuse, is
 //! [`super::update_scope`].
 
 pub(crate) use direct_versions::{

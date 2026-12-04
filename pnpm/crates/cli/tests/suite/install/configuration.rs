@@ -547,7 +547,7 @@ fn install_fails_on_env_var_in_project_npmrc_registry() {
     drop((root, mock_instance));
 }
 
-/// Fresh-install GVS regression: `pacquet install` (no flag, no
+/// Fresh-install GVS regression: `pnpm install` (no flag, no
 /// lockfile) on a clean project with `enableGlobalVirtualStore: true`
 /// must materialize packages under the shared
 /// `<store_dir>/v11/links/<scope>/<name>/<version>/<hash>` tree, not

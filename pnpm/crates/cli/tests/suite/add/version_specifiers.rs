@@ -115,7 +115,7 @@ fn add_prerelease_resolved_version_keeps_no_prefix() {
     drop((root, anchor)); // cleanup
 }
 
-/// `pacquet add <existing-dep>` without a version keeps the dependency's
+/// `pnpm add <existing-dep>` without a version keeps the dependency's
 /// declared range verbatim instead of bumping it to `^<latest>`, matching
 /// `pnpm add <existing>`. The latest published version is `101.0.0`, which a
 /// bump would have written.

@@ -277,7 +277,7 @@ impl<'a> OnDiskInputs<'a> {
     }
 
     /// Run lifecycle scripts, report ignored builds, and re-link top-level
-    /// bins: the build phase the frozen path runs, so `pacquet add esbuild`
+    /// bins: the build phase the frozen path runs, so `pnpm add esbuild`
     /// reports the blocked `esbuild` build (and builds approved packages)
     /// exactly like `pnpm`. Scripts see the install root as `INIT_CWD`.
     ///

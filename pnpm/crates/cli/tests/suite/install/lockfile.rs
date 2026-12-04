@@ -571,7 +571,7 @@ fn frozen_lockfile_should_be_able_to_handle_big_lockfile() {
 /// End-to-end coverage for the `cache+node_modules` shortcut. After a
 /// successful install, deleting `pnpm-lock.yaml` but keeping `node_modules`
 /// (and the materialized `node_modules/.pnpm/lock.yaml`) should let the
-/// next `pacquet install` skip resolution and regenerate the lockfile
+/// next `pnpm install` skip resolution and regenerate the lockfile
 /// from the on-disk snapshot.
 #[test]
 fn install_regenerates_lockfile_from_node_modules_when_wanted_is_missing() {
@@ -656,7 +656,7 @@ fn install_regenerates_lockfile_from_node_modules_when_wanted_is_missing() {
 }
 
 /// End-to-end coverage for the no-op short-circuit. After a successful
-/// install, a second `pacquet install --frozen-lockfile` against an
+/// install, a second `pnpm install --frozen-lockfile` against an
 /// untouched workspace must skip materialization and emit pnpm's
 /// `name: "pnpm" / level: "info"` "Lockfile is up to date, resolution
 /// step is skipped" log.

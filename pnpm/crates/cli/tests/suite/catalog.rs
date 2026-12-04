@@ -1,4 +1,4 @@
-//! End-to-end `pacquet add` / `pacquet update` auto-cataloging tests.
+//! End-to-end `pnpm add` / `pnpm update` auto-cataloging tests.
 
 use crate::_utils::pacquet_in;
 use command_extra::CommandExtra;

@@ -1,4 +1,4 @@
-//! `pacquet ping` resolves the registry (the `--registry` override or the
+//! `pnpm ping` resolves the registry (the `--registry` override or the
 //! configured default) and prints a `PING`/`PONG` report for
 //! `GET <registry>-/ping?write=true`.
 //!
@@ -47,7 +47,7 @@ fn run_ping(workspace: &Path, auth_file: &Path, registry: Option<&str>) -> std::
     command.output().expect("spawn pacquet ping")
 }
 
-/// Match `GET /<path>-/ping?write=true`, the request `pacquet ping` issues.
+/// Match `GET /<path>-/ping?write=true`, the request `pnpm ping` issues.
 fn ping_mock(server: &mut mockito::Server, path_prefix: &str) -> mockito::Mock {
     server
         .mock("GET", format!("{path_prefix}/-/ping").as_str())

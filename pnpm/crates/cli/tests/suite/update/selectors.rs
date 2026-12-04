@@ -110,7 +110,7 @@ fn update_transitive_glob_mixed_with_direct_selector() {
     drop((root, anchor));
 }
 
-/// `pacquet update <pkg>@<version>` on a package that is only present as a
+/// `pnpm update <pkg>@<version>` on a package that is only present as a
 /// transitive dependency has no manifest entry to write the version into, and
 /// an update resolves the target the way a fresh install would, so the
 /// version could only reach the lockfile as an entry nothing backs. The

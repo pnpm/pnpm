@@ -190,7 +190,7 @@ fn remote_tarball_integrity_survives_unrelated_install() {
 ///
 /// The proof serves the tarball from a throwaway HTTP server, then tears
 /// it down before the re-resolve: a fresh install warms the store and
-/// records the integrity; `pacquet update` then forces a re-resolution
+/// records the integrity; `pnpm update` then forces a re-resolution
 /// with the server gone. It can only succeed if the resolver reused the
 /// warm store entry instead of re-fetching the (now unreachable) tarball.
 #[test]

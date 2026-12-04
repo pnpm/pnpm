@@ -695,7 +695,7 @@ impl WorkspaceTreeCtx {
         lock_recoverable(&self.children.first_importer_by_pkg).snapshot(Clone::clone)
     }
 
-    /// Set which dependencies `pacquet update` excludes from reuse. See
+    /// Set which dependencies `pnpm update` excludes from reuse. See
     /// [`UpdateReuseScope`].
     #[must_use]
     pub fn with_update_reuse_scope(mut self, scope: UpdateReuseScope) -> Self {

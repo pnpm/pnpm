@@ -1,4 +1,4 @@
-//! `dedupeDirectDeps` workspace coverage for `pacquet install`.
+//! `dedupeDirectDeps` workspace coverage for `pnpm install`.
 //!
 //! When the workspace root provides the same `(alias → resolution)`
 //! a non-root project depends on, the dep must not appear under
@@ -366,7 +366,7 @@ importers:
 
     // The non-root importer must keep its own symlink, and it must
     // resolve to the shared package's manifest, that read is what
-    // `pnpm publish`'s `workspace:*` rewrite performs.
+    // `pacquet publish`'s `workspace:*` rewrite performs.
     let app_link = workspace.join("packages/app/node_modules/@scope/shared");
     let app_link_linked = is_symlink_or_junction(&app_link).expect("query app symlink");
     eprintln!("app_link={app_link:?} linked={app_link_linked}");
@@ -757,7 +757,7 @@ fn dedupes_direct_dep_against_publicly_hoisted_root_dep() {
 /// root's `node_modules/`. A non-root importer's direct dep that also lands
 /// at root via hoist gets deduped from the importer.
 ///
-/// Runs through pacquet's fresh-install path (single `pacquet install`,
+/// Runs through pacquet's fresh-install path (single `pnpm install`,
 /// no `--frozen-lockfile`), exercising the hoist pass that fresh
 /// install runs end-to-end.
 #[test]

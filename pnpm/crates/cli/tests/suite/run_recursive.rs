@@ -220,7 +220,7 @@ parent_group=$(ps -o pgid= -p $PPID | tr -d ' ')
 printf "%s %s\n" "$child_group" "$parent_group" >> ../process-groups.txt"#
 }
 
-/// `pacquet -r run <script>` runs the script in every workspace project,
+/// `pnpm -r run <script>` runs the script in every workspace project,
 /// in topological order derived from the workspace dependency graph.
 #[test]
 fn recursive_run_executes_script_in_every_project() {
@@ -983,7 +983,7 @@ fn recursive_run_missing_hidden_script_reports_no_script_not_hidden() {
     drop(root);
 }
 
-/// With `enable-pre-post-scripts=true`, `pacquet -r run build` runs
+/// With `enable-pre-post-scripts=true`, `pnpm -r run build` runs
 /// `prebuild` and `postbuild` around the main `build` per project.
 #[test]
 fn recursive_run_runs_pre_and_post_when_enabled() {

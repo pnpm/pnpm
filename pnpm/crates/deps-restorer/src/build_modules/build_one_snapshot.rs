@@ -333,7 +333,7 @@ fn is_build_candidate(requires_build: bool, has_patch: bool) -> bool {
 /// Whether this snapshot's lifecycle scripts run at all.
 ///
 /// The allow-policy gate still applies, a rebuild never builds a disallowed
-/// package. And a `pacquet rebuild <pkg>` runs scripts only for the selected
+/// package. And a `pnpm rebuild <pkg>` runs scripts only for the selected
 /// packages: non-selected ones are still evaluated by the policy gate (so
 /// their `.modules.yaml` ignored-builds record stays intact), but their
 /// scripts are suppressed here. The side-effects `is_built` gate is only an

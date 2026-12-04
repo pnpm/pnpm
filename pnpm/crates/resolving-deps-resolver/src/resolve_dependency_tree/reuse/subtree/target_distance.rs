@@ -1,4 +1,4 @@
-//! How far each snapshot node is from the nearest `pacquet update`
+//! How far each snapshot node is from the nearest `pnpm update`
 //! target ([`TargetDistances`]).
 
 use pnpm_lockfile::{
@@ -16,7 +16,7 @@ use crate::{
 use super::snapshot_children;
 
 /// The shortest distance, in snapshot edges, from each node of the
-/// snapshot graph to the nearest `pacquet update` target. A node visited
+/// snapshot graph to the nearest `pnpm update` target. A node visited
 /// at depth `d` has a target within the `--depth` ceiling `n` iff its
 /// distance `k` satisfies `d + k <= n`.
 ///

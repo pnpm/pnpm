@@ -139,8 +139,8 @@ pub type LockfileVerificationOverride<'a> =
 /// * Iterate over each snapshot in the v9 `snapshots:` map.
 /// * Fetch the tarball for the matching `packages:` entry.
 /// * Extract each tarball into the store directory.
-/// * Import the files from the store dir to each `node_modules/.pacquet/{name}@{version}/node_modules/{name}/`.
-/// * Create dependency symbolic links in each `node_modules/.pacquet/{name}@{version}/node_modules/`.
+/// * Import the files from the store dir to each `node_modules/.pnpm/{name}@{version}/node_modules/{name}/`.
+/// * Create dependency symbolic links in each `node_modules/.pnpm/{name}@{version}/node_modules/`.
 /// * Create a symbolic link at each `node_modules/{name}`.
 #[must_use]
 pub struct InstallFrozenLockfile<'a> {

@@ -2,7 +2,7 @@
 //!
 //! Each test sets up a workspace with a `package.json`, lets pnpm
 //! generate the lockfile against the registry mock, then runs
-//! `pacquet install --frozen-lockfile`. The frozen-lockfile path is
+//! `pnpm install --frozen-lockfile`. The frozen-lockfile path is
 //! the only path that runs the hoist algorithm, without-lockfile
 //! returns an empty `HoistedDependencies` map by design (no graph to
 //! walk; the lockfile is the source of the snapshot graph).

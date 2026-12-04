@@ -23,7 +23,7 @@ pub struct PrefixArgs {
     pub global: bool,
 }
 
-/// Errors specific to `pacquet prefix`.
+/// Errors specific to `pnpm prefix`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum PrefixError {

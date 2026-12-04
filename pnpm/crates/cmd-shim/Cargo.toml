@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-cmd-shim"
-description = "Bin field parsing and command-shim generation for pacquet, mirroring pnpm's @pnpm/bins.resolver, @pnpm/bins.linker, and @zkochan/cmd-shim"
+description = "Bin field parsing and command-shim generation for pnpm, mirroring pnpm's @pnpm/bins.resolver, @pnpm/bins.linker, and @zkochan/cmd-shim"
 version = "0.0.1"
 publish = false
 authors.workspace = true

@@ -1,4 +1,4 @@
-//! `pacquet view` (aliases `info`, `show`, `v`), print package metadata
+//! `pnpm view` (aliases `info`, `show`, `v`), print package metadata
 //! from the registry.
 //!
 //! When the package name is omitted, the nearest project manifest's `name`
@@ -65,7 +65,7 @@ use std::{
     sync::Arc,
 };
 
-/// Errors from `pacquet view`. The codes are the `ERR_PNPM_*` codes pnpm
+/// Errors from `pnpm view`. The codes are the `ERR_PNPM_*` codes pnpm
 /// defines for these failures.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]

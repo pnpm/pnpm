@@ -35,7 +35,7 @@ pub(crate) type CommandFuture<'a, Output = ()> =
 /// The shared context every subcommand handler needs.
 ///
 /// The loaders are passed as `&dyn Fn` rather than eagerly loaded so a
-/// handler that never needs them (`pacquet init`) doesn't pay for the
+/// handler that never needs them (`pnpm init`) doesn't pay for the
 /// `.npmrc` read, and so each call re-loads a fresh `&'static mut Config`.
 /// The closures are built in [`CliArgs::run`](crate::cli_args::cli_command::CliArgs::run).
 pub(crate) struct RunCtx<'a> {

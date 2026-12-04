@@ -1,4 +1,4 @@
-//! `pacquet whoami` resolves the default registry's auth token from config
+//! `pnpm whoami` resolves the default registry's auth token from config
 //! and prints the username returned by `GET <registry>-/whoami`.
 //!
 //! The registry is a `mockito` server the spawned `pacquet` connects to
@@ -32,7 +32,7 @@ fn nerf(registry: &str) -> String {
     format!("//{}/", without_scheme.trim_end_matches('/'))
 }
 
-/// Point `pacquet whoami` at `registry`: the project `.npmrc` carries the
+/// Point `pnpm whoami` at `registry`: the project `.npmrc` carries the
 /// registry URL and a separate auth file (returned for `--npmrc-auth-file`)
 /// carries the token. Passing `None` leaves the user unauthenticated.
 fn configure(root: &Path, workspace: &Path, registry: &str, auth_token: Option<&str>) -> PathBuf {

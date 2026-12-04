@@ -1,4 +1,4 @@
-//! `pacquet view` (aliases `info`, `show`, `v`) prints package metadata
+//! `pnpm view` (aliases `info`, `show`, `v`) prints package metadata
 //! from the registry: a formatted summary, a JSON dump (`--json`), or
 //! selected fields.
 //!

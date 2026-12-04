@@ -1,4 +1,4 @@
-//! Single-package `pacquet publish` integration tests: drive the real binary
+//! Single-package `pnpm publish` integration tests: drive the real binary
 //! against a `mockito` registry. The pnpr `TestRegistry` runs in proxy mode and
 //! rejects path-less publishes ("routes to an upstream registry"), so a mocked
 //! `PUT` is the portable harness here; it exercises the whole
@@ -38,7 +38,7 @@ fn pacquet(workspace: &Path) -> Command {
         .without_ambient_pnpm_config()
 }
 
-/// Run `pacquet publish --no-git-checks` in `workspace` with `args` appended.
+/// Run `pnpm publish --no-git-checks` in `workspace` with `args` appended.
 fn publish(workspace: &Path, args: &[&str]) -> std::process::Output {
     pacquet(workspace)
         .with_arg("publish")
@@ -600,7 +600,7 @@ fn publish_a_directory_argument_publishes_that_package() {
     mock.assert();
 }
 
-/// A registry that rejects the `PUT` with a 5xx makes `pacquet publish` fail
+/// A registry that rejects the `PUT` with a 5xx makes `pnpm publish` fail
 /// with the failed-to-publish error, the response completed, so this is not a
 /// transport error.
 #[test]

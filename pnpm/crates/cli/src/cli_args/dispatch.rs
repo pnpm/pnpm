@@ -217,7 +217,7 @@ impl CliArgs {
         Some((dir, config))
     }
 
-    /// Try to finish `pacquet install` synchronously through the
+    /// Try to finish `pnpm install` synchronously through the
     /// repeat-install fast path, before the caller builds the async
     /// runtime. `true` means the install completed (the "Already up to
     /// date" events were emitted); `false` means undecided, proceed

@@ -1,4 +1,4 @@
-//! `pacquet store status`: find packages something edited after they
+//! `pnpm store status`: find packages something edited after they
 //! were expanded out of the store.
 //!
 //! A package the store has no row for is skipped: there is nothing to

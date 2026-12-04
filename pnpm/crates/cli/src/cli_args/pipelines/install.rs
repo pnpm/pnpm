@@ -54,7 +54,7 @@ pub(crate) fn ensure_project_manifest(
     Err(NoPkgManifest { dir: dir.to_path_buf() })
 }
 
-/// The reporter-generic body of `pacquet install`: it threads one `Reporter`
+/// The reporter-generic body of `pnpm install`: it threads one `Reporter`
 /// type through config-dependency sync, the `updateConfig` hooks, and the
 /// install itself.
 pub(crate) struct InstallPipeline {

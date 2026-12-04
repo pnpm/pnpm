@@ -37,7 +37,7 @@
 //! which appends the suffix in one place. Doing the join at
 //! construction guarantees that everything pacquet exposes externally
 //! (the `storeDir` written to `.modules.yaml`, the path printed by
-//! `pacquet store path`, the NDJSON `context` log event) matches the
+//! `pnpm store path`, the NDJSON `context` log event) matches the
 //! value pnpm produces.
 
 use crate::api::LinkProbe;

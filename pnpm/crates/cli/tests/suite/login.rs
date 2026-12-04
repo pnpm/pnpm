@@ -1,4 +1,4 @@
-//! `pacquet login` / `pacquet adduser`: the `LoginArgs::run` adapter.
+//! `pnpm login` / `pnpm adduser`: the `LoginArgs::run` adapter.
 //!
 //! These tests drive the real command end-to-end through dispatch
 //! (config-directory resolution, the `ThrottledClient` construction, and the
@@ -23,7 +23,7 @@ use pipe_trait::Pipe;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::fs;
 
-/// Spawn `pacquet <subcommand>` without a TTY against a classic-only registry
+/// Spawn `pnpm <subcommand>` without a TTY against a classic-only registry
 /// (web login probe answers 404) and assert the non-interactive login
 /// diagnostic propagates from the classic fallback.
 fn assert_rejects_non_interactive_terminal(subcommand: &str) {
@@ -67,7 +67,7 @@ fn adduser_alias_rejects_a_non_interactive_terminal() {
     assert_rejects_non_interactive_terminal("adduser");
 }
 
-/// Spawn `pacquet login` without a TTY against a registry WITH web-login
+/// Spawn `pnpm login` without a TTY against a registry WITH web-login
 /// support and assert the headless web flow completes: the authentication URL
 /// is printed and the done endpoint's token is accepted.
 #[test]

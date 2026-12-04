@@ -1,5 +1,5 @@
 //! Structural diff between two lockfiles, plus the report
-//! `pacquet install --dry-run` prints.
+//! `pnpm install --dry-run` prints.
 //!
 //! `install --dry-run` compares the freshly-resolved lockfile against the
 //! existing on-disk one to preview what a real install would change;
@@ -293,7 +293,7 @@ fn group_deps(
     map
 }
 
-/// Render a [`LockfileDiff`] into the report `pacquet install --dry-run`
+/// Render a [`LockfileDiff`] into the report `pnpm install --dry-run`
 /// prints to stdout.
 #[must_use]
 pub fn render_dry_run_report(diff: &LockfileDiff) -> String {

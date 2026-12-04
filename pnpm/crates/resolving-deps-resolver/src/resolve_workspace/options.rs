@@ -132,13 +132,13 @@ pub struct WorkspaceLockfileReuse {
     /// changed override or extension reaches re-resolve.
     #[default(true)]
     pub subtrees: bool,
-    /// Which dependencies `pacquet update` excludes from lockfile-
+    /// Which dependencies `pnpm update` excludes from lockfile-
     /// resolution reuse. [`UpdateReuseScope::All`] for `install` / `add`.
     pub scope: UpdateReuseScope,
     /// Per-importer update scopes for filtered workspace updates. An importer
     /// absent from this map uses [`Self::scope`].
     pub scopes_by_importer: BTreeMap<String, UpdateReuseScope>,
-    /// `pacquet update --depth`: how deep the update reaches. Nodes
+    /// `pnpm update --depth`: how deep the update reaches. Nodes
     /// past the ceiling keep their locked resolutions even when their
     /// name is an update target.
     pub depth: UpdateDepth,

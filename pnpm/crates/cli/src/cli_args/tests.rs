@@ -637,7 +637,7 @@ fn config_flags_parse_on_either_side_of_the_subcommand() {
     }
 }
 
-/// `pacquet <leading…> <words…>` with `flag` on whichever side of the
+/// `pnpm <leading…> <words…>` with `flag` on whichever side of the
 /// subcommand `flag_first` asks for.
 fn argv_with_flag<'arg>(
     leading: &[&'arg str],

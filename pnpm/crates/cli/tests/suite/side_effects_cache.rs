@@ -267,7 +267,7 @@ fn assert_build_runs_on_every_install(version: &str) {
     drop((root, mock_instance));
 }
 
-/// A fresh `pacquet install --frozen-lockfile` against an existing
+/// A fresh `pnpm install --frozen-lockfile` against an existing
 /// workspace. The registry config lives in the workspace's `.npmrc` /
 /// `pnpm-workspace.yaml` and the mock registry is a process-global
 /// singleton kept alive by the caller, so this only needs its own

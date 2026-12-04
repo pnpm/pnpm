@@ -1,4 +1,4 @@
-//! `pacquet update --tag <tag>` (pnpm/pnpm#3534): like `--latest`, but the
+//! `pnpm update --tag <tag>` (pnpm/pnpm#3534): like `--latest`, but the
 //! matched direct dependencies move to the version behind the named
 //! dist-tag rather than `latest`.
 use super::{

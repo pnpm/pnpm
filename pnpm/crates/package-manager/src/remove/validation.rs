@@ -50,7 +50,7 @@ pub fn validate_selected_remove(
     Err(cannot_remove_missing_deps(&available_dependencies, &non_matched_dependencies, save_type))
 }
 
-/// The up-front guards `pacquet remove` applies before mutating the
+/// The up-front guards `pnpm remove` applies before mutating the
 /// manifest or running any install; both fail fast.
 pub fn validate_removable(
     manifest: &PackageManifest,

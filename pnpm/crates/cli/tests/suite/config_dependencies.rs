@@ -34,7 +34,7 @@ fn pacquet_at(workspace: &Path) -> Command {
     _utils::pacquet_in(workspace).with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", workspace.join(".npmrc"))
 }
 
-/// `pacquet install` resolves the `configDependencies` declared in
+/// `pnpm install` resolves the `configDependencies` declared in
 /// `pnpm-workspace.yaml`, links them under `node_modules/.pnpm-config`,
 /// and records them in the env lockfile (the first document of
 /// `pnpm-lock.yaml`).
@@ -123,7 +123,7 @@ fn config_dependency_install_waits_for_the_store_operation_lock() {
     drop((root, mock_instance));
 }
 
-/// A second `pacquet install` with the env lockfile already in place is
+/// A second `pnpm install` with the env lockfile already in place is
 /// a no-op for config deps; it must still succeed and keep the link.
 #[test]
 fn second_install_keeps_config_dependency() {
@@ -408,7 +408,7 @@ fn update_config_hook_cannot_override_command_line_proxy_settings() {
     drop((root, mock_instance));
 }
 
-/// `pacquet add --config <pkg>@<version>` resolves and installs the
+/// `pnpm add --config <pkg>@<version>` resolves and installs the
 /// package as a configurational dependency, writing the clean specifier
 /// to `pnpm-workspace.yaml` and linking it under `.pnpm-config`.
 #[test]

@@ -1,4 +1,4 @@
-//! Integration tests for `pacquet ignored-builds`, `approve-builds`, and
+//! Integration tests for `pnpm ignored-builds`, `approve-builds`, and
 //! `rebuild`: a dependency whose build was ignored is listed by
 //! `ignored-builds`, approved by `approve-builds` (which writes
 //! `allowBuilds` and re-runs the build), and re-run by `rebuild`.

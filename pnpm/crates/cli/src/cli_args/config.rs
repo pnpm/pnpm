@@ -1,4 +1,4 @@
-//! `pacquet config`: manage the pnpm configuration files.
+//! `pnpm config`: manage the pnpm configuration files.
 //!
 //! Provides the `set` / `get` / `delete` / `list` subcommands, their file
 //! routing, key validation and value casting, and the read path.
@@ -171,7 +171,7 @@ pub struct ConfigGetAliasArgs {
     pub flags: ConfigFlags,
 }
 
-/// Errors raised by `pacquet config`, mirroring the `PnpmError` codes pnpm's
+/// Errors raised by `pnpm config`, mirroring the `PnpmError` codes pnpm's
 /// config command raises (the `ERR_PNPM_` prefix is part of the public
 /// contract; see <https://pnpm.io/errors>).
 #[derive(Debug, Display, Error, Diagnostic)]

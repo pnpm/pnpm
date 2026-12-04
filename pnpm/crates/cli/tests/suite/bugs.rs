@@ -1,4 +1,4 @@
-//! `pacquet bugs` / `pacquet issues`: open the bug tracker URL of a package
+//! `pnpm bugs` / `pnpm issues`: open the bug tracker URL of a package
 //! in the browser.
 //!
 //! The URL-opening happy paths are covered by the unit tests in

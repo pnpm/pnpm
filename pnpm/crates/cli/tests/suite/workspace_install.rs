@@ -1,4 +1,4 @@
-//! Multi-importer fresh-resolve coverage for `pacquet install` in a
+//! Multi-importer fresh-resolve coverage for `pnpm install` in a
 //! `pnpm-workspace.yaml` monorepo.
 //!
 //! Regression test for issue

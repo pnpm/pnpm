@@ -407,7 +407,7 @@ pub(super) async fn resolve_node_runtime_specifier(
 ) -> Result<String, AddError> {
     Err(AddError::RuntimeProvisioningUnavailable)
 }
-/// Split a `pacquet add` argument into its package name and optional
+/// Split a `pnpm add` argument into its package name and optional
 /// `@<version>` part, without mistaking a leading scope `@` (`@scope/pkg`)
 /// for a version separator.
 pub(super) fn split_name_spec(input: &str) -> (&str, Option<&str>) {
@@ -416,7 +416,7 @@ pub(super) fn split_name_spec(input: &str) -> (&str, Option<&str>) {
         None => (input, None),
     }
 }
-/// The specifier `pacquet add <name>@<spec>` saves when `<spec>` isn't a plain
+/// The specifier `pnpm add <name>@<spec>` saves when `<spec>` isn't a plain
 /// registry range. A hosted-git request (a bare `owner/repo#committish`
 /// shorthand or a GitHub / GitLab / Bitbucket URL) is rewritten to its
 /// `github:` / `gitlab:` / `bitbucket:` shortcut form. Everything else

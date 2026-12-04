@@ -1,4 +1,4 @@
-//! End-to-end test for `pacquet install --pnpr-server <url>`.
+//! End-to-end test for `pnpm install --pnpr-server <url>`.
 //!
 //! Runs the real `pacquet` binary against a mocked fixtures registry,
 //! with an in-process `pnpr` hosting the fast-path endpoints. The pnpr

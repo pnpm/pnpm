@@ -219,7 +219,7 @@ pub(crate) struct FreshInstallProjects<'a> {
     /// accept lists. `None` when no architectures are configured.
     pub(crate) supported_architectures:
         Option<&'a pnpm_package_is_installable::SupportedArchitectures>,
-    /// A full workspace install versus a partial one (`pacquet add` and the
+    /// A full workspace install versus a partial one (`pnpm add` and the
     /// package installs built on it, `dlx`, global add, the engine install).
     /// See [`crate::ProjectMutation::is_full_install`]. Gates the `--no-optional`
     /// exclusion: only a full install's `dependency_groups` carries that
@@ -290,7 +290,7 @@ impl FreshInstallExecution {
 pub(crate) struct FreshManifestOptions<'a> {
     pub(crate) deploy_hook: bool,
     pub(crate) overrides_root_dir: Option<&'a Path>,
-    /// The declared ranges `pacquet update` asks this run to move onto the
+    /// The declared ranges `pnpm update` asks this run to move onto the
     /// versions it resolves, and the sink it reports them back through.
     /// `None` for every other install.
     pub(crate) spec_bumps: Option<&'a crate::ManifestSpecBumps>,
@@ -350,7 +350,7 @@ impl FreshInputs<'_> {
     /// [`Self::included`], which decides what is materialized
     /// (pnpm/pnpm#14912). A run that never writes that file owes it
     /// nothing and resolves only what it installs, keeping the
-    /// deployed virtual store of `pacquet deploy --legacy --prod` free
+    /// deployed virtual store of `pnpm deploy --legacy --prod` free
     /// of dev dependencies.
     fn resolved_groups(&self) -> &[DependencyGroup] {
         if self.execution.save_lockfile {

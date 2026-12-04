@@ -1,4 +1,4 @@
-//! `pacquet add` over `jsr:` selectors, the shape reported in
+//! `pnpm add` over `jsr:` selectors, the shape reported in
 //! [pnpm/pnpm#14590](https://github.com/pnpm/pnpm/issues/14590).
 
 use crate::_utils;

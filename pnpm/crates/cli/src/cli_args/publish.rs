@@ -1,4 +1,4 @@
-//! `pacquet publish`: publish a package to an npm registry.
+//! `pnpm publish`: publish a package to an npm registry.
 //!
 //! The registry-facing work (OIDC, OTP, the publish document and PUT) lives in
 //! [`pnpm_publish`]; this module maps the resolved [`Config`] and CLI flags
@@ -135,7 +135,7 @@ impl PublishArgs {
             before_packing_hooks,
         )
         .await?;
-        // Mirror `pnpm publish --json`: serialize only when asked. The
+        // Mirror `pacquet publish --json`: serialize only when asked. The
         // recursive path emits the array of per-package summaries (an empty
         // array when nothing was published).
         if self.flags.output.json {

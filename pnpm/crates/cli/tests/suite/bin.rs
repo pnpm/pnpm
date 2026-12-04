@@ -72,7 +72,7 @@ fn bin_prints_a_custom_modules_dir() {
     drop(root);
 }
 
-/// `pacquet bin -g` resolves, creates, and (matching pnpm) validates the global
+/// `pnpm bin -g` resolves, creates, and (matching pnpm) validates the global
 /// bin dir is on `PATH` before printing. The env is pinned so the resolved path
 /// is deterministic. Unix-gated like `global.rs`: the `PATH` validation is
 /// platform-specific.
@@ -105,7 +105,7 @@ fn bin_global_prints_the_global_bin_dir_when_on_path() {
     drop(root);
 }
 
-/// `pacquet bin -g` errors like pnpm (`ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH`)
+/// `pnpm bin -g` errors like pnpm (`ERR_PNPM_GLOBAL_BIN_DIR_NOT_IN_PATH`)
 /// when the resolved global bin directory is not on `PATH`. Unix-gated for the
 /// same `PATH`-format reason as the success case.
 #[cfg(unix)]

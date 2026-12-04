@@ -20,7 +20,7 @@ use std::{
 /// Add config dependencies: resolve + install them (merged with any
 /// already-declared config deps), then write the specifiers they are saved
 /// with into `pnpm-workspace.yaml`'s `configDependencies` block. Backs
-/// `pacquet add --config`.
+/// `pnpm add --config`.
 pub async fn add_config_dependencies<Reporter: self::Reporter>(
     config: &Config,
     root_dir: &Path,
@@ -70,7 +70,7 @@ pub async fn add_config_dependencies<Reporter: self::Reporter>(
 
 /// Resolve the config dependencies in `updates` again and save the
 /// specifiers they resolve to, in `pnpm-workspace.yaml` and in `config`.
-/// Backs `pacquet update`.
+/// Backs `pnpm update`.
 pub async fn update_config_dependencies<Reporter: self::Reporter>(
     config: &mut Config,
     root_dir: &Path,

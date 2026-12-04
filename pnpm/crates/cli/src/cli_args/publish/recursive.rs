@@ -1,4 +1,4 @@
-//! `pacquet publish --recursive`: publish every selected workspace package.
+//! `pnpm publish --recursive`: publish every selected workspace package.
 //!
 //! Selects the workspace projects the `--filter` selectors pick, drops the
 //! private / unnamed / already-published ones (unless `--force`), then

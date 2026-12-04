@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-network"
-description = "Network utility functions used by pacquet"
+description = "Network utility functions used by pnpm"
 version = "0.0.1"
 publish = false
 authors.workspace = true

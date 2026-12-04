@@ -184,7 +184,7 @@ fn dlx_does_not_resolve_node_from_dlx_bin() {
     drop(root);
 }
 
-/// `pacquet dlx` with no command is an error, mirroring pnpm's dlx, which
+/// `pnpm dlx` with no command is an error, mirroring pnpm's dlx, which
 /// prints help and exits non-zero when given neither a command nor a
 /// `--package`.
 ///
@@ -238,7 +238,7 @@ fn dlx_and_create_reject_an_empty_allow_build_item() {
     }
 }
 
-/// `pacquet dlx <package>` resolves the package against the mocked
+/// `pnpm dlx <package>` resolves the package against the mocked
 /// registry, installs it into the dlx cache under `config.cache_dir`,
 /// and runs its bin in the process cwd. Mirrors pnpm's `dlx` happy
 /// path (dlx.ts). Uses `@foo/touch-file-one-bin`, whose single bin
