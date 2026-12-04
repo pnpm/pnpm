@@ -32,8 +32,8 @@ the configured store. Run `pnpm fetch` to populate the store from the lockfile.
 Packages missing from both the installation and the store are reported with an
 `Unknown` license.
 
-Since v12.7.0, running `pnpm licenses list` inside a workspace project lists only
-that project's dependencies. Use [`--recursive`](#--recursive--r) or [`--filter`](#--filter-package_selector)
+At the workspace root, `pnpm licenses list` reports licenses across all workspace projects.
+Inside a member directory it lists only that project's dependencies. Use [`--recursive`](#--recursive--r) or [`--filter`](#--filter-package_selector)
 to include other workspace projects.
 
 A package resolved from a [named registry](../settings/dependency-resolution.md#namedregistries) is reported separately from a package of the same name and version that came from another registry. The registry alias is shown next to the package name in the table output and is exposed as the `registryName` field with `--json`.

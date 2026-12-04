@@ -20,6 +20,8 @@ when a newer release of its channel is out. Select it with `rust` or leave it
 out with `!rust`. `--compatible` does not list it, because a pinned release
 moves only with [`pnpm update --latest`](./update.md#--latest--l).
 
+Inside a workspace, `pnpm outdated` checks all workspace projects by default, even from a member directory. Use `pnpm --no-recursive outdated` to check only the current project.
+
 `pnpm outdated` exits with code 1 when any dependency is outdated.
 Without a lockfile, the `Current` column shows the version installed in
 `node_modules`. If the dependency is not installed, it shows the lowest version

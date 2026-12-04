@@ -376,9 +376,7 @@ fn recursive_outdated_reports_installed_versions_when_lockfile_is_disabled() {
         .expect("write project manifest");
         pacquet(&workspace, ["install"]).assert().success();
 
-        let output = pacquet(&workspace, ["outdated", "--recursive"])
-            .output()
-            .expect("run recursive outdated");
+        let output = pacquet(&workspace, ["outdated"]).output().expect("run recursive outdated");
         assert_eq!(output.status.code(), Some(1), "outdated deps present should exit 1");
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(
@@ -515,7 +513,7 @@ fn outdated_skips_workspace_dependencies_without_a_lockfile() {
 }
 
 #[test]
-fn outdated_recursive_aggregates_workspace_dependents() {
+fn outdated_from_a_member_aggregates_workspace_dependents_by_default() {
     let (root, workspace, anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
@@ -533,7 +531,7 @@ fn outdated_recursive_aggregates_workspace_dependents() {
     }
     pacquet(&workspace, ["install"]).assert().success();
 
-    let output = pacquet(&workspace, ["outdated", "--recursive", "--format", "json"])
+    let output = pacquet(&workspace.join("packages/app-a"), ["outdated", "--format", "json"])
         .output()
         .expect("run recursive outdated");
 
@@ -1072,7 +1070,10 @@ fn outdated_fails_when_package_not_in_dependencies() {
         vec!["outdated", "--prod", FOO],
         vec!["outdated", "--dev", DEP],
     ] {
-        let output = pacquet(&workspace, &args).output().expect("run pacquet outdated");
+        let output = pacquet(&workspace, &args)
+            .with_arg("--no-recursive")
+            .output()
+            .expect("run single-project outdated");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(!output.status.success(), "{args:?} must fail: {stderr}");
         assert!(
