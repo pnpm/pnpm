@@ -11,6 +11,7 @@ use crate::{
             discover_workspace_projects,
             select_recursive_projects,
         },
+        workspace_packages::build_workspace_package_manifest_map,
     },
 };
 use clap::Args;
@@ -50,10 +51,12 @@ use peers::{
 };
 use pnpm_config::{
     Config,
+    DeployedManifests,
     NodeLinker,
     PackageImportMethod,
 };
 use pnpm_directory_fetcher::CopyFiles;
+use pnpm_exportable_manifest::WorkspacePackageManifest;
 use pnpm_fs::{
     lexical_normalize,
     remove_dirent,
@@ -104,6 +107,7 @@ use pnpm_workspace::{
     WORKSPACE_MANIFEST_FILENAME,
     importer_id_from_root_dir,
 };
+use published_manifests::PublishedManifests;
 use resolution::{
     ResolveBases,
     convert_importer_version_to_snapshot_ref,
@@ -238,6 +242,9 @@ struct SelectedProject {
     projects_by_path: HashMap<ProjectPathKey, ProjectInfo>,
     /// Every named workspace project, in discovery order.
     workspace_projects: Vec<NamedProjectRoot>,
+    /// The workspace packages by manifest name, for the `workspace:`
+    /// specifiers of the published manifests.
+    workspace_packages: HashMap<String, WorkspacePackageManifest>,
 }
 
 impl SelectedProject {
@@ -298,6 +305,7 @@ impl DeployArgs {
         let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
+        let published_manifests = PublishedManifests::write(config, &selected, &deploy_dir)?;
 
         if config.shares_one_lockfile() && !force_legacy {
             match Box::pin(self.deploy_from_shared_lockfile::<ReporterT>(
@@ -306,6 +314,7 @@ impl DeployArgs {
                 &selected,
                 &deploy_dir,
                 source_hooks.as_ref().map(Arc::clone),
+                published_manifests.manifests(),
             ))
             .await?
             {
@@ -319,7 +328,14 @@ impl DeployArgs {
             );
         }
 
-        self.run_legacy_deploy::<ReporterT>(config, &selected, &deploy_dir, source_hooks).await
+        self.run_legacy_deploy::<ReporterT>(
+            config,
+            &selected,
+            &deploy_dir,
+            source_hooks,
+            published_manifests.manifests(),
+        )
+        .await
     }
 
     async fn run_legacy_deploy<ReporterT: Reporter + 'static>(
@@ -328,6 +344,7 @@ impl DeployArgs {
         selected: &SelectedProject,
         deploy_dir: &Path,
         source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+        deployed_manifests: Arc<DeployedManifests>,
     ) -> miette::Result<()> {
         apply_deploy_hook(deploy_dir, &selected.project.root_dir)?;
         let source_lockfile_dir = config.lockfile_dir_for(&selected.project.root_dir);
@@ -345,6 +362,7 @@ impl DeployArgs {
                 project_root_dirs: selected.all_project_root_dirs(),
                 project_package_dirs: selected.all_package_dirs(),
                 source_lockfile_dir: source_lockfile_dir.to_path_buf(),
+                deployed_manifests,
             },
             false,
             source_hooks,
@@ -378,7 +396,7 @@ impl DeployArgs {
             .into_iter()
             .collect();
         copy_project(
-            selected.project.root_dir.clone(),
+            &selected.project.root_dir,
             deploy_dir,
             CopyFiles::from_deploy_all_files(config.deploy_all_files),
             &extra_symlink_roots,
@@ -394,6 +412,7 @@ impl DeployArgs {
         selected: &SelectedProject,
         deploy_dir: &Path,
         source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+        deployed_manifests: Arc<DeployedManifests>,
     ) -> miette::Result<SharedDeployOutcome> {
         let deploy_dir = &real_deploy_dir(deploy_dir)?;
         let deploy_files =
@@ -409,6 +428,7 @@ impl DeployArgs {
             DeployInstallMode::Shared {
                 workspace_config: Box::new(deploy_files.workspace_config),
                 project_package_dirs: selected.all_package_dirs(),
+                deployed_manifests,
             },
             true,
             source_hooks,
@@ -486,6 +506,7 @@ fn select_project(
 ) -> miette::Result<SelectedProject> {
     let (projects, _patterns) = discover_workspace_projects(workspace_dir, config)?;
     let projects_by_path = index_projects(&projects);
+    let workspace_packages = build_workspace_package_manifest_map(&projects);
     let workspace_projects = projects
         .iter()
         .filter_map(|project| {
@@ -516,7 +537,7 @@ fn select_project(
         .into_iter()
         .find(|project| lexical_normalize(&project.root_dir) == selected_root)
         .ok_or(DeployError::NothingToDeploy)?;
-    Ok(SelectedProject { project, projects_by_path, workspace_projects })
+    Ok(SelectedProject { project, projects_by_path, workspace_projects, workspace_packages })
 }
 
 /// Index the workspace projects by [`ProjectPathKey`]. When two roots compare
@@ -534,7 +555,7 @@ fn index_projects(projects: &[Project]) -> HashMap<ProjectPathKey, ProjectInfo> 
                     .get("name")
                     .and_then(Value::as_str)
                     .map(str::to_string),
-                has_bin: manifest_has_bin(Some(project.manifest.value())).is_some(),
+                has_bin: has_bin_when_published(project.manifest.value()),
                 peer_set: pnpm_resolving_deps_resolver::PeerSet::from_manifest(
                     project.manifest.value(),
                     |_| false,
@@ -542,6 +563,16 @@ fn index_projects(projects: &[Project]) -> HashMap<ProjectPathKey, ProjectInfo> 
             });
     }
     projects_by_path
+}
+
+/// Whether the project declares bins in its published manifest, which
+/// takes `bin` from `publishConfig` when that sets one.
+fn has_bin_when_published(manifest: &Value) -> bool {
+    manifest_has_bin(Some(manifest)).is_some()
+        || manifest
+            .get("publishConfig")
+            .and_then(|publish_config| publish_config.get("bin"))
+            .is_some()
 }
 
 fn linked_publish_dir(project: &Project) -> Option<PathBuf> {
@@ -579,6 +610,8 @@ mod lockfile;
 mod install;
 
 mod workspace_manifest;
+
+mod published_manifests;
 
 mod workspace_project_builds;
 

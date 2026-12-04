@@ -147,6 +147,35 @@ impl DirectoryFetcher {
         walker::walk_all_files_within(&self.directory, root, self.symlinks())
     }
 
+    /// The files that `manifest` names in `main`, `browser`, and `bin` and
+    /// `is_selected` rejects, as [`Self::run_with_extra_symlink_roots`] would
+    /// select them if [`Self::directory`] held `manifest`: the packlist
+    /// decides which entries are package files, and links are resolved like
+    /// the walk resolves them. For a caller that selected the files with one
+    /// manifest and installs the package with another.
+    pub fn missing_entry_files(
+        &self,
+        manifest: &serde_json::Value,
+        extra_symlink_roots: &[&Path],
+        is_selected: impl Fn(&str) -> bool,
+    ) -> Result<HashMap<String, PathBuf>, DirectoryFetcherError> {
+        let mut files_map = walker::missing_entry_files(
+            &self.directory,
+            manifest,
+            extra_symlink_roots,
+            is_selected,
+        )?;
+        if !self.allow_path_escape && !files_map.is_empty() {
+            walker::resolve_paths_in_directory(
+                &self.directory,
+                &mut files_map,
+                self.symlinks(),
+                extra_symlink_roots,
+            )?;
+        }
+        Ok(files_map)
+    }
+
     fn walk_files(
         &self,
         extra_symlink_roots: &[&Path],

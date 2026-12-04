@@ -373,6 +373,34 @@ fn canonicalize_path(path: &Path) -> Result<PathBuf, DirectoryFetcherError> {
         .map_err(|source| DirectoryFetcherError::Io { dir: path.display().to_string(), source })
 }
 
+/// The entries of the package files of `dir` with `manifest` that
+/// `manifest` names in [`pnpm_fs_packlist::required_field_paths`] and
+/// `is_selected` rejects.
+pub(crate) fn missing_entry_files(
+    dir: &Path,
+    manifest: &serde_json::Value,
+    extra_symlink_roots: &[&Path],
+    is_selected: impl Fn(&str) -> bool,
+) -> Result<FilesMap, DirectoryFetcherError> {
+    let missing = pnpm_fs_packlist::required_field_paths(manifest)
+        .into_iter()
+        .filter(|relative| !is_selected(relative))
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        return Ok(FilesMap::new());
+    }
+    let mut selected = pnpm_fs_packlist::select_package_files(
+        dir,
+        manifest,
+        pnpm_fs_packlist::PacklistOptions { extra_symlink_roots, ..Default::default() },
+    )
+    .map_err(DirectoryFetcherError::Packlist)?;
+    Ok(missing
+        .into_iter()
+        .filter_map(|relative| selected.files.remove_entry(&relative))
+        .collect())
+}
+
 /// Read the manifest for packlist filtering and run
 /// [`pnpm_fs_packlist::select_package_files`].
 pub(crate) fn walk_package_files_with_extra_roots(

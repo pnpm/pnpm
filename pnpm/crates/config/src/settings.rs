@@ -1011,6 +1011,13 @@ pub struct Config {
     /// do. Not a `pnpm-workspace.yaml` / `.npmrc` setting.
     pub isolate_local_directory_imports: bool,
 
+    /// The manifests the deployed workspace packages are installed with. See
+    /// [`DeployedManifests`](crate::DeployedManifests).
+    ///
+    /// Set only by `pnpm deploy`. Not a `pnpm-workspace.yaml` / `.npmrc`
+    /// setting.
+    pub deployed_manifests: Option<std::sync::Arc<crate::DeployedManifests>>,
+
     /// `forceIgnoresPlatform`. When `true`, [`force`](Self::force) also
     /// bypasses the per-snapshot installability check, so optional
     /// dependencies for foreign platforms are materialized instead of
