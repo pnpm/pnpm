@@ -14,11 +14,6 @@ runs:
   using: composite
 
   steps:
-    - name: Install cross
-      uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-      with:
-        tool: cross
-
     - name: Install clang-cl for Windows ARM64
       if: ${{ inputs.target == 'aarch64-pc-windows-msvc' }}
       shell: pwsh
