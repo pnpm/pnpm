@@ -228,6 +228,28 @@ test('the portable directory grant fails closed when the target disappears after
   fs.chmodSync(path.join(outside, 'b'), 0o755)
 })
 
+test('the portable directory grant fails closed on a replaced ancestor when no mode change is needed', context => {
+  const { imports, guestPath, target, template, templateBytes, originalExists } = swapMidWalkFixture(context)
+  fs.chmodSync(target, 0o2370)
+  const originalLstat = fs.lstatSync
+  let targetReads = 0
+  fs.lstatSync = (file, ...args) => {
+    if (file === target && ++targetReads === 2) {
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      fs.symlinkSync(path.join(template, 'a.real'), path.join(template, 'a'))
+    }
+    return originalLstat(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.lstatSync = originalLstat
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o2370)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+})
+
 test('the portable directory grant applies the bits on a host without an owner check', context => {
   const { imports, guestPath, target, templateBytes, originalExists } = swapMidWalkFixture(context)
   const ownedGetuid = process.getuid

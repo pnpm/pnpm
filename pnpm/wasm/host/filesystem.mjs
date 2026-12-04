@@ -295,7 +295,7 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   if (uid !== undefined && Number(verified.uid) !== uid) return errno.EACCES
   const mode = Number(verified.mode) & 0o7777
   const merged = mode | extra
-  if (merged === mode) return 0
+  if (merged === mode) return walkedPathChanged(walked) ? errno.ELOOP : 0
   fs.chmodSync(target.path, merged)
   let changed
   try {
@@ -303,36 +303,40 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   } catch {
     return errno.ELOOP
   }
-  for (const entry of walked) {
+  if (walkedPathChanged(walked)) {
+    let holder
+    try {
+      holder = fs.lstatSync(target.path, { bigint: true })
+    } catch {
+      return errno.ELOOP
+    }
+    if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
+      const restored = holder.dev === verified.dev && holder.ino === verified.ino
+        ? mode
+        : Number(holder.mode) & 0o7777 & ~extra
+      // The detected replacement is the failure to report; a rollback that
+      // fails on its own must not override it with a less meaningful errno.
+      try {
+        fs.chmodSync(target.path, restored)
+      } catch {
+        return errno.ELOOP
+      }
+    }
+    return errno.ELOOP
+  }
+  return 0
+}
+
+function walkedPathChanged (walked) {
+  return walked.some(entry => {
     let metadata
     try {
       metadata = fs.lstatSync(entry.path, { bigint: true })
     } catch {
-      metadata = undefined
+      return true
     }
-    if (metadata === undefined || metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino) {
-      let holder
-      try {
-        holder = fs.lstatSync(target.path, { bigint: true })
-      } catch {
-        return errno.ELOOP
-      }
-      if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
-        const restored = holder.dev === verified.dev && holder.ino === verified.ino
-          ? mode
-          : Number(holder.mode) & 0o7777 & ~extra
-        // The detected replacement is the failure to report; a rollback that
-        // fails on its own must not override it with a less meaningful errno.
-        try {
-          fs.chmodSync(target.path, restored)
-        } catch {
-          return errno.ELOOP
-        }
-      }
-      return errno.ELOOP
-    }
-  }
-  return 0
+    return metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino
+  })
 }
 
 function createOpenImports ({ options, rootDescriptor, open }) {
