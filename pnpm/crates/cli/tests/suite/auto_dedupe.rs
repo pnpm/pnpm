@@ -414,26 +414,6 @@ fn auto_dedupe_from_environment_preserves_incompatible_auto_installed_peers() {
 }
 
 #[test]
-fn auto_dedupe_rejects_delegated_resolution_before_contacting_the_server() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    write_project(&workspace, "low", "100.0.0");
-    let output = pnpm_at(&workspace.join("low"))
-        .with_args([
-            "install",
-            "--auto-dedupe",
-            "--pnpr-server",
-            "http://127.0.0.1:1",
-            "--lockfile-only",
-        ])
-        .assert()
-        .failure();
-    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
-    assert!(stderr.contains("ERR_PNPM_AUTO_DEDUPE_WITH_PNPR_SERVER"), "{stderr}");
-    drop((root, npmrc_info));
-}
-
-#[test]
 fn auto_dedupe_recreates_aliases_and_separate_major_versions_without_a_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();

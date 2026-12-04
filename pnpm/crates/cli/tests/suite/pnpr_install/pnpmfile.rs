@@ -225,8 +225,13 @@ fn pnpr_merge_git_branch_lockfiles_does_not_trust_cached_base_lockfile_stats() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { npmrc_path, mock_instance, .. } = npmrc_info;
     let cache_dir = root.path().join("shared-pnpr-cache");
-    fs::write(workspace.join("pnpm-workspace.yaml"), "blockExoticSubdeps: true\n")
-        .expect("write pnpm-workspace.yaml");
+    // A merged lockfile drops `autoDedupe: true`, so only without it does the
+    // install reach the stats of the cached base lockfile.
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "blockExoticSubdeps: true\nautoDedupe: false\n",
+    )
+    .expect("write pnpm-workspace.yaml");
     fs::write(workspace.join("package.json"), r#"{"dependencies":{"@foo/no-deps":"1.0.0"}}"#)
         .expect("write package.json");
 
@@ -273,7 +278,7 @@ fn pnpr_merge_git_branch_lockfiles_does_not_trust_cached_base_lockfile_stats() {
         .expect("save branch lockfile");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "blockExoticSubdeps: true\nmergeGitBranchLockfiles: true\n",
+        "blockExoticSubdeps: true\nmergeGitBranchLockfiles: true\nautoDedupe: false\n",
     )
     .expect("enable mergeGitBranchLockfiles");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");

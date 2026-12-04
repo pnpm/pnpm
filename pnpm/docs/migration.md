@@ -84,5 +84,3 @@ Inside a workspace, [`pnpm update`](./cli/update.md) and [`pnpm outdated`](./cli
 ### `autoDedupe` is on by default
 
 [`autoDedupe`](./settings/dependency-resolution.md#autodedupe) now defaults to `true`. When one version of a dependency satisfies every range in the workspace, `pnpm install` and `pnpm add` use that version for every project. The next `pnpm install` can drop duplicate versions from the lockfile. `pnpm install --frozen-lockfile` fails with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` if the lockfile records `autoDedupe: false`. Run `pnpm install` and commit the lockfile, or set `autoDedupe: false` in `pnpm-workspace.yaml` to keep the old behavior.
-
-With [`pnprServer`](./settings/dependency-resolution.md#pnprserver), an install that is not frozen fails with `ERR_PNPM_AUTO_DEDUPE_WITH_PNPR_SERVER`. Set `autoDedupe: false` to resolve through the server.

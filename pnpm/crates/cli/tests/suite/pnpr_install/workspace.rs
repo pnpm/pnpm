@@ -4,6 +4,7 @@ use super::{
     CommandTempCwd,
     Lockfile,
     MISSING_PEERS_PARENT,
+    WORKSPACE_DEP,
     WORKSPACE_HELLO,
     WORKSPACE_PARENT,
     assert_filtered_workspace_pnpr,
@@ -576,6 +577,53 @@ fn filtered_workspace_pnpr_resolves_workspace_protocol_from_project_identity() {
     assert!(workspace_has_link(&workspace, "app", "lib"));
     assert!(!workspace_has_link(&workspace, "lib", WORKSPACE_HELLO));
     assert!(!workspace_slot(&workspace, WORKSPACE_HELLO, "1.0.0").exists());
+
+    drop((root, mock_instance));
+}
+
+/// `autoDedupe` resolves `^100.0.0` to the latest version first and drops it
+/// in a later round, after the server has already streamed it. The install
+/// links only the deduplicated version, and the lockfile equals a local one.
+#[test]
+fn workspace_install_via_pnpr_deduplicates_like_a_local_install() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { npmrc_path, mock_instance, .. } = npmrc_info;
+    configure_workspace(&workspace);
+    write_workspace_project(&workspace, "pinned", "pinned", (WORKSPACE_DEP, "100.0.0"));
+    write_workspace_project(&workspace, "open", "open", (WORKSPACE_DEP, "^100.0.0"));
+    let (pnpr_url, token) = start_pnpr(mock_instance.url());
+    configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
+
+    pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--pnpr-server", &pnpr_url])
+        .assert()
+        .success();
+
+    let via_pnpr = read_workspace_lockfile(&workspace);
+    for project in ["packages/pinned", "packages/open"] {
+        assert_eq!(workspace_importer_version(&via_pnpr, project, WORKSPACE_DEP), "100.0.0");
+    }
+    let linked: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(
+            workspace
+                .join("packages/open/node_modules")
+                .join(WORKSPACE_DEP)
+                .join("package.json"),
+        )
+        .expect("read the linked manifest"),
+    )
+    .expect("parse the linked manifest");
+    assert_eq!(linked["version"], "100.0.0");
+
+    fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
+    pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    assert_eq!(read_workspace_lockfile(&workspace), via_pnpr);
 
     drop((root, mock_instance));
 }

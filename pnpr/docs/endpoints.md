@@ -165,8 +165,10 @@ The server refuses a request that has a field it does not know. The `400`
 response carries the code `ERR_PNPR_UNSUPPORTED_REQUEST_FIELD`, because an
 ignored field could be a setting that changes the resolution. The same applies
 to fields inside `projects` and to Cargo and Python requests. The server does
-not fetch exotic subdependencies, so it refuses `blockExoticSubdeps` too, and it
-refuses `autoDedupe: true` on non-frozen requests.
+not fetch exotic subdependencies, so it refuses `blockExoticSubdeps` too.
+
+With `autoDedupe: true`, the server deduplicates the resolution the way a local
+`pnpm install` does. An absent `autoDedupe` means `false`.
 
 `acceptedLockfileFormats` lists the lockfile formats the client reads. The
 server refuses a request that lists none it renders with

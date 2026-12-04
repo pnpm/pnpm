@@ -254,7 +254,8 @@ fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependenci
     let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
     let mut workspace_yaml =
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
-    workspace_yaml.push_str("ignoredOptionalDependencies:\n  - is-positive\n");
+    // With `autoDedupe`, the install resolves once and writes the importer.
+    workspace_yaml.push_str("autoDedupe: false\nignoredOptionalDependencies:\n  - is-positive\n");
     fs::write(&workspace_yaml_path, workspace_yaml).expect("write ignored optional config");
 
     pacquet_at(&workspace)

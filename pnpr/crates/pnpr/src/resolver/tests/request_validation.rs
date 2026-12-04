@@ -133,25 +133,15 @@ async fn reject_incompatible_lockfile_format_refuses_unsupported_versions() {
     assert!(reject_unusable_resolve(&compatible, &context, 100).is_none());
 }
 
-#[tokio::test]
-async fn reject_non_frozen_auto_dedupe_refuses_update_requests() {
+#[test]
+fn auto_dedupe_is_accepted_on_update_requests() {
     let context = RouteContext::from_config(&registry_config());
     let non_frozen = serde_json::from_value::<ResolveRequest>(serde_json::json!({
         "autoDedupe": true,
         "frozenLockfile": false
     }))
     .expect("request parses");
-    let response = reject_unusable_resolve(&non_frozen, &context, 100)
-        .expect("non-frozen autoDedupe is rejected");
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(error_code(response).await, "ERR_PNPR_UNSUPPORTED_REQUEST_FIELD");
-
-    let frozen = serde_json::from_value::<ResolveRequest>(serde_json::json!({
-        "autoDedupe": true,
-        "frozenLockfile": true
-    }))
-    .expect("request parses");
-    assert!(reject_unusable_resolve(&frozen, &context, 100).is_none());
+    assert!(reject_unusable_resolve(&non_frozen, &context, 100).is_none());
 }
 
 #[tokio::test]
