@@ -81,6 +81,33 @@ fn runtime_engines_are_reified_as_a_direct_dependency() {
 }
 
 #[test]
+fn a_registry_tool_in_dev_dependencies_is_a_direct_dependency() {
+    let tmp = TempDir::new().unwrap();
+    write_json(
+        &tmp.path().join("package.json"),
+        &json!({
+            "dependencies": { "readable": "1.0.0" },
+            "devDependencies": { "jq": "aqua:jqlang/jq@^1.8.1" },
+        }),
+    );
+    write_readable_manifest(tmp.path());
+    write_json(
+        &tmp.path().join("node_modules/jq/package.json"),
+        &json!({ "name": "jq", "version": "1.8.1", "bin": { "jq": "jq" } }),
+    );
+
+    assert_eq!(read_direct_dependency_aliases(tmp.path()), vec!["readable", "jq"]);
+    let locations: Vec<_> = read_installed_packages(tmp.path())
+        .into_iter()
+        .map(|pkg| pkg.location)
+        .collect();
+    assert_eq!(
+        locations,
+        vec![tmp.path().join("node_modules/readable"), tmp.path().join("node_modules/jq")],
+    );
+}
+
+#[test]
 fn engines_runtime_without_download_is_not_treated_as_installed() {
     // A group whose manifest merely declares an engine *check*
     // (`onFail: "warn"`) has not downloaded a runtime, so it must not be
