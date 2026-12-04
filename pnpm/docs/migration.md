@@ -65,3 +65,16 @@ pnpm 13 writes `pnpm-lock.yaml` in the [`v13` format](./settings/store.md#lockfi
 
 [`pnpm deploy`](./cli/deploy.md#what-the-deployed-project-gets) writes the `package.json` of the deployed project and of each workspace project it installs that has one, the way `pnpm pack` writes it. The fields that [`publishConfig`](./package_json.md#publishconfig) overrides, such as `main`, `exports`, and `bin`, take their published values. Those workspace projects get versions in place of their `workspace:` and `catalog:` specifiers. If the deployed package runs from files that only the source fields name, such as a `main` of `src/index.ts`, build before you deploy, or move that field out of `publishConfig`. A workspace project whose `workspace:` specifier names a project without a `version` keeps its own `package.json`, and pnpm prints a warning. Add a `version` to the named project to deploy the published form.
 
+
+
+### `pnpm add` saves `@types/*` packages
+
+[`saveTypes`](./settings/other.md#savetypes) defaults to `true`. When `pnpm add` adds a registry package that does not bundle its own types, pnpm also saves the matching `@types/*` package in `devDependencies`. To keep the pnpm 12 behavior, set `saveTypes: false` in `pnpm-workspace.yaml`, or pass `--no-save-types` for a single command.
+
+### `addMissingPeerTypes` is on by default
+
+[`addMissingPeerTypes`](./settings/peer-dependencies.md#addmissingpeertypes) now defaults to `true`. A package that peer-depends on a library also gets the library's `@types` package as an optional peer. This changes the lockfile. `pnpm install --frozen-lockfile` fails with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` if the lockfile's `settings` block does not set `addMissingPeerTypes: true`. Run `pnpm install` and commit the lockfile, or set `addMissingPeerTypes: false` in `pnpm-workspace.yaml` to keep the old behavior.
+
+### pnpm saves build approvals under `permissions`
+
+`pnpm approve-builds` and `pnpm add --allow-build` save build decisions under [`permissions`](./settings/build.md#permissions) as `build: true` or `build: false`. Decisions in [`allowBuilds`](./settings/build.md#allowbuilds) still apply, but pnpm warns about them. Move each one to `permissions.<package>.build`. If the package already has a `permissions` decision, keep it and delete the `allowBuilds` entry. pnpm 12 reads these entries only from version 12.11, so update any pnpm 12 that still installs the project.
