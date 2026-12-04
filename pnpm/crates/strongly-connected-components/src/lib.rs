@@ -34,18 +34,20 @@ use creusot_std::macros::{
 };
 #[cfg(creusot)]
 use lemmas::{
-    advance_keeps_reaching,
     discovered_prefix_bounds,
     discovered_prefix_discover,
     discovered_prefix_missing,
     discovered_prefix_of_undiscovered,
-    finish_keeps_walking,
-    follow_keeps_walking,
     pop_keeps_popped_listed,
     reaching_closed,
-    rooted_reaching,
     stacked_prefix_pop,
     stacked_push,
+    walk_steps::{
+        advance_keeps_reaching,
+        finish_keeps_walking,
+        follow_keeps_walking,
+        rooted_reaching,
+    },
 };
 #[cfg(creusot)]
 use logic::{
