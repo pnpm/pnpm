@@ -115,6 +115,28 @@ fn merging_keeps_the_values_and_separates_the_intervals() {
     }
 }
 
+/// [`unions`] stops at two intervals, which sorting splits once. Every run of
+/// [`intervals`], in both orders, is split again and again.
+#[test]
+fn merging_a_long_union_keeps_the_values_and_separates_the_intervals() {
+    let all = intervals();
+    for length in 3..=all.len() {
+        for run in all.windows(length) {
+            for union in [run.to_vec(), run.iter().rev().cloned().collect()] {
+                let merged = merge_overlapping_intervals(union.clone());
+                assert!(is_separated(&merged), "{union:?} merged to {merged:?}");
+                for value in PROBES {
+                    assert_eq!(
+                        in_union(&merged, value),
+                        in_union(&union, value),
+                        "{union:?} at {value}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn the_sweep_holds_the_values_in_both_unions() {
     let merged: Vec<Vec<Interval<i32>>> = unions()

@@ -73,67 +73,6 @@ pub fn lower_transitive<Value: Ordered>(
 
 // Unions.
 
-/// Inserting `inserted` at `index` adds what it holds to the union.
-#[logic]
-#[requires(0 <= index && index <= before.len() && after.len() == before.len() + 1)]
-#[requires(forall<other: Int> 0 <= other && other < index ==> after[other] == before[other])]
-#[requires(after[index] == inserted)]
-#[requires(forall<other: Int> index < other && other < after.len()
-    ==> after[other] == before[other - 1])]
-#[ensures(forall<value: Value::DeepModelTy>
-    in_union(after, value) == (in_union(before, value) || holds(inserted, value)))]
-pub fn insert_union<Value: Ordered>(
-    before: Seq<Interval<Value>>,
-    index: Int,
-    inserted: Interval<Value>,
-    after: Seq<Interval<Value>>,
-) {
-}
-
-/// [`insert_union`]'s insertion keeps [`sorted_by_lower`] when every lower
-/// bound before `index` orders below `inserted`'s and the one at `index`
-/// does not.
-#[logic]
-#[requires(0 <= index && index <= before.len() && after.len() == before.len() + 1)]
-#[requires(forall<other: Int> 0 <= other && other < index ==> after[other] == before[other])]
-#[requires(after[index] == inserted)]
-#[requires(forall<other: Int> index < other && other < after.len()
-    ==> after[other] == before[other - 1])]
-#[requires(sorted_by_lower(before))]
-#[requires(forall<other: Int> 0 <= other && other < index
-    ==> lower_cmp(before[other].lower, inserted.lower) == Ordering::Less)]
-#[requires(index < before.len()
-    ==> lower_cmp(before[index].lower, inserted.lower) != Ordering::Less)]
-#[ensures(sorted_by_lower(after))]
-pub fn insert_sorted<Value: Ordered>(
-    before: Seq<Interval<Value>>,
-    index: Int,
-    inserted: Interval<Value>,
-    after: Seq<Interval<Value>>,
-) {
-    pearlite! {
-        if index < before.len() {
-            flip(before[index].lower, inserted.lower);
-            lemma_insert_sorted_tail(before, index, inserted)
-        }
-    }
-}
-
-/// Everything after `index` in a sorted `before` orders no lower than
-/// `inserted` when `before[index]` does not.
-#[logic]
-#[requires(0 <= index && index < before.len() && sorted_by_lower(before))]
-#[requires(lower_cmp(inserted.lower, before[index].lower) != Ordering::Greater)]
-#[ensures(forall<other: Int> index <= other && other < before.len()
-    ==> lower_cmp(inserted.lower, before[other].lower) != Ordering::Greater)]
-pub fn lemma_insert_sorted_tail<Value: Ordered>(
-    before: Seq<Interval<Value>>,
-    index: Int,
-    inserted: Interval<Value>,
-) {
-    pearlite! { lower_transitive_all(inserted.lower, before, index) }
-}
-
 /// [`lower_transitive`] through every bound of `intervals` from `index` on.
 #[logic]
 #[requires(0 <= index && index < intervals.len() && sorted_by_lower(intervals))]
@@ -152,6 +91,22 @@ pub fn lower_transitive_all<Value: Ordered>(
 #[ensures(forall<value: Value::DeepModelTy>
     in_union(intervals.snoc(last), value) == (in_union(intervals, value) || holds(last, value)))]
 pub fn snoc_union<Value: Ordered>(intervals: Seq<Interval<Value>>, last: Interval<Value>) {}
+
+/// Prepending `first` adds what it holds to the union.
+#[logic]
+#[ensures(forall<value: Value::DeepModelTy>
+    in_union(intervals.cons(first), value) == (holds(first, value) || in_union(intervals, value)))]
+pub fn cons_union<Value: Ordered>(intervals: Seq<Interval<Value>>, first: Interval<Value>) {
+    pearlite! {
+        cons_rest(intervals, first);
+        front_union(intervals.cons(first))
+    }
+}
+
+/// What follows `first` in `intervals.cons(first)` is `intervals`.
+#[logic]
+#[ensures(intervals.cons(first).subsequence(1, intervals.len() + 1).ext_eq(intervals))]
+pub fn cons_rest<Value: Ordered>(intervals: Seq<Interval<Value>>, first: Interval<Value>) {}
 
 /// A non-empty union is its first interval and the rest.
 #[logic]
@@ -363,16 +318,6 @@ pub fn merge_into_last<Value: Ordered>(
     after: Seq<Interval<Value>>,
     interval: Interval<Value>,
 ) {
-}
-
-/// Removing the first interval leaves the rest.
-#[logic]
-#[requires(intervals.len() > 0)]
-#[ensures(intervals.subsequence(0, 0).ext_eq(Seq::empty()))]
-#[ensures(intervals.subsequence(0, 0).concat(intervals.subsequence(1, intervals.len()))
-    == intervals.subsequence(1, intervals.len()))]
-pub fn drop_first<Value: Ordered>(intervals: Seq<Interval<Value>>) {
-    pearlite! { intervals.subsequence(1, intervals.len()).concat_empty() }
 }
 
 /// Appending `interval` keeps [`separated`] when nothing below the last
