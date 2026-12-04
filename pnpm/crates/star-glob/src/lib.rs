@@ -103,14 +103,14 @@ impl StarGlob {
         if last == 0 {
             #[cfg(creusot)]
             proof_assert! {
-                lemmas::exact_text(first@);
+                lemmas::globs::exact_text(first@);
                 glob(self.pattern(), input@) == (input@ == first@)
             };
             return first == input;
         }
         #[cfg(creusot)]
         proof_assert! {
-            lemmas::first_and_rest(self@, input@);
+            lemmas::globs::first_and_rest(self@, input@);
             glob(self.pattern(), input@) == (occurs_at(input@, first@, 0)
                 && after_star(self@, 1, input@.subsequence(first@.len(), input@.len())))
         };
@@ -120,7 +120,7 @@ impl StarGlob {
         #[cfg(creusot)]
         proof_assert! {
             lemmas::concat_parts(first@, rest@);
-            lemmas::after_star_split(self@, 1, rest@);
+            lemmas::globs::after_star_split(self@, 1, rest@);
             glob(self.pattern(), input@) == (ends_with(rest@, self@[last@]@)
                 && in_order(self@, 1, last@,
                     rest@.subsequence(0, rest@.len() - self@[last@]@.len())))
