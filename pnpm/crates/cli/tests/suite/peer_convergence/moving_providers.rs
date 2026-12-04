@@ -96,6 +96,82 @@ fn a_changed_sibling_peer_range_can_upgrade_but_cannot_downgrade_a_direct_depend
 }
 
 #[test]
+fn adding_a_peer_consumer_upgrades_a_locked_direct_dependency() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "consumer", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "any", "version": "1.0.0", "peerDependencies": {"provider": ""}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("any", "1.0.0")],
+        &[("provider", "^1.0.0"), ("any", "1.0.0")],
+        &[("provider", "^1.0.0"), ("any", "1.0.0"), ("consumer", "1.0.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.1.0")]);
+}
+
+#[test]
+fn a_direct_peer_upgrade_unblocks_an_upgrade_it_previously_excluded() {
+    let manifests = [
+        json!({"name": "a", "version": "1.0.0"}),
+        json!({"name": "a", "version": "1.1.0"}),
+        json!({"name": "b", "version": "1.0.0", "peerDependencies": {"a": "<1.1.0"}}),
+        json!({"name": "b", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0"}}),
+        json!({"name": "consumer", "version": "1.0.0"}),
+        json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0", "b": "^1.1.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("a", "1.0.0"), ("b", "1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
+}
+
+#[test]
+fn a_direct_peer_upgrade_upgrades_the_provider_its_new_version_requires() {
+    let manifests = [
+        json!({"name": "a", "version": "1.0.0", "peerDependencies": {"b": "^1.0.0"}}),
+        json!({"name": "a", "version": "1.1.0", "peerDependencies": {"b": "^1.1.0"}}),
+        json!({"name": "b", "version": "1.0.0"}),
+        json!({"name": "b", "version": "1.1.0"}),
+        json!({"name": "consumer", "version": "1.0.0"}),
+        json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("a", "1.0.0"), ("b", "1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
+}
+
+/// Runs `pnpm install` for each of the root's `installs` in order, then checks
+/// the root's locked `expected` versions, without peer suffixes, and that
+/// every peer is met.
+fn assert_direct_versions(
+    manifests: impl IntoIterator<Item = Value>,
+    installs: &[&[(&str, &str)]],
+    expected: &[(&str, &str)],
+) {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(registry_dir.path(), manifests);
+    for prod in installs {
+        fixture.write_root_manifest("root", ManifestDeps { prod, ..Default::default() });
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    for (name, version) in expected {
+        let locked = direct[&name.parse().unwrap()].version.to_string();
+        assert_eq!(locked.split('(').next(), Some(*version), "{name}");
+    }
+    assert_success(&fixture.command_at(&fixture.workspace, ["peers", "check"]));
+}
+
+#[test]
 fn removing_the_last_optional_provider_drops_its_binding() {
     check_optional_provider_removal(
         ConsumerChange::Pinned,

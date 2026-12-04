@@ -18,9 +18,9 @@ projects. If you want to disable this behavior, set the
 
 When a workspace project changes, unchanged direct dependencies in other projects
 keep their locked versions if those versions still satisfy their declared ranges.
-Within the changed project, if a sibling dependency raises its peer requirement,
-pnpm can upgrade a locked direct dependency to a newer version that satisfies
-both the project's range and the peer requirements. If satisfying the peer would
+Within the changed project, if a new or changed dependency raises its peer
+requirement, pnpm can upgrade a locked direct dependency to a newer version that
+satisfies both the project's range and the peer requirements. If satisfying the peer would
 require a downgrade, pnpm keeps the locked version and reports the unmet peer.
 Use [`pnpm update`](update.md) to request dependency updates.
 
