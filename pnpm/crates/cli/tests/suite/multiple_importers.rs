@@ -608,7 +608,7 @@ fn assert_single_project_mutations_keep_missing_importers(
         ("add", format!("{QAR}@100.0.0"), QAR, "100.0.0"),
         ("update", format!("{FOO}@2.0.0"), FOO, "2.0.0"),
     ] {
-        fixture.run_at(&active, [command, &package, "--lockfile-only"]);
+        fixture.run_at(&active, ["--no-recursive", command, &package, "--lockfile-only"]);
         let wanted = fixture.wanted();
         assert_eq!(importer_version(&wanted, "packages/active", expected_name), expected_version);
         assert_eq!(fs::read(sibling.join("package.json")).unwrap(), sibling_manifest);
@@ -618,7 +618,7 @@ fn assert_single_project_mutations_keep_missing_importers(
         assert!(!missing.exists());
     }
 
-    fixture.run_at(&active, ["update", "--lockfile-only"]);
+    fixture.run_at(&active, ["--no-recursive", "update", "--lockfile-only"]);
     assert_eq!(
         fixture.wanted().importers["packages/missing"],
         before.importers["packages/missing"],

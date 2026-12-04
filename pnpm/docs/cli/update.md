@@ -10,7 +10,7 @@ range.
 
 When used without arguments, updates all dependencies. Inside a workspace,
 `pnpm update` updates dependencies across all workspace projects by default,
-even when run from a member directory. Use `pnpm --filter . update` to update
+even when run from a member directory. Use `pnpm --no-recursive update` to update
 only the current project.
 
 ## TL;DR

@@ -200,6 +200,7 @@ impl CliArgs {
         // selection discover the project's own subdirectories as if they
         // were workspace projects.
         if !self.workspace.recursive
+            && !self.workspace.no_recursive_from_command_line
             && !self.paths.ignore_workspace
             && !self.command.is_global()
             && self.command.recursive_by_default()
