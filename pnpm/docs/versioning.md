@@ -124,7 +124,7 @@ The release is named `v<version>` after the version of its [epic](#epics) lead, 
 
 Nothing is packed into or fetched from a tarball. A later `pnpm version -r` deletes consumed intents once the registry holds the notes composed from them: each note either still contains that text, or was created from it, which the registry proves with the note's initial digest after an edit.
 
-Private packages are never published, so no tarball could carry their changelog. Their releases always use `repository` storage, whatever is configured: the section is prepended to the package's committed `CHANGELOG.md`, and the release counts as consumed without a registry confirmation. An intent file that also names other projects is still deleted only once all of them have released.
+Private packages use `repository` storage by default: the section is prepended to the package's committed `CHANGELOG.md`, and the release counts as consumed without a registry confirmation. List private packages that are published in [`versioning.publishedPrivatePackages`](./settings/versioning.md#versioningpublishedprivatepackages) to use the configured storage and registry confirmation. An intent file that also names other projects is still deleted only once all of them have released.
 
 ## The ledger
 

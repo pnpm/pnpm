@@ -10186,6 +10186,27 @@ pnpm@12.26.0:
     - tar-end-marker-undecodable-block
     - tools-from-the-tool-registry
     - view-strips-registry-control-characters
+pnpm@12.27.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - aqua-glibc-build-not-for-musl
+    - aqua-gz-and-tar-xz
+    - gh-release-tools
+    - gh-release-tools-setting
+    - git-build-approval-key
+    - github-packages-publish
+    - global-local-manifests
+    - node-gyp-tar-8
+    - node-runtime-arm-ia32-ppc64le
+    - override-normalized-fast-update
+    - power-little-endian-host
+    - remote-tarball-without-name
+    - reserved-bin-names
+    - rust-toolchain-download-deadline
+    - tool-store-row-names-its-layout
+    - web-auth-challenge-notices
+    - windows-exe-bins
+    - workspace-settings-keep-utf8-bom
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:

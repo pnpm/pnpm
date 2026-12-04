@@ -358,8 +358,10 @@ fn recently_created(dir_path: &Path, now: SystemTime, window: Duration) -> bool 
     }
 }
 
-/// Read the `dependencies` map of a global group manifest as `(alias, spec)`
-/// pairs, dropping any alias that isn't a valid npm package name.
+/// Read the `dependencies` and `devDependencies` maps of a global group
+/// manifest as `(alias, spec)` pairs, dropping any alias that isn't a valid
+/// npm package name. A group saves a registry tool to `devDependencies`, the
+/// only group such a tool may be in.
 ///
 /// The aliases become directory names under `node_modules` at every
 /// downstream join site (list, conflict-check, remove, update), so a
@@ -369,23 +371,20 @@ fn recently_created(dir_path: &Path, now: SystemTime, window: Duration) -> bool 
 /// consumer, using the same [`is_valid_dependency_alias`] check the
 /// resolver applies to direct dependencies.
 fn dependencies_of(manifest: &Value) -> Vec<(String, String)> {
-    manifest
-        .get("dependencies")
-        .and_then(Value::as_object)
-        .map(|deps| {
-            deps.iter()
-                .filter(|(alias, _)| is_valid_dependency_alias(alias))
-                .map(|(alias, spec)| {
-                    (
-                        alias.clone(),
-                        spec.as_str()
-                            .unwrap_or_default()
-                            .to_string(),
-                    )
-                })
-                .collect()
+    ["dependencies", "devDependencies"]
+        .into_iter()
+        .filter_map(|field| manifest.get(field).and_then(Value::as_object))
+        .flatten()
+        .filter(|(alias, _)| is_valid_dependency_alias(alias))
+        .map(|(alias, spec)| {
+            (
+                alias.clone(),
+                spec.as_str()
+                    .unwrap_or_default()
+                    .to_string(),
+            )
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 #[cfg(test)]

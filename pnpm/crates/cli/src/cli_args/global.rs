@@ -220,16 +220,6 @@ pub enum GlobalError {
     )]
     NoGlobalBinDir,
 
-    #[display("{selector} is an aqua: or gh-release: tool, which cannot be installed globally yet")]
-    #[diagnostic(
-        code(ERR_PNPM_GLOBAL_REGISTRY_TOOL_NOT_SUPPORTED),
-        help("Add it to a project, or run it once with pnx.")
-    )]
-    RegistryToolNotSupported {
-        #[error(not(source))]
-        selector: String,
-    },
-
     /// The global packages directory could not be resolved (no `PNPM_HOME`
     /// and no determinable data dir), matching pnpm's `prefix` handler.
     #[display("The global package directory could not be resolved.")]

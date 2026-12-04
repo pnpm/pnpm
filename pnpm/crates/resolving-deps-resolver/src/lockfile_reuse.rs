@@ -167,7 +167,7 @@ pub(crate) fn reusable_importer_dep(
 
 /// The recorded resolution for `name` across the importer's prod /
 /// optional / dev dependency maps.
-fn importer_dep<'a>(
+pub(crate) fn importer_dep<'a>(
     importer: &'a ProjectSnapshot,
     name: &PkgName,
 ) -> Option<&'a ResolvedDependencySpec> {

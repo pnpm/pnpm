@@ -30,21 +30,40 @@ pub fn to_project_dir(workspace_dir: &Path, root_dir: &Path) -> String {
     normalize_project_dir(&relative.to_string_lossy())
 }
 
-/// The workspace-relative dirs of the projects marked `"private": true`.
-///
-/// A private project is never published, so a registry probe on its behalf is
-/// futile and would read as "unpublished", and no tarball can ever carry its
-/// changelog. Mirrors the TypeScript `privateProjectDirs`.
-#[must_use]
-pub fn private_project_dirs(
+/// The workspace-relative dirs of `"private": true` projects that are not
+/// declared in `versioning.publishedPrivatePackages`.
+pub fn unpublished_private_project_dirs(
     projects: &[WorkspaceProject],
     workspace_dir: &Path,
-) -> HashSet<String> {
-    projects
+    versioning: Option<&VersioningSettings>,
+) -> Result<HashSet<String>, VersioningError> {
+    let refs = index_project_refs(projects, workspace_dir);
+    unpublished_private_dirs_with_refs(projects, workspace_dir, &refs, versioning)
+}
+
+pub(crate) fn unpublished_private_dirs_with_refs(
+    projects: &[WorkspaceProject],
+    workspace_dir: &Path,
+    refs: &ProjectRefIndex,
+    versioning: Option<&VersioningSettings>,
+) -> Result<HashSet<String>, VersioningError> {
+    let mut published_private = HashSet::new();
+    for reference in versioning
+        .map(|settings| settings.published_private_packages.as_slice())
+        .unwrap_or_default()
+    {
+        published_private.extend(resolve_config_ref(
+            refs,
+            reference,
+            "versioning.publishedPrivatePackages",
+        )?);
+    }
+    Ok(projects
         .iter()
         .filter(|project| project.private)
         .map(|project| to_project_dir(workspace_dir, &project.root_dir))
-        .collect()
+        .filter(|dir| !published_private.contains(dir))
+        .collect())
 }
 
 /// Resolves package references (bare names, or `./`-prefixed

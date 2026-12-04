@@ -5,6 +5,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+const TOOLS_BIN_DIR = path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin')
+
 // The proxy variables pnpm reads, compared in lower case.
 const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
 
@@ -12,7 +14,8 @@ const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
  * pnpm configuration of the user's and writes nothing to the user's pnpm
  * cache: each run gets its own config and cache directories, removed after
- * it. Returns the exit code.
+ * it. The tools `pnpm install:tools` installs, cargo-nextest among them, come
+ * first on `PATH`. Returns the exit code.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
@@ -37,6 +40,7 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       XDG_CACHE_HOME: cacheDir,
       XDG_CONFIG_HOME: configDir,
     })
+    prependToPath(env, TOOLS_BIN_DIR)
 
     const result = spawn('cargo', ['nextest', 'run', ...args], {
       env,
@@ -48,6 +52,13 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     fs.rmSync(configDir, { recursive: true, force: true })
     fs.rmSync(cacheDir, { recursive: true, force: true })
   }
+}
+
+function prependToPath (env, dir) {
+  // Windows spells the variable `Path`, and a second spelling would leave
+  // which one the child reads up to the platform.
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH'
+  env[key] = env[key] ? `${dir}${path.delimiter}${env[key]}` : dir
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

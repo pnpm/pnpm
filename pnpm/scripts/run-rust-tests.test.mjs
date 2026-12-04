@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
 import { runRustTests } from './run-rust-tests.mjs'
 
@@ -41,18 +42,18 @@ test('runs nextest with a cache and a config directory of its own, removed after
 
 test('drops the proxy variables pnpm reads from the environment', () => {
   const { calls, spawn } = recordingSpawn()
-  const env = { PATH: '/bin', HTTPS_PROXY: 'http://proxy.test', http_proxy: 'http://proxy.test', NO_PROXY: 'localhost', PROXY: 'http://proxy.test' }
+  const env = { HOME: '/home/user', HTTPS_PROXY: 'http://proxy.test', http_proxy: 'http://proxy.test', NO_PROXY: 'localhost', PROXY: 'http://proxy.test' }
 
   runRustTests([], { spawn, env })
 
   const [{ env: passed }] = calls
   assert.deepEqual(['HTTPS_PROXY', 'http_proxy', 'NO_PROXY', 'PROXY'].filter((name) => name in passed), [])
-  assert.equal(passed.PATH, '/bin')
+  assert.equal(passed.HOME, '/home/user')
 })
 
 test('drops npm and pnpm configuration from the environment', () => {
   const { calls, spawn } = recordingSpawn()
-  const env = { PATH: '/bin', npm_config_registry: 'https://example.test', PNPM_CONFIG_STORE_DIR: '/store' }
+  const env = { HOME: '/home/user', npm_config_registry: 'https://example.test', PNPM_CONFIG_STORE_DIR: '/store' }
 
   runRustTests([], { spawn, env })
 
@@ -61,5 +62,16 @@ test('drops npm and pnpm configuration from the environment', () => {
   assert.equal(passed.PNPM_CONFIG_STORE_DIR, undefined)
   assert.equal(passed.PNPM_CONFIG_CI, 'false')
   assert.equal(passed.PNPM_CONFIG_UPDATE_NOTIFIER, 'false')
-  assert.equal(passed.PATH, '/bin')
+  assert.equal(passed.HOME, '/home/user')
+})
+
+test('puts the tools of .config/tools first on PATH', () => {
+  const { calls, spawn } = recordingSpawn()
+  runRustTests([], { spawn, env: { Path: '/bin' } })
+
+  const [call] = calls
+  assert.equal(call.env.PATH, undefined)
+  const [first, ...rest] = call.env.Path.split(path.delimiter)
+  assert.equal(first, path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin'))
+  assert.deepEqual(rest, ['/bin'])
 })

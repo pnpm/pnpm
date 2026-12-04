@@ -306,24 +306,17 @@ pub enum MetadataRefresh {
     /// Cached metadata is used whatever its age.
     #[default]
     Cached,
-    Always,
     /// Cached metadata older than this is revalidated, and younger metadata
     /// is used as it is.
     OlderThan(jiff::SignedDuration),
 }
 
 impl MetadataRefresh {
-    /// [`Self::Always`] when `revalidate`, else [`Self::Cached`].
-    #[must_use]
-    pub fn always_when(revalidate: bool) -> Self {
-        if revalidate { Self::Always } else { Self::Cached }
-    }
-
     #[must_use]
     pub fn max_age(self) -> Option<jiff::SignedDuration> {
         match self {
             Self::OlderThan(max_age) => Some(max_age),
-            Self::Cached | Self::Always => None,
+            Self::Cached => None,
         }
     }
 }
@@ -360,13 +353,10 @@ pub struct ResolutionRefreshOptions {
 
 impl ResolutionRefreshOptions {
     /// Whether the resolution must revalidate cached metadata against the
-    /// registry: an update or deduplication is running, or this package is
-    /// its target.
+    /// registry: an update is running, or this package is its target.
     #[must_use]
     pub fn refreshes_metadata(&self) -> bool {
-        self.update != UpdateBehavior::Off
-            || self.update_requested
-            || self.metadata == MetadataRefresh::Always
+        self.update != UpdateBehavior::Off || self.update_requested
     }
 
     /// The locked runtime a runtime resolver returns as it is: a

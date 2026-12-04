@@ -153,7 +153,10 @@ impl super::ImporterHoistState {
                 direct,
                 workspace_root_deps: Arc::default(),
                 workspace_root_dep_versions: Arc::default(),
-                wanted_specifier_by_alias: seeds.wanted_specifier_by_alias,
+                wanted_specifier_by_alias: seeds.initial_wanted
+                    .into_iter()
+                    .map(|spec| (spec.alias, spec.bare_specifier))
+                    .collect(),
                 hoisted_peer_provider_node_ids: HashSet::default(),
                 parent_pkg_aliases: seeds.parent_pkg_aliases,
                 all_missing_optional_peers: BTreeMap::new(),

@@ -157,6 +157,105 @@ fn private_release_commits_its_changelog_and_collects_its_intent() {
     drop(root);
 }
 
+/// `@pnpm.e2e/foo` consumed the shared intent in an earlier run and has no
+/// parked section left. The intent is deleted once the private `app` releases
+/// it too, but only if the registry has foo's version.
+fn release_the_rest_of_a_shared_intent(foo_version: &str) -> bool {
+    let CommandTempCwd { workspace, root, .. } = CommandTempCwd::init().add_mocked_registry();
+    setup_mock_workspace(&workspace);
+    add_scoped_pkg(&workspace, "foo", "@pnpm.e2e/foo", foo_version);
+    let app_dir = workspace.join("packages").join("app");
+    fs::create_dir_all(&app_dir).expect("create package dir");
+    fs::write(
+        app_dir.join("package.json"),
+        "{\"name\": \"app\", \"version\": \"0.5.0\", \"private\": true}\n",
+    )
+    .expect("write package.json");
+    let changes = workspace.join(".changeset");
+    fs::create_dir_all(&changes).expect("create .changeset");
+    fs::write(
+        changes.join("shared.md"),
+        "---\n\"@pnpm.e2e/foo\": minor\napp: minor\n---\n\nShared change.\n",
+    )
+    .expect("write intent");
+    fs::write(
+        changes.join("ledger.yaml"),
+        format!(
+            "\"@pnpm.e2e/foo@{foo_version}\":\n  dir: packages/foo\n  intents:\n    - shared\n",
+        ),
+    )
+    .expect("write ledger");
+
+    let applied = stdout_of(pnpm_probing(&workspace).with_args(["version", "-r"]));
+    assert!(applied.contains("app: 0.5.0 → 0.6.0"), "unexpected: {applied}");
+    assert_eq!(manifest_version(&workspace, "foo"), foo_version);
+    let kept = changes.join("shared.md").exists();
+    drop(root);
+    kept
+}
+
+#[test]
+fn a_shared_intent_is_collected_once_an_earlier_release_is_published() {
+    assert!(!release_the_rest_of_a_shared_intent("1.2.0"), "the intent was kept");
+}
+
+#[test]
+fn a_shared_intent_is_kept_while_an_earlier_release_is_unpublished() {
+    assert!(release_the_rest_of_a_shared_intent("999.0.0"), "the intent was deleted");
+}
+
+/// A private package listed in `versioning.publishedPrivatePackages` is
+/// probed like a public one, so the unpublished `999.0.0` debuts verbatim,
+/// and its section is parked for the registry instead of committed.
+#[test]
+fn published_private_package_is_probed_and_parks_its_changelog() {
+    let CommandTempCwd { workspace, root, .. } = CommandTempCwd::init().add_mocked_registry();
+    setup_mock_workspace(&workspace);
+    let mut yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    yaml.push_str("versioning:\n  publishedPrivatePackages:\n    - '@pnpm.e2e/foo'\n");
+    fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write yaml");
+    let pkg_dir = workspace.join("packages").join("foo");
+    fs::create_dir_all(&pkg_dir).expect("create package dir");
+    fs::write(
+        pkg_dir.join("package.json"),
+        "{\"name\": \"@pnpm.e2e/foo\", \"version\": \"999.0.0\", \"private\": true}\n",
+    )
+    .expect("write package.json");
+
+    stdout_of(
+        pnpm_probing(&workspace)
+            .with_args([
+                "change",
+                "--bump",
+                "minor",
+                "--summary",
+                "First release.",
+                "@pnpm.e2e/foo",
+            ]),
+    );
+    let status = stdout_of(pnpm_probing(&workspace).with_args(["change", "status"]));
+    assert!(status.contains("@pnpm.e2e/foo: 999.0.0 → 999.0.0"), "unexpected: {status}");
+    let applied = stdout_of(pnpm_probing(&workspace).with_args(["version", "-r"]));
+    assert!(applied.contains("@pnpm.e2e/foo: 999.0.0 → 999.0.0"), "unexpected: {applied}");
+
+    assert!(!pkg_dir.join("CHANGELOG.md").exists(), "the section was committed");
+    let parked: Vec<String> = fs::read_dir(workspace.join(".changeset/changelogs"))
+        .expect("read parked changelogs")
+        .map(|entry| entry.expect("parked entry"))
+        .map(|entry| entry.path())
+        .map(fs::read_to_string)
+        .map(|section| section.expect("read parked"))
+        .collect();
+    assert!(
+        parked
+            .iter()
+            .any(|section| section.contains("First release.")),
+        "unexpected: {parked:?}",
+    );
+
+    drop(root);
+}
+
 /// A project renamed by `publishConfig.name` is only on the registry under the
 /// published name, the workspace name is either absent or, as with `pacquet`,
 /// someone else's package. Probing the workspace name would read as unpublished

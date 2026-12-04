@@ -41,7 +41,7 @@ This assembles a release plan from the `.changeset/*.md` intent files and applie
 
 When a dependency bump falls outside an explicit workspace range, pnpm updates the range in the dependent package. For example, a major bump from 1.0.0 to 2.0.0 updates `workspace:^1.0.0` to `workspace:^2.0.0`. For a compound range, pnpm keeps the existing range and adds the exact release version with `||`. Shorthand ranges such as `workspace:^` keep their spelling.
 
-Private packages (`"private": true`) are bumped without checking the registry for their [first release](../versioning.md#first-releases), and their changelog is always written to the committed `CHANGELOG.md`, even when [`versioning.changelog.storage`](../settings/versioning.md#versioningchangelogstorage) is `registry`.
+Private packages (`"private": true`) are bumped without checking the registry for their [first release](../versioning.md#first-releases), and their changelog is written to the committed `CHANGELOG.md`, even when [`versioning.changelog.storage`](../settings/versioning.md#versioningchangelogstorage) is `registry`. Private packages listed in [`versioning.publishedPrivatePackages`](../settings/versioning.md#versioningpublishedprivatepackages) follow the configured storage and registry checks instead.
 
 Preview the plan without touching anything:
 

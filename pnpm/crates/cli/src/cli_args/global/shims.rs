@@ -28,15 +28,18 @@ use super::{
     virtual_shim_owner,
     virtual_shim_restoration_owners,
 };
+use pnpm_cmd_shim::FsEnsureExecutableBits;
 use pnpm_deps_restorer::hoisted_node_paths;
-use pnpm_tool_protocol::is_tool_specifier;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    is_tool_specifier,
+};
+use std::path::PathBuf;
 
-/// Link `pkgs`' bins into the global bin dir in the shape selected by the
-/// `globalShims` record: bins of an enabled providing package become
-/// context-aware shims, everything else gets direct shims. The runtime
-/// names only count when actually installed through the `tool:` /
-/// `runtime:` protocol, so an npm package that happens to be called `node` is not
-/// elevated.
+/// Link `pkgs`' bins into the global bin dir. The commands of an `aqua:` or
+/// `gh-release:` tool become executables. Bins of a package that
+/// [`is_context_aware`] become context-aware shims, everything else gets direct
+/// shims.
 pub(super) fn link_global_bins(
     config: &Config,
     hash_link: &Path,
@@ -56,20 +59,16 @@ pub(super) fn link_global_bins(
         .filter_map(|pkg| pkg.manifest.get("name")?.as_str());
     let newly_enabled = record_package_manager_shims(config, names)?;
 
-    let (direct, context_aware): (Vec<_>, Vec<_>) = pkgs
-        .iter()
-        .cloned()
-        .partition(|pkg| {
-            let name = pkg.manifest.get("name").and_then(serde_json::Value::as_str);
-            !name.is_some_and(|name| {
-                (config.global_shims.is_enabled(name) || newly_enabled.contains(name))
-                    && (!pnpm_package_manifest::is_runtime_alias(name)
-                        || dependencies
-                            .iter()
-                            .any(|(alias, spec)| alias == name && is_tool_specifier(spec)))
-            })
-        });
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
+    let (tool_bins, packages) =
+        link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
+    let bins_to_skip = &bins_to_skip
+        .union(&tool_bins)
+        .cloned()
+        .collect();
+    let (direct, context_aware): (Vec<_>, Vec<_>) = packages
+        .into_iter()
+        .partition(|pkg| !is_context_aware(pkg, config, &newly_enabled, dependencies));
     if !direct.is_empty() {
         // A slot turning direct again (its package's shim switched off)
         // must not keep the native shim, which would shadow the direct
@@ -94,6 +93,68 @@ pub(super) fn link_global_bins(
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
     }
     Ok(())
+}
+
+/// Whether `pkg`'s bins dispatch to the version a project pins: a package
+/// manager or runtime whose shim is enabled. A runtime name only counts when
+/// the runtime was installed through `tool:` or `runtime:`.
+fn is_context_aware(
+    pkg: &PackageBinSource,
+    config: &Config,
+    newly_enabled: &BTreeSet<String>,
+    dependencies: &[(String, String)],
+) -> bool {
+    let Some(name) = pkg.manifest.get("name").and_then(serde_json::Value::as_str) else {
+        return false;
+    };
+    (config.global_shims.is_enabled(name) || newly_enabled.contains(name))
+        && (!pnpm_package_manifest::is_runtime_alias(name)
+            || dependencies
+                .iter()
+                .any(|(alias, spec)| alias == name && is_tool_specifier(spec)))
+}
+
+/// Link the commands that an `aqua:` or `gh-release:` tool of `pkgs` provides as
+/// executables, Cargo cannot start a `.cmd` file as a subcommand on Windows.
+/// Each command goes to the package that [`choose_bins`] picks from all of
+/// `pkgs`, so a tool never takes a command another package wins. Returns the
+/// names of the linked commands, and the packages of `pkgs` that are not tools.
+fn link_registry_tool_commands(
+    pkgs: &[PackageBinSource],
+    dependencies: &[(String, String)],
+    global_bin_dir: &Path,
+    bins_to_skip: &HashSet<String>,
+) -> miette::Result<(HashSet<String>, Vec<PackageBinSource>)> {
+    let tool_dirs: Vec<PathBuf> = dependencies
+        .iter()
+        .filter(|(_, spec)| RegistryToolRequest::parse(spec).is_some())
+        .map(|(alias, _)| Path::new("node_modules").join(alias))
+        .collect();
+    let is_tool = |pkg: &PackageBinSource| {
+        tool_dirs
+            .iter()
+            .any(|dir| pkg.location.ends_with(dir))
+    };
+    let mut linked = HashSet::new();
+    for (command, _) in
+        choose_bins::<CmdShimHost>(pkgs, bins_to_skip).into_iter().filter(|(_, pkg)| is_tool(pkg))
+    {
+        // A command extracted from a ZIP archive may lack its executable bits,
+        // and the shim runs the file directly.
+        <CmdShimHost as FsEnsureExecutableBits>::ensure_executable_bits(&command.path, None)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("make {} executable", command.path.display()))?;
+        install_native_shim(global_bin_dir, &command.name, &ShimTarget::Executable(command.path))
+            .into_diagnostic()
+            .wrap_err_with(|| format!("install the {} shim", command.name))?;
+        linked.insert(command.name);
+    }
+    let packages = pkgs
+        .iter()
+        .filter(|pkg| !is_tool(pkg))
+        .cloned()
+        .collect();
+    Ok((linked, packages))
 }
 
 /// Direct shims put the group's hidden hoisted modules dir on `NODE_PATH`,

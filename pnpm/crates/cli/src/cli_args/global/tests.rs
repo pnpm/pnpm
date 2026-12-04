@@ -10,6 +10,8 @@ use super::{
     global_group_config,
     has_pnpm_cli_dependency,
     infer_local_package_alias,
+    install::resolved_direct_versions,
+    link_global_bins,
     replacement_aliases,
     should_replace_existing_package,
     snapshot_global_package,
@@ -38,6 +40,7 @@ use crate::{
     shim_dispatch::{
         ShimTarget,
         install_native_shim,
+        native_shim_is_installed,
         remove_native_shim,
     },
 };
@@ -852,4 +855,132 @@ fn has_pnpm_cli_dependency_detects_exact_npm_spec_and_malformed_union() {
         dependencies: vec![("foo".to_string(), "npm:pnpm@9||".to_string())],
     };
     assert!(has_pnpm_cli_dependency(&aliased_malformed_union));
+}
+
+#[test]
+fn update_selectors_move_a_registry_tool_to_its_newest_release_only_with_latest() {
+    let deps = vec![
+        ("jq".to_string(), "aqua:jqlang/jq@^1.7.0".to_string()),
+        ("kit".to_string(), "gh-release:acme/kit@2.0.0".to_string()),
+    ];
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::Latest, &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq", "kit@gh-release:acme/kit"],
+    );
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::DeclaredRange, &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq@^1.7.0", "kit@gh-release:acme/kit@2.0.0"],
+    );
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::Tag("next"), &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq@^1.7.0", "kit@gh-release:acme/kit@2.0.0"],
+    );
+}
+
+#[test]
+fn the_commands_of_a_registry_tool_are_linked_as_executables() {
+    let dir = TempDir::new().expect("temp dir");
+    let install_dir = dir.path().join("group");
+    let global_bin_dir = dir.path().join("bin");
+    let tool_dir = install_dir.join("node_modules/jq");
+    fs::create_dir_all(&tool_dir).expect("create the tool dir");
+    // A ZIP archive may hold the command without its executable bits.
+    fs::write(tool_dir.join("jq"), "").expect("write the tool's command");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(tool_dir.join("jq"), fs::Permissions::from_mode(0o644))
+            .expect("drop the executable bits");
+    }
+    let manifest = json!({ "name": "jq", "version": "1.8.1", "bin": { "jq": "jq" } });
+    let pkgs = [PackageBinSource::new(tool_dir, std::sync::Arc::new(manifest))];
+    let dependencies = [("jq".to_string(), "aqua:jqlang/jq@^1.8.1".to_string())];
+
+    link_global_bins(
+        &Config::new(),
+        &install_dir,
+        &pkgs,
+        &dependencies,
+        &global_bin_dir,
+        &HashSet::new(),
+    )
+    .expect("link the tool's commands");
+
+    assert!(native_shim_is_installed(&global_bin_dir, "jq"));
+    assert!(!global_bin_dir.join("jq.cmd").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(install_dir.join("node_modules/jq/jq"))
+            .expect("read the command's mode")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o111, 0o111, "{mode:o}");
+    }
+}
+
+#[test]
+fn a_registry_tool_does_not_take_a_command_another_package_wins() {
+    let dir = TempDir::new().expect("temp dir");
+    let install_dir = dir.path().join("group");
+    let global_bin_dir = dir.path().join("bin");
+    let package_dir = install_dir.join("node_modules/gh");
+    let tool_dir = install_dir.join("node_modules/cli");
+    fs::create_dir_all(&package_dir).expect("create the package dir");
+    fs::create_dir_all(&tool_dir).expect("create the tool dir");
+    fs::write(package_dir.join("gh.js"), "").expect("write the package's bin");
+    fs::write(tool_dir.join("gh"), "").expect("write the tool's command");
+    let package = json!({ "name": "gh", "version": "1.0.0", "bin": { "gh": "gh.js" } });
+    let tool = json!({ "name": "cli", "version": "2.0.0", "bin": { "gh": "gh" } });
+    let pkgs = [
+        PackageBinSource::new(package_dir, std::sync::Arc::new(package)),
+        PackageBinSource::new(tool_dir, std::sync::Arc::new(tool)),
+    ];
+    let dependencies = [
+        ("gh".to_string(), "1.0.0".to_string()),
+        ("cli".to_string(), "aqua:cli/cli@^2.0.0".to_string()),
+    ];
+
+    link_global_bins(
+        &Config::new(),
+        &install_dir,
+        &pkgs,
+        &dependencies,
+        &global_bin_dir,
+        &HashSet::new(),
+    )
+    .expect("link the group's commands");
+
+    assert!(!native_shim_is_installed(&global_bin_dir, "gh"));
+    assert!(global_bin_dir.join("gh").exists());
+}
+
+#[test]
+fn a_held_back_registry_tool_keeps_its_source() {
+    let deps = vec![("jq".to_string(), "aqua:jqlang/jq@1.9.0-rc.1".to_string())];
+    let pins = HashMap::from([("jq".to_string(), "1.9.0-rc.1".to_string())]);
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::Latest, &pins),
+        vec!["jq@aqua:jqlang/jq@1.9.0-rc.1"],
+    );
+}
+
+#[test]
+fn resolved_direct_versions_include_a_registry_tool() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(
+        dir.path().join("pnpm-lock.yaml"),
+        "lockfileVersion: '9.0'\n\
+         importers:\n\
+         \x20 .:\n\
+         \x20   devDependencies:\n\
+         \x20     jq:\n\
+         \x20       specifier: aqua:jqlang/jq@^1.8.0\n\
+         \x20       version: aqua:jqlang/jq@1.8.2\n",
+    )
+    .expect("write the lockfile");
+
+    let versions = resolved_direct_versions(dir.path());
+
+    assert_eq!(versions.get("jq"), Some(&Version::parse("1.8.2").expect("semver")));
 }
