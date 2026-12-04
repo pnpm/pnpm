@@ -132,18 +132,21 @@ pub fn release_assets<'a>(
     targets: impl IntoIterator<Item = (Target, Option<Format>)>,
     tool_names: ToolNames<'_>,
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
-    let mut named: Vec<NamedAsset<'a>> = release.assets
+    let mut programs: Vec<(&'a ReleaseAsset, Format)> = release.assets
         .iter()
-        .filter_map(|asset| {
-            let format = program_format(&asset.name, &release.tag)?;
+        .filter_map(|asset| Some((asset, program_format(&asset.name, &release.tag)?)))
+        .collect();
+    let is_named_after_command =
+        |(asset, _): &(&ReleaseAsset, Format)| is_named_after(&asset.name, tool_names.command);
+    if programs.iter().any(is_named_after_command) {
+        programs.retain(is_named_after_command);
+    }
+    let named: Vec<NamedAsset<'a>> = programs
+        .into_iter()
+        .filter_map(|(asset, format)| {
             Some((asset, format, named_platform(&asset.name, tool_names)?))
         })
         .collect();
-    let is_named_after_command =
-        |(asset, _, _): &NamedAsset<'a>| is_named_after(&asset.name, tool_names.command);
-    if named.iter().any(is_named_after_command) {
-        named.retain(is_named_after_command);
-    }
     targets
         .into_iter()
         .filter_map(|(target, format)| asset_for_target(&named, target, format))

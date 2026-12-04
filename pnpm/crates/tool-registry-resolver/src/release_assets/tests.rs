@@ -342,3 +342,11 @@ fn a_platform_without_an_asset_named_after_the_command_is_left_out() {
         pairs(&[("darwin-arm64", "second-aarch64-apple-darwin.tar.gz")]),
     );
 }
+
+/// An asset named after the command counts even for a platform pnpm does not
+/// lock tools for.
+#[test]
+fn an_asset_named_after_the_command_for_another_system_is_counted() {
+    let release = release("v1", &["first-freebsd-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
+    assert_eq!(chosen(&release, tool("repo", "first")), []);
+}
