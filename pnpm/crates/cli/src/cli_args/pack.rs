@@ -13,6 +13,7 @@ use crate::cli_args::{
     install::resolve_bool_override,
     recursive::{
         AutoExcludeRoot,
+        check_workspace_requirements,
         discover_workspace_projects,
         filtered_projects_dependencies,
         select_recursive_projects,

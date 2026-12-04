@@ -11,6 +11,7 @@ use super::{
     apply_release_plan,
     assemble_release_plan,
     changelog,
+    check_workspace_requirements,
     confirmed_published_versions,
     discover_workspace_projects,
     read_change_intents,
@@ -301,6 +302,17 @@ impl VersionArgs {
         };
 
         self.check_working_tree(config, &workspace_dir, super::working_tree::Scope::Repository)?;
+        if !self.dry_run {
+            let (projects, _) = discover_workspace_projects(&workspace_dir, config)?;
+            let selection =
+                select_recursive_projects(&projects, config, dir, AutoExcludeRoot::Disabled)?;
+            check_workspace_requirements(
+                &selection,
+                config,
+                &workspace_dir,
+                <Reporter as pnpm_reporter::Reporter>::emit,
+            )?;
+        }
 
         plan_workspace_release(config, &workspace_dir).await?
             .apply::<Reporter>(self, config, (&workspace_dir, dir))
