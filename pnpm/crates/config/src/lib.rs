@@ -70,6 +70,10 @@ pub use cli_layer::{
     CliLayer,
     CommandTarget,
 };
+pub use deployed_manifests::{
+    DeployedManifest,
+    DeployedManifests,
+};
 pub use global_packages::GLOBAL_PACKAGES_UNSUPPORTED_KEYS;
 pub use loading::ConfigLoadFailure;
 pub use macos_backup::MacosBackupConfig;
@@ -562,6 +566,7 @@ mod workspace_settings;
 
 mod auth_sources;
 
+mod deployed_manifests;
 mod macos_backup;
 mod settings;
 

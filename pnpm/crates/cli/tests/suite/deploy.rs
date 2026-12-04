@@ -1179,3 +1179,5 @@ mod reproducible;
 mod workspace_project_builds;
 
 mod offline;
+
+mod published_manifests;

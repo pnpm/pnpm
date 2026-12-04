@@ -4998,6 +4998,7 @@ dependencies = [
  "pnpm-env-installer",
  "pnpm-env-replace",
  "pnpm-executor",
+ "pnpm-exportable-manifest",
  "pnpm-ffi-fs",
  "pnpm-ffi-process",
  "pnpm-ffi-signal",

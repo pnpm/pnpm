@@ -4,6 +4,7 @@ use super::{
     Context,
     DeployArgs,
     DeployWorkspaceSettings,
+    DeployedManifests,
     LazyLockfile,
     Lockfile,
     NamedProjectRoot,
@@ -28,10 +29,12 @@ pub(super) enum DeployInstallMode {
         project_root_dirs: Vec<PathBuf>,
         project_package_dirs: Vec<PathBuf>,
         source_lockfile_dir: PathBuf,
+        deployed_manifests: Arc<DeployedManifests>,
     },
     Shared {
         workspace_config: Box<DeployWorkspaceSettings>,
         project_package_dirs: Vec<PathBuf>,
+        deployed_manifests: Arc<DeployedManifests>,
     },
 }
 
@@ -40,6 +43,14 @@ impl DeployInstallMode {
         match self {
             Self::Legacy { project_package_dirs, .. }
             | Self::Shared { project_package_dirs, .. } => project_package_dirs,
+        }
+    }
+
+    fn deployed_manifests(&self) -> &Arc<DeployedManifests> {
+        match self {
+            Self::Legacy { deployed_manifests, .. } | Self::Shared { deployed_manifests, .. } => {
+                deployed_manifests
+            }
         }
     }
 }
@@ -358,6 +369,7 @@ impl DeployArgs {
         // project's own pnpmfile.
         deploy_config.ignore_pnpmfile = ignore_pnpmfile;
         deploy_config.disable_agent_skills();
+        deploy_config.deployed_manifests = Some(Arc::clone(mode.deployed_manifests()));
         // The deploy hook injects only the workspace packages a manifest
         // declares. A `workspace:` peer that the install auto-installs has
         // no declaring manifest, and must still be copied into the deploy.
