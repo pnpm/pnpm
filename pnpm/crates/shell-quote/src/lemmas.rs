@@ -4,6 +4,7 @@ use super::logic::{
     cmd_escape_char,
     cmd_escaped,
     cmd_read,
+    prepended,
     sh_escape,
     sh_escaped,
     sh_read,
@@ -94,10 +95,7 @@ pub fn sh_reads_escaped(text: Seq<char>) {
 /// Inside quotes, `sh` reads `'\''` in front of `rest` as `'` in front of
 /// what it reads from `rest`.
 #[logic]
-#[ensures(sh_read(sh_escape('\'').concat(rest), true) == match sh_read(rest, true) {
-    Some(read) => Some(Seq::singleton('\'').concat(read)),
-    None => None,
-})]
+#[ensures(sh_read(sh_escape('\'').concat(rest), true) == prepended('\'', sh_read(rest, true)))]
 pub fn sh_quote_steps(rest: Seq<char>) {
     pearlite! {
         Seq::singleton('\'').concat(Seq::singleton('\\'))
