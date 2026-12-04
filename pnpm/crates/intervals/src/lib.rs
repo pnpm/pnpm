@@ -20,6 +20,7 @@
 pub mod lemmas;
 #[cfg(creusot)]
 pub mod logic;
+mod sort;
 
 #[cfg(creusot)]
 use creusot_std::{
@@ -38,10 +39,7 @@ use creusot_std::{
 };
 #[cfg(creusot)]
 use pnpm_creusot_models as _;
-use std::{
-    cmp::Ordering,
-    collections::VecDeque,
-};
+use std::cmp::Ordering;
 
 #[cfg(creusot)]
 use logic::{
@@ -214,117 +212,6 @@ pub fn compare_upper<Value: Ordered>(left: &Bound<Value>, right: &Bound<Value>) 
     }
 }
 
-/// `intervals` in a deque, in the same order.
-#[cfg_attr(creusot, ensures(forall<value: Value::DeepModelTy>
-    in_union(result@, value) == in_union(intervals@, value)))]
-fn into_deque<Value: Ordered>(mut intervals: Vec<Interval<Value>>) -> VecDeque<Interval<Value>> {
-    #[cfg(creusot)]
-    let original = snapshot! { intervals };
-    let mut deque: VecDeque<Interval<Value>> = VecDeque::with_capacity(intervals.len());
-    #[cfg_attr(creusot, invariant(forall<value: Value::DeepModelTy>
-        (in_union(intervals@, value) || in_union(deque@, value)) == in_union(original@, value)))]
-    while let Some(interval) = intervals.pop() {
-        #[cfg(creusot)]
-        proof_assert! {
-            lemmas::snoc_union(intervals@, interval);
-            lemmas::cons_union(deque@, interval);
-            true
-        };
-        deque.push_front(interval);
-    }
-    deque
-}
-
-/// `intervals` sorted by lower bound. Intervals with equal lower bounds keep
-/// their order.
-#[cfg_attr(creusot, ensures(forall<value: Value::DeepModelTy>
-    in_union(result@, value) == in_union(intervals@, value)))]
-#[cfg_attr(creusot, ensures(sorted_by_lower(result@)))]
-fn sort_by_lower<Value: Ordered>(
-    mut intervals: VecDeque<Interval<Value>>,
-) -> VecDeque<Interval<Value>> {
-    if intervals.len() < 2 {
-        return intervals;
-    }
-    #[cfg(creusot)]
-    let original = snapshot! { intervals };
-    let half = intervals.len() / 2;
-    let mut front: VecDeque<Interval<Value>> = VecDeque::with_capacity(half);
-    #[cfg_attr(creusot, invariant(forall<value: Value::DeepModelTy>
-        (in_union(front@, value) || in_union(intervals@, value)) == in_union(original@, value)))]
-    while front.len() < half {
-        #[cfg(creusot)]
-        let unsplit = snapshot! { intervals };
-        let Some(interval) = intervals.pop_front() else {
-            break;
-        };
-        #[cfg(creusot)]
-        proof_assert! {
-            lemmas::front_union(unsplit@);
-            lemmas::snoc_union(front@, interval);
-            true
-        };
-        front.push_back(interval);
-    }
-    merge_sorted(sort_by_lower(front), sort_by_lower(intervals))
-}
-
-/// The intervals of `left` and `right`, sorted by lower bound. An interval of
-/// `left` comes before one of `right` with an equal lower bound.
-#[cfg_attr(creusot, requires(sorted_by_lower(left@) && sorted_by_lower(right@)))]
-#[cfg_attr(creusot, ensures(forall<value: Value::DeepModelTy>
-    in_union(result@, value) == (in_union(left@, value) || in_union(right@, value))))]
-#[cfg_attr(creusot, ensures(sorted_by_lower(result@)))]
-fn merge_sorted<Value: Ordered>(
-    mut left: VecDeque<Interval<Value>>,
-    mut right: VecDeque<Interval<Value>>,
-) -> VecDeque<Interval<Value>> {
-    #[cfg(creusot)]
-    let (original_left, original_right) = (snapshot! { left }, snapshot! { right });
-    let mut sorted: VecDeque<Interval<Value>> = VecDeque::new();
-    #[cfg_attr(creusot, invariant(forall<value: Value::DeepModelTy>
-        (in_union(sorted@, value) || in_union(left@, value) || in_union(right@, value))
-            == (in_union(original_left@, value) || in_union(original_right@, value))))]
-    #[cfg_attr(creusot, invariant(sorted_by_lower(sorted@)))]
-    #[cfg_attr(creusot, invariant(sorted_by_lower(left@) && sorted_by_lower(right@)))]
-    #[cfg_attr(creusot, invariant(forall<done: Int, next: Int> 0 <= done && done < sorted@.len()
-        && 0 <= next && next < left@.len()
-        ==> lower_cmp(sorted@[done].lower, left@[next].lower) != Ordering::Greater))]
-    #[cfg_attr(creusot, invariant(forall<done: Int, next: Int> 0 <= done && done < sorted@.len()
-        && 0 <= next && next < right@.len()
-        ==> lower_cmp(sorted@[done].lower, right@[next].lower) != Ordering::Greater))]
-    while !left.is_empty() || !right.is_empty() {
-        let from_left = right.is_empty()
-            || (!left.is_empty()
-                && compare_lower(&left[0].lower, &right[0].lower) != Ordering::Greater);
-        #[cfg(creusot)]
-        let (unmerged_left, unmerged_right) = (snapshot! { left }, snapshot! { right });
-        let next = if from_left { left.pop_front() } else { right.pop_front() };
-        let Some(interval) = next else {
-            break;
-        };
-        #[cfg(creusot)]
-        proof_assert! {
-            if from_left {
-                lemmas::front_union(unmerged_left@);
-                if right@.len() > 0 {
-                    lemmas::lower_transitive_all(interval.lower, right@, 0)
-                }
-            } else {
-                lemmas::front_union(unmerged_right@);
-                if left@.len() > 0 {
-                    lemmas::flip(left@[0].lower, interval.lower);
-                    lemmas::lower_transitive_all(interval.lower, left@, 0)
-                }
-            };
-            lemmas::snoc_union(sorted@, interval);
-            true
-        };
-        sorted.push_back(interval);
-    }
-    sorted
-}
-
 /// The values of `intervals` as a union sorted by lower bound in which no
 /// value below one interval's upper bound is above a later interval's lower
 /// bound.
@@ -335,7 +222,7 @@ fn merge_sorted<Value: Ordered>(
 pub fn merge_overlapping_intervals<Value: Ordered>(
     intervals: Vec<Interval<Value>>,
 ) -> Vec<Interval<Value>> {
-    let mut remaining = sort_by_lower(into_deque(intervals));
+    let mut remaining = sort::sort_by_lower(sort::into_deque(intervals));
     #[cfg(creusot)]
     let original = snapshot! { remaining };
     let mut merged: Vec<Interval<Value>> = Vec::with_capacity(remaining.len());

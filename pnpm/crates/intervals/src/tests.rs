@@ -104,14 +104,18 @@ fn invalid_bounds_hold_nothing() {
     }
 }
 
+fn assert_merging_keeps_the_values_and_separates(union: &[Interval<i32>]) {
+    let merged = merge_overlapping_intervals(union.to_vec());
+    assert!(is_separated(&merged), "{union:?} merged to {merged:?}");
+    for value in PROBES {
+        assert_eq!(in_union(&merged, value), in_union(union, value), "{union:?} at {value}");
+    }
+}
+
 #[test]
 fn merging_keeps_the_values_and_separates_the_intervals() {
     for union in unions() {
-        let merged = merge_overlapping_intervals(union.clone());
-        assert!(is_separated(&merged), "{union:?} merged to {merged:?}");
-        for value in PROBES {
-            assert_eq!(in_union(&merged, value), in_union(&union, value), "{union:?} at {value}");
-        }
+        assert_merging_keeps_the_values_and_separates(&union);
     }
 }
 
@@ -120,20 +124,14 @@ fn merging_keeps_the_values_and_separates_the_intervals() {
 #[test]
 fn merging_a_long_union_keeps_the_values_and_separates_the_intervals() {
     let all = intervals();
-    for length in 3..=all.len() {
-        for run in all.windows(length) {
-            for union in [run.to_vec(), run.iter().rev().cloned().collect()] {
-                let merged = merge_overlapping_intervals(union.clone());
-                assert!(is_separated(&merged), "{union:?} merged to {merged:?}");
-                for value in PROBES {
-                    assert_eq!(
-                        in_union(&merged, value),
-                        in_union(&union, value),
-                        "{union:?} at {value}"
-                    );
-                }
-            }
-        }
+    for run in (3..=all.len()).flat_map(|length| all.windows(length)) {
+        assert_merging_keeps_the_values_and_separates(run);
+        assert_merging_keeps_the_values_and_separates(
+            &run.iter()
+                .rev()
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
     }
 }
 
