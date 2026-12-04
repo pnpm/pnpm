@@ -5,6 +5,8 @@ title: "pnpm dedupe"
 
 Perform an install removing older dependencies in the lockfile if a newer version can be used.
 
+`pnpm dedupe` reads registry metadata from the cache as `pnpm install` does, so a `deprecated` notice it writes to the lockfile can be out of date. [`pnpm audit deprecations`](./audit.md#deprecations) asks the registry.
+
 ## Workspace selection
 
 Since v12.4.1, `pnpm dedupe` processes every project in the workspace by default, including workspaces that keep [a lockfile per project](../workspaces.md#sharedworkspacelockfile). Narrow the run with the usual [filters](../filtering.md), for example `pnpm dedupe --filter ./packages/app`.
