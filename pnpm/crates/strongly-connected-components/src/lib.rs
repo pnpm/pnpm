@@ -148,7 +148,9 @@ impl StronglyConnectedComponents {
     /// [`Self::compute`] can make this a false positive but never a false
     /// negative, because removals only take cycles away.
     ///
-    /// `node` must not have been removed when the components were computed.
+    /// `adjacency` is the one the components were computed from: an added
+    /// edge can close a cycle they do not show. `node` must not have been
+    /// removed when the components were computed.
     #[cfg_attr(creusot, requires(node@ < self.ids().len() && self.ids()[node@]@ != none()))]
     #[cfg_attr(creusot, requires(node@ < adjacency@.len()))]
     #[cfg_attr(creusot, ensures(result == (self.size(self.ids()[node@]@) >= 2
