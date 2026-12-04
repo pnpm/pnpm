@@ -193,7 +193,7 @@ hyper-0-14 = { package = "hyper", version = "0.14.32", default-features = false,
 # pnpm 12 and pnpm 11 write a tarball's entries in the same order. ICU4X 2.2
 # is already in the tree through `idna`, so this adds the collator and its
 # root collation data rather than a second provider stack.
-icu_collator = { version = "2.4.0", features = ["compiled_data"] }
+icu_collator = { version = "2.4.1", features = ["compiled_data"] }
 icu_locale_core = { version = "2.4.0" }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2.4.0" }
@@ -270,14 +270,14 @@ jsonc-parser = { version = "0.34.0", features = ["cst"] }
 semver = { version = "1.0.28" }
 shell-words = { version = "1.1.1" }
 rustc-hash = { version = "2.1.3" }
-rustls = { version = "0.23.47", default-features = false, features = ["std"] }
+rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 serde-saphyr = { version = "2.2.0" }
 similar = { version = "3.2.1", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
 sha2 = { version = "0.10.9" }
-sigstore-sign = { version = "0.17.0" }
+sigstore-sign = { version = "0.18.0" }
 # C2SP signed notes and tiled transparency logs, ported from Go's
 # `golang.org/x/mod/sumdb/note` and `sumdb/tlog`. Pure Rust, so the release
 # record verifier also builds for WebAssembly.
