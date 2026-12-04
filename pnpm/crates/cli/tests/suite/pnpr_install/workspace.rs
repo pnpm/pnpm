@@ -627,3 +627,34 @@ fn workspace_install_via_pnpr_deduplicates_like_a_local_install() {
 
     drop((root, mock_instance));
 }
+
+/// The shortcut that skips the server for a satisfied lockfile installs
+/// frozen, which would leave a new project without dependencies out of the
+/// lockfile.
+#[test]
+fn workspace_install_via_pnpr_records_a_new_project_without_dependencies() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { npmrc_path, mock_instance, .. } = npmrc_info;
+    configure_workspace(&workspace);
+    write_workspace_project(&workspace, "app", "app", (WORKSPACE_HELLO, "1.0.0"));
+    let (pnpr_url, token) = start_pnpr(mock_instance.url());
+    configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
+    let install = || {
+        pacquet_at(&workspace)
+            .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+            .with_args(["install", "--pnpr-server", &pnpr_url])
+            .assert()
+            .success();
+    };
+    install();
+
+    let empty = workspace.join("packages/empty");
+    fs::create_dir_all(&empty).expect("create the empty project");
+    fs::write(empty.join("package.json"), r#"{"name":"empty","version":"1.0.0"}"#)
+        .expect("write the empty project's package.json");
+    install();
+
+    assert!(read_workspace_lockfile(&workspace).importers.contains_key("packages/empty"));
+    drop((root, mock_instance));
+}

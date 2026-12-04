@@ -533,6 +533,51 @@ fn a_detached_head_without_branch_lockfiles_still_fails_a_frozen_install() {
     drop((root, mock_instance));
 }
 
+/// A merged lockfile drops `autoDedupe: true`, because merging can bring
+/// back versions that deduplication removed. A frozen install cannot
+/// deduplicate it, and a regular install does.
+#[test]
+fn merging_under_auto_dedupe_needs_a_resolving_install() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    set_branch(&workspace, "main");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { "@pnpm.e2e/foo": "1.0.0" } }).to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let branch_lockfile = workspace.join("pnpm-lock.feature.yaml");
+    fs::copy(workspace.join("pnpm-lock.yaml"), &branch_lockfile).expect("copy branch lockfile");
+
+    let frozen = pacquet_in(&workspace)
+        .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&frozen.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
+    assert!(stderr.contains("settings.autoDedupe"), "{stderr}");
+
+    pacquet_in(&workspace)
+        .with_args(["install", "--merge-git-branch-lockfiles"])
+        .assert()
+        .success();
+    assert!(!branch_lockfile.exists(), "the merged branch lockfile is deleted");
+    let shared = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    assert!(shared.contains(r#""autoDedupe": true"#), "{shared}");
+
+    drop((root, mock_instance));
+}
+
 #[test]
 fn merging_preserves_importer_publish_config_and_dependencies_meta_on_frozen_install() {
     let CommandTempCwd {
