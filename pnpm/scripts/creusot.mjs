@@ -8,10 +8,18 @@
 // as with a Why3 whose plugins came from another build, so its exit status
 // alone would pass a run that proved nothing.
 //
+// A run also fails when rustc warns about a crate it builds. Clippy and Dylint
+// build without `cfg(creusot)`, so rustc's own lints in this build are the one
+// automatic check the code that exists only under that cfg gets. The run reads
+// cargo's summary of each crate's warnings, which cargo repeats from its cache
+// for a crate it does not rebuild, rather than passing `-D warnings`: a change
+// to `RUSTFLAGS` rebuilds every crate in `target/creusot`, and a `cargo
+// creusot` run without that flag in between would rebuild them again.
+//
 // `cargo creusot` builds with the nightly its release pins, which only
 // rustup's `cargo` selects, so rustup's proxies go first on `PATH` as in
 // `cargo-dylint.mjs`. See `pnpm/VERIFICATION.md`.
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -38,12 +46,40 @@ export function expectsProofs (args) {
   return !args.some((arg) => NO_PROOF_ARGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`)))
 }
 
+// Cargo's summary of one target's compiler warnings. Cargo reports its own
+// manifest warnings in the same shape, with `(manifest)` for the target.
+const WARNING_SUMMARY = /^warning: `([^`]+)` \(([^)]+)\) generated \d+ warnings?\b/gm
+const ANSI_STYLE = /\u001b\[[0-9;]*m/g
+
+export function warnedTargets (output) {
+  return [...output.replace(ANSI_STYLE, '').matchAll(WARNING_SUMMARY)]
+    .filter(([, , target]) => target !== 'manifest')
+    .map(([, name, target]) => `${name} (${target})`)
+}
+
 function comaFileCount (directory) {
   if (!fs.existsSync(directory)) return 0
   return fs.readdirSync(directory, { recursive: true }).filter((entry) => String(entry).endsWith('.coma')).length
 }
 
-function main () {
+// Runs `command`, passing its output through as it comes and keeping a copy.
+function run (command, args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ['inherit', 'pipe', 'pipe'], env })
+    const output = { stdout: '', stderr: '' }
+    for (const stream of ['stdout', 'stderr']) {
+      child[stream].setEncoding('utf8')
+      child[stream].on('data', (chunk) => {
+        output[stream] += chunk
+        process[stream].write(chunk)
+      })
+    }
+    child.on('error', reject)
+    child.on('close', (status) => resolve({ status, ...output }))
+  })
+}
+
+async function main () {
   const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'
   const searchPath = process.env[pathKey] ?? ''
   const proxies = searchPath
@@ -64,17 +100,14 @@ function main () {
   const args = process.argv.slice(2)
   for (const name of packages) {
     process.stderr.write(`cargo creusot -p ${name}\n`)
-    const result = spawnSync(cargo, ['creusot', '-p', name, ...args], {
-      stdio: ['inherit', 'pipe', 'inherit'],
-      encoding: 'utf8',
-      env,
-      maxBuffer: 256 * 1024 * 1024,
-    })
-    if (result.error != null) throw result.error
-    process.stdout.write(result.stdout)
+    const result = await run(cargo, ['creusot', '-p', name, ...args], env)
     if (result.status !== 0) {
       process.exitCode = result.status ?? 1
       return
+    }
+    const warned = warnedTargets(result.stderr)
+    if (warned.length > 0) {
+      throw new Error(`rustc warned about ${warned.join(', ')} while cargo creusot built ${name}`)
     }
     if (!expectsProofs(args)) continue
     const generated = comaFileCount(path.join(metadata.workspace_root, 'verif', `${name.replaceAll('-', '_')}_rlib`))
@@ -86,10 +119,8 @@ function main () {
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  try {
-    main()
-  } catch (error) {
+  main().catch((error) => {
     process.stderr.write(`${path.basename(fileURLToPath(import.meta.url))}: ${error.message}\n`)
     process.exitCode = 1
-  }
+  })
 }
