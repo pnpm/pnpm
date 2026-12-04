@@ -1,6 +1,6 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
+    normalize_for_v11_comparison,
     registry_from_manifests,
 };
 use crate::_utils::{
@@ -89,13 +89,11 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         install_lockfile(&fixture, bundle);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(lockfile, reused, "{label}");
-        if format == "v9" {
-            let normalized = normalize_registry_origin(lockfile, &fixture);
-            if let Some(previous) =
-                fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
-            {
-                assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
-            }
+        let normalized = normalize_for_v11_comparison(lockfile, &fixture);
+        if let Some(previous) =
+            fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
+        {
+            assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
         }
     }
 }

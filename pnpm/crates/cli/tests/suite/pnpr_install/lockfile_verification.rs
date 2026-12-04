@@ -266,3 +266,46 @@ fn client_rejects_shape_mismatched_lockfile_from_permissive_pnpr_server() {
 
     drop((root, mock_instance));
 }
+
+#[test]
+fn frozen_install_via_pnpr_accepts_v13_lockfile_with_auto_dedupe_true() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { npmrc_path, mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("package.json"),
+        r#"{"name":"app","version":"1.0.0","dependencies":{"is-positive":"1.0.0"}}"#,
+    )
+    .expect("write package.json");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "autoDedupe: true\nminimumReleaseAge: 0\n")
+        .expect("write local pnpm-workspace.yaml");
+
+    pacquet_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install"])
+        .assert()
+        .success();
+
+    let (pnpr_url, token) = start_pnpr(mock_instance.url());
+    configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        format!("pnprServer: {pnpr_url}\nautoDedupe: true\nminimumReleaseAge: 0\n"),
+    )
+    .expect("write pnpr pnpm-workspace.yaml");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+
+    pacquet
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    drop((root, mock_instance));
+}

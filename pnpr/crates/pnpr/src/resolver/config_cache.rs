@@ -183,6 +183,9 @@ fn build_config(
     config.exclude_links_from_lockfile = resolver_settings.exclude_links_from_lockfile;
     config.add_missing_peer_types = resolver_settings.add_missing_peer_types;
     config.inject_workspace_packages = request.inject_workspace_packages;
+    if let Some(auto_dedupe) = request.auto_dedupe {
+        config.auto_dedupe = auto_dedupe;
+    }
     if let Some(dedupe_injected_deps) = request.dedupe_injected_deps {
         config.dedupe_injected_deps = dedupe_injected_deps;
     }
@@ -270,6 +273,7 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
         fields: &["injectWorkspacePackages"],
         value: |request, _| serde_json::json!(request.inject_workspace_packages),
     },
+    KeyPart { fields: &["autoDedupe"], value: |request, _| serde_json::json!(request.auto_dedupe) },
     KeyPart {
         fields: &["dedupeInjectedDeps"],
         value: |request, _| serde_json::json!(request.dedupe_injected_deps),
