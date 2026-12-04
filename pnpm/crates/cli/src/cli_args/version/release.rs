@@ -120,12 +120,17 @@ async fn assemble_workspace_release_plan(
             },
         )
     };
+    let private_dirs = pnpm_versioning::unpublished_private_project_dirs(
+        &inputs.projects,
+        workspace_dir,
+        Some(&config.versioning),
+    )?;
     let unpublished_dirs = unpublished_release_dirs(
         &assemble(HashSet::new())?,
         &changelog::ReleaseRegistryOptions {
             config,
             published_names: &inputs.published_names,
-            private_dirs: &pnpm_versioning::private_project_dirs(&inputs.projects, workspace_dir),
+            private_dirs: &private_dirs,
         },
     )
     .await?;
@@ -184,16 +189,14 @@ impl PlannedWorkspaceRelease {
                 Some((release.dir.clone(), registry))
             })
             .collect();
-        // A private project is never published: its release keeps a
-        // committed changelog, and no note is composed for it.
-        let published = self.projects
-            .iter()
-            .filter(|project| !project.private)
-            .map(|project| pnpm_versioning::to_project_dir(workspace_dir, &project.root_dir))
-            .collect::<HashSet<String>>();
+        let unpublished_private = pnpm_versioning::unpublished_private_project_dirs(
+            &self.projects,
+            workspace_dir,
+            Some(&config.versioning),
+        )?;
         let stores_notes = registries
             .keys()
-            .any(|dir| published.contains(dir))
+            .any(|dir| !unpublished_private.contains(dir))
             && pnpm_versioning::changelog_storage(Some(&config.versioning))
                 == pnpm_versioning::ChangelogStorage::Registry;
         if summary.is_some() && !stores_notes {
