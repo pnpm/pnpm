@@ -11,7 +11,6 @@ use pnpm_testing_utils_registry::{
     },
     command_env::CommandTestExt,
 };
-use pnpr_fixtures::RemovedVersionField;
 use std::{
     fs,
     path::{
@@ -212,64 +211,6 @@ fn dedupe_writes_lockfile() {
     drop((root, mock_instance));
 }
 
-#[test]
-fn dedupe_refreshes_cached_registry_metadata_for_locked_versions() {
-    let CommandTempCwd {
-        pacquet,
-        root,
-        workspace,
-        npmrc_info,
-        ..
-    } = CommandTempCwd::init()
-        .add_recording_mocked_registry_without_fields(&[RemovedVersionField {
-            package: "@pnpm.e2e/deprecated",
-            version: "1.0.0",
-            field: "deprecated",
-        }]);
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    fs::write(
-        workspace.join("package.json"),
-        serde_json::json!({
-            "dependencies": {
-                "@pnpm.e2e/deprecated": "1.0.0",
-            },
-        })
-        .to_string(),
-    )
-    .expect("write package.json");
-
-    pacquet
-        .with_args(["install", "--lockfile-only"])
-        .assert()
-        .success();
-    let _ = mock_instance.take_requests();
-
-    let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    eprintln!("{lockfile}");
-    assert!(!lockfile.contains("deprecated: This package is deprecated."));
-    mock_instance.deprecate_version("@pnpm.e2e/deprecated", "1.0.0", "This package is deprecated.");
-
-    pacquet_at(&workspace)
-        .with_args(["dedupe", "--lockfile-only"])
-        .assert()
-        .success();
-
-    let dedupe_requests = mock_instance.take_requests();
-    dbg!(&dedupe_requests);
-    assert!(
-        dedupe_requests
-            .iter()
-            .any(|request| {
-                request.if_none_match.is_some() || request.if_modified_since.is_some()
-            }),
-    );
-    let deduped_lockfile = fs::read_to_string(&lockfile_path).expect("read deduped lockfile");
-    eprintln!("{deduped_lockfile}");
-    assert!(deduped_lockfile.contains("deprecated: This package is deprecated."));
-    drop((root, mock_instance));
-}
-
 /// The registry requests of `dedupe_args` run on the metadata cache that
 /// locking a pinned dependency left behind.
 fn warm_cache_dedupe_requests(
@@ -313,11 +254,14 @@ fn dedupe_check_reads_cached_registry_metadata_for_locked_versions() {
 }
 
 #[test]
-fn dedupe_reads_cached_registry_metadata_when_the_lockfile_records_no_deprecations() {
-    assert_eq!(
-        warm_cache_dedupe_requests("lockfile:\n  format: v13\n", &["dedupe", "--lockfile-only"]),
-        [],
-    );
+fn dedupe_reads_cached_registry_metadata_for_locked_versions() {
+    for workspace_yaml in ["", "lockfile:\n  format: v13\n"] {
+        assert_eq!(
+            warm_cache_dedupe_requests(workspace_yaml, &["dedupe", "--lockfile-only"]),
+            [],
+            "{workspace_yaml:?}",
+        );
+    }
 }
 
 #[test]
