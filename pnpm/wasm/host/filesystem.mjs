@@ -320,7 +320,7 @@ function grantVerifiedDirectoryMode (template, components, extra) {
       if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
         const restored = holder.dev === verified.dev && holder.ino === verified.ino
           ? mode
-          : Number(holder.mode) & ~extra
+          : Number(holder.mode) & 0o7777 & ~extra
         // The detected replacement is the failure to report; a rollback that
         // fails on its own must not override it with a less meaningful errno.
         try {
