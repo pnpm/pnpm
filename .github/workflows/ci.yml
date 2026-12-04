@@ -45,7 +45,7 @@ jobs:
         if: github.event_name != 'merge_group'
         id: filter
         with:
-          base: ${{ github.event_name == 'push' && github.ref || github.event.repository.default_branch }}
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
           predicate-quantifier: some-with-excludes
           # The workspace-root lint, the CI and release scripts, and the
           # TypeScript packages that remain on this branch.
