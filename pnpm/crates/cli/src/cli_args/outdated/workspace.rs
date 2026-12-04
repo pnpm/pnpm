@@ -30,6 +30,7 @@ use crate::cli_args::{
     },
     recursive::load_project_current_lockfile,
 };
+use futures_util::future::join_all;
 use miette::WrapErr;
 use std::borrow::Cow;
 
@@ -99,12 +100,17 @@ pub(super) async fn workspace_outdated(
     project_inputs: &[(&PathBuf, &pnpm_workspace::Project, Option<Lockfile>)],
     standalone_dirs: &[PathBuf],
 ) -> miette::Result<Vec<OutdatedInWorkspace>> {
-    let project_queries = project_inputs
-        .iter()
-        .map(|(project_dir, project, project_lockfile)| {
-            outdated_for_project(inputs, project_dir, project, project_lockfile.as_ref())
-        });
-    let mut project_results = futures_util::future::join_all(project_queries).await;
+    let concurrency =
+        usize::try_from(inputs.config.workspace_concurrency).unwrap_or(usize::MAX).max(1);
+    let mut project_results = Vec::with_capacity(project_inputs.len());
+    for batch in project_inputs.chunks(concurrency) {
+        let queries = batch
+            .iter()
+            .map(|(dir, project, lockfile)| {
+                outdated_for_project(inputs, dir, project, lockfile.as_ref())
+            });
+        project_results.extend(join_all(queries).await);
+    }
     if !standalone_dirs.is_empty() {
         project_results.extend(
             collect_standalone_ecosystem_outdated(standalone_dirs, inputs.query, inputs.run).await?,

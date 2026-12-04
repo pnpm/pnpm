@@ -47,6 +47,7 @@ use candidates::{
     collect_importer_candidates,
     outdated_dependency,
 };
+use futures_util::future::join_all;
 use pnpm_config::TrustPolicy;
 use pnpm_resolving_npm_resolver::TrustEvidence;
 
@@ -489,13 +490,18 @@ async fn collect_node_outdated_for_importer(
         &node_query,
         &run.catalogs,
     )?;
-    let fetches = candidates
-        .into_iter()
-        .map(|candidate| outdated_dependency(run, &node_query, workspace, candidate));
-    let fetched = futures_util::future::join_all(fetches).await
-        .into_iter()
-        .collect::<miette::Result<Vec<_>>>()?;
-    Ok(fetched.into_iter().flatten().collect())
+    let mut candidates = candidates.into_iter();
+    let mut outdated = Vec::new();
+    while candidates.len() > 0 {
+        let fetches = candidates
+            .by_ref()
+            .take(run.config.network_concurrency.max(1))
+            .map(|candidate| outdated_dependency(run, &node_query, workspace, candidate));
+        for result in join_all(fetches).await {
+            outdated.extend(result?);
+        }
+    }
+    Ok(outdated)
 }
 
 fn importer_workspace_label(

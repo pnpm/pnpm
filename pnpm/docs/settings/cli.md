@@ -56,7 +56,7 @@ potentially bugs.
 * Default: **true**
 * Type: **Boolean**
 
-By default, `pnpm install` and `pnpm update` select all workspace projects.
+By default, `pnpm install`, `pnpm update`, and `pnpm outdated` select all workspace projects. At the workspace root, `pnpm licenses list` does the same.
 Set this to `false` to select the current project and its workspace dependencies.
 Pass `-r` to select the whole workspace for one invocation.
 
