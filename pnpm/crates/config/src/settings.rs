@@ -1480,6 +1480,11 @@ pub struct Config {
     /// them.
     pub filter_order: Vec<FilterSource>,
 
+    /// [`Self::filter`] holds only the `{.}...` selector pnpm adds to a
+    /// recursive-by-default install when `recursiveInstall` is off, not a
+    /// selector the user or an `updateConfig` hook named.
+    pub filter_is_implicit: bool,
+
     /// `--workspace-root` / `-w`: run the command on the root workspace
     /// project. CLI-only, like [`Self::filter`].
     pub workspace_root: bool,
@@ -1489,6 +1494,7 @@ pub struct Config {
     /// letting the command run over an empty selection. Universal
     /// `--fail-if-no-match` / `--no-fail-if-no-match` flag,
     /// `pnpm-workspace.yaml` key, and `PNPM_CONFIG_FAIL_IF_NO_MATCH`.
+    #[default = true]
     pub fail_if_no_match: bool,
 
     /// `includeWorkspaceRoot`: whether a recursive command also runs on

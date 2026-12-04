@@ -271,7 +271,7 @@ fn filters_narrow_requested_tasks_but_keep_their_prerequisites() {
         ("--filter", "missing", vec![]),
     ] {
         for mode in [vec!["--full"], vec!["--base", &base]] {
-            let mut args = vec![flag, selector, "--dry-run", "--json"];
+            let mut args = vec![flag, selector, "--dry-run", "--json", "--no-fail-if-no-match"];
             args.extend(mode);
             let result =
                 pipeline(&root.path().join("filtered-src"), &root.path().join("config"), &args);

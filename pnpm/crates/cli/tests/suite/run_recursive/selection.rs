@@ -685,6 +685,7 @@ fn recursive_run_filter_no_match_is_a_noop() {
         .with_arg("-r")
         .with_arg("--filter")
         .with_arg("does-not-exist")
+        .with_arg("--no-fail-if-no-match")
         .with_arg("run")
         .with_arg("build")
         .assert()

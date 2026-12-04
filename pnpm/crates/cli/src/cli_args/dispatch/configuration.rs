@@ -263,6 +263,7 @@ pub(super) fn apply_project_selectors(cfg: &mut Config, selectors: &ProjectSelec
         && cfg.filter_prod.is_empty()
     {
         cfg.filter.push("{.}...".to_string());
+        cfg.filter_is_implicit = true;
     }
     cfg.workspace_root = selectors.workspace_root;
 }

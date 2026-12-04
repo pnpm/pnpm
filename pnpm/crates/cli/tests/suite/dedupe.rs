@@ -1309,7 +1309,7 @@ fn dedupe_honors_fail_if_no_match() {
             .assert()
             .code(1);
         pacquet_at(&workspace)
-            .with_args(["dedupe", "--lockfile-only", "-F", "no-such-pkg"])
+            .with_args(["dedupe", "--lockfile-only", "-F", "no-such-pkg", "--no-fail-if-no-match"])
             .assert()
             .success();
         for project in [".", "packages/a", "packages/b"] {
@@ -1381,7 +1381,7 @@ fn dedupe_check_reports_config_dependency_changes_when_the_filter_selects_nothin
     fs::write(&workspace_path, yaml).unwrap();
 
     let output = pacquet_at(&workspace)
-        .with_args(["dedupe", "--check", "-F", "no-such-project"])
+        .with_args(["dedupe", "--check", "-F", "no-such-project", "--no-fail-if-no-match"])
         .assert()
         .failure()
         .get_output()
