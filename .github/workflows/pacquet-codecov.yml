@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - main
+      - release/13
     paths:
       - 'pnpm/**/*.rs'
       - 'pnpr/**/*.rs'

@@ -1,17 +1,11 @@
 name: TS CI
 
 on:
-  # Run push CI only on the default branch. A branch that lives in this repo
-  # fires both a `push` and a `pull_request` event for the same commit, and
-  # both runs report the `TS CI / Success` context to that commit. Branch
-  # protection then sees two results for the required check, so a cancellation
-  # or flake on the push side blocks the PR even when the pull_request run passed.
-  # Restricting push to `main` means PRs carry `TS CI / Success` only via
-  # their `pull_request` run (and the merge queue via `merge_group`); `main`
-  # is validated pre-merge by `merge_group` and re-checked post-merge here.
+  # Limit push CI to integration branches so feature PRs report each required check once.
   push:
     branches:
       - main
+      - release/13
   pull_request:
   merge_group:
 
@@ -51,6 +45,7 @@ jobs:
         if: github.event_name != 'merge_group'
         id: filter
         with:
+          base: ${{ github.event_name == 'push' && github.ref || github.event.repository.default_branch }}
           predicate-quantifier: some-with-excludes
           # The workspace-root lint, the CI and release scripts, and the
           # TypeScript packages that remain on this branch.

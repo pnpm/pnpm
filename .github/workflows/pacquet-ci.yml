@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - release/13
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
@@ -52,6 +53,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'merge_group'
         id: filter
         with:
+          base: ${{ github.event_name == 'push' && github.ref || github.event.repository.default_branch }}
           predicate-quantifier: some-with-excludes
           filters: |
             # The Markdown the rust filter excludes, so the spell check still
@@ -815,6 +817,7 @@ jobs:
         if: github.event_name != 'merge_group'
         id: filter
         with:
+          base: ${{ github.event_name == 'push' && github.ref || github.event.repository.default_branch }}
           filters: |
             src:
               - 'Cargo.lock'
