@@ -95,6 +95,7 @@ async fn add_routes_scoped_packages_to_configured_scoped_registry() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.path().join("cache");
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
@@ -202,6 +203,7 @@ async fn add_resolves_package_selectors_concurrently() {
     let packages = [("one", "a", 200), ("two", "b", 100), ("three", "c", 0)];
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.path().join("cache");
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
@@ -328,6 +330,7 @@ async fn add_reports_catalog_warnings_in_selector_order() {
     let packages = [("one", "a", 200), ("two", "b", 100), ("three", "c", 0)];
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.path().join("cache");
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
@@ -437,6 +440,7 @@ async fn add_reports_resolution_errors_in_selector_order() {
     let packages = [("first", "a", 200), ("second", "b", 0)];
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = dir.path().join("cache");
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;

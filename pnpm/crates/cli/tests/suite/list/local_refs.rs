@@ -14,7 +14,7 @@ fn list_and_why_format_aliased_file_and_scoped_link_dependencies() {
 
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\n  - packages/@example/*\n",
+        "packages:\n  - packages/*\n  - packages/@example/*\nvirtualStoreType: project\n",
     )
     .expect("write pnpm-workspace.yaml");
 

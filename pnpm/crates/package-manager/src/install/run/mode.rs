@@ -137,20 +137,23 @@ fn reject_lockfile_only_without_lockfile(
     Ok(())
 }
 
-/// `enableModulesDir: false` (with the global virtual store off) is "resolve
-/// and write the lockfile, materialize nothing", the same pipeline
-/// `--lockfile-only` takes, entered from config, except that the packages
-/// are still fetched into the store (`RunMode::fetches_into_store`). It stays
-/// outside the `lockfile: false` conflict (pnpm accepts that combination and
-/// writes nothing), and never turns a rebuild (which runs against an
-/// already-materialized `node_modules`) into a silent no-op.
+/// `enableModulesDir: false` (except when `virtualStoreOnly` materializes
+/// into the global virtual store) is "resolve and write the lockfile,
+/// materialize nothing", the same pipeline `--lockfile-only` takes, entered
+/// from config, except that the packages are still fetched into the store
+/// (`RunMode::fetches_into_store`). It stays outside the `lockfile: false`
+/// conflict (pnpm accepts that combination and writes nothing), and never
+/// turns a rebuild (which runs against an already-materialized
+/// `node_modules`) into a silent no-op.
 pub(super) fn effective_lockfile_only(
     config: &Config,
     lockfile_only: bool,
     rebuild: Option<&crate::RebuildOptions>,
 ) -> bool {
     lockfile_only
-        || (rebuild.is_none() && !config.enable_modules_dir && !config.enable_global_virtual_store)
+        || (rebuild.is_none()
+            && !config.enable_modules_dir
+            && !(config.virtual_store_only && config.enable_global_virtual_store))
 }
 
 fn reject_conflicting_store_config(config: &Config) -> Result<(), InstallError> {

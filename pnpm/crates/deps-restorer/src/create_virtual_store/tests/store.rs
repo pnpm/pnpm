@@ -76,6 +76,7 @@ impl ColdMemCacheBatch {
         let mut config = Config::new();
         config.registry = "https://registry.test".to_string();
         config.store_dir = store_dir.into();
+        config.global_virtual_store_dir = config.store_dir.links();
         config.modules_dir = modules_dir;
         config.install_state_dir = virtual_store_dir;
         config.package_import_method = PackageImportMethod::Copy;

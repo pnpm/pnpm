@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { createServer } from 'node:http'
@@ -29,7 +29,6 @@ else if (process.argv[2] === '--invalid-path-arguments') assertInvalidPathArgume
 else if (process.argv[2] === '--invalid-build-permission-arguments') assertInvalidBuildPermissionArguments(process.argv[3])
 else if (process.argv[2] === '--invalid-alias-arguments') assertInvalidAliasArguments(process.argv[3])
 else if (process.argv[2] === '--command-routing') assertCommandRouting(process.argv[3], process.argv[4])
-else if (process.argv[2] === '--list-clean-remnants') listCleanRemnants()
 else if (process.argv[2] === '--clean-tree-fixture') createCleanTreeFixture()
 else createWorkspaceFixture()
 
@@ -546,7 +545,7 @@ function runInteractivePackageManager (entry, args, cwd, env) {
 }
 
 function assertStoreStatusDetectsMutation (entry) {
-  const packageManifest = path.resolve('node_modules/.pnpm/chalk@4.1.2/node_modules/chalk/package.json')
+  const packageManifest = realpathSync('node_modules/chalk/package.json')
   const original = readFileSync(packageManifest)
   try {
     const unchanged = spawnSync(process.execPath, [entry, 'store', 'status'], { encoding: 'utf8' })
@@ -952,20 +951,6 @@ function aliasCommandPath (path) {
   const [canonicalPath, alias] = path.slice('alias:'.length).split('=')
   const parentPath = canonicalPath.split(' ').slice(0, -1).join(' ')
   return [parentPath, alias].filter(Boolean).join(' ')
-}
-
-function listCleanRemnants () {
-  const root = 'node_modules/.pnpm'
-  const remaining = []
-  const visit = (directory, depth) => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const relative = path.relative(root, path.join(directory, entry.name))
-      remaining.push(`${entry.isSymbolicLink() ? 'link' : entry.isDirectory() ? 'dir' : 'file'} ${relative}`)
-      if (entry.isDirectory() && depth < 3) visit(path.join(directory, entry.name), depth + 1)
-    }
-  }
-  visit(root, 0)
-  console.log(`clean left ${remaining.length} entries under node_modules/.pnpm:\n${remaining.slice(0, 80).join('\n')}`)
 }
 
 function createCleanTreeFixture () {

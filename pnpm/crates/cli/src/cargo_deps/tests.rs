@@ -114,6 +114,7 @@ fn a_git_crate_slot_is_complete_once_its_checksum_manifest_has_no_package() {
 fn offline_config_without_a_cached_registry(temp_dir: &std::path::Path) -> &'static Config {
     let mut config = Config::new();
     config.store_dir = StoreDir::from(temp_dir.join("store"));
+    config.global_virtual_store_dir = config.store_dir.links();
     config.cache_dir = temp_dir.join("cache");
     config.offline = true;
     config.indexes_by_ecosystem.insert(

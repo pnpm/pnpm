@@ -40,8 +40,11 @@ pub fn unscoped_inline_pem_escapes_expand_like_the_url_scoped_spelling() {
 #[cfg_attr(target_os = "windows", ignore = "preferSymlinkedExecutables is inert on Windows")]
 pub fn prefer_symlinked_executables_exports_the_virtual_store_node_path() {
     let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "preferSymlinkedExecutables: true\n")
-        .expect("write to pnpm-workspace.yaml");
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "virtualStoreType: project\npreferSymlinkedExecutables: true\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     assert_eq!(
         config.extra_env.get("NODE_PATH"),
@@ -62,7 +65,7 @@ pub fn prefer_symlinked_executables_respects_an_explicit_virtual_store_dir() {
     fs::write(
         tmp.path().join("pnpm-workspace.yaml"),
         format!(
-            "virtualStoreDir: {}\npreferSymlinkedExecutables: true\n",
+            "virtualStoreType: project\nvirtualStoreDir: {}\npreferSymlinkedExecutables: true\n",
             virtual_store_dir.display(),
         ),
     )

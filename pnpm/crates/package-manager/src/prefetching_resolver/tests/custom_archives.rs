@@ -417,6 +417,7 @@ fn registry_delegated_custom_resolution(
     let ctx = Arc::get_mut(&mut resolver.ctx).unwrap();
     let mut config = pnpm_config::Config::new();
     config.store_dir = dir.join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.fetch_retries = 0;
     config.registry = registry.to_owned();
     ctx.config = Arc::new(config);

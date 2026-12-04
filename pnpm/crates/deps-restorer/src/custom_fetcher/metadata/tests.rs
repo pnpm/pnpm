@@ -60,6 +60,7 @@ impl pnpm_hooks::CustomFetcher for CountingDelegateFetcher {
 fn leaked_config(store_dir: &Path) -> &'static pnpm_config::Config {
     let mut config = pnpm_config::Config::new();
     config.store_dir = store_dir.to_path_buf().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     Box::leak(Box::new(config))
 }
 

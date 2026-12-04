@@ -51,7 +51,7 @@ fn write_workspace(workspace: &Path, sync_after: &str) {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - 'project-*'\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\n{sync_after}",
+            "packages:\n  - 'project-*'\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\nvirtualStoreType: project\n{sync_after}",
         ),
     )
     .expect("write pnpm-workspace.yaml");

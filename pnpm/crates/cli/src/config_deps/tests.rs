@@ -393,7 +393,7 @@ async fn clearing_lockfile_dir_preserves_project_relative_virtual_store_dir() {
     fs::create_dir_all(&project).expect("create project directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: custom\n",
+        "packages:\n  - packages/*\nlockfileDir: custom\nvirtualStoreType: project\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -444,8 +444,11 @@ async fn update_config_default_lockfile_dir_keeps_hook_virtual_store_dir() {
     let root = tempfile::tempdir().expect("workspace tempdir");
     let workspace = root.path().join("workspace");
     fs::create_dir_all(&workspace).expect("create workspace directory");
-    fs::write(workspace.join("pnpm-workspace.yaml"), "lockfileDir: custom\nvirtualStoreDir: old\n")
-        .expect("write workspace settings");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "lockfileDir: custom\nvirtualStoreDir: old\nvirtualStoreType: project\n",
+    )
+    .expect("write workspace settings");
     fs::write(
         workspace.join(".pnpmfile.cjs"),
         "module.exports = { hooks: { updateConfig (config) { config.lockfileDir = config.workspaceDir + '/.'; config.virtualStoreDir = 'new'; return config } } }",
@@ -493,7 +496,7 @@ async fn clearing_lockfile_dir_with_modules_dir_change_reanchors_virtual_store_d
     fs::create_dir_all(&project).expect("create project directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nlockfileDir: custom\nvirtualStoreDir: cache\n",
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nlockfileDir: custom\nvirtualStoreDir: cache\nvirtualStoreType: project\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -549,7 +552,7 @@ async fn update_config_lockfile_dir_refreshes_derived_node_path() {
     fs::create_dir_all(&lockfile_dir).expect("create lockfile directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: external\npreferSymlinkedExecutables: true\n",
+        "packages:\n  - packages/*\nlockfileDir: external\npreferSymlinkedExecutables: true\nvirtualStoreType: project\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -700,7 +703,7 @@ async fn update_config_lockfile_dir_preserves_hook_node_path() {
     fs::create_dir_all(&lockfile_dir).expect("create lockfile directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: external\npreferSymlinkedExecutables: true\n",
+        "packages:\n  - packages/*\nlockfileDir: external\npreferSymlinkedExecutables: true\nvirtualStoreType: project\n",
     )
     .expect("write workspace settings");
     fs::write(

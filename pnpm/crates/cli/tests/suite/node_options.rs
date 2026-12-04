@@ -20,6 +20,7 @@ const EMPTY_OVERRIDES: [(Option<&str>, Option<&str>); 4] = [
 fn node_options_project(yaml: &str) -> CommandTempCwd<()> {
     let mut project = CommandTempCwd::init();
     project.pacquet = project.pacquet
+        .with_arg("--config.virtual-store-type=project")
         .without_env("NODE_OPTIONS")
         .without_env("PNPM_CONFIG_NODE_OPTIONS")
         .without_env("pnpm_config_node_options");

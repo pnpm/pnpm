@@ -179,7 +179,7 @@ pub(super) fn compute_task_keys(
         cache,
         config,
         lockfile_selection: config.wanted_lockfile_selection(),
-        base_extra_env: cache_environment(config),
+        base_extra_env: cache_environment(config, cache.workspace_root()),
         sibling_outputs: project_output_patterns(graph, config)?,
     };
     let mut plans: HashMap<TaskKey, TaskCachePlan> = HashMap::with_capacity(task_graph.len());
@@ -319,7 +319,7 @@ impl PipelineResults {
     }
 }
 
-fn cache_environment(config: &Config) -> HashMap<String, String> {
+fn cache_environment(config: &Config, workspace_root: &Path) -> HashMap<String, String> {
     let mut environment = crate::invocation_environment::env_file_values();
     environment.extend(config.extra_env_with_node_options());
     if !environment.contains_key("NODE_OPTIONS")
@@ -327,7 +327,50 @@ fn cache_environment(config: &Config) -> HashMap<String, String> {
     {
         environment.insert("NODE_OPTIONS".to_string(), value);
     }
+    if let Some(node_path) = environment.get_mut("NODE_PATH") {
+        *node_path = normalize_node_path(node_path, workspace_root);
+    }
     environment
+}
+
+fn normalize_node_path(value: &str, workspace_root: &Path) -> String {
+    let delimiter = if cfg!(windows) { ';' } else { ':' };
+    let roots: Vec<PathBuf> = [
+        Some(pnpm_fs::lexical_normalize(workspace_root)),
+        dunce::canonicalize(workspace_root).ok(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    value
+        .split(delimiter)
+        .map(|entry| normalize_node_path_entry(entry, &roots))
+        .collect::<Vec<_>>()
+        .join(&delimiter.to_string())
+}
+
+fn normalize_node_path_entry(entry: &str, roots: &[PathBuf]) -> String {
+    let normalized = pnpm_fs::lexical_normalize(Path::new(entry));
+    if let Some(rel) = roots
+        .iter()
+        .find_map(|root| normalized.strip_prefix(root).ok())
+    {
+        if rel.as_os_str().is_empty() {
+            return "<workspace>".to_string();
+        }
+        return format!(
+            "<workspace>/{}",
+            rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"),
+        );
+    }
+    if entry == "<workspace>"
+        || entry.starts_with("<workspace>/")
+        || entry.starts_with(r"<workspace>\")
+        || entry.starts_with("<literal>")
+    {
+        return format!("<literal>{entry}");
+    }
+    entry.to_string()
 }
 
 fn project_output_patterns<'a>(
@@ -353,3 +396,6 @@ fn project_output_patterns<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

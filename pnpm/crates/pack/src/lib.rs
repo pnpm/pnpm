@@ -420,7 +420,11 @@ fn package_file_sources(
     let files = packlist_with_sources(
         source_dir,
         manifest,
-        PacklistOptions { workspace_dir, bundled_dependencies_dir: Some(project_dir) },
+        PacklistOptions {
+            workspace_dir,
+            bundled_dependencies_dir: Some(project_dir),
+            ..Default::default()
+        },
     )
     .map_err(PackError::Packlist)?;
     let mut files_map = build_files_map(files);

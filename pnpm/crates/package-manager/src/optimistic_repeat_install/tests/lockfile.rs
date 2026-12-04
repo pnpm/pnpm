@@ -867,9 +867,7 @@ fn does_not_regenerate_wanted_lockfile_when_lockfile_writing_disabled() {
     let (dir, config) = setup_content_check_project();
     // `Config` is leaked per test; build a second one with `lockfile`
     // off instead of mutating the shared reference.
-    let mut no_lockfile_config = Config::new();
-    no_lockfile_config.modules_dir = config.modules_dir.clone();
-    no_lockfile_config.install_state_dir = config.install_state_dir.clone();
+    let mut no_lockfile_config = config.clone();
     no_lockfile_config.lockfile = false;
     let no_lockfile_config = no_lockfile_config.leak();
     fs::remove_file(dir.path().join(Lockfile::FILE_NAME)).unwrap();

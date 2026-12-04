@@ -821,7 +821,7 @@ fn env_files_and_node_options_invalidate_outputs_without_declared_env() {
             "build": r#"node -e "require('fs').writeFileSync('result', process.env.PIPELINE_VALUE + '|' + (process.env.NODE_OPTIONS || ''))""#
         }
     }).to_string()).unwrap();
-    fs::write(project.path().join("pnpm-workspace.yaml"), "packages: []\nincludeWorkspaceRoot: true\npipelines:\n  default: [build]\ntasks:\n  build:\n    inputs: []\n    outputs: [result]\n").unwrap();
+    fs::write(project.path().join("pnpm-workspace.yaml"), "packages: []\nincludeWorkspaceRoot: true\nvirtualStoreType: project\npipelines:\n  default: [build]\ntasks:\n  build:\n    inputs: []\n    outputs: [result]\n").unwrap();
     fs::write(project.path().join(".env.one"), "PIPELINE_VALUE=one\n").unwrap();
     fs::write(project.path().join(".env.two"), "PIPELINE_VALUE=two\n").unwrap();
     let storage = tempfile::tempdir().unwrap();

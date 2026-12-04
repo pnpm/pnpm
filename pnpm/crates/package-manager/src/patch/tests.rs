@@ -293,6 +293,7 @@ async fn patch_extract_records_download_in_store_index() {
     let mut config = pnpm_config::Config::new();
     config.registry = registry.url().to_string();
     config.store_dir = StoreDir::new(&store_dir);
+    config.global_virtual_store_dir = config.store_dir.links();
     let config: &'static pnpm_config::Config = Box::leak(Box::new(config));
 
     let http_client = Arc::new(ThrottledClient::new_for_installs());
@@ -427,6 +428,7 @@ async fn patch_extract_rejects_unsupported_resolution_shape() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let mut config = pnpm_config::Config::new();
     config.store_dir = tmp.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     let config: &'static pnpm_config::Config = Box::leak(Box::new(config));
     let metadata: PackageMetadata = serde_json::from_value(json!({
         "resolution": {
@@ -462,6 +464,7 @@ async fn patch_extract_rejects_missing_package_metadata() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let mut config = pnpm_config::Config::new();
     config.store_dir = tmp.path().join("store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     let config: &'static pnpm_config::Config = Box::leak(Box::new(config));
     let mem_cache = pnpm_tarball::MemCache::default();
     let http_client = pnpm_network::ThrottledClient::default();
@@ -610,6 +613,7 @@ impl PatchExtractFixture {
         let mut config = pnpm_config::Config::new();
         config.registry = "https://registry.test/".to_string();
         config.store_dir = store_dir.into();
+        config.global_virtual_store_dir = config.store_dir.links();
         config.offline = true;
         let config: &'static pnpm_config::Config = Box::leak(Box::new(config));
 

@@ -176,6 +176,7 @@ async fn install_skips_prune_when_virtual_store_escapes_node_modules() {
 
     let mut config = Config::new();
     config.store_dir = store_dir.into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir.clone();
     config.registry = mock_instance.url().to_string();
@@ -262,6 +263,7 @@ async fn hoisted_node_linker_does_not_create_virtual_store_root() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -339,6 +341,11 @@ async fn hoisted_node_linker_does_not_create_virtual_store_root() {
         "hoisted install must not materialize the virtual-store root at {:?}",
         dirs.virtual_store_dir,
     );
+    assert!(
+        !config.virtual_store_dir().exists(),
+        "hoisted install must not materialize the global virtual-store root at {:?}",
+        config.virtual_store_dir(),
+    );
 
     drop(dirs.dir);
 }
@@ -358,6 +365,7 @@ async fn fresh_install_hoisted_node_linker_records_modules_yaml() {
     let mut config = Config::new();
     config.lockfile = false;
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -437,6 +445,11 @@ async fn fresh_install_hoisted_node_linker_records_modules_yaml() {
         "hoisted install must not materialize the virtual-store root at {:?}",
         dirs.virtual_store_dir,
     );
+    assert!(
+        !config.virtual_store_dir().exists(),
+        "hoisted install must not materialize the global virtual-store root at {:?}",
+        config.virtual_store_dir(),
+    );
 
     drop(dirs.dir);
 }
@@ -452,6 +465,7 @@ async fn fresh_install_honors_skip_runtimes() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
@@ -532,6 +546,7 @@ async fn fresh_install_reports_unavailable_runtime_provisioning() {
 
     let mut config = Config::new();
     config.store_dir = dirs.store_dir.clone().into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = dirs.modules_dir.clone();
     config.install_state_dir = dirs.virtual_store_dir.clone();
     // Nothing listens here, so a request that reaches the network fails
@@ -612,6 +627,7 @@ fn is_modules_yaml_consistent_returns_false_when_node_linker_drifts() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
@@ -777,12 +793,14 @@ async fn test_install_purges_node_modules_on_layout_mismatch() {
     let mut config_isolated = Config::new();
     config_isolated.lockfile = false;
     config_isolated.store_dir = store_dir.clone().into();
+    config_isolated.global_virtual_store_dir = config_isolated.store_dir.links();
     config_isolated.modules_dir = modules_dir.clone();
     config_isolated.install_state_dir = virtual_store_dir.clone();
 
     let mut config_hoisted = Config::new();
     config_hoisted.lockfile = false;
     config_hoisted.store_dir = store_dir.clone().into();
+    config_hoisted.global_virtual_store_dir = config_hoisted.store_dir.links();
     config_hoisted.modules_dir = modules_dir.clone();
     config_hoisted.install_state_dir = virtual_store_dir.clone();
     config_hoisted.hoist_pattern = Some(vec![]);

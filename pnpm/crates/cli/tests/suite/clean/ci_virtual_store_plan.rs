@@ -315,7 +315,7 @@ fn ci_shared_workspace_preserves_nonhidden_virtual_store_on_narrowed_runs() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - .\n  - packages/*\nlockfileDir: locks\nvirtualStoreDir: '{}'\n",
+            "packages:\n  - .\n  - packages/*\nlockfileDir: locks\nvirtualStoreType: project\nvirtualStoreDir: '{}'\n",
             abs_shared_store.display(),
         ),
     )

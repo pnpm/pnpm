@@ -306,6 +306,7 @@ fn filesystem_check_warns_when_store_and_project_are_on_different_mounts() {
         store_dir: StoreDir::new(mount_a.join("store")),
         modules_dir: modules_dir.clone(),
         install_state_dir: modules_dir.join(".pnpm"),
+        enable_global_virtual_store: false,
         ..Config::default()
     };
     config.apply_global_virtual_store_derivation(false, false);

@@ -220,6 +220,7 @@ fn edit_dependency_fails_with_invalid_editor() {
 #[test]
 fn edit_rejects_project_local_editor() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "virtualStoreType: project\n").unwrap();
     fs::write(workspace.join("package.json"), r#"{"name":"test-project"}"#).unwrap();
     let package_dir = workspace.join("node_modules/test-dependency");
     fs::create_dir_all(&package_dir).unwrap();
@@ -400,6 +401,7 @@ fn edit_fails_with_empty_editor() {
 fn edit_uses_configured_editor() {
     for source in ["environment", "cli"] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        fs::write(workspace.join("pnpm-workspace.yaml"), "virtualStoreType: project\n").unwrap();
         fs::write(workspace.join("package.json"), r#"{"name":"test-project"}"#).unwrap();
         let package_dir = workspace.join("node_modules/test-dependency");
         fs::create_dir_all(&package_dir).unwrap();
@@ -799,7 +801,11 @@ fn edit_does_not_publish_modified_files_to_the_shared_build_cache() {
 #[test]
 fn edit_rejects_linked_workspace_dependencies() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
-    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nvirtualStoreType: project\n",
+    )
+    .unwrap();
     fs::create_dir_all(workspace.join("packages/linked")).unwrap();
     fs::write(
         workspace.join("packages/linked/package.json"),

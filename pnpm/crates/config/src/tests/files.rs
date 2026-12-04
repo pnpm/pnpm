@@ -29,13 +29,14 @@ pub fn user_username_password_pins_to_its_own_file_registry() {
 }
 
 #[test]
-pub fn gvs_default_is_off_and_paths_derive_cleanly() {
+pub fn gvs_default_is_on_and_paths_derive_cleanly() {
     let tmp = tempdir().unwrap();
     let config =
         Config::new().current::<HostNoHome>(tmp.path()).expect("workspace yaml absent => no error");
-    assert!(!config.enable_global_virtual_store, "GVS is off by default");
+    assert!(config.enable_global_virtual_store, "GVS is on by default");
     assert_eq!(config.install_state_dir, tmp.path().join("node_modules/.pnpm"));
     assert_eq!(config.global_virtual_store_dir, config.store_dir.links());
+    assert_eq!(config.virtual_store_dir(), config.store_dir.links());
 }
 
 #[test]
@@ -82,7 +83,16 @@ pub fn virtual_store_dir_follows_a_configured_modules_dir() {
         .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     assert_eq!(config.modules_dir, tmp.path().join("vendor"));
-    assert_eq!(config.virtual_store_dir(), tmp.path().join("vendor/.pnpm"));
+    assert_eq!(config.install_state_dir, tmp.path().join("vendor/.pnpm"));
+    assert_eq!(config.virtual_store_dir(), config.store_dir.links());
+
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "packages:\n  - .\nmodulesDir: vendor\nvirtualStoreType: project\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+    let project_config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
+    assert_eq!(project_config.virtual_store_dir(), tmp.path().join("vendor/.pnpm"));
 }
 
 #[test]

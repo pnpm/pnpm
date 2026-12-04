@@ -409,6 +409,7 @@ mod restore {
     fn config(server: &str, store_dir: &StoreDir) -> Config {
         let mut config = Config::new();
         config.store_dir = store_dir.clone();
+        config.global_virtual_store_dir = config.store_dir.links();
         config.pnpr_server = Some(server.to_string());
         config.remote_side_effects_cache = Some(RemoteSideEffectsCacheSettings {
             org: ORGANIZATION.to_string(),

@@ -19,7 +19,7 @@ Before v12.2.0, the command refused every non-injected workspace up front. `--le
 
 :::note
 
-When the [`enableGlobalVirtualStore`](../settings/node-modules.md#enableglobalvirtualstore) option is set, `pnpm deploy` ignores it and always creates a localized virtual store within the deploy directory. This keeps the deploy directory self-contained and portable.
+`pnpm deploy` ignores [`virtualStoreType: global`](../settings/node-modules.md#virtualstoretype) (the default) and always creates a project-local virtual store within the deploy directory. This keeps the deploy directory self-contained and portable.
 
 :::
 
@@ -116,7 +116,7 @@ Since v12.16.0, it checks the source workspace lockfile against [`minimumRelease
 * The `packageManager` and `devEngines.packageManager` fields of the workspace
   root `package.json` are not copied into the deployed `package.json`.
 * The virtual store is placed at [`virtualStoreDir`](../settings/node-modules.md#virtualstoredir),
-  resolved against the deploy directory. With the global virtual store enabled
+  resolved against the deploy directory. With [`virtualStoreType: global`](../settings/node-modules.md#virtualstoretype) (the default)
   or an absolute `virtualStoreDir`, it stays at `node_modules/.pnpm`.
 * The `prepare` script of the deployed project is not run.
 * A workspace project that the deploy installs as a `file:` dependency runs

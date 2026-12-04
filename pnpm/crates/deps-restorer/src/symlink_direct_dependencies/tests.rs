@@ -119,6 +119,7 @@ fn emits_pnpm_root_added_per_direct_dependency() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir.clone();
     config.install_state_dir = virtual_store_dir.clone();
     let config = config.leak();
@@ -290,6 +291,7 @@ fn duplicate_dep_across_groups_collapses_to_one_entry() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir.clone();
     let config = config.leak();
@@ -411,6 +413,7 @@ fn cross_importer_link_dep_symlinks_to_sibling_rootdir() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = workspace_root.join("node_modules/.pacquet");
     let config = config.leak();
@@ -521,6 +524,7 @@ fn empty_importers_is_a_no_op() {
     let project_root = dir.path().join("project");
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = project_root.join("node_modules");
     config.install_state_dir = project_root.join("node_modules/.pacquet");
     let config = config.leak();
@@ -588,6 +592,7 @@ fn reused_symlinks_do_not_emit_pnpm_root_added() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir.clone();
     let config = config.leak();
@@ -693,6 +698,7 @@ fn per_importer_prefix_in_pnpm_root_events() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = virtual_store_dir.clone();
     let config = config.leak();
@@ -817,6 +823,7 @@ fn custom_modules_dir_propagates_to_each_importer() {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     // `config.modules_dir`'s basename is the per-importer suffix.
     // Use a non-default name so a regression to the hard-coded
     // `node_modules` would fail the assertion below.

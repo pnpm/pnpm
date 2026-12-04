@@ -119,7 +119,7 @@ snapshots:
     .expect("write zeta manifest");
 
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(
@@ -141,7 +141,7 @@ snapshots:
     assert_eq!(report["Zlib"][0]["homepage"], "https://github.com/example/alpha#readme");
 
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list"])
+        .with_args(["licenses", "list", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(
@@ -229,8 +229,11 @@ fn licenses_does_not_use_root_dependencies_for_an_unrecorded_workspace_project()
     let workspace = tempfile::tempdir().expect("create workspace");
     let project = workspace.path().join("new-pkg");
     fs::create_dir(&project).expect("create project");
-    fs::write(workspace.path().join("pnpm-workspace.yaml"), "packages:\n  - new-pkg\n")
-        .expect("write workspace manifest");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "packages:\n  - new-pkg\nvirtualStoreType: project\n",
+    )
+    .expect("write workspace manifest");
     fs::write(workspace.path().join("package.json"), "{}").expect("write root manifest");
     fs::write(project.join("package.json"), r#"{"name":"new-pkg"}"#)
         .expect("write project manifest");
@@ -359,8 +362,11 @@ fn licenses_reads_global_store_metadata_with_a_manifest_selected_runtime() {
 #[test]
 fn licenses_lists_only_the_project_in_the_current_directory() {
     let workspace = tempfile::tempdir().expect("create workspace");
-    fs::write(workspace.path().join("pnpm-workspace.yaml"), "packages:\n  - foo\n  - bar\n")
-        .expect("write pnpm-workspace.yaml");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "packages:\n  - foo\n  - bar\nvirtualStoreType: project\n",
+    )
+    .expect("write pnpm-workspace.yaml");
     fs::write(workspace.path().join("package.json"), json!({ "private": true }).to_string())
         .expect("write root package.json");
     for (project, dependency) in [("foo", "alpha"), ("bar", "zeta")] {
@@ -462,11 +468,24 @@ snapshots:
     }
 
     assert_eq!(
-        listed_names(workspace.path(), &["licenses", "list", "--json", "--prod"]),
+        listed_names(
+            workspace.path(),
+            &["licenses", "list", "--json", "--prod", "--config.virtual-store-type=project"],
+        ),
         ["alpha", "native"],
     );
     assert_eq!(
-        listed_names(workspace.path(), &["licenses", "list", "--json", "--prod", "--no-optional"]),
+        listed_names(
+            workspace.path(),
+            &[
+                "licenses",
+                "list",
+                "--json",
+                "--prod",
+                "--no-optional",
+                "--config.virtual-store-type=project",
+            ],
+        ),
         ["alpha"],
     );
 }
@@ -602,7 +621,7 @@ fn licenses_reads_the_lockfile_of_each_project_with_dedicated_lockfiles() {
     let workspace = tempfile::tempdir().expect("create workspace");
     fs::write(
         workspace.path().join("pnpm-workspace.yaml"),
-        "packages:\n  - foo\n  - bar\nsharedWorkspaceLockfile: false\n",
+        "packages:\n  - foo\n  - bar\nsharedWorkspaceLockfile: false\nvirtualStoreType: project\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(workspace.path().join("package.json"), json!({ "private": true }).to_string())
@@ -727,7 +746,7 @@ fn licenses_lists_all_valid_copies_of_a_collapsed_hoisted_variant() {
         },
     }).to_string()).expect("write modules manifest");
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -753,8 +772,11 @@ fn licenses_lists_all_valid_copies_of_a_collapsed_hoisted_variant() {
 #[test]
 fn licenses_lists_distinct_isolated_peer_installations_of_one_version() {
     let workspace = hoisted_project("alpha@1.0.0(peer@1.0.0)");
-    fs::write(workspace.path().join("pnpm-workspace.yaml"), "nodeLinker: isolated\n")
-        .expect("write workspace config");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "nodeLinker: isolated\nvirtualStoreType: project\n",
+    )
+    .expect("write workspace config");
     let lockfile_path = workspace.path().join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile")
         .replace("      peer:\n", "      alternate:\n        specifier: npm:alpha@1.0.0\n        version: alpha@1.0.0(peer@2.0.0)\n      peer:\n")
@@ -774,7 +796,7 @@ fn licenses_lists_distinct_isolated_peer_installations_of_one_version() {
         .expect("write manifest");
     }
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -834,8 +856,11 @@ snapshots:
 ",
     )
     .expect("write lockfile");
-    fs::write(workspace.path().join("pnpm-workspace.yaml"), "shamefullyHoist: true\n")
-        .expect("write pnpm-workspace.yaml");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "shamefullyHoist: true\nvirtualStoreType: project\n",
+    )
+    .expect("write pnpm-workspace.yaml");
 
     let vs_v1 =
         workspace.path().join("node_modules/.pnpm/is-positive@1.0.0/node_modules/is-positive");
@@ -878,7 +903,7 @@ publicHoistPattern:
     .expect("write .modules.yaml");
 
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(
@@ -971,7 +996,7 @@ hoistedLocations:
     .expect("write .modules.yaml");
 
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(
@@ -1013,8 +1038,11 @@ fn licenses_falls_back_to_a_version_matched_root_package_without_recorded_hoiste
         json!({ "dependencies": { "is-positive": "3.1.0", "wrapper": "1.0.0" } }).to_string(),
     )
     .expect("write package.json");
-    fs::write(workspace.path().join("pnpm-workspace.yaml"), "nodeLinker: hoisted\n")
-        .expect("write pnpm-workspace.yaml");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "nodeLinker: hoisted\nvirtualStoreType: project\n",
+    )
+    .expect("write pnpm-workspace.yaml");
     fs::write(
         workspace.path().join("pnpm-lock.yaml"),
         r"
@@ -1064,7 +1092,7 @@ snapshots:
     .expect("write .modules.yaml");
 
     let output = pacquet_in(workspace.path())
-        .with_args(["licenses", "list", "--json"])
+        .with_args(["licenses", "list", "--json", "--config.virtual-store-type=project"])
         .output()
         .expect("run licenses");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));

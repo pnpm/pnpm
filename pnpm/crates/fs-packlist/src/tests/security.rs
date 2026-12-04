@@ -129,3 +129,57 @@ fn main_resolving_through_a_symlinked_dir_is_not_force_included() {
         "main resolving outside the package via a symlinked dir must not be included: {out:?}",
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn bundled_package_admits_symlink_into_extra_symlink_root() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    let pkg = dir.path().join("pkg");
+    let store = dir.path().join("global-store");
+    let target_dir = store.join("pkg-a@1.0.0/node_modules/pkg-a");
+    let bundled = pkg.join("node_modules/bundled");
+    fs::create_dir_all(bundled.join("node_modules")).unwrap();
+    fs::create_dir_all(&target_dir).unwrap();
+    touch(&pkg, "package.json");
+    fs::write(
+        bundled.join("package.json"),
+        serde_json::json!({
+            "name": "bundled",
+            "version": "1.0.0",
+            "files": ["linked", "package.json"],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(target_dir.join("index.js"), "module.exports = 'from-store'").unwrap();
+    symlink(&target_dir, bundled.join("node_modules/store-hop")).unwrap();
+    symlink("node_modules/store-hop", bundled.join("linked")).unwrap();
+
+    let manifest = json!({
+        "name": "app",
+        "version": "1.0.0",
+        "bundleDependencies": ["bundled"],
+    });
+    let omitted = packlist(&pkg, &manifest).unwrap();
+    assert!(
+        !omitted
+            .iter()
+            .any(|path| path == "node_modules/bundled/linked"),
+        "symlink targeting outside root must be omitted without extra_symlink_roots: {omitted:?}",
+    );
+
+    let admitted = packlist_with_options(
+        &pkg,
+        &manifest,
+        PacklistOptions { extra_symlink_roots: &[&store], ..Default::default() },
+    )
+    .unwrap();
+    assert!(
+        admitted
+            .iter()
+            .any(|path| path == "node_modules/bundled/linked"),
+        "bundled package symlink into extra_symlink_roots should be admitted: {admitted:?}",
+    );
+}

@@ -31,11 +31,14 @@ pub use file_lock::{
 };
 pub use internal_symlink::{
     AdmittedSymlink,
+    CanonicalTargetRoots,
     SymlinkPlacement,
     SymlinkPlacementContext,
     SymlinkTargetKind,
     SymlinkTargets,
     admit_internal_symlink,
+    admit_internal_symlink_with_roots,
+    admit_internal_symlink_within,
     is_symlink,
     is_symlink_metadata,
     recreate_internal_symlink,

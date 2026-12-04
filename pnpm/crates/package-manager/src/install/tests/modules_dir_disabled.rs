@@ -42,6 +42,7 @@ fn project(registry: &TestRegistry) -> Project {
 
     let mut config = Config::new();
     config.store_dir = dir.path().join("pacquet-store").into();
+    config.global_virtual_store_dir = config.store_dir.links();
     config.install_state_dir = modules_dir.join(".pacquet");
     config.modules_dir = modules_dir;
     config.registry = registry.url().to_string();

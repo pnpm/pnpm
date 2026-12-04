@@ -193,6 +193,7 @@ fn short_circuits_over_a_bin(
     let dir = tempdir().expect("create a temp dir");
     let project_root = dir.path().join("project");
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dir.path().join("store").into();
     config.modules_dir = project_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
@@ -232,6 +233,7 @@ fn short_circuits_over_allow_builds(
     let dir = tempdir().expect("create a temp dir");
     let project_root = dir.path().join("project");
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.store_dir = dir.path().join("store").into();
     config.modules_dir = project_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
@@ -374,6 +376,7 @@ fn moved_tree_is_reusable_over(
     let dir = tempdir().expect("create a temp dir");
     let project_root = dir.path().join("project");
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = project_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
     fs::create_dir_all(&config.modules_dir).expect("create the modules dir");
@@ -429,6 +432,7 @@ fn a_tree_recorded_elsewhere_is_moved_only_where_a_moved_tree_may_be_reused() {
         ..WorkspaceState::default()
     };
     let mut config = Config::new();
+    config.enable_global_virtual_store = false;
     config.modules_dir = project_root.join("node_modules");
 
     let moved =
@@ -472,6 +476,7 @@ fn missing_or_corrupt_state_requires_relinking_only_for_an_existing_tree() {
         let dir = tempdir().unwrap();
         let root = dir.path();
         let mut config = Config::new();
+        config.enable_global_virtual_store = false;
         config.modules_dir = root.join("node_modules");
         fs::create_dir_all(&config.modules_dir).unwrap();
         if let Some(contents) = state_contents {

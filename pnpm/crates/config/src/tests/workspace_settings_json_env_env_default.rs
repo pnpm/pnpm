@@ -453,7 +453,7 @@ pub fn prefer_symlinked_executables_node_path_anchors_at_the_workspace_root() {
     let tmp = tempdir().unwrap();
     fs::write(
         tmp.path().join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\npreferSymlinkedExecutables: true\n",
+        "packages:\n  - packages/*\nvirtualStoreType: project\npreferSymlinkedExecutables: true\n",
     )
     .expect("write to pnpm-workspace.yaml");
     let pkg_dir = tmp.path().join("packages/app");
