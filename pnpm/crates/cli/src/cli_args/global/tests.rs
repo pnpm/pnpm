@@ -884,6 +884,14 @@ fn the_commands_of_a_registry_tool_are_linked_as_executables() {
     let global_bin_dir = dir.path().join("bin");
     let tool_dir = install_dir.join("node_modules/jq");
     fs::create_dir_all(&tool_dir).expect("create the tool dir");
+    // A ZIP archive may hold the command without its executable bits.
+    fs::write(tool_dir.join("jq"), "").expect("write the tool's command");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(tool_dir.join("jq"), fs::Permissions::from_mode(0o644))
+            .expect("drop the executable bits");
+    }
     let manifest = json!({ "name": "jq", "version": "1.8.1", "bin": { "jq": "jq" } });
     let pkgs = [PackageBinSource::new(tool_dir, std::sync::Arc::new(manifest))];
     let dependencies = [("jq".to_string(), "aqua:jqlang/jq@^1.8.1".to_string())];
@@ -900,6 +908,15 @@ fn the_commands_of_a_registry_tool_are_linked_as_executables() {
 
     assert!(native_shim_is_installed(&global_bin_dir, "jq"));
     assert!(!global_bin_dir.join("jq.cmd").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(install_dir.join("node_modules/jq/jq"))
+            .expect("read the command's mode")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o111, 0o111, "{mode:o}");
+    }
 }
 
 #[test]

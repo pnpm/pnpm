@@ -28,11 +28,13 @@ use super::{
     virtual_shim_owner,
     virtual_shim_restoration_owners,
 };
+use pnpm_cmd_shim::FsEnsureExecutableBits;
 use pnpm_deps_restorer::hoisted_node_paths;
 use pnpm_tool_protocol::{
     RegistryToolRequest,
     is_tool_specifier,
 };
+use std::path::PathBuf;
 
 /// Link `pkgs`' bins into the global bin dir. The commands of an `aqua:` or
 /// `gh-release:` tool become executables. Bins of a package that
@@ -58,15 +60,14 @@ pub(super) fn link_global_bins(
     let newly_enabled = record_package_manager_shims(config, names)?;
 
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
-    let tool_bins = link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
+    let (tool_bins, packages) =
+        link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
         .union(&tool_bins)
         .cloned()
         .collect();
-    let (direct, context_aware): (Vec<_>, Vec<_>) = pkgs
-        .iter()
-        .filter(|pkg| !is_registry_tool(pkg, dependencies))
-        .cloned()
+    let (direct, context_aware): (Vec<_>, Vec<_>) = packages
+        .into_iter()
         .partition(|pkg| !is_context_aware(pkg, config, &newly_enabled, dependencies));
     if !direct.is_empty() {
         // A slot turning direct again (its package's shim switched off)
@@ -117,33 +118,43 @@ fn is_context_aware(
 /// executables, Cargo cannot start a `.cmd` file as a subcommand on Windows.
 /// Each command goes to the package that [`choose_bins`] picks from all of
 /// `pkgs`, so a tool never takes a command another package wins. Returns the
-/// names of the linked commands.
+/// names of the linked commands, and the packages of `pkgs` that are not tools.
 fn link_registry_tool_commands(
     pkgs: &[PackageBinSource],
     dependencies: &[(String, String)],
     global_bin_dir: &Path,
     bins_to_skip: &HashSet<String>,
-) -> miette::Result<HashSet<String>> {
+) -> miette::Result<(HashSet<String>, Vec<PackageBinSource>)> {
+    let tool_dirs: Vec<PathBuf> = dependencies
+        .iter()
+        .filter(|(_, spec)| RegistryToolRequest::parse(spec).is_some())
+        .map(|(alias, _)| Path::new("node_modules").join(alias))
+        .collect();
+    let is_tool = |pkg: &PackageBinSource| {
+        tool_dirs
+            .iter()
+            .any(|dir| pkg.location.ends_with(dir))
+    };
     let mut linked = HashSet::new();
-    for (command, pkg) in choose_bins::<CmdShimHost>(pkgs, bins_to_skip) {
-        if !is_registry_tool(pkg, dependencies) {
-            continue;
-        }
+    for (command, _) in
+        choose_bins::<CmdShimHost>(pkgs, bins_to_skip).into_iter().filter(|(_, pkg)| is_tool(pkg))
+    {
+        // A command extracted from a ZIP archive may lack its executable bits,
+        // and the shim runs the file directly.
+        <CmdShimHost as FsEnsureExecutableBits>::ensure_executable_bits(&command.path, None)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("make {} executable", command.path.display()))?;
         install_native_shim(global_bin_dir, &command.name, &ShimTarget::Executable(command.path))
             .into_diagnostic()
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
         linked.insert(command.name);
     }
-    Ok(linked)
-}
-
-fn is_registry_tool(pkg: &PackageBinSource, dependencies: &[(String, String)]) -> bool {
-    dependencies
+    let packages = pkgs
         .iter()
-        .any(|(alias, spec)| {
-            pkg.location.ends_with(Path::new("node_modules").join(alias))
-                && RegistryToolRequest::parse(spec).is_some()
-        })
+        .filter(|pkg| !is_tool(pkg))
+        .cloned()
+        .collect();
+    Ok((linked, packages))
 }
 
 /// Direct shims put the group's hidden hoisted modules dir on `NODE_PATH`,
