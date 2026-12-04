@@ -19,6 +19,7 @@ on:
   push:
     branches:
       - main
+      - release/13
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
@@ -52,6 +53,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' && github.event_name != 'merge_group'
         id: filter
         with:
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
           predicate-quantifier: some-with-excludes
           filters: |
             # The Markdown the rust filter excludes, so the spell check still
@@ -597,7 +599,7 @@ jobs:
     name: Rust CI / Clippy / ${{ matrix.os_label }}
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true') }}
-    environment: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && 'remote-cache' || '' }}
+    environment: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'remote-cache' || '' }}
     # A run lints only the code compiled for its own target, so Windows and
     # macOS each get a row for their `#[cfg(windows)]` and
     # `#[cfg(target_os = "macos")]` code.
@@ -637,6 +639,7 @@ jobs:
           install: false
 
       - name: Configure the remote task cache
+        if: ${{ github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: $/.github/actions/remote-cache
         with:
           token: ${{ secrets.VERCEL_REMOTE_CACHE_TOKEN }}
@@ -655,7 +658,7 @@ jobs:
     name: Rust CI / Doc / ${{ matrix.os_label }}
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.rust == 'true') }}
-    environment: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && 'remote-cache' || '' }}
+    environment: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && 'remote-cache' || '' }}
     # rustdoc resolves intra-doc links only in the code compiled for the
     # target, so a link from shared docs to a `#[cfg(unix)]` item breaks on
     # Windows alone. Windows gets its own row, as it does in Clippy.
@@ -684,6 +687,7 @@ jobs:
           install: false
 
       - name: Configure the remote task cache
+        if: ${{ github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: $/.github/actions/remote-cache
         with:
           token: ${{ secrets.VERCEL_REMOTE_CACHE_TOKEN }}
@@ -815,6 +819,7 @@ jobs:
         if: github.event_name != 'merge_group'
         id: filter
         with:
+          base: ${{ github.event_name == 'push' && github.ref || '' }}
           filters: |
             src:
               - 'Cargo.lock'
