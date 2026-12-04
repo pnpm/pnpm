@@ -87,14 +87,18 @@ fn injected_leaf_workspace_dep_is_deduped_to_link() {
     );
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile.contains("link:../b"),
-        "pnpm-lock.yaml should record b as link:../b under packages/a:\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    let a_b = &parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+        .version;
+    assert_eq!(
+        a_b.to_string(),
+        "link:../b",
+        "pnpm-lock.yaml should record b as link:../b under packages/a:\n{raw}",
     );
     assert!(
-        !lockfile.contains("file:packages/b"),
-        "pnpm-lock.yaml should not retain the file:packages/b snapshot after dedupe:\n{lockfile}",
+        !raw.contains("file:packages/b"),
+        "pnpm-lock.yaml should not retain the file:packages/b snapshot after dedupe:\n{raw}",
     );
 
     drop((root, mock_instance));
@@ -172,18 +176,22 @@ fn injected_workspace_dep_with_children_stays_link_after_remove() {
         .success();
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile.contains("link:../b"),
-        "injectWorkspacePackages should dedupe b (which has its own dependency) to link:../b:\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+            .version
+            .to_string(),
+        "link:../b",
+        "injectWorkspacePackages should dedupe b (which has its own dependency) to link:../b:\n{raw}",
     );
     assert!(
-        !lockfile.contains("file:packages/b"),
-        "an injected workspace dep with children must not stay file:packages/b after dedupe:\n{lockfile}",
+        !raw.contains("file:packages/b"),
+        "an injected workspace dep with children must not stay file:packages/b after dedupe:\n{raw}",
     );
     assert!(
-        lockfile.contains("@pnpm.e2e/foo"),
-        "b's own dependency should be resolved, proving the injected snapshot has children:\n{lockfile}",
+        raw.contains("@pnpm.e2e/foo"),
+        "b's own dependency should be resolved, proving the injected snapshot has children:\n{raw}",
     );
 
     // Removing an unrelated root dependency re-resolves the whole
@@ -196,14 +204,18 @@ fn injected_workspace_dep_with_children_stays_link_after_remove() {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml after remove");
-    assert!(
-        lockfile.contains("link:../b"),
-        "b must stay link:../b after remove re-resolves the workspace:\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml after remove");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+            .version
+            .to_string(),
+        "link:../b",
+        "b must stay link:../b after remove re-resolves the workspace:\n{raw}",
     );
     assert!(
-        !lockfile.contains("file:packages/b"),
-        "remove must not switch the injected workspace dep back to file:packages/b:\n{lockfile}",
+        !raw.contains("file:packages/b"),
+        "remove must not switch the injected workspace dep back to file:packages/b:\n{raw}",
     );
 
     drop((root, mock_instance));
@@ -284,14 +296,18 @@ fn injected_peer_suffixed_workspace_dep_stays_file_after_remove() {
         .success();
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile.contains("file:packages/b(@pnpm.e2e/foo@100.0.0)"),
-        "a peer-resolved injected dep must stay in its peer-suffixed file: form, not collapse to a plain link::\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+            .version
+            .to_string(),
+        "file:packages/b(@pnpm.e2e/foo@100.0.0)",
+        "a peer-resolved injected dep must stay in its peer-suffixed file: form, not collapse to a plain link::\n{raw}",
     );
     assert!(
-        !lockfile.contains("link:../b"),
-        "the peer-suffixed injected dep must not be deduped to link:../b, that would strip b's peer context:\n{lockfile}",
+        !raw.contains("link:../b"),
+        "the peer-suffixed injected dep must not be deduped to link:../b, that would strip b's peer context:\n{raw}",
     );
 
     // Removing an unrelated root dependency re-resolves the whole
@@ -304,14 +320,18 @@ fn injected_peer_suffixed_workspace_dep_stays_file_after_remove() {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml after remove");
-    assert!(
-        lockfile.contains("file:packages/b(@pnpm.e2e/foo@100.0.0)"),
-        "the peer-suffixed file: entry must be preserved byte-for-byte after remove:\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml after remove");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+            .version
+            .to_string(),
+        "file:packages/b(@pnpm.e2e/foo@100.0.0)",
+        "the peer-suffixed file: entry must be preserved after remove:\n{raw}",
     );
     assert!(
-        !lockfile.contains("link:../b"),
-        "remove must not collapse the peer-suffixed injected dep to link:../b:\n{lockfile}",
+        !raw.contains("link:../b"),
+        "remove must not collapse the peer-suffixed injected dep to link:../b:\n{raw}",
     );
 
     drop((root, mock_instance));
@@ -372,10 +392,14 @@ fn newly_injected_workspace_dep_with_dedupe_off_replaces_recorded_link() {
         .success();
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile.contains("link:../b"),
-        "the plain install should record b as link:../b under packages/a:\n{lockfile}",
+    let raw = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/a"].dependencies.as_ref().unwrap()[&"b".parse().unwrap()]
+            .version
+            .to_string(),
+        "link:../b",
+        "the plain install should record b as link:../b under packages/a:\n{raw}",
     );
 
     fs::write(
@@ -662,12 +686,14 @@ fn injected_workspace_dep_stays_a_copy_when_only_its_consumer_supplies_an_option
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile.contains(
-            "version: file:packages/mid(leaf@file:packages/leaf(@pnpm.e2e/peer-c@1.0.0))"
-        ),
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    let parsed = _utils::read_lockfile(&lockfile_path);
+    assert_eq!(
+        parsed.importers["packages/app"].dependencies.as_ref().unwrap()[&"mid".parse().unwrap()]
+            .version
+            .to_string(),
+        "file:packages/mid(leaf@file:packages/leaf(@pnpm.e2e/peer-c@1.0.0))",
         "app should record the injected copy of mid:\n{lockfile}",
     );
 

@@ -258,17 +258,15 @@ fn installs_node_from_a_tool_specifier() {
         .assert()
         .success();
     assert!(workspace.join("node_modules/node/package.json").exists());
-    let lockfile: Value =
-        serde_saphyr::from_str(&fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap())
-            .unwrap();
-    assert_eq!(
-        lockfile["importers"]["."]["dependencies"]["node"],
-        json!({ "specifier": format!("tool:{version}"), "version": format!("runtime:{version}") }),
-    );
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let recorded = &parsed.importers["."].dependencies.as_ref().unwrap()[&"node".parse().unwrap()];
+    assert_eq!(recorded.specifier, format!("tool:{version}"));
+    assert_eq!(recorded.version.to_string(), format!("runtime:{version}"));
     assert!(
-        lockfile["packages"]
-            .get(format!("node@runtime:{version}"))
-            .is_some(),
+        parsed.packages
+            .as_ref()
+            .unwrap()
+            .contains_key(&format!("node@runtime:{version}").parse().unwrap()),
     );
 
     command(&workspace)
@@ -369,7 +367,7 @@ fn update_moves_a_devengines_runtime_range_onto_a_stable_pick() {
     );
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains("specifier: runtime:^24.1.0"),
+        lockfile.contains(r#""specifier": "runtime:^24.1.0""#),
         "the lockfile specifier agrees with the manifest: {lockfile}",
     );
 }
@@ -419,7 +417,7 @@ fn devengines_node_release_age_applies_to_install_update_and_outdated() {
             .assert()
             .success();
         let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-        assert!(lockfile.contains("version: runtime:24.1.0"), "{lockfile}");
+        assert!(lockfile.contains(r#""version": "runtime:24.1.0""#), "{lockfile}");
     }
     write_devengines_manifest(&workspace, "rc/24.2.0", Some("download"));
     let failure = command(&workspace)
@@ -498,10 +496,18 @@ fn update_moves_a_channel_qualified_devengines_runtime_range() {
         manifest.contains(r#""version":"24.0.0-rc.4""#),
         "the declared runtime range moved onto the resolved version: {manifest}",
     );
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    assert!(
-        lockfile.contains("specifier: runtime:24.0.0-rc.4"),
-        "the lockfile specifier agrees with the manifest: {lockfile}",
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let node_specifier = lockfile.importers["."].dev_dependencies
+        .as_ref()
+        .and_then(|deps| {
+            deps.iter()
+                .find(|(k, _)| k.to_string() == "node")
+        })
+        .map(|(_, dep)| dep.specifier.as_str());
+    assert_eq!(
+        node_specifier,
+        Some("runtime:24.0.0-rc.4"),
+        "the lockfile specifier agrees with the manifest: {lockfile:#?}",
     );
 }
 
@@ -553,8 +559,8 @@ fn update_latest_moves_a_devengines_runtime_to_the_newest_major_version() {
     );
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains("specifier: runtime:^24.1.0")
-            && lockfile.contains("version: runtime:24.1.0"),
+        lockfile.contains(r#""specifier": "runtime:^24.1.0""#)
+            && lockfile.contains(r#""version": "runtime:24.1.0""#),
         "the lockfile specifier and version agree with the manifest: {lockfile}",
     );
     command(&workspace)
@@ -587,13 +593,21 @@ fn tool_requests_keep_runtime_specifier_for_devengines_runtime() {
             .success();
 
         let manifest = fs::read_to_string(workspace.join("package.json")).unwrap();
-        let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+        let lockfile_text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+        let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+        let node_version = lockfile.importers["."].dev_dependencies
+            .as_ref()
+            .and_then(|deps| {
+                deps.iter()
+                    .find(|(k, _)| k.to_string() == "node")
+            })
+            .map(|(_, dep)| dep.version.to_string());
         assert!(
             manifest.contains("devEngines")
                 && !manifest.contains("tool:")
-                && lockfile.contains("version: runtime:24.1.0")
-                && !lockfile.contains("tool:"),
-            "{subcommand}: {manifest}\n{lockfile}",
+                && node_version.as_deref() == Some("runtime:24.1.0")
+                && !lockfile_text.contains("tool:"),
+            "{subcommand}: {manifest}\n{lockfile_text}",
         );
     }
 }
@@ -625,7 +639,7 @@ fn add_keeps_the_locked_devengines_runtime_version() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains("version: runtime:24.0.0") && !lockfile.contains("24.1.0"),
+        lockfile.contains(r#""version": "runtime:24.0.0""#) && !lockfile.contains("24.1.0"),
         "the runtime stays at its locked version: {lockfile}",
     );
 }
@@ -705,7 +719,7 @@ fn dedupe_keeps_the_locked_devengines_runtime_version() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains("version: runtime:24.0.0") && !lockfile.contains("24.1.0"),
+        lockfile.contains(r#""version": "runtime:24.0.0""#) && !lockfile.contains("24.1.0"),
         "the runtime stays at its locked version: {lockfile}",
     );
 }
@@ -732,8 +746,8 @@ fn installs_node_runtime_for_a_devengines_range_union() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains("specifier: runtime:rc/^23.0.0 || ^24.0.0")
-            && lockfile.contains("version: runtime:24.1.0")
+        lockfile.contains(r#""specifier": "runtime:rc/^23.0.0 || ^24.0.0""#)
+            && lockfile.contains(r#""version": "runtime:24.1.0""#)
             && lockfile.contains("node@runtime:24.1.0"),
         "the runtime resolver resolved the union: {lockfile}",
     );
@@ -1464,6 +1478,14 @@ fn write_runtime_lockfile_for_group(
     importer.insert(dependency_group.to_string(), Value::Object(importer_dependencies));
     let lockfile = json!({
         "lockfileVersion": "9.0",
+        "settings": {
+            "autoDedupe": false,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "dedupePeerDependents": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false,
+        },
         "importers": { ".": importer },
         "packages": packages,
         "snapshots": snapshots,

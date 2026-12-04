@@ -297,11 +297,15 @@ fn check_peer_reuse(
     assert_success(&output);
     let lock_path = fixture.workspace.join("pnpm-lock.yaml");
     let fresh = fs::read_to_string(&lock_path).unwrap();
-    let lock: serde_json::Value = serde_saphyr::from_str(&fresh).unwrap();
-    let version = lock["importers"]["packages/consumer"]["dependencies"]
-    ["@pnpm.e2e/abc-optional-peers"]["version"]
-    .as_str()
-    .unwrap();
+    let lock = crate::_utils::read_lockfile(&lock_path);
+    let version = lock.importers["packages/consumer"].dependencies
+        .as_ref()
+        .and_then(|deps| {
+            deps.iter()
+                .find(|(name, _)| name.to_string() == "@pnpm.e2e/abc-optional-peers")
+        })
+        .map(|(_, dep)| dep.version.to_string())
+        .unwrap();
     let root_scope_provides = root_provider && from_root;
     let required_resolved = auto_install || dedupe || root_scope_provides;
     // pnpm v11 lets `dedupePeerDependents` supply an optional peer from
@@ -398,10 +402,20 @@ fn reused_required_peer_executable_availability() {
         );
         let output = run_peer_fixture(&fixture, cli, &["install"]);
         assert_success(&output);
-        let lock = fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap();
+        let lock = crate::_utils::read_lockfile(&fixture.workspace.join("pnpm-lock.yaml"));
         assert!(
-            lock.contains("(peer-with-bin@") || lock.contains("(@pnpm.e2e/peer-with-bin@"),
-            "{lock}",
+            lock.snapshots
+                .as_ref()
+                .is_some_and(|snapshots| {
+                    snapshots
+                        .keys()
+                        .any(|key| {
+                            let key = key.to_string();
+                            key.contains("(peer-with-bin@")
+                                || key.contains("(@pnpm.e2e/peer-with-bin@")
+                        })
+                }),
+            "{lock:#?}",
         );
         let bin = if cfg!(windows) { "peer-with-bin.cmd" } else { "peer-with-bin" };
         // Peer reuse currently exposes the executable at the importer only in v11.
@@ -454,15 +468,20 @@ fn dedupe_peer_dependents_keeps_another_projects_optional_peer_out() {
 
     assert_success(&run_peer_fixture(&fixture, None, &["install", "--lockfile-only"]));
 
-    let lock: serde_json::Value = serde_saphyr::from_str(
-        &fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap(),
-    )
-    .unwrap();
+    let lock = crate::_utils::read_lockfile(&fixture.workspace.join("pnpm-lock.yaml"));
     let version_in = |project: &str, group: &str| {
-        lock["importers"][project][group]["@pnpm.e2e/abc-optional-peers"]["version"]
-            .as_str()
-            .unwrap()
-            .to_string()
+        let importer = &lock.importers[project];
+        let deps = match group {
+            "dependencies" => importer.dependencies.as_ref(),
+            "devDependencies" => importer.dev_dependencies.as_ref(),
+            _ => unreachable!(),
+        };
+        deps.and_then(|map| {
+            map.iter()
+                .find(|(name, _)| name.to_string() == "@pnpm.e2e/abc-optional-peers")
+        })
+        .map(|(_, dep)| dep.version.to_string())
+        .unwrap()
     };
     let consumer = version_in("packages/consumer", "dependencies");
     let provider = version_in("packages/provider", "devDependencies");

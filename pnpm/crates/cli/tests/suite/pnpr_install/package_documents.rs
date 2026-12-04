@@ -120,8 +120,8 @@ fn a_version_left_out_of_a_split_document_is_read_from_its_release_record() {
 
     assert!(workspace.join("node_modules/split-pkg/index.js").exists());
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("split-pkg@1.0.0:"), "{lockfile}");
-    assert!(lockfile.contains("integrity: sha512-"), "{lockfile}");
+    assert!(lockfile.contains(r#""split-pkg@1.0.0":"#), "{lockfile}");
+    assert!(lockfile.contains(r#""integrity": "sha512-"#), "{lockfile}");
     let cache_dir = &npmrc_info.cache_dir;
     // pnpr read the record before it verified the archive, so the record
     // could still gain facts about it, and pnpm does not keep it.

@@ -14,7 +14,6 @@ use pnpm_testing_utils_registry::{
     command_env::CommandTestExt,
 };
 use pnpr_fixtures::RemovedVersionField;
-use serde_json::json;
 use std::{
     fs,
     path::Path,
@@ -68,30 +67,51 @@ fn setup(specifier: &str) -> (tempfile::TempDir, std::path::PathBuf, AddMockedRe
     (root, workspace, npmrc_info)
 }
 
-fn registry_peers(range: &str) -> serde_json::Value {
-    json!({
-        "@pnpm.e2e/peer-a": range,
-        "@pnpm.e2e/peer-b": range,
-        "@pnpm.e2e/peer-c": range,
-    })
+fn registry_peers(range: &str) -> std::collections::BTreeMap<String, String> {
+    [
+        ("@pnpm.e2e/peer-a".to_string(), range.to_string()),
+        ("@pnpm.e2e/peer-b".to_string(), range.to_string()),
+        ("@pnpm.e2e/peer-c".to_string(), range.to_string()),
+    ]
+    .into_iter()
+    .collect()
 }
 
 /// The lockfile records the registry metadata, so every peer is required,
 /// and `pnpm dedupe` has nothing to change.
 fn assert_records_registry_metadata(workspace: &Path, step: &str) {
-    let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    eprintln!("lockfile after {step}:\n{text}");
-    let lockfile: serde_json::Value = serde_saphyr::from_str(&text).expect("parse lockfile");
-    let package = &lockfile["packages"][format!("{WITH_PEERS}@1.0.0")];
-    assert_eq!(package["peerDependencies"], registry_peers("^1.0.0"), "{step}");
-    assert_eq!(package.get("peerDependenciesMeta"), None, "{step}");
-    let (_, snapshot) = lockfile["snapshots"]
-        .as_object()
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    eprintln!("lockfile after {step}:\n{lockfile:#?}");
+    let key: pnpm_lockfile::PackageKey = format!("{WITH_PEERS}@1.0.0").parse().expect("key");
+    let package = &lockfile.packages.as_ref().expect("packages")[&key];
+    let peer_deps: std::collections::BTreeMap<String, String> = package
+        .peer_dependencies
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    assert_eq!(peer_deps, registry_peers("^1.0.0"), "{step}");
+    assert_eq!(package.peer_dependencies_meta, None, "{step}");
+    let (_, snapshot) = lockfile.snapshots
+        .as_ref()
         .expect("snapshots")
         .iter()
-        .find(|(key, _)| key.starts_with(&format!("{WITH_PEERS}@")))
+        .find(|(snapshot_key, _)| {
+            snapshot_key
+                .to_string()
+                .starts_with(&format!("{WITH_PEERS}@"))
+        })
         .expect("snapshot of the package with peers");
-    assert_eq!(snapshot, &json!({ "dependencies": registry_peers("1.0.0") }), "{step}");
+    let snapshot_deps: std::collections::BTreeMap<String, String> = snapshot
+        .dependencies
+        .as_ref()
+        .expect("snapshot deps")
+        .iter()
+        .map(|(name, ver)| (name.to_string(), ver.to_string()))
+        .collect();
+    assert_eq!(snapshot_deps, registry_peers("1.0.0"), "{step}");
+    assert!(!snapshot.optional, "{step}");
+    assert_eq!(snapshot.optional_dependencies, None, "{step}");
     for args in [&["dedupe", "--check"][..], &["dedupe", "--check", NO_RELEASE_AGE]] {
         pacquet_at(workspace)
             .with_args(args)
@@ -140,15 +160,30 @@ fn partial_locked_peer_declarations_are_recovered_from_registry() {
     let (_root, workspace, _npmrc_info) = setup("1.0.0");
     run(&workspace, &["install"]);
     let path = workspace.join("pnpm-lock.yaml");
-    let text = fs::read_to_string(&path).expect("read lockfile");
-    let mut lockfile: serde_json::Value = serde_saphyr::from_str(&text).expect("parse lockfile");
-    lockfile["packages"][format!("{WITH_PEERS}@1.0.0")]["peerDependencies"]
-        .as_object_mut()
+    let mut lockfile = crate::_utils::read_lockfile(&path);
+    let key: pnpm_lockfile::PackageKey = format!("{WITH_PEERS}@1.0.0").parse().expect("key");
+    let package = lockfile.packages
+        .as_mut()
+        .expect("packages")
+        .get_mut(&key)
+        .expect("package entry");
+    package.peer_dependencies
+        .as_mut()
         .expect("peer declarations")
         .remove("@pnpm.e2e/peer-b");
-    lockfile["packages"][format!("{WITH_PEERS}@1.0.0")]["peerDependenciesMeta"] =
-        json!({ "@pnpm.e2e/peer-b": { "optional": true } });
-    fs::write(path, serde_saphyr::to_string(&lockfile).expect("serialize lockfile"))
+    package.peer_dependencies_meta = Some(
+        std::iter::once((
+            "@pnpm.e2e/peer-b".to_string(),
+            pnpm_lockfile::PeerDependencyMeta { optional: true },
+        ))
+        .collect(),
+    );
+    lockfile
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
         .expect("write partial lockfile");
 
     run(&workspace, &["add", UNRELATED, NO_RELEASE_AGE]);
@@ -172,11 +207,16 @@ fn manifest_hooks_receive_original_peer_ranges_on_repeated_resolution() {
 
     for args in [&["install", NO_RELEASE_AGE][..], &["add", UNRELATED, NO_RELEASE_AGE]] {
         run(&workspace, args);
-        let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-        let lockfile: serde_json::Value = serde_saphyr::from_str(&text).expect("parse lockfile");
+        let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+        let key: pnpm_lockfile::PackageKey = format!("{WITH_PEERS}@1.0.0").parse().expect("key");
         assert_eq!(
-            lockfile["packages"][format!("{WITH_PEERS}@1.0.0")]["peerDependencies"]["@pnpm.e2e/peer-a"],
-            "*",
+            lockfile.packages.as_ref().expect("packages")[&key]
+                .peer_dependencies
+                .as_ref()
+                .expect("peer deps")
+                .get("@pnpm.e2e/peer-a")
+                .map(String::as_str),
+            Some("*"),
         );
     }
 }

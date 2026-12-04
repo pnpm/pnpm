@@ -92,18 +92,8 @@ impl Scenario {
 }
 
 #[test]
-fn frozen_check_accepts_v9_deploy_output() {
-    check_deploys(LockfileFormat::V9, None);
-}
-
-#[test]
 fn frozen_check_accepts_v13_deploy_output() {
     check_deploys(LockfileFormat::V13, None);
-}
-
-#[test]
-fn frozen_check_accepts_v9_publish_directory_deploy_output() {
-    check_deploys(LockfileFormat::V9, Some("dist"));
 }
 
 #[test]
@@ -221,9 +211,7 @@ fn check_workspace_peer_bindings(workspace_name: &str) {
 
 #[test]
 fn deploy_keeps_links_to_the_deployed_project() {
-    for format in ["v9", "v13"] {
-        check_deployed_self_link(format);
-    }
+    check_deployed_self_link("v13");
 }
 
 fn check_deployed_self_link(format: &str) {

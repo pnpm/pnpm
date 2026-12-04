@@ -9,9 +9,9 @@ It is for tools that parse the lockfile. [Reading `pnpm-lock.yaml`](./lockfile.m
 covers how to split the file into documents, which documents a tool needs, and
 which hash `integrity` pins.
 
-This page covers the default `v9` format, including the boot and project
-documents. See [`lockfile.format`](./settings/store.md#lockfileformat) for the
-experimental `v13` format. The examples use made-up package names.
+This page covers the `v9` format, which is used for the boot document and for
+existing lockfiles converted to `v13`. See [`lockfile.format`](./settings/store.md#lockfileformat)
+for the default `v13` format. The examples use made-up package names.
 
 ## Overview
 
@@ -111,7 +111,7 @@ keys by name regardless of their order.
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
 | `integrityTarget` | As `tar`, when [`lockfile.integrityTarget`](./settings/store.md#lockfileintegritytarget) is `tar`. |
 | `ghReleaseTools` | When [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) has entries: a hash of each, by repository. |
-| `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents`, `linkWorkspacePackages` | When [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) is on. |
+| `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents`, `linkWorkspacePackages` | Always in `v13`, or in `v9` when [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) was enabled. |
 
 ### catalogs
 

@@ -196,7 +196,7 @@ fn oversized_terminal_frame() -> Vec<u8> {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DoneFrame<'a> {
+struct DoneFrame<'a, Lockfile: ?Sized> {
     #[serde(rename = "type")]
     kind: &'static str,
     applied_policies: &'a super::protocol::AppliedPolicies,
@@ -313,15 +313,13 @@ pub(super) fn try_done_frame_with_allowed_picks_until(
     allowed_picks: &[String],
     should_cancel: &dyn Fn() -> bool,
 ) -> Option<Result<Vec<u8>, Vec<u8>>> {
-    let total_packages = lockfile.packages
-        .as_ref()
-        .map(HashMap::len)
-        .unwrap_or(0);
+    let total_packages = lockfile.packages.as_ref().map_or(0, HashMap::len);
+    let wire_lockfile = lockfile.with_version(pnpm_lockfile::LockfileFormat::V9.version());
     let frame = DoneFrame {
         kind: "done",
         applied_policies,
         lockfile_format: LockfileFormat::PnpmLockV9.wire_name(),
-        lockfile,
+        lockfile: &wire_lockfile,
         stats: DoneStats { total_packages },
         allowed_picks,
     };

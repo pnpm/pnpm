@@ -295,8 +295,7 @@ fn patch_file_hash(workspace: &Path, patch_file_name: &str) -> String {
 }
 
 fn read_wanted_lockfile(workspace: &Path) -> pnpm_lockfile::Lockfile {
-    let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    serde_saphyr::from_str(&text).expect("parse pnpm-lock.yaml")
+    crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"))
 }
 
 fn snapshot_keys(lockfile: &pnpm_lockfile::Lockfile) -> Vec<String> {

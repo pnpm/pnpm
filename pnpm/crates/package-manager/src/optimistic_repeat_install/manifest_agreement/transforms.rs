@@ -17,6 +17,17 @@ pub(super) struct ManifestTransforms {
     extender: Option<crate::PackageExtender>,
     hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     pub(super) overrider: Option<Arc<crate::VersionsOverrider>>,
+    hook_runtime: std::sync::OnceLock<Option<tokio::runtime::Runtime>>,
+}
+
+impl Drop for ManifestTransforms {
+    fn drop(&mut self) {
+        // Drop `hook` (which terminates its Node worker and closes stdio)
+        // before `hook_runtime` shuts down: on Windows `ChildStdout` blocks in
+        // `spawn_blocking` until stdout closes, so dropping the runtime first
+        // deadlocks.
+        self.hook = None;
+    }
 }
 
 impl ManifestTransforms {
@@ -38,7 +49,12 @@ impl ManifestTransforms {
                 .with_catalogs(check.catalogs),
             )
         });
-        Ok(Self { extender, hook: read_package_hook(check)?, overrider })
+        Ok(Self {
+            extender,
+            hook: read_package_hook(check)?,
+            overrider,
+            hook_runtime: std::sync::OnceLock::new(),
+        })
     }
 
     /// Each of `projects`' manifests as the resolver reads it before the
@@ -63,7 +79,8 @@ impl ManifestTransforms {
                 };
                 crate::install::hook_one_manifest(hook, ctx, project.root_dir, manifest, false)
             });
-        let hooked = block_on_hooks(futures_util::future::try_join_all(hooked))
+        let hooked = self
+            .block_on_hooks(futures_util::future::try_join_all(hooked))
             .ok_or("the readPackage hook cannot run on this thread")?
             .map_err(|_| "the readPackage hook failed")?;
         Ok(hooked
@@ -122,7 +139,7 @@ impl ManifestTransforms {
             pnpmfile_hook: self.hook.as_ref(),
             scope: crate::install::FreshnessScope::default(),
         };
-        block_on_hooks(crate::install::hooked_importer_directory_manifests(
+        self.block_on_hooks(crate::install::hooked_importer_directory_manifests(
             wanted,
             &inputs,
             self.overrider.as_ref(),
@@ -141,6 +158,30 @@ impl ManifestTransforms {
         let mut cloned = manifest.clone();
         overrider.apply(&mut cloned, Some(root_dir));
         std::borrow::Cow::Owned(cloned)
+    }
+
+    /// Run the hooks' `future` from the synchronous check. On the multi-thread
+    /// runtime the check runs on, `block_in_place` keeps the runtime's other
+    /// tasks running. A thread outside any runtime reuses one runtime owned
+    /// by `self` so the lazily spawned worker keeps its stdout reader alive
+    /// across hook calls until `self` drops. `None` on a current-thread
+    /// runtime, which cannot block one of its own tasks.
+    fn block_on_hooks<Output>(&self, future: impl Future<Output = Output>) -> Option<Output> {
+        match tokio::runtime::Handle::try_current() {
+            Ok(handle) if pnpm_deps_restorer::on_multi_thread_runtime() => {
+                Some(tokio::task::block_in_place(|| handle.block_on(future)))
+            }
+            Ok(_) => None,
+            Err(_) => self.hook_runtime
+                .get_or_init(|| {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .ok()
+                })
+                .as_ref()
+                .map(|runtime| runtime.block_on(future)),
+        }
     }
 }
 
@@ -166,23 +207,5 @@ fn read_package_hook(
             crate::load_install_pnpmfiles(check.config, check.workspace_root)
                 .map_err(|_| "a pnpmfile cannot be loaded")
         }
-    }
-}
-
-/// Run the hooks' `future` from the synchronous check. On the multi-thread
-/// runtime the check runs on, `block_in_place` keeps the runtime's other
-/// tasks running. A thread outside any runtime gets one of its own. `None` on
-/// a current-thread runtime, which cannot block one of its own tasks.
-fn block_on_hooks<Output>(future: impl Future<Output = Output>) -> Option<Output> {
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) if pnpm_deps_restorer::on_multi_thread_runtime() => {
-            Some(tokio::task::block_in_place(|| handle.block_on(future)))
-        }
-        Ok(_) => None,
-        Err(_) => tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .ok()
-            .map(|runtime| runtime.block_on(future)),
     }
 }

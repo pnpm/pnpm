@@ -243,9 +243,10 @@ async fn fresh_install_writes_pnpm_lock_yaml_with_expected_shape() {
     assert!(lockfile_path.is_file(), "pnpm-lock.yaml must be written next to the manifest");
 
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse fresh lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse fresh lockfile").expect("lockfile");
 
-    assert_eq!(lockfile.lockfile_version.major, 9);
+    assert_eq!(lockfile.lockfile_version.major, 13);
     let importer = lockfile.root_project().expect("root importer recorded");
     let deps = importer.dependencies.as_ref().expect("dependencies map");
     let hello_key: pnpm_lockfile::PkgName =
@@ -354,7 +355,8 @@ async fn fresh_install_splits_dev_and_prod_dependency_sections() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse fresh lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse fresh lockfile").expect("lockfile");
 
     let importer = lockfile.root_project().expect("root importer");
     let prod = importer.dependencies.as_ref().expect("prod section");
@@ -456,7 +458,8 @@ async fn fresh_install_marks_optional_snapshots_in_pnpm_lock_yaml() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse lockfile").expect("lockfile");
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
 
     // Look snapshots up by package name + version rather than by an
@@ -595,7 +598,8 @@ async fn fresh_install_skips_platform_incompatible_optional_dependency() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse lockfile").expect("lockfile");
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
     let skipped_key = snapshots
         .iter()

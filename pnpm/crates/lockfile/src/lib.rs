@@ -8,6 +8,10 @@ pub use filter_by_importers::*;
 pub use freshness::*;
 pub use injected_deps::*;
 pub use integrity_target::*;
+pub use json_document::{
+    from_json_str,
+    is_json_document,
+};
 pub use lazy_lockfile::*;
 pub use load_lockfile::*;
 pub use lockfile_version::*;
@@ -316,6 +320,91 @@ pub struct LockfileDocument<
     /// have written.
     #[serde(default, flatten, skip_serializing_if = "LockfileExtra::is_empty")]
     pub extra: LockfileExtra,
+}
+
+impl<Importer, Snapshot, Package, Settings>
+    LockfileDocument<Importer, Snapshot, Package, Settings>
+{
+    /// Borrow the lockfile with `lockfileVersion` replaced for serialization,
+    /// avoiding cloning the document maps.
+    #[must_use]
+    pub fn with_version(
+        &self,
+        lockfile_version: LockfileVersion<9>,
+    ) -> LockfileWithVersion<'_, Importer, Snapshot, Package, Settings> {
+        let LockfileDocument {
+            lockfile_version: _,
+            settings,
+            catalogs,
+            overrides,
+            package_extensions_checksum,
+            pnpmfile_checksum,
+            ignored_optional_dependencies,
+            patched_dependencies,
+            importers,
+            packages,
+            snapshots,
+            time,
+            extra,
+        } = self;
+        LockfileWithVersion {
+            lockfile_version,
+            settings: settings.as_ref(),
+            catalogs: catalogs.as_ref(),
+            overrides: overrides.as_ref(),
+            package_extensions_checksum: package_extensions_checksum.as_deref(),
+            pnpmfile_checksum: pnpmfile_checksum.as_deref(),
+            ignored_optional_dependencies: ignored_optional_dependencies.as_deref(),
+            patched_dependencies: patched_dependencies.as_ref(),
+            importers: crate::serialize_yaml::SortedMap(importers),
+            packages: packages.as_ref().map(crate::serialize_yaml::SortedMap),
+            snapshots: snapshots.as_ref().map(crate::serialize_yaml::SortedMap),
+            time: time.as_ref(),
+            extra,
+        }
+    }
+}
+
+/// Borrowed view of [`LockfileDocument`] that overrides `lockfileVersion` at serialization time.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(bound(
+    serialize = "Importer: Serialize + Sync, Snapshot: Serialize + Sync, Package: Serialize + Sync, \
+                 Settings: Serialize",
+))]
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::too_many_struct_fields,
+        reason = "The fields mirror the pnpm-lock.yaml format."
+    )
+)]
+pub struct LockfileWithVersion<'a, Importer, Snapshot, Package, Settings> {
+    lockfile_version: LockfileVersion<9>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settings: Option<&'a Settings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    catalogs: Option<&'a CatalogSnapshots>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overrides: Option<&'a IndexMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package_extensions_checksum: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pnpmfile_checksum: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ignored_optional_dependencies: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    patched_dependencies: Option<&'a BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "crate::serialize_yaml::SortedMap::is_empty")]
+    importers: crate::serialize_yaml::SortedMap<'a, String, Importer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    packages: Option<crate::serialize_yaml::SortedMap<'a, PackageKey, Package>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshots: Option<crate::serialize_yaml::SortedMap<'a, PackageKey, Snapshot>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time: Option<&'a BTreeMap<String, String>>,
+    #[serde(flatten, skip_serializing_if = "LockfileExtra::is_empty")]
+    extra: &'a LockfileExtra,
 }
 
 /// One lockfile's `packages:` and `snapshots:` maps, borrowed together.

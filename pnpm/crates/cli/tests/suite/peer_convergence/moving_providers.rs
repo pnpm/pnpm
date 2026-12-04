@@ -159,9 +159,7 @@ fn check_optional_provider_removal(
 #[test]
 fn changing_a_consumer_keeps_optional_peer_pins_on_cycles() {
     for suffix_length in [20, 1000] {
-        for format in ["v9", "v13"] {
-            check_provider_pin(None, format, suffix_length);
-        }
+        check_provider_pin(None, "v13", suffix_length);
         if let Some(bundle) = read_v11_bundle_path() {
             check_provider_pin(Some(&bundle), "v9", suffix_length);
         }
@@ -299,9 +297,7 @@ pub(super) fn install_lockfile(fixture: &WorkspaceFixture, bundle: Option<&OsStr
 
 #[test]
 fn changing_a_root_provider_keeps_nested_peer_edges() {
-    for format in ["v9", "v13"] {
-        check_required_cycle(None, format);
-    }
+    check_required_cycle(None, "v13");
     if let Some(bundle) = read_v11_bundle_path() {
         check_required_cycle(Some(&bundle), "v9");
     }
@@ -358,9 +354,7 @@ fn removing_a_direct_provider_keeps_auto_installed_peers_stable() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_removed_provider(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_removed_provider(None, format);
-    }
+    check_removed_provider(None, "v13");
 }
 
 fn check_removed_provider(bundle: Option<&OsStr>, format: &str) {
@@ -402,9 +396,7 @@ fn removing_nested_optional_providers_keeps_peer_bindings_stable() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_nested_removal(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_nested_removal(None, format);
-    }
+    check_nested_removal(None, "v13");
 }
 
 fn check_nested_removal(bundle: Option<&OsStr>, format: &str) {
@@ -466,9 +458,7 @@ fn adding_a_provider_updates_optional_candidates_children() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_added_provider(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_added_provider(None, format);
-    }
+    check_added_provider(None, "v13");
 }
 
 fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
@@ -558,9 +548,7 @@ fn optional_peer_dependency_cycle_is_stable_on_reinstall() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_optional_dependency_cycle(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_optional_dependency_cycle(None, format);
-    }
+    check_optional_dependency_cycle(None, "v13");
 }
 
 fn check_optional_dependency_cycle(bundle: Option<&OsStr>, format: &str) {
@@ -596,9 +584,7 @@ fn adding_a_provider_with_a_required_peer_cycle_is_stable() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_required_peer_cycle(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_required_peer_cycle(None, format);
-    }
+    check_required_peer_cycle(None, "v13");
 }
 
 fn check_required_peer_cycle(bundle: Option<&OsStr>, format: &str) {
@@ -644,9 +630,7 @@ fn required_peer_fallback_cycle_is_stable_without_auto_install() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_required_fallback_cycle(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_required_fallback_cycle(None, format);
-    }
+    check_required_fallback_cycle(None, "v13");
 }
 
 fn check_required_fallback_cycle(bundle: Option<&OsStr>, format: &str) {
@@ -682,9 +666,7 @@ fn adding_a_consumer_to_a_peer_cycle_preserves_required_pins() {
     if let Some(bundle) = read_v11_bundle_path() {
         check_required_peer_pins(Some(&bundle), "v9");
     }
-    for format in ["v9", "v13"] {
-        check_required_peer_pins(None, format);
-    }
+    check_required_peer_pins(None, "v13");
 }
 
 fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
@@ -748,9 +730,7 @@ fn specifier_changes_and_updates_release_required_peer_pins() {
         if let Some(bundle) = read_v11_bundle_path() {
             check_changed_consumer_pin(Some(&bundle), "v9", change);
         }
-        for format in ["v9", "v13"] {
-            check_changed_consumer_pin(None, format, change);
-        }
+        check_changed_consumer_pin(None, "v13", change);
     }
 }
 
@@ -837,9 +817,7 @@ fn optional_provider_outside_a_same_named_cycle_survives_reinstall() {
         if let Some(bundle) = read_v11_bundle_path() {
             check_same_named_cycle_provider(Some(&bundle), "v9", suffix_length);
         }
-        for format in ["v9", "v13"] {
-            check_same_named_cycle_provider(None, format, suffix_length);
-        }
+        check_same_named_cycle_provider(None, "v13", suffix_length);
     }
 }
 
@@ -932,9 +910,7 @@ fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_
 #[test]
 fn reinstall_keeps_injected_peer_dependency_classification() {
     for suffix_length in [20, 1000] {
-        for format in ["v9", "v13"] {
-            check_injected_children_owner(None, format, suffix_length);
-        }
+        check_injected_children_owner(None, "v13", suffix_length);
         if let Some(bundle) = read_v11_bundle_path() {
             check_injected_children_owner(Some(&bundle), "v9", suffix_length);
         }
@@ -995,4 +971,19 @@ pub(super) fn normalize_registry_origin(
         }
     }
     lockfile
+}
+
+/// Normalize format-specific header fields alongside registry origin so a
+/// pnpm v11 lockfile (`9.0`) and a v13 lockfile (`13.0`) compare on their
+/// resolved graph.
+pub(super) fn normalize_for_v11_comparison(
+    lockfile: Lockfile,
+    fixture: &WorkspaceFixture,
+) -> Lockfile {
+    let mut normalized = normalize_registry_origin(lockfile, fixture);
+    normalized.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    if let Some(settings) = &mut normalized.settings {
+        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
+    }
+    normalized
 }

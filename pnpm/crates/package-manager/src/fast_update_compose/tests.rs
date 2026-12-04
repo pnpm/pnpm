@@ -59,7 +59,10 @@ snapshots:
 ";
 
 fn lockfile() -> Lockfile {
-    serde_saphyr::from_str(LOCKFILE).expect("parse lockfile")
+    let mut lockfile: Lockfile = serde_saphyr::from_str(LOCKFILE).expect("parse lockfile");
+    lockfile.settings =
+        Some(crate::fast_update_settings::lockfile_settings_from_config(&Config::default()));
+    lockfile
 }
 
 fn manifest_from(value: Value) -> PackageManifest {

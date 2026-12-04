@@ -589,10 +589,9 @@ fn merging_preserves_importer_publish_config_and_dependencies_meta_on_frozen_ins
 
     assert!(!branch_lockfile.exists(), "the merged branch lockfile is deleted");
     let shared = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    assert!(shared.contains("publishDirectory: dist"), "{shared}");
-    assert!(shared.contains("linkDirectory: false"), "{shared}");
-    assert!(shared.contains("dependenciesMeta:"), "{shared}");
-    assert!(shared.contains("injected: true"), "{shared}");
+    assert!(shared.contains(r#""publishDirectory": "dist""#), "{shared}");
+    assert!(shared.contains(r#""linkDirectory": false"#), "{shared}");
+    assert!(shared.contains(r#""injected": true"#), "{shared}");
 
     drop((root, mock_instance));
 }

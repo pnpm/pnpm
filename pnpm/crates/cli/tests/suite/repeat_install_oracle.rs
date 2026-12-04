@@ -22,10 +22,7 @@ use command_extra::CommandExtra;
 use crate::_utils;
 
 use std::{
-    cell::{
-        Cell,
-        RefCell,
-    },
+    cell::RefCell,
     collections::{
         BTreeMap,
         HashMap,
@@ -68,7 +65,6 @@ use serde_json::{
 enum Driver {
     V12,
     V11(OsString),
-    Mixed { bundle: OsString, next_v11: Cell<bool> },
 }
 
 thread_local! {
@@ -79,14 +75,8 @@ fn run_across_drivers(layout: Layout, scenario: fn(Layout)) {
     CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V12);
     scenario(layout);
     if let Some(bundle) = read_v11_bundle_path() {
-        CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V11(bundle.clone()));
+        CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V11(bundle));
         scenario(layout);
-        if layout.shared_lockfile {
-            CURRENT_DRIVER.with(|driver| {
-                *driver.borrow_mut() = Driver::Mixed { bundle, next_v11: Cell::new(false) }
-            });
-            scenario(layout);
-        }
     }
 }
 
@@ -285,11 +275,7 @@ impl Scenario {
     }
 
     fn next_is_v11(&self) -> bool {
-        match &self.driver {
-            Driver::V12 => false,
-            Driver::V11(_) => true,
-            Driver::Mixed { next_v11, .. } => next_v11.get(),
-        }
+        matches!(self.driver, Driver::V11(_))
     }
 
     /// Runs `pnpm install` with `args` and tells whether it took the fast
@@ -324,34 +310,6 @@ impl Scenario {
             );
             output.status.success()
         };
-        if action == "error"
-            && let Driver::Mixed { bundle, next_v11 } = &self.driver
-        {
-            let first_v11 = next_v11.get();
-            next_v11.set(!first_v11);
-            let first_out = self.command_at_with(
-                first_v11.then_some(bundle.as_os_str()),
-                self.workspace(),
-                &args,
-            );
-            let first_err = String::from_utf8_lossy(&first_out.stderr).into_owned();
-            let first_std = String::from_utf8_lossy(&first_out.stdout).into_owned();
-            let first = check_output(first_out);
-            let second_out = self.command_at_with(
-                (!first_v11).then_some(bundle.as_os_str()),
-                self.workspace(),
-                &args,
-            );
-            let second_err = String::from_utf8_lossy(&second_out.stderr).into_owned();
-            let second_std = String::from_utf8_lossy(&second_out.stdout).into_owned();
-            let second = check_output(second_out);
-            assert_eq!(
-                first, second,
-                "{:?}: v11 and v12 run gates disagreed for {selection:?} (first_v11={first_v11})\nfirst stdout: {first_std}\nfirst stderr: {first_err}\nsecond stdout: {second_std}\nsecond stderr: {second_err}",
-                self.layout,
-            );
-            return first;
-        }
         check_output(self.command_at(self.workspace(), &args))
     }
 
@@ -360,26 +318,6 @@ impl Scenario {
         let cwd = self.workspace().join(project);
         let args =
             [&*format!("--config.verify-deps-before-run={action}"), "exec", "node", "-e", ""];
-        if action == "error"
-            && let Driver::Mixed { bundle, next_v11 } = &self.driver
-        {
-            let first_v11 = next_v11.get();
-            next_v11.set(!first_v11);
-            let first = self
-                .command_at_with(first_v11.then_some(bundle.as_os_str()), &cwd, args)
-                .status
-                .success();
-            let second = self
-                .command_at_with((!first_v11).then_some(bundle.as_os_str()), &cwd, args)
-                .status
-                .success();
-            assert_eq!(
-                first, second,
-                "{:?}: v11 and v12 run gates disagreed from {project} (first_v11={first_v11})",
-                self.layout,
-            );
-            return first;
-        }
         self.command_at(&cwd, args).status.success()
     }
 
@@ -530,9 +468,6 @@ impl Scenario {
         self.assert_initial_install(&before, oracle, allowed);
         let settled = self.snapshot();
         self.assert_repeat_install(&settled, "repeat install");
-        if matches!(self.driver, Driver::Mixed { .. }) {
-            self.assert_repeat_install(&settled, "cross-CLI repeat install");
-        }
         let frozen = self.command_at(self.workspace(), ["install", "--frozen-lockfile"]);
         assert_success(&frozen);
         assert_eq!(
@@ -655,20 +590,17 @@ impl Scenario {
             "{:?}: the install the gate spawned for {selection:?} must satisfy the gate",
             self.layout,
         );
-        let repeat_count = if matches!(&self.driver, Driver::Mixed { .. }) { 2 } else { 1 };
-        for _ in 0..repeat_count {
-            let repeat = self.command_at(self.workspace(), exec_args(selection, "install"));
-            assert_success(&repeat);
-            let records = ndjson_records(&repeat);
-            assert!(
-                !records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-                "{:?} ({:?}): the run gate for {selection:?} must be quiet after the install it spawned",
-                self.layout,
-                self.driver,
-            );
-        }
+        let repeat = self.command_at(self.workspace(), exec_args(selection, "install"));
+        assert_success(&repeat);
+        let records = ndjson_records(&repeat);
+        assert!(
+            !records
+                .iter()
+                .any(|record| record["name"] == "pnpm:stage"),
+            "{:?} ({:?}): the run gate for {selection:?} must be quiet after the install it spawned",
+            self.layout,
+            self.driver,
+        );
     }
 }
 
@@ -711,11 +643,6 @@ where
     match driver {
         Driver::V12 => pnpm_at(fixture, None, cwd, args),
         Driver::V11(bundle) => pnpm_at(fixture, Some(bundle), cwd, args),
-        Driver::Mixed { bundle, next_v11 } => {
-            let use_v11 = next_v11.get();
-            next_v11.set(!use_v11);
-            pnpm_at(fixture, use_v11.then_some(bundle.as_os_str()), cwd, args)
-        }
     }
 }
 
@@ -1621,63 +1548,44 @@ fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
     let ci_exec =
         run_in_ci(None, &["--config.verify-deps-before-run=error", "exec", "node", "-e", ""]);
     assert_success(&ci_exec);
-    if let Some(bundle) = read_v11_bundle_path() {
-        let v11_ci_repeat = run_in_ci(Some(&bundle), &["install", "--no-frozen-lockfile"]);
-        assert_success(&v11_ci_repeat);
-        let v11_ci_records = ndjson_records(&v11_ci_repeat);
-        assert!(
-            v11_ci_records
-                .iter()
-                .any(|record| record["message"] == "Already up to date")
-                && !v11_ci_records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-            "v11 repeat install in CI after v12 CI install must take the fast path",
-        );
-        let v11_ci_exec = run_in_ci(
-            Some(&bundle),
-            &["--config.verify-deps-before-run=error", "exec", "node", "-e", ""],
-        );
-        assert_success(&v11_ci_exec);
-    }
 
-    // Outside CI, v12 records `autoDedupe: true` in `pnpm-state.yaml`; v11 must
-    // accept that state on its fast path and preserve `autoDedupe: true` when it
-    // rewrites the state file so a subsequent v12 gate still converges.
     assert!(scenario.install(&[]));
+    scenario.set_dependencies("a", &json!({ "@pnpm.e2e/bar": "100.0.0" }));
+    assert!(
+        !scenario.install(&["--filter", "a"]),
+        "filtered install after adding a dependency must re-resolve",
+    );
+    assert!(
+        scenario.install(&["--filter", "a"]),
+        "filtered repeat install after settling must take the fast path",
+    );
+    assert!(
+        scenario.exec(&["a"], "error"),
+        "verifyDepsBeforeRun=error must pass after filtered install settles",
+    );
+
     if let Some(bundle) = read_v11_bundle_path() {
-        let v11_repeat = scenario.command_at_with(
+        let upgrade_scenario = Scenario::new(layout);
+        upgrade_scenario.fixture.append_workspace_yaml("autoDedupe: true\n");
+        let v11_initial = upgrade_scenario.command_at_with(
             Some(&bundle),
-            scenario.workspace(),
+            upgrade_scenario.workspace(),
             ["install", "--no-frozen-lockfile"],
         );
-        assert_success(&v11_repeat);
-        let v11_records = ndjson_records(&v11_repeat);
-        assert!(
-            v11_records
-                .iter()
-                .any(|record| record["message"] == "Already up to date")
-                && !v11_records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-            "v11 repeat install must accept v12's recorded autoDedupe setting",
+        assert_success(&v11_initial);
+        let converted = upgrade_scenario.command_at_with(
+            None,
+            upgrade_scenario.workspace(),
+            ["install", "--no-frozen-lockfile"],
         );
-
-        scenario.set_dependencies("a", &json!({ "@pnpm.e2e/bar": "100.0.0" }));
-        let v11_filtered = scenario.command_at_with(
-            Some(&bundle),
-            scenario.workspace(),
-            ["install", "--no-frozen-lockfile", "--filter", "a"],
-        );
-        assert_success(&v11_filtered);
-
+        assert_success(&converted);
         assert!(
-            scenario.install(&["--filter", "a"]),
-            "v12 filtered repeat install must take the fast path after v11 rewrote pnpm-state.yaml",
+            upgrade_scenario.install(&[]),
+            "repeat install must take the fast path after converting a v11 lockfile to v13",
         );
         assert!(
-            scenario.exec(&["a"], "error"),
-            "v12 verifyDepsBeforeRun=error must pass after v11 rewrote pnpm-state.yaml",
+            upgrade_scenario.exec(&["a"], "error"),
+            "verifyDepsBeforeRun=error must pass after converting a v11 lockfile to v13",
         );
     }
 }

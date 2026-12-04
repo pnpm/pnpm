@@ -2,10 +2,7 @@
 
 use crate::_utils::pacquet_in;
 use command_extra::CommandExtra;
-use pnpm_lockfile::{
-    Lockfile,
-    PkgName,
-};
+use pnpm_lockfile::PkgName;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -69,8 +66,7 @@ fn read(workspace: &Path, file: &str) -> String {
 }
 
 fn catalog_snapshot(workspace: &Path, name: &str) -> (String, String) {
-    let lockfile: Lockfile =
-        serde_saphyr::from_str(&read(workspace, "pnpm-lock.yaml")).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let entry = lockfile.catalogs
         .as_ref()
         .and_then(|catalogs| catalogs.get("default"))
@@ -80,8 +76,7 @@ fn catalog_snapshot(workspace: &Path, name: &str) -> (String, String) {
 }
 
 fn lockfile_override(workspace: &Path, selector: &str) -> Option<String> {
-    let lockfile: Lockfile =
-        serde_saphyr::from_str(&read(workspace, "pnpm-lock.yaml")).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     lockfile.overrides
         .as_ref()
         .and_then(|overrides| overrides.get(selector))
@@ -89,8 +84,7 @@ fn lockfile_override(workspace: &Path, selector: &str) -> Option<String> {
 }
 
 fn snapshot_dep_version(workspace: &Path, snapshot_key: &str, name: &str) -> String {
-    let lockfile: Lockfile =
-        serde_saphyr::from_str(&read(workspace, "pnpm-lock.yaml")).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let key: pnpm_lockfile::PkgNameVerPeer = snapshot_key.parse().expect("parse the snapshot key");
     lockfile.snapshots
         .as_ref()
@@ -188,15 +182,19 @@ fn add_strict_catalogs_a_new_dependency() {
     );
 
     let lockfile = read(&workspace, "pnpm-lock.yaml");
-    assert!(lockfile.contains("catalogs:"), "lockfile missing catalogs:\n{lockfile}");
-    assert!(
-        lockfile.contains("specifier: 1.0.0") && lockfile.contains("version: 1.0.0"),
-        "lockfile missing the resolved catalog entry:\n{lockfile}",
-    );
-    assert!(
-        lockfile.contains(r"specifier: 'catalog:'"),
+    assert!(lockfile.contains(r#""catalogs":"#), "lockfile missing catalogs:\n{lockfile}");
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(
+        parsed.importers["."].dependencies
+            .as_ref()
+            .and_then(|deps| deps.get(&FOO.parse().unwrap()))
+            .map(|dep| dep.specifier.as_str()),
+        Some("catalog:"),
         "importer specifier not catalog:\n{lockfile}",
     );
+    let entry = &parsed.catalogs.as_ref().unwrap()["default"][FOO];
+    assert_eq!(entry.specifier, "1.0.0");
+    assert_eq!(entry.version, "1.0.0");
 
     drop((root, anchor));
 }
@@ -500,12 +498,18 @@ fn update_latest_named_catalog_bumps_the_entry() {
     );
 
     let lockfile = read(&workspace, "pnpm-lock.yaml");
-    assert!(
-        lockfile.contains("catalogs:") && lockfile.contains("specifier: catalog:foo"),
+    let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(
+        parsed.importers["."].dependencies
+            .as_ref()
+            .and_then(|deps| deps.get(&FOO.parse().unwrap()))
+            .map(|dep| dep.specifier.as_str()),
+        Some("catalog:foo"),
         "lockfile should keep the named-catalog wiring:\n{lockfile}",
     );
-    assert!(
-        !lockfile.contains("specifier: 1.0.0"),
+    let entry = &parsed.catalogs.as_ref().expect("catalogs")["foo"][FOO];
+    assert_ne!(
+        entry.specifier, "1.0.0",
         "the lockfile catalog snapshot should have been bumped off 1.0.0:\n{lockfile}",
     );
 
@@ -1665,8 +1669,7 @@ fn add_moving_a_catalog_leaves_an_untargeted_project_alone() {
 
 /// The version `importer` resolved `name` to, read back from the lockfile.
 fn importer_dep_version(workspace: &Path, importer: &str, name: &str) -> String {
-    let lockfile: Lockfile =
-        serde_saphyr::from_str(&read(workspace, "pnpm-lock.yaml")).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     lockfile.importers
         .get(importer)
         .and_then(|snapshot| snapshot.dependencies.as_ref())

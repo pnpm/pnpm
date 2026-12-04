@@ -295,6 +295,13 @@ pub(super) async fn context_log_reflects_current_lockfile_after_first_install() 
     // path persists the file, and the install needs no network.
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
+        "settings:"
+        "  autoDedupe: false"
+        "  autoInstallPeers: true"
+        "  dedupeInjectedDeps: true"
+        "  dedupePeerDependents: true"
+        "  excludeLinksFromLockfile: false"
+        "  linkWorkspacePackages: false"
         "importers:"
         "  .:"
         "    dependencies:"
@@ -501,6 +508,13 @@ async fn hoisted_node_linker_empty_lockfile_writes_modules_yaml() {
 
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
+        "settings:"
+        "  autoDedupe: false"
+        "  autoInstallPeers: true"
+        "  dedupeInjectedDeps: true"
+        "  dedupePeerDependents: true"
+        "  excludeLinksFromLockfile: false"
+        "  linkWorkspacePackages: false"
         "importers:"
         "  .:"
         "    dependencies: {}"
@@ -674,13 +688,15 @@ async fn fresh_install_lockfile_round_trips_through_load_save_load() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let first = std::fs::read_to_string(&lockfile_path).expect("read first");
-    let parsed: Lockfile = serde_saphyr::from_str(&first).expect("parse first");
+    let parsed: Lockfile =
+        Lockfile::parse(&first, &lockfile_path).expect("parse first").expect("lockfile");
     let second_path = dirs.path().join("pnpm-lock.round-trip.yaml");
     parsed
         .save_to_path(&second_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("save round-trip lockfile");
     let second = std::fs::read_to_string(&second_path).expect("read second");
-    let reparsed: Lockfile = serde_saphyr::from_str(&second).expect("parse second");
+    let reparsed: Lockfile =
+        Lockfile::parse(&second, &second_path).expect("parse second").expect("lockfile");
 
     assert_eq!(parsed, reparsed, "lockfile round-trip must preserve every field");
 
@@ -879,7 +895,7 @@ async fn fresh_install_also_writes_current_lockfile_under_virtual_store() {
     let content = std::fs::read_to_string(&current_lockfile_path).expect("read current lockfile");
     let current_lockfile: Lockfile =
         serde_saphyr::from_str(&content).expect("parse current lockfile");
-    assert_eq!(current_lockfile.lockfile_version.major, 9);
+    assert_eq!(current_lockfile.lockfile_version.major, 13);
     let importer = current_lockfile.root_project().expect("root importer");
     let key = pnpm_lockfile::PkgName::parse("@pnpm.e2e/hello-world-js-bin").unwrap();
     assert!(
@@ -895,8 +911,9 @@ async fn fresh_install_also_writes_current_lockfile_under_virtual_store() {
     // same shape.
     let wanted_path = dirs.path().join(Lockfile::FILE_NAME);
     let wanted_content = std::fs::read_to_string(&wanted_path).expect("read wanted lockfile");
-    let wanted_lockfile: Lockfile =
-        serde_saphyr::from_str(&wanted_content).expect("parse wanted lockfile");
+    let wanted_lockfile: Lockfile = Lockfile::parse(&wanted_content, &wanted_path)
+        .expect("parse wanted lockfile")
+        .expect("wanted lockfile");
     assert_eq!(
         wanted_lockfile, current_lockfile,
         "wanted and current lockfiles must match in the fresh-install path",

@@ -5,7 +5,6 @@
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_lockfile::Lockfile;
 use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
     CommandTempCwd,
@@ -46,8 +45,7 @@ fn write_manifest(workspace: &Path, dep_spec: &str) {
 }
 
 fn lockfile_overrides(workspace: &Path) -> Vec<(String, String)> {
-    let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let lockfile: Lockfile = serde_saphyr::from_str(&text).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     lockfile.overrides
         .iter()
         .flatten()

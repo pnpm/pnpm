@@ -183,7 +183,7 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     .expect("write member manifest");
     let manifest = PackageManifest::from_path(manifest_path).expect("read member manifest");
 
-    let current = "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      sibling:\n        specifier: link:../../sibling\n        version: link:../../sibling\n";
+    let current = "lockfileVersion: '9.0'\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      sibling:\n        specifier: link:../../sibling\n        version: link:../../sibling\n";
     std::fs::write(virtual_store_dir.join(Lockfile::CURRENT_FILE_NAME), current)
         .expect("write current lockfile");
     std::fs::write(project_root.join(Lockfile::FILE_NAME), "not: [valid")
@@ -924,7 +924,7 @@ async fn after_all_resolved_hook_modifies_written_lockfile() {
     let lockfile_text = std::fs::read_to_string(dir.path().join("pnpm-lock.yaml")).unwrap();
     eprintln!("{lockfile_text}");
     assert!(
-        lockfile_text.contains("foo: foo"),
+        lockfile_text.contains(r#""foo": "foo""#),
         "the afterAllResolved addition must be written to pnpm-lock.yaml",
     );
     // The lockfile is still a valid lockfile carrying the resolved package.

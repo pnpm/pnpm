@@ -177,6 +177,7 @@ fn deployed_project_passes_dependency_verification() {
     assert_eq!(
         workspace_manifest,
         serde_json::json!({
+            "autoDedupe": false,
             "autoInstallPeers": false,
             "dedupeInjectedDeps": false,
             "dedupePeerDependents": false,
@@ -185,6 +186,7 @@ fn deployed_project_passes_dependency_verification() {
             "ignorePnpmfile": true,
             "ignoredOptionalDependencies": ["never-matches"],
             "injectWorkspacePackages": false,
+            "linkWorkspacePackages": false,
             "packages": ["."],
             "peersSuffixMaxLength": 42,
             "virtualStoreType": "project",
@@ -231,20 +233,20 @@ fn deploy_records_its_own_resolution_settings() {
         .assert()
         .success();
     let source_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    assert!(source_lockfile.contains("autoDedupe: true"), "{source_lockfile}");
-    assert!(source_lockfile.contains("dedupeInjectedDeps: true"), "{source_lockfile}");
-    assert!(source_lockfile.contains("dedupePeerDependents: true"), "{source_lockfile}");
-    assert!(source_lockfile.contains("linkWorkspacePackages: deep"), "{source_lockfile}");
+    assert!(source_lockfile.contains(r#""autoDedupe": true"#), "{source_lockfile}");
+    assert!(source_lockfile.contains(r#""dedupeInjectedDeps": true"#), "{source_lockfile}");
+    assert!(source_lockfile.contains(r#""dedupePeerDependents": true"#), "{source_lockfile}");
+    assert!(source_lockfile.contains(r#""linkWorkspacePackages": "deep""#), "{source_lockfile}");
     pacquet_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
 
     let deployed_lockfile = fs::read_to_string(deploy_dir.join("pnpm-lock.yaml")).unwrap();
-    assert!(deployed_lockfile.contains("autoDedupe: false"), "{deployed_lockfile}");
-    assert!(deployed_lockfile.contains("dedupeInjectedDeps: false"), "{deployed_lockfile}");
-    assert!(deployed_lockfile.contains("dedupePeerDependents: false"), "{deployed_lockfile}");
-    assert!(deployed_lockfile.contains("linkWorkspacePackages: false"), "{deployed_lockfile}");
+    assert!(deployed_lockfile.contains(r#""autoDedupe": false"#), "{deployed_lockfile}");
+    assert!(deployed_lockfile.contains(r#""dedupeInjectedDeps": false"#), "{deployed_lockfile}");
+    assert!(deployed_lockfile.contains(r#""dedupePeerDependents": false"#), "{deployed_lockfile}");
+    assert!(deployed_lockfile.contains(r#""linkWorkspacePackages": false"#), "{deployed_lockfile}");
     let deployed_workspace_manifest =
         fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap();
     assert!(

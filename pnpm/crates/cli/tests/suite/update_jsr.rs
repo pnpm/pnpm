@@ -67,9 +67,7 @@ fn dep_spec(workspace: &Path, name: &str) -> Option<String> {
 
 /// The lockfile's recorded `(specifier, version)` for a root dependency.
 fn lockfile_entry(workspace: &Path, alias: &str) -> Option<(String, String)> {
-    let text = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&text)
-        .unwrap_or_else(|error| panic!("parse pnpm-lock.yaml: {error}\n{text}"));
+    let lockfile = crate::_utils::read_lockfile(&workspace.join(Lockfile::FILE_NAME));
     let alias: PkgName = alias.parse().expect("parse alias");
     let entry = lockfile.importers
         .get(Lockfile::ROOT_IMPORTER_KEY)?

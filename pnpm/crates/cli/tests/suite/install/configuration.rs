@@ -91,8 +91,8 @@ fn read_package_hook_can_repair_a_non_string_dependency() {
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml"))
         .expect("hook-repaired dependency should be recorded");
-    assert!(lockfile.contains("local-dep:"), "{lockfile}");
-    assert!(lockfile.contains("link:dep"), "{lockfile}");
+    assert!(lockfile.contains(r#""local-dep":"#), "{lockfile}");
+    assert!(lockfile.contains(r#""version": "link:dep""#), "{lockfile}");
 
     drop(root);
 }

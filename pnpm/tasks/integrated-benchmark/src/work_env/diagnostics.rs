@@ -26,6 +26,7 @@ use crate::cli_args::{
 use std::{
     collections::HashMap,
     fs,
+    path::Path,
 };
 
 impl WorkEnv {
@@ -109,10 +110,12 @@ impl WorkEnv {
         let mut lockfiles = self
             .target_ids()
             .map(|id| {
+                let id_str = id.to_string();
                 let path = self.bench_dir(id).join("pnpm-lock.yaml");
-                let contents = fs::read(&path)
+                let contents = fs::read_to_string(&path)
                     .unwrap_or_else(|error| panic!("read {path:?} for {id}: {error}"));
-                (id.to_string(), contents)
+                let parsed = normalize_peer_heavy_lockfile(&contents, &path, &id_str);
+                (id_str, parsed)
             });
         let (reference_id, reference) =
             lockfiles.next().expect("peer-heavy benchmark has at least one target");
@@ -190,4 +193,21 @@ impl WorkEnv {
             panic!("{message}");
         }
     }
+}
+
+/// Normalize format-specific lockfile header and package specifier fields so
+/// `v9` (`pacquet@main`) and `v13` (`pacquet@HEAD`) lockfiles compare on their
+/// resolved graph.
+fn normalize_peer_heavy_lockfile(contents: &str, path: &Path, id: &str) -> pnpm_lockfile::Lockfile {
+    let mut lockfile = pnpm_lockfile::Lockfile::parse(contents, path)
+        .unwrap_or_else(|error| panic!("parse {path:?} for {id}: {error}"))
+        .unwrap_or_else(|| panic!("empty {path:?} for {id}"));
+    lockfile.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    if let Some(settings) = &mut lockfile.settings {
+        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
+    }
+    for package in lockfile.packages.iter_mut().flat_map(|packages| packages.values_mut()) {
+        package.specifiers = None;
+    }
+    lockfile
 }

@@ -24,6 +24,7 @@ use std::{
 
 pub(super) type Deps = &'static [(&'static str, &'static str)];
 
+#[derive(Clone, Copy)]
 pub(super) struct Project {
     pub(super) dir: &'static str,
     pub(super) deps: Deps,
@@ -36,6 +37,7 @@ pub(super) const fn project(dir: &'static str, deps: Deps) -> Project {
 
 /// A dependency of `project` whose specifier changes to `to`, so whatever it
 /// provides as a peer moves to another version.
+#[derive(Clone, Copy)]
 pub(super) struct Move {
     pub(super) project: &'static str,
     pub(super) alias: &'static str,
@@ -66,6 +68,7 @@ impl fmt::Display for Check {
 /// A known case where a [`Check`] leaves a lockfile that differs from a fresh
 /// resolution. On every row it names, at least one [`lockfile_entries`] path
 /// under its `paths` differs.
+#[derive(Clone, Copy)]
 pub(super) struct Divergence {
     pub(super) issue: &'static str,
     pub(super) check: Check,
@@ -110,16 +113,28 @@ impl Row {
     }
 
     fn yaml(self) -> String {
-        let major = self.format.version().major;
+        let lockfile_section =
+            if self.format == LockfileFormat::V13 { "lockfile:\n  format: v13\n" } else { "" };
         let suffix = self.peers_suffix_max_length
             .map(|limit| format!("peersSuffixMaxLength: {limit}\n"))
             .unwrap_or_default();
         format!(
-            "{suffix}lockfile:\n  format: v{major}\nautoInstallPeers: {}\ndedupePeerDependents: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
+            "{suffix}{lockfile_section}autoInstallPeers: {}\ndedupePeerDependents: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
             self.auto_install_peers,
             self.dedupe_peer_dependents,
             self.inject_workspace_packages,
             self.auto_dedupe,
+        )
+    }
+
+    fn settings_key(self) -> String {
+        format!(
+            "autoInstallPeers={} dedupePeerDependents={} injectWorkspacePackages={} autoDedupe={} peersSuffixMaxLength={:?}",
+            self.auto_install_peers,
+            self.dedupe_peer_dependents,
+            self.inject_workspace_packages,
+            self.auto_dedupe,
+            self.peers_suffix_max_length,
         )
     }
 }
@@ -149,7 +164,7 @@ enum Cli {
 impl Cli {
     fn runs(&self, row: Row) -> bool {
         match row.format {
-            LockfileFormat::V9 => matches!(self, Self::V12) || !row.auto_dedupe,
+            LockfileFormat::V9 => matches!(self, Self::V11(_)) && !row.auto_dedupe,
             LockfileFormat::V13 => matches!(self, Self::V12),
         }
     }
@@ -177,33 +192,55 @@ impl Harness {
     ) {
         let v12 = Self::new(Cli::V12, projects, moves, divergences);
         let v12_fresh = v12.check_rows();
-        let mut violations = v12.violations.into_inner();
-        if let Some(bundle) = read_v11_bundle_path() {
-            let v11 = Self::new(Cli::V11(bundle), v12.projects, v12.moves, v12.divergences);
+        let v11_violations = if let Some(bundle) = read_v11_bundle_path() {
+            let v11 = Self::new(
+                Cli::V11(bundle),
+                v12.projects.clone(),
+                v12.moves.clone(),
+                v12.divergences.clone(),
+            );
             let v11_fresh = v11.check_rows();
-            for (row, v11_lockfile) in &v11_fresh {
-                if let Some(v12_lockfile) = v12_fresh.get(row)
-                    && v12_lockfile != v11_lockfile
-                    && let differences = diff(v12_lockfile, v11_lockfile)
-                    && !differences.is_empty()
-                {
-                    v11.violation_at(
-                        row,
-                        &format!(
-                            "a fresh v11 install differs from a fresh v12 install:\n{differences}",
-                        ),
-                        None,
-                    );
-                }
-            }
-            violations.extend(v11.violations.into_inner());
-        }
+            v12.check_v11_agreements_and_conversions(&v11, &v12_fresh, &v11_fresh);
+            v11.violations.into_inner()
+        } else {
+            Vec::new()
+        };
+        let mut violations = v12.violations.into_inner();
+        violations.extend(v11_violations);
         assert!(
             violations.is_empty(),
             "{} violations:\n\n{}",
             violations.len(),
             violations.join("\n\n"),
         );
+    }
+
+    fn check_v11_agreements_and_conversions(
+        &self,
+        v11: &Self,
+        v12_fresh: &BTreeMap<String, (Row, String)>,
+        v11_fresh: &BTreeMap<String, (Row, String)>,
+    ) {
+        for (key, (v11_row, v11_lockfile)) in v11_fresh {
+            let Some((v12_row, v12_lockfile)) = v12_fresh.get(key) else {
+                continue;
+            };
+            let v12_comparable = normalized_yaml_for_v11_comparison(v12_lockfile);
+            let v11_comparable = normalized_yaml_for_v11_comparison(v11_lockfile);
+            if v12_comparable != v11_comparable
+                && let differences = diff(&v12_comparable, &v11_comparable)
+                && !differences.is_empty()
+            {
+                v11.violation_at(
+                    &v11_row.to_string(),
+                    &format!(
+                        "a fresh v11 install differs from a fresh v12 install:\n{differences}",
+                    ),
+                    None,
+                );
+            }
+            self.check_conversion(*v12_row, v11_lockfile, v12_lockfile);
+        }
     }
 
     fn new(
@@ -228,8 +265,8 @@ impl Harness {
     }
 
     /// Check every row the CLI runs, returning each row's fresh lockfile by
-    /// the row's description.
-    fn check_rows(&self) -> BTreeMap<String, String> {
+    /// its format-independent settings key.
+    fn check_rows(&self) -> BTreeMap<String, (Row, String)> {
         let with_workspace_deps = self.projects
             .iter()
             .flat_map(|project| project.deps)
@@ -237,18 +274,7 @@ impl Harness {
         let mut fresh = BTreeMap::new();
         for row in Row::all(with_workspace_deps).filter(|row| self.cli.runs(*row)) {
             if let Some(lockfile) = self.check_row(row) {
-                fresh.insert(row.to_string(), lockfile);
-            }
-        }
-        for row in Row::all(with_workspace_deps).filter(|row| self.cli.runs(*row)) {
-            let v9 = match row.format {
-                LockfileFormat::V9 => continue,
-                LockfileFormat::V13 => Row { format: LockfileFormat::V9, ..row },
-            };
-            if let (Some(source), Some(expected)) =
-                (fresh.get(&v9.to_string()), fresh.get(&row.to_string()))
-            {
-                self.check_conversion(row, source, expected);
+                fresh.insert(row.settings_key(), (row, lockfile));
             }
         }
         fresh
@@ -635,4 +661,15 @@ fn collect_entries(value: &Value, path: &str, entries: &mut BTreeSet<String>) {
             entries.insert(format!("{path} = {value}"));
         }
     }
+}
+
+fn normalized_yaml_for_v11_comparison(lockfile: &str) -> String {
+    let mut parsed = pnpm_lockfile::Lockfile::parse(lockfile, Path::new("pnpm-lock.yaml"))
+        .expect("parse lockfile for v11 comparison")
+        .expect("non-empty lockfile for v11 comparison");
+    parsed.lockfile_version = LockfileFormat::V9.version();
+    if let Some(settings) = &mut parsed.settings {
+        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
+    }
+    parsed.to_yaml_string().expect("serialize normalized lockfile")
 }

@@ -420,10 +420,15 @@ fn repeat_install_compares_injected_project_with_its_dependency_manifest() {
     let injected_foo = injected_lib_deps.join("@pnpm.e2e/foo");
     assert!(injected_foo.exists(), "the injected lib gets its dependency manifest's dependency");
     assert!(injected_lib_deps.join("util").exists(), "the injected lib gets the injected util");
-    let lockfile = std::fs::read_to_string(root_dir.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(
-        lockfile.contains("'@pnpm.e2e/foo': 100.1.0"),
-        "the peer `app` provides wins over lib's own dependency:\n{lockfile}",
+    let injected_foo_manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(injected_foo.join("package.json"))
+            .expect("read injected foo manifest"),
+    )
+    .expect("parse injected foo manifest");
+    assert_eq!(
+        injected_foo_manifest.get("version").and_then(serde_json::Value::as_str),
+        Some("100.1.0"),
+        "the peer `app` provides wins over lib's own dependency: {injected_foo_manifest}",
     );
 
     std::fs::remove_dir_all(temp_dir.path().join("cache")).expect("wipe the metadata cache");

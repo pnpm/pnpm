@@ -63,7 +63,7 @@ fn the_converting_install_links_the_declared_projects() {
 
     assert_success(&output);
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("lockfile written");
-    assert!(lockfile.contains("\n  packages/foo:"), "packages/foo is an importer:\n{lockfile}");
+    assert!(lockfile.contains(r#""packages/foo":"#), "packages/foo is an importer:\n{lockfile}");
 }
 
 #[test]

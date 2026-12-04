@@ -75,13 +75,10 @@ fn write_injected_workspace(workspace: &Path, settings: &str) {
 }
 
 #[test]
-fn the_lockfile_records_resolution_settings_only_when_asked() {
+fn the_lockfile_records_resolution_settings_by_default() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_injected_workspace(&workspace, "");
-    install(&workspace, &["install"]);
-    assert_eq!(recorded(&workspace), ResolutionSettings::default());
 
     let defaults = ResolutionSettings {
         auto_dedupe: Some(false),
@@ -89,7 +86,7 @@ fn the_lockfile_records_resolution_settings_only_when_asked() {
         dedupe_peer_dependents: Some(true),
         link_workspace_packages: Some(Value::Bool(false)),
     };
-    for settings in [V13, RECORDING] {
+    for settings in ["", V13, RECORDING] {
         write_injected_workspace(&workspace, settings);
         install(&workspace, &["install"]);
         assert_eq!(recorded(&workspace), defaults, "{settings}");
@@ -105,7 +102,17 @@ fn a_changed_recorded_setting_re_resolves_the_lockfile() {
     write_injected_workspace(&workspace, RECORDING);
     install(&workspace, &["install"]);
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    assert!(fs::read_to_string(&lockfile_path).unwrap().contains("link:../b"));
+    let initial = crate::_utils::read_lockfile(&lockfile_path);
+    let initial_b = &initial.importers
+        .iter()
+        .find(|(id, _)| *id == "packages/a")
+        .unwrap()
+        .1
+        .dependencies
+        .as_ref()
+        .unwrap()[&"b".parse().unwrap()]
+        .version;
+    assert_eq!(initial_b.to_string(), "link:../b");
 
     write_injected_workspace(&workspace, &format!("{RECORDING}dedupeInjectedDeps: false\n"));
     install(&workspace, &["install"]);
@@ -211,69 +218,39 @@ fn a_frozen_install_of_a_recorded_dedupe_needs_no_further_resolution_with(record
 }
 
 #[test]
-fn a_resolving_install_suggests_recording_auto_dedupe() {
+fn a_resolving_install_records_auto_dedupe_by_default() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_settings(&workspace, "packages:\n  - low\nautoDedupe: true\n").unwrap();
     write_project(&workspace, "low", "100.0.0");
     let output = install(&workspace, &["install"]);
-    assert!(String::from_utf8_lossy(&output.stdout).contains(NOT_RECORDED), "{output:?}");
-
-    write_settings(&workspace, format!("packages:\n  - low\nautoDedupe: true\n{RECORDING}"))
-        .unwrap();
-    let output = install(&workspace, &["install"]);
     assert!(!String::from_utf8_lossy(&output.stdout).contains(NOT_RECORDED), "{output:?}");
+    assert_eq!(recorded(&workspace).auto_dedupe, Some(true));
     drop((root, mock_instance));
 }
 
 #[test]
-fn recording_resolution_settings_rejects_delegated_resolution() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    write_project(&workspace, "low", "100.0.0");
-    for settings in [RECORDING, V13] {
-        write_settings(&workspace, format!("packages:\n  - low\n{settings}")).unwrap();
-        let output = pnpm_at(&workspace)
-            .with_args(["install", "--pnpr-server", "http://127.0.0.1:1", "--lockfile-only"])
-            .output()
-            .unwrap();
-        assert!(!output.status.success(), "{output:?}");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("ERR_PNPM_RESOLUTION_SETTINGS_WITH_PNPR_SERVER"), "{stderr}");
-    }
-    drop((root, npmrc_info));
-}
-
-/// The repeat-install fast path also notices the setting turned on where it
-/// watches no file, here through the environment.
-#[test]
-fn turning_the_setting_on_records_the_settings_on_the_next_install() {
+fn upgrading_a_v9_lockfile_records_the_settings_on_the_next_install() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_injected_workspace(&workspace, "");
     install(&workspace, &["install"]);
-    let output = pnpm_at(&workspace)
-        .with_env("PNPM_CONFIG_LOCKFILE", r#"{"includeResolutionSettings":true}"#)
-        .with_args(["install"])
-        .output()
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let mut legacy = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    legacy.settings.as_mut().unwrap().resolution = ResolutionSettings::default();
+    legacy
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
         .unwrap();
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(recorded(&workspace).dedupe_injected_deps, Some(true));
-    drop((root, mock_instance));
-}
+    assert_eq!(recorded(&workspace), ResolutionSettings::default());
 
-#[test]
-fn switching_to_the_v13_format_records_the_settings() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_injected_workspace(&workspace, "");
     install(&workspace, &["install"]);
-    write_injected_workspace(&workspace, V13);
-    install(&workspace, &["install"]);
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+    let lockfile = fs::read_to_string(&lockfile_path).unwrap();
     assert!(lockfile.contains("13.0"), "{lockfile}");
     assert_eq!(recorded(&workspace).dedupe_injected_deps, Some(true));
     drop((root, mock_instance));

@@ -229,7 +229,7 @@ fn should_refresh_resolution_forces_re_resolution_past_the_frozen_path() {
         "lockfile records the refreshed resolution: {lockfile}",
     );
     assert!(
-        lockfile.contains("specifier: '>=100.0.0 <101'"),
+        lockfile.contains(r#""specifier": ">=100.0.0 <101""#),
         "lockfile records the updated range: {lockfile}",
     );
 
@@ -571,7 +571,7 @@ module.exports = {{
     // fetcher's `canFetch` left behind is the fetcher's, not the resolver's,
     // and committing it would make the lockfile machine-dependent.
     assert!(
-        lockfile.contains("type: custom:vendored") && !lockfile.contains("tarball:"),
+        lockfile.contains(r#""type": "custom:vendored""#) && !lockfile.contains(r#""tarball":"#),
         "the custom resolution is recorded verbatim: {lockfile}",
     );
     assert!(

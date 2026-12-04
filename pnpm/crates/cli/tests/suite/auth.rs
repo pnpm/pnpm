@@ -377,6 +377,13 @@ fn scoped_registry_auth_env_warns_and_uses_configured_auth_for_frozen_verificati
         workspace.join("pnpm-lock.yaml"),
         format!(
             r"lockfileVersion: '9.0'
+settings:
+  autoDedupe: false
+  autoInstallPeers: true
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
+  excludeLinksFromLockfile: false
+  linkWorkspacePackages: false
 importers:
   .:
     dependencies:

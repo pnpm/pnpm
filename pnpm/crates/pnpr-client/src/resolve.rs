@@ -3,6 +3,17 @@ pub(crate) mod applied_policies;
 pub(super) use allowed_picks::assert_allowed_picks;
 pub use applied_policies::AppliedPolicies;
 
+/// Result of [`PnprClient::resolve`].
+#[derive(Debug)]
+#[must_use]
+pub struct ResolveOutcome {
+    /// The resolved lockfile, ready for a headless install.
+    pub lockfile: Lockfile,
+    pub stats: Stats,
+    pub applied_policies: Option<AppliedPolicies>,
+    pub allowed_picks: Vec<String>,
+}
+
 mod allowed_picks;
 
 use super::{
@@ -14,11 +25,9 @@ use super::{
     PnprClient,
     PnprClientError,
     ResolveOptions,
-    ResolveOutcome,
     ResolveProjectsOptions,
     ResolvedPackage,
     Stats,
-    TarballRevision,
     WireViolation,
     build_verify_error,
     hash_object_nullable_with_prefix,
@@ -29,6 +38,7 @@ use super::{
 };
 use applied_policies::assert_applied_policies;
 use futures_util::StreamExt as _;
+use pnpm_lockfile::TarballRevision;
 
 /// Cap on one NDJSON line in a streaming resolve response. Matches the
 /// terminal lockfile frame limit (`32 MiB`) while preventing a server from

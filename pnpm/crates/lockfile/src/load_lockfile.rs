@@ -297,6 +297,15 @@ impl Lockfile {
         Self::parse_as(content, file_path, Shape::OfVersion)
     }
 
+    /// Parse text of a materialized current lockfile (`<install_state_dir>/lock.yaml`),
+    /// which stays peer-suffixed regardless of `lockfileVersion`.
+    pub fn parse_current(
+        content: &str,
+        file_path: &Path,
+    ) -> Result<Option<Self>, LoadLockfileError> {
+        Self::parse_as(content, file_path, Shape::Suffixed)
+    }
+
     fn parse_as(
         content: &str,
         file_path: &Path,
@@ -535,7 +544,9 @@ fn merge_git_branch_lockfiles(
         let (parsed, _) = Lockfile::load_wanted_from_path(&path)?;
         merged_conflict_files += parsed.merged_conflict_files;
         if let Some(branch_lockfile) = parsed.value {
-            merged = merge_lockfile_changes(&merged, &branch_lockfile);
+            if !branch_lockfile.is_empty() {
+                merged = merge_lockfile_changes(&merged, &branch_lockfile);
+            }
             merged_any = true;
         }
     }

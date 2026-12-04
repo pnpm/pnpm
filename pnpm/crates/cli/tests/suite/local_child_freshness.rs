@@ -132,8 +132,8 @@ fn a_local_tarball_child_link_is_resolved_from_the_lockfile_directory() {
         .success();
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("child: link:child"), "lockfile:\n{lockfile}");
-    assert!(lockfile.contains("child-bare: link:child"), "lockfile:\n{lockfile}");
+    assert!(lockfile.contains(r#""child": "link:child""#), "lockfile:\n{lockfile}");
+    assert!(lockfile.contains(r#""child-bare": "link:child""#), "lockfile:\n{lockfile}");
 
     let installed_tarball =
         fs::canonicalize(app.join("node_modules/tpkg")).expect("resolve installed tarball");
@@ -175,7 +175,7 @@ fn a_root_local_tarball_child_keeps_its_path_resolver_shape() {
         .success();
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("child: link:child"), "lockfile:\n{lockfile}");
+    assert!(lockfile.contains(r#""child": "link:child""#), "lockfile:\n{lockfile}");
 }
 
 #[test]
@@ -210,9 +210,14 @@ fn local_directory_children_are_scoped_to_their_parent_directory() {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("first-child: link:packages/first/child"), "lockfile:\n{lockfile}");
-    assert!(lockfile.contains("second-child: link:packages/second/child"), "lockfile:\n{lockfile}");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let has_dep = |alias: &str, target: &str| {
+        crate::_utils::snapshot_dependency_targets(&lockfile, "", alias)
+            .iter()
+            .any(|recorded| recorded == target)
+    };
+    assert!(has_dep("first-child", "link:packages/first/child"), "lockfile:\n{lockfile:#?}");
+    assert!(has_dep("second-child", "link:packages/second/child"), "lockfile:\n{lockfile:#?}");
 
     pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
@@ -256,9 +261,14 @@ fn injected_children_with_the_same_relative_path_stay_apart_across_importers() {
         .assert()
         .success();
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("child: file:first/child"), "lockfile:\n{lockfile}");
-    assert!(lockfile.contains("child: file:second/child"), "lockfile:\n{lockfile}");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let has_dep = |alias: &str, target: &str| {
+        crate::_utils::snapshot_dependency_targets(&lockfile, "", alias)
+            .iter()
+            .any(|recorded| recorded == target)
+    };
+    assert!(has_dep("child", "file:first/child"), "lockfile:\n{lockfile:#?}");
+    assert!(has_dep("child", "file:second/child"), "lockfile:\n{lockfile:#?}");
 
     pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])

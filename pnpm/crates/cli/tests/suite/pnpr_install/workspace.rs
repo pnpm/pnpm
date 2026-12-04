@@ -296,7 +296,7 @@ fn filtered_pnpr_repair_preserves_unselected_metadata() {
     let mut preserved_package_count = 0;
     for (key, metadata) in previous.packages.as_mut().expect("packages") {
         if is_preserved_key(&key.to_string()) {
-            metadata.deprecated = Some("preserve this metadata".to_string());
+            metadata.has_bin = Some(true);
             preserved_package_count += 1;
         }
     }
@@ -311,12 +311,18 @@ fn filtered_pnpr_repair_preserves_unselected_metadata() {
     }
     assert!(preserved_snapshot_count > 0);
     let fresh = selected_only_pnpr_lockfile(previous.clone());
-    let mut broken: serde_json::Value =
-        serde_saphyr::from_str(&serde_saphyr::to_string(&previous).expect("serialize lockfile"))
-            .expect("parse lockfile value");
+    previous
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("save previous lockfile");
+    let mut broken = crate::_utils::parse_lockfile_value(
+        &fs::read_to_string(&lockfile_path).expect("read lockfile"),
+    );
     broken["time"] = serde_json::json!("invalid");
-    fs::write(&lockfile_path, serde_saphyr::to_string(&broken).expect("serialize lockfile"))
-        .expect("write broken lockfile");
+    fs::write(
+        &lockfile_path,
+        serde_json::to_string_pretty(&broken).expect("serialize broken lockfile"),
+    )
+    .expect("write broken lockfile");
     let mut server = mockito::Server::new();
     let (handshake_mock, resolve_mock) = mock_filtered_repair_response(&mut server, &fresh, &[]);
 
@@ -346,9 +352,7 @@ fn filtered_pnpr_repair_preserves_unselected_metadata() {
     assert!(
         preserved_packages
             .iter()
-            .all(|(_, metadata)| {
-                metadata.deprecated.as_deref() == Some("preserve this metadata")
-            }),
+            .all(|(_, metadata)| metadata.has_bin.unwrap_or(false)),
     );
     let preserved_snapshots = repaired.snapshots
         .as_ref()

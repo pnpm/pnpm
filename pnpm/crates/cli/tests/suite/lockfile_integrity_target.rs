@@ -75,7 +75,7 @@ fn switching_the_target_rewrites_every_hash_and_back() {
     assert_eq!(target, IntegrityTarget::Tar);
     assert_ne!(tar, resource);
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("integrityTarget: tar"), "{lockfile}");
+    assert!(lockfile.contains(r#""integrityTarget": "tar""#), "{lockfile}");
 
     // The row the resource's install wrote records the tar it holds, and is
     // reachable under the tar's integrity too.

@@ -98,7 +98,7 @@ fn catalog_workspace_protocol_links_survive_frozen_reinstall() {
             .success();
         let lockfile_path = workspace.join("pnpm-lock.yaml");
         let before = fs::read_to_string(&lockfile_path).expect("read lockfile");
-        let lockfile: Lockfile = serde_saphyr::from_str(&before).expect("parse lockfile");
+        let lockfile = crate::_utils::read_lockfile(&lockfile_path);
         let dependency = &lockfile.importers["packages/app"].dependencies
             .as_ref()
             .expect("app dependencies")[&PkgName::parse(alias).unwrap()];
@@ -165,9 +165,7 @@ fn assert_frozen_install_relinks_excluded_workspace_link(spec: &str, catalog: Op
         .with_arg("install")
         .assert()
         .success();
-    let lockfile_text =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let lockfile: Lockfile = serde_saphyr::from_str(&lockfile_text).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let app = lockfile.importers.get("packages/app").expect("app importer");
     assert!(
         app.dependencies
@@ -375,8 +373,7 @@ fn install_workspace_with_linked_peer(exclude_links_from_lockfile: bool) -> Lock
         .with_arg("--lockfile-only")
         .assert()
         .success();
-    let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
-    let lockfile = serde_saphyr::from_str(&text).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
 
     drop((root, mock_instance));
     lockfile

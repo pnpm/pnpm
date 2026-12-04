@@ -95,7 +95,7 @@ fn saves_types_as_dev_dependencies_with_each_save_target() {
         };
         assert_eq!(result[group]["example"], "^1.0.0");
         let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-        assert!(lockfile.contains("'@types/example':"), "{lockfile}");
+        assert!(lockfile.contains(r#""@types/example":"#), "{lockfile}");
         drop(root);
     }
 }

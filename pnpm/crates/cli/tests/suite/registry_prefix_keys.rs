@@ -713,10 +713,11 @@ fn keys_qualified_by_a_prefix_of_the_default_registry_are_re_keyed() {
     let lockfile_path = workspace.join(Lockfile::FILE_NAME);
     let written = fs::read_to_string(&lockfile_path).expect("read lockfile");
     let qualified = written
-        .replace("foobar@100.0.0'", "foobar@work:100.0.0'")
-        .replace("foo@100.1.0'", "foo@work:100.1.0'")
-        .replace("version: 100.", "version: work:100.")
-        .replace("foo': 100.1.0", "foo': work:100.1.0");
+        .replace(r#""@pnpm.e2e/foobar@100.0.0":"#, r#""@pnpm.e2e/foobar@work:100.0.0":"#)
+        .replace(r#""@pnpm.e2e/foo@100.1.0":"#, r#""@pnpm.e2e/foo@work:100.1.0":"#)
+        .replace(r#""version": "100."#, r#""version": "work:100."#)
+        .replace(r#""@pnpm.e2e/foobar": "100.0.0""#, r#""@pnpm.e2e/foobar": "work:100.0.0""#)
+        .replace(r#""@pnpm.e2e/foo": "100.1.0""#, r#""@pnpm.e2e/foo": "work:100.1.0""#);
     fs::write(&lockfile_path, &qualified).expect("write lockfile");
     assert_eq!(package_keys(&lockfile(&workspace), CHILD), ["@pnpm.e2e/foo@work:100.1.0"]);
 

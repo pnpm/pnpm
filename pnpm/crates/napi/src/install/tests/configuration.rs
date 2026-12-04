@@ -129,8 +129,7 @@ fn resolved_config_applies_lockfile_format() {
 
     for (lockfile_format, expected) in [
         (Some("v13"), pnpm_lockfile::LockfileFormat::V13),
-        (Some("v9"), pnpm_lockfile::LockfileFormat::V9),
-        (None, pnpm_lockfile::LockfileFormat::V9),
+        (None, pnpm_lockfile::LockfileFormat::V13),
     ] {
         let mut options = install_options();
         options.lockfile_format = lockfile_format.map(str::to_string);
@@ -141,12 +140,14 @@ fn resolved_config_applies_lockfile_format() {
 
 #[test]
 fn an_unknown_lockfile_format_is_rejected() {
-    let mut options = install_options();
-    options.lockfile_format = Some("v10".to_string());
-    let Err(error) = build_overlay(&options, false) else {
-        panic!(r#"lockfileFormat "v10" must be rejected"#);
-    };
-    assert!(error.reason.contains("invalid lockfileFormat"), "{}", error.reason);
+    for value in ["v9", "v10"] {
+        let mut options = install_options();
+        options.lockfile_format = Some(value.to_string());
+        let Err(error) = build_overlay(&options, false) else {
+            panic!("lockfileFormat {value:?} must be rejected");
+        };
+        assert!(error.reason.contains("invalid lockfileFormat"), "{}", error.reason);
+    }
 }
 
 #[test]

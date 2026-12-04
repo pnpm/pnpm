@@ -57,17 +57,17 @@ fn write_manifest(workspace: &Path, dependencies: &str) {
 
 /// The stamped `lockfileVersion` of the workspace's lockfile.
 fn lockfile_version(workspace: &Path) -> String {
-    let text = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&text)
-        .unwrap_or_else(|error| panic!("parse pnpm-lock.yaml: {error}\n{text}"));
+    let lockfile = Lockfile::load_wanted_from_dir(workspace)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", workspace.display()))
+        .expect("pnpm-lock.yaml exists");
     lockfile.lockfile_version.to_string()
 }
 
 /// The lockfile's recorded `(specifier, version)` for a root dependency.
 fn lockfile_entry(workspace: &Path, alias: &str) -> Option<(String, String)> {
-    let text = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&text)
-        .unwrap_or_else(|error| panic!("parse pnpm-lock.yaml: {error}\n{text}"));
+    let lockfile = Lockfile::load_wanted_from_dir(workspace)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", workspace.display()))
+        .expect("pnpm-lock.yaml exists");
     let alias: PkgName = alias.parse().expect("parse alias");
     let entry = lockfile.importers
         .get(Lockfile::ROOT_IMPORTER_KEY)?
@@ -88,10 +88,7 @@ fn install_records_a_plain_named_registry_dependency() {
         lockfile_entry(&workspace, "@pnpm.e2e/foo"),
         Some(("work:1.0.0".to_string(), "work:1.0.0".to_string())),
     );
-    // Registry-qualified keys are additive, so recording one must not move
-    // the lockfile format: an older pnpm reading this file gates on the major
-    // and would reject anything outside 9.x outright.
-    assert_eq!(lockfile_version(&workspace), "9.0");
+    assert_eq!(lockfile_version(&workspace), "13.0");
 
     drop((root, anchor));
 }
@@ -110,7 +107,7 @@ fn frozen_install_replays_a_registry_qualified_lockfile() {
         lockfile_entry(&workspace, "@pnpm.e2e/foo"),
         Some(("work:1.0.0".to_string(), "work:1.0.0".to_string())),
     );
-    assert_eq!(lockfile_version(&workspace), "9.0");
+    assert_eq!(lockfile_version(&workspace), "13.0");
 
     drop((root, anchor));
 }

@@ -28,14 +28,19 @@ fn injected_peer_only_importer_keeps_its_preferred_version() {
         for initial in
             [InitialProvider::Declared, InitialProvider::Added, InitialProvider::OlderPin]
         {
-            let v12 = check_repeated_installs(None, "v9", auto_dedupe, initial);
-            check_repeated_installs(None, "v13", auto_dedupe, initial);
+            let v13 = check_repeated_installs(None, "v13", auto_dedupe, initial);
             if let Some(bundle) = read_v11_bundle_path()
                 && !auto_dedupe
             {
                 let v11 = check_repeated_installs(Some(&bundle), "v9", auto_dedupe, initial);
-                dbg!(&v11, &v12);
-                assert_eq!(v11, v12, "autoDedupe={auto_dedupe}, initial={initial:?}");
+                assert_eq!(
+                    v11.importers, v13.importers,
+                    "autoDedupe={auto_dedupe}, initial={initial:?}",
+                );
+                assert_eq!(
+                    v11.snapshots, v13.snapshots,
+                    "autoDedupe={auto_dedupe}, initial={initial:?}",
+                );
             }
         }
     }
@@ -142,12 +147,11 @@ fn write_consumer(fixture: &WorkspaceFixture, directory: &str, specifier: &str) 
 
 #[test]
 fn adding_a_cyclic_provider_keeps_injected_peers_stable() {
-    let v12 = check_cyclic_provider(None, "v9");
-    check_cyclic_provider(None, "v13");
+    let v13 = check_cyclic_provider(None, "v13");
     if let Some(bundle) = read_v11_bundle_path() {
         let v11 = check_cyclic_provider(Some(&bundle), "v9");
-        dbg!(&v11, &v12);
-        assert_eq!(v11, v12);
+        assert_eq!(v11.importers, v13.importers);
+        assert_eq!(v11.snapshots, v13.snapshots);
     }
 }
 

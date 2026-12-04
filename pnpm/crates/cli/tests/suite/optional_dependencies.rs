@@ -31,9 +31,7 @@ fn is_absent(path: &Path) -> bool {
 }
 
 fn read_wanted_lockfile(workspace: &Path) -> Lockfile {
-    let text =
-        fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-    serde_saphyr::from_str(&text).expect("parse pnpm-lock.yaml")
+    crate::_utils::read_lockfile(&workspace.join(Lockfile::FILE_NAME))
 }
 
 fn read_skipped(workspace: &Path) -> Vec<String> {
@@ -137,7 +135,7 @@ fn remove_optional_dependency_whose_build_failed() {
         let lockfile_text =
             fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
         assert!(
-            lockfile_text.contains("'@pnpm.e2e/failing-postinstall'"),
+            lockfile_text.contains(r#""@pnpm.e2e/failing-postinstall""#),
             "the lockfile must still record the optional dependency:\n{lockfile_text}",
         );
 
@@ -215,16 +213,15 @@ fn skip_failing_optional_peer_dependencies() {
         .assert()
         .success();
 
-    let lockfile_text =
-        fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-    assert!(
-        lockfile_text.contains(
-            "@pnpm.e2e/pkg-with-failing-optional-peer@1.0.0(@pnpm.e2e/pkg-with-failing-postinstall@1.0.0)"
-        ),
-        "the failing optional peer must be resolved into the dependent's snapshot key:\n{lockfile_text}",
-    );
     let lockfile = read_wanted_lockfile(&workspace);
     let snapshots = lockfile.snapshots.as_ref().expect("lockfile has snapshots");
+    assert!(
+        snapshots.keys().any(|key| {
+            key.to_string()
+                == "@pnpm.e2e/pkg-with-failing-optional-peer@1.0.0(@pnpm.e2e/pkg-with-failing-postinstall@1.0.0)"
+        }),
+        "the failing optional peer must be resolved into the dependent's snapshot key:\n{lockfile:#?}",
+    );
     let failing_postinstall = snapshots
         .iter()
         .find(|(key, _)| key.to_string() == "@pnpm.e2e/pkg-with-failing-postinstall@1.0.0")
@@ -347,12 +344,13 @@ fn frozen_install_warns_about_an_optional_dependency_that_cannot_be_fetched() {
         .success();
     let lockfile_path = workspace.join(Lockfile::FILE_NAME);
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let (before, after) = lockfile.split_once("  is-positive@1.0.0:\n").expect("is-positive entry");
+    let (before, after) =
+        lockfile.split_once(r#""is-positive@1.0.0":"#).expect("is-positive entry");
     let integrity_start = after.find("sha512-").expect("is-positive integrity");
     let integrity_end =
-        integrity_start + after[integrity_start..].find('}').expect("integrity end");
+        integrity_start + after[integrity_start..].find('"').expect("integrity end");
     let corrupted = format!(
-        "{before}  is-positive@1.0.0:\n{}sha512-{}=={}",
+        r#"{before}"is-positive@1.0.0":{}sha512-{}=={}"#,
         &after[..integrity_start],
         "A".repeat(86),
         &after[integrity_end..],
@@ -814,12 +812,12 @@ fn headless_install_skips_unfetchable_optional_dependency() {
     // already-verified copy would satisfy the install without a fetch.
     let lockfile_path = workspace.join(Lockfile::FILE_NAME);
     let lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let foo_header = "'@pnpm.e2e/foo@100.0.0':";
+    let foo_header = r#""@pnpm.e2e/foo@100.0.0":"#;
     let foo_at = lockfile_text.find(foo_header).expect("lockfile records the optional");
     let integrity_at =
         foo_at + lockfile_text[foo_at..].find("sha512-").expect("optional has an integrity");
     let integrity_end =
-        integrity_at + lockfile_text[integrity_at..].find('}').expect("integrity value ends");
+        integrity_at + lockfile_text[integrity_at..].find('"').expect("integrity value ends");
     let mut corrupted = lockfile_text.clone();
     corrupted.replace_range(integrity_at..integrity_end, &format!("sha512-{}==", "A".repeat(86)));
     assert_ne!(corrupted, lockfile_text);

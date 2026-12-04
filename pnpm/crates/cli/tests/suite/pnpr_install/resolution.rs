@@ -185,8 +185,14 @@ fn patched_dependencies_resolve_via_pnpr() {
     assert!(installed.contains("// patched"));
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     eprintln!("LOCKFILE:\n{lockfile}\n");
-    assert!(lockfile.contains("patchedDependencies:"));
-    assert!(lockfile.contains("patch_hash="));
+    assert!(lockfile.contains(r#""patchedDependencies":"#), "{lockfile}");
+    let parsed = read_workspace_lockfile(&workspace);
+    assert!(
+        parsed.patched_dependencies
+            .as_ref()
+            .is_some_and(|patches| patches.contains_key("is-positive@1.0.0")),
+        "missing patchedDependencies entry: {parsed:?}",
+    );
 
     drop((root, mock_instance));
 }
@@ -223,8 +229,8 @@ fn package_extensions_resolve_via_pnpr() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     eprintln!("LOCKFILE:\n{lockfile}\n");
-    assert!(lockfile.contains("packageExtensionsChecksum:"));
-    assert!(lockfile.contains("is-negative: 1.0.0"));
+    assert!(lockfile.contains(r#""packageExtensionsChecksum":"#), "{lockfile}");
+    assert!(lockfile.contains(r#""is-negative": "1.0.0""#), "{lockfile}");
     assert!(
         workspace.join("node_modules/.pnpm/is-positive@1.0.0/node_modules/is-negative").exists(),
     );
@@ -267,8 +273,15 @@ fn add_missing_peer_types_resolves_via_pnpr() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     eprintln!("LOCKFILE:\n{lockfile}\n");
-    assert!(lockfile.contains("addMissingPeerTypes: true"));
-    assert!(lockfile.contains("(@types/pnpm.e2e__peer-a@1.0.0)"));
+    assert!(lockfile.contains(r#""addMissingPeerTypes": true"#), "{lockfile}");
+    let parsed = read_workspace_lockfile(&workspace);
+    assert!(
+        parsed.snapshots
+            .iter()
+            .flatten()
+            .any(|(key, _)| key.to_string().contains("(@types/pnpm.e2e__peer-a@1.0.0)")),
+        "expected @types/pnpm.e2e__peer-a peer binding in {parsed:?}",
+    );
 
     drop((root, mock_instance));
 }
@@ -347,7 +360,7 @@ fn assert_resolved_locally(output: &std::process::Output, workspace: &Path) {
     assert!(combined.contains("Resolving dependencies locally"), "{combined}");
     assert!(workspace.join("node_modules/.pnpm/@foo+no-deps@1.0.0").exists());
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("'@foo/no-deps@1.0.0'"), "{lockfile}");
+    assert!(lockfile.contains(r#""@foo/no-deps@1.0.0""#), "{lockfile}");
 }
 
 #[test]
@@ -444,11 +457,15 @@ fn install_via_pnpr_preserves_the_lockfiles_time_section() {
     // Appended as text: saving would prune the transitive entry before
     // the install under test ever sees it.
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut recorded = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    recorded.push_str(
-        "\ntime:\n  '@foo/has-dep-from-same-scope@1.0.0': '2024-01-01T00:00:00.000Z'\n  '@foo/no-deps@1.0.0': '2024-01-02T00:00:00.000Z'\n",
+    let mut recorded = crate::_utils::parse_lockfile_value(
+        &fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"),
     );
-    fs::write(&lockfile_path, recorded).expect("record publish dates in pnpm-lock.yaml");
+    recorded["time"] = serde_json::json!({
+        "@foo/has-dep-from-same-scope@1.0.0": "2024-01-01T00:00:00.000Z",
+        "@foo/no-deps@1.0.0": "2024-01-02T00:00:00.000Z",
+    });
+    fs::write(&lockfile_path, serde_json::to_string_pretty(&recorded).expect("serialize"))
+        .expect("record publish dates in pnpm-lock.yaml");
 
     // A new dependency is what sends the second install back through the
     // server rather than short-circuiting on the lockfile it just wrote.

@@ -143,6 +143,10 @@ pub(super) fn resolution_settings(
         dependency_graph: pnpm_pnpr_client::DependencyGraphSettings {
             inject_workspace_packages: config.inject_workspace_packages,
             dedupe_injected_deps: (!config.dedupe_injected_deps).then_some(false),
+            dedupe_peer_dependents: (!config.dedupe_peer_dependents).then_some(false),
+            link_workspace_packages: (config.link_workspace_packages
+                != pnpm_config::LinkWorkspacePackages::Off)
+                .then_some(config.link_workspace_packages),
             ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
             block_exotic_subdeps: config.block_exotic_subdeps,
         },

@@ -58,7 +58,7 @@ pub struct InstallOptions {
     pub frozen_lockfile: Option<bool>,
     pub prefer_frozen_lockfile: Option<bool>,
     /// `lockfileFormat`: the format the wanted lockfile is written in:
-    /// `"v9"` or the experimental `"v13"`. The `lockfile.format` setting.
+    /// `"v13"`. The `lockfile.format` setting.
     pub lockfile_format: Option<String>,
     pub prefer_offline: Option<bool>,
     pub offline: Option<bool>,

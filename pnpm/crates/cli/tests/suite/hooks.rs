@@ -628,7 +628,7 @@ fn fetch_ignore_pnpmfile_skips_update_config() {
     clear_hook_marker(&workspace);
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    assert!(lockfile.contains("pnpmfileChecksum:"), "the install records the pnpmfile");
+    assert!(lockfile.contains(r#""pnpmfileChecksum":"#), "the install records the pnpmfile");
 
     pacquet_in(&workspace)
         .with_args(["fetch", "--ignore-pnpmfile"])

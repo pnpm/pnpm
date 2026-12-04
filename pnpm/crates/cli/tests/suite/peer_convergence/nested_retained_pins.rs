@@ -1,6 +1,6 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
+    normalize_for_v11_comparison,
     registry_from_manifests,
 };
 use crate::_utils::{
@@ -33,7 +33,7 @@ fn nested_peer_rebinds_consistently_after_another_project_adds_a_provider() {
                     json!({"name":"nested","version":"2.0.0"}),
                 ],
             );
-            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {peers_suffix_max_length}\nlockfile:\n  format: v9\n"));
+            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {peers_suffix_max_length}\n"));
             fixture.write_root_manifest(
                 "root",
                 ManifestDeps { prod: &[("consumer", "1.0.0")], ..Default::default() },
@@ -59,7 +59,7 @@ fn nested_peer_rebinds_consistently_after_another_project_adds_a_provider() {
                 changed,
                 Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap(),
             );
-            let normalized = normalize_registry_origin(changed, &fixture);
+            let normalized = normalize_for_v11_comparison(changed, &fixture);
             if let Some(expected) = &expected {
                 assert_eq!(expected, &normalized);
             }

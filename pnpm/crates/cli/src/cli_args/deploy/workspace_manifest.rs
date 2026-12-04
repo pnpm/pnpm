@@ -113,7 +113,7 @@ impl DeployLockfileSettings {
             manifest.insert("lockfileIncludeTarballUrl".to_string(), Value::Bool(true));
         }
         let mut lockfile_settings = Map::new();
-        if self.format != pnpm_lockfile::LockfileFormat::V9 {
+        if self.format != pnpm_lockfile::LockfileFormat::default() {
             lockfile_settings.insert("format".to_string(), serde_json::json!(self.format));
         }
         if self.integrity_target != pnpm_lockfile::IntegrityTarget::Resource {

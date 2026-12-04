@@ -780,7 +780,8 @@ async fn fresh_install_applies_package_extensions_to_dependency_manifest() {
 
     let lockfile_path = dirs.path().join(Lockfile::FILE_NAME);
     let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let lockfile: Lockfile = serde_saphyr::from_str(&content).expect("parse fresh lockfile");
+    let lockfile: Lockfile =
+        Lockfile::parse(&content, &lockfile_path).expect("parse fresh lockfile").expect("lockfile");
 
     let packages = lockfile.packages.as_ref().expect("packages map populated");
     let pkg_key: pnpm_lockfile::PackageKey = "@pnpm.e2e/hello-world-js-bin@1.0.0".parse().unwrap();

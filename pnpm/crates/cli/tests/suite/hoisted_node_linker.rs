@@ -1046,9 +1046,7 @@ fn package_that_is_peer_dependency_of_itself() {
         .success();
     assert!(workspace.join("node_modules/@pnpm.e2e/peer-of-itself").exists());
 
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    let lockfile: pnpm_lockfile::Lockfile =
-        serde_saphyr::from_str(&lockfile).expect("parse pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let packages = lockfile.packages.expect("lockfile has a packages section");
     let (_, metadata) = packages
         .iter()

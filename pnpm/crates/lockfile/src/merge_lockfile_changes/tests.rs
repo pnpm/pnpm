@@ -309,6 +309,28 @@ fn a_merged_lockfile_records_no_resolution_settings() {
 }
 
 #[test]
+fn merged_resolution_settings_stay_only_when_all_graph_settings_agree() {
+    let base = OURS.replacen(
+        "importers:",
+        "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  autoDedupe: false\n  dedupePeerDependents: true\nimporters:",
+        1,
+    );
+    let same = THEIRS.replacen(
+        "importers:",
+        "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  autoDedupe: false\n  dedupePeerDependents: true\nimporters:",
+        1,
+    );
+    let matching = merged(&base, &same).settings.unwrap();
+    assert_eq!(matching.resolution.auto_dedupe, Some(false));
+    assert_eq!(matching.resolution.dedupe_peer_dependents, Some(true));
+
+    let different_peer_policy =
+        base.replacen("autoInstallPeers: true", "autoInstallPeers: false", 1);
+    let mismatched = merged(&base, &different_peer_policy).settings.unwrap();
+    assert_eq!(mismatched.resolution, crate::ResolutionSettings::default());
+}
+
+#[test]
 fn merged_platform_coverage_requires_resolution_only_when_the_sides_differ() {
     let linux = OURS.replacen("importers:", "settings:\n  autoInstallPeers: true\n  excludeLinksFromLockfile: false\n  resolvePlatforms: [linux-x64]\nimporters:", 1);
     let mac = linux.replace("[linux-x64]", "[darwin-arm64]");

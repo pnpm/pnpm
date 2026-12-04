@@ -24,7 +24,6 @@ use assert_cmd::assert::OutputAssertExt;
 fn publicly_hoisted_workspace_package_bin_lands_in_root_bin_dir() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -59,7 +58,7 @@ fn publicly_hoisted_workspace_package_bin_lands_in_root_bin_dir() {
     fs::write(pkg_dir.join("cli.js"), "#!/usr/bin/env node\nconsole.log('local-foo')\n")
         .expect("write packages/foo/cli.js");
 
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     pacquet
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -88,7 +87,6 @@ fn publicly_hoisted_workspace_package_bin_lands_in_root_bin_dir() {
 pub(super) fn workspace_hoist_walks_every_importer() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -123,7 +121,7 @@ pub(super) fn workspace_hoist_walks_every_importer() {
     )
     .expect("write packages/foo/package.json");
 
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     pacquet
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -158,7 +156,6 @@ pub(super) fn hoist_workspace_packages_links_projects_by_name() {
     for enabled in [true, false] {
         let CommandTempCwd {
             pacquet,
-            pnpm,
             root,
             workspace,
             npmrc_info,
@@ -190,7 +187,7 @@ pub(super) fn hoist_workspace_packages_links_projects_by_name() {
         )
         .expect("write packages/foo/package.json");
 
-        generate_lockfile(pnpm);
+        generate_lockfile(pacquet_in(&workspace));
         pacquet
             .with_args(["install", "--frozen-lockfile"])
             .assert()
@@ -863,7 +860,6 @@ fn hoisted_node_linker_links_workspace_projects_into_root() {
     for enabled in [true, false] {
         let CommandTempCwd {
             pacquet,
-            pnpm,
             root,
             workspace,
             npmrc_info,
@@ -911,7 +907,7 @@ fn hoisted_node_linker_links_workspace_projects_into_root() {
         )
         .expect("write packages/shadowed/package.json");
 
-        generate_lockfile(pnpm);
+        generate_lockfile(pacquet_in(&workspace));
         pacquet
             .with_args(["install", "--frozen-lockfile"])
             .assert()

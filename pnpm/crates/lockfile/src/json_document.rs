@@ -5,13 +5,14 @@
 use serde::de::DeserializeOwned;
 
 /// Whether the document is written as JSON rather than YAML block style.
-pub(crate) fn is_json_document(document: &str) -> bool {
+#[must_use]
+pub fn is_json_document(document: &str) -> bool {
     document.trim_start().starts_with('{')
 }
 
 /// The document parsed as JSON, with a trailing comma allowed after the last
 /// entry of a collection, as the next format writes.
-pub(crate) fn from_json_str<Document: DeserializeOwned>(
+pub fn from_json_str<Document: DeserializeOwned>(
     document: &str,
 ) -> Result<Document, serde_json::Error> {
     let mut bytes = document.as_bytes().to_vec();

@@ -3,6 +3,10 @@ lockfileVersion: '9.0'
 settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
+  autoDedupe: false
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
+  linkWorkspacePackages: false
 
 importers:
 

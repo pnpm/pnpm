@@ -45,13 +45,6 @@ pub(super) struct AutoDedupeWithPnpr;
 
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(
-    "Recording resolution settings in the lockfile requires local dependency resolution. Remove pnprServer, or set lockfile.includeResolutionSettings to false and lockfile.format to v9."
-)]
-#[diagnostic(code(ERR_PNPM_RESOLUTION_SETTINGS_WITH_PNPR_SERVER))]
-pub(super) struct ResolutionSettingsWithPnpr;
-
-#[derive(Debug, Display, Error, Diagnostic)]
-#[display(
     "Pinning tar hashes in the lockfile requires local dependency resolution. Remove pnprServer or remove lockfile.integrityTarget."
 )]
 #[diagnostic(code(ERR_PNPM_INTEGRITY_TARGET_WITH_PNPR_SERVER))]
@@ -63,9 +56,6 @@ pub(super) fn validate_pnpr_config(
 ) -> miette::Result<()> {
     if config.auto_dedupe && !frozen {
         return Err(AutoDedupeWithPnpr.into());
-    }
-    if config.lockfile_records_resolution_settings() && !frozen {
-        return Err(ResolutionSettingsWithPnpr.into());
     }
     if config.lockfile_integrity_target != pnpm_lockfile::IntegrityTarget::Resource && !frozen {
         return Err(IntegrityTargetWithPnpr.into());

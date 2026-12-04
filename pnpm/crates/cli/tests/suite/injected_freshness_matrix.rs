@@ -35,6 +35,11 @@ use std::{
     },
 };
 
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileFormat,
+    ResolutionSettings,
+};
 use serde_json::{
     Value,
     json,
@@ -296,6 +301,25 @@ impl Scenario {
     }
 }
 
+fn normalize_lockfiles_for_v11(lockfiles: BTreeMap<String, String>) -> BTreeMap<String, Lockfile> {
+    lockfiles
+        .into_iter()
+        .map(|(path, text)| {
+            let mut lockfile = Lockfile::parse(&text, Path::new(&path))
+                .expect("parse lockfile")
+                .expect("non-empty lockfile");
+            lockfile.lockfile_version = LockfileFormat::V9.version();
+            if let Some(settings) = &mut lockfile.settings {
+                settings.resolution = ResolutionSettings::default();
+            }
+            for package in lockfile.packages.iter_mut().flat_map(|packages| packages.values_mut()) {
+                package.specifiers = None;
+            }
+            (path, lockfile)
+        })
+        .collect()
+}
+
 fn check(layout: Layout, edit: Edit, filter: &[&str]) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&[]);
@@ -353,10 +377,12 @@ fn check(layout: Layout, edit: Edit, filter: &[&str]) {
         && !matches!(edit, Edit::CatalogFileChild)
         && let Some(bundle) = read_v11_bundle_path()
     {
-        let v11_expected = scenario.resolved_from_scratch(Some(&bundle));
+        let v11_expected =
+            normalize_lockfiles_for_v11(scenario.resolved_from_scratch(Some(&bundle)));
         assert_eq!(
-            actual, v11_expected,
-            "{layout:?}, {edit:?}: the v12 lockfiles differ from a v11 resolution from scratch",
+            normalize_lockfiles_for_v11(actual),
+            v11_expected,
+            "{layout:?}, {edit:?}: the v13 lockfiles differ from a v11 resolution from scratch",
         );
     }
 }
@@ -620,14 +646,6 @@ fn recorded_directory_specs_accept_deduplicated_optional_peer_also_in_dependenci
         }),
     );
     fixture.run(["install", "--lockfile-only"]);
-    let frozen =
-        fixture.command_at(&fixture.workspace, ["install", "--lockfile-only", "--frozen-lockfile"]);
-    assert!(
-        !frozen.status.success(),
-        "the legacy check cannot recover the children owner's peer split",
-    );
-    fixture.append_workspace_yaml("lockfile:\n  format: v13\n");
-    fixture.run(["install", "--lockfile-only", "--no-frozen-lockfile"]);
     let frozen =
         fixture.command_at(&fixture.workspace, ["install", "--lockfile-only", "--frozen-lockfile"]);
     assert_success(&frozen);

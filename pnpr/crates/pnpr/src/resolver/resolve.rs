@@ -434,6 +434,9 @@ fn check_frozen_settings(
     lockfile: &Lockfile,
 ) -> Option<()> {
     let no_catalogs = Catalogs::new();
+    let resolution_settings = lockfile
+        .is_next_format()
+        .then(|| pnpm_package_manager::recorded_resolution_settings(config));
     check_lockfile_settings(
         lockfile,
         LockfileSettingsCheck {
@@ -453,7 +456,7 @@ fn check_frozen_settings(
                 inject_workspace_packages: config.inject_workspace_packages,
                 peers_suffix_max_length: config.peers_suffix_max_length,
                 pnpmfile_checksum: PnpmfileChecksumCheck::Skip,
-                resolution_settings: None,
+                resolution_settings: resolution_settings.as_ref(),
             },
         },
     )

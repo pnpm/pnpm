@@ -38,6 +38,16 @@ fn rewrite_patch_hash_segments(workspace: &Path, patch_hash: &str, replacement: 
     );
 }
 
+fn save_wanted_lockfile_as_v9(workspace: &Path) {
+    read_wanted_lockfile(workspace)
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &workspace.join("pnpm-lock.yaml"),
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .expect("save v9 lockfile");
+}
+
 fn rewrite_lockfile_patch_hash_segments(lockfile_path: &Path, patch_hash: &str, replacement: &str) {
     let text = fs::read_to_string(lockfile_path).expect("read the lockfile");
     let rewritten = text.replace(&format!("(patch_hash={patch_hash})"), replacement);
@@ -376,14 +386,16 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
-    let pnpm_10_text = lockfile_text.replace(
+    let v13_lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    save_wanted_lockfile_as_v9(&workspace);
+    let v9_lockfile_text = fs::read_to_string(&lockfile_path).expect("read v9 pnpm-lock.yaml");
+    let pnpm_10_text = v9_lockfile_text.replace(
         &format!("  is-positive@1.0.0: {patch_hash}\n"),
         &format!(
             "  is-positive@1.0.0:\n    hash: {patch_hash}\n    path: patches/is-positive@1.0.0.patch\n",
         ),
     );
-    assert_ne!(pnpm_10_text, lockfile_text, "lockfile: {lockfile_text}");
+    assert_ne!(pnpm_10_text, v9_lockfile_text, "lockfile: {v9_lockfile_text}");
     fs::write(&lockfile_path, &pnpm_10_text).expect("write the pnpm 10 lockfile");
 
     remove_dir_if_exists(&workspace.join("node_modules"));
@@ -409,7 +421,7 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
     let rewritten = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     assert_eq!(
         rewritten,
-        lockfile_text.replace(&patch_hash, &edited_hash),
+        v13_lockfile_text.replace(&patch_hash, &edited_hash),
         "an install that rewrites the lockfile normalizes the entry to the bare hash",
     );
 
@@ -768,6 +780,7 @@ fn an_install_repairs_stale_patch_hash_dep_paths() {
     let (root, workspace, npmrc_info) =
         setup_configured_patch("is-positive@1.0.0", "is-positive@1.0.0.patch");
     pacquet(&workspace, ["install", "--reporter=silent"]).assert().success();
+    save_wanted_lockfile_as_v9(&workspace);
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     rewrite_patch_hash_segments(&workspace, &patch_hash, STALE_PATCH_HASH_SEGMENT);
@@ -793,6 +806,7 @@ fn a_frozen_install_rejects_stale_patch_hash_dep_paths() {
     let (root, workspace, npmrc_info) =
         setup_configured_patch("is-positive@1.0.0", "is-positive@1.0.0.patch");
     pacquet(&workspace, ["install", "--reporter=silent"]).assert().success();
+    save_wanted_lockfile_as_v9(&workspace);
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     rewrite_patch_hash_segments(&workspace, &patch_hash, STALE_PATCH_HASH_SEGMENT);
@@ -815,6 +829,7 @@ fn a_frozen_install_rejects_dep_paths_missing_their_patch_hash() {
     let (root, workspace, npmrc_info) =
         setup_configured_patch("is-positive@1.0.0", "is-positive@1.0.0.patch");
     pacquet(&workspace, ["install", "--reporter=silent"]).assert().success();
+    save_wanted_lockfile_as_v9(&workspace);
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     rewrite_patch_hash_segments(&workspace, &patch_hash, "");
@@ -841,6 +856,7 @@ fn verify_deps_before_run_rejects_stale_patch_hash_dep_paths() {
     let (root, workspace, npmrc_info) =
         setup_configured_patch("is-positive@1.0.0", "is-positive@1.0.0.patch");
     pacquet(&workspace, ["install", "--reporter=silent"]).assert().success();
+    save_wanted_lockfile_as_v9(&workspace);
 
     let patch_hash = patch_file_hash(&workspace, "is-positive@1.0.0.patch");
     rewrite_patch_hash_segments(&workspace, &patch_hash, STALE_PATCH_HASH_SEGMENT);

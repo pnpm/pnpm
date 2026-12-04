@@ -26,8 +26,6 @@ use std::{
 #[test]
 fn install_writes_the_v13_lockfile_and_a_frozen_install_reads_it() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
-    fs::write(workspace.join("pnpm-workspace.yaml"), "lockfile:\n  format: v13\n")
-        .expect("write pnpm-workspace.yaml");
     let manifest = json!({
         "name": "v13-project",
         "version": "0.0.0",
@@ -86,19 +84,40 @@ fn local_packages_with_an_ordinary_alias_of_a_peer_write_v13() {
         let config = workspace.join("pnpm-workspace.yaml");
         let peer_settings = "autoInstallPeers: false\ndedupePeers: true\n";
         fs::write(&config, peer_settings).expect("write peer settings");
-        let v9 = install_and_read_lockfile(&workspace);
+        let fresh = install_and_read_lockfile(&workspace);
         let lockfile_path = workspace.join("pnpm-lock.yaml");
-        fs::remove_file(&lockfile_path).expect("remove the v9 lockfile");
-        fs::write(&config, format!("{peer_settings}lockfile:\n  format: v13\n"))
-            .expect("select v13 format");
-
-        let v13 = install_and_read_lockfile(&workspace);
-        let lockfile = fs::read_to_string(lockfile_path).expect("read lockfile text");
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile text");
         assert!(lockfile.contains(r#""lockfileVersion": "13.0""#), "{lockfile}");
-        assert_eq!(v13.importers, v9.importers, "{specifier}");
-        assert_eq!(v13.snapshots, v9.snapshots, "{specifier}");
+
+        let mut v9 = fresh.clone();
+        v9.settings.as_mut().unwrap().resolution = pnpm_lockfile::ResolutionSettings::default();
+        v9.save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .expect("write v9 lockfile");
+
+        let converted = install_and_read_lockfile(&workspace);
+        let converted_text = fs::read_to_string(lockfile_path).expect("read lockfile text");
+        assert!(converted_text.contains(r#""lockfileVersion": "13.0""#), "{converted_text}");
+        assert_eq!(converted.importers, fresh.importers, "{specifier}");
+        assert_eq!(converted.snapshots, fresh.snapshots, "{specifier}");
         drop(root);
     }
+}
+
+#[test]
+fn rejects_v9_lockfile_format_in_workspace_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "lockfile:\n  format: v9\n").unwrap();
+    write_manifest_value(&workspace, &json!({ "name": "v9-rejected" }));
+    let output = pacquet_in(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .output()
+        .expect("run install with v9 format");
+    assert!(!output.status.success(), "{output:?}");
+    drop(root);
 }
 
 #[test]
@@ -108,30 +127,36 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
     fs::create_dir(&local).unwrap();
     write_manifest_value(&local, &json!({"name": "local", "version": "1.0.0"}));
     write_manifest_value(&workspace, &json!({"dependencies": {"local": "file:local"}}));
-    for format in ["v13", "v9", "v13"] {
-        fs::write(
-            workspace.join("pnpm-workspace.yaml"),
-            format!("lockfile:\n  format: {format}\n"),
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
+
+    pacquet_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let parsed = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    parsed
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
         )
         .unwrap();
-        pacquet_in(&workspace)
-            .with_arg("install")
-            .assert()
-            .success();
-        let text = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-        assert_eq!(
-            records_directory_inputs(&text, &workspace.join("pnpm-lock.yaml")),
-            format == "v13",
-            "{text}",
-        );
-        if format == "v9" {
-            assert!(text.starts_with("lockfileVersion: '9.0'"), "{text}");
-        }
-        pacquet_in(&workspace)
-            .with_args(["dedupe", "--check"])
-            .assert()
-            .success();
-    }
+    let v9_text = fs::read_to_string(&lockfile_path).unwrap();
+    assert!(!records_directory_inputs(&v9_text, &lockfile_path), "{v9_text}");
+    assert!(v9_text.starts_with("lockfileVersion: '9.0'"), "{v9_text}");
+
+    pacquet_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let text = fs::read_to_string(&lockfile_path).unwrap();
+    assert!(records_directory_inputs(&text, &lockfile_path), "{text}");
+    assert!(text.contains(r#""lockfileVersion": "13.0""#), "{text}");
+    pacquet_in(&workspace)
+        .with_args(["dedupe", "--check"])
+        .assert()
+        .success();
     drop(root);
 }
 
@@ -516,7 +541,8 @@ fn git_merge_adding_workspace_project_and_bumping_adjacent_project_merges_cleanl
 
 #[test]
 fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
-    for format in ["v9", "v13"] {
+    let format = "v13";
+    {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
         fs::create_dir(workspace.join("local")).expect("create directory dependency");
         fs::write(

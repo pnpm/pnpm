@@ -37,7 +37,7 @@ fn new_projects_classify_prior_peer_candidates_from_manifests() {
                     json!({"name":"auxiliary","version":"1.0.0"}),
                 ],
             );
-            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: v9\n"));
+            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\n"));
             fixture.write_root_manifest("root", ManifestDeps::default());
             fixture.project(
                 "z",

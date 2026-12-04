@@ -122,9 +122,10 @@ fn an_entry_no_locked_tool_reads_is_recorded_without_a_resolution() {
     let kit = config(json!({"acme/kit": {"asset": "kit-{{.OS}}"}}));
     let settings = lockfile_settings_from_config(&kit);
 
-    let updated =
-        try_fast_update_settings(&lockfile(super::PEERLESS_LOCKFILE), &settings, &manifests)
-            .expect("the lockfile locks no tool");
+    let mut baseline = lockfile(super::PEERLESS_LOCKFILE);
+    baseline.settings = Some(lockfile_settings_from_config(&Config::new()));
+    let updated = try_fast_update_settings(&baseline, &settings, &manifests)
+        .expect("the lockfile locks no tool");
     assert_eq!(updated.settings.as_ref(), Some(&settings));
 
     let with_other = config(json!({

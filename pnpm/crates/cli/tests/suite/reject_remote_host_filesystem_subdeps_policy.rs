@@ -417,7 +417,7 @@ fn non_registry_tarball_parent_never_falls_back_to_registry_packument_for_ranged
         "name": "tarball-parent",
         "version": "1.0.0",
     });
-    let (tgz_bytes, tgz_integrity) = build_tgz(&url_tarball_manifest);
+    let (tgz_bytes, _tgz_integrity) = build_tgz(&url_tarball_manifest);
     let tarball_url = format!("{}/standalone-parent.tgz", server.url());
     let _tgz_mock = server
         .mock("GET", "/standalone-parent.tgz")
@@ -447,16 +447,34 @@ fn non_registry_tarball_parent_never_falls_back_to_registry_packument_for_ranged
         .assert()
         .success();
 
-    let clean_lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read clean lockfile");
-    let header = clean_lockfile
-        .split("\npackages:\n")
-        .next()
-        .expect("lockfile header before packages");
-    let forged_lockfile = format!(
-        "{header}\n\npackages:\n  'tarball-parent@{tarball_url}':\n    version: 1.0.0\n    resolution: {{integrity: {tgz_integrity}, tarball: {tarball_url}}}\n  helper@file:local-helper:\n    resolution: {{type: directory, directory: local-helper}}\n\nsnapshots:\n  'tarball-parent@{tarball_url}':\n    dependencies:\n      helper: file:local-helper\n  helper@file:local-helper: {{}}\n",
-    );
-    fs::write(workspace.join("pnpm-lock.yaml"), forged_lockfile).expect("write forged lockfile");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let mut forged = crate::_utils::read_lockfile(&lockfile_path);
+    let helper_key: pnpm_lockfile::PackageKey = "helper@file:local-helper".parse().unwrap();
+    forged.packages
+        .get_or_insert_with(Default::default)
+        .insert(
+            helper_key.clone(),
+            serde_json::from_value(json!({
+                "resolution": { "type": "directory", "directory": "local-helper" }
+            }))
+            .unwrap(),
+        );
+    let snapshots = forged.snapshots.get_or_insert_with(Default::default);
+    snapshots.insert(helper_key, pnpm_lockfile::SnapshotEntry::default());
+    let parent_key: pnpm_lockfile::PackageKey =
+        format!("tarball-parent@{tarball_url}").parse().unwrap();
+    snapshots
+        .get_mut(&parent_key)
+        .expect("tarball-parent snapshot")
+        .dependencies
+        .get_or_insert_with(Default::default)
+        .insert(
+            "helper".parse().unwrap(),
+            serde_json::from_value(json!("file:local-helper")).unwrap(),
+        );
+    forged
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("write forged lockfile");
 
     let out = pnpm_cmd(&workspace, &home, &auth_file)
         .with_args(["install", "--frozen-lockfile"])

@@ -11,6 +11,28 @@ use crate::_utils::{
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
 
+fn assert_importer_peer_bindings(lockfile: &Lockfile, label: &str) {
+    let alias = "aliased".parse().unwrap();
+    let consumer = "consumer".parse().unwrap();
+    let provider = "provider".parse().unwrap();
+    for (importer, version) in [(".", "1.0.0"), ("packages/app", "3.0.0")] {
+        let direct = lockfile.importers[importer].dependencies.as_ref().unwrap();
+        let key = direct[&alias].version.resolved_key(&alias).unwrap();
+        let providers = pnpm_lockfile::BoundProviders::of_snapshot(lockfile.into(), &key);
+        assert!(!providers.is_hashed(), "{key}");
+        assert!(providers.binds(&format!("provider@{version}").parse().unwrap()));
+        assert!(!providers.binds(&"provider@2.0.0".parse().unwrap()));
+        let snapshots = lockfile.snapshots.as_ref().unwrap();
+        let consumer_key =
+            snapshots[&key].dependencies.as_ref().unwrap()[&consumer].resolve(&consumer).unwrap();
+        assert_eq!(
+            snapshots[&consumer_key].dependencies.as_ref().unwrap()[&provider].to_string(),
+            version,
+            "{label} {importer}",
+        );
+    }
+}
+
 #[test]
 fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
     let bundle = read_v11_bundle_path();
@@ -19,7 +41,7 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
         .flat_map(|(bundle, format)| [false, true].map(move |dedupe| (bundle, format, dedupe)))
         .flat_map(|(bundle, format, dedupe)| {
             [1, 1000].map(move |suffix_length| (bundle, format, dedupe, suffix_length))
@@ -36,8 +58,13 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
                 json!({"name":"consumer","version":"1.0.0","peerDependencies":{"provider":"*"}}),
             ],
         );
+        let format_setting = if bundle.is_some() {
+            String::new()
+        } else {
+            format!("lockfile:\n  format: {format}\n")
+        };
         fixture.append_workspace_yaml(&format!(
-            "autoInstallPeers: false\ndedupePeerDependents: {dedupe}\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n",
+            "autoInstallPeers: false\ndedupePeerDependents: {dedupe}\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
         ));
 
         fixture.write_root_manifest(
@@ -57,30 +84,11 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         );
         install_lockfile(&fixture, bundle);
         let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        for (importer, version) in [(".", "1.0.0"), ("packages/app", "3.0.0")] {
-            let direct = lockfile.importers[importer].dependencies.as_ref().unwrap();
-            let alias = "aliased".parse().unwrap();
-            let key = direct[&alias].version.resolved_key(&alias).unwrap();
-            let providers = pnpm_lockfile::BoundProviders::of_snapshot((&lockfile).into(), &key);
-            assert!(!providers.is_hashed(), "{key}");
-            assert!(providers.binds(&format!("provider@{version}").parse().unwrap()));
-            assert!(!providers.binds(&"provider@2.0.0".parse().unwrap()));
-            let snapshots = lockfile.snapshots.as_ref().unwrap();
-            let consumer = "consumer".parse().unwrap();
-            let consumer_key = snapshots[&key].dependencies.as_ref().unwrap()[&consumer]
-                .resolve(&consumer)
-                .unwrap();
-            assert_eq!(
-                snapshots[&consumer_key].dependencies.as_ref().unwrap()
-                    [&"provider".parse().unwrap()]
-                    .to_string(),
-                version,
-                "{bundle:?} {format} {dedupe} {suffix_length} {importer}",
-            );
-        }
+        let label = format!("{bundle:?} {format} {dedupe} {suffix_length}");
+        assert_importer_peer_bindings(&lockfile, &label);
         install_lockfile(&fixture, bundle);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        assert_eq!(lockfile, reused, "{bundle:?} {format} {dedupe} {suffix_length}");
+        assert_eq!(lockfile, reused, "{label}");
         if format == "v9" {
             let normalized = normalize_registry_origin(lockfile, &fixture);
             if let Some(previous) =

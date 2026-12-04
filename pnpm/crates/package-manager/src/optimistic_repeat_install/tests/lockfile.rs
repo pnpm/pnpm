@@ -403,7 +403,9 @@ fn a_lockfile_edit_that_restores_its_size_and_mtime_is_detected() {
 fn large_lockfile(tail: Option<&str>) -> String {
     const COMMENT_LINE: &str =
         "# padding padding padding padding padding padding padding padding\n";
-    let mut lockfile = String::from("lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
+    let mut lockfile = String::from(
+        "lockfileVersion: '9.0'\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
+    );
     let target = 17 * 1024 * 1024;
     lockfile.reserve(target + COMMENT_LINE.len());
     while lockfile.len() < target {
@@ -601,6 +603,14 @@ fn setup_changed_lockfile_with_outdated_registry_keys()
 /// registry.
 const WORK_FOO_LOCKFILE: &str = "lockfileVersion: '9.0'
 
+settings:
+  autoDedupe: false
+  autoInstallPeers: true
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
+  excludeLinksFromLockfile: false
+  linkWorkspacePackages: false
+
 importers:
 
   .:
@@ -622,6 +632,14 @@ snapshots:
 /// [`FOO_LOCKFILE`] plus a `bar@1.0.0` no importer depends on and a `bit:`
 /// block pnpm does not define; what it materializes is [`FOO_LOCKFILE`].
 const FOO_LOCKFILE_WITH_UNREACHABLE_BAR_AND_EXTENSION: &str = "lockfileVersion: '9.0'
+
+settings:
+  autoDedupe: false
+  autoInstallPeers: true
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
+  excludeLinksFromLockfile: false
+  linkWorkspacePackages: false
 
 importers:
 
@@ -685,8 +703,10 @@ fn regenerates_missing_wanted_lockfile_from_current_when_manifests_unchanged() {
     let regenerated = Lockfile::load_wanted_from_dir(dir.path())
         .expect("parse regenerated pnpm-lock.yaml")
         .expect("pnpm-lock.yaml must be regenerated from the current lockfile");
-    let current =
+    let mut current =
         Lockfile::load_current_from_install_state_dir(&config.install_state_dir).unwrap().unwrap();
+    assert_eq!(regenerated.lockfile_version, config.lockfile_format.version());
+    current.lockfile_version = regenerated.lockfile_version;
     assert_eq!(regenerated, current);
 }
 /// Same as above with a touched (content-identical) manifest, the

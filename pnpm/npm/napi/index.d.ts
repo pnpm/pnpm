@@ -149,11 +149,10 @@ export interface InstallOptions extends SharedEngineOptions {
   preferFrozenLockfile?: boolean
   /**
    * The format the wanted lockfile is written in (the `lockfile.format`
-   * setting). `'v13'` writes the experimental `lockfileVersion: '13.0'`
-   * format. When omitted, the `lockfile.format` setting of
-   * `pnpm-workspace.yaml` applies, which defaults to `'v9'`.
+   * setting). `'v13'` writes the `lockfileVersion: '13.0'` format, which is
+   * the default.
    */
-  lockfileFormat?: 'v9' | 'v13'
+  lockfileFormat?: 'v13'
   packageImportMethod?: 'auto' | 'hardlink' | 'copy' | 'clone' | 'clone-or-copy'
   preferOffline?: boolean
   offline?: boolean

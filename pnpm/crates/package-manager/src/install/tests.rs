@@ -192,6 +192,14 @@ fn scoped_package_body(registry_url: &str) -> String {
 /// every workspace project, not just the root.
 mod build_workspace_state_tests;
 
+fn lockfile_with_default_settings(yaml: &str) -> Lockfile {
+    let mut lockfile: Lockfile = serde_saphyr::from_str(yaml).expect("parse fixture lockfile");
+    lockfile.settings.get_or_insert_with(|| {
+        crate::fast_update_settings::lockfile_settings_from_config(&Config::default())
+    });
+    lockfile
+}
+
 /// A v9 lockfile fixture pinned to a placeholder package whose
 /// integrity is bogus on purpose. Pacquet enforces tarball integrity
 /// on the install path, so any test that lets the install reach the
@@ -201,6 +209,13 @@ mod build_workspace_state_tests;
 /// the connect at once on every OS, with no name to resolve.
 const PARTIAL_INSTALL_LOCKFILE: &str = text_block! {
     "lockfileVersion: '9.0'"
+    "settings:"
+    "  autoDedupe: false"
+    "  autoInstallPeers: true"
+    "  dedupeInjectedDeps: true"
+    "  dedupePeerDependents: true"
+    "  excludeLinksFromLockfile: false"
+    "  linkWorkspacePackages: false"
     "importers:"
     "  .:"
     "    dependencies:"
@@ -556,8 +571,10 @@ async fn fresh_lockfile_only_with_overrides_reporting<ReporterT: Reporter + 'sta
     .expect("lockfile-only install should succeed");
 
     let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
-    let content = std::fs::read_to_string(lockfile_path).expect("read lockfile");
-    let lockfile = serde_saphyr::from_str(&content).expect("parse lockfile");
+    let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
+    let lockfile = Lockfile::parse(&content, &lockfile_path)
+        .expect("parse lockfile")
+        .expect("lockfile on disk");
     (dir, lockfile)
 }
 
@@ -661,8 +678,10 @@ async fn fresh_lockfile_only_with_compatibility_db(
     .expect("lockfile-only install should succeed");
 
     let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
-    let content = std::fs::read_to_string(lockfile_path).expect("read lockfile");
-    let lockfile = serde_saphyr::from_str(&content).expect("parse lockfile");
+    let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
+    let lockfile = Lockfile::parse(&content, &lockfile_path)
+        .expect("parse lockfile")
+        .expect("lockfile on disk");
     (dir, lockfile)
 }
 

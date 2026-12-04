@@ -167,11 +167,13 @@ async fn pnpmfile_with_hooks_records_pnpmfile_checksum() {
     .await
     .expect("install should succeed");
 
-    let lockfile_text = std::fs::read_to_string(dir.path().join("pnpm-lock.yaml")).unwrap();
-    eprintln!("{lockfile_text}");
+    let lockfile = pnpm_lockfile::Lockfile::load_wanted_from_dir(dir.path())
+        .expect("parse pnpm-lock.yaml")
+        .expect("pnpm-lock.yaml must be written");
     let expected = pnpm_crypto_hash::create_hash(pnpmfile_src);
-    assert!(
-        lockfile_text.contains(&format!("pnpmfileChecksum: {expected}")),
+    assert_eq!(
+        lockfile.pnpmfile_checksum.as_deref(),
+        Some(expected.as_str()),
         "pnpm-lock.yaml must record the pnpmfile's checksum",
     );
 }

@@ -736,6 +736,39 @@ fn the_server_keys_a_registry_by_the_client_s_prefix() {
     assert_eq!(server.registries_by_prefix, client.registries_by_prefix);
 }
 
+#[test]
+fn intern_config_keys_input_lockfile_format() {
+    use super::super::{
+        StoreDir,
+        intern_config,
+    };
+
+    let configs = Mutex::new(HashMap::new());
+    let store_dir = StoreDir::new(PathBuf::from("/tmp/pnpr-lockfile-format-store"));
+    let cache_dir = PathBuf::from("/tmp/pnpr-lockfile-format-cache");
+
+    let v9_request = ResolveRequest::default();
+    let v9 = intern_config(&configs, &store_dir, &cache_dir, &v9_request, 10, usize::MAX)
+        .expect("intern v9 config");
+    assert_eq!(v9.lockfile_format, pnpm_lockfile::LockfileFormat::V9);
+
+    let v13_lockfile = pnpm_lockfile::Lockfile::parse(
+        "lockfileVersion: '13.0'\n",
+        std::path::Path::new("pnpm-lock.yaml"),
+    )
+    .expect("parse v13 lockfile")
+    .expect("non-empty v13 lockfile");
+    let v13_request = ResolveRequest { lockfile: Some(v13_lockfile), ..Default::default() };
+    let v13 = intern_config(&configs, &store_dir, &cache_dir, &v13_request, 10, usize::MAX)
+        .expect("intern v13 config");
+    assert_eq!(v13.lockfile_format, pnpm_lockfile::LockfileFormat::V13);
+    assert!(!Arc::ptr_eq(&v9, &v13));
+
+    let v13_again = intern_config(&configs, &store_dir, &cache_dir, &v13_request, 10, usize::MAX)
+        .expect("reuse cached v13 config");
+    assert!(Arc::ptr_eq(&v13, &v13_again));
+}
+
 #[tokio::test]
 async fn active_config_admission_follows_detached_work_and_recovers() {
     use pnpr_fixtures::MockConfigPresets;

@@ -106,7 +106,14 @@ fn relative_path_peer_is_auto_installed_from_its_declaring_directory() {
             .success();
         let lockfile_path = consumer.join("pnpm-lock.yaml");
         let lockfile = fs::read_to_string(&lockfile_path).unwrap();
-        assert!(lockfile.contains(peer_specifier), "{lockfile}");
+        let parsed = crate::_utils::parse_lockfile_value(&lockfile);
+        assert_eq!(
+            parsed["packages"]["library@file:../packages/library"]["peerDependencies"]["provider"]
+                ["specifier"]
+                .as_str(),
+            Some(peer_specifier),
+            "{lockfile}",
+        );
         super::pnpm_in(&consumer)
             .with_args([
                 "install",

@@ -630,10 +630,57 @@ pub fn dependency_spec(project: &Path, group: &str, name: &str) -> Option<String
 
 #[must_use]
 pub fn read_lockfile(path: &Path) -> Lockfile {
+    if path
+        .parent()
+        .is_some_and(|parent| parent.ends_with(".pnpm"))
+        && path
+            .file_name()
+            .is_some_and(|name| name == Lockfile::CURRENT_FILE_NAME)
+    {
+        return Lockfile::load_current_from_install_state_dir(
+            path.parent().expect(".pnpm directory"),
+        )
+        .unwrap_or_else(|error| panic!("parse current lockfile {}: {error}", path.display()))
+        .unwrap_or_else(|| panic!("empty current lockfile {}", path.display()));
+    }
     let contents = fs::read_to_string(path)
         .unwrap_or_else(|error| panic!("read lockfile {}: {error}", path.display()));
-    serde_saphyr::from_str(&contents)
+    Lockfile::parse(&contents, path)
         .unwrap_or_else(|error| panic!("parse lockfile {}: {error}\n{contents}", path.display()))
+        .unwrap_or_else(|| panic!("empty lockfile {}", path.display()))
+}
+
+#[must_use]
+pub fn snapshot_dependency_targets(
+    lockfile: &pnpm_lockfile::Lockfile,
+    snapshot_prefix: &str,
+    dep_name: &str,
+) -> Vec<String> {
+    let Some(snapshots) = &lockfile.snapshots else { return Vec::new() };
+    let mut targets = Vec::new();
+    for (key, entry) in snapshots {
+        if !key.to_string().starts_with(snapshot_prefix) {
+            continue;
+        }
+        let Some(deps) = &entry.dependencies else { continue };
+        for (name, target) in deps {
+            if name.to_string() == dep_name {
+                targets.push(target.to_string());
+            }
+        }
+    }
+    targets
+}
+
+#[must_use]
+pub fn parse_lockfile_value(text: &str) -> serde_json::Value {
+    if pnpm_lockfile::is_json_document(text) {
+        pnpm_lockfile::from_json_str(text)
+            .unwrap_or_else(|error| panic!("parse JSON lockfile value: {error}\n{text}"))
+    } else {
+        serde_saphyr::from_str(text)
+            .unwrap_or_else(|error| panic!("parse YAML lockfile value: {error}\n{text}"))
+    }
 }
 
 /// Rewrite one snapshot's dependency pin in the lockfile at

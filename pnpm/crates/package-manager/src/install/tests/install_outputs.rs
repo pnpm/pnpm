@@ -629,15 +629,14 @@ pub(super) async fn install_writes_modules_yaml() {
 
     // Empty v9 lockfile drives the cheapest successful install path,
     // which is enough to prove `.modules.yaml` is written on success.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
         "    dependencies: {}"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse minimal v9 lockfile");
+    });
 
     Install {
         lockfile_policy: crate::InstallLockfilePolicy {

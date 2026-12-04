@@ -391,10 +391,9 @@ fn parse_lockfile_format(
 ) -> napi::Result<Option<pnpm_lockfile::LockfileFormat>> {
     value
         .map(|value| match value {
-            "v9" => Ok(pnpm_lockfile::LockfileFormat::V9),
             "v13" => Ok(pnpm_lockfile::LockfileFormat::V13),
             _ => Err(napi::Error::from_reason(format!(
-                r#"invalid lockfileFormat {value:?} (expected "v9" or "v13")"#,
+                r#"invalid lockfileFormat {value:?} (expected "v13")"#,
             ))),
         })
         .transpose()

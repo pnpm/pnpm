@@ -17,12 +17,13 @@ use std::{
 
 #[test]
 fn removing_a_retargeted_provider_keeps_injected_transitive_peers() {
-    let v12 = check_removal(None, "v9");
-    check_removal(None, "v13");
+    let v13 = check_removal(None, "v13");
     if let Some(bundle) = read_v11_bundle_path() {
         let v11 = check_removal(Some(&bundle), "v9");
-        dbg!(&v11, &v12);
-        assert_eq!(v11, v12);
+        for (a, b) in v11.iter().zip(v13.iter()) {
+            assert_eq!(a.importers, b.importers);
+            assert_eq!(a.snapshots, b.snapshots);
+        }
     }
 }
 

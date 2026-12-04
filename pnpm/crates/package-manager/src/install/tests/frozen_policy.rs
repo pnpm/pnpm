@@ -71,7 +71,7 @@ async fn frozen_lockfile_disables_optimistic_short_circuit() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .:"
@@ -81,8 +81,7 @@ async fn frozen_lockfile_disables_optimistic_short_circuit() {
         "        version: link:../sibling"
         "packages: {}"
         "snapshots: {}"
-    })
-    .expect("parse lockfile");
+    });
 
     let included = pnpm_modules_yaml::IncludedDependencies {
         dependencies: true,
@@ -243,12 +242,11 @@ async fn frozen_lockfile_errors_when_package_extensions_drift_from_lockfile() {
     let config = config.leak();
 
     // Lockfile fixture has *no* `packageExtensionsChecksum` key.
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .: {}"
-    })
-    .expect("parse minimal lockfile");
+    });
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {
@@ -386,12 +384,11 @@ async fn frozen_run_with_drifted_pnpmfile_checksum(
     config.install_state_dir = modules_dir.join(".pacquet");
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
+    let lockfile: Lockfile = super::lockfile_with_default_settings(text_block! {
         "lockfileVersion: '9.0'"
         "importers:"
         "  .: {}"
-    })
-    .expect("parse minimal lockfile");
+    });
 
     std::fs::write(
         project_root.join(".pnpmfile.cjs"),
@@ -568,10 +565,9 @@ async fn frozen_lockfile_errors_when_an_importer_reference_has_no_snapshot() {
     config.install_state_dir = dirs.virtual_store_dir.clone();
     let config = config.leak();
 
-    let lockfile: Lockfile = serde_saphyr::from_str(
+    let lockfile: Lockfile = super::lockfile_with_default_settings(
         "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      is-positive:\n        specifier: 3.1.0\n        version: 3.1.0\n\npackages:\n\n  is-positive@3.1.0:\n    resolution: {integrity: sha512-deadbeef}\n",
-    )
-    .expect("parse fixture lockfile");
+    );
 
     let result = Install {
         lockfile_policy: crate::InstallLockfilePolicy {

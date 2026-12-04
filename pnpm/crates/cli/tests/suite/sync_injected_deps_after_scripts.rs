@@ -302,9 +302,20 @@ fn a_copy_no_project_reaches_is_not_recorded_for_the_sync() {
     // and nothing is installed yet, so the sweep runs.
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
-    lockfile.push_str("  'project-1@file:project-1(is-positive@1.0.0)': {}\n");
-    fs::write(&lockfile_path, lockfile).expect("write the lockfile");
+    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
+    lockfile.snapshots
+        .get_or_insert_with(Default::default)
+        .insert(
+            "project-1@file:project-1(is-positive@1.0.0)".parse().expect("snapshot key"),
+            pnpm_lockfile::SnapshotEntry::default(),
+        );
+    lockfile
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            &lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .expect("write the lockfile");
 
     pacquet_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])

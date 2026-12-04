@@ -331,9 +331,7 @@ fn write_tarball_bundling_hello_world_js_bin(path: &Path, manifest: &serde_json:
 }
 
 fn read_wanted_lockfile(workspace: &Path) -> Lockfile {
-    let text =
-        fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-    serde_saphyr::from_str(&text).expect("parse pnpm-lock.yaml")
+    crate::_utils::read_lockfile(&workspace.join(Lockfile::FILE_NAME))
 }
 
 fn package<'a>(lockfile: &'a Lockfile, key: &str) -> &'a PackageMetadata {

@@ -153,11 +153,11 @@ Resolve responses no longer carry a separate capability header.
 `ignoreManifestCheck`, `trustLockfile`, `minimumReleaseAge`,
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`,
 `trustPolicy`, `trustPolicyExclude`, `trustPolicyIgnoreAfter`,
-`injectWorkspacePackages`, `dedupeInjectedDeps`, `ignoredOptionalDependencies`,
-`updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
-`dependenciesMeta`. A repair request regenerates broken
-lockfile metadata while retaining compatible locked versions, including for a
-filtered install.
+`injectWorkspacePackages`, `dedupeInjectedDeps`, `dedupePeerDependents`,
+`linkWorkspacePackages`, `ignoredOptionalDependencies`, `updateChecksums`, and
+`fixLockfile`. Each project in `projects` can carry its `dependenciesMeta`. A
+repair request regenerates broken lockfile metadata while retaining compatible
+locked versions, including for a filtered install.
 
 For release-age and trust exclusions, the server accepts the same [versioned package patterns as pnpm](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude).
 

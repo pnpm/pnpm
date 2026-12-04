@@ -404,10 +404,9 @@ fn replace_workspace_dependency(workspace: &Path, dir: &str, dependency: (&str, 
 }
 
 fn read_workspace_lockfile(workspace: &Path) -> Lockfile {
-    let path = workspace.join("pnpm-lock.yaml");
-    let contents = fs::read_to_string(&path).expect("read pnpm-lock.yaml");
-    serde_saphyr::from_str(&contents)
-        .unwrap_or_else(|error| panic!("parse {}: {error}\n{contents}", path.display()))
+    Lockfile::load_wanted_from_dir(workspace)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", workspace.display()))
+        .expect("pnpm-lock.yaml exists")
 }
 
 fn read_workspace_current_lockfile(workspace: &Path) -> Lockfile {

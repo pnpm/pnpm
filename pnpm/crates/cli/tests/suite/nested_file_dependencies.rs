@@ -82,7 +82,7 @@ fn nested_file_dep_resolves_against_the_declaring_manifest() {
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
     assert!(
-        lockfile.contains("nested-child@file:child:"),
+        lockfile.contains(r#""nested-child@file:child":"#),
         "pnpm-lock.yaml should resolve file:../child against parent/:\n{lockfile}",
     );
 
@@ -154,15 +154,28 @@ fn nested_file_dep_of_a_workspace_project_matches_the_pnpm_lockfile() {
         .assert()
         .success();
 
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert!(
-        lockfile.contains("{directory: packages/license/child, type: directory}"),
-        "pnpm-lock.yaml should keep the license/ path component of the nested dep:\n{lockfile}",
+        lockfile.packages
+            .as_ref()
+            .is_some_and(|packages| {
+                packages
+                    .values()
+                    .any(|package| {
+                        matches!(
+                            &package.resolution,
+                            pnpm_lockfile::LockfileResolution::Directory(dir)
+                                if dir.directory == "packages/license/child"
+                        )
+                    })
+            }),
+        "pnpm-lock.yaml should keep the license/ path component of the nested dep:\n{lockfile:#?}",
     );
     assert!(
-        lockfile.contains("nested-child: file:packages/license/child"),
-        "the snapshot should reference the nested dep without a self-alias prefix:\n{lockfile}",
+        crate::_utils::snapshot_dependency_targets(&lockfile, "", "nested-child")
+            .iter()
+            .any(|target| target == "file:packages/license/child"),
+        "the snapshot should reference the nested dep without a self-alias prefix:\n{lockfile:#?}",
     );
 
     drop((root, mock_instance));

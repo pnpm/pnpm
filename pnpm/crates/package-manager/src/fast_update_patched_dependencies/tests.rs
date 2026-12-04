@@ -187,7 +187,11 @@ snapshots:
 ";
 
 fn lockfile(source: &str) -> Lockfile {
-    serde_saphyr::from_str(source).expect("parse lockfile")
+    let mut lockfile: Lockfile = serde_saphyr::from_str(source).expect("parse lockfile");
+    lockfile.settings.get_or_insert_with(|| {
+        crate::fast_update_settings::lockfile_settings_from_config(&Config::default())
+    });
+    lockfile
 }
 
 fn snapshot_keys(lockfile: &Lockfile) -> Vec<String> {

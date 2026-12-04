@@ -99,7 +99,7 @@ fn custom_fetcher_delegates_a_custom_typed_resolution_on_fresh_and_frozen_instal
     assert_eq!(installed_version(&workspace), "100.1.0");
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(
-        lockfile.contains("type: custom:e2e"),
+        lockfile.contains(r#""type": "custom:e2e""#),
         "lockfile records the custom-typed resolution: {lockfile}",
     );
 

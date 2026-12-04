@@ -76,7 +76,7 @@ fn resolution_starts_from_the_lockfile_the_hook_changed() {
 
     assert_eq!(installed_foo_version(&workspace), "100.1.0");
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("'@pnpm.e2e/foo@100.1.0':"), "LOCKFILE:\n{lockfile}");
+    assert!(lockfile.contains(r#""@pnpm.e2e/foo@100.1.0":"#), "LOCKFILE:\n{lockfile}");
 
     drop((root, mock_instance));
 }

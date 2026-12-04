@@ -134,8 +134,9 @@ async fn install(
 }
 
 fn read_lockfile(dir: &Path) -> Lockfile {
-    let content = std::fs::read_to_string(dir.join(Lockfile::FILE_NAME)).expect("read lockfile");
-    serde_saphyr::from_str(&content).expect("parse lockfile")
+    let lockfile_path = dir.join(Lockfile::FILE_NAME);
+    let content = std::fs::read_to_string(&lockfile_path).expect("read lockfile");
+    Lockfile::parse(&content, &lockfile_path).expect("parse lockfile").expect("lockfile")
 }
 
 /// The lockfile's registry packages, split into the ones the host can

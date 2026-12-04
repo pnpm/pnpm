@@ -1,6 +1,6 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
+    normalize_for_v11_comparison,
     registry_from_manifests,
 };
 use crate::_utils::{
@@ -21,7 +21,7 @@ fn new_ancestor_does_not_reuse_another_occurrences_peer_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
         .flat_map(|(bundle, format)| [false, true].map(move |dedupe| (bundle, format, dedupe)))
         .flat_map(|(bundle, format, dedupe)| {
             [1, 1000].map(move |suffix_length| (bundle, format, dedupe, suffix_length))
@@ -54,13 +54,11 @@ fn new_ancestor_does_not_reuse_another_occurrences_peer_context() {
         install_lockfile(&fixture, bundle);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(fresh, reused, "{bundle:?} {format} {dedupe} {suffix_length}");
-        if format == "v9" {
-            let normalized = normalize_registry_origin(fresh, &fixture);
-            if let Some(previous) =
-                fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
-            {
-                assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
-            }
+        let normalized = normalize_for_v11_comparison(fresh, &fixture);
+        if let Some(previous) =
+            fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
+        {
+            assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
         }
     }
 }
@@ -72,7 +70,7 @@ fn retained_leaf_provider_keeps_a_hashed_cycle_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let (_registry_dir, fixture) = retained_cycle_fixture(format);
         install_lockfile(&fixture, bundle);
@@ -116,7 +114,7 @@ fn removing_a_consumer_keeps_optional_cycle_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
@@ -186,7 +184,7 @@ fn optional_cycle_peer_keeps_its_transitive_context() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
@@ -242,7 +240,7 @@ fn explicit_cycle_provider_stays_with_its_importer() {
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
+        .chain([(None, "v13")])
     {
         for (dedupe, suffix_length) in [(false, 1), (false, 1000), (true, 1), (true, 1000)] {
             let (_registry_dir, fixture) = retained_cycle_fixture(format);
@@ -298,16 +296,17 @@ fn cycle_provider(lockfile: &Lockfile, importer: &str) -> String {
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run by the peer convergence CI job"]
 fn fresh_hashed_cycle_lockfiles_match() {
-    use crate::peer_convergence::moving_providers::normalize_registry_origin;
+    use crate::peer_convergence::moving_providers::normalize_for_v11_comparison;
 
     let bundle =
         read_v11_bundle_path().expect("PNPM_V11_BUNDLE is required for the cycle comparison");
     let mut outputs = Vec::new();
     for cli in [Some(bundle.as_os_str()), None] {
-        let (_registry_dir, fixture) = retained_cycle_fixture("v9");
+        let (_registry_dir, fixture) =
+            retained_cycle_fixture(if cli.is_none() { "v13" } else { "v9" });
         install_lockfile(&fixture, cli);
         let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        outputs.push(normalize_registry_origin(lockfile, &fixture).to_yaml_string().unwrap());
+        outputs.push(normalize_for_v11_comparison(lockfile, &fixture).to_yaml_string().unwrap());
     }
     assert_eq!(outputs[0], outputs[1]);
 }
@@ -315,7 +314,7 @@ fn fresh_hashed_cycle_lockfiles_match() {
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run by the peer convergence CI job"]
 fn aliased_cycle_provider_lockfiles_match() {
-    use crate::peer_convergence::moving_providers::normalize_registry_origin;
+    use crate::peer_convergence::moving_providers::normalize_for_v11_comparison;
 
     let bundle =
         read_v11_bundle_path().expect("PNPM_V11_BUNDLE is required for the cycle comparison");
@@ -330,9 +329,10 @@ fn aliased_cycle_provider_lockfiles_match() {
                 json!({"name":"consumer","version":"1.0.0","peerDependencies":{"alias":"*"}}),
             ],
         );
-        fixture.append_workspace_yaml(
-            "autoInstallPeers: false\ndedupePeers: false\nlockfile:\n  format: v9\n",
-        );
+        let format_setting = if cli.is_none() { "lockfile:\n  format: v13\n" } else { "" };
+        fixture.append_workspace_yaml(&format!(
+            "autoInstallPeers: false\ndedupePeers: false\n{format_setting}",
+        ));
         fixture.write_root_manifest(
             "root",
             ManifestDeps { prod: &[("alias", "npm:provider@1.0.0")], ..Default::default() },
@@ -342,7 +342,7 @@ fn aliased_cycle_provider_lockfiles_match() {
         install_lockfile(&fixture, cli);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(lockfile, reused);
-        outputs.push(normalize_registry_origin(lockfile, &fixture).to_yaml_string().unwrap());
+        outputs.push(normalize_for_v11_comparison(lockfile, &fixture).to_yaml_string().unwrap());
     }
     assert_eq!(outputs[0], outputs[1]);
 }

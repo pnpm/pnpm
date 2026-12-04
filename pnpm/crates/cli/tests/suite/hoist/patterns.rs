@@ -21,7 +21,6 @@ use assert_cmd::assert::OutputAssertExt;
 fn private_hoist_default_pattern_hoists_transitives() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -33,7 +32,7 @@ fn private_hoist_default_pattern_hoists_transitives() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
@@ -113,7 +112,6 @@ fn root_direct_dependency_replaces_private_hoist() {
 fn both_patterns_empty_produces_no_hoist_symlinks() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -125,7 +123,7 @@ fn both_patterns_empty_produces_no_hoist_symlinks() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "hoistPattern: []\npublicHoistPattern: []\n");
 
     pacquet
@@ -156,7 +154,6 @@ fn both_patterns_empty_produces_no_hoist_symlinks() {
 fn shamefully_hoist_legacy_publicly_hoists_everything() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -168,7 +165,7 @@ fn shamefully_hoist_legacy_publicly_hoists_everything() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "shamefullyHoist: true\n");
 
     pacquet
@@ -189,7 +186,6 @@ fn shamefully_hoist_legacy_publicly_hoists_everything() {
 fn shamefully_hoist_cli_option_publicly_hoists_everything() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -201,7 +197,7 @@ fn shamefully_hoist_cli_option_publicly_hoists_everything() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["--shamefully-hoist=true", "install", "--frozen-lockfile"])
@@ -226,7 +222,6 @@ fn shamefully_hoist_cli_option_publicly_hoists_everything() {
 fn modules_yaml_public_hoist_pattern_matches_pnpm_default() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -238,7 +233,7 @@ fn modules_yaml_public_hoist_pattern_matches_pnpm_default() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
@@ -262,7 +257,6 @@ fn modules_yaml_public_hoist_pattern_matches_pnpm_default() {
 fn private_hoist_pattern_filters_aliases() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -274,7 +268,7 @@ fn private_hoist_pattern_filters_aliases() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(&workspace, "hoistPattern:\n  - '@pnpm.e2e/*'\npublicHoistPattern: []\n");
 
     pacquet
@@ -301,7 +295,6 @@ fn private_hoist_pattern_filters_aliases() {
 fn negation_pattern_excludes_alias_from_hoist() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -313,7 +306,7 @@ fn negation_pattern_excludes_alias_from_hoist() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
     write_workspace_yaml(
         &workspace,
         "hoistPattern:\n  - '*'\n  - '!@pnpm.e2e/hello-world-js-bin'\npublicHoistPattern: []\n",
@@ -529,7 +522,6 @@ fn should_remove_aliased_hoisted_dependencies() {
 fn hoist_succeeds_when_node_modules_is_symlink() {
     let CommandTempCwd {
         pacquet,
-        pnpm,
         root,
         workspace,
         npmrc_info,
@@ -546,7 +538,7 @@ fn hoist_succeeds_when_node_modules_is_symlink() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/hello-world-js-bin-parent": "1.0.0" }),
     );
-    generate_lockfile(pnpm);
+    generate_lockfile(pacquet_in(&workspace));
 
     pacquet
         .with_args(["install", "--frozen-lockfile"])
