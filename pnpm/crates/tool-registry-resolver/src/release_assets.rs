@@ -125,24 +125,74 @@ const OTHER_ARCHITECTURES: [&str; 15] = [
 /// A target with a format takes an asset whose name gives it that format
 /// when one does, and the asset chosen for it is read in that format.
 ///
-/// `tool_names`, the repository's and the command's, are not read for a
-/// platform: `wasm-pack` names no WebAssembly build.
+/// When some assets are named after the command, only they are matched, so
+/// each tool of a release that holds several is found by its own name.
 pub fn release_assets<'a>(
     release: &'a Release,
     targets: impl IntoIterator<Item = (Target, Option<Format>)>,
-    tool_names: &[&str],
+    tool_names: ToolNames<'_>,
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
-    let named: Vec<NamedAsset<'a>> = release.assets
+    let mut named: Vec<NamedAsset<'a>> = release.assets
         .iter()
         .filter_map(|asset| {
             let format = program_format(&asset.name, &release.tag)?;
             Some((asset, format, named_platform(&asset.name, tool_names)?))
         })
         .collect();
+    let is_named_after_command =
+        |(asset, _, _): &NamedAsset<'a>| is_named_after(&asset.name, tool_names.command);
+    if named.iter().any(is_named_after_command) {
+        named.retain(is_named_after_command);
+    }
     targets
         .into_iter()
         .filter_map(|(target, format)| asset_for_target(&named, target, format))
         .collect()
+}
+
+/// The names a release asset may hold besides its platform. They are not
+/// read for a platform: `wasm-pack` names no WebAssembly build.
+#[derive(Debug, Clone, Copy)]
+pub struct ToolNames<'a> {
+    /// The repository's name, without its owner.
+    pub repository: &'a str,
+    pub command: &'a str,
+}
+
+/// Whether `name` starts with the words of `command`, followed by a
+/// platform or a version. `dylint-link-x86_64-unknown-linux-gnu.tar.gz` is
+/// named after `dylint-link`, not after `dylint`.
+fn is_named_after(name: &str, command: &str) -> bool {
+    let (name, command) = (name.to_ascii_lowercase(), command.to_ascii_lowercase());
+    let (Tokens(name), Tokens(command)) = (Tokens::of(&name), Tokens::of(&command));
+    !command.is_empty()
+        && name
+            .strip_prefix(command.as_slice())
+            .and_then(|rest| rest.first())
+            .is_some_and(|word| !is_name_word(word))
+}
+
+/// Whether `token` may be a word of a tool's name: not a version, a
+/// system, or an architecture.
+fn is_name_word(token: &str) -> bool {
+    let starts_with_digit =
+        |text: &str| text.starts_with(|character: char| character.is_ascii_digit());
+    let is_version =
+        starts_with_digit(token) || token.strip_prefix('v').is_some_and(starts_with_digit);
+    let platform_words: [&[&str]; 8] = [
+        &LINUX,
+        &DARWIN,
+        &WINDOWS,
+        &OTHER_SYSTEMS,
+        &AMD64,
+        &ARM64,
+        &UNIVERSAL,
+        &OTHER_ARCHITECTURES,
+    ];
+    !is_version
+        && !platform_words
+            .iter()
+            .any(|words| words.contains(&token))
 }
 
 /// A platform, the release asset built for it, and the asset's format.
@@ -233,7 +283,7 @@ fn preference(platform: &NamedPlatform) -> u8 {
     }
 }
 
-fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
+fn named_platform(name: &str, tool_names: ToolNames<'_>) -> Option<NamedPlatform> {
     let text = platform_text(name, tool_names);
     let tokens = Tokens::of(&text);
     if tokens.has_any(&INSTALLERS) {
@@ -251,8 +301,8 @@ fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
 /// one token. A tool name is removed only where delimiters surround it, and
 /// the longest first, so `x` leaves `linux` whole and `wasm-pack` goes
 /// before `pack`.
-fn platform_text(name: &str, tool_names: &[&str]) -> String {
-    let mut tool_names: Vec<String> = tool_names
+fn platform_text(name: &str, tool_names: ToolNames<'_>) -> String {
+    let mut tool_names: Vec<String> = [tool_names.repository, tool_names.command]
         .iter()
         .filter(|tool_name| !tool_name.is_empty())
         .map(|tool_name| tool_name.to_ascii_lowercase())

@@ -11,6 +11,7 @@ use super::{
     MatchedAsset,
     ReleaseAssetError,
     Tokens,
+    ToolNames,
     asset_with_command,
     platform_name,
     platform_text,
@@ -39,7 +40,7 @@ use crate::{
 pub fn assets_for<'a>(
     release: &'a Release,
     targets: impl IntoIterator<Item = Target>,
-    (entry, tool_names): (&Entry, &[&str]),
+    (entry, tool_names): (&Entry, ToolNames<'_>),
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let (named, guessed): (Vec<_>, Vec<_>) = targets
         .into_iter()
@@ -87,7 +88,7 @@ fn declared_format(
 fn named_asset<'a>(
     release: &'a Release,
     target: Target,
-    (entry, tool_names): (&Entry, &[&str]),
+    (entry, tool_names): (&Entry, ToolNames<'_>),
 ) -> Result<MatchedAsset<'a>, (Target, ReleaseAssetError)> {
     let platform = platform_name(&target);
     let (name, format) = named_download(entry, &target, entry.version_context(&release.tag))

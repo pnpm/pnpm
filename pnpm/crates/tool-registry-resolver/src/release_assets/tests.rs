@@ -4,6 +4,7 @@ use pretty_assertions::assert_eq;
 
 use super::{
     ReleaseAssetError,
+    ToolNames,
     all_targets,
     asset_with_command,
     release_assets,
@@ -26,8 +27,12 @@ fn release(tag: &str, names: &[&str]) -> Release {
     serde_json::from_value(serde_json::json!({"tag_name": tag, "assets": assets})).unwrap()
 }
 
+fn tool<'a>(repository: &'a str, command: &'a str) -> ToolNames<'a> {
+    ToolNames { repository, command }
+}
+
 /// Each target as `<goos>-<goarch>[-<libc>]`, with the asset chosen for it.
-fn chosen(release: &Release, tool_names: &[&str]) -> Vec<(String, String)> {
+fn chosen(release: &Release, tool_names: ToolNames<'_>) -> Vec<(String, String)> {
     release_assets(release, all_targets().map(|target| (target, None)), tool_names)
         .into_iter()
         .map(|found| {
@@ -71,7 +76,7 @@ fn a_rust_release_is_matched_by_its_target_triples() {
         ],
     );
     assert_eq!(
-        chosen(&release, &["insta", "cargo-insta"]),
+        chosen(&release, tool("insta", "cargo-insta")),
         pairs(&[
             ("linux-amd64", "cargo-insta-x86_64-unknown-linux-musl.tar.xz"),
             ("linux-arm64-glibc", "cargo-insta-aarch64-unknown-linux-gnu.tar.xz"),
@@ -100,7 +105,7 @@ fn the_tool_name_is_not_read_for_a_platform() {
         ],
     );
     assert_eq!(
-        chosen(&release, &["wasm-pack", "wasm-pack"]),
+        chosen(&release, tool("wasm-pack", "wasm-pack")),
         pairs(&[
             ("linux-amd64", "wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz"),
             ("linux-arm64", "wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz"),
@@ -133,7 +138,7 @@ fn programs_and_universal_builds_are_matched() {
         ],
     );
     assert_eq!(
-        chosen(&release, &["tool", "tool"]),
+        chosen(&release, tool("tool", "tool")),
         pairs(&[
             ("linux-amd64", "tool_1.2.3_linux_amd64"),
             ("linux-arm64", "tool_1.2.3_linux_arm64"),
@@ -149,7 +154,7 @@ fn a_windows_msvc_build_is_preferred_over_a_gnu_build() {
     let release =
         release("v1", &["tool-x86_64-pc-windows-gnu.zip", "tool-x86_64-pc-windows-msvc.zip"]);
     assert_eq!(
-        chosen(&release, &["tool"]),
+        chosen(&release, tool("tool", "tool")),
         pairs(&[("windows-amd64", "tool-x86_64-pc-windows-msvc.zip",)]),
     );
 }
@@ -159,7 +164,7 @@ fn several_equally_good_assets_are_an_error_that_lists_them() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
     let linux_amd64 = all_targets().next().unwrap();
     assert_eq!(
-        release_assets(&release, [(linux_amd64, None)], &["tool"]),
+        release_assets(&release, [(linux_amd64, None)], tool("tool", "tool")),
         [Err((
             linux_amd64,
             ReleaseAssetError::Ambiguous {
@@ -180,7 +185,7 @@ fn a_target_with_a_format_takes_the_asset_in_it() {
     for (format, name) in
         [(Format::Zip, "tool-linux-amd64.zip"), (Format::TarGz, "tool-linux-amd64.tar.gz")]
     {
-        let found = release_assets(&release, [(linux_amd64, Some(format))], &["tool"]);
+        let found = release_assets(&release, [(linux_amd64, Some(format))], tool("tool", "tool"));
         let [Ok((_, asset, found_format))] = found.as_slice() else {
             panic!("one asset is in the format: {found:?}");
         };
@@ -193,7 +198,7 @@ fn a_target_with_a_format_takes_the_asset_in_it() {
 fn a_target_with_a_format_no_asset_is_named_in_reads_its_asset_in_it() {
     let release = release("v1", &["tool-linux-amd64.gz"]);
     let linux_amd64 = all_targets().next().unwrap();
-    let found = release_assets(&release, [(linux_amd64, Some(Format::File))], &["tool"]);
+    let found = release_assets(&release, [(linux_amd64, Some(Format::File))], tool("tool", "tool"));
     let [Ok((_, asset, format))] = found.as_slice() else {
         panic!("the asset is found by name: {found:?}");
     };
@@ -248,10 +253,10 @@ fn a_program_released_on_its_own_is_stored_under_the_command_name() {
 #[test]
 fn a_tool_name_is_removed_only_as_a_whole_word() {
     let short = release("v1", &["x-linux-x86_64.tar.gz"]);
-    assert_eq!(chosen(&short, &["x", "x"]), pairs(&[("linux-amd64", "x-linux-x86_64.tar.gz")]));
+    assert_eq!(chosen(&short, tool("x", "x")), pairs(&[("linux-amd64", "x-linux-x86_64.tar.gz")]));
     let overlapping = release("v1", &["wasm-pack-linux-x86_64.tar.gz"]);
     assert_eq!(
-        chosen(&overlapping, &["pack", "wasm-pack"]),
+        chosen(&overlapping, tool("pack", "wasm-pack")),
         pairs(&[("linux-amd64", "wasm-pack-linux-x86_64.tar.gz")]),
     );
 }
@@ -259,7 +264,10 @@ fn a_tool_name_is_removed_only_as_a_whole_word() {
 #[test]
 fn an_installer_program_is_not_the_tool() {
     let release = release("v1", &["tool-windows-amd64.zip", "tool-windows-amd64-setup.exe"]);
-    assert_eq!(chosen(&release, &["tool"]), pairs(&[("windows-amd64", "tool-windows-amd64.zip")]));
+    assert_eq!(
+        chosen(&release, tool("tool", "tool")),
+        pairs(&[("windows-amd64", "tool-windows-amd64.zip")])
+    );
 }
 
 #[test]
@@ -276,12 +284,43 @@ fn a_file_named_after_the_command_is_taken_only_when_no_program_is_marked() {
 fn a_universal_build_names_no_other_architecture() {
     let both = release("v1", &["tool-darwin-amd64-arm64.tar.gz"]);
     assert_eq!(
-        chosen(&both, &["tool"]),
+        chosen(&both, tool("tool", "tool")),
         pairs(&[
             ("darwin-amd64", "tool-darwin-amd64-arm64.tar.gz"),
             ("darwin-arm64", "tool-darwin-amd64-arm64.tar.gz"),
         ]),
     );
     let other = release("v1", &["tool-darwin-universal-armv7.tar.gz"]);
-    assert_eq!(chosen(&other, &["tool"]), []);
+    assert_eq!(chosen(&other, tool("tool", "tool")), []);
+}
+
+/// The assets of dylint 6.3.0, which releases two tools side by side. Each
+/// is found by the command it is added as.
+#[test]
+fn a_release_of_several_tools_gives_the_assets_named_after_the_command() {
+    let release = release(
+        "v6.3.0",
+        &[
+            "cargo-dylint-aarch64-apple-darwin-v6.3.0.tar.gz",
+            "cargo-dylint-x86_64-unknown-linux-gnu-v6.3.0.tar.gz",
+            "cargo-dylint-x86_64-unknown-linux-gnu-v6.3.0.tar.gz.sha256",
+            "dylint-link-aarch64-apple-darwin-v6.3.0.tar.gz",
+            "dylint-link-x86_64-unknown-linux-gnu-v6.3.0.tar.gz",
+        ],
+    );
+    for command in ["cargo-dylint", "dylint-link"] {
+        assert_eq!(
+            chosen(&release, tool("dylint", command)),
+            pairs(&[
+                ("linux-amd64-glibc", &format!("{command}-x86_64-unknown-linux-gnu-v6.3.0.tar.gz")),
+                ("darwin-arm64", &format!("{command}-aarch64-apple-darwin-v6.3.0.tar.gz")),
+            ]),
+        );
+    }
+    let linux_amd64 = all_targets().next().unwrap();
+    let found = release_assets(&release, [(linux_amd64, None)], tool("dylint", "dylint"));
+    let [Err((_, ReleaseAssetError::Ambiguous { candidates, .. }))] = found.as_slice() else {
+        panic!("no tool is named dylint, so its assets are ambiguous: {found:?}");
+    };
+    assert_eq!(candidates.len(), 2);
 }

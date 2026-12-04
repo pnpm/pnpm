@@ -29,6 +29,7 @@ use crate::{
     platform::Target,
     release_assets::{
         MatchedAsset,
+        ToolNames,
         all_targets,
         asset_with_commands,
         assets_for,
@@ -103,7 +104,8 @@ impl ToolRegistryResolver {
         (release, version): (&'a Release, &str),
     ) -> Result<Vec<MatchedAsset<'a>>, ToolResolverError> {
         let host = result::host();
-        let tool = (entry, &tool_names(name, command)[..]);
+        let repository = name.rsplit('/').next().unwrap_or(name);
+        let tool = (entry, ToolNames { repository, command });
         let mut matched = Vec::new();
         let (mut host_error, mut other_error) = (None, None);
         for found in assets_for(release, self.release_targets(), tool) {
@@ -248,12 +250,6 @@ async fn list_archive(
         cache(url, &integrity, bytes);
     }
     Ok((integrity, files))
-}
-
-/// The names an asset of the repository `name` may hold besides its
-/// platform: the repository's and the command's.
-fn tool_names<'a>(name: &'a str, command: &'a str) -> [&'a str; 2] {
-    [name.rsplit('/').next().unwrap_or(name), command]
 }
 
 #[cfg(test)]
