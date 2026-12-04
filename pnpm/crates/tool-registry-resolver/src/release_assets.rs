@@ -37,6 +37,22 @@ use crate::{
 };
 
 mod described;
+mod words;
+
+use words::{
+    AMD64,
+    ARM64,
+    DARWIN,
+    INSTALLERS,
+    LINUX,
+    OTHER_ARCHITECTURES,
+    OTHER_SYSTEMS,
+    SOURCES,
+    Tokens,
+    UNIVERSAL,
+    WINDOWS,
+    libc_of_word,
+};
 #[cfg(test)]
 mod tests;
 
@@ -76,62 +92,6 @@ struct NamedPlatform {
     /// A name that says `msvc` or `gnu` on Windows, or a universal macOS build.
     is_fallback: bool,
 }
-
-const LINUX: [&str; 1] = ["linux"];
-const DARWIN: [&str; 4] = ["darwin", "apple", "macos", "osx"];
-const WINDOWS: [&str; 7] = ["windows", "win", "win32", "win64", "msvc", "mingw", "mingw64"];
-/// Systems whose names also hold a token of a system pnpm locks a tool for:
-/// `aarch64-linux-android`.
-const OTHER_SYSTEMS: [&str; 13] = [
-    "aix",
-    "android",
-    "freebsd",
-    "netbsd",
-    "openbsd",
-    "dragonfly",
-    "illumos",
-    "plan9",
-    "solaris",
-    "ios",
-    "wasm",
-    "wasi",
-    "emscripten",
-];
-/// Words of a release's installer programs, which are not the tool.
-const INSTALLERS: [&str; 2] = ["setup", "installer"];
-const GNU_ABIS: [&str; 9] = [
-    "gnu",
-    "gnueabi",
-    "gnueabihf",
-    "gnuabi64",
-    "gnuabin32",
-    "gnuilp32",
-    "gnullvm",
-    "gnuspe",
-    "gnux32",
-];
-/// Words of a release's source archives.
-const SOURCES: [&str; 3] = ["source", "sources", "src"];
-const AMD64: [&str; 2] = ["amd64", "x64"];
-const ARM64: [&str; 2] = ["arm64", "aarch64"];
-const UNIVERSAL: [&str; 3] = ["universal", "universal2", "all"];
-const OTHER_ARCHITECTURES: [&str; 15] = [
-    "x86",
-    "i386",
-    "i586",
-    "i686",
-    "386",
-    "arm",
-    "armv5",
-    "armv6",
-    "armv7",
-    "armv7l",
-    "armhf",
-    "riscv64",
-    "s390x",
-    "ppc64le",
-    "loongarch64",
-];
 
 /// The asset of `release` for each of `targets`, or why a target has no one
 /// asset. A target no asset is built for is left out. On Linux a musl build
@@ -375,82 +335,6 @@ fn without_word(text: &str, word: &str) -> String {
     }
     result.push_str(rest);
     result
-}
-
-struct Tokens<'a>(Vec<&'a str>);
-
-impl<'a> Tokens<'a> {
-    /// The words of `text`, which is a [`platform_text`].
-    fn of(text: &'a str) -> Self {
-        Tokens(
-            text.split(|character: char| !character.is_ascii_alphanumeric())
-                .filter(|token| !token.is_empty())
-                .collect(),
-        )
-    }
-}
-
-impl Tokens<'_> {
-    fn has_any(&self, names: &[&str]) -> bool {
-        self.0
-            .iter()
-            .any(|token| names.contains(token))
-    }
-
-    /// The one system pnpm locks tools for that the name says.
-    fn system(&self) -> Option<&'static str> {
-        if self.has_any(&OTHER_SYSTEMS) {
-            return None;
-        }
-        let systems: Vec<&'static str> =
-            [("linux", &LINUX[..]), ("darwin", &DARWIN), ("windows", &WINDOWS)]
-                .into_iter()
-                .filter(|(_, names)| self.has_any(names))
-                .map(|(goos, _)| goos)
-                .collect();
-        match systems.as_slice() {
-            [goos] => Some(goos),
-            _ => None,
-        }
-    }
-
-    /// The architectures a build for `goos` runs on: one, or both for a
-    /// universal macOS build.
-    fn architectures(&self, goos: &str) -> Option<Vec<&'static str>> {
-        let goarchs: Vec<&'static str> = [("amd64", &AMD64), ("arm64", &ARM64)]
-            .into_iter()
-            .filter(|(_, names)| self.has_any(&names[..]))
-            .map(|(goarch, _)| goarch)
-            .collect();
-        if self.has_any(&OTHER_ARCHITECTURES) {
-            return None;
-        }
-        match goarchs.as_slice() {
-            [_] => Some(goarchs),
-            [_, _] if goos == "darwin" => Some(goarchs),
-            [] if goos == "darwin" && self.has_any(&UNIVERSAL) => Some(vec!["amd64", "arm64"]),
-            _ => None,
-        }
-    }
-
-    fn libc(&self) -> Option<Libc> {
-        let libcs: Vec<Libc> = self.0
-            .iter()
-            .filter_map(|token| libc_of_word(token))
-            .collect();
-        if libcs.contains(&Libc::Musl) { Some(Libc::Musl) } else { libcs.first().copied() }
-    }
-}
-
-/// The C library a word of an asset name says: `musl`, `glibc`, or a GNU
-/// ABI of a target triple. `gnuplot` says none.
-fn libc_of_word(token: &str) -> Option<Libc> {
-    match token {
-        "musl" => Some(Libc::Musl),
-        "glibc" => Some(Libc::Glibc),
-        _ if GNU_ABIS.contains(&token) => Some(Libc::Glibc),
-        _ => None,
-    }
 }
 
 /// The download of `asset` for `target`, whose command `command` is the

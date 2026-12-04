@@ -367,7 +367,8 @@ fn only_a_build_named_after_the_command_is_counted() {
 
 #[test]
 fn a_build_for_an_unknown_architecture_is_counted() {
-    for first in ["first-linux-mips.tar.gz", "first-linux-ppc64.tar.gz"] {
+    for first in ["first-linux-mips.tar.gz", "first-linux-ppc64.tar.gz", "first-ppc64-linux.tar.gz"]
+    {
         let release = release("v1", &[first, "second-linux-amd64.tar.gz"]);
         assert_eq!(chosen(&release, tool("repo", "first")), [], "{first}");
     }
