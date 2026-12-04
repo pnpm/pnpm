@@ -347,3 +347,12 @@ fn a_word_that_starts_with_gnu_may_name_another_tool() {
         pairs(&[("linux-amd64-glibc", "tool-linux-amd64-gnu.tar.gz")]),
     );
 }
+
+#[test]
+fn a_word_that_starts_with_gnu_says_no_c_library() {
+    let release = release("v1", &["repo-gnuplot-linux-amd64.tar.gz"]);
+    assert_eq!(
+        chosen(&release, tool("repo", "repo")),
+        pairs(&[("linux-amd64", "repo-gnuplot-linux-amd64.tar.gz")]),
+    );
+}

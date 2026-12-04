@@ -137,9 +137,9 @@ The entry has the form `"<tool>": "gh-release:<owner>/<repository>@<selector>"`.
 pnpm picks the asset of each platform by its file name:
 
 * The name has to say the system (`linux`, `darwin`, `apple`, `macos`, `windows`, or `msvc`) and the architecture (`x86_64`, `amd64`, `x64`, `aarch64`, or `arm64`). A macOS build named `universal` or `all` serves both architectures.
-* On Linux, pnpm prefers a `musl` build to a `gnu` one, since a musl build runs on any C library.
 * Checksums, signatures, installers, and source archives are skipped.
 * If several assets fit one platform, pnpm prefers those whose names start with the tool's name followed by the platform or a version. A repository that releases several tools, such as `cargo-dylint-<platform>.tar.gz` and `dylint-link-<platform>.tar.gz`, can then be installed once per tool, under each tool's name.
+* Of the assets left for a platform on Linux, pnpm prefers a `musl` build to a `gnu` one, since a musl build runs on any C library.
 * If several assets fit one platform equally well, pnpm leaves that platform out of the lockfile. If it is the platform pnpm runs on, the install fails and lists the assets.
 
 The tool's command is its name. pnpm downloads each platform's archive to find the program for it: the file named after the tool, or else the only program in the archive. A program released on its own is the command.
