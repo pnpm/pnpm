@@ -142,6 +142,7 @@ pub(super) fn resolution_settings(
         resolution_mode: config.resolution_mode,
         dependency_graph: pnpm_pnpr_client::DependencyGraphSettings {
             inject_workspace_packages: config.inject_workspace_packages,
+            auto_dedupe: config.auto_dedupe.then_some(true),
             dedupe_injected_deps: (!config.dedupe_injected_deps).then_some(false),
             dedupe_peer_dependents: (!config.dedupe_peer_dependents).then_some(false),
             link_workspace_packages: (config.link_workspace_packages

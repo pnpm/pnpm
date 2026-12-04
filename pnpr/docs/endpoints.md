@@ -153,11 +153,11 @@ Resolve responses no longer carry a separate capability header.
 `ignoreManifestCheck`, `trustLockfile`, `minimumReleaseAge`,
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`,
 `trustPolicy`, `trustPolicyExclude`, `trustPolicyIgnoreAfter`,
-`injectWorkspacePackages`, `dedupeInjectedDeps`, `dedupePeerDependents`,
-`linkWorkspacePackages`, `ignoredOptionalDependencies`, `updateChecksums`, and
-`fixLockfile`. Each project in `projects` can carry its `dependenciesMeta`. A
-repair request regenerates broken lockfile metadata while retaining compatible
-locked versions, including for a filtered install.
+`injectWorkspacePackages`, `autoDedupe`, `dedupeInjectedDeps`,
+`dedupePeerDependents`, `linkWorkspacePackages`, `ignoredOptionalDependencies`,
+`updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
+`dependenciesMeta`. A repair request regenerates broken lockfile metadata while
+retaining compatible locked versions, including for a filtered install.
 
 For release-age and trust exclusions, the server accepts the same [versioned package patterns as pnpm](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude).
 
@@ -165,7 +165,8 @@ The server refuses a request that has a field it does not know. The `400`
 response carries the code `ERR_PNPR_UNSUPPORTED_REQUEST_FIELD`, because an
 ignored field could be a setting that changes the resolution. The same applies
 to fields inside `projects` and to Cargo and Python requests. The server does
-not fetch exotic subdependencies, so it refuses `blockExoticSubdeps` too.
+not fetch exotic subdependencies, so it refuses `blockExoticSubdeps` too, and it
+refuses `autoDedupe: true` on non-frozen requests.
 
 `acceptedLockfileFormats` lists the lockfile formats the client reads. The
 server refuses a request that lists none it renders with

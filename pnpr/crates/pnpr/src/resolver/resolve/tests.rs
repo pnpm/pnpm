@@ -412,3 +412,40 @@ fn allowed_picks_include_only_new_exact_exclusions() {
 
     assert_eq!(picks, ["new-pkg@2.0.0"]);
 }
+
+#[test]
+fn fresh_frozen_input_lockfile_accepts_v13_auto_dedupe_lockfile() {
+    let lockfile = Lockfile::parse(
+        "\
+lockfileVersion: '13.0'
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+  autoDedupe: true
+  dedupeInjectedDeps: true
+  dedupePeerDependents: true
+  linkWorkspacePackages: false
+projects:
+  .: {}
+",
+        std::path::Path::new("pnpm-lock.yaml"),
+    )
+    .expect("parse v13 lockfile")
+    .expect("non-empty v13 lockfile");
+    let request = ResolveRequest {
+        auto_dedupe: Some(true),
+        frozen_lockfile: true,
+        prefer_frozen_lockfile: Some(true),
+        lockfile: Some(lockfile),
+        ..Default::default()
+    };
+
+    let mut config = Config::new();
+    config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
+    config.auto_dedupe = true;
+
+    assert!(super::fresh_frozen_input_lockfile(&config, &request).is_some());
+
+    config.auto_dedupe = false;
+    assert!(super::fresh_frozen_input_lockfile(&config, &request).is_none());
+}

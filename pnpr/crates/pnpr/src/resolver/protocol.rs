@@ -231,6 +231,9 @@ pub struct ResolveRequest {
     /// The client's `injectWorkspacePackages`.
     #[serde(default)]
     pub inject_workspace_packages: bool,
+    /// The client's `autoDedupe`, allowed on frozen requests. `None` keeps `false`.
+    #[serde(default)]
+    pub auto_dedupe: Option<bool>,
     /// The client's `dedupeInjectedDeps`. `None` keeps the default.
     #[serde(default)]
     pub dedupe_injected_deps: Option<bool>,

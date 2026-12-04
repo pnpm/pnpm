@@ -875,8 +875,8 @@ fn rewrite_package_to_unserved(
     locked_key: &pnpm_lockfile::PackageKey,
     unserved_key: &pnpm_lockfile::PackageKey,
 ) {
-    let Some(packages) = lockfile.packages.as_mut() else { return };
-    let Some(mut entry) = packages.remove(locked_key) else { return };
+    let packages = lockfile.packages.as_mut().expect("packages section");
+    let mut entry = packages.remove(locked_key).expect("locked dependency");
     if let pnpm_lockfile::LockfileResolution::Tarball(tarball) = &entry.resolution
         && let Some(integrity) = tarball.integrity.clone()
     {

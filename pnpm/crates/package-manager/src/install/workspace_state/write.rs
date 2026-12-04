@@ -185,6 +185,7 @@ fn carry_run_ignored_settings(
     settings: &mut WorkspaceStateSettings,
     kept: &WorkspaceStateSettings,
 ) {
+    settings.auto_dedupe = kept.auto_dedupe;
     settings.installed_registry_routes.clone_from(&kept.installed_registry_routes);
     settings.dev = kept.dev;
     settings.optional = kept.optional;
