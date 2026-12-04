@@ -20,9 +20,9 @@ use pnpm_network::redact_and_sanitize;
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum PreparePackageError {
-    /// Package wants to run build scripts but is not in `allowBuilds`.
+    /// Package wants to run build scripts but is not allowed to do so.
     #[display(
-        "The git-hosted package \"{name}@{version}\" needs to execute build scripts but is not in the \"allowBuilds\" allowlist."
+        "The git-hosted package \"{name}@{version}\" needs to execute build scripts but is not allowed to do so."
     )]
     #[diagnostic(code(ERR_PNPM_GIT_DEP_PREPARE_NOT_ALLOWED))]
     NotAllowed {
@@ -73,7 +73,7 @@ pub(super) fn build_approval_help(name: &str, resolution_id: &str) -> String {
         .or_else(|| resolution_id.strip_prefix("git+ssh://git@"))
         .map(|remote| format!("ssh://{remote}"))
         .unwrap_or_else(|| resolution_id.to_owned());
-    let instruction = r#"Add the exact resolved package key to "allowBuilds" in your project's pnpm-workspace.yaml to allow it to run scripts."#;
+    let instruction = r#"Add the exact resolved package key to "permissions" in your project's pnpm-workspace.yaml to allow it to run scripts."#;
     if resolution_id.contains('?')
         || redact_and_sanitize(&check_id) != check_id
         || redact_and_sanitize(name) != name
@@ -83,7 +83,7 @@ pub(super) fn build_approval_help(name: &str, resolution_id: &str) -> String {
         );
     }
     let key = serde_json::Value::String(format!("{name}@{resolution_id}"));
-    format!("{instruction} For example:\nallowBuilds:\n  {key}: true")
+    format!("{instruction} For example:\npermissions:\n  {key}:\n    build: true")
 }
 
 /// Error type of the git fetcher itself.
