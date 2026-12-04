@@ -18,17 +18,10 @@ use super::{
     overlay,
     overlay_some,
     overlay_tools,
-    parse_settings,
-    parse_settings_file,
-    read_readable_settings,
-    read_workspace_document,
     resolve,
     substitute_optional_string,
 };
-use crate::{
-    GlobalShimsSetting,
-    SettingsRead,
-};
+use crate::GlobalShimsSetting;
 use std::{
     collections::HashSet,
     sync::{
@@ -75,8 +68,7 @@ pub struct MachineSettings {
     /// One layer of the record, merged key-wise into
     /// [`Config::global_shims`](crate::settings::Config::global_shims) rather
     /// than assigned wholesale. A shim decides which program a global command
-    /// runs. The `pnpm-workspace.yaml` in the pnpm home sets it too; see
-    /// [`Self::load_pnpm_home_global_shims`].
+    /// runs.
     pub global_shims: Option<GlobalShimsSetting>,
     /// What pnpm is told about the programs it downloads, keyed by tool name.
     /// A mirror decides where the binary pnpm runs an ecosystem with comes
@@ -121,29 +113,6 @@ impl MachineSettings {
     /// it. Errs only towards `true`.
     pub(crate) fn may_be_named_in(text: &str) -> bool {
         Self::keys().iter().any(|key| may_name(text, key))
-    }
-
-    /// The `globalShims` of the `pnpm-workspace.yaml` in `pnpm_home`, the one
-    /// machine setting that file carries: `pnpm add -g` anchors its config
-    /// at the pnpm home, which the user owns.
-    pub fn load_pnpm_home_global_shims<Sys: EnvVar>(
-        pnpm_home: &Path,
-        settings_read: SettingsRead,
-    ) -> Result<Option<GlobalShimsSetting>, LoadWorkspaceYamlError> {
-        let Some(document) = read_workspace_document(pnpm_home)? else { return Ok(None) };
-        if !may_name(&document.text, "globalShims") {
-            return Ok(None);
-        }
-        let settings = if settings_read.skips_unreadable() {
-            read_readable_settings(&document.text, parse_settings::<Sys, Self>)
-                .map_err(|source| LoadWorkspaceYamlError::ParseYaml {
-                    path: document.path,
-                    source,
-                })?
-        } else {
-            parse_settings_file::<Sys, Self>(&document.text, &document.path)?
-        };
-        Ok(settings.global_shims)
     }
 
     /// Expand `${VAR}` in the string settings, expanding a placeholder the

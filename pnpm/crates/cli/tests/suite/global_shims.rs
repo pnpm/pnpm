@@ -659,18 +659,21 @@ fn global_shims_setting_off_disables_dispatch() {
 
 #[cfg(unix)]
 #[test]
-fn global_home_setting_off_disables_dispatch() {
-    let root = tempfile::tempdir().unwrap();
-    let (project, global_target) = prepare_local_and_global(&root, "tool");
-    let pnpm_home = root.path().join("pnpm-home");
-    fs::create_dir_all(&pnpm_home).unwrap();
-    fs::write(pnpm_home.join("pnpm-workspace.yaml"), "globalShims: false\n").unwrap();
-    let output = shim_command(&root, &project, "tool", global_target.to_str().unwrap())
-        .with_env(AUTO_TRUST_ENV, "1")
-        .assert()
-        .success();
-    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
-    assert_eq!(stdout.trim(), "global");
+fn pnpm_home_workspace_yaml_does_not_affect_dispatch() {
+    for manifest in ["globalShims: false\n", "globalShims: [\n"] {
+        let root = tempfile::tempdir().unwrap();
+        let (project, global_target) = prepare_local_and_global(&root, "tool");
+        let pnpm_home = root.path().join("pnpm-home");
+        fs::create_dir_all(&pnpm_home).unwrap();
+        fs::write(pnpm_home.join("pnpm-workspace.yaml"), manifest).unwrap();
+        let output = shim_command(&root, &project, "tool", global_target.to_str().unwrap())
+            .with_env(AUTO_TRUST_ENV, "1")
+            .with_env("PNPM_CONFIG_GLOBAL_SHIMS", r#"{"tool": true}"#)
+            .assert()
+            .success();
+        let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+        assert_eq!(stdout.trim(), "local", "{manifest}");
+    }
 }
 
 /// The `PNPM_CONFIG_GLOBAL_SHIMS` env override wins over the config file.
@@ -691,23 +694,17 @@ fn global_shims_env_override_disables_dispatch() {
 #[cfg(unix)]
 #[test]
 fn malformed_trusted_settings_disable_dispatch() {
-    for source in ["global config", "pnpm home", "environment"] {
+    for source in ["global config", "environment"] {
         let root = tempfile::tempdir().unwrap();
         let (project, global_target) = prepare_local_and_global(&root, "tool");
         let config_dir = root.path().join("config").join("pnpm");
-        let pnpm_home = root.path().join("pnpm-home");
         fs::create_dir_all(&config_dir).unwrap();
-        fs::create_dir_all(&pnpm_home).unwrap();
 
         let mut command = shim_command(&root, &project, "tool", global_target.to_str().unwrap())
             .with_env(AUTO_TRUST_ENV, "1");
         match source {
             "global config" => {
                 fs::write(config_dir.join("config.yaml"), "globalShims: [\n").unwrap();
-                command = command.with_env("PNPM_CONFIG_GLOBAL_SHIMS", r#"{"tool": true}"#);
-            }
-            "pnpm home" => {
-                fs::write(pnpm_home.join("pnpm-workspace.yaml"), "globalShims: [\n").unwrap();
                 command = command.with_env("PNPM_CONFIG_GLOBAL_SHIMS", r#"{"tool": true}"#);
             }
             "environment" => {
@@ -1198,17 +1195,15 @@ fn removing_a_shim_under_a_higher_precedence_disable_records_no_defaults() {
     let root = tempfile::tempdir().unwrap();
     let project = root.path().join("project");
     fs::create_dir_all(&project).unwrap();
-    let pnpm_home = root.path().join("pnpm-home");
-    fs::create_dir_all(&pnpm_home).unwrap();
     let config_dir = root.path().join("config").join("pnpm");
     fs::create_dir_all(&config_dir).unwrap();
 
     // The record the user has, and a disable that outranks it.
     fs::write(config_dir.join("config.yaml"), "globalShims:\n  yarn: auto\n  node: false\n")
         .unwrap();
-    fs::write(pnpm_home.join("pnpm-workspace.yaml"), "globalShims: false\n").unwrap();
 
     let removed = pnpm_command(&root, &project)
+        .with_env("PNPM_CONFIG_GLOBAL_SHIMS", "false")
         .with_args(["shim", "rm", "yarn"])
         .output()
         .unwrap();
@@ -1223,42 +1218,34 @@ fn removing_a_shim_under_a_higher_precedence_disable_records_no_defaults() {
     }
 }
 
-/// The pnpm home's `pnpm-workspace.yaml` and the environment both outrank
-/// the file `pnpm shim` writes into, so a disable in either is a disable:
-/// the shim would sit on `PATH` doing nothing.
+/// The environment outranks the file `pnpm shim` writes into, so a disable
+/// there is a disable: the shim would sit on `PATH` doing nothing.
 #[test]
 fn adding_a_shim_under_a_higher_precedence_disable_is_refused() {
-    for (label, disable) in [("workspace yaml", true), ("environment", false)] {
-        let root = tempfile::tempdir().unwrap();
-        let project = root.path().join("project");
-        fs::create_dir_all(&project).unwrap();
-        let pnpm_home = root.path().join("pnpm-home");
-        fs::create_dir_all(&pnpm_home).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    let pnpm_home = root.path().join("pnpm-home");
+    fs::create_dir_all(&pnpm_home).unwrap();
 
-        let mut command = pnpm_command(&root, &project);
-        if disable {
-            fs::write(pnpm_home.join("pnpm-workspace.yaml"), "globalShims: false\n").unwrap();
-        } else {
-            command = command.with_env("PNPM_CONFIG_GLOBAL_SHIMS", "false");
-        }
-        let refused = command
-            .with_args(["shim", "add", "yarn"])
-            .output()
-            .unwrap();
+    let refused = pnpm_command(&root, &project)
+        .with_env("PNPM_CONFIG_GLOBAL_SHIMS", "false")
+        .with_args(["shim", "add", "yarn"])
+        .output()
+        .unwrap();
 
-        assert!(!refused.status.success(), "{label}");
-        let stderr = String::from_utf8_lossy(&refused.stderr);
-        assert!(stderr.contains("ERR_PNPM_SHIMS_DISABLED"), "{label}: {stderr}");
-        // Nothing was linked: not the shim, not a Windows flavor of it,
-        // not the dispatcher beside them.
-        let linked: Vec<_> = fs::read_dir(pnpm_home.join("bin"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|entry| entry.file_name())
-            .collect();
-        assert!(linked.is_empty(), "{label}: {linked:?}");
-    }
+    assert!(!refused.status.success());
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(stderr.contains("ERR_PNPM_SHIMS_DISABLED"), "{stderr}");
+    // Nothing was linked: not the shim, not a Windows flavor of it,
+    // not the dispatcher beside them.
+    let linked: Vec<_> = fs::read_dir(pnpm_home.join("bin"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(linked.is_empty(), "{linked:?}");
 }
 
 /// Re-adding a package's own shims is how they get repaired, but a bin

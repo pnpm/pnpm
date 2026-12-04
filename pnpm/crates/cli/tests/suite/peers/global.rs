@@ -189,8 +189,12 @@ fn global_peers_ignores_the_callers_workspace_and_uses_global_peer_rules() {
         .assert()
         .code(1);
     assert!(String::from_utf8_lossy(&output.get_output().stdout).contains("✕ unmet peer peer"));
-    fs::write(home.join("pnpm-workspace.yaml"), "peerDependencyRules:\n  allowAny: ['peer']\n")
-        .unwrap();
+    fs::create_dir_all(home.join("config/pnpm")).unwrap();
+    fs::write(
+        home.join("config/pnpm/config.yaml"),
+        "globalPackagesConfig:\n  peerDependencyRules:\n    allowAny: ['peer']\n",
+    )
+    .unwrap();
     global_command(&workspace, &home)
         .with_args(["peers", "check", "-g"])
         .assert()

@@ -349,8 +349,10 @@ fn env_list_use_and_remove_support_leading_v_and_prerelease_channels() {
     let pnpm_home = root.path().join("pnpm_home");
     let global_bin = pnpm_home.join("bin");
     std::fs::create_dir_all(&global_bin).unwrap();
+    let config_home = root.path().join("xdg-config");
+    std::fs::create_dir_all(config_home.join("pnpm")).unwrap();
     std::fs::write(
-        pnpm_home.join("pnpm-workspace.yaml"),
+        config_home.join("pnpm").join("config.yaml"),
         format!(
             "storeDir: {}\ncacheDir: {}\nnodeDownloadMirrors:\n  rc: '{}/'\n",
             root.path().join("store").display(),
@@ -361,7 +363,6 @@ fn env_list_use_and_remove_support_leading_v_and_prerelease_channels() {
     .unwrap();
     let _ = &npmrc_info;
 
-    let config_home = root.path().join("xdg-config");
     let run = |args: &[&str]| {
         crate::_utils::pacquet_in(&workspace)
             .with_env("PNPM_HOME", &pnpm_home)
