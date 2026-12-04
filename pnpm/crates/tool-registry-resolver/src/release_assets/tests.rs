@@ -337,3 +337,13 @@ fn the_name_of_the_command_comes_before_the_c_library() {
         pairs(&[("linux-amd64-glibc", "second-x86_64-unknown-linux-gnu.tar.gz")]),
     );
 }
+
+#[test]
+fn a_word_that_starts_with_gnu_may_name_another_tool() {
+    let release =
+        release("v1", &["tool-linux-amd64-gnu.tar.gz", "tool-gnuplot-linux-amd64-musl.tar.gz"]);
+    assert_eq!(
+        chosen(&release, tool("repo", "tool")),
+        pairs(&[("linux-amd64-glibc", "tool-linux-amd64-gnu.tar.gz")]),
+    );
+}

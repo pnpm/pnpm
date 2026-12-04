@@ -95,6 +95,17 @@ const OTHER_SYSTEMS: [&str; 11] = [
     "wasi",
     "emscripten",
 ];
+const GNU_ABIS: [&str; 9] = [
+    "gnu",
+    "gnueabi",
+    "gnueabihf",
+    "gnuabi64",
+    "gnuabin32",
+    "gnuilp32",
+    "gnullvm",
+    "gnuspe",
+    "gnux32",
+];
 /// Words of a release's installer programs, which are not the tool.
 const INSTALLERS: [&str; 2] = ["setup", "installer"];
 const AMD64: [&str; 2] = ["amd64", "x64"];
@@ -422,12 +433,12 @@ impl Tokens<'_> {
     }
 }
 
-/// The C library a word of an asset name says: `musl`, or `glibc` or a GNU
-/// ABI such as `gnueabihf`.
+/// The C library a word of an asset name says: `musl`, `glibc`, or a GNU
+/// ABI of a target triple. `gnuplot` says none.
 fn libc_of_word(token: &str) -> Option<Libc> {
     if token == "musl" {
         Some(Libc::Musl)
-    } else if token.starts_with("gnu") || token == "glibc" {
+    } else if token == "glibc" || GNU_ABIS.contains(&token) {
         Some(Libc::Glibc)
     } else {
         None
