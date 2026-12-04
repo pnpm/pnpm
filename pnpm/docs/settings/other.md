@@ -37,18 +37,21 @@ operator, as the `--save-exact` CLI option does.
 
 Added in: v12.6.0
 
-* Default: **false**
+* Default: **true** if the project or the workspace root has a `tsconfig.json`, **false** otherwise
 * Type: **Boolean**
 
 When set to `true`, `pnpm add` saves available `@types/*` packages in
 `devDependencies` alongside registry dependencies. Packages that declare bundled
 TypeScript types are skipped.
 
+If `saveTypes` is not set, `pnpm add` checks each project it adds to. The setting
+is on for a project whose directory or workspace root contains a `tsconfig.json`.
+
 ```yaml title="pnpm-workspace.yaml"
-saveTypes: true
+saveTypes: false
 ```
 
-You can also pass it as a CLI flag: `pnpm add --save-types express`.
+You can also disable it for a single install with `pnpm add --no-save-types express`, or enable it with `--save-types` when `saveTypes: false` is configured.
 
 ### tag
 

@@ -1,12 +1,17 @@
 use super::{
     AddError,
+    AddOptions,
     AddResolveInputs,
     registry::{
         add_pick_policy,
         explicit_registry_pick_options,
         package_registry,
     },
-    specifier::declared_specifier,
+    specifier::{
+        SaveOrigin,
+        SaveSpecifier,
+        declared_specifier,
+    },
 };
 use crate::resolution_policy::pick_package_context;
 use pnpm_package_manifest::PackageManifest;
@@ -16,29 +21,70 @@ use pnpm_resolving_npm_resolver::{
     PickPackageError,
     calc_version_range,
     parse_bare_specifier,
+    pick_matching_local_version_or_null,
     pick_package,
 };
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+};
+
+const TSCONFIG_FILE_NAME: &str = "tsconfig.json";
+
+impl AddResolveInputs<'_, '_> {
+    /// These inputs for an add into `manifest`'s project, with
+    /// [`AddOptions::save_types`] resolved for it.
+    pub(super) fn for_manifest(&self, manifest: &PackageManifest) -> Self {
+        let project_dir = manifest
+            .path()
+            .parent()
+            .expect("manifest path always has a parent dir");
+        Self { add: self.add.for_project(project_dir), ..*self }
+    }
+}
+
+impl AddOptions<'_> {
+    fn for_project(self, project_dir: &Path) -> Self {
+        let save_types = self.save_types.unwrap_or_else(|| {
+            has_tsconfig(project_dir)
+                || self.config.workspace_dir.as_deref().is_some_and(has_tsconfig)
+        });
+        Self { save_types: Some(save_types), ..self }
+    }
+
+    /// Whether this add saves companion `@types/*` packages. Unset reads
+    /// as off; [`AddResolveInputs::for_manifest`] resolves it before any read.
+    pub(super) fn saves_types(self) -> bool {
+        self.save_types.unwrap_or_default()
+    }
+}
+
+fn has_tsconfig(dir: &Path) -> bool {
+    dir.join(TSCONFIG_FILE_NAME).is_file()
+}
 
 pub(super) async fn resolve_types_selector(
     package_name: &str,
-    specifier: &str,
+    saved: &SaveSpecifier,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<String>, AddError> {
-    if !inputs.add.save_types || package_name.starts_with("@types/") {
+    if !should_resolve_types(package_name, saved, inputs) {
         return Ok(None);
     }
     let types_alias = types_package_name(package_name);
     if types_already_requested(&types_alias, manifest, inputs) {
         return Ok(None);
     }
-    let Some(specifier) = catalog_specifier(package_name, specifier, inputs) else {
+    let Some(specifier) = catalog_specifier(package_name, &saved.specifier, inputs) else {
         return Ok(None);
     };
-    let preferred_versions = inputs.preferred_versions(manifest);
+    let workspace = local_workspace_check(package_name, specifier, inputs);
+    if prefer_local_workspace(&workspace, inputs) {
+        return Ok(None);
+    }
     let Some((package, registry)) =
-        pick_types_metadata(package_name, specifier, inputs, Some(preferred_versions)).await?
+        pick_runtime_for_types(package_name, specifier, &workspace, manifest, inputs).await?
     else {
         return Ok(None);
     };
@@ -50,6 +96,108 @@ pub(super) async fn resolve_types_selector(
         return Ok(None);
     }
     resolve_companion_selector(&types_alias, &types_name, inputs).await
+}
+
+pub(super) fn should_resolve_types(
+    package_name: &str,
+    saved: &SaveSpecifier,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    inputs.add.saves_types()
+        && !inputs.add.config.offline
+        && !matches!(saved.origin, SaveOrigin::Workspace)
+        && !package_name.starts_with("@types/")
+}
+
+struct LocalWorkspaceCheck {
+    eligible: bool,
+    target: Option<LocalWorkspaceTarget>,
+}
+
+struct LocalWorkspaceTarget {
+    name: String,
+    version: String,
+}
+
+fn local_workspace_check(
+    package_name: &str,
+    specifier: &str,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> LocalWorkspaceCheck {
+    if !inputs.add.config.link_workspace_packages.enabled_at_depth(0) {
+        return LocalWorkspaceCheck { eligible: false, target: None };
+    }
+    let registry = package_registry(inputs.add.config, package_name);
+    let Some(parsed) = parse_bare_specifier(specifier, Some(package_name), "latest", &registry)
+        .filter(|spec| spec.normalized_bare_specifier.is_none())
+        .filter(|spec| spec.revision.is_none())
+    else {
+        return LocalWorkspaceCheck { eligible: false, target: None };
+    };
+    let target = inputs.workspace_packages
+        .and_then(|packages| packages.get(&parsed.name))
+        .and_then(|versions| pick_matching_local_version_or_null(versions, &parsed))
+        .map(|version| LocalWorkspaceTarget { name: parsed.name, version });
+    LocalWorkspaceCheck { eligible: true, target }
+}
+
+fn prefer_local_workspace(
+    workspace: &LocalWorkspaceCheck,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    workspace.target.is_some()
+        && inputs.add.config.prefer_workspace_packages
+        && inputs.add.config.trust_policy != pnpm_config::TrustPolicy::NoDowngrade
+}
+
+async fn pick_runtime_for_types(
+    package_name: &str,
+    specifier: &str,
+    workspace: &LocalWorkspaceCheck,
+    manifest: &PackageManifest,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
+    let preferred_versions = inputs.preferred_versions(manifest);
+    let picked = match pick_types_metadata(
+        package_name,
+        specifier,
+        inputs,
+        Some(preferred_versions),
+    )
+    .await
+    {
+        Ok(Some(picked)) => picked,
+        Ok(None) => return Ok(None),
+        Err(AddError::ResolveSpec(_)) if workspace.target.is_some() => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if local_shadows_picked(&picked.0, workspace, inputs) {
+        return Ok(None);
+    }
+    Ok(Some(picked))
+}
+
+fn local_shadows_picked(
+    picked: &PackageVersion,
+    workspace: &LocalWorkspaceCheck,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    if !workspace.eligible {
+        return false;
+    }
+    let exact_match = inputs.workspace_packages
+        .and_then(|packages| packages.get(picked.name.as_str()))
+        .is_some_and(|versions| versions.contains_key(&picked.version.to_string()));
+    let target_match = workspace.target
+        .as_ref()
+        .filter(|target| target.name == picked.name.as_str());
+    let preferred = target_match.is_some() && inputs.add.config.prefer_workspace_packages;
+    let higher_or_equal = target_match
+        .map(|target| target.version.as_str())
+        .map(str::parse::<node_semver::Version>)
+        .and_then(Result::ok)
+        .is_some_and(|local| local >= picked.version);
+    exact_match || preferred || higher_or_equal
 }
 
 fn can_discover_types(registry: &str, types_name: &str, inputs: &AddResolveInputs<'_, '_>) -> bool {

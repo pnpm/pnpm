@@ -304,6 +304,7 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     inputs: &AddResolveInputs<'_, '_>,
     dependency_groups: Option<&[DependencyGroup]>,
 ) -> Result<PreparedManifest, AddError> {
+    let inputs = &inputs.for_manifest(manifest);
     let resolved_dependencies = resolve_dependencies::<Reporter>(
         manifest,
         inputs,
@@ -368,7 +369,7 @@ async fn resolve_types_dependencies<Reporter: self::Reporter>(
     inputs: &AddResolveInputs<'_, '_>,
     dependencies: &[super::specifier::ResolvedAddedDependency],
 ) -> Result<Vec<super::specifier::ResolvedAddedDependency>, AddError> {
-    if !inputs.add.save_types {
+    if !inputs.add.saves_types() {
         return Ok(Vec::new());
     }
     let mut names: HashSet<&str> = dependencies

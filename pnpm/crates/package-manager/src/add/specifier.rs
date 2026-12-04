@@ -68,7 +68,7 @@ pub(super) async fn resolve_added_dependency(
     let selector = AddSelector::parse(package_selector, manifest, inputs).await?;
     let package_name = selector.package_name(package_selector);
     let prev_specifier = declared_specifier(manifest, package_name);
-    let SaveSpecifier { specifier: bare_specifier, picked } = bare_save_specifier(
+    let saved = bare_save_specifier(
         package_selector,
         &selector,
         prev_specifier.as_deref(),
@@ -76,20 +76,20 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
-    let is_tool = RegistryToolRequest::parse(&bare_specifier).is_some();
+    let is_tool = RegistryToolRequest::parse(&saved.specifier).is_some();
     let types_selector =
-        super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
-            .await?;
+        super::types::resolve_types_selector(package_name, &saved, manifest, inputs).await?;
     let (manifest_specifier, mut updated_catalogs, mut warnings) = resolve_catalog_and_warnings(
         inputs,
         package_name,
-        bare_specifier,
+        saved.specifier,
         prev_specifier.as_deref(),
         package_selector,
-        picked.as_ref(),
+        saved.picked.as_ref(),
     )?;
-    if let Some(picked) =
-        picked.as_ref().filter(|_| pins_dist_tag(package_selector, inputs.add.config.default_tag()))
+    if let Some(picked) = saved.picked
+        .as_ref()
+        .filter(|_| pins_dist_tag(package_selector, inputs.add.config.default_tag()))
     {
         pin_catalog_entry(&mut updated_catalogs, package_name, &picked.version);
     }
@@ -101,7 +101,7 @@ pub(super) async fn resolve_added_dependency(
         updated_catalogs,
         warnings,
         types_selector,
-        picked,
+        picked: saved.picked,
     })
 }
 
@@ -236,7 +236,11 @@ pub(super) async fn bare_save_specifier(
         inputs.add.range_spec_style,
         inputs.workspace_packages,
     ) {
-        return Ok(workspace_specifier.into());
+        return Ok(SaveSpecifier {
+            specifier: workspace_specifier,
+            picked: None,
+            origin: SaveOrigin::Workspace,
+        });
     }
     if let Some(version_spec) =
         explicit_spec.and_then(|spec| node_runtime_version_spec(package_name, spec))
@@ -334,20 +338,27 @@ pub(super) async fn explicit_registry_save_specifier(
                     name: package_name.to_string(),
                     version: picked.version,
                 }),
+                origin: SaveOrigin::Other,
             },
             None => normalized_save_specifier(spec).into(),
         },
     )
+}
+#[derive(Clone, Copy)]
+pub(super) enum SaveOrigin {
+    Workspace,
+    Other,
 }
 /// What [`bare_save_specifier`] records, and the version it resolved an
 /// explicit registry specifier to.
 pub(super) struct SaveSpecifier {
     pub(super) specifier: String,
     pub(super) picked: Option<PickedPackage>,
+    pub(super) origin: SaveOrigin,
 }
 impl From<String> for SaveSpecifier {
     fn from(specifier: String) -> Self {
-        Self { specifier, picked: None }
+        Self { specifier, picked: None, origin: SaveOrigin::Other }
     }
 }
 /// The `catalog:` reference for a dependency the catalog already lists, or

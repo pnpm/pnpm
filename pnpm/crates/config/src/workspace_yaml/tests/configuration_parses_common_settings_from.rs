@@ -682,25 +682,29 @@ auditConfig:
 /// key and stays readable from the global `config.yaml`.
 #[test]
 fn parses_save_settings_from_yaml_and_applies() {
-    let yaml = "savePrefix: '~'\nsavePeer: true\nsaveCatalogName: shared\n";
+    let yaml = "savePrefix: '~'\nsavePeer: true\nsaveTypes: false\nsaveCatalogName: shared\n";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     assert_eq!(settings.save_prefix.as_deref(), Some("~"));
     assert_eq!(settings.save_peer, Some(true));
+    assert_eq!(settings.save_types, Some(false));
     assert_eq!(settings.save_catalog_name.as_deref(), Some("shared"));
 
     let mut config = Config::new();
     assert_eq!(config.save_prefix, None, "default is unset");
     assert!(!config.save_peer, "default is false");
+    assert_eq!(config.save_types, None, "default is unset");
     assert_eq!(config.save_catalog_name, None, "default is unset");
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.save_prefix.as_deref(), Some("~"));
     assert!(config.save_peer);
+    assert_eq!(config.save_types, Some(false));
     assert_eq!(config.save_catalog_name.as_deref(), Some("shared"));
 
     let mut global: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     global.clear_workspace_only_fields();
     assert_eq!(global.save_prefix.as_deref(), Some("~"));
     assert_eq!(global.save_peer, None);
+    assert_eq!(global.save_types, None);
     assert_eq!(global.save_catalog_name, None);
 }
 

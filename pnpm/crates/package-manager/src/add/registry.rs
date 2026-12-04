@@ -148,7 +148,7 @@ pub(super) fn add_pick_policy(
 }
 
 fn needs_types_metadata(add: AddOptions<'_>, package_name: &str) -> bool {
-    add.save_types && !package_name.starts_with("@types/")
+    add.saves_types() && !add.config.offline && !package_name.starts_with("@types/")
 }
 
 /// Registry-host tarball URLs must remain verbatim even though the npm parser accepts them.

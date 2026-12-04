@@ -1895,7 +1895,12 @@ pub struct Config {
     pub save_peer: bool,
 
     /// Add available `DefinitelyTyped` packages to `devDependencies` when adding packages.
-    pub save_types: bool,
+    /// The `saveTypes` setting, after `--save-types` / `--no-save-types`.
+    ///
+    /// `None` when nothing sets it. `pnpm add` then turns it on for each
+    /// target project whose directory, or whose workspace root, holds a
+    /// `tsconfig.json`.
+    pub save_types: Option<bool>,
 
     /// Whether the configured registry returns the per-version `time`
     /// field in its *abbreviated* metadata. When `false` (the default),

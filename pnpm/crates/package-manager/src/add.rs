@@ -350,7 +350,9 @@ pub struct AddOptions<'a> {
     /// to the follow-up `Install` run. See [`crate::InstallExecution::lockfile_only`].
     pub lockfile_only: bool,
     /// Discover companion declaration packages for an explicit add command.
-    pub save_types: bool,
+    /// `None` turns it on for each target project whose directory, or whose
+    /// workspace root, holds a `tsconfig.json`.
+    pub save_types: Option<bool>,
 }
 
 /// The add's owned inputs, consumed by the install it runs.
