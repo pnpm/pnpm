@@ -11,14 +11,13 @@ use creusot_std::{
     model::View,
 };
 
-/// What a [`KeyName`] holds: a non-empty name with no `@` after its first
-/// character.
+/// What a [`KeyName`] holds.
 #[logic(open)]
 pub fn is_key_name(text: Seq<char>) -> bool {
     pearlite! { text.len() > 0 && !text.subsequence(1, text.len()).contains('@') }
 }
 
-/// What a [`Scope`] holds: no `/`.
+/// What a [`Scope`] holds.
 #[logic(open)]
 pub fn is_scope(text: Seq<char>) -> bool {
     pearlite! { !text.contains('/') }

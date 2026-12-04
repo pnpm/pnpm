@@ -16,8 +16,7 @@ use creusot_std::{
     macros::logic,
 };
 
-/// The walk's invariant. Each predicate reads the node count off
-/// `discovery`, so only the frame bounds need the graph itself.
+/// Each predicate reads the node count off `discovery`.
 #[cfg(creusot)]
 impl TarjanWalk {
     #[logic(open(crate), inline)]
@@ -141,7 +140,7 @@ impl TarjanWalk {
     }
 
     /// Everything but the link between the frames and the stack, which
-    /// `finish_node` breaks while it closes a component.
+    /// [`Self::finish_node`] breaks while it closes a component.
     #[logic(open(crate), inline)]
     pub(crate) fn core_unrooted(self) -> bool {
         pearlite! {
@@ -171,8 +170,8 @@ impl TarjanWalk {
     }
 
     /// Each frame's edge position is within its edge list, the top one
-    /// possibly `top_slack` past it, which is how `run` hands a finished
-    /// frame to `finish_node`.
+    /// possibly `top_slack` past it, which is how [`Self::step`] hands a
+    /// finished frame to [`Self::finish_node`].
     #[logic(open(crate), inline)]
     pub(crate) fn frames_within(self, adjacency: Seq<Vec<usize>>, top_slack: Int) -> bool {
         pearlite! {

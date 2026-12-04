@@ -1,14 +1,9 @@
 //! Which nodes of a graph reach a flagged node.
 //!
 //! Creusot proves, see `pnpm/VERIFICATION.md`, that [`reaching`] never
-//! panics on a graph whose edges name its nodes, and that it answers
-//! exactly: a node is marked if and only if a path from it, possibly of no
-//! edges, ends at a flagged node. `theorems.rs` states properties that
-//! follow for every graph.
-//!
-//! A caller deciding whether every node a package reaches has some property
-//! flags the nodes that lack it, and reads the answer negated. Members of a
-//! cycle reach each other, so they share one answer.
+//! panics when every edge names a node and there is one flag per node, and
+//! that it answers exactly: a node is marked if and only if a path from it,
+//! possibly of no edges, ends at a flagged node.
 
 #[cfg(creusot)]
 pub mod lemmas;

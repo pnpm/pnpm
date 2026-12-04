@@ -228,9 +228,8 @@ pub fn reaches_through(
     }
 }
 
-/// Reaching is reflexive on included nodes, follows every edge between
-/// them, and is transitive. Each part is proved by contradiction from the
-/// lemma for one instance.
+/// Each part of [`reach_closed`] is proved by contradiction from the lemma
+/// for one instance.
 #[logic]
 #[requires(well_formed(adjacency, removed))]
 #[ensures(reach_closed(adjacency, removed))]

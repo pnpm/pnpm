@@ -34,7 +34,6 @@ use pnpm_creusot_models::{
     },
 };
 
-// The bytes that open and close a group.
 const OPEN: u8 = b'(';
 const CLOSE: u8 = b')';
 

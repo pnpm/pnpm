@@ -3,10 +3,7 @@
 //!
 //! Creusot proves, see `pnpm/VERIFICATION.md`, that no function here panics
 //! and that [`StarGlob::matches`] holds exactly when the input matches the
-//! pattern [`StarGlob::new`] was given. The match takes the first occurrence
-//! of each segment between two `*`s, and the proof shows that wherever a
-//! later occurrence leaves room for the rest of the pattern, the first does
-//! too.
+//! pattern [`StarGlob::new`] was given.
 
 #[cfg(creusot)]
 pub mod lemmas;

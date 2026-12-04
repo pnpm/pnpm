@@ -188,9 +188,7 @@ where
 }
 
 /// The nodes reachable from one root that are not in the cache yet, indexed
-/// for `pnpm-strongly-connected-components`, whose walk closes a component
-/// only after every component the component depends on. So a component's
-/// external children are always hashed by the time it is.
+/// for [`StronglyConnectedComponents`].
 struct UncachedGraph<'graph, Key> {
     keys: Vec<&'graph Key>,
     adjacency: Vec<Vec<usize>>,

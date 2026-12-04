@@ -4,8 +4,7 @@
 //!
 //! Recursing once per edge overflows the stack of a thread on a long
 //! enough dependency chain, so [`decide`] keeps a stack of its own and
-//! leaves the answers to `pnpm_reachability::reaching`, which Creusot
-//! proves exact.
+//! leaves the answers to [`reaching`].
 
 use pnpm_reachability::reaching;
 use rustc_hash::FxHashMap as HashMap;
@@ -25,8 +24,6 @@ pub(super) enum Inspected<Key> {
 /// settle, `root` first, each with its answer: `true` when no package it
 /// reaches is settled `false`. `inspect` is called once per package, and
 /// the children of a settled package are not visited.
-///
-/// The members of a cycle reach each other, so they share one answer.
 pub(super) fn decide<Key>(
     root: &Key,
     mut inspect: impl FnMut(&Key) -> Inspected<Key>,

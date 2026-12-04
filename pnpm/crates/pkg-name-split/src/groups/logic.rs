@@ -17,7 +17,6 @@ use creusot_std::{
     },
 };
 
-/// Whether `byte` is `(` or `)`.
 #[logic(open(super))]
 pub fn is_paren(byte: u8) -> bool {
     pearlite! { byte == OPEN || byte == CLOSE }

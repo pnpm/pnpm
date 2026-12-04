@@ -281,9 +281,6 @@ fn chain(length: usize) -> String {
     format!("lockfileVersion: '9.0'\npackages:\n{packages}snapshots:\n{snapshots}")
 }
 
-/// A chain tens of thousands of snapshots deep is decided on a test
-/// thread's stack: the walk keeps its own frames rather than recursing per
-/// snapshot.
 #[test]
 fn a_deep_chain_does_not_overflow_the_stack() {
     const LENGTH: usize = 50_000;

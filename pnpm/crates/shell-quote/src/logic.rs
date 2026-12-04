@@ -44,7 +44,7 @@ pub fn sh_read(word: Seq<char>, quoted: bool) -> Option<Seq<char>> {
     }
 }
 
-/// `word` starts with `\'`, which `sh` reads as `'` outside quotes.
+/// `word` starts with `\'`.
 #[logic(open, inline)]
 pub fn starts_with_escaped_quote(word: Seq<char>) -> bool {
     pearlite! { word.len() >= 2 && word[0] == '\\' && word[1] == '\'' }

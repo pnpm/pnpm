@@ -177,8 +177,6 @@ pub fn pairs_end_before<'bound, Value: Ordered>(
     }
 }
 
-// The sweep.
-
 /// Whether every value in both unions that one of `left[..left_end]` or
 /// `right[..right_end]` holds is between the bounds of one of `pairs`.
 #[logic(open)]

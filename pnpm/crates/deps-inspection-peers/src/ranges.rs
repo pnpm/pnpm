@@ -12,7 +12,6 @@ use super::{
     fmt,
 };
 
-/// The versions between two bounds.
 pub(super) type Interval = pnpm_intervals::Interval<Version>;
 
 /// The bound as a user reads it, without the trailing `-0`.
@@ -296,8 +295,7 @@ fn parse_comparator_set(part: &str) -> Option<Interval> {
     Some(interval)
 }
 
-/// The intersection of two unions in the shape [`merge_overlapping_intervals`]
-/// leaves them, in that shape too.
+/// [`intersect_intervals`], with each part as an owned [`Interval`].
 fn intersect(left: &[Interval], right: &[Interval]) -> Vec<Interval> {
     intersect_intervals(left, right)
         .into_iter()

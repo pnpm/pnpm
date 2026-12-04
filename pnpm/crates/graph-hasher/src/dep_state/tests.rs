@@ -528,8 +528,6 @@ fn dep_graph_hash_matches_the_object_hash_of_the_value_it_models() {
     }
 }
 
-/// A chain hundreds of thousands of packages deep hashes on a test thread's
-/// stack: the walk keeps its own frames rather than recursing per package.
 #[test]
 fn a_deep_dependency_chain_does_not_overflow_the_stack() {
     let depth = 200_000;

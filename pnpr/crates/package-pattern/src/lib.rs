@@ -1,13 +1,10 @@
 //! What a registry's package patterns match, and when one covers another.
 //!
 //! Creusot proves, see `pnpm/VERIFICATION.md`, that no function here panics
-//! and that [`covers`] is exactly inclusion: `covers(pattern, other)` holds
-//! if and only if `pattern` matches every package name `other` matches.
-//!
-//! That proof needs two facts, which [`Scope`] and [`Namespace`] carry as
-//! their type invariants: a scope holds no `/`, and a namespace holds neither
-//! `/` nor `@`. A namespace `@acme` would match every name in the scope
-//! `acme`, and [`covers`] would not report that it covers `@acme/*`.
+//! and that [`covers`] is exactly inclusion. The proof relies on the type
+//! invariants of [`Scope`] and [`Namespace`]: a namespace `@acme`, for
+//! example, would match every name in the scope `acme`, and [`covers`] would
+//! not report that it covers `@acme/*`.
 
 #[cfg(creusot)]
 pub mod lemmas;
@@ -164,8 +161,8 @@ pub fn covers(pattern: Shape<'_>, other: Shape<'_>) -> bool {
     }
 }
 
-/// The `(scope, name)` of a well-formed scoped package (`@acme/foo` gives
-/// `("acme", "foo")`), or `None` when it is unscoped or missing either part.
+/// The `(scope, name)` of a well-formed scoped package, or `None` when it is
+/// unscoped or missing either part.
 #[cfg_attr(creusot, ensures(match result {
     Some((scope, _)) => scoped_in(package@, scope@),
     None => !is_scoped(package@),

@@ -1,5 +1,5 @@
-//! The lemmas that find where a name's first `/` is, and that show `covers`
-//! holds exactly when one pattern matches every name another does.
+//! The lemmas that find where a name's first `/` is, and that show
+//! [`crate::covers`] is exactly inclusion.
 
 use super::logic::{
     counterexample,

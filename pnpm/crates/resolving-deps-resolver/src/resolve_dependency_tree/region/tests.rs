@@ -5,8 +5,7 @@ use super::{
 use pretty_assertions::assert_eq;
 use std::collections::BTreeMap;
 
-/// A package's state as [`decide`] inspects it: memoised with an answer,
-/// unfit itself, or fit itself with these children.
+/// A package's state as [`decide`] inspects it.
 enum Package {
     Memoised(bool),
     Unfit,
@@ -47,9 +46,9 @@ fn expected(graph: &[Package], node: usize) -> bool {
     true
 }
 
-/// `0` depends on `1` and then on `2`, and `1` back on `0`. A walk that
-/// answers `1` while `0` is still under inspection, by taking the back edge
-/// as `true`, answers `1` `true` before `0`'s edge to the unfit `2` is seen.
+/// A walk that answers `1` while `0` is still under inspection, by taking
+/// the back edge as `true`, answers `1` `true` before `0`'s edge to the
+/// unfit `2` is seen.
 #[test]
 fn a_cycle_member_found_before_an_unfit_package_is_answered_false() {
     let graph = [Package::Fit(vec![1, 2]), Package::Fit(vec![0]), Package::Unfit];
@@ -68,8 +67,6 @@ fn a_cycle_of_fit_packages_is_answered_true() {
     assert_eq!(answers(&graph, 0), BTreeMap::from([(0, true), (1, true)]));
 }
 
-/// A memoised package's children are not visited, so `inspect` never
-/// meets `2`, and the root's answer is the memoised one's.
 #[test]
 fn a_memoised_package_stops_the_walk() {
     let graph = [Package::Fit(vec![1]), Package::Memoised(true), Package::Unfit];
@@ -83,7 +80,6 @@ fn a_memoised_package_stops_the_walk() {
     assert_eq!(inspected, vec![0, 1]);
 }
 
-/// `decide` inspects each package once, and answers the root first.
 #[test]
 fn each_package_is_inspected_once() {
     let graph = [Package::Fit(vec![1, 2, 1]), Package::Fit(vec![2, 0]), Package::Fit(vec![1])];

@@ -48,8 +48,6 @@ use pnpm_creusot_models::utf8::{
 };
 use std::ops::Range;
 
-// The bytes that mark a placeholder: `$`, `{` and `}`, and `\`, which
-// escapes one.
 const DOLLAR: u8 = b'$';
 const OPEN: u8 = b'{';
 const CLOSE: u8 = b'}';
@@ -75,8 +73,7 @@ impl<'text> Placeholder<'text> {
         self.literal
     }
 
-    /// How many backslashes are written right before the `$`. An odd count
-    /// escapes the placeholder.
+    /// How many backslashes are written right before the `$`.
     #[must_use]
     pub fn backslashes(&self) -> usize {
         self.backslashes
@@ -209,8 +206,7 @@ fn cut_placeholder(text: &str, literal_start: usize, start: usize, end: usize) -
 ///
 /// A caller that resolves placeholders itself, rather than taking the
 /// substituted string from `pnpm-env-replace`, reads them from here. Both
-/// read [`placeholders`], so they agree on what a placeholder is: an
-/// unfinished `${`, for one, is text.
+/// read [`placeholders`], so they agree on what a placeholder is.
 #[cfg_attr(creusot, ensures(forall<index> 0 <= index && index < result@.len() ==>
     is_placeholder(text@.to_bytes(), result@[index].start@, result@[index].end@)
         && is_boundary(text@, result@[index].start@) && is_boundary(text@, result@[index].end@)

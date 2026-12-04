@@ -1,5 +1,5 @@
 //! What a pattern matches, stated over a name's characters, the rule
-//! `covers` decides by, and the names its proof builds as witnesses.
+//! [`crate::covers`] decides by, and the names its proof builds as witnesses.
 
 use crate::{
     Namespace,
@@ -49,14 +49,13 @@ impl Invariant for Namespace {
     }
 }
 
-/// Whether `text` can be a pattern scope: non-empty, with no `/`.
+/// Whether `text` can be a pattern scope.
 #[logic(open)]
 pub fn is_scope(text: Seq<char>) -> bool {
     pearlite! { text.len() > 0 && !text.contains('/') }
 }
 
-/// Whether `text` can be a pattern namespace: non-empty, with neither `/`
-/// nor `@`.
+/// Whether `text` can be a pattern namespace.
 #[logic(open)]
 pub fn is_namespace(text: Seq<char>) -> bool {
     pearlite! { text.len() > 0 && !text.contains('/') && !text.contains('@') }
@@ -166,8 +165,7 @@ pub fn covered(pattern: Shape<'_>, other: Shape<'_>) -> bool {
     }
 }
 
-/// A name `other` matches: `x`, `@a/x`, `@{scope}/x`, `{namespace}/x`, or
-/// the exact name.
+/// A name `other` matches.
 #[logic(open)]
 pub fn sample(other: Shape<'_>) -> Seq<char> {
     pearlite! {

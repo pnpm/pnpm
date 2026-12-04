@@ -1,5 +1,4 @@
-//! Properties stated for every graph, each as a verified caller. Creusot
-//! proving one is a test passing on all inputs at once.
+//! Properties stated for every graph.
 
 use crate::{
     StronglyConnectedComponents,
@@ -36,9 +35,7 @@ pub fn every_label_is_removed_or_a_component(
 ) {
 }
 
-/// A node a component lists is labelled with that component. The lockfile's
-/// and the resolver's callers read both `components` and `component_ids`
-/// and rely on the two agreeing.
+/// A node a component lists is labelled with that component.
 #[requires(component@ < components.count())]
 #[requires(position@ < components.member_lists()[component@]@.len())]
 #[ensures(components.ids()[components.member_lists()[component@]@[position@]@]@ == component@)]
@@ -60,10 +57,7 @@ pub fn a_labelled_node_is_in_its_component_list(
 ) {
 }
 
-/// An edge never points at a later component, so visiting the components in
-/// index order visits each after every component it has an edge to. The
-/// graph hasher hashes the components in that order, and the duplicate peer
-/// collapse reads each component's dependencies before the component.
+/// An edge never points at a later component.
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(node@ < adjacency@.len() && !removed@[node@])]
 #[requires(edge@ < adjacency@[node@]@.len() && !removed@[adjacency@[node@]@[edge@]@])]
@@ -97,9 +91,7 @@ pub fn nodes_that_reach_each_other_share_a_component(
     components
 }
 
-/// Two nodes in one component reach each other, so a component never holds
-/// two nodes that do not. The graph hasher hashes a component with several
-/// members as a cycle, and the duplicate peer collapse treats one as cyclic.
+/// Two nodes in one component reach each other.
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(left@ < adjacency@.len() && right@ < adjacency@.len() && !removed@[left@])]
 #[ensures(result.ids()[left@] == result.ids()[right@] ==>
@@ -113,9 +105,7 @@ pub fn nodes_in_one_component_reach_each_other(
     StronglyConnectedComponents::compute(adjacency, removed)
 }
 
-/// With nothing removed, every node has a component below the count. The
-/// audit graph indexes per-component tables by `component_ids` on that
-/// promise.
+/// With nothing removed, every node has a component below the count.
 #[requires(well_formed(adjacency@, removed@))]
 #[requires(forall<node> 0 <= node && node < removed@.len() ==> !removed@[node])]
 #[ensures(forall<node> 0 <= node && node < adjacency@.len() ==>
@@ -129,8 +119,7 @@ pub fn nothing_removed_labels_every_node(
 }
 
 /// A node left in after more removals can still be asked whether it may
-/// lie on a cycle. The task-graph sequencer asks while it removes the
-/// members of each cycle it breaks.
+/// lie on a cycle.
 #[requires(well_formed(adjacency@, removed_then@))]
 #[requires(removed_now@.len() == removed_then@.len())]
 #[requires(forall<node> 0 <= node && node < removed_then@.len() && removed_then@[node] ==>

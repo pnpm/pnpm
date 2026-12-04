@@ -94,8 +94,8 @@ impl TarjanWalk {
         }
     }
 
-    /// `pop_component` part way: `members` moved off `before`'s stack into
-    /// `component`, and `root` still stacked.
+    /// [`Self::pop_component`] part way: `members` moved off `before`'s stack
+    /// into `component`, and `root` still stacked.
     #[logic(open(crate), inline)]
     pub(crate) fn popping(
         self,
@@ -112,7 +112,7 @@ impl TarjanWalk {
         }
     }
 
-    /// `members` are the distinct nodes `pop_component` has moved off
+    /// `members` are the distinct nodes [`Self::pop_component`] has moved off
     /// `before`'s stack so far.
     #[logic(open(crate), inline)]
     pub(crate) fn popped_members(self, before: Self, members: Seq<usize>) -> bool {

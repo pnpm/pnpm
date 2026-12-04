@@ -87,9 +87,7 @@ fn pick_subgraph<Adjacency>(
 }
 
 /// Add each node `children` reach, themselves included, that `walked`
-/// does not hold yet, depth first. The walk keeps its frames on a stack of
-/// its own, so a chain of projects of any length is walked without
-/// recursion.
+/// does not hold yet, depth first, however long the path to it.
 fn pick_descendants<Adjacency>(
     adj: &Adjacency,
     children: Vec<PathBuf>,
@@ -97,7 +95,6 @@ fn pick_descendants<Adjacency>(
 ) where
     Adjacency: Fn(&Path) -> Option<Vec<PathBuf>>,
 {
-    // Each frame holds one node's children and the index of the next.
     let mut frames: Vec<(Vec<PathBuf>, usize)> = vec![(children, 0)];
     while let Some((children, next)) = frames.last_mut() {
         let Some(child) = children.get(*next).cloned() else {

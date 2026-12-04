@@ -1,5 +1,4 @@
-//! Properties stated for every graph, each as a verified caller. Creusot
-//! proving one is a test passing on all inputs at once.
+//! Properties stated for every graph.
 
 use crate::{
     logic::{
@@ -56,8 +55,7 @@ pub fn an_edge_carries_the_answer_back(
     (reaches[from], reaches[to])
 }
 
-/// Two nodes with edges to each other share one answer, and so do all the
-/// members of a cycle.
+/// Two nodes with edges to each other share one answer.
 #[requires(well_formed(adjacency@, targets@))]
 #[requires(edge(adjacency@, left@, right@) && edge(adjacency@, right@, left@))]
 #[ensures(result.0 == result.1)]

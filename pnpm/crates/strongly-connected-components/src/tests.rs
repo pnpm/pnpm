@@ -55,8 +55,7 @@ fn lists_members_in_pop_order_and_components_after_what_they_reach() {
     assert_eq!(scc.components(), [vec![3], vec![2, 1], vec![0], vec![4]]);
 }
 
-/// A graph of up to 16 nodes from a fixed generator, with about one node in
-/// five removed.
+/// A graph from a fixed generator, with some nodes removed.
 fn generated_graph(state: &mut u64) -> (Vec<Vec<usize>>, Vec<bool>) {
     let mut next = || {
         *state =
@@ -75,8 +74,9 @@ fn generated_graph(state: &mut u64) -> (Vec<Vec<usize>>, Vec<bool>) {
     (adjacency, removed)
 }
 
-/// Every included node is listed once, in the component `component_ids`
-/// gives it, and no removed node is listed.
+/// Every included node is listed once, in the component
+/// [`StronglyConnectedComponents::component_ids`] gives it, and no removed
+/// node is listed.
 fn assert_members_match_ids(scc: &StronglyConnectedComponents, removed: &[bool]) {
     let mut listed = vec![0; removed.len()];
     for (component, members) in scc.components().iter().enumerate() {

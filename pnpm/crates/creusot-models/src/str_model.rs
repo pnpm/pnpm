@@ -31,7 +31,6 @@ use std::{
 /// A pattern that matches a set of characters: the patterns the [`str`]
 /// contracts here are specified for.
 pub trait CharPattern {
-    /// Whether the pattern matches `character`.
     #[logic]
     fn matches(self, character: char) -> bool;
 }
@@ -82,7 +81,6 @@ pub fn occurs_at(text: Seq<char>, part: Seq<char>, at: Int) -> bool {
     }
 }
 
-/// Whether `character` is an ASCII letter.
 #[logic(open)]
 pub fn is_ascii_letter(character: char) -> bool {
     pearlite! {

@@ -179,8 +179,6 @@ impl PackagePattern {
         pnpr_package_pattern::covers(self.shape(), other.shape())
     }
 
-    /// The pattern as `pnpr-package-pattern` decides matching and coverage
-    /// for it.
     fn shape(&self) -> Shape<'_> {
         match self {
             PackagePattern::All => Shape::All,

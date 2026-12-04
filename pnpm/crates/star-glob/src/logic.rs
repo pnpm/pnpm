@@ -38,8 +38,7 @@ impl StarGlob {
     }
 }
 
-/// Whether `text` matches `pattern`, where `*` matches any run of characters
-/// and every other character matches itself.
+/// Whether `text` matches `pattern`.
 #[logic(open)]
 #[variant(pattern.len())]
 pub fn glob(pattern: Seq<char>, text: Seq<char>) -> bool {
@@ -126,8 +125,6 @@ pub fn after_star(segments: Seq<String>, from: Int, text: Seq<char>) -> bool {
         }
     }
 }
-
-// Byte offsets.
 
 /// The byte offset of `count` characters into `text`.
 #[logic(open)]

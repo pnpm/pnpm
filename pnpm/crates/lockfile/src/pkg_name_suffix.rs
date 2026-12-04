@@ -68,7 +68,6 @@ impl<Suffix: FromStr> FromStr for PkgNameSuffix<Suffix> {
                 SplitNameSuffixError::EmptyInput => ParsePkgNameSuffixError::EmptyInput,
                 SplitNameSuffixError::MissingSuffix => ParsePkgNameSuffixError::MissingSuffix,
             })?;
-        // A `KeyName` is never empty; Creusot proves it.
         let name = name.as_str();
         if matches!(name, "@" | "@/") {
             return Err(ParsePkgNameSuffixError::EmptyName);

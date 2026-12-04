@@ -3,8 +3,7 @@
 //!
 //! Creusot proves this crate, see `pnpm/VERIFICATION.md`:
 //!
-//! - No call panics or overflows when the graph is well formed. That covers
-//!   every index, and the `expect`s on the walk's frames and on its stack.
+//! - No call panics or overflows when the graph is well formed.
 //! - [`StronglyConnectedComponents::compute`] gives every included node a
 //!   component below [`StronglyConnectedComponents::component_count`], and
 //!   every removed node [`usize::MAX`].
@@ -15,8 +14,7 @@
 //!   a type invariant, so each method that indexes by a component relies on
 //!   it.
 //! - Every edge between included nodes points at a component with an index
-//!   no higher than its source's, so each component comes after every
-//!   component it has an edge to.
+//!   no higher than its source's.
 //! - Two included nodes share a component exactly when they reach each
 //!   other, so the components are the strongly connected components of the
 //!   included subgraph.
@@ -69,9 +67,8 @@ pub mod lemmas;
 #[cfg(creusot)]
 pub mod logic;
 
-/// The strongly connected components of the not-yet-removed subgraph,
-/// computed with an iterative Tarjan walk (recursion would overflow on a
-/// workspace-deep chain). Removed nodes belong to no component.
+/// The strongly connected components of the not-yet-removed subgraph.
+/// Removed nodes belong to no component.
 pub struct StronglyConnectedComponents {
     component_of: Vec<usize>,
     components: Vec<Vec<usize>>,
@@ -130,10 +127,9 @@ impl StronglyConnectedComponents {
     }
 
     /// The members of each component, indexed as [`Self::component_ids`]
-    /// numbers the components. The walk closes a component only after every
-    /// component it has an edge to, so each comes after those. A
-    /// component's members are in the order the walk popped them off its
-    /// stack, the reverse of the order it discovered them in.
+    /// numbers the components. Each component comes after every component it
+    /// has an edge to. A component's members are in the order the walk popped
+    /// them off its stack, the reverse of the order it discovered them in.
     #[cfg_attr(creusot, ensures(result@ == self.member_lists()))]
     #[must_use]
     pub fn components(&self) -> &[Vec<usize>] {
@@ -149,9 +145,8 @@ impl StronglyConnectedComponents {
 
     /// Whether a cycle through `node` can exist: it shares a non-trivial
     /// component with another node, or loops onto itself. Removals since
-    /// [`Self::compute`] can make this a false positive (the search then
-    /// comes back empty, exactly as it would have without the filter)
-    /// but never a false negative, because removals only take cycles away.
+    /// [`Self::compute`] can make this a false positive but never a false
+    /// negative, because removals only take cycles away.
     ///
     /// `node` must not have been removed when the components were computed.
     #[cfg_attr(creusot, requires(node@ < self.ids().len() && self.ids()[node@]@ != none()))]
@@ -172,8 +167,8 @@ impl StronglyConnectedComponents {
     }
 }
 
-/// One iterative Tarjan pass. Recursion would overflow on a workspace-deep
-/// chain, so the DFS keeps its own frames.
+/// One iterative Tarjan pass. Recursion would overflow on a deep chain, so
+/// the DFS keeps its own frames.
 struct TarjanWalk {
     discovery: Vec<usize>,
     low_link: Vec<usize>,

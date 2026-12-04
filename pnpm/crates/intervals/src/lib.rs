@@ -336,9 +336,8 @@ fn merge_one<Value: Ordered>(merged: &mut Vec<Interval<Value>>, interval: Interv
 }
 
 /// The intersection of two unions in the shape [`merge_overlapping_intervals`]
-/// leaves them, as the bounds of each part, in that shape too. A single sweep
-/// pairs only the intervals that can overlap, so the work is linear in the
-/// two unions.
+/// leaves them, as the bounds of each part, in that shape too. The work is
+/// linear in the two unions.
 #[cfg_attr(creusot, requires(separated(left@) && separated(right@)))]
 #[cfg_attr(creusot, ensures(forall<value: Value::DeepModelTy> in_pairs(result@, value)
     == (in_union(left@, value) && in_union(right@, value))))]
@@ -389,7 +388,7 @@ pub fn intersect_intervals<'interval, Value: Ordered>(
 }
 
 /// Append the bounds of what `left[left_index]` and `right[right_index]`
-/// both hold, unless they hold nothing in common.
+/// both hold, unless [`is_valid_interval`] rejects them.
 #[cfg_attr(creusot, requires(separated(left@) && separated(right@)))]
 #[cfg_attr(creusot, requires(left_index@ < left@.len() && right_index@ < right@.len()))]
 #[cfg_attr(creusot, requires(pairs_separated(pairs@)))]

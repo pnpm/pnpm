@@ -78,11 +78,9 @@ fn announced(ctx: &TreeCtx) -> Vec<String> {
         .collect()
 }
 
-/// `a` depends on `b` and then on the unsettled `c`, and `b` back on `a`.
-/// Neither is announced, whichever the sweep meets first. When that is
-/// `a`, its walk reaches `b` while `a` is still undecided, and taking the
-/// back edge to `a` as finalized would leave `b` memoised finalized, and
-/// announced when the sweep meets it.
+/// When the sweep meets `a` first, its walk reaches `b` while `a` is still
+/// undecided, and taking the back edge to `a` as finalized would leave `b`
+/// memoised finalized, and announced when the sweep meets it.
 #[test]
 fn a_cycle_member_reached_before_an_unsettled_package_is_not_announced() {
     for pending in [["b", "a"], ["a", "b"]] {
@@ -98,8 +96,6 @@ fn a_cycle_member_reached_before_an_unsettled_package_is_not_announced() {
     }
 }
 
-/// A cycle whose members reach only each other is announced whole from
-/// either member, the other found through its recorded parent.
 #[test]
 fn a_settled_cycle_is_announced_whole() {
     for pending in ["a", "b"] {
@@ -109,9 +105,6 @@ fn a_settled_cycle_is_announced_whole() {
     }
 }
 
-/// A package is announced once its subtree settles, and not before: the
-/// second sweep finds `b` recorded and announces `b` and `a`, which
-/// depends on it.
 #[test]
 fn a_package_is_announced_once_its_child_settles() {
     let ctx = ctx(&[("a", Package::Recorded(&["b"])), ("b", Package::Unsettled)], &["a"]);
@@ -121,8 +114,6 @@ fn a_package_is_announced_once_its_child_settles() {
     assert_eq!(announced(&ctx), ["a", "b"]);
 }
 
-/// A chain tens of thousands of packages deep is swept on a test thread's
-/// stack: the walk keeps its own frames rather than recursing per package.
 #[test]
 fn a_deep_chain_does_not_overflow_the_stack() {
     const LENGTH: usize = 50_000;

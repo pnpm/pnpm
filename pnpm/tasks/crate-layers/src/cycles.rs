@@ -62,12 +62,9 @@ fn successors(graph: &TopLevelGraph) -> BTreeMap<&str, BTreeSet<&str>> {
     successors
 }
 
-/// The strongly connected components of the module graph, in the order
-/// `pnpm-strongly-connected-components` closes them.
+/// The strongly connected components of the module graph.
 fn components(graph: &TopLevelGraph) -> Vec<Vec<String>> {
     let successors = successors(graph);
-    // A module that only an edge reaches comes after every module with an
-    // entry, so the walk meets it through that edge, not as a root.
     let mut modules: Vec<&str> = successors.keys().copied().collect();
     let mut index_of: BTreeMap<&str, usize> = modules
         .iter()

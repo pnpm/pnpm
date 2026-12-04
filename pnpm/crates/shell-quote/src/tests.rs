@@ -20,9 +20,7 @@ fn doubles_percent_for_cmd() {
     assert_eq!(cmd_escape("plain"), "plain");
 }
 
-/// `sh` reads back what `sh_single_quote` wrote, for text holding
-/// characters the shell treats specially, such as quotes, `$`, backquotes and
-/// operators, so the reading the proof uses agrees with a real shell on them.
+/// Checks the reading of `sh` that the proof uses against a real shell.
 #[cfg_attr(windows, ignore = "needs a POSIX sh")]
 #[test]
 fn sh_reads_back_the_quoted_text() {

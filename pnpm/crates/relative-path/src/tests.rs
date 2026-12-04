@@ -40,8 +40,6 @@ fn cleans_entry_paths() {
     ));
 }
 
-/// npm's `strip: 1` removes the empty component before a leading `/`, so
-/// the first name stays, and a `.` after the slashes is what it removes.
 #[test]
 fn cleans_entry_paths_that_start_with_a_slash() {
     for (raw, cleaned) in [

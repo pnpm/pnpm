@@ -1,5 +1,4 @@
-//! Verified callers of each contract, which fail to prove if a contract is
-//! too weak to be used.
+//! Verified callers of the contracts.
 
 use crate::str_model::occurs_at;
 use creusot_std::{

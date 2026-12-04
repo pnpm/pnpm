@@ -16,8 +16,8 @@ use std::{
 const LENGTH: usize = 1_000;
 
 /// A lockfile whose importer has `p0` as a devDependency and `q` as a
-/// dependency. `p0` depends on `p1`, which depends on `p2`, and so on to
-/// `p999`, and `q` depends on `p{shared}`.
+/// dependency. Each `p{index}` depends on the next, and `q` depends on
+/// `p{shared}`.
 fn lockfile(shared: usize) -> Lockfile {
     let mut packages = String::new();
     let mut snapshots = String::new();
@@ -52,9 +52,6 @@ fn dep_type_of(dep_types: &super::DepTypes, name: &str) -> Option<DepType> {
     dep_types.get(&key).copied()
 }
 
-/// Every package of a chain a thousand snapshots deep is classified: those
-/// above the package `q` shares are dev-only, and those from it down are
-/// both.
 #[test]
 fn a_deep_chain_is_classified_to_its_end() {
     let shared = LENGTH / 2;

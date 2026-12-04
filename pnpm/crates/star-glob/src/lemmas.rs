@@ -106,7 +106,7 @@ pub fn head_and_tail_ext(part: Seq<char>) {}
 #[ensures(forall<text: Seq<char>> text.subsequence(0, text.len()) == text)]
 pub fn empty_part() {}
 
-/// `[c]` and then `rest` starts with `c`, and its tail is `rest`.
+/// `[first]` and then `rest` starts with `first`, and its tail is `rest`.
 #[logic]
 #[ensures(Seq::singleton(first).concat(rest)[0] == first)]
 #[ensures(Seq::singleton(first).concat(rest).tail().ext_eq(rest))]

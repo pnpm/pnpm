@@ -5,7 +5,7 @@
 //! Creusot proves each split, see `pnpm/VERIFICATION.md`. Each part is a
 //! substring of the input, the parts and their separator rejoin to the
 //! input, and the split is at the first separator the syntax allows there.
-//! Neither function panics, the slicing included.
+//! No split panics, the slicing included.
 //!
 //! [`KeyName`] and [`Scope`] carry what makes each split unique as their
 //! type invariant, so a verified caller that holds one has the fact without
@@ -68,7 +68,6 @@ pub enum ScopeSplit<'name> {
 /// Why a package name has no scope split.
 #[derive(Debug, Clone, Copy)]
 pub enum SplitScopeError {
-    /// The name is empty.
     Empty,
     /// The name starts with `@` and holds no `/`.
     MissingBare,
@@ -122,7 +121,6 @@ impl<'key> KeyName<'key> {
 /// Why a key has no name and suffix split.
 #[derive(Debug, Clone, Copy)]
 pub enum SplitNameSuffixError {
-    /// The key is empty.
     EmptyInput,
     /// The key holds no `@` after its first character.
     MissingSuffix,

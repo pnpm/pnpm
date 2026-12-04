@@ -42,8 +42,8 @@ use crate::resolved_tree::ResolvedPackage;
 /// whole walk each package is inspected once per change to itself or
 /// to a direct child, not once per level.
 ///
-/// The members of a cycle reach each other, so they share one verdict,
-/// whichever member the sweep inspects first.
+/// The members of a cycle share one verdict, whichever the sweep inspects
+/// first.
 pub(super) fn announce_finalized_packages(ctx: &TreeCtx) {
     let Some(finalized_package) = ctx.workspace.hooks.finalized_package.as_ref() else { return };
     let announcements = collect_finalized(ctx);

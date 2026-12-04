@@ -66,10 +66,7 @@ struct Ctx<'a> {
     dep_types: DepTypes,
 }
 
-/// Record the type of every package `pending` reaches. The walk keeps its
-/// pending packages on a stack of its own, so it reaches every package
-/// however long the path to it, and the types it records do not depend on
-/// the order it reaches them in.
+/// Record the type of every package `pending` reaches, however long the path to it.
 fn detect_in_subgraph(ctx: &mut Ctx<'_>, mut pending: Vec<PkgNameVerPeer>, dev: bool) {
     while let Some(dep_path) = pending.pop() {
         if !ctx.walked.insert((dep_path.clone(), dev)) {

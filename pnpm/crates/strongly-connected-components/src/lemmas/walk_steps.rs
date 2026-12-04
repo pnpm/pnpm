@@ -161,7 +161,7 @@ pub(crate) fn rooted_reaching(
     pearlite! { reaches_itself(adjacency, removed, root) }
 }
 
-/// What `reaching` says, for a proof that needs its parts.
+/// What [`TarjanWalk::reaching`] says, for a proof that needs its parts.
 #[logic]
 #[ensures(walk.reaching(adjacency, removed)
     == (walk.frames_reach(adjacency, removed) && walk.low_links_reached(adjacency, removed)))]

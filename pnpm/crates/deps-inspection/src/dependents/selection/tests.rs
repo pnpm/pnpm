@@ -91,8 +91,7 @@ snapshots:
 
 const LENGTH: usize = 1_000;
 
-/// A lockfile whose importer depends on `p0`, which depends on `p1`, and so
-/// on to `p999`.
+/// A lockfile whose importer depends on `p0`, and each `p{index}` on the next.
 fn chain_lockfile(dir: &Path) -> Lockfile {
     use std::fmt::Write;
     let mut packages = String::new();
@@ -150,8 +149,6 @@ fn env_for<'lockfile>(
     }
 }
 
-/// An importer whose dependency `p0` heads a chain a thousand snapshots
-/// deep resolves a location for every package of the chain.
 #[test]
 fn every_package_of_a_deep_chain_is_resolved() {
     use crate::graph::{

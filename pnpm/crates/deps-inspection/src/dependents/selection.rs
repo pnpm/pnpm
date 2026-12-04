@@ -64,9 +64,8 @@ pub fn resolve_package_nodes(
 }
 
 /// Resolve every package below `root` that `resolved` does not hold yet,
-/// depth first, each from the directory of the parent the walk first
-/// reaches it through. The walk keeps its frames on a stack of its own, so
-/// it reaches every package however long the path to it.
+/// however long the path to it, each from the directory of the parent a
+/// depth-first walk first reaches it through.
 fn resolve_below<'graph>(
     env: &PkgInfoEnv<'_>,
     graph: &'graph DependencyGraph,
@@ -74,8 +73,6 @@ fn resolve_below<'graph>(
     root: &'graph TreeNodeId,
     root_ctx: EdgeContext<'static>,
 ) {
-    // Each frame holds a node, the context its edges resolve in, and the
-    // index of its next edge.
     let mut frames: Vec<(&'graph TreeNodeId, EdgeContext<'static>, usize)> =
         vec![(root, root_ctx, 0)];
     while let Some((node_id, edge_ctx, next)) = frames.last_mut() {

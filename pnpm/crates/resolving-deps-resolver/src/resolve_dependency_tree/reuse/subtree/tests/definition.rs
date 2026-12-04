@@ -182,7 +182,7 @@ impl Case {
             .all(|other| self.reusable_on_its_own(other))
     }
 
-    /// What `subtree_fully_reusable` must answer for `node` at `depth`.
+    /// What [`super::super::subtree_fully_reusable`] must answer for `node` at `depth`.
     fn expected(&self, node: usize, depth: usize) -> bool {
         let distances = self.distances_from(node);
         let reaches_target = self.depth.is_some_and(|ceiling| {

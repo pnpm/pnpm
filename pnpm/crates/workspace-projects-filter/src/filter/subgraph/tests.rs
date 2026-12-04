@@ -5,8 +5,7 @@ use std::path::{
     PathBuf,
 };
 
-/// A depth-first walk that recurses once per node, which the walk is
-/// checked against.
+/// A recursive depth-first walk that [`pick_subgraph`] is checked against.
 fn pick_by_recursion(
     adjacency: &[Vec<usize>],
     next_node_ids: &[usize],
@@ -66,9 +65,7 @@ impl Rng {
     }
 }
 
-/// The walk picks the same projects in the same order as a recursive
-/// walk, with or without the roots, on generated graphs with cycles,
-/// repeated edges and repeated roots.
+/// The generated graphs include cycles, repeated edges and repeated roots.
 #[test]
 fn picks_in_the_order_a_recursive_walk_does() {
     let mut rng = Rng(2026);

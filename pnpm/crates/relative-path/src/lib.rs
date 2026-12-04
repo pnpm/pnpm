@@ -2,9 +2,8 @@
 //! into segments that cannot leave the package root.
 //!
 //! Creusot proves, see `pnpm/VERIFICATION.md`, that no function here panics
-//! and that every segment a function keeps or joins is a name: non-empty,
-//! neither `.` nor `..`, and holding no `/` or `\`. Archive entry segments
-//! also hold no Windows drive.
+//! and that no segment a function keeps or joins is empty or `..`, or holds a
+//! `/` or `\`. Archive entry segments also hold no Windows drive.
 
 #[cfg(creusot)]
 pub mod lemmas;
@@ -37,8 +36,6 @@ use logic::{
 use pnpm_creusot_models as _;
 use split_first_char::SplitFirstChar;
 
-/// The separators a path splits on. `\` is one, as it is in pnpm's
-/// `parseTarball.ts`, so a path built on Windows means the same everywhere.
 const SEPARATORS: [char; 2] = ['/', '\\'];
 
 /// What one segment between separators names.
@@ -119,8 +116,8 @@ fn next_segment(rest: &str) -> (&str, Option<&str>) {
 /// A leading `.` is preserved because npm's `tar` counts it as the
 /// component removed by `strip: 1`. Other `.` components are ignored.
 ///
-/// `None` for an absolute path, one climbing past the root, or one naming a
-/// Windows drive.
+/// `None` for an empty or absolute path, one climbing past the root, or one
+/// naming a Windows drive.
 #[cfg_attr(creusot, ensures(match result {
     None => true,
     Some(segments) => segments@.len() > 0
@@ -161,7 +158,7 @@ pub enum EntryPathRejection {
     /// The path is absolute, climbs past the archive root, or names a
     /// Windows drive.
     NonNormalComponent,
-    /// The path is `.`, the archive root itself.
+    /// The path names the archive root itself.
     ArchiveRoot,
 }
 
@@ -233,7 +230,6 @@ fn strip_leading_slashes(raw: &str) -> (&str, bool) {
 /// What a `..` that would climb past the root does.
 #[derive(Clone, Copy)]
 enum ParentTraversal {
-    /// Rejects the path.
     Reject,
     /// Stays at the root.
     Clamp,

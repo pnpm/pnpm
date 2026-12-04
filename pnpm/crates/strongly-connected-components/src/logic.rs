@@ -23,8 +23,8 @@ pub fn none() -> Int {
     pearlite! { usize::MAX@ }
 }
 
-/// What [`StronglyConnectedComponents::compute`](crate::StronglyConnectedComponents::compute)
-/// requires: one `removed` flag per node, and every edge naming a node.
+/// What [`StronglyConnectedComponents::compute`] requires: one `removed` flag
+/// per node, and every edge naming a node.
 ///
 /// No edge list holds `usize::MAX` edges, since the largest allocation is
 /// `isize::MAX` bytes. Creusot's model of `Vec` bounds a length by
@@ -151,10 +151,6 @@ pub fn listed(labels: Seq<usize>, lists: Seq<Vec<usize>>) -> bool {
     }
 }
 
-/// Stated over [`StronglyConnectedComponents::ids`],
-/// [`StronglyConnectedComponents::count`] and
-/// [`StronglyConnectedComponents::member_lists`] rather than the private
-/// fields, so a verified crate downstream can read it.
 #[cfg(creusot)]
 impl Invariant for StronglyConnectedComponents {
     #[logic(open, inline)]

@@ -1,6 +1,4 @@
-//! Properties stated for every input, each as a verified caller. A theorem
-//! that takes a [`KeyName`] or a [`Scope`] holds for every value of that
-//! type, and assumes the type's invariant rather than restating it.
+//! Properties stated for every input, each as a verified caller.
 
 use crate::{
     KeyName,

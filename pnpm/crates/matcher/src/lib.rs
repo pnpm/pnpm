@@ -265,9 +265,7 @@ pub struct WildcardMatcher(Glob);
 
 #[derive(Clone)]
 enum Glob {
-    /// A pattern without `?`.
     Star(Arc<StarGlob>),
-    /// A pattern with `?`, as an anchored regular expression.
     Question(Regex),
 }
 

@@ -1,14 +1,8 @@
 //! Quote text for the scripts that run a package's bins: a POSIX `sh`
 //! single-quoted word, and a `cmd` argument whose `%` cannot expand.
 //!
-//! Creusot proves, see `pnpm/VERIFICATION.md`, that neither function panics,
-//! and that what each shell reads back from the result is the text it was
-//! given:
-//!
-//! - `sh` reads the result of [`sh_single_quote`] as one word whose value is
-//!   the text.
-//! - Every `%` in the result of [`cmd_escape`] is doubled, so `cmd` reads no
-//!   variable reference in it and halves each pair back to the text.
+//! Creusot proves, see `pnpm/VERIFICATION.md`, that no function here panics
+//! and that each shell reads the result back as the text it was given.
 
 #[cfg(creusot)]
 pub mod lemmas;

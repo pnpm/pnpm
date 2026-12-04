@@ -1,5 +1,5 @@
 //! How a string's UTF-8 bytes follow its characters, for contracts that
-//! count in bytes as `str` indices do.
+//! count in bytes as [`str`] indices do.
 
 use creusot_std::{
     logic::{
@@ -17,7 +17,7 @@ use creusot_std::{
 };
 
 /// Whether `offset` bytes into `text`'s encoding is the start or the end of
-/// a character, which is where a `str` can be cut.
+/// a character, which is where a [`str`] can be cut.
 #[logic(open)]
 pub fn is_boundary(text: Seq<char>, offset: Int) -> bool {
     pearlite! {

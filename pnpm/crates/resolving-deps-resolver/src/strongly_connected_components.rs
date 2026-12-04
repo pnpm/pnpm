@@ -3,10 +3,8 @@ use rustc_hash::FxHashMap as HashMap;
 use std::hash::Hash;
 
 /// The strongly connected components of the graph `neighbors` draws over
-/// `nodes`, walked from each node in turn: the components in the order the
-/// walk closes them, so each comes after every component it has an edge to,
-/// and the component of each node. `neighbors` names members of `nodes`
-/// only.
+/// `nodes`, each after every component it has an edge to, and the component
+/// of each node. `neighbors` names members of `nodes` only.
 pub(crate) fn components_of<Node>(
     nodes: &[Node],
     neighbors: impl Fn(&Node) -> Vec<Node>,

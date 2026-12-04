@@ -36,7 +36,6 @@ fn chars_in(text: &str, bytes: std::ops::Range<usize>) -> String {
         .collect()
 }
 
-/// `text@ == Seq::singleton(first).concat(rest@)`, or `text@.len() == 0`.
 fn rejoins(text: &str, split: Option<(char, &str)>) -> bool {
     match split {
         None => text.is_empty(),

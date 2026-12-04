@@ -919,9 +919,6 @@ async fn finalized_packages_include_peer_free_cycles() {
     assert_eq!(ids, ["ping@1.0.0", "pong@1.0.0"]);
 }
 
-/// `cycle-a` and `cycle-b` depend on each other, and `cycle-a` also on
-/// `peered`, which declares a peer. Each of the three reaches a package
-/// with a peer, so none is finalized.
 #[tokio::test]
 async fn a_cycle_with_a_peer_below_it_is_not_finalized() {
     let announced = announced_finalized_packages(

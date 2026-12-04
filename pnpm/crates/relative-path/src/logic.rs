@@ -42,7 +42,8 @@ pub fn is_name(text: Seq<char>) -> bool {
     pearlite! { text.len() > 0 && !is_current(text) && !is_parent(text) && separator_free(text) }
 }
 
-/// A segment `archive_entry_segments` keeps: a name with no drive, or `.`.
+/// A segment [`archive_entry_segments`](crate::archive_entry_segments)
+/// keeps: a name with no drive, or `.`.
 #[logic(open)]
 pub fn is_entry_segment(text: Seq<char>) -> bool {
     pearlite! { (is_name(text) && !is_drive_prefixed(text)) || is_current(text) }

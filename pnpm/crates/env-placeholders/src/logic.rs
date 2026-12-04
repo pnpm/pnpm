@@ -20,15 +20,13 @@ use creusot_std::{
 };
 use pnpm_creusot_models::utf8::is_boundary;
 
-/// Whether `byte` can sit in a placeholder's body: anything but `$`, `{`
-/// and `}`.
+/// Whether `byte` can sit in a placeholder's body.
 #[logic(open(crate))]
 pub fn is_body_byte(byte: u8) -> bool {
     pearlite! { byte != DOLLAR && byte != OPEN && byte != CLOSE }
 }
 
-/// Whether bytes `start..end` of `bytes` are a placeholder: `${`, a
-/// non-empty body, and `}`.
+/// Whether bytes `start..end` of `bytes` are a placeholder.
 #[logic(open(crate))]
 pub fn is_placeholder(bytes: Seq<u8>, start: Int, end: Int) -> bool {
     pearlite! {
@@ -38,10 +36,10 @@ pub fn is_placeholder(bytes: Seq<u8>, start: Int, end: Int) -> bool {
     }
 }
 
-/// What `placeholders` knows once it has scanned `text` up to byte `index`:
-/// the placeholders it found, the text since the last one starting at
-/// `literal_start`, and that no placeholder starting before `index` is
-/// missing.
+/// What [`placeholders`](crate::placeholders) knows once it has scanned
+/// `text` up to byte `index`: the placeholders it found, the text since the
+/// last one starting at `literal_start`, and that no placeholder starting
+/// before `index` is missing.
 #[logic(open(crate), inline)]
 pub fn scanned(
     text: Seq<char>,
@@ -92,10 +90,10 @@ pub fn last_end(placeholders: Seq<Placeholder<'_>>) -> Int {
     pearlite! { previous_end(placeholders, placeholders.len()) }
 }
 
-/// What `placeholders` states about each placeholder of `text` it reports,
-/// given where the one before it ends: the placeholder, its escapes and the
-/// text before them are bytes of `text` in that order, cut on character
-/// boundaries.
+/// What [`placeholders`](crate::placeholders) states about each placeholder
+/// of `text` it reports, given where the one before it ends: the
+/// placeholder, its escapes and the text before them are bytes of `text` in
+/// that order, cut on character boundaries.
 #[logic(open(crate))]
 pub fn reported(text: Seq<char>, placeholder: Placeholder<'_>, previous_end: Int) -> bool {
     pearlite! {
