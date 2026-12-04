@@ -351,12 +351,16 @@ fn an_asset_named_after_the_command_for_another_system_is_counted() {
     assert_eq!(chosen(&release, tool("repo", "first")), []);
 }
 
-/// A source archive is named after the command, but is no build of it.
+/// A source archive or an installer is named after the command, but is no
+/// build of it.
 #[test]
-fn a_source_archive_named_after_the_command_is_not_counted() {
-    let release = release("v1.2.3", &["tool-v1.2.3-source.tar.gz", "tool-bin-linux-amd64.tar.gz"]);
-    assert_eq!(
-        chosen(&release, tool("tool", "tool")),
-        pairs(&[("linux-amd64", "tool-bin-linux-amd64.tar.gz")]),
-    );
+fn only_a_build_named_after_the_command_is_counted() {
+    for other in ["tool-v1.2.3-source.tar.gz", "tool-v1.2.3-windows-x64-installer.zip"] {
+        let release = release("v1.2.3", &[other, "tool-bin-linux-amd64.tar.gz"]);
+        assert_eq!(
+            chosen(&release, tool("tool", "tool")),
+            pairs(&[("linux-amd64", "tool-bin-linux-amd64.tar.gz")]),
+            "{other}",
+        );
+    }
 }

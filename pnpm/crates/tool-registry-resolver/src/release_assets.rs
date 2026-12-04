@@ -137,7 +137,7 @@ pub fn release_assets<'a>(
         .filter_map(|asset| Some((asset, program_format(&asset.name, &release.tag)?)))
         .collect();
     let is_named_after_command = |(asset, _): &(&ReleaseAsset, Format)| {
-        is_named_after(&asset.name, tool_names.command) && names_a_system(&asset.name, tool_names)
+        is_named_after(&asset.name, tool_names.command) && is_build(&asset.name, tool_names)
     };
     if programs.iter().any(is_named_after_command) {
         programs.retain(is_named_after_command);
@@ -186,14 +186,16 @@ fn is_named_after(name: &str, command: &str) -> bool {
             .is_some_and(|word| !is_name_word(word))
 }
 
-/// Whether `name` names a system, one pnpm locks tools for or not. A source
-/// archive names none.
-fn names_a_system(name: &str, tool_names: ToolNames<'_>) -> bool {
+/// Whether `name` is a build of the tool for a system, one pnpm locks tools
+/// for or not. A source archive names no system, and an installer is not
+/// the tool.
+fn is_build(name: &str, tool_names: ToolNames<'_>) -> bool {
     let text = platform_text(name, tool_names);
     let tokens = Tokens::of(&text);
-    [&LINUX[..], &DARWIN, &WINDOWS, &OTHER_SYSTEMS]
-        .iter()
-        .any(|systems| tokens.has_any(systems))
+    !tokens.has_any(&INSTALLERS)
+        && [&LINUX[..], &DARWIN, &WINDOWS, &OTHER_SYSTEMS]
+            .iter()
+            .any(|systems| tokens.has_any(systems))
 }
 
 /// Whether `token` may be a word of a tool's name: not a version, a
