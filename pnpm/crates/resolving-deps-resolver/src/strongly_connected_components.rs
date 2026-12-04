@@ -1,14 +1,33 @@
 use pnpm_strongly_connected_components::StronglyConnectedComponents;
 use rustc_hash::FxHashMap as HashMap;
-use std::hash::Hash;
+use std::{
+    convert::Infallible,
+    hash::Hash,
+};
 
-/// The strongly connected components of the graph `neighbors` draws over
-/// `nodes`, each after every component it has an edge to, and the component
-/// of each node. `neighbors` names members of `nodes` only.
+/// The strongly connected components of a graph, each after every component
+/// it has an edge to, and the component of each node.
+pub(crate) type Components<Node> = (Vec<Vec<Node>>, HashMap<Node, usize>);
+
+/// The [`Components`] of the graph `neighbors` draws over `nodes`.
+/// `neighbors` names members of `nodes` only.
 pub(crate) fn components_of<Node>(
     nodes: &[Node],
     neighbors: impl Fn(&Node) -> Vec<Node>,
-) -> (Vec<Vec<Node>>, HashMap<Node, usize>)
+) -> Components<Node>
+where
+    Node: Clone + Eq + Hash,
+{
+    let Ok(found) = try_components_of(nodes, |node| Ok::<_, Infallible>(neighbors(node)));
+    found
+}
+
+/// [`components_of`] for a `neighbors` that can fail. The first error it
+/// returns ends the work before any component is computed, and is returned.
+pub(crate) fn try_components_of<Node, Error>(
+    nodes: &[Node],
+    mut neighbors: impl FnMut(&Node) -> Result<Vec<Node>, Error>,
+) -> Result<Components<Node>, Error>
 where
     Node: Clone + Eq + Hash,
 {
@@ -26,11 +45,13 @@ where
         .iter()
         .map(|node| {
             neighbors(node)
-                .iter()
-                .map(|next| index_of[next])
-                .collect()
+                .map(|next| {
+                    next.iter()
+                        .map(|next| index_of[next])
+                        .collect()
+                })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let found = StronglyConnectedComponents::compute(&adjacency, &vec![false; adjacency.len()]);
     let components = found
         .components()
@@ -47,5 +68,5 @@ where
         .zip(found.component_ids())
         .map(|(node, &component)| ((*node).clone(), component))
         .collect();
-    (components, component_of)
+    Ok((components, component_of))
 }

@@ -6,11 +6,8 @@ use super::{
     PeerWalkAbort,
     Walker,
 };
-use crate::strongly_connected_components::components_of;
-use std::{
-    cell::Cell,
-    collections::VecDeque,
-};
+use crate::strongly_connected_components::try_components_of;
+use std::collections::VecDeque;
 
 impl Walker<'_> {
     pub(super) fn update_cyclic_peer_sccs(
@@ -160,11 +157,9 @@ impl Walker<'_> {
 
     fn compute_participant_sccs(&self, participants: &[NodeId]) -> Option<Vec<Vec<NodeId>>> {
         let participant_set: HashSet<NodeId> = participants.iter().cloned().collect();
-        let cancelled = Cell::new(false);
-        let neighbors = |node_id: &NodeId| -> Vec<NodeId> {
-            if cancelled.get() || self.traversal.snapshot_budget.cancel.poll_probe_amortized() {
-                cancelled.set(true);
-                return Vec::new();
+        let neighbors = |node_id: &NodeId| -> Result<Vec<NodeId>, PeerWalkAbort> {
+            if self.traversal.snapshot_budget.cancel.poll_probe_amortized() {
+                return Err(PeerWalkAbort::Cancelled);
             }
             let mut out: Vec<NodeId> = self.nodes.external_peers
                 .get(node_id)
@@ -175,10 +170,10 @@ impl Walker<'_> {
                 .collect();
             out.sort();
             out.dedup();
-            out
+            Ok(out)
         };
-        let (components, _) = components_of(participants, neighbors);
-        (!cancelled.get()).then_some(components)
+        let (components, _) = try_components_of(participants, neighbors).ok()?;
+        Some(components)
     }
 
     fn apply_peer_scc(&mut self, scc: Vec<NodeId>, changed: &mut HashSet<NodeId>) {
