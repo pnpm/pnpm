@@ -137,6 +137,7 @@ fn does_not_refresh_an_aliased_transitive_dependency() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     let manifest_path = workspace.join("package.json");
     let lockfile_path = workspace.join("pnpm-lock.yaml");

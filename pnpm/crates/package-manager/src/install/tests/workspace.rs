@@ -265,7 +265,7 @@ async fn install_writes_workspace_state() {
         "lockfileVersion: '9.0'"
         "settings:"
         "  addMissingPeerTypes: true"
-        "  autoDedupe: false"
+        "  autoDedupe: true"
         "  autoInstallPeers: true"
         "  dedupeInjectedDeps: true"
         "  dedupePeerDependents: true"

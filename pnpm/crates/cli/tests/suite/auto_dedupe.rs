@@ -55,7 +55,7 @@ pub(crate) fn write_project(workspace: &Path, project: &str, version: &str) {
 }
 
 fn prepare_duplicates(workspace: &Path) {
-    write_settings(workspace, "packages:\n  - low\n  - high\n").unwrap();
+    write_settings(workspace, "packages:\n  - low\n  - high\nautoDedupe: false\n").unwrap();
     write_project(workspace, "low", "100.0.0");
     write_project(workspace, "high", "100.1.0");
     pnpm_at(workspace)
@@ -237,7 +237,7 @@ fn a_pending_dedupe_baseline_does_not_spawn_an_install_on_ci() {
     // Installed without the setting, so the recorded settings carry no
     // dedupe baseline.
     write_root_manifest(&workspace);
-    write_settings(&workspace, "packages:\n  - low\n  - high\n").unwrap();
+    write_settings(&workspace, "packages:\n  - low\n  - high\nautoDedupe: false\n").unwrap();
     write_project_with_script(&workspace, "low", "100.0.0");
     write_project(&workspace, "high", "100.1.0");
     pnpm_at(&workspace)
@@ -414,26 +414,6 @@ fn auto_dedupe_from_environment_preserves_incompatible_auto_installed_peers() {
 }
 
 #[test]
-fn auto_dedupe_rejects_delegated_resolution_before_contacting_the_server() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    write_project(&workspace, "low", "100.0.0");
-    let output = pnpm_at(&workspace.join("low"))
-        .with_args([
-            "install",
-            "--auto-dedupe",
-            "--pnpr-server",
-            "http://127.0.0.1:1",
-            "--lockfile-only",
-        ])
-        .assert()
-        .failure();
-    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
-    assert!(stderr.contains("ERR_PNPM_AUTO_DEDUPE_WITH_PNPR_SERVER"), "{stderr}");
-    drop((root, npmrc_info));
-}
-
-#[test]
 fn auto_dedupe_recreates_aliases_and_separate_major_versions_without_a_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
@@ -519,7 +499,11 @@ fn deduplication_converges_transitive_dependencies_on_the_direct_dependency_vers
     for ((spec, catalog), dedupe_command) in cases {
         let CommandTempCwd { root, workspace, npmrc_info, .. } =
             CommandTempCwd::init().add_mocked_registry();
-        write_settings(&workspace, format!("packages:\n  - pinned\n  - loose\n{catalog}")).unwrap();
+        write_settings(
+            &workspace,
+            format!("packages:\n  - pinned\n  - loose\nautoDedupe: false\n{catalog}"),
+        )
+        .unwrap();
         let write_manifest = |project: &str, dependencies: serde_json::Value| {
             fs::create_dir_all(workspace.join(project)).unwrap();
             fs::write(
@@ -668,7 +652,8 @@ fn another_projects_range_steers_a_direct_dependency_only_when_deduping() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_settings(&workspace, "packages:\n  - pinned\n  - open\n  - peer\n").unwrap();
+    write_settings(&workspace, "packages:\n  - pinned\n  - open\n  - peer\nautoDedupe: false\n")
+        .unwrap();
     write_project(&workspace, "pinned", "100.0.0");
     write_project(&workspace, "open", "*");
     fs::create_dir_all(workspace.join("peer")).unwrap();

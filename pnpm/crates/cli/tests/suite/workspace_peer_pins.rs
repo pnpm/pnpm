@@ -101,6 +101,10 @@ fn assert_lib_peer_after_app_bump(
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     append_workspace_yaml_key(&workspace, "packages", "['app', 'lib']");
+    // `autoDedupe` moves the pins of projects a filter leaves out.
+    if !bump_install_filters.is_empty() {
+        append_workspace_yaml_key(&workspace, "autoDedupe", false);
+    }
     write_manifest(
         &workspace.join("lib"),
         &serde_json::json!({

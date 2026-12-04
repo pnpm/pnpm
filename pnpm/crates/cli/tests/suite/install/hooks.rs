@@ -493,6 +493,8 @@ fn ignore_pnpmfile_installs_an_up_to_date_lockfile_as_it_is() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    // Under `ignorePnpmfile`, `autoDedupe` resolves a lockfile that records it.
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
 
     write_read_package_pnpmfile(&workspace);
     fs::write(

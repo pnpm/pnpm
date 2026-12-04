@@ -12,8 +12,8 @@ use tempfile::{
     tempdir,
 };
 
-const OUTDATED_LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      old-dependency:\n        specifier: file:dependency\n        version: link:dependency\n";
-const EMPTY_LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
+const OUTDATED_LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      old-dependency:\n        specifier: file:dependency\n        version: link:dependency\n";
+const EMPTY_LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
 
 fn pacquet_in_ci(workspace: &Path) -> Command {
     pacquet_without_ci(workspace).with_env("CI", "true")

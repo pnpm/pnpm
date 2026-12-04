@@ -30,7 +30,7 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
         "lockfileVersion": "9.0",
         "settings": {
             "addMissingPeerTypes": true,
-            "autoDedupe": false,
+            "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
             "dedupePeerDependents": true,
@@ -81,7 +81,7 @@ fn write_release_tool_project(workspace: &Path, resolution: &serde_json::Value) 
         "lockfileVersion": "9.0",
         "settings": {
             "addMissingPeerTypes": true,
-            "autoDedupe": false,
+            "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
             "dedupePeerDependents": true,

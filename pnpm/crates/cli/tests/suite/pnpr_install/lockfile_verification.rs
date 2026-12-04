@@ -50,7 +50,7 @@ fn shape_mismatched_lockfile_yaml(name: &str, version: &str, integrity: &str) ->
         "lockfileVersion: '9.0'
 settings:
   addMissingPeerTypes: true
-  autoDedupe: false
+  autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
   dedupePeerDependents: true

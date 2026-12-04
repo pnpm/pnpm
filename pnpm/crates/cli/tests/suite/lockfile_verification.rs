@@ -46,7 +46,7 @@ fn write_policy_rejected_project(workspace: &Path) {
 	"lockfileVersion": "13.0",
 	"settings": {
 		"addMissingPeerTypes": true,
-		"autoDedupe": false,
+		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
 		"dedupePeerDependents": true,
@@ -423,7 +423,7 @@ fn trust_lockfile_still_rejects_traversal_dependency_name() {
 	"lockfileVersion": "13.0",
 	"settings": {
 		"addMissingPeerTypes": true,
-		"autoDedupe": false,
+		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
 		"dedupePeerDependents": true,
@@ -521,7 +521,7 @@ fn install_rejects_a_traversal_version_under_global_virtual_store() {
 	"lockfileVersion": "13.0",
 	"settings": {
 		"addMissingPeerTypes": true,
-		"autoDedupe": false,
+		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
 		"dedupePeerDependents": true,
@@ -645,7 +645,7 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
         "lockfileVersion": "13.0",
         "settings": {
             "addMissingPeerTypes": true,
-            "autoDedupe": false,
+            "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
             "dedupePeerDependents": true,

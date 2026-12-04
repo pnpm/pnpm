@@ -312,15 +312,22 @@ impl<'a> FrozenDispatch<'a> {
         rebuild: Option<&'a crate::RebuildOptions>,
     ) -> Self {
         let Settled { install, mode, lockfiles, .. } = settled;
+        // Only the dedupe record opens the auto-frozen path, so the fast
+        // update, which writes back the importer of a new dependency-free
+        // project, did not run.
+        let fast_update_skipped = !mode.prefer_frozen_lockfile && settled.trusts_dedupe_record();
         Self {
             dry_run: install.execution.dry_run,
             frozen_lockfile: install.lockfile_policy.frozen,
             lockfile_had_conflicts: settled.loaded.wanted.had_conflicts,
             update_checksums: install.lockfile_policy.update_checksums,
-            prefer_frozen_lockfile: mode.prefer_frozen_lockfile || settled.trusts_dedupe_record(),
+            prefer_frozen_lockfile: mode.prefer_frozen_lockfile || fast_update_skipped,
             lockfile: lockfiles.wanted.get(),
             lockfile_synthesized_from_current: lockfiles.wanted.synthesized_from_current(),
-            freshness: settled.freshness_inputs().for_rebuild(rebuild),
+            freshness: settled
+                .freshness_inputs()
+                .for_rebuild(rebuild)
+                .requiring_every_importer(fast_update_skipped && !install.lockfile_policy.frozen),
         }
     }
 }

@@ -1839,6 +1839,7 @@ fn secondary_dependency_resolves_to_local_project_direct_dep_version_pnpm_7191()
 #[test]
 fn adding_an_unrelated_dependency_does_not_reresolve_existing_dependency_to_sibling_version() {
     let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     let dep_pkg_name = DEP.parse::<pnpm_lockfile::PkgName>().expect("parse package name");
 
     let project_1 = fixture.project(

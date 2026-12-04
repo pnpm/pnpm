@@ -876,7 +876,9 @@ pub struct Config {
     /// default `false`.
     pub dedupe_peers: bool,
 
-    /// Deduplicate compatible versions during non-frozen installs.
+    /// Deduplicate compatible versions during non-frozen installs. The
+    /// `autoDedupe` setting; default `true`.
+    #[default = true]
     pub auto_dedupe: bool,
 
     /// When `true`, a direct dependency of a non-root workspace

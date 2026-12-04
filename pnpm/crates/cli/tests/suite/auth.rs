@@ -379,7 +379,7 @@ fn scoped_registry_auth_env_warns_and_uses_configured_auth_for_frozen_verificati
             r"lockfileVersion: '9.0'
 settings:
   addMissingPeerTypes: true
-  autoDedupe: false
+  autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
   dedupePeerDependents: true

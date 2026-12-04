@@ -155,6 +155,7 @@ fn command_line_filter_outranks_update_config_hook_filter() {
 
 fn compatible_update_scenario(selected_dir: &str, unselected_dir: &str) {
     let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     let selected = fixture.project(
         selected_dir,
         "selected",

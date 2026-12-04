@@ -23,7 +23,7 @@ use tempfile::tempdir;
 const LOCKFILE: &str = "lockfileVersion: '9.0'
 
 settings:
-  autoDedupe: false
+  autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
   dedupePeerDependents: true

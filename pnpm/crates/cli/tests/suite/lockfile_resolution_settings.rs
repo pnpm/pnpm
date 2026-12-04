@@ -81,7 +81,7 @@ fn the_lockfile_records_resolution_settings_by_default() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     let defaults = ResolutionSettings {
-        auto_dedupe: Some(false),
+        auto_dedupe: Some(true),
         dedupe_injected_deps: Some(true),
         dedupe_peer_dependents: Some(true),
         link_workspace_packages: Some(Value::Bool(false)),

@@ -25,6 +25,7 @@ fn assert_unrelated_change_keeps_versions(args: &[&str]) {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).unwrap();
     fs::write(&yaml_path, format!("{yaml}packages:\n  - packages/*\n")).unwrap();
@@ -60,6 +61,7 @@ fn keeps_an_older_direct_version_until_update_or_dedupe() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "autoDedupe", false);
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).unwrap();
     fs::write(

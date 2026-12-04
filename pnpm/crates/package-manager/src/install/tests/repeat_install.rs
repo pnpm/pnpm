@@ -160,7 +160,7 @@ async fn optimistic_repeat_install_skips_entire_pipeline_when_state_is_fresh() {
         )),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
-            established_auto_dedupe: None,
+            established_auto_dedupe: config.auto_dedupe.then_some(true),
             registry_keys_verified: true,
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
@@ -312,7 +312,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
         filesystem_now_ms: Some(last_validated_timestamp),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
-            established_auto_dedupe: None,
+            established_auto_dedupe: config.auto_dedupe.then_some(true),
             registry_keys_verified: true,
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,
@@ -452,7 +452,7 @@ async fn partial_install_disables_optimistic_short_circuit() {
         )),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
-            established_auto_dedupe: None,
+            established_auto_dedupe: config.auto_dedupe.then_some(true),
             registry_keys_verified: true,
             registry_routes: Some(crate::install_state::settings::recorded_registry_routes(config)),
             selected_registry_routes_resolved: false,

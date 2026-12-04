@@ -42,7 +42,6 @@ use super::{
         reject_invalid_patch_hashes,
         reject_invalid_registries,
         reject_local_dependency_specs,
-        reject_non_frozen_auto_dedupe,
         reject_off_allowlist_fetches,
         reject_unsafe_publish_directories,
     },
@@ -272,7 +271,6 @@ pub(super) fn reject_unusable_resolve(
         .or_else(|| reject_unsafe_publish_directories(request))
         .or_else(|| reject_local_dependency_specs(request))
         .or_else(|| reject_off_allowlist_fetches(request, context))
-        .or_else(|| reject_non_frozen_auto_dedupe(request))
         .or_else(|| reject_incompatible_lockfile_format(request))
         .or_else(|| reject_invalid_lockfile_dependency_names(request))
 }

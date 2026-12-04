@@ -313,17 +313,6 @@ pub(super) fn reject_invalid_lockfile_dependency_names(
     ))
 }
 
-pub(super) fn reject_non_frozen_auto_dedupe(request: &ResolveRequest) -> Option<Response> {
-    if request.auto_dedupe.unwrap_or(false) && !request.frozen_lockfile {
-        return Some(json_error_with_code(
-            StatusCode::BAD_REQUEST,
-            "autoDedupe requires frozenLockfile when resolving via pnpr",
-            Some(UNSUPPORTED_REQUEST_FIELD_CODE),
-        ));
-    }
-    None
-}
-
 pub(super) fn reject_incompatible_lockfile_format(request: &ResolveRequest) -> Option<Response> {
     let formats = request.accepted_lockfile_formats.as_ref()?;
     let rendered = LockfileFormat::PnpmLockV9.wire_name();

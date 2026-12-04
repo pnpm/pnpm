@@ -474,20 +474,17 @@ struct DifferentialRow {
 
 impl DifferentialRow {
     fn workspace_yaml(self) -> String {
-        let mut yaml = format!(
+        format!(
             "\npackages:\n  - 'packages/*'\nsharedWorkspaceLockfile: {}\nnodeLinker: {}\n\
              injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n\
-             addMissingPeerTypes: false\n",
+             addMissingPeerTypes: false\nautoDedupe: {}\n",
             self.shared_lockfile,
             if self.hoisted { "hoisted" } else { "isolated" },
             self.inject_workspace_packages,
             self.auto_install_peers,
             self.dedupe_peer_dependents,
-        );
-        if self.auto_dedupe {
-            yaml.push_str("autoDedupe: true\n");
-        }
-        yaml
+            self.auto_dedupe,
+        )
     }
 }
 

@@ -23,6 +23,17 @@ impl LockfileFreshnessInputs<'_, '_> {
         let patches_only = rebuild.is_some_and(|rebuild| rebuild.check_lockfile_patches_only);
         LockfileFreshnessInputs { scope: FreshnessScope { patches_only, ..self.scope }, ..self }
     }
+
+    /// Fail the check on a project missing from the lockfile, even one with
+    /// no dependencies, when `required`.
+    pub(crate) fn requiring_every_importer(self, required: bool) -> Self {
+        let allow_missing_dependency_free_importers =
+            self.scope.allow_missing_dependency_free_importers && !required;
+        LockfileFreshnessInputs {
+            scope: FreshnessScope { allow_missing_dependency_free_importers, ..self.scope },
+            ..self
+        }
+    }
 }
 
 /// The settings the lockfile records must match the current ones: all of
