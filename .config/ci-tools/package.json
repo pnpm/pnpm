@@ -1,0 +1,16 @@
+{
+  "name": "@pnpm-private/ci-tools",
+  "private": true,
+  "devDependencies": {
+    "cargo-deny": "aqua:EmbarkStudios/cargo-deny@0.22.3",
+    "cargo-udeps": "gh-release:est31/cargo-udeps@0.1.61",
+    "cross": "aqua:cross-rs/cross@0.2.5"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.27.0",
+      "onFail": "download"
+    }
+  }
+}

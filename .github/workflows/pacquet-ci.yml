@@ -103,7 +103,9 @@ jobs:
               - '.config/nextest.toml'
               - 'fixtures/**'
               - '.github/actions/rustup/**'
-              - '.github/actions/binstall/**'
+              - '.github/actions/dev-tools/**'
+              - '.config/tools/**'
+              - '.config/ci-tools/**'
               - '.github/actions/install-crates/**'
               - '.github/actions/remote-cache/**'
               - '.github/scripts/measure-command.mjs'
@@ -252,10 +254,8 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
 
-      - name: Install just
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just
+      - name: Install dev tools
+        uses: $/.github/actions/dev-tools
 
       # `pnpm pipeline` installs before it runs anything, but the install has to
       # happen here: the test steps are wrapped in a timing wrapper whose result
@@ -271,11 +271,6 @@ jobs:
 
           just install
 
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: cargo-nextest,sccache@0.17.0
-
       # rust-cache restores the dependencies' artifacts but prunes the crates
       # under pnpm/ and pnpr/ (see .github/actions/rustup). sccache keys each
       # compiler call by its inputs, so those crates still hit when unchanged.
@@ -290,7 +285,7 @@ jobs:
             echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
             echo "SCCACHE_CACHE_SIZE=2G"
             echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=sccache"
+            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/sccache/sccache"
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
@@ -517,9 +512,7 @@ jobs:
         with:
           install: false
       - run: pnpm runtime set node 22 --global
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just,cargo-nextest
+      - uses: $/.github/actions/dev-tools
       - name: Install dependencies
         run: |
           unset PNPM_HOME XDG_DATA_HOME
@@ -575,10 +568,8 @@ jobs:
       - name: Install Node.js via pnpm
         run: pnpm runtime set node 22 --global
 
-      - name: Install just
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just,cargo-nextest
+      - name: Install dev tools
+        uses: $/.github/actions/dev-tools
 
       - name: Install dependencies
         run: |
@@ -837,9 +828,9 @@ jobs:
 
       - name: Install cargo-deny
         if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: $/.github/actions/dev-tools
         with:
-          tool: cargo-deny
+          project: .config/ci-tools
 
       - if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
         run: pnpm pipeline rust-deny --include-workspace-root --full --no-cache
@@ -910,15 +901,13 @@ jobs:
         with:
           restore-cache: false
 
-      - name: Install Taplo CLI
-        uses: $/.github/actions/binstall
-        with:
-          packages: taplo-cli@0.8.1
-
       - name: Install pnpm
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           install: false
+
+      - name: Install Taplo CLI
+        uses: $/.github/actions/dev-tools
 
       - name: Cache the pinned formatter
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1013,21 +1002,22 @@ jobs:
           # steps above handle caching instead.
           restore-cache: false
 
-      - name: Install cargo-dylint and dylint-link
-        uses: $/.github/actions/binstall
-        with:
-          # At least the `dylint_linting` version the pinned perfectionist
-          # revision builds against (6.0.4): cargo-dylint refuses a library
-          # built by a newer one. 6.3.0 is the first release whose driver
-          # build clones rust-clippy's `main` branch. The repository renamed
-          # its default branch from `master`, so an older driver build fails
-          # whenever the driver cache misses.
-          packages: cargo-dylint@6.3.0 dylint-link@6.3.0
-
       - name: Install pnpm
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           install: false
+
+      # At least the `dylint_linting` version the pinned perfectionist
+      # revision builds against (6.0.4): cargo-dylint refuses a library
+      # built by a newer one. 6.3.0 is the first release whose driver
+      # build clones rust-clippy's `main` branch. The repository renamed
+      # its default branch from `master`, so an older driver build fails
+      # whenever the driver cache misses.
+      #
+      # A project lockfile cannot hold a global crate. The versions are exact,
+      # and each build uses the crate's own `Cargo.lock`.
+      - name: Install cargo-dylint and dylint-link
+        run: pnpm add -g crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0 # zizmor: ignore[adhoc-packages]
 
       - name: Run dylint
         # `-D warnings` must come in via `RUSTFLAGS`, not as a trailing

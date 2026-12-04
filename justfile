@@ -11,32 +11,17 @@ alias c := codecov
 alias t := test
 
 # Initialize the project by installing all the necessary tools.
-# Make sure you have cargo-binstall installed.
-# You can download the pre-compiled binary from <https://github.com/cargo-bins/cargo-binstall#installation>
-# or install via `cargo install cargo-binstall`
 init:
   # Fails on a platform that a tool has no download for; the tools are optional.
   -pnpm install:tools
-  cargo binstall cargo-nextest cargo-watch cargo-insta taplo-cli wasm-pack cargo-llvm-cov sccache@0.17.0 -y
-  # `cargo-fixit` has no prebuilt binaries, so install it from source
-  # with `cargo install` (pinned) instead of `cargo binstall`.
-  cargo install cargo-fixit@0.1.15 --locked
-  just _install-dylint
+  just _install-crates
   node pnpm/scripts/rustfmt.mjs --install
 
-# pnpm builds both from source and runs `cargo-dylint` with a rustup of its
+# pnpm builds these from source and runs `cargo-dylint` with a rustup of its
 # own. A copy in Cargo's bin directory would shadow them, so remove it.
-[unix]
-_install-dylint:
-  -cargo uninstall cargo-dylint dylint-link 2>/dev/null
-  pnpm add -g crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0
-
-# rustc starts `dylint-link` as its linker, and on Windows pnpm links it as a
-# `.cmd` file, which rustc cannot start. The prebuilt `cargo-dylint` binaries
-# fail to build the driver locally, so both are built from source.
-[windows]
-_install-dylint:
-  cargo install cargo-dylint@6.3.0 dylint-link@6.3.0 --locked --force
+_install-crates:
+  -cargo uninstall cargo-fixit cargo-dylint dylint-link 2>/dev/null
+  pnpm add -g crate:cargo-fixit@0.1.15 crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0
 
 # When ready, run the same CI commands
 ready:

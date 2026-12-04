@@ -9,3 +9,14 @@ minimumReleaseAge: 1440 # At least a day
 minimumReleaseAgeExclude:
   - '@pnpm/*'
   - pnpm
+
+ghReleaseTools:
+  # Its Windows releases are both a `.gz` and a `.zip`.
+  tamasfe/taplo:
+    format: gz
+  # No Windows ARM64 build; the x64 one runs under emulation.
+  mitsuhiko/insta:
+    overrides:
+      - goos: windows
+        goarch: arm64
+        asset: cargo-insta-x86_64-pc-windows-msvc.zip

@@ -45,9 +45,7 @@ jobs:
         uses: $/.github/actions/install-crates
 
       - name: Install just and cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just,cargo-nextest
+        uses: $/.github/actions/dev-tools
 
       - name: Measure main
         run: just engine-size --json "$RUNNER_TEMP/engine-size-main.json" > /dev/null
