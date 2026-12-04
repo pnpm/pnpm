@@ -127,7 +127,7 @@ pub fn apply_release_plan(
         all_intents,
         &refs,
         versioning,
-        &consumed_ledger(ledger, &storage, workspace_dir, confirmed_published)?,
+        &consumed_ledger(ledger, &storage, confirmed_published),
     )?;
 
     // A confirmed release's parked section has served its purpose (its prose
@@ -309,41 +309,23 @@ fn ledger_entries(plan: &ReleasePlan) -> BTreeMap<String, (String, Vec<String>)>
     entries
 }
 
-/// In `registry` storage an entry counts as consumed once it is confirmed
-/// (see the function contract) or has no parked section. A registry release
-/// always parks one, and only confirmation removes it, so a missing section
-/// means a confirmed and collected release, or one committed under
-/// `repository` storage before the project's storage changed.
+/// In `registry` storage only registry-confirmed entries count as consumed
+/// (see the function contract), so the ledger is filtered down to those.
 fn consumed_ledger(
     ledger: Ledger,
     storage: &ReleaseStorage,
-    workspace_dir: &Path,
     confirmed_published: &HashSet<String>,
-) -> Result<Ledger, VersioningError> {
-    let mut consumed = Ledger::new();
-    for (key, entry) in ledger {
-        let entry_storage = entry
-            .dir()
-            .map(|dir| storage.of(&normalize_project_dir(dir)))
-            .unwrap_or(storage.configured);
-        let is_consumed = entry_storage == ChangelogStorage::Repository
-            || confirmed_published.contains(&key)
-            || !is_section_parked(workspace_dir, &key)?;
-        if is_consumed {
-            consumed.insert(key, entry);
-        }
-    }
-    Ok(consumed)
-}
-
-fn is_section_parked(workspace_dir: &Path, ledger_key: &str) -> Result<bool, VersioningError> {
-    // A key without a version names no section to look for; keep its intents.
-    let Some((name, version)) = split_ledger_key(ledger_key) else {
-        return Ok(true);
-    };
-    let path = pending_changelog_path(workspace_dir, name, version);
-    path.try_exists()
-        .map_err(|source| VersioningError::Read { path, source })
+) -> Ledger {
+    ledger
+        .into_iter()
+        .filter(|(key, entry)| {
+            let entry_storage = entry
+                .dir()
+                .map(|dir| storage.of(&normalize_project_dir(dir)))
+                .unwrap_or(storage.configured);
+            entry_storage == ChangelogStorage::Repository || confirmed_published.contains(key)
+        })
+        .collect()
 }
 
 /// Delete every intent file whose work is fully released.
