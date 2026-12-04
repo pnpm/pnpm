@@ -57,6 +57,7 @@ impl Fixture {
         config.auto_install_peers = settings.auto_install_peers;
         config.peers_suffix_max_length = settings.peers_suffix_max_length.try_into().unwrap();
         config.dedupe_peers = false;
+        config.add_missing_peer_types = false;
         config.resolve_peers_from_workspace_root = false;
         config
     }

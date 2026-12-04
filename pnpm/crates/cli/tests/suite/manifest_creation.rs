@@ -20,7 +20,7 @@ fn fixture() -> CommandTempCwd<()> {
     fixture
 }
 
-const LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
+const LOCKFILE: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
 
 #[test]
 fn queries_do_not_create_a_manifest() {

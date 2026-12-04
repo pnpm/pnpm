@@ -90,7 +90,9 @@ overrides:
 
     let pkg_key: PackageKey = "@pnpm.e2e/wants-peer-c-1@1.0.0".parse().unwrap();
     assert!(
-        lockfile.packages.as_ref().unwrap()[&pkg_key].peer_dependencies.is_none(),
+        !lockfile.packages.as_ref().unwrap()[&pkg_key].peer_dependencies
+            .as_ref()
+            .is_some_and(|peers| peers.contains_key("@pnpm.e2e/peer-c")),
         "peerDependencies were removed from @pnpm.e2e/wants-peer-c-1@1.0.0",
     );
 

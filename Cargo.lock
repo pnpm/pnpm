@@ -7158,6 +7158,7 @@ dependencies = [
  "text-block-macros",
  "tokio",
  "walkdir",
+ "which 8.0.6",
 ]
 
 [[package]]

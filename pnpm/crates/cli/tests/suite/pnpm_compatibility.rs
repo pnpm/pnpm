@@ -316,13 +316,18 @@ fn install_then_compare_gvs(
         .to_path_buf();
     eprintln!("Converting pnpm's v9 lockfile to v13 before frozen GVS install...");
     pacquet_in(&pacquet_dir)
-        .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
+        .with_args([
+            "install",
+            "--lockfile-only",
+            "--no-frozen-lockfile",
+            "--config.add-missing-peer-types=false",
+        ])
         .assert()
         .success();
 
     eprintln!("Installing with pacquet --frozen-lockfile (writes pacquet-side GVS slots)...");
     pacquet
-        .with_args(["install", "--frozen-lockfile"])
+        .with_args(["install", "--frozen-lockfile", "--config.add-missing-peer-types=false"])
         .assert()
         .success();
     let pacquet_gvs_paths = gvs_paths_only(get_all_files(store_dir));
@@ -471,7 +476,8 @@ impl DifferentialRow {
     fn workspace_yaml(self) -> String {
         let mut yaml = format!(
             "\npackages:\n  - 'packages/*'\nsharedWorkspaceLockfile: {}\nnodeLinker: {}\n\
-             injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n",
+             injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n\
+             addMissingPeerTypes: false\n",
             self.shared_lockfile,
             if self.hoisted { "hoisted" } else { "isolated" },
             self.inject_workspace_packages,

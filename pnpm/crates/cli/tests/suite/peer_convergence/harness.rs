@@ -251,8 +251,11 @@ impl Harness {
     ) -> Self {
         let fixture = WorkspaceFixture::with_lockfile_verification();
         write_project_manifest(&fixture.workspace, "root", ManifestDeps::default());
-        let base_yaml = fs::read_to_string(fixture.workspace.join("pnpm-workspace.yaml"))
+        let mut base_yaml = fs::read_to_string(fixture.workspace.join("pnpm-workspace.yaml"))
             .expect("read pnpm-workspace.yaml");
+        if read_v11_bundle_path().is_some() {
+            base_yaml.push_str("addMissingPeerTypes: false\n");
+        }
         Self {
             cli,
             fixture,

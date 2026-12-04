@@ -28,6 +28,7 @@ settings:
   dedupeInjectedDeps: true
   dedupePeerDependents: true
   excludeLinksFromLockfile: false
+  addMissingPeerTypes: true
   injectWorkspacePackages: true
   linkWorkspacePackages: false
 

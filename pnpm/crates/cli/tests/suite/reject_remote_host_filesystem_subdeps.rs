@@ -346,17 +346,17 @@ fn rejects_crafted_lockfile_with_non_importer_directory_on_frozen_and_warm_insta
     for (label, lockfile_yaml, expected_code) in [
         (
             "directory-on-semver-key",
-            "lockfileVersion: '9.0'\n\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {type: directory, directory: ../secret}\n\nsnapshots:\n  remote-pkg@1.0.0: {}\n",
+            "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {type: directory, directory: ../secret}\n\nsnapshots:\n  remote-pkg@1.0.0: {}\n",
             "ERR_PNPM_RESOLUTION_SHAPE_MISMATCH",
         ),
         (
             "escaping-file-child-on-remote-snapshot",
-            "lockfileVersion: '9.0'\n\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {integrity: sha512-deadbeef}\n  host-secret@file:../secret:\n    resolution: {type: directory, directory: ../secret}\n\nsnapshots:\n  remote-pkg@1.0.0:\n    dependencies:\n      host-secret: file:../secret\n  host-secret@file:../secret: {}\n",
+            "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {integrity: sha512-deadbeef}\n  host-secret@file:../secret:\n    resolution: {type: directory, directory: ../secret}\n\nsnapshots:\n  remote-pkg@1.0.0:\n    dependencies:\n      host-secret: file:../secret\n  host-secret@file:../secret: {}\n",
             "ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED",
         ),
         (
             "escaping-link-child-on-remote-snapshot",
-            "lockfileVersion: '9.0'\n\nsettings:\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {integrity: sha512-deadbeef}\n\nsnapshots:\n  remote-pkg@1.0.0:\n    dependencies:\n      host-secret: link:../secret\n",
+            "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: false\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n  .:\n    dependencies:\n      remote-pkg:\n        specifier: 1.0.0\n        version: 1.0.0\n\npackages:\n  remote-pkg@1.0.0:\n    resolution: {integrity: sha512-deadbeef}\n\nsnapshots:\n  remote-pkg@1.0.0:\n    dependencies:\n      host-secret: link:../secret\n",
             "ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED",
         ),
     ] {

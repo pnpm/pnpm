@@ -112,10 +112,11 @@ fn check_peer_settings(
         });
     }
 
-    let lockfile_add_missing_peer_types = recorded_add_missing_peer_types(settings);
-    if lockfile_add_missing_peer_types != check.add_missing_peer_types {
+    if let Some(settings) = settings
+        && add_missing_peer_types_changed(Some(settings), check.add_missing_peer_types)
+    {
         return Err(StalenessReason::AddMissingPeerTypesChanged {
-            lockfile: lockfile_add_missing_peer_types,
+            lockfile: recorded_add_missing_peer_types(Some(settings)),
             config: check.add_missing_peer_types,
         });
     }
@@ -189,6 +190,17 @@ pub fn exclude_links_from_lockfile_changed(
 #[must_use]
 pub fn recorded_dedupe_peers(recorded: Option<&LockfileSettings>) -> bool {
     recorded.and_then(|settings| settings.dedupe_peers).unwrap_or(false)
+}
+
+/// See [`auto_install_peers_changed`].
+#[must_use]
+pub fn add_missing_peer_types_changed(
+    recorded: Option<&LockfileSettings>,
+    add_missing_peer_types: bool,
+) -> bool {
+    recorded.is_some_and(|settings| {
+        recorded_add_missing_peer_types(Some(settings)) != add_missing_peer_types
+    })
 }
 
 /// See [`auto_install_peers_changed`].

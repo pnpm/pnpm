@@ -463,6 +463,21 @@ fn deploy_workspace_settings_omits_default_lockfile_format_and_tarball_url() {
 
     assert!(!manifest.contains_key("lockfile"));
     assert!(!manifest.contains_key("lockfileIncludeTarballUrl"));
+    assert_eq!(manifest.get("addMissingPeerTypes"), Some(&json!(true)));
+}
+
+#[test]
+fn deploy_workspace_settings_preserves_disabled_add_missing_peer_types() {
+    let source_config = Config { add_missing_peer_types: false, ..Default::default() };
+
+    let settings = DeployWorkspaceSettings::from_config(&source_config);
+    let manifest = settings.to_workspace_manifest().expect("build workspace manifest");
+
+    assert_eq!(manifest.get("addMissingPeerTypes"), Some(&json!(false)));
+
+    let mut target_config = Config::default();
+    settings.apply_to_config(&mut target_config, Path::new("deploy").to_path_buf());
+    assert!(!target_config.add_missing_peer_types);
 }
 
 #[test]

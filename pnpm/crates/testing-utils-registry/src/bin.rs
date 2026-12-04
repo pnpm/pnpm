@@ -4,8 +4,12 @@ use command_extra::CommandExtra;
 use pnpm_testing_utils::command_env::CommandTestExt;
 use pnpr_fixtures::RemovedVersionField;
 use std::{
+    ffi::OsString,
     fs,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
     process::Command,
 };
 use tempfile::TempDir;
@@ -56,14 +60,49 @@ impl CommandTempCwd<()> {
             .expect("find the pnpm binary")
             .with_current_dir(&workspace)
             .without_ambient_pnpm_config();
+        // On Windows, cargo-nextest prepends target/debug to PATH for DLLs, so a bare
+        // `Command::new("pnpm")` resolves to pacquet itself instead of external pnpm.
+        let external_pnpm = external_pnpm_program(Path::new(pacquet.get_program()));
         let pnpm = match read_v11_bundle_path() {
             Some(bundle) => Command::new("node").with_arg(bundle),
-            None => Command::new("pnpm"),
+            None => Command::new(external_pnpm),
         }
         .with_current_dir(&workspace)
         .without_ambient_pnpm_config();
         CommandTempCwd { pacquet, pnpm, root, workspace, npmrc_info: () }
     }
+}
+
+fn external_pnpm_program(pacquet_bin: &Path) -> OsString {
+    let pacquet_dir = pacquet_bin.parent();
+    which::which_all("pnpm")
+        .into_iter()
+        .flatten()
+        .map(|candidate| std::path::absolute(&candidate).unwrap_or(candidate))
+        .find(|candidate| {
+            is_spawnable_candidate(candidate)
+                && !pacquet_dir
+                    .zip(candidate.parent())
+                    .is_some_and(|(skip, dir)| same_file::is_same_file(dir, skip).unwrap_or(false))
+        })
+        .map(PathBuf::into_os_string)
+        .unwrap_or_else(|| OsString::from("pnpm"))
+}
+
+#[cfg(windows)]
+fn is_spawnable_candidate(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["exe", "com", "cmd", "bat"]
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        })
+}
+
+#[cfg(not(windows))]
+const fn is_spawnable_candidate(_: &Path) -> bool {
+    true
 }
 
 /// Information after the creation of an `.npmrc` file and a mocked registry from assets provided by [`CommandTempCwd`].

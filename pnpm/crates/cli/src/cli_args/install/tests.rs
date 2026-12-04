@@ -339,8 +339,9 @@ fn pnpr_benchmark_override_keeps_resolve_registry_separate_from_tarball_rewrite(
 
 #[test]
 fn pnpr_lockfile_resolved_without_add_missing_peer_types_is_rejected() {
-    let enabled =
-        pnpm_config::Config { add_missing_peer_types: true, ..pnpm_config::Config::default() };
+    let enabled = pnpm_config::Config::default();
+    let disabled =
+        pnpm_config::Config { add_missing_peer_types: false, ..pnpm_config::Config::default() };
     let applied = pnpm_lockfile::LockfileSettings {
         add_missing_peer_types: Some(true),
         ..pnpm_lockfile::LockfileSettings::default()
@@ -352,7 +353,7 @@ fn pnpr_lockfile_resolved_without_add_missing_peer_types_is_rejected() {
             .is_err(),
     );
     assert!(check_pnpr_applied_settings(&enabled, Some(&applied)).is_ok());
-    assert!(check_pnpr_applied_settings(&pnpm_config::Config::default(), None).is_ok());
+    assert!(check_pnpr_applied_settings(&disabled, None).is_ok());
 }
 
 #[test]

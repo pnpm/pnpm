@@ -1,5 +1,6 @@
 use super::{
     moving_providers::{
+        append_v11_compat_workspace_yaml,
         install_lockfile,
         registry_from_manifests,
     },
@@ -39,7 +40,12 @@ fn patched_packages_retain_optional_peer_versions() {
             );
             fs::write(fixture.workspace.join("consumer.patch"), crate::patch::MARKER_PATCH)
                 .unwrap();
-            fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\npatchedDependencies:\n  consumer@1.0.0: consumer.patch\n"));
+            append_v11_compat_workspace_yaml(
+                &fixture,
+                &format!(
+                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\npatchedDependencies:\n  consumer@1.0.0: consumer.patch\n",
+                ),
+            );
             fixture.write_root_manifest("root", ManifestDeps::default());
             fixture.project(
                 "app",

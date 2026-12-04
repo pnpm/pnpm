@@ -22,6 +22,7 @@ const JSR_LOCKFILE: &str = r#"{
 	"lockfileVersion": "13.0",
 
 	"settings": {
+		"addMissingPeerTypes": true,
 		"autoDedupe": false,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,

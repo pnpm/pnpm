@@ -1479,6 +1479,7 @@ fn write_runtime_lockfile_for_group(
     let lockfile = json!({
         "lockfileVersion": "9.0",
         "settings": {
+            "addMissingPeerTypes": true,
             "autoDedupe": false,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,

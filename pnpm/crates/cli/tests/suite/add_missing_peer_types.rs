@@ -63,8 +63,8 @@ fn wanted_lockfile_text(fixture: &WorkspaceFixture) -> String {
 }
 
 #[test]
-fn links_the_types_package_next_to_the_peer_dependent() {
-    let fixture = fixture("addMissingPeerTypes: true\n");
+fn links_the_types_package_next_to_the_peer_dependent_by_default() {
+    let fixture = fixture("");
 
     fixture.run(["install"]);
 
@@ -86,8 +86,8 @@ fn links_the_types_package_next_to_the_peer_dependent() {
 }
 
 #[test]
-fn links_no_undeclared_types_package_by_default() {
-    let fixture = fixture("");
+fn links_no_undeclared_types_package_when_disabled() {
+    let fixture = fixture("addMissingPeerTypes: false\n");
 
     fixture.run(["install"]);
 
@@ -100,9 +100,13 @@ fn links_no_undeclared_types_package_by_default() {
 
 #[test]
 fn turning_the_setting_on_re_resolves_an_existing_lockfile() {
-    let fixture = fixture("");
+    let fixture = fixture("addMissingPeerTypes: false\n");
     fixture.run(["install"]);
-    fixture.append_workspace_yaml("addMissingPeerTypes: true\n");
+    let yaml_path = fixture.workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path)
+        .expect("read pnpm-workspace.yaml")
+        .replace("addMissingPeerTypes: false\n", "addMissingPeerTypes: true\n");
+    fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
     fixture.run(["install"]);
 
@@ -111,9 +115,13 @@ fn turning_the_setting_on_re_resolves_an_existing_lockfile() {
 
 #[test]
 fn a_frozen_install_rejects_a_lockfile_resolved_without_the_setting() {
-    let fixture = fixture("");
+    let fixture = fixture("addMissingPeerTypes: false\n");
     fixture.run(["install"]);
-    fixture.append_workspace_yaml("addMissingPeerTypes: true\n");
+    let yaml_path = fixture.workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path)
+        .expect("read pnpm-workspace.yaml")
+        .replace("addMissingPeerTypes: false\n", "");
+    fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
     let output = fixture.command_at(&fixture.workspace, ["install", "--frozen-lockfile"]);
 

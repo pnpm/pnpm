@@ -1511,6 +1511,9 @@ fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
     CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V12);
     let scenario = Scenario::new(layout);
     scenario.fixture.append_workspace_yaml("autoDedupe: true\n");
+    if read_v11_bundle_path().is_some() {
+        scenario.fixture.append_workspace_yaml("addMissingPeerTypes: false\n");
+    }
 
     let run_in_ci = |v11_bundle: Option<&OsStr>, args: &[&str]| {
         let command = if let Some(bundle) = v11_bundle {

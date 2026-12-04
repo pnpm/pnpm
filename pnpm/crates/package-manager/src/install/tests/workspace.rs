@@ -264,6 +264,7 @@ async fn install_writes_workspace_state() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
         "settings:"
+        "  addMissingPeerTypes: true"
         "  autoDedupe: false"
         "  autoInstallPeers: true"
         "  dedupeInjectedDeps: true"

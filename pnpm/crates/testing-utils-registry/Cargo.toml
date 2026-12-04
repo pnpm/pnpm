@@ -31,6 +31,7 @@ tempfile = { workspace = true }
 text-block-macros = { workspace = true }
 tokio = { workspace = true }
 walkdir = { workspace = true }
+which = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 tokio = { workspace = true, features = ["net", "signal"] }

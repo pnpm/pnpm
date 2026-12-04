@@ -16,6 +16,7 @@
 pub(crate) use manifest::auto_installed_peer_deps;
 pub use manifest::satisfies_package_manifest;
 pub use recorded_settings::{
+    add_missing_peer_types_changed,
     auto_install_peers_changed,
     exclude_links_from_lockfile_changed,
     recorded_add_missing_peer_types,

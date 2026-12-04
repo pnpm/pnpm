@@ -212,7 +212,7 @@ pub(crate) fn apply_settings_update(
     settings: &LockfileSettings,
     manifests: &[(PathBuf, &PackageManifest)],
 ) -> bool {
-    let changed = changed_settings(candidate.settings.as_ref(), settings);
+    let changed = settings_the_write_changes(candidate.settings.as_ref(), settings);
     let workspace_package_names = workspace_package_names(manifests);
     if !changed
         .iter()
@@ -225,6 +225,24 @@ pub(crate) fn apply_settings_update(
     }
     candidate.settings = Some(settings.clone());
     true
+}
+
+/// [`changed_settings`], plus `addMissingPeerTypes` whenever the written
+/// value differs from the recorded one. A lockfile with no `settings` block
+/// is not stale on `addMissingPeerTypes`, but its graph may still lack the
+/// `@types` peers that recording `true` claims.
+fn settings_the_write_changes(
+    recorded: Option<&LockfileSettings>,
+    settings: &LockfileSettings,
+) -> Vec<ChangedSetting> {
+    let mut changed = changed_settings(recorded, settings);
+    if !changed.contains(&ChangedSetting::AddMissingPeerTypes)
+        && pnpm_lockfile::recorded_add_missing_peer_types(recorded)
+            != pnpm_lockfile::recorded_add_missing_peer_types(Some(settings))
+    {
+        changed.push(ChangedSetting::AddMissingPeerTypes);
+    }
+    changed
 }
 
 fn changed_settings(
@@ -240,6 +258,12 @@ fn changed_settings(
         settings.exclude_links_from_lockfile,
     ) {
         changed.push(ChangedSetting::ExcludeLinksFromLockfile);
+    }
+    if pnpm_lockfile::add_missing_peer_types_changed(
+        recorded,
+        pnpm_lockfile::recorded_add_missing_peer_types(Some(settings)),
+    ) {
+        changed.push(ChangedSetting::AddMissingPeerTypes);
     }
     changed.extend(changed_flags(recorded, settings));
     if pnpm_lockfile::recorded_peers_suffix_max_length(recorded)
@@ -275,9 +299,8 @@ fn changed_flags<'a>(
     settings: &'a LockfileSettings,
 ) -> impl Iterator<Item = ChangedSetting> + 'a {
     type RecordedFlag = fn(Option<&LockfileSettings>) -> bool;
-    let flags: [(ChangedSetting, RecordedFlag); 3] = [
+    let flags: [(ChangedSetting, RecordedFlag); 2] = [
         (ChangedSetting::DedupePeers, pnpm_lockfile::recorded_dedupe_peers),
-        (ChangedSetting::AddMissingPeerTypes, pnpm_lockfile::recorded_add_missing_peer_types),
         (
             ChangedSetting::InjectWorkspacePackages,
             pnpm_lockfile::recorded_inject_workspace_packages,

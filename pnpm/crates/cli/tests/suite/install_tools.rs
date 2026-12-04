@@ -29,6 +29,7 @@ fn write_tool_lockfile(workspace: &Path, url: &str, integrity: &str) {
     let lockfile = json!({
         "lockfileVersion": "9.0",
         "settings": {
+            "addMissingPeerTypes": true,
             "autoDedupe": false,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
@@ -79,6 +80,7 @@ fn write_release_tool_project(workspace: &Path, resolution: &serde_json::Value) 
     let lockfile = json!({
         "lockfileVersion": "9.0",
         "settings": {
+            "addMissingPeerTypes": true,
             "autoDedupe": false,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,

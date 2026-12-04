@@ -111,7 +111,7 @@ fn resolved_config_applies_add_missing_peer_types() {
     let dir = tempfile::tempdir().expect("tempdir");
 
     for (add_missing_peer_types, expected) in
-        [(Some(true), true), (Some(false), false), (None, false)]
+        [(Some(true), true), (Some(false), false), (None, true)]
     {
         let mut options = install_options();
         options.add_missing_peer_types = add_missing_peer_types;

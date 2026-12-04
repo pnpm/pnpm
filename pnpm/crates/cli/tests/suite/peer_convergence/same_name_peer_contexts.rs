@@ -1,4 +1,5 @@
 use super::moving_providers::{
+    append_v11_compat_workspace_yaml,
     install_lockfile,
     normalize_for_v11_comparison,
     registry_from_manifests,
@@ -63,9 +64,12 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         } else {
             format!("lockfile:\n  format: {format}\n")
         };
-        fixture.append_workspace_yaml(&format!(
-            "autoInstallPeers: false\ndedupePeerDependents: {dedupe}\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
-        ));
+        append_v11_compat_workspace_yaml(
+            &fixture,
+            &format!(
+                "autoInstallPeers: false\ndedupePeerDependents: {dedupe}\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
+            ),
+        );
 
         fixture.write_root_manifest(
             "root",

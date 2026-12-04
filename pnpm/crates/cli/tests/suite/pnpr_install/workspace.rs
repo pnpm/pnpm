@@ -516,7 +516,14 @@ fn filtered_workspace_pnpr_reports_a_missing_selected_importer_without_panicking
     let mut server = mockito::Server::new();
     let response = serde_json::json!({
         "type": "done",
-        "lockfile": { "lockfileVersion": "9.0" },
+        "lockfile": {
+            "lockfileVersion": "9.0",
+            "settings": {
+                "autoInstallPeers": true,
+                "excludeLinksFromLockfile": false,
+                "addMissingPeerTypes": true,
+            },
+        },
         "stats": { "totalPackages": 0 },
     });
     let resolve_mock = server

@@ -286,6 +286,14 @@ pub(super) fn registry_from_manifests(
     TestRegistry::start_static_with_storage(&storage)
 }
 
+pub(super) fn append_v11_compat_workspace_yaml(fixture: &WorkspaceFixture, yaml: &str) {
+    let mut content = yaml.to_string();
+    if read_v11_bundle_path().is_some() {
+        content.push_str("addMissingPeerTypes: false\n");
+    }
+    fixture.append_workspace_yaml(&content);
+}
+
 pub(super) fn install_lockfile(fixture: &WorkspaceFixture, bundle: Option<&OsStr>) {
     let args = ["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
     let output = match bundle {

@@ -354,3 +354,40 @@ fn unrecorded_resolution_settings_are_dropped_without_a_resolution() {
             .expect("a peerless lockfile absorbs the change");
     assert_eq!(updated.settings, Some(settings));
 }
+
+#[test]
+fn does_not_record_add_missing_peer_types_on_a_settings_less_lockfile_with_peers() {
+    let manifest = manifest(json!({
+        "dependencies": { "foo": "^1.0.0" },
+        "devDependencies": { "@types/react": "^19.0.0" },
+    }));
+    let lockfile = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      foo:
+        specifier: ^1.0.0
+        version: 1.1.0
+packages:
+  foo@1.1.0:
+    resolution:
+      integrity: sha512-deadbeef
+    peerDependencies:
+      react: ^19.0.0
+snapshots:
+  foo@1.1.0: {}
+",
+    );
+    let settings = LockfileSettings {
+        add_missing_peer_types: Some(true),
+        inject_workspace_packages: true,
+        ..recorded_settings()
+    };
+
+    assert!(
+        try_fast_update_settings(&lockfile, &settings, &[(PathBuf::from("/project"), &manifest)])
+            .is_none(),
+    );
+}

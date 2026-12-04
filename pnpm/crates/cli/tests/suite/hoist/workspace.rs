@@ -58,7 +58,7 @@ fn publicly_hoisted_workspace_package_bin_lands_in_root_bin_dir() {
     fs::write(pkg_dir.join("cli.js"), "#!/usr/bin/env node\nconsole.log('local-foo')\n")
         .expect("write packages/foo/cli.js");
 
-    generate_lockfile(pacquet_in(&workspace));
+    generate_lockfile(&workspace);
     pacquet
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -121,7 +121,7 @@ pub(super) fn workspace_hoist_walks_every_importer() {
     )
     .expect("write packages/foo/package.json");
 
-    generate_lockfile(pacquet_in(&workspace));
+    generate_lockfile(&workspace);
     pacquet
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -187,7 +187,7 @@ pub(super) fn hoist_workspace_packages_links_projects_by_name() {
         )
         .expect("write packages/foo/package.json");
 
-        generate_lockfile(pacquet_in(&workspace));
+        generate_lockfile(&workspace);
         pacquet
             .with_args(["install", "--frozen-lockfile"])
             .assert()
@@ -907,7 +907,7 @@ fn hoisted_node_linker_links_workspace_projects_into_root() {
         )
         .expect("write packages/shadowed/package.json");
 
-        generate_lockfile(pacquet_in(&workspace));
+        generate_lockfile(&workspace);
         pacquet
             .with_args(["install", "--frozen-lockfile"])
             .assert()
