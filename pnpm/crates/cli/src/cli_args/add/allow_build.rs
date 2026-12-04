@@ -107,7 +107,7 @@ pub enum AllowBuildError {
     #[diagnostic(
         code(ERR_PNPM_OVERRIDING_IGNORED_BUILT_DEPENDENCIES),
         help(
-            "If you are sure you want to allow those dependencies to run installation scripts, remove their denial from permissions (or set build to true)."
+            "If you are sure you want to allow those dependencies to run installation scripts, change their `build: false` in permissions, or their `false` in allowBuilds, to true."
         )
     )]
     OverridingIgnoredBuiltDependencies { dependencies: String },

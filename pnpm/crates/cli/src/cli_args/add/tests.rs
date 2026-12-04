@@ -100,6 +100,14 @@ fn allow_build_rejects_a_package_the_root_disallows() {
             .as_deref(),
         Some("ERR_PNPM_OVERRIDING_IGNORED_BUILT_DEPENDENCIES"),
     );
+    let help = err
+        .help()
+        .expect("the rejection explains how to allow the build")
+        .to_string();
+    assert!(
+        help.contains("permissions") && help.contains("allowBuilds"),
+        "a denial can come from either setting, got: {help}",
+    );
     assert!(
         !dir.path()
             .join("pnpm-workspace.yaml")
