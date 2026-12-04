@@ -33,6 +33,41 @@ enum ConsumerChange {
 }
 
 #[test]
+fn tightening_a_siblings_peer_range_keeps_the_locked_direct_provider() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "consumer", "version": "1.0.0", "peerDependencies": {"provider": "^1.0.0"}}),
+            json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        ],
+    );
+    for (provider, consumer) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("consumer", consumer)],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.0.0");
+
+    let check = fixture.command_at(&fixture.workspace, ["peers", "check", "--json"]);
+    assert_eq!(check.status.code(), Some(1), "{check:?}");
+    let issues: Value = serde_json::from_slice(&check.stdout).unwrap();
+    let bad = &issues["."]["bad"]["provider"][0];
+    assert_eq!(bad["wantedRange"], "^1.1.0", "{issues:#}");
+    assert_eq!(bad["foundVersion"], "1.0.0", "{issues:#}");
+}
+
+#[test]
 fn removing_the_last_optional_provider_drops_its_binding() {
     check_optional_provider_removal(
         ConsumerChange::Pinned,
