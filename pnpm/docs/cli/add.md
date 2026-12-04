@@ -140,17 +140,20 @@ Added in: v12.6.0
 Saves available `@types/*` packages in `devDependencies` alongside registry
 dependencies, even when [`saveTypes`](../settings/other.md#savetypes) is set to `false`. Packages that declare bundled TypeScript types are skipped.
 
-Since v13.0.0, this behavior is enabled by default.
+```sh
+pnpm add express --save-types
+# saves express to dependencies, @types/express to devDependencies
+```
+
+Without this option, `pnpm add` saves `@types/*` packages in a project that has a `tsconfig.json`, or whose workspace root has one.
 
 ### --no-save-types
 
-Do not automatically save `@types/*` packages in `devDependencies`.
+Does not save `@types/*` packages, even when the project has a `tsconfig.json` or `saveTypes` is `true`.
 
 ```sh
 pnpm add express --no-save-types
 ```
-
-Set [`saveTypes: false`](../settings/other.md#savetypes) in `pnpm-workspace.yaml` to disable this by default.
 
 ### --save-prefix &lt;prefix\>
 

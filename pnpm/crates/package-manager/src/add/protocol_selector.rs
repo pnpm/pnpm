@@ -98,8 +98,10 @@ pub(super) async fn resolve_jsr_save_specifier(
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<SaveSpecifier>, AddError> {
-    let inputs =
-        AddResolveInputs { add: super::AddOptions { save_types: false, ..inputs.add }, ..*inputs };
+    let inputs = AddResolveInputs {
+        add: super::AddOptions { save_types: Some(false), ..inputs.add },
+        ..*inputs
+    };
     let version_selector =
         spec.version_selector.as_deref().unwrap_or_else(|| inputs.add.config.default_tag());
     let range = resolve_explicit_registry_spec(

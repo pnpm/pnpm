@@ -43,7 +43,7 @@ async fn type_discovery_shares_metadata_without_fetching_unused_formats() {
     let http_client = ThrottledClient::default();
     let names = ["foo@^1".to_string(), "bar@^1".to_string()];
     let (mut options, resources) = test_add(config, &http_client, &names, None);
-    options.save_types = true;
+    options.save_types = Some(true);
     let mut manifest = PackageManifest::create_if_needed(dir.path().join("package.json")).unwrap();
     prepare_single_add::<SilentReporter>(options, &resources, &mut manifest)
         .await
@@ -61,7 +61,7 @@ fn runtime_and_companion_policies_share_the_add_release_age_cutoff() {
     let http_client = ThrottledClient::default();
     let names = [];
     let (mut add, owned) = test_add(config, &http_client, &names, None);
-    add.save_types = true;
+    add.save_types = Some(true);
     let started_at = pnpm_time::parse_rfc3339("2026-01-01T12:00:00Z").unwrap();
     let resolution =
         crate::add::AddResolution { started_at, ..crate::add::AddResolution::new(config) };
@@ -115,7 +115,7 @@ async fn resolve_types_selector_skips_workspace_offline_and_local_catalog_target
     config.prefer_workspace_packages = true;
     let config = config.leak();
     let (mut add, owned) = test_add(config, &http_client, &names, None);
-    add.save_types = true;
+    add.save_types = Some(true);
     let resolution = crate::add::AddResolution::new(config);
     let mut catalogs = Catalogs::new();
     catalogs.insert(
@@ -175,7 +175,7 @@ async fn resolve_types_selector_skips_workspace_offline_and_local_catalog_target
     offline_config.offline = true;
     let offline_config = offline_config.leak();
     let (mut offline_add, offline_owned) = test_add(offline_config, &http_client, &names, None);
-    offline_add.save_types = true;
+    offline_add.save_types = Some(true);
     let offline_resolution = crate::add::AddResolution::new(offline_config);
     let offline_inputs = crate::add::AddResolveInputs {
         add: offline_add,

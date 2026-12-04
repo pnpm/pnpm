@@ -52,7 +52,7 @@ pub(super) async fn add_tool(
         package_names: &package_names,
         range_spec_style: RangeSpecStyle::Major,
         lockfile_only: true,
-        save_types: false,
+        save_types: Some(false),
     };
     let owned = crate::add::AddOwned {
         tarball_mem_cache: Arc::default(),

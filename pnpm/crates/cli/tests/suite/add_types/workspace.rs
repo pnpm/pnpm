@@ -9,6 +9,62 @@ use super::{
     setup,
 };
 use assert_cmd::prelude::*;
+use command_extra::CommandExtra;
+use std::{
+    path::Path,
+    process::Command,
+};
+
+const WORKSPACE_YAML: &str = "packages:\n  - 'packages/*'\nminimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\n";
+
+fn create_project(workspace: &Path, name: &str) -> std::path::PathBuf {
+    let dir = workspace.join("packages").join(name);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("package.json"), json!({"name": name, "version": "1.0.0"}).to_string())
+        .unwrap();
+    dir
+}
+
+#[test]
+fn a_workspace_root_tsconfig_turns_on_save_types_in_a_member_project() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let _package = serve_package(&mut server, "example", &json!({}));
+    let _types = serve_package(&mut server, "@types/example", &json!({}));
+    setup(&workspace, &server.url());
+    fs::write(workspace.join("pnpm-workspace.yaml"), WORKSPACE_YAML).unwrap();
+    fs::write(workspace.join("tsconfig.json"), "{}").unwrap();
+    let app_dir = create_project(&workspace, "app");
+    add(&app_dir, &["example"]).assert().success();
+    assert_eq!(manifest(&app_dir)["devDependencies"]["@types/example"], "^1.0.0");
+    drop(root);
+}
+
+#[test]
+fn a_filtered_add_checks_each_project_for_a_tsconfig() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let _package = serve_package(&mut server, "example", &json!({}));
+    let _types = serve_package(&mut server, "@types/example", &json!({}));
+    setup(&workspace, &server.url());
+    fs::write(workspace.join("pnpm-workspace.yaml"), WORKSPACE_YAML).unwrap();
+    let typescript_dir = create_project(&workspace, "app-ts");
+    fs::write(typescript_dir.join("tsconfig.json"), "{}").unwrap();
+    let javascript_dir = create_project(&workspace, "app-js");
+    Command::cargo_bin("pnpm")
+        .unwrap()
+        .with_current_dir(&workspace)
+        .with_args(["--filter", "app-*", "add", "example", "--lockfile-only", "--ignore-scripts"])
+        .assert()
+        .success();
+    let typescript = manifest(&typescript_dir);
+    assert_eq!(typescript["dependencies"]["example"], "^1.0.0");
+    assert_eq!(typescript["devDependencies"]["@types/example"], "^1.0.0");
+    let javascript = manifest(&javascript_dir);
+    assert_eq!(javascript["dependencies"]["example"], "^1.0.0");
+    assert_eq!(javascript["devDependencies"], Value::Null);
+    drop(root);
+}
 
 #[test]
 fn local_catalog_packages_do_not_trigger_a_registry_types_lookup() {
@@ -44,7 +100,7 @@ fn local_catalog_packages_do_not_trigger_a_registry_types_lookup() {
             .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
             .expect(0)
             .create();
-        add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+        add(&app_dir, &["@scope/ws-lib@catalog:", "--save-types"]).assert().success();
         let result = manifest(&app_dir);
         assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
         assert_eq!(result["devDependencies"], Value::Null);
@@ -76,7 +132,7 @@ fn disabled_linking_does_not_skip_types_for_matching_local_version() {
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+    add(&app_dir, &["@scope/ws-lib@catalog:", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
     assert_eq!(result["devDependencies"]["@types/scope__ws-lib"], "^1.0.0");
@@ -106,7 +162,7 @@ fn alias_collision_with_local_package_still_saves_types() {
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    add(&app_dir, &["renamed@npm:example@1"]).assert().success();
+    add(&app_dir, &["renamed@npm:example@1", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["renamed"], "npm:example@^1.0.0");
     assert_eq!(result["devDependencies"]["@types/renamed"], "npm:@types/example@^1.0.0");
@@ -152,7 +208,7 @@ fn catalog_package_newer_on_registry_than_local_saves_types() {
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+    add(&app_dir, &["@scope/ws-lib@catalog:", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
     assert_eq!(result["devDependencies"]["@types/scope__ws-lib"], "^1.0.0");
@@ -199,7 +255,7 @@ fn local_alias_target_falls_back_when_registry_is_unavailable() {
         .mock("GET", mockito::Matcher::Regex("(?i)^/@types".to_string()))
         .expect(0)
         .create();
-    add(&app_dir, &["renamed"]).assert().success();
+    add(&app_dir, &["renamed", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["renamed"], "npm:example@^1.0.0");
     assert_eq!(result["devDependencies"], Value::Null);
@@ -262,7 +318,7 @@ fn revision_qualified_specifier_still_saves_types_despite_matching_local_version
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+    add(&app_dir, &["@scope/ws-lib@catalog:", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
     assert_eq!(result["devDependencies"]["@types/scope__ws-lib"], "^1.0.0");
@@ -311,7 +367,7 @@ fn prefer_workspace_packages_with_no_downgrade_skips_types_when_registry_is_newe
     .unwrap();
     fs::write(app_dir.join("package.json"), json!({"name": "app", "version": "1.0.0"}).to_string())
         .unwrap();
-    add(&app_dir, &["@scope/ws-lib@catalog:"]).assert().success();
+    add(&app_dir, &["@scope/ws-lib@catalog:", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "catalog:");
     assert_eq!(result["devDependencies"], Value::Null);

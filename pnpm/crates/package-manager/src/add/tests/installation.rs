@@ -233,7 +233,7 @@ async fn add_reuses_shared_packument_state_for_every_selector_path() {
             package_names: &package_names,
             range_spec_style: RangeSpecStyle::Patch,
             lockfile_only: true,
-            save_types: false,
+            save_types: Some(false),
         },
         resources: crate::AddResources {
             tarball_mem_cache: Arc::default(),
@@ -321,7 +321,7 @@ async fn add_does_not_wait_for_a_slower_later_resolution_after_an_error() {
                 package_names: &package_names,
                 range_spec_style: RangeSpecStyle::Patch,
                 lockfile_only: true,
-                save_types: false,
+                save_types: Some(false),
             },
             resources: crate::AddResources {
                 tarball_mem_cache: Arc::default(),
@@ -416,7 +416,7 @@ async fn add_runtime_request_reports_unavailable_when_runtime_provisioning_is_di
             package_names: &package_names,
             range_spec_style: RangeSpecStyle::Major,
             lockfile_only: true,
-            save_types: false,
+            save_types: Some(false),
         },
         resources: crate::AddResources {
             tarball_mem_cache: Arc::default(),
@@ -527,7 +527,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
         package_names: &package_names,
         range_spec_style: RangeSpecStyle::Major,
         lockfile_only: false,
-        save_types: false,
+        save_types: Some(false),
     };
     let owned = crate::add::AddOwned {
         tarball_mem_cache: Arc::default(),

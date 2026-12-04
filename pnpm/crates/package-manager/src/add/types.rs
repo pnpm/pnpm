@@ -1,5 +1,6 @@
 use super::{
     AddError,
+    AddOptions,
     AddResolveInputs,
     registry::{
         add_pick_policy,
@@ -23,7 +24,36 @@ use pnpm_resolving_npm_resolver::{
     pick_matching_local_version_or_null,
     pick_package,
 };
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+};
+
+const TSCONFIG_FILE_NAME: &str = "tsconfig.json";
+
+impl AddOptions<'_> {
+    /// These options for an add into the project at `project_dir`.
+    ///
+    /// An unset [`Self::save_types`] turns on when `project_dir` or the
+    /// workspace root holds a `tsconfig.json`.
+    pub(super) fn for_project(self, project_dir: &Path) -> Self {
+        let save_types = self.save_types.unwrap_or_else(|| {
+            has_tsconfig(project_dir)
+                || self.config.workspace_dir.as_deref().is_some_and(has_tsconfig)
+        });
+        Self { save_types: Some(save_types), ..self }
+    }
+
+    /// Whether this add saves companion `@types/*` packages. Read after
+    /// [`Self::for_project`], which resolves an unset setting.
+    pub(super) fn saves_types(self) -> bool {
+        self.save_types == Some(true)
+    }
+}
+
+fn has_tsconfig(dir: &Path) -> bool {
+    dir.join(TSCONFIG_FILE_NAME).is_file()
+}
 
 pub(super) async fn resolve_types_selector(
     package_name: &str,
@@ -65,7 +95,7 @@ pub(super) fn should_resolve_types(
     saved: &SaveSpecifier,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> bool {
-    inputs.add.save_types
+    inputs.add.saves_types()
         && !inputs.add.config.offline
         && !matches!(saved.origin, SaveOrigin::Workspace)
         && !package_name.starts_with("@types/")

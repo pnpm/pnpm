@@ -294,9 +294,8 @@ impl AddArgs {
         self.scripts.apply(config);
         if self.save.types || self.save.no_save_types {
             config.cli_settings.insert("saveTypes".to_string());
+            config.save_types = Some(self.save.types);
         }
-        config.save_types =
-            resolve_bool_override(self.save.types, self.save.no_save_types, config.save_types);
         self.install.dedupe.apply(config);
         if self.target.ignore_workspace_root_check || self.target.no_ignore_workspace_root_check {
             config.cli_settings.insert("ignoreWorkspaceRootCheck".to_string());

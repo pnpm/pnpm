@@ -69,6 +69,11 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     owned: &AddOwned,
     manifest: &mut PackageManifest,
 ) -> Result<SingleAddPreparation, AddError> {
+    let project_dir = manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    let add = add.for_project(project_dir);
     let resolution = AddResolution::new(add.config);
     let catalog_ctx = read_catalog_ctx(manifest, add.config)?;
     let mut workspace_projects =
@@ -243,10 +248,11 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
     let git_source_cache = Arc::new(pnpm_git_fetcher::GitSourceCache::default());
 
     for &index in selected_indices {
+        let project = &mut projects[index];
         let prepared = prepare_manifest::<Reporter>(
-            &mut projects[index].manifest,
+            &mut project.manifest,
             &AddResolveInputs {
-                add,
+                add: add.for_project(&project.root_dir),
                 owned,
                 git_source_cache: &git_source_cache,
                 resolution: &resolution,
@@ -368,7 +374,7 @@ async fn resolve_types_dependencies<Reporter: self::Reporter>(
     inputs: &AddResolveInputs<'_, '_>,
     dependencies: &[super::specifier::ResolvedAddedDependency],
 ) -> Result<Vec<super::specifier::ResolvedAddedDependency>, AddError> {
-    if !inputs.add.save_types {
+    if !inputs.add.saves_types() {
         return Ok(Vec::new());
     }
     let mut names: HashSet<&str> = dependencies

@@ -39,7 +39,7 @@ use crate::state::command_lockfile;
 pub(crate) struct AddGroups<DependencyGroupList> {
     pub(crate) save_target: Option<DependencyGroupList>,
     pub(crate) included: Option<Vec<DependencyGroup>>,
-    pub(crate) save_types: bool,
+    pub(crate) save_types: Option<bool>,
 }
 
 /// Add a single package to `state`'s manifest and install it.
@@ -64,7 +64,7 @@ where
         save_catalog_name,
         lockfile_only,
         supported_architectures,
-        AddGroups { save_target: Some(dependency_groups), included: None, save_types: false },
+        AddGroups { save_target: Some(dependency_groups), included: None, save_types: Some(false) },
     ))
     .await
 }

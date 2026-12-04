@@ -225,24 +225,42 @@ fn retains_existing_types_and_honors_explicit_type_selectors() {
     }
 }
 
+/// An unset `saveTypes` follows the project's `tsconfig.json`. A configured
+/// value or a flag wins over it.
 #[test]
-fn save_types_configuration_can_be_overridden() {
-    struct ConfigOverrideCase {
+fn save_types_follows_tsconfig_unless_configured() {
+    struct SaveTypesCase {
+        tsconfig: bool,
         configured: Option<bool>,
         flag: Option<&'static str>,
         saves_types: bool,
     }
 
     for case in [
-        ConfigOverrideCase { configured: None, flag: None, saves_types: true },
-        ConfigOverrideCase { configured: None, flag: Some("--no-save-types"), saves_types: false },
-        ConfigOverrideCase { configured: Some(false), flag: None, saves_types: false },
-        ConfigOverrideCase {
+        SaveTypesCase { tsconfig: true, configured: None, flag: None, saves_types: true },
+        SaveTypesCase { tsconfig: false, configured: None, flag: None, saves_types: false },
+        SaveTypesCase { tsconfig: false, configured: Some(true), flag: None, saves_types: true },
+        SaveTypesCase { tsconfig: true, configured: Some(false), flag: None, saves_types: false },
+        SaveTypesCase {
+            tsconfig: false,
+            configured: None,
+            flag: Some("--save-types"),
+            saves_types: true,
+        },
+        SaveTypesCase {
+            tsconfig: true,
+            configured: None,
+            flag: Some("--no-save-types"),
+            saves_types: false,
+        },
+        SaveTypesCase {
+            tsconfig: false,
             configured: Some(false),
             flag: Some("--save-types"),
             saves_types: true,
         },
-        ConfigOverrideCase {
+        SaveTypesCase {
+            tsconfig: true,
             configured: Some(true),
             flag: Some("--no-save-types"),
             saves_types: false,
@@ -260,6 +278,9 @@ fn save_types_configuration_can_be_overridden() {
             writeln!(workspace_yaml, "saveTypes: {save_types}").unwrap();
         }
         fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
+        if case.tsconfig {
+            fs::write(workspace.join("tsconfig.json"), "{}").unwrap();
+        }
         let mut args = vec!["example"];
         if let Some(flag) = case.flag {
             args.push(flag);
@@ -268,6 +289,10 @@ fn save_types_configuration_can_be_overridden() {
         assert_eq!(
             manifest(&workspace)["devDependencies"]["@types/example"],
             if case.saves_types { json!("^1.0.0") } else { Value::Null },
+            "tsconfig: {}, saveTypes: {:?}, flag: {:?}",
+            case.tsconfig,
+            case.configured,
+            case.flag,
         );
         drop(root);
     }
@@ -459,18 +484,6 @@ fn inspects_the_requested_version_for_bundled_types() {
 }
 
 #[test]
-fn saves_types_by_default() {
-    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
-    let mut server = mockito::Server::new();
-    let _package = serve_package(&mut server, "example", &json!({}));
-    let _types = serve_package(&mut server, "@types/example", &json!({}));
-    setup(&workspace, &server.url());
-    add(&workspace, &["example"]).assert().success();
-    assert_eq!(manifest(&workspace)["devDependencies"]["@types/example"], "^1.0.0");
-    drop(root);
-}
-
-#[test]
 fn does_not_fetch_types_when_disabled() {
     for use_flag in [true, false] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -481,6 +494,7 @@ fn does_not_fetch_types_when_disabled() {
             .expect(0)
             .create();
         setup(&workspace, &server.url());
+        fs::write(workspace.join("tsconfig.json"), "{}").unwrap();
         let mut args = vec!["example"];
         if use_flag {
             args.push("--no-save-types");
@@ -523,7 +537,7 @@ fn workspace_packages_do_not_trigger_a_registry_types_lookup() {
         .mock("GET", mockito::Matcher::Any)
         .expect(0)
         .create();
-    add(&app_dir, &["@scope/ws-lib"]).assert().success();
+    add(&app_dir, &["@scope/ws-lib", "--save-types"]).assert().success();
     let result = manifest(&app_dir);
     assert_eq!(result["dependencies"]["@scope/ws-lib"], "^1.2.3");
     assert_eq!(result["devDependencies"], Value::Null);
@@ -564,7 +578,7 @@ fn offline_add_skips_types_lookup() {
     Command::cargo_bin("pnpm")
         .unwrap()
         .with_current_dir(&workspace)
-        .with_args(["add", "example@^1.0.0", "--offline", "--ignore-scripts"])
+        .with_args(["add", "example@^1.0.0", "--offline", "--ignore-scripts", "--save-types"])
         .assert()
         .success();
 
