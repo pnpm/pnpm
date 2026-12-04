@@ -158,8 +158,9 @@ fn private_release_commits_its_changelog_and_collects_its_intent() {
 }
 
 /// `@pnpm.e2e/foo` consumed the shared intent in an earlier run and has no
-/// parked section left. The intent is deleted once the private `app` releases
-/// it too, but only if the registry has foo's version.
+/// parked section left. The private `app` releases the intent too, but foo's
+/// published tarball has no changelog entry for it. Returns whether the
+/// intent file was kept.
 fn release_the_rest_of_a_shared_intent(foo_version: &str) -> bool {
     let CommandTempCwd { workspace, root, .. } = CommandTempCwd::init().add_mocked_registry();
     setup_mock_workspace(&workspace);
@@ -195,8 +196,8 @@ fn release_the_rest_of_a_shared_intent(foo_version: &str) -> bool {
 }
 
 #[test]
-fn a_shared_intent_is_collected_once_an_earlier_release_is_published() {
-    assert!(!release_the_rest_of_a_shared_intent("1.2.0"), "the intent was kept");
+fn a_shared_intent_is_kept_while_an_earlier_release_lacks_its_entry() {
+    assert!(release_the_rest_of_a_shared_intent("1.2.0"), "the intent was deleted");
 }
 
 #[test]

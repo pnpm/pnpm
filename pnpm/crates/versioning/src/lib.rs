@@ -18,6 +18,7 @@ pub use apply::{
 };
 pub use changelog::{
     compose_changelog_section,
+    format_list_item,
     prepend_changelog_section,
     render_changelog,
 };

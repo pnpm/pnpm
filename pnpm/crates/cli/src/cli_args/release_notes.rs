@@ -8,6 +8,7 @@ pub(crate) mod reader;
 pub(crate) use confirm::{
     ComposedNotes,
     registry_holds_notes,
+    registry_notes_contain,
 };
 pub(crate) use reader::{
     NotesReader,

@@ -19,6 +19,7 @@ use crate::cli_args::{
         ComposedNotes,
         notes_registry_of_manifest,
         registry_holds_notes,
+        registry_notes_contain,
     },
 };
 use flate2::read::GzDecoder;
@@ -50,6 +51,13 @@ use std::{
     path::Path,
 };
 use tar::Archive;
+
+mod unparked;
+
+use unparked::{
+    UnparkedRelease,
+    unparked_releases_of_pending_intents,
+};
 
 const CHANGELOG_ENTRY: &str = "package/CHANGELOG.md";
 
@@ -114,11 +122,13 @@ pub async fn compose_registry_changelog(
 ///   ledger entry. A release bound for a registry that stores release notes,
 ///   a key of `notes_registries`, is confirmed by its notes instead of its
 ///   tarball.
-/// - A ledger entry with no parked section is confirmed when its version is
-///   published: its section was collected on an earlier confirmation, or
-///   committed under `repository` storage. Only entries naming an intent file
-///   that still exists are probed, so the cost is bounded by the pending
-///   intents, not by history.
+/// - A ledger entry with no parked section is confirmed when the registry
+///   holds the changelog entries of the intent files it names that still
+///   exist. Its section was collected on an earlier confirmation, committed
+///   under `repository` storage, or lost before publication; only the last
+///   leaves the entries missing, and then the intents are kept. Only entries
+///   naming an existing intent file are probed, so the cost is bounded by the
+///   pending intents, not by history.
 pub async fn confirmed_published_versions(
     config: &Config,
     workspace_dir: &Path,
@@ -144,7 +154,7 @@ pub async fn confirmed_published_versions(
         .map(|(name, version)| probe.confirm(name, version));
     let unparked_checks = unparked
         .into_iter()
-        .map(|(name, version)| probe.confirm_published(name, version));
+        .map(|release| probe.confirm_unparked(release));
     let (parked_confirmed, unparked_confirmed) = futures_util::future::join(
         futures_util::future::join_all(parked_checks),
         futures_util::future::join_all(unparked_checks),
@@ -155,40 +165,6 @@ pub async fn confirmed_published_versions(
         .chain(unparked_confirmed)
         .flatten()
         .collect())
-}
-
-/// The `(name, version)` of every ledger entry that has no parked section and
-/// names an intent file that still exists.
-fn unparked_releases_of_pending_intents(
-    workspace_dir: &Path,
-    ledger: &pnpm_versioning::Ledger,
-    parked: &[(String, String)],
-) -> miette::Result<Vec<(String, String)>> {
-    let pending_ids: HashSet<String> = pnpm_versioning::read_change_intents(workspace_dir)?
-        .into_iter()
-        .map(|intent| intent.id)
-        .collect();
-    let parked_keys: HashSet<String> = parked
-        .iter()
-        .map(|(name, version)| format!("{name}@{version}"))
-        .collect();
-    Ok(ledger
-        .iter()
-        .filter(|(key, _)| !parked_keys.contains(key.as_str()))
-        .filter(|(_, entry)| {
-            entry
-                .intent_ids()
-                .iter()
-                .any(|id| pending_ids.contains(id))
-        })
-        .filter_map(|(key, _)| split_release_key(key))
-        .collect())
-}
-
-/// Splits `name@version` on its last `@`, so a scoped name keeps its own.
-fn split_release_key(key: &str) -> Option<(String, String)> {
-    let (name, version) = key.rsplit_once('@')?;
-    (!name.is_empty() && !version.is_empty()).then(|| (name.to_owned(), version.to_owned()))
 }
 
 /// What [`confirmed_published_versions`] checks each parked release with.
@@ -236,14 +212,33 @@ impl ReleaseProbe<'_> {
         }
     }
 
-    /// `name@version` when the registry has the version published. A failed
-    /// probe reads as unconfirmed, which keeps the intents.
-    async fn confirm_published(&self, name: String, version: String) -> Option<String> {
+    /// `name@version` when the registry holds every one of `release.entries`:
+    /// in its notes on a registry that stores them, else in its tarball's
+    /// changelog. With no entries there is no prose to lose.
+    async fn confirm_unparked(&self, release: UnparkedRelease) -> Option<String> {
+        let UnparkedRelease { name, version, entries } = release;
         let key = format!("{name}@{version}");
-        let (probe, _) = self.release_target(&name, &key);
-        is_version_published(&self.client, self.config, &probe, &version).await
-            .is_ok_and(|published| published)
-            .then_some(key)
+        if entries.is_empty() {
+            return Some(key);
+        }
+        let (probe, registry) = self.release_target(&name, &key);
+        let held = if let Some(registry) = registry {
+            registry_notes_contain(
+                &self.client,
+                self.config,
+                (&registry, &probe, &version),
+                &entries,
+            )
+            .await
+        } else {
+            let changelog = fetch_changelog(self.config, &probe, VersionPick::Exact(&version))
+                .await
+                .map(|changelog| pnpm_release_notes::normalize_line_endings(&changelog))?;
+            entries
+                .iter()
+                .all(|entry| changelog.contains(entry.trim()))
+        };
+        held.then_some(key)
     }
 
     /// `name@version` when the registry holds its parked section: in its

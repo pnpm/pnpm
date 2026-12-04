@@ -48,6 +48,34 @@ pub(crate) async fn registry_holds_notes(
     }
 }
 
+/// Whether the notes of `name@version`, its version note and the note of
+/// its publication together, contain every one of `entries`. Failures read
+/// as "not contained".
+pub(crate) async fn registry_notes_contain(
+    client: &ThrottledClient,
+    config: &Config,
+    (registry, name, version): (&str, &str, &str),
+    entries: &[String],
+) -> bool {
+    let http = NotesHttp { client, config };
+    let Ok(Some(response)) = http.version_note(registry, name, version).await else {
+        return false;
+    };
+    let mut notes = response.text
+        .as_deref()
+        .map(normalize_line_endings)
+        .unwrap_or_default();
+    if let Some(link) = response.publication
+        && let Ok(Some((publication, _))) = http.publication_note(&link.url, name).await
+    {
+        notes.push('\n');
+        notes.push_str(&normalize_line_endings(&publication));
+    }
+    entries
+        .iter()
+        .all(|entry| notes.contains(entry.trim()))
+}
+
 async fn publication_holds(
     http: &NotesHttp<'_>,
     link: &PublicationLink,

@@ -82,7 +82,9 @@ pub(crate) fn release_bump_for(
     None
 }
 
-pub(crate) fn format_list_item(summary: &str) -> String {
+/// The changelog entry an intent's `summary` becomes.
+#[must_use]
+pub fn format_list_item(summary: &str) -> String {
     let mut lines = summary.split('\n');
     let first_line = lines.next().unwrap_or_default();
     let mut item = format!("- {first_line}");
