@@ -35,14 +35,12 @@ pnpm sets the following environment variables during lifecycle script execution:
 - `npm_node_execpath` and `NODE`: the path to the Node.js executable
 - `npm_execpath`: the path to the running pnpm
 - `npm_config_user_agent`: pnpm's user agent string
-- `npm_config_node_gyp`: the path to the bundled `node-gyp`, unless the
-  environment already sets it
 - `INIT_CWD`: the directory where pnpm was started
 - `PNPM_SCRIPT_SRC_DIR`: the directory of the package whose script runs
 - `TMPDIR`: `node_modules/.tmp` in the package, unless
   [`unsafePerm`](./settings/build.md#unsafeperm) is `true`
 
-The pnpm npm package provides bundled `node-gyp` to lifecycle scripts even when pnpm's own install scripts were skipped.
+Packages that build native addons with `node-gyp` should declare it in their `dependencies`. This includes packages that rely on the implicit `node-gyp rebuild` install step for a `binding.gyp` file. For a third-party addon, use [`packageExtensions`](./settings/dependency-resolution.md#packageextensions) to add the missing dependency. You can also supply `node-gyp` on `PATH` or set `npm_config_node_gyp` to its entry point.
 
 :::note
 

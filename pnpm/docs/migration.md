@@ -29,6 +29,10 @@ Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only au
 
 pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.
 
+### Native addons must supply `node-gyp`
+
+pnpm no longer bundles `node-gyp`. If an addon fails to install because `node-gyp` is missing, add it to the addon's dependencies. For a third-party addon, declare it through [`packageExtensions`](./settings/dependency-resolution.md#packageextensions).
+
 ### pnpm caches builds that change no package files
 
 pnpm caches a dependency build that changes no files in its package. Other installs on the machine reuse the package without running its scripts. A build whose effect lands outside its package, such as a git hook installer, now runs only in the first project on the machine that installs it. List such packages in [`sideEffectsCache.exclude`](./settings/build.md#sideeffectscacheexclude).

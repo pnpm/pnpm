@@ -16,7 +16,7 @@ If you use BuildKit cache mounts, keep the pnpm store cache scoped to mutually t
 
 ## Official pnpm base image
 
-An official pnpm base image is published to GitHub Container Registry as [`ghcr.io/pnpm/pnpm`](https://github.com/pnpm/pnpm/pkgs/container/pnpm). It is based on `debian:stable-slim` and contains the pnpm [standalone binary], the `node-gyp` it bundles, and the few system libraries pnpm needs. Node.js is **not** bundled. This lets you pick the Node.js version yourself (inside your Dockerfile or at runtime) instead of being locked to whatever Node version a base image ships with.
+An official pnpm base image is published to GitHub Container Registry as [`ghcr.io/pnpm/pnpm`](https://github.com/pnpm/pnpm/pkgs/container/pnpm). It is based on `debian:stable-slim` and contains the pnpm [standalone binary] and the few system libraries pnpm needs. Node.js is **not** bundled. This lets you pick the Node.js version yourself (inside your Dockerfile or at runtime) instead of being locked to whatever Node version a base image ships with.
 
 [standalone binary]: ./installation.md#using-a-standalone-script
 
@@ -34,7 +34,6 @@ Supported platforms: `linux/amd64`, `linux/arm64`.
 ### Adding pnpm to your own image
 
 Copy `/opt/pnpm` from the image whose C library matches your base image, and link the binary and its `pn`, `pnpx`, and `pnx` aliases onto `PATH`.
-Copy the whole directory, because it also contains the `node-gyp` that pnpm uses to build native dependencies.
 
 ```dockerfile title="Dockerfile"
 FROM node:24-alpine

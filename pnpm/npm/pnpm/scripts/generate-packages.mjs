@@ -71,6 +71,10 @@ function generateNativePackage(target) {
   // normalizes it to 0644 and the preinstall hard-link inherits a non-exec
   // inode, so the relinked `pnpm` fails with EACCES.
   const ext = target.platform === "win32" ? ".exe" : "";
+  const shim = target.platform === "win32" ? "node-gyp.cmd" : "node-gyp";
+  const shimDir = resolve(packageRoot, "dist/node-gyp-bin");
+  fs.mkdirSync(shimDir, { recursive: true });
+  fs.copyFileSync(resolve(PNPM_ROOT, "node-gyp-bin", shim), resolve(shimDir, shim));
   const manifestData = {
     name: packageName,
     version,
@@ -82,7 +86,7 @@ function generateNativePackage(target) {
       url: "https://github.com/pnpm/pnpm",
     },
     publishConfig: {
-      executableFiles: [`./${NATIVE_BIN_FILE}${ext}`],
+      executableFiles: [`./${NATIVE_BIN_FILE}${ext}`, `./dist/node-gyp-bin/${shim}`],
     },
   };
   if (target.libc) {
@@ -139,10 +143,7 @@ function generateExeWrapper() {
     fs.chmodSync(resolve(exeRoot, file), fs.statSync(resolve(PNPM_ROOT, file)).mode);
   }
 
-  // Both wrappers place the native binary next to themselves, so both need
-  // their own copy of the node-gyp payload for it to be found at
-  // `<exe dir>/dist`. Built by scripts/bundle-node-gyp.mjs; absent when
-  // generating packages without having run it.
+  // Both wrappers ship the Corepack downloader and the lifecycle forwarding shim.
   const distRoot = resolve(PNPM_ROOT, "dist");
   if (fs.existsSync(distRoot)) {
     fs.cpSync(distRoot, resolve(exeRoot, "dist"), { recursive: true });

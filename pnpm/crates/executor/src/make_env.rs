@@ -84,7 +84,7 @@ fn build_env_for_platform(
     // 3. Per-call stamping.
     env.insert("npm_lifecycle_event".into(), opts.stage.to_string());
 
-    stamp_executables(&mut env, &opts.environment, opts.pkg_root, is_windows);
+    stamp_executables(&mut env, &opts.environment, opts.pkg_root);
 
     // 4. `extra_env` (the user's `updateConfig` `extraEnv` plus any
     //    pnpm-controlled keys the caller merged in, such as
@@ -97,9 +97,7 @@ fn build_env_for_platform(
     //    the same casing rule that filter uses, since on Windows a
     //    differently-cased entry names the same variable.
     //    On Windows an `extra_env` key also replaces every differently
-    //    cased spelling already present, such as the stamped
-    //    `npm_config_node_gyp` default, which would otherwise race it at
-    //    spawn time.
+    //    cased spelling already present.
     // Sorted, so that on Windows the spelling of a name that sorts last
     // wins, as in [`configured_env_value`].
     let mut extra_env: Vec<_> = opts.environment.extra_env.iter().collect();
@@ -206,8 +204,7 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
 /// pnpm's own environment: every name [`build_env`] drops from the parent
 /// environment or stamps per call, and `TMPDIR`, which pnpm replaces unless
 /// `unsafePerm` is set. `PATH` is not one: pnpm only prepends directories
-/// to it. Neither is `npm_config_node_gyp`, which pnpm fills in only when the
-/// environment leaves it unset.
+/// to it.
 ///
 /// On Windows a name matches in any case.
 #[must_use]
@@ -251,16 +248,22 @@ fn configured_env_value_for_platform(
     is_windows: bool,
     process_env: impl FnOnce(&str) -> Option<String>,
 ) -> Option<String> {
-    let from_extra_env = if is_windows {
-        extra_env
-            .iter()
+    env_value(extra_env, name, is_windows).cloned().or_else(|| process_env(name))
+}
+
+pub(crate) fn env_value<'a>(
+    env: &'a HashMap<String, String>,
+    name: &str,
+    is_windows: bool,
+) -> Option<&'a String> {
+    if is_windows {
+        env.iter()
             .filter(|(key, _)| key.eq_ignore_ascii_case(name))
             .max_by_key(|(key, _)| *key)
-            .map(|(_, value)| value.clone())
+            .map(|(_, value)| value)
     } else {
-        extra_env.get(name).cloned()
-    };
-    from_extra_env.or_else(|| process_env(name))
+        env.get(name)
+    }
 }
 
 /// Whether `key` names [`DEV_PREINSTALL_ALREADY_RAN_ENV`] or
@@ -371,18 +374,10 @@ fn stamp_package(env: &mut HashMap<String, String>, prefix: &str, value: &Value)
     }
 }
 
-/// Stamp the executables a script resolves through: the Node binary, the
-/// package manifest, pnpm itself, and the `node-gyp` default.
-///
-/// `npm_config_node_gyp` is a default pnpm supplies, not a reserved stamp: TS
-/// `npm-lifecycle` sets it before spreading `extraEnv`, so a user `extraEnv`
-/// overrides it, and only when the environment left it unset, so an inherited
-/// value wins too. It is stamped before `extra_env` to match.
 fn stamp_executables(
     env: &mut HashMap<String, String>,
     opts: &crate::ScriptEnvironment<'_>,
     pkg_root: &Path,
-    is_windows: bool,
 ) {
     let parent_path = path_value(env);
     env.extend(
@@ -403,27 +398,6 @@ fn stamp_executables(
             .to_string_lossy()
             .into_owned(),
     );
-
-    // A user's own `npm_config_node_gyp`, inherited from the parent
-    // environment, wins: TS `npm-lifecycle` fills the variable only when
-    // the environment left it unset, and reads an empty value as unset.
-    // Windows treats differently cased spellings as one variable, so an
-    // inherited `NPM_CONFIG_NODE_GYP` must win there too, and an empty
-    // spelling must be removed before the default is stamped or the two
-    // would race in the child's environment block.
-    const NODE_GYP_KEY: &str = "npm_config_node_gyp";
-    let names_node_gyp = |key: &str| {
-        if is_windows { key.eq_ignore_ascii_case(NODE_GYP_KEY) } else { key == NODE_GYP_KEY }
-    };
-    let inherited = env
-        .iter()
-        .any(|(key, value)| names_node_gyp(key) && !value.is_empty());
-    if let Some(path) = opts.node_gyp_path
-        && !inherited
-    {
-        env.retain(|key, _| !names_node_gyp(key));
-        env.insert(NODE_GYP_KEY.into(), path.to_string_lossy().into_owned());
-    }
 }
 
 /// Environment identifying the invoking package manager and working directory.

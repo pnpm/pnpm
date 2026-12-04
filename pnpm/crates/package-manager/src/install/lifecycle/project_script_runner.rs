@@ -52,13 +52,11 @@ pub(super) fn run_project_stages(
             init_cwd: workspace_root,
             node_execpath: None,
             npm_execpath: None,
-            node_gyp_path: pnpm_executor::bundled_node_gyp_entry(),
             user_agent: Some(&config.user_agent),
             extra_env: &extra_env,
         },
         execution: pnpm_executor::ScriptExecutionOptions {
             extra_bin_paths: &config.extra_bin_paths,
-            node_gyp_bin: pnpm_executor::bundled_node_gyp_bin(),
             shell: config.script_shell.as_deref().map(Path::new),
             shell_emulator: config.shell_emulator,
             wd_bin_dir: Some(&bin_dir),

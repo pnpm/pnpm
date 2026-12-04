@@ -3,11 +3,7 @@
   "private": true,
   "publishConfig": {
     "executableFiles": [
-      "./dist/node-gyp-bin/node-gyp",
-      "./dist/node-gyp-bin/node-gyp.cmd",
-      "./dist/node_modules/node-gyp/bin/node-gyp.js",
-      "./dist/node_modules/node-gyp/gyp/gyp_main.py",
-      "./dist/node_modules/node-gyp/gyp/gyp"
+      "./dist/node-gyp-bin/node-gyp"
     ]
   },
   "version": "12.26.0",
@@ -35,7 +31,7 @@
   "scripts": {
     "preinstall": "node install.js",
     "postinstall": "node install.js",
-    "bundle-node-gyp": "node scripts/bundle-node-gyp.mjs"
+    "bundle-downloader": "node scripts/bundle-downloader.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -52,8 +48,7 @@
     "THIRD-PARTY-NOTICES.md"
   ],
   "dependencies": {
-    "get-pnpm": "workspace:~",
-    "node-gyp": "catalog:"
+    "get-pnpm": "workspace:~"
   },
   "devDependencies": {
     "nm-prune": "catalog:"

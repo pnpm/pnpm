@@ -4,10 +4,6 @@ extern crate pnpm_which as which;
 
 pub(crate) use pnpm_process::asynchronous as async_process;
 
-pub use bundled_node_gyp::{
-    bundled_node_gyp_bin,
-    bundled_node_gyp_entry,
-};
 pub use exit::{
     before_exit,
     exit,
@@ -81,13 +77,13 @@ pub use shell_emulator::{
     execute_emulated,
 };
 
-mod bundled_node_gyp;
 mod exit;
 mod extend_path;
 mod interrupt;
 mod job_control;
 mod lifecycle;
 mod make_env;
+mod node_gyp_shim;
 mod pnpm_executable;
 mod process_tracker;
 mod run_script;
