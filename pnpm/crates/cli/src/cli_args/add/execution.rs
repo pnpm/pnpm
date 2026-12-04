@@ -42,6 +42,13 @@ pub(crate) struct AddGroups<DependencyGroupList> {
     pub(crate) save_types: Option<bool>,
 }
 
+impl<DependencyGroupList> AddGroups<DependencyGroupList> {
+    /// Save into `save_target`, with no `@types/*` companions.
+    pub(crate) fn without_types(save_target: DependencyGroupList) -> Self {
+        Self { save_target: Some(save_target), included: None, save_types: Some(false) }
+    }
+}
+
 /// Add a single package to `state`'s manifest and install it.
 pub(crate) async fn add_package<Reporter, DependencyGroupList>(
     state: State,
@@ -64,7 +71,7 @@ where
         save_catalog_name,
         lockfile_only,
         supported_architectures,
-        AddGroups { save_target: Some(dependency_groups), included: None, save_types: Some(false) },
+        AddGroups::without_types(dependency_groups),
     ))
     .await
 }

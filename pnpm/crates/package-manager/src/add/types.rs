@@ -52,13 +52,10 @@ impl AddOptions<'_> {
         Self { save_types: Some(save_types), ..self }
     }
 
-    /// Whether this add saves companion `@types/*` packages.
+    /// Whether this add saves companion `@types/*` packages. Unset reads
+    /// as off; [`AddResolveInputs::for_manifest`] resolves it before any read.
     pub(super) fn saves_types(self) -> bool {
-        match self.save_types {
-            Some(enabled) => enabled,
-            // Resolved by `AddResolveInputs::for_manifest` before any read.
-            None => false,
-        }
+        self.save_types.unwrap_or_default()
     }
 }
 
