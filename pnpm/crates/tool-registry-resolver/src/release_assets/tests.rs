@@ -324,3 +324,21 @@ fn a_release_of_several_tools_gives_the_assets_named_after_the_command() {
     };
     assert_eq!(candidates.len(), 2);
 }
+
+/// A platform without an asset named after the command is left out, not
+/// given the asset of another tool of the release.
+#[test]
+fn a_platform_without_an_asset_named_after_the_command_is_left_out() {
+    let release = release(
+        "v1",
+        &["first-x86_64-unknown-linux-musl.tar.gz", "second-aarch64-apple-darwin.tar.gz"],
+    );
+    assert_eq!(
+        chosen(&release, tool("repo", "first")),
+        pairs(&[("linux-amd64", "first-x86_64-unknown-linux-musl.tar.gz")]),
+    );
+    assert_eq!(
+        chosen(&release, tool("repo", "second")),
+        pairs(&[("darwin-arm64", "second-aarch64-apple-darwin.tar.gz")]),
+    );
+}
