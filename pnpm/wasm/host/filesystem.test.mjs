@@ -72,8 +72,8 @@ test('chmod stays bound to the opened file after its path is replaced', context 
   assert.equal(wasi.fd_close(descriptor), 0)
 })
 
-test('directory open rejects an intermediate symlink below its template', context => {
-  const { directory, memory, wasi, imports, guestPath } = fixture(context)
+test('directory grant rejects an intermediate symlink below its template', context => {
+  const { directory, memory, imports, guestPath } = fixture(context)
   const template = path.join(directory, 'store')
   const outside = path.join(directory, 'outside')
   fs.mkdirSync(template)
@@ -83,12 +83,11 @@ test('directory open rejects an intermediate symlink below its template', contex
   const target = path.join(template, 'link', 'child')
   const templateBytes = new TextEncoder().encode(template)
   new Uint8Array(memory.buffer, 1024, templateBytes.length).set(templateBytes)
-  assert.equal(imports.open_directory_nofollow_beneath(...guestPath(target), 1024, templateBytes.length, 16), 32)
+  const refused = imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070)
+  assert.ok(refused === errno.ELOOP || refused === errno.ENOTDIR, `grant refused with ${refused}`)
   assert.equal(fs.statSync(path.join(outside, 'child')).mode & 0o777, 0o700)
   fs.mkdirSync(path.join(template, 'real'))
-  assert.equal(imports.open_directory_nofollow_beneath(...guestPath(path.join(template, 'real')), 1024, templateBytes.length, 16), 0)
-  const descriptor = new DataView(memory.buffer).getUint32(16, true)
-  assert.equal(wasi.fd_close(descriptor), 0)
+  assert.equal(imports.grant_directory_mode_beneath(...guestPath(path.join(template, 'real')), 1024, templateBytes.length, 0o2070), 0)
 })
 
 test('Linux directory grant stays bound to the opened template after a rename', { skip: process.platform !== 'linux' || 'webcontainer' in process.versions }, context => {
@@ -124,22 +123,145 @@ test('Linux directory grant stays bound to the opened template after a rename', 
   fs.chmodSync(path.join(outside, 'child'), 0o700)
 })
 
-test('directory grant selects the WASI fallback without procfd support', context => {
+test('the portable directory grant applies inherited bits without procfd support', context => {
   const { directory, memory, wasi, imports, guestPath } = fixture(context)
   const template = path.join(directory, 'template')
   const child = path.join(template, 'child')
   fs.mkdirSync(child, { recursive: true })
+  fs.chmodSync(child, 0o300)
   const templateBytes = new TextEncoder().encode(template)
   new Uint8Array(memory.buffer, 1024, templateBytes.length).set(templateBytes)
   const originalExists = fs.existsSync
   fs.existsSync = file => file === '/proc/self/fd' ? false : originalExists(file)
   try {
-    assert.equal(imports.grant_directory_mode_beneath(...guestPath(child), 1024, templateBytes.length, 0o2070), errno.ENOTSUP)
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(child), 1024, templateBytes.length, 0o2070), 0)
   } finally {
     fs.existsSync = originalExists
   }
-  assert.equal(imports.open_directory_nofollow_beneath(...guestPath(child), 1024, templateBytes.length, 16), 0)
-  assert.equal(wasi.fd_close(new DataView(memory.buffer).getUint32(16, true)), 0)
+  assert.equal(fs.statSync(child).mode & 0o7777, 0o2370)
+  fs.chmodSync(child, 0o755)
+})
+
+function swapMidWalkFixture (context) {
+  const { directory, memory, imports, guestPath } = fixture(context)
+  const template = path.join(directory, 'template')
+  const outside = path.join(directory, 'outside')
+  fs.mkdirSync(path.join(template, 'a', 'b'), { recursive: true })
+  fs.mkdirSync(path.join(outside, 'b'), { recursive: true })
+  fs.chmodSync(path.join(template, 'a', 'b'), 0o300)
+  fs.chmodSync(path.join(outside, 'b'), 0o700)
+  const target = path.join(template, 'a', 'b')
+  const templateBytes = new TextEncoder().encode(template)
+  new Uint8Array(memory.buffer, 1024, templateBytes.length).set(templateBytes)
+  const originalExists = fs.existsSync
+  fs.existsSync = file => file === '/proc/self/fd' ? false : originalExists(file)
+  return { imports, guestPath, target, template, outside, templateBytes, originalExists }
+}
+
+test('the portable directory grant fails closed when a walked directory is swapped mid-walk', context => {
+  const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalLstat = fs.lstatSync
+  let swapped = false
+  fs.lstatSync = (file, ...args) => {
+    if (!swapped && file === target) {
+      swapped = true
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      fs.symlinkSync(outside, path.join(template, 'a'))
+    }
+    return originalLstat(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.lstatSync = originalLstat
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o7777, 0o700)
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o300)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+  fs.chmodSync(path.join(outside, 'b'), 0o755)
+})
+
+test('the portable directory grant fails closed when the target is swapped before the mode change', context => {
+  const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalChmod = fs.chmodSync
+  let swapped = false
+  fs.chmodSync = (file, ...args) => {
+    if (!swapped && file === target) {
+      swapped = true
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      fs.symlinkSync(outside, path.join(template, 'a'))
+    }
+    return originalChmod(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.chmodSync = originalChmod
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o7777, 0o300)
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o300)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+  fs.chmodSync(path.join(outside, 'b'), 0o755)
+})
+
+test('the portable directory grant fails closed when the target disappears after the mode change', context => {
+  const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalChmod = fs.chmodSync
+  fs.chmodSync = (file, ...args) => {
+    if (file === target) {
+      const result = originalChmod(file, ...args)
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      return result
+    }
+    return originalChmod(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.chmodSync = originalChmod
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o2370)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+  fs.chmodSync(path.join(outside, 'b'), 0o755)
+})
+
+test('the portable directory grant fails closed on a replaced ancestor when no mode change is needed', context => {
+  const { imports, guestPath, target, template, templateBytes, originalExists } = swapMidWalkFixture(context)
+  fs.chmodSync(target, 0o2370)
+  const originalLstat = fs.lstatSync
+  let targetReads = 0
+  fs.lstatSync = (file, ...args) => {
+    if (file === target && ++targetReads === 2) {
+      fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+      fs.symlinkSync(path.join(template, 'a.real'), path.join(template, 'a'))
+    }
+    return originalLstat(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ELOOP)
+  } finally {
+    fs.lstatSync = originalLstat
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o2370)
+  fs.chmodSync(path.join(template, 'a.real', 'b'), 0o755)
+})
+
+test('the portable directory grant applies the bits on a host without an owner check', context => {
+  const { imports, guestPath, target, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const ownedGetuid = process.getuid
+  delete process.getuid
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), 0)
+  } finally {
+    process.getuid = ownedGetuid
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(target).mode & 0o7777, 0o2370)
+  fs.chmodSync(target, 0o755)
 })
 
 test('ordinary WASI opens join the same descriptor mapping and follow relative symlinks', context => {

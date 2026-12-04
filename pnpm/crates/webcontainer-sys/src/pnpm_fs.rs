@@ -9,13 +9,6 @@
 unsafe extern "C" {
     pub fn create_new(path: *const u8, length: usize, mode: u32, output: *mut u32) -> i32;
     pub fn open_nofollow(path: *const u8, length: usize, output: *mut u32) -> i32;
-    pub fn open_directory_nofollow_beneath(
-        path: *const u8,
-        length: usize,
-        template: *const u8,
-        template_length: usize,
-        output: *mut u32,
-    ) -> i32;
     pub fn grant_directory_mode_beneath(
         path: *const u8,
         length: usize,
