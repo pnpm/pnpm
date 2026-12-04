@@ -75,6 +75,6 @@ To measure:
 
 ## What is trusted
 
-- Every contract and logic axiom in `pnpm-creusot-models`, and the `std` contracts in `creusot-std`.
+- Every contract and logic axiom in `pnpm-creusot-models`, and the `std` contracts in `creusot-std`. Those leave out the panic when a `Vec` or `String` would grow past `isize::MAX` bytes, so a proof that a function does not panic does not cover it.
 - Creusot, Why3, and the solvers.
 - Termination: Creusot proves a function correct if it returns, unless the function carries `#[check(terminates)]`.
