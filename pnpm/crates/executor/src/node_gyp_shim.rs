@@ -42,7 +42,7 @@ fn shim_beside(exe: &Path) -> Option<PathBuf> {
 }
 
 fn shim_in(exe_dir: &Path) -> Option<PathBuf> {
-    let bin_dir = exe_dir.join(NODE_GYP_BIN_DIR);
+    let bin_dir = exe_dir.join("dist").join(NODE_GYP_BIN_DIR);
     if bin_dir
         .as_os_str()
         .as_encoded_bytes()

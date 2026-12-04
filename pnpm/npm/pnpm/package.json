@@ -3,7 +3,7 @@
   "private": true,
   "publishConfig": {
     "executableFiles": [
-      "./node-gyp-bin/node-gyp"
+      "./dist/node-gyp-bin/node-gyp"
     ]
   },
   "version": "12.26.0",
@@ -45,7 +45,6 @@
     "install.js",
     "native-binary.mjs",
     "dist/",
-    "node-gyp-bin/",
     "THIRD-PARTY-NOTICES.md"
   ],
   "dependencies": {

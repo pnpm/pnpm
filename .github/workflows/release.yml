@@ -469,9 +469,9 @@ jobs:
         shell: bash
         run: |
           mv target/${{ matrix.target }}/release/pnpm.exe pnpm.exe
-          mkdir node-gyp-bin
-          cp pnpm/npm/pnpm/node-gyp-bin/node-gyp.cmd node-gyp-bin/
-          7z a pnpm-${{ matrix.code-target }}.zip pnpm.exe node-gyp-bin
+          mkdir -p dist/node-gyp-bin
+          cp pnpm/npm/pnpm/node-gyp-bin/node-gyp.cmd dist/node-gyp-bin/
+          7z a pnpm-${{ matrix.code-target }}.zip pnpm.exe dist
 
       - name: Archive Binary
         if: runner.os != 'Windows'
@@ -482,9 +482,9 @@ jobs:
         run: |
           mkdir stage
           mv target/${{ matrix.target }}/release/pnpm stage/pnpm
-          mkdir stage/node-gyp-bin
-          cp pnpm/npm/pnpm/node-gyp-bin/node-gyp stage/node-gyp-bin/
-          tar czf pnpm-${{ matrix.code-target }}.tar.gz -C stage pnpm node-gyp-bin
+          mkdir -p stage/dist/node-gyp-bin
+          cp pnpm/npm/pnpm/node-gyp-bin/node-gyp stage/dist/node-gyp-bin/
+          tar czf pnpm-${{ matrix.code-target }}.tar.gz -C stage pnpm dist
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

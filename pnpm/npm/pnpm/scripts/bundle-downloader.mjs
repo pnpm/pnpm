@@ -47,7 +47,7 @@ function deployDownloader () {
   removeSourceMaps(path.join(DEPLOY_DIR, 'node_modules'))
 
   fs.rmSync(DIST_DIR, { recursive: true, force: true })
-  fs.mkdirSync(DIST_DIR, { recursive: true })
+  fs.cpSync(path.join(PNPM_ROOT, 'node-gyp-bin'), path.join(DIST_DIR, 'node-gyp-bin'), { recursive: true })
   fs.renameSync(path.join(DEPLOY_DIR, 'node_modules'), path.join(DIST_DIR, 'node_modules'))
   fs.rmSync(DEPLOY_DIR, { recursive: true, force: true })
 }

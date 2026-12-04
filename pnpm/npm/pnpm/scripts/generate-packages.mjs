@@ -41,8 +41,6 @@ export const WRAPPER_FILES = [
   "native-binary.mjs",
   "bin/pnpm.mjs",
   "bin/pnpx.mjs",
-  "node-gyp-bin/node-gyp",
-  "node-gyp-bin/node-gyp.cmd",
   "README.md",
   NOTICES_FILE,
 ];
@@ -74,8 +72,9 @@ function generateNativePackage(target) {
   // inode, so the relinked `pnpm` fails with EACCES.
   const ext = target.platform === "win32" ? ".exe" : "";
   const shim = target.platform === "win32" ? "node-gyp.cmd" : "node-gyp";
-  fs.mkdirSync(resolve(packageRoot, "node-gyp-bin"));
-  fs.copyFileSync(resolve(PNPM_ROOT, "node-gyp-bin", shim), resolve(packageRoot, "node-gyp-bin", shim));
+  const shimDir = resolve(packageRoot, "dist/node-gyp-bin");
+  fs.mkdirSync(shimDir, { recursive: true });
+  fs.copyFileSync(resolve(PNPM_ROOT, "node-gyp-bin", shim), resolve(shimDir, shim));
   const manifestData = {
     name: packageName,
     version,
@@ -87,7 +86,7 @@ function generateNativePackage(target) {
       url: "https://github.com/pnpm/pnpm",
     },
     publishConfig: {
-      executableFiles: [`./${NATIVE_BIN_FILE}${ext}`, `./node-gyp-bin/${shim}`],
+      executableFiles: [`./${NATIVE_BIN_FILE}${ext}`, `./dist/node-gyp-bin/${shim}`],
     },
   };
   if (target.libc) {
@@ -144,7 +143,7 @@ function generateExeWrapper() {
     fs.chmodSync(resolve(exeRoot, file), fs.statSync(resolve(PNPM_ROOT, file)).mode);
   }
 
-  // Corepack loads the downloader from either wrapper.
+  // Both wrappers ship the Corepack downloader and the lifecycle forwarding shim.
   const distRoot = resolve(PNPM_ROOT, "dist");
   if (fs.existsSync(distRoot)) {
     fs.cpSync(distRoot, resolve(exeRoot, "dist"), { recursive: true });
