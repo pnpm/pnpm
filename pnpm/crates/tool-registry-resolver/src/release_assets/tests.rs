@@ -325,8 +325,6 @@ fn a_release_of_several_tools_gives_the_assets_named_after_the_command() {
     assert_eq!(candidates.len(), 2);
 }
 
-/// A platform without an asset named after the command is left out, not
-/// given the asset of another tool of the release.
 #[test]
 fn a_platform_without_an_asset_named_after_the_command_is_left_out() {
     let release = release(
@@ -343,8 +341,6 @@ fn a_platform_without_an_asset_named_after_the_command_is_left_out() {
     );
 }
 
-/// An asset named after the command counts even for a platform pnpm does not
-/// lock tools for.
 #[test]
 fn an_asset_named_after_the_command_for_another_system_is_counted() {
     let release = release("v1", &["first-freebsd-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
@@ -369,8 +365,6 @@ fn only_a_build_named_after_the_command_is_counted() {
     }
 }
 
-/// A build for an architecture pnpm does not know is still a build of the
-/// command.
 #[test]
 fn a_build_for_an_unknown_architecture_is_counted() {
     for first in ["first-linux-mips.tar.gz", "first-linux-ppc64.tar.gz"] {
