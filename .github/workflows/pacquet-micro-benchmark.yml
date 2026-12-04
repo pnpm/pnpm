@@ -104,6 +104,16 @@ jobs:
       pull-requests: write
 
     steps:
+      # pnpm/setup reads the pnpm version from `package.json`. The base
+      # commit's, because this job can write to pull requests.
+      - name: Checkout package.json
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+
       - name: Install pnpm
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
