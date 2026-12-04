@@ -887,3 +887,73 @@ fn unpublished_private_project_dirs_excludes_published_private_packages() {
         .expect_err("ambiguous name should fail");
     assert!(matches!(err, crate::VersioningError::AmbiguousPackage { .. }));
 }
+
+/// `a` released the shared intent in an earlier run. Its section is no
+/// longer parked: it was committed under `repository` storage, or confirmed
+/// and collected. `b` releases it later, and its confirmation alone deletes
+/// the intent.
+#[test]
+fn registry_storage_collects_a_shared_intent_released_across_runs() {
+    let workspace = make_workspace(&[("a", "1.1.0", &[]), ("b", "1.0.0", &[])]);
+    let releases = IndexMap::from([
+        ("a".to_string(), IntentBumpType::Minor),
+        ("b".to_string(), IntentBumpType::Minor),
+    ]);
+    write_change_intent(workspace.dir.path(), &releases, "Shared change.").expect("intent writes");
+    let intents = read_change_intents(workspace.dir.path()).expect("intents read");
+    crate::ledger::append_to_ledger(
+        workspace.dir.path(),
+        &std::collections::BTreeMap::from([(
+            "a@1.1.0".to_string(),
+            ("a".to_string(), vec![intents[0].id.clone()]),
+        )]),
+    )
+    .expect("ledger writes");
+
+    let plan = assemble_release_plan(
+        &workspace.projects,
+        workspace.dir.path(),
+        &intents,
+        &read_ledger(workspace.dir.path()).expect("ledger reads"),
+        None,
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect("plan assembles");
+    assert_eq!(plan.releases.len(), 1);
+    apply_release_plan(
+        &plan,
+        workspace.dir.path(),
+        &workspace.projects,
+        &intents,
+        None,
+        &HashSet::new(),
+        &ReleaseNotesOptions::default(),
+    )
+    .expect("plan applies");
+    assert_eq!(read_change_intents(workspace.dir.path()).expect("intents read").len(), 1);
+
+    let mut released = workspace.projects.clone();
+    released[1].version = Some("1.1.0".to_string());
+    let empty_plan = assemble_release_plan(
+        &released,
+        workspace.dir.path(),
+        &intents,
+        &read_ledger(workspace.dir.path()).expect("ledger reads"),
+        None,
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect("plan assembles");
+    assert!(empty_plan.releases.is_empty());
+    apply_release_plan(
+        &empty_plan,
+        workspace.dir.path(),
+        &released,
+        &intents,
+        None,
+        &HashSet::from(["b@1.1.0".to_string()]),
+        &ReleaseNotesOptions::default(),
+    )
+    .expect("plan applies");
+
+    assert!(read_change_intents(workspace.dir.path()).expect("intents read").is_empty());
+}
