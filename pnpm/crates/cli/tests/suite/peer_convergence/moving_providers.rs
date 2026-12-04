@@ -147,9 +147,6 @@ fn a_direct_peer_upgrade_upgrades_the_provider_its_new_version_requires() {
     assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
 }
 
-/// Runs `pnpm install` for each of the root's `installs` in order, then checks
-/// the root's locked `expected` versions, without peer suffixes, and that
-/// every peer is met.
 fn assert_direct_versions(
     manifests: impl IntoIterator<Item = Value>,
     installs: &[&[(&str, &str)]],
