@@ -294,10 +294,9 @@ fn a_universal_build_names_no_other_architecture() {
     assert_eq!(chosen(&other, tool("tool", "tool")), []);
 }
 
-/// The assets of dylint 6.3.0, which releases two tools side by side. Each
-/// is found by the command it is added as.
+/// The assets of dylint 6.3.0, which releases two tools side by side.
 #[test]
-fn a_release_of_several_tools_gives_the_assets_named_after_the_command() {
+fn of_several_tools_the_asset_named_after_the_command_is_chosen() {
     let release = release(
         "v6.3.0",
         &[
@@ -325,69 +324,16 @@ fn a_release_of_several_tools_gives_the_assets_named_after_the_command() {
     assert_eq!(candidates.len(), 2);
 }
 
+/// The musl build of another tool is not preferred over the command's glibc
+/// build.
 #[test]
-fn a_platform_without_an_asset_named_after_the_command_is_left_out() {
+fn the_name_of_the_command_comes_before_the_c_library() {
     let release = release(
         "v1",
-        &["first-x86_64-unknown-linux-musl.tar.gz", "second-aarch64-apple-darwin.tar.gz"],
-    );
-    assert_eq!(
-        chosen(&release, tool("repo", "first")),
-        pairs(&[("linux-amd64", "first-x86_64-unknown-linux-musl.tar.gz")]),
+        &["first-x86_64-unknown-linux-musl.tar.gz", "second-x86_64-unknown-linux-gnu.tar.gz"],
     );
     assert_eq!(
         chosen(&release, tool("repo", "second")),
-        pairs(&[("darwin-arm64", "second-aarch64-apple-darwin.tar.gz")]),
-    );
-}
-
-#[test]
-fn an_asset_named_after_the_command_for_another_system_is_counted() {
-    let release = release("v1", &["first-freebsd-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
-    assert_eq!(chosen(&release, tool("repo", "first")), []);
-}
-
-/// A source archive or an installer is named after the command, but is no
-/// build of it.
-#[test]
-fn only_a_build_named_after_the_command_is_counted() {
-    for other in [
-        "tool-v1.2.3-source.tar.gz",
-        "tool-v1.2.3-linux-source.tar.gz",
-        "tool-v1.2.3-windows-x64-installer.zip",
-    ] {
-        let release = release("v1.2.3", &[other, "tool-bin-linux-amd64.tar.gz"]);
-        assert_eq!(
-            chosen(&release, tool("tool", "tool")),
-            pairs(&[("linux-amd64", "tool-bin-linux-amd64.tar.gz")]),
-            "{other}",
-        );
-    }
-}
-
-#[test]
-fn a_build_for_an_unknown_architecture_is_counted() {
-    for first in ["first-linux-mips.tar.gz", "first-linux-ppc64.tar.gz", "first-ppc64-linux.tar.gz"]
-    {
-        let release = release("v1", &[first, "second-linux-amd64.tar.gz"]);
-        assert_eq!(chosen(&release, tool("repo", "first")), [], "{first}");
-    }
-}
-
-#[test]
-fn a_c_library_may_follow_the_command() {
-    let release = release("v1", &["tool-gnu-linux-amd64.tar.gz", "second-linux-amd64.tar.gz"]);
-    assert_eq!(
-        chosen(&release, tool("repo", "tool")),
-        pairs(&[("linux-amd64-glibc", "tool-gnu-linux-amd64.tar.gz")]),
-    );
-}
-
-#[test]
-fn a_word_that_starts_with_gnu_may_name_a_tool() {
-    let release = release("v1", &["tool-linux-arm64.tar.gz", "tool-gnuplot-linux-amd64.tar.gz"]);
-    assert_eq!(
-        chosen(&release, tool("repo", "tool")),
-        pairs(&[("linux-arm64", "tool-linux-arm64.tar.gz")]),
+        pairs(&[("linux-amd64-glibc", "second-x86_64-unknown-linux-gnu.tar.gz")]),
     );
 }

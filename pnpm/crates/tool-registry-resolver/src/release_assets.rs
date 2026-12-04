@@ -37,22 +37,6 @@ use crate::{
 };
 
 mod described;
-mod words;
-
-use words::{
-    AMD64,
-    ARM64,
-    DARWIN,
-    INSTALLERS,
-    LINUX,
-    OTHER_ARCHITECTURES,
-    OTHER_SYSTEMS,
-    SOURCES,
-    Tokens,
-    UNIVERSAL,
-    WINDOWS,
-    libc_of_word,
-};
 #[cfg(test)]
 mod tests;
 
@@ -93,6 +77,47 @@ struct NamedPlatform {
     is_fallback: bool,
 }
 
+const LINUX: [&str; 1] = ["linux"];
+const DARWIN: [&str; 4] = ["darwin", "apple", "macos", "osx"];
+const WINDOWS: [&str; 7] = ["windows", "win", "win32", "win64", "msvc", "mingw", "mingw64"];
+/// Systems whose names also hold a token of a system pnpm locks a tool for:
+/// `aarch64-linux-android`.
+const OTHER_SYSTEMS: [&str; 11] = [
+    "android",
+    "freebsd",
+    "netbsd",
+    "openbsd",
+    "dragonfly",
+    "illumos",
+    "solaris",
+    "ios",
+    "wasm",
+    "wasi",
+    "emscripten",
+];
+/// Words of a release's installer programs, which are not the tool.
+const INSTALLERS: [&str; 2] = ["setup", "installer"];
+const AMD64: [&str; 2] = ["amd64", "x64"];
+const ARM64: [&str; 2] = ["arm64", "aarch64"];
+const UNIVERSAL: [&str; 3] = ["universal", "universal2", "all"];
+const OTHER_ARCHITECTURES: [&str; 15] = [
+    "x86",
+    "i386",
+    "i586",
+    "i686",
+    "386",
+    "arm",
+    "armv5",
+    "armv6",
+    "armv7",
+    "armv7l",
+    "armhf",
+    "riscv64",
+    "s390x",
+    "ppc64le",
+    "loongarch64",
+];
+
 /// The asset of `release` for each of `targets`, or why a target has no one
 /// asset. A target no asset is built for is left out. On Linux a musl build
 /// is preferred, since it runs on any C library.
@@ -100,32 +125,24 @@ struct NamedPlatform {
 /// A target with a format takes an asset whose name gives it that format
 /// when one does, and the asset chosen for it is read in that format.
 ///
-/// When some assets are named after the command, only they are matched, so
-/// each tool of a release that holds several is found by its own name.
+/// Of the assets that fit a target, the ones named after the command are
+/// preferred, so each tool of a release that holds several is found by its
+/// own name.
 pub fn release_assets<'a>(
     release: &'a Release,
     targets: impl IntoIterator<Item = (Target, Option<Format>)>,
     tool_names: ToolNames<'_>,
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
-    let mut programs: Vec<(&'a ReleaseAsset, Format)> = release.assets
+    let named: Vec<NamedAsset<'a>> = release.assets
         .iter()
-        .filter_map(|asset| Some((asset, program_format(&asset.name, &release.tag)?)))
-        .collect();
-    let is_named_after_command = |(asset, _): &(&ReleaseAsset, Format)| {
-        is_named_after(&asset.name, tool_names.command) && is_build(&asset.name, tool_names)
-    };
-    if programs.iter().any(is_named_after_command) {
-        programs.retain(is_named_after_command);
-    }
-    let named: Vec<NamedAsset<'a>> = programs
-        .into_iter()
-        .filter_map(|(asset, format)| {
+        .filter_map(|asset| {
+            let format = program_format(&asset.name, &release.tag)?;
             Some((asset, format, named_platform(&asset.name, tool_names)?))
         })
         .collect();
     targets
         .into_iter()
-        .filter_map(|(target, format)| asset_for_target(&named, target, format))
+        .filter_map(|wanted| asset_for_target(&named, wanted, tool_names.command))
         .collect()
 }
 
@@ -148,55 +165,6 @@ impl<'a> ToolNames<'a> {
     }
 }
 
-/// Whether `name` starts with the words of `command`, followed by a
-/// platform or a version. `dylint-link-x86_64-unknown-linux-gnu.tar.gz` is
-/// named after `dylint-link`, not after `dylint`.
-fn is_named_after(name: &str, command: &str) -> bool {
-    let (name, command) = (name.to_ascii_lowercase(), command.to_ascii_lowercase());
-    let (Tokens(name), Tokens(command)) = (Tokens::of(&name), Tokens::of(&command));
-    !command.is_empty()
-        && name
-            .strip_prefix(command.as_slice())
-            .and_then(|rest| rest.first())
-            .is_some_and(|word| !is_name_word(word))
-}
-
-/// Whether `name` is a build of the tool for a system, one pnpm locks tools
-/// for or not. A source archive or an installer is not one.
-fn is_build(name: &str, tool_names: ToolNames<'_>) -> bool {
-    let text = platform_text(name, tool_names);
-    let tokens = Tokens::of(&text);
-    !tokens.has_any(&INSTALLERS)
-        && !tokens.has_any(&SOURCES)
-        && [&LINUX[..], &DARWIN, &WINDOWS, &OTHER_SYSTEMS]
-            .iter()
-            .any(|systems| tokens.has_any(systems))
-}
-
-/// Whether `token` may be a word of a tool's name: not a version, a
-/// system, an architecture, or a C library.
-fn is_name_word(token: &str) -> bool {
-    let starts_with_digit =
-        |text: &str| text.starts_with(|character: char| character.is_ascii_digit());
-    let is_version =
-        starts_with_digit(token) || token.strip_prefix('v').is_some_and(starts_with_digit);
-    let platform_words: [&[&str]; 8] = [
-        &LINUX,
-        &DARWIN,
-        &WINDOWS,
-        &OTHER_SYSTEMS,
-        &AMD64,
-        &ARM64,
-        &UNIVERSAL,
-        &OTHER_ARCHITECTURES,
-    ];
-    !is_version
-        && libc_of_word(token).is_none()
-        && !platform_words
-            .iter()
-            .any(|words| words.contains(&token))
-}
-
 /// A platform, the release asset built for it, and the asset's format.
 pub type MatchedAsset<'a> = (Target, &'a ReleaseAsset, Format);
 
@@ -208,8 +176,8 @@ type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
 
 fn asset_for_target<'a>(
     named: &[NamedAsset<'a>],
-    target: Target,
-    declared: Option<Format>,
+    (target, declared): (Target, Option<Format>),
+    command: &str,
 ) -> Option<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let matching: Vec<&NamedAsset<'a>> = named
         .iter()
@@ -217,7 +185,7 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
-    let matching = in_format(matching, declared);
+    let matching = named_after(in_format(matching, declared), command);
     let best = matching
         .iter()
         .map(|(_, _, platform)| preference(platform))
@@ -253,6 +221,58 @@ fn in_format<'n, 'a>(
         .filter(|(_, format, _)| Some(*format) == declared)
         .collect();
     if named_so.is_empty() { matching } else { named_so }
+}
+
+/// The assets of `matching` named after `command`, or all of them when none
+/// is.
+fn named_after<'n, 'a>(
+    matching: Vec<&'n NamedAsset<'a>>,
+    command: &str,
+) -> Vec<&'n NamedAsset<'a>> {
+    let named_so: Vec<&NamedAsset<'a>> = matching
+        .iter()
+        .copied()
+        .filter(|(asset, _, _)| is_named_after(&asset.name, command))
+        .collect();
+    if named_so.is_empty() { matching } else { named_so }
+}
+
+/// Whether `name` starts with the words of `command`, followed by a
+/// platform, a C library, or a version.
+/// `dylint-link-x86_64-unknown-linux-gnu.tar.gz` is named after
+/// `dylint-link`, not after `dylint`.
+fn is_named_after(name: &str, command: &str) -> bool {
+    let (name, command) = (name.to_ascii_lowercase(), command.to_ascii_lowercase());
+    let (Tokens(name), Tokens(command)) = (Tokens::of(&name), Tokens::of(&command));
+    !command.is_empty()
+        && name
+            .strip_prefix(command.as_slice())
+            .and_then(|rest| rest.first())
+            .is_some_and(|word| !is_name_word(word))
+}
+
+/// Whether `token` may be a word of a tool's name: not a version, a
+/// system, an architecture, or a C library.
+fn is_name_word(token: &str) -> bool {
+    let starts_with_digit =
+        |text: &str| text.starts_with(|character: char| character.is_ascii_digit());
+    let is_version =
+        starts_with_digit(token) || token.strip_prefix('v').is_some_and(starts_with_digit);
+    let platform_words: [&[&str]; 8] = [
+        &LINUX,
+        &DARWIN,
+        &WINDOWS,
+        &OTHER_SYSTEMS,
+        &AMD64,
+        &ARM64,
+        &UNIVERSAL,
+        &OTHER_ARCHITECTURES,
+    ];
+    !is_version
+        && libc_of_word(token).is_none()
+        && !platform_words
+            .iter()
+            .any(|words| words.contains(&token))
 }
 
 /// Every platform pnpm locks a tool for, each once: the C library of a Linux
@@ -335,6 +355,83 @@ fn without_word(text: &str, word: &str) -> String {
     }
     result.push_str(rest);
     result
+}
+
+struct Tokens<'a>(Vec<&'a str>);
+
+impl<'a> Tokens<'a> {
+    /// The words of `text`, which is a [`platform_text`].
+    fn of(text: &'a str) -> Self {
+        Tokens(
+            text.split(|character: char| !character.is_ascii_alphanumeric())
+                .filter(|token| !token.is_empty())
+                .collect(),
+        )
+    }
+}
+
+impl Tokens<'_> {
+    fn has_any(&self, names: &[&str]) -> bool {
+        self.0
+            .iter()
+            .any(|token| names.contains(token))
+    }
+
+    /// The one system pnpm locks tools for that the name says.
+    fn system(&self) -> Option<&'static str> {
+        if self.has_any(&OTHER_SYSTEMS) {
+            return None;
+        }
+        let systems: Vec<&'static str> =
+            [("linux", &LINUX[..]), ("darwin", &DARWIN), ("windows", &WINDOWS)]
+                .into_iter()
+                .filter(|(_, names)| self.has_any(names))
+                .map(|(goos, _)| goos)
+                .collect();
+        match systems.as_slice() {
+            [goos] => Some(goos),
+            _ => None,
+        }
+    }
+
+    /// The architectures a build for `goos` runs on: one, or both for a
+    /// universal macOS build.
+    fn architectures(&self, goos: &str) -> Option<Vec<&'static str>> {
+        let goarchs: Vec<&'static str> = [("amd64", &AMD64), ("arm64", &ARM64)]
+            .into_iter()
+            .filter(|(_, names)| self.has_any(&names[..]))
+            .map(|(goarch, _)| goarch)
+            .collect();
+        if self.has_any(&OTHER_ARCHITECTURES) {
+            return None;
+        }
+        match goarchs.as_slice() {
+            [_] => Some(goarchs),
+            [_, _] if goos == "darwin" => Some(goarchs),
+            [] if goos == "darwin" && self.has_any(&UNIVERSAL) => Some(vec!["amd64", "arm64"]),
+            _ => None,
+        }
+    }
+
+    fn libc(&self) -> Option<Libc> {
+        let libcs: Vec<Libc> = self.0
+            .iter()
+            .filter_map(|token| libc_of_word(token))
+            .collect();
+        if libcs.contains(&Libc::Musl) { Some(Libc::Musl) } else { libcs.first().copied() }
+    }
+}
+
+/// The C library a word of an asset name says: `musl`, or `glibc` or a GNU
+/// ABI such as `gnueabihf`.
+fn libc_of_word(token: &str) -> Option<Libc> {
+    if token == "musl" {
+        Some(Libc::Musl)
+    } else if token.starts_with("gnu") || token == "glibc" {
+        Some(Libc::Glibc)
+    } else {
+        None
+    }
 }
 
 /// The download of `asset` for `target`, whose command `command` is the
