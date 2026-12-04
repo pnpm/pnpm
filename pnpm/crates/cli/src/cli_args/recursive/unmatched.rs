@@ -48,18 +48,26 @@ impl UnmatchedFilters {
     }
 }
 
-/// The `--fail-if-no-match` failure this selection earns, if any.
+/// The `--fail-if-no-match` failure this selection earns, if any. Only a
+/// `--filter` / `--filter-prod` selector the user or an `updateConfig` hook
+/// gave can earn one: `failIfNoMatch` is on by default, and an implicit
+/// narrowing, such as leaving out the workspace root, selecting nothing is
+/// not a typo to report.
 pub(super) fn unmatched_filters(
     selected_count: usize,
     all_count: usize,
     config: &Config,
     prefix: &Path,
 ) -> Option<UnmatchedFilters> {
-    if !config.fail_if_no_match || selected_count != 0 {
+    if !config.fail_if_no_match || selected_count != 0 || !names_selectors(config) {
         return None;
     }
     Some(UnmatchedFilters {
         workspace_dir: notice_workspace_dir(config, prefix).to_path_buf(),
         projects: all_count,
     })
+}
+
+fn names_selectors(config: &Config) -> bool {
+    !config.filter_prod.is_empty() || (!config.filter.is_empty() && !config.filter_is_implicit)
 }

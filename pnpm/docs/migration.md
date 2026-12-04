@@ -49,6 +49,14 @@ Commands that act on [global packages](./global-packages.md), such as `pnpm add 
 
 By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Existing `enableGlobalVirtualStore: false` or `virtualStoreType: project` settings remain effective, and you can set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project.
 
+### A filter that matches no project fails
+
+[`failIfNoMatch`](./workspaces.md#failifnomatch) is on by default. A command exits with code 1 when its `--filter` or `--filter-prod` selectors match no project. If a script expects such a command to succeed, pass `--no-fail-if-no-match` to it or set `failIfNoMatch: false` in `pnpm-workspace.yaml`. A recursive command without a filter that selects no project still succeeds, even with `--fail-if-no-match`.
+
+### `pnpm deploy` writes the published `package.json`
+
+[`pnpm deploy`](./cli/deploy.md#what-the-deployed-project-gets) writes the `package.json` of the deployed project and of each workspace project it installs that has one, the way `pnpm pack` writes it. The fields that [`publishConfig`](./package_json.md#publishconfig) overrides, such as `main`, `exports`, and `bin`, take their published values. Those workspace projects get versions in place of their `workspace:` and `catalog:` specifiers. If the deployed package runs from files that only the source fields name, such as a `main` of `src/index.ts`, build before you deploy, or move that field out of `publishConfig`. A workspace project whose `workspace:` specifier names a project without a `version` keeps its own `package.json`, and pnpm prints a warning. Add a `version` to the named project to deploy the published form.
+
 ### pnpm saves build approvals under `permissions`
 
 `pnpm approve-builds` and `pnpm add --allow-build` save build decisions under [`permissions`](./settings/build.md#permissions) as `build: true` or `build: false`. Decisions in [`allowBuilds`](./settings/build.md#allowbuilds) still apply, but pnpm warns about them. Move each one to `permissions.<package>.build`. If the package already has a `permissions` decision, keep it and delete the `allowBuilds` entry. pnpm 12 reads these entries only from version 12.11, so update any pnpm 12 that still installs the project.

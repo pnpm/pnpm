@@ -119,6 +119,19 @@ Since v12.16.0, it checks the source workspace lockfile against [`minimumRelease
   resolved against the deploy directory. With [`virtualStoreType: global`](../settings/node-modules.md#virtualstoretype) (the default)
   or an absolute `virtualStoreDir`, it stays at `node_modules/.pnpm`.
 * The `prepare` script of the deployed project is not run.
+* The deployed `package.json` takes the fields that
+  [`publishConfig`](../package_json.md#publishconfig) overrides, as
+  [`pnpm pack`](./pack.md) does.
+* A workspace project that the deploy installs as a `file:` dependency is
+  installed with its `package.json` as `pnpm pack` writes it, with its
+  `scripts` kept. The `publishConfig` overrides apply, and its `workspace:`
+  and `catalog:` specifiers become the versions they resolve to. The
+  `package.json` in the workspace does not change. A project whose manifest is
+  `package.yaml` or `package.json5` is installed with it unchanged.
+* Such a project may have a `workspace:` specifier that pnpm cannot resolve to
+  a version, for example because the target project has no `version` field.
+  pnpm then installs the project with its `package.json` unchanged and prints a
+  warning.
 * A workspace project that the deploy installs as a `file:` dependency runs
   its build scripts. pnpm approves it by its dependency path in the
   [`permissions`](../settings/build.md#permissions) setting. A denied entry in

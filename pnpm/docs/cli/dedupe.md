@@ -49,4 +49,4 @@ Restrict the command to the selected projects. [Read more about filtering.](../f
 
 ### `--fail-if-no-match`
 
-Exit with an error when no project matches the given filters, instead of doing nothing.
+Exit with an error when no project matches the given filters. This is the default. Pass `--no-fail-if-no-match` to turn off the error.

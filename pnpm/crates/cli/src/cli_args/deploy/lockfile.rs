@@ -48,6 +48,7 @@ use super::{
     relative_path,
     same_path,
 };
+use pnpm_exportable_manifest::override_publish_config;
 use pnpm_tool_protocol::is_tool_specifier;
 
 pub(super) struct DeployFiles {
@@ -404,6 +405,9 @@ fn deploy_manifest(
         target_snapshot.optional_dependencies.as_ref(),
     );
     omit_peers_of_excluded_dependencies(&mut manifest, declared_dependencies, target_snapshot);
+    if let Some(manifest) = manifest.as_object_mut() {
+        override_publish_config(manifest);
+    }
 
     manifest
 }

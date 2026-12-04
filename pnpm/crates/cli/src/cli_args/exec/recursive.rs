@@ -145,7 +145,7 @@ pub async fn exec_recursive(
         dir,
         AutoExcludeRoot::Enabled { workspace_patterns: patterns.as_deref() },
     )?;
-    // An empty `--filter` selection is a no-op (exit 0).
+    // An empty selection that `failIfNoMatch` let through is a no-op (exit 0).
     if selection.selected.is_empty() {
         if !matches!(reporter, ReporterType::Ndjson | ReporterType::Silent) {
             print_no_projects_matched(config, dir);

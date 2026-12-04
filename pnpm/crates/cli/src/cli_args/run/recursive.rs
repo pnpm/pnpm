@@ -240,8 +240,9 @@ pub fn run_recursive(
     let emit = reporter_emit(reporter);
     let silent = matches!(reporter, ReporterType::Ndjson) || suppresses_info_output(reporter);
     emit_selection_scope(emit, config, graph.len(), projects.len());
-    // An empty `--filter` selection is a no-op (exit 0); an empty
-    // workspace instead falls through to the no-script error below.
+    // An empty selection that `failIfNoMatch` let through is a no-op
+    // (exit 0); an empty workspace instead falls through to the no-script
+    // error below.
     if !projects.is_empty() && graph.is_empty() {
         if !args.json && !silent {
             print_no_projects_matched(config, dir);

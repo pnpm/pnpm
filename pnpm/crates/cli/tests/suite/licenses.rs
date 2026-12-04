@@ -213,7 +213,14 @@ fn licenses_renders_empty_results_when_no_recursive_projects_match() {
 
         for (json, expected) in [(false, "No licenses in packages found\n"), (true, "{}\n")] {
             let mut command = pacquet_in(workspace.path())
-                .with_args(["--filter", "no-such-pkg", "--recursive", "licenses", "list"]);
+                .with_args([
+                    "--filter",
+                    "no-such-pkg",
+                    "--no-fail-if-no-match",
+                    "--recursive",
+                    "licenses",
+                    "list",
+                ]);
             if json {
                 command = command.with_arg("--json");
             }

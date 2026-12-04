@@ -1168,10 +1168,12 @@ fn outdated_recursive_validates_workspace_dependencies() {
         );
     }
 
-    let empty_filter =
-        pacquet(&workspace, ["--filter", "absent-project", "outdated", "-r", "not-a-dep"])
-            .output()
-            .expect("run recursive outdated with empty filter");
+    let empty_filter = pacquet(
+        &workspace,
+        ["--filter", "absent-project", "outdated", "-r", "not-a-dep", "--no-fail-if-no-match"],
+    )
+    .output()
+    .expect("run recursive outdated with empty filter");
     assert!(empty_filter.status.success(), "empty filter selection should exit 0");
 
     let compound = pacquet(&workspace, ["outdated", "-r", "!not-a-dep", DEP])

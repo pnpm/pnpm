@@ -616,7 +616,15 @@ fn sbom_filter_matching_nothing_writes_no_sbom() {
     let tmp = copy_fixture("workspace-sbom-populated");
     let output = pacquet(
         tmp.path(),
-        ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--filter", "no-such-package"],
+        [
+            "sbom",
+            "--sbom-format",
+            "cyclonedx",
+            "--lockfile-only",
+            "--filter",
+            "no-such-package",
+            "--no-fail-if-no-match",
+        ],
     )
     .output()
     .expect("run pacquet");

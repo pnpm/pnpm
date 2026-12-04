@@ -91,13 +91,21 @@ const REJECTED: &[&str] = &["scripts-prepend-node-path"];
 /// only for a staged rollout whose end state is convergence, and delete
 /// it once both stacks agree.
 fn divergent_rows(cfg: &Config) -> Vec<(&'static str, Scalar, &'static str)> {
-    vec![(
-        "force-ignores-platform",
-        Scalar::Bool(cfg.force_ignores_platform),
-        "pnpm v11 keeps the behaviour its `--force` always had, installing \
-         optional dependencies of every platform; pnpm v12 matches npm 7+ \
-         and keeps the platform filter under `--force`",
-    )]
+    vec![
+        (
+            "force-ignores-platform",
+            Scalar::Bool(cfg.force_ignores_platform),
+            "pnpm v11 keeps the behaviour its `--force` always had, installing \
+             optional dependencies of every platform; pnpm v12 matches npm 7+ \
+             and keeps the platform filter under `--force`",
+        ),
+        (
+            "fail-if-no-match",
+            Scalar::Bool(cfg.fail_if_no_match),
+            "pnpm v13 fails a `--filter` that selects no project; pnpm v11 \
+             runs the command over the empty selection",
+        ),
+    ]
 }
 
 /// `(pnpm key, pacquet default rendered as a [`Scalar`])` for every
@@ -136,7 +144,6 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ("enable-pre-post-scripts", Bool(cfg.enable_pre_post_scripts)),
         ("exclude-links-from-lockfile", Bool(cfg.exclude_links_from_lockfile)),
         ("extend-node-path", Bool(cfg.extend_node_path)),
-        ("fail-if-no-match", Bool(cfg.fail_if_no_match)),
         ("force-legacy-deploy", Bool(cfg.force_legacy_deploy)),
         ("git-branch-lockfile", Bool(cfg.use_git_branch_lockfile)),
         ("hoist", Bool(cfg.hoist)),

@@ -174,10 +174,8 @@ A project also counts as changed when:
 
 ### --fail-if-no-match
 
-Use this flag if you want the CLI to fail if no packages have matched the filters.
-
-You may also set this permanently with a [`failIfNoMatch` setting].
-`--no-fail-if-no-match` overrides `failIfNoMatch: true` for one command.
+The CLI exits with a non-zero code if no packages have matched the filters. Since v13.0.0, this is the default, set by the [`failIfNoMatch` setting].
+`--no-fail-if-no-match` turns off this error for one command, which then runs with no projects selected.
 
 [`failIfNoMatch` setting]: workspaces.md#failifnomatch
 

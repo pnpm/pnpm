@@ -189,39 +189,49 @@ fn recursive_list_depth_minus_one_json_lists_workspace_projects() {
     drop(root);
 }
 
-/// `--fail-if-no-match` is a universal flag, not an `sbom` one: any
-/// filtered command ends with exit code 1 when its selectors select no
-/// workspace project. Port of upstream's `no projects matched the
-/// filters` (`pnpm/test/monorepo/index.ts`).
+/// `failIfNoMatch` is on by default, and `--fail-if-no-match` is a
+/// universal flag, not an `sbom` one: any filtered command ends with exit
+/// code 1 when its selectors select no workspace project, and
+/// `--no-fail-if-no-match` turns the check off. Port of upstream's `no
+/// projects matched the filters` (`pnpm/test/monorepo/index.ts`).
 #[test]
 fn fail_if_no_match_exits_non_zero_when_the_filter_matches_nothing() {
-    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     write_workspace(
         &workspace,
         &[("project-1", json!({ "name": "project-1", "version": "1.0.0" }))],
     );
+    let list_unmatched = |extra_args: &[&str]| {
+        pacquet_in(&workspace, ["list", "--filter=not-exists"].iter().chain(extra_args))
+            .output()
+            .expect("spawn pacquet list")
+    };
 
-    let output = pacquet
-        .with_arg("list")
-        .with_arg("--filter=not-exists")
-        .with_arg("--fail-if-no-match")
-        .output()
-        .expect("spawn pacquet list");
+    for extra_args in [&[][..], &["--fail-if-no-match"]] {
+        let output = list_unmatched(extra_args);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{extra_args:?} stderr:\n{}",
+            String::from_utf8_lossy(&output.stderr),
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.starts_with("No projects matched the filters in"), "stdout:\n{stdout}");
+    }
 
+    let output = list_unmatched(&["--no-fail-if-no-match"]);
     assert_eq!(
         output.status.code(),
-        Some(1),
+        Some(0),
         "stderr:\n{}",
         String::from_utf8_lossy(&output.stderr),
     );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.starts_with("No projects matched the filters in"), "stdout:\n{stdout}");
 
     drop(root);
 }
 
-/// `failIfNoMatch` in `pnpm-workspace.yaml` is the setting half of
-/// `--fail-if-no-match`, and `--no-fail-if-no-match` turns it back off.
+/// `failIfNoMatch: false` in `pnpm-workspace.yaml` lets an unmatched
+/// filter exit 0, and `--fail-if-no-match` turns the check back on.
 #[test]
 fn fail_if_no_match_setting_is_read_from_the_workspace_manifest() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -231,7 +241,7 @@ fn fail_if_no_match_setting_is_read_from_the_workspace_manifest() {
     );
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nfailIfNoMatch: true\n",
+        "packages:\n  - packages/*\nfailIfNoMatch: false\n",
     )
     .expect("write pnpm-workspace.yaml");
     let list_unmatched = |extra_args: &[&str]| {
@@ -243,15 +253,15 @@ fn fail_if_no_match_setting_is_read_from_the_workspace_manifest() {
     let output = list_unmatched(&[]);
     assert_eq!(
         output.status.code(),
-        Some(1),
+        Some(0),
         "stderr:\n{}",
         String::from_utf8_lossy(&output.stderr),
     );
 
-    let output = list_unmatched(&["--no-fail-if-no-match"]);
+    let output = list_unmatched(&["--fail-if-no-match"]);
     assert_eq!(
         output.status.code(),
-        Some(0),
+        Some(1),
         "stderr:\n{}",
         String::from_utf8_lossy(&output.stderr),
     );
@@ -551,7 +561,10 @@ fn ls_filter_not_exist_json_prints_an_empty_array() {
     .expect("write foo package.json");
     run_ok(&workspace, &["install"]);
 
-    let output = run_ok(&workspace, &["ls", "--filter=project-that-does-not-exist", "--json"]);
+    let output = run_ok(
+        &workspace,
+        &["ls", "--filter=project-that-does-not-exist", "--json", "--no-fail-if-no-match"],
+    );
     assert_eq!(output.trim_end(), "[]");
 }
 

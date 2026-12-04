@@ -330,7 +330,13 @@ fn recursive_remove_does_nothing_when_no_projects_match_the_filter() {
     let before = files.map(|file| fs::read(workspace.join(file)).expect("read workspace file"));
 
     pacquet
-        .with_args(["remove", "-r", "--filter=absent-project", "is-positive"])
+        .with_args([
+            "remove",
+            "-r",
+            "--filter=absent-project",
+            "is-positive",
+            "--no-fail-if-no-match",
+        ])
         .assert()
         .success();
 
