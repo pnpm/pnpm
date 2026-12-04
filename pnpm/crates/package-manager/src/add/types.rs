@@ -31,10 +31,20 @@ use std::{
 
 const TSCONFIG_FILE_NAME: &str = "tsconfig.json";
 
+impl AddResolveInputs<'_, '_> {
+    /// These inputs for an add into `manifest`'s project, with
+    /// [`AddOptions::save_types`] resolved for it.
+    pub(super) fn for_manifest(&self, manifest: &PackageManifest) -> Self {
+        let project_dir = manifest
+            .path()
+            .parent()
+            .expect("manifest path always has a parent dir");
+        Self { add: self.add.for_project(project_dir), ..*self }
+    }
+}
+
 impl AddOptions<'_> {
-    /// These options for an add into the project at `project_dir`, with
-    /// [`Self::save_types`] resolved.
-    pub(super) fn for_project(self, project_dir: &Path) -> Self {
+    fn for_project(self, project_dir: &Path) -> Self {
         let save_types = self.save_types.unwrap_or_else(|| {
             has_tsconfig(project_dir)
                 || self.config.workspace_dir.as_deref().is_some_and(has_tsconfig)
@@ -42,10 +52,13 @@ impl AddOptions<'_> {
         Self { save_types: Some(save_types), ..self }
     }
 
-    /// Whether this add saves companion `@types/*` packages. Read after
-    /// [`Self::for_project`], which resolves an unset setting.
+    /// Whether this add saves companion `@types/*` packages.
     pub(super) fn saves_types(self) -> bool {
-        self.save_types == Some(true)
+        match self.save_types {
+            Some(enabled) => enabled,
+            // Resolved by `AddResolveInputs::for_manifest` before any read.
+            None => false,
+        }
     }
 }
 
