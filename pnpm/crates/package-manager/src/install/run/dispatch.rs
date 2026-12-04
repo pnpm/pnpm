@@ -301,10 +301,6 @@ pub(super) struct FrozenDispatch<'a> {
     lockfile_had_conflicts: bool,
     update_checksums: bool,
     prefer_frozen_lockfile: bool,
-    /// Only [`Settled::trusts_dedupe_record`] opens the auto-frozen path, so
-    /// the fast update, which writes back the importer of a new
-    /// dependency-free project, did not run.
-    fast_update_skipped: bool,
     lockfile: Option<&'a Lockfile>,
     lockfile_synthesized_from_current: bool,
     freshness: LockfileFreshnessInputs<'a, 'a>,
@@ -316,6 +312,9 @@ impl<'a> FrozenDispatch<'a> {
         rebuild: Option<&'a crate::RebuildOptions>,
     ) -> Self {
         let Settled { install, mode, lockfiles, .. } = settled;
+        // Only the dedupe record opens the auto-frozen path, so the fast
+        // update, which writes back the importer of a new dependency-free
+        // project, did not run.
         let fast_update_skipped = !mode.prefer_frozen_lockfile && settled.trusts_dedupe_record();
         Self {
             dry_run: install.execution.dry_run,
@@ -323,10 +322,12 @@ impl<'a> FrozenDispatch<'a> {
             lockfile_had_conflicts: settled.loaded.wanted.had_conflicts,
             update_checksums: install.lockfile_policy.update_checksums,
             prefer_frozen_lockfile: mode.prefer_frozen_lockfile || fast_update_skipped,
-            fast_update_skipped,
             lockfile: lockfiles.wanted.get(),
             lockfile_synthesized_from_current: lockfiles.wanted.synthesized_from_current(),
-            freshness: settled.freshness_inputs().for_rebuild(rebuild),
+            freshness: settled
+                .freshness_inputs()
+                .for_rebuild(rebuild)
+                .requiring_every_importer(fast_update_skipped && !install.lockfile_policy.frozen),
         }
     }
 }
@@ -438,16 +439,7 @@ pub(super) async fn auto_frozen_path(
     dispatch: &FrozenDispatch<'_>,
     lockfile: &Lockfile,
 ) -> Result<bool, InstallError> {
-    let freshness = LockfileFreshnessInputs {
-        scope: FreshnessScope {
-            allow_missing_dependency_free_importers: dispatch.freshness.scope
-                .allow_missing_dependency_free_importers
-                && !dispatch.fast_update_skipped,
-            ..dispatch.freshness.scope
-        },
-        ..dispatch.freshness
-    };
-    match check_lockfile_freshness(lockfile, &freshness).await {
+    match check_lockfile_freshness(lockfile, &dispatch.freshness).await {
         // Even an up-to-date lockfile may not go frozen: a custom resolver's
         // `shouldRefreshResolution` can force the fresh-resolve path. The
         // hook's verdict blocks the frozen install. A lockfile synthesized
