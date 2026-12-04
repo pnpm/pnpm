@@ -92,7 +92,7 @@ fn assert_ran(workspace: &Path, expected: &[&str], all: &[&str]) {
     assert_eq!(ran, expected, "projects whose own postinstall ran");
 }
 
-/// A targeted `update <selector>` is pnpm's `installSome`: the project
+/// A single-project `update <selector>` is pnpm's `installSome`: the project
 /// it was run in does not run its own lifecycle scripts. The workspace
 /// root still does, the selection left it out, so it is mutated as a
 /// plain full install, and here root plus the lone member is the whole
@@ -102,7 +102,9 @@ fn assert_ran(workspace: &Path, expected: &[&str], all: &[&str]) {
 fn targeted_update_in_the_only_member_runs_only_the_workspace_root_scripts() {
     let (root, workspace, anchor) = installed_workspace(&["a"]);
 
-    pacquet(&workspace.join("packages").join("a"), ["update", DEP]).assert().success();
+    pacquet(&workspace.join("packages").join("a"), ["--no-recursive", "update", DEP])
+        .assert()
+        .success();
 
     assert_ran(&workspace, &["root"], &["root", "a"]);
 
@@ -118,22 +120,24 @@ fn targeted_update_in_the_only_member_runs_only_the_workspace_root_scripts() {
 fn targeted_update_in_a_larger_workspace_runs_the_mutated_projects_scripts() {
     let (root, workspace, anchor) = installed_workspace(&["a", "b"]);
 
-    pacquet(&workspace.join("packages").join("a"), ["update", DEP]).assert().success();
+    pacquet(&workspace.join("packages").join("a"), ["--no-recursive", "update", DEP])
+        .assert()
+        .success();
 
     assert_ran(&workspace, &["root", "a"], &["root", "a", "b"]);
 
     drop((root, anchor));
 }
 
-/// A selector-less `update` is a full install of the project it was
+/// A selector-less single-project `update` is a full install of the project it was
 /// run in, so that project runs its own scripts, and so does the
 /// unselected workspace root. The workspace members the command never
 /// touched stay silent.
 #[test]
-fn bare_update_in_a_member_runs_that_member_and_the_workspace_root() {
+fn non_recursive_update_in_a_member_runs_that_member_and_the_workspace_root() {
     let (root, workspace, anchor) = installed_workspace(&["a", "b"]);
 
-    pacquet(&workspace.join("packages").join("a"), ["update"]).assert().success();
+    pacquet(&workspace.join("packages").join("a"), ["--no-recursive", "update"]).assert().success();
 
     assert_ran(&workspace, &["root", "a"], &["root", "a", "b"]);
 
@@ -151,13 +155,13 @@ fn filtered_bare_update_runs_the_selected_member_and_workspace_root() {
     drop((root, anchor));
 }
 
-/// Run at the workspace root, an update mutates the root alone: the
+/// Run at the workspace root, a single-project update mutates the root alone: the
 /// members are materialized from the lockfile but run no scripts.
 #[test]
-fn update_at_the_workspace_root_runs_only_the_root_scripts() {
+fn non_recursive_update_at_the_workspace_root_runs_only_the_root_scripts() {
     let (root, workspace, anchor) = installed_workspace(&["a", "b"]);
 
-    pacquet(&workspace, ["update"]).assert().success();
+    pacquet(&workspace, ["--no-recursive", "update"]).assert().success();
 
     assert_ran(&workspace, &["root"], &["root", "a", "b"]);
 
@@ -184,7 +188,7 @@ fn recursive_targeted_update_runs_no_project_scripts() {
 fn recursive_bare_update_runs_every_project_scripts() {
     let (root, workspace, anchor) = installed_workspace(&["a", "b"]);
 
-    pacquet(&workspace, ["-r", "update"]).assert().success();
+    pacquet(&workspace, ["update"]).assert().success();
 
     assert_ran(&workspace, &["root", "a", "b"], &["root", "a", "b"]);
 

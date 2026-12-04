@@ -82,25 +82,17 @@ pub fn plan_update<Reporter: self::Reporter + 'static>(
     options: UpdateOptions,
 ) -> Result<pnpm_install_coordinator::InstallTask<'static>> {
     options.validate(context.config)?;
-    let projects = selected
-        .iter()
-        .map(|root| super::add::writable_project(root))
-        .collect::<Result<Vec<_>>>()?;
-    let metadata = update_metadata_paths(&discovery, &projects, &selected);
+    let metadata = update_metadata_paths(&discovery, &selected);
     let prepare_future =
         async move { run_update_prepare::<Reporter>(context, discovery, selected, options).await };
     Ok(pnpm_install_coordinator::InstallTask::new(metadata, prepare_future))
 }
 
-fn update_metadata_paths(
-    discovery: &Discovery,
-    projects: &[PathBuf],
-    selected: &BTreeSet<PathBuf>,
-) -> Vec<PathBuf> {
+fn update_metadata_paths(discovery: &Discovery, selected: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
     let memberships = discovery.workspace.memberships(selected);
-    projects
+    memberships
         .iter()
-        .chain(memberships.iter().flat_map(|membership| &membership.members))
+        .flat_map(|membership| &membership.members)
         .map(|root| root.join("pyproject.toml"))
         .chain(
             memberships
