@@ -56,12 +56,9 @@ potentially bugs.
 * Default: **true**
 * Type: **Boolean**
 
-If this is enabled, the primary behaviour of `pnpm install` becomes that of
-`pnpm install -r`, meaning the install is performed on all workspace or
-subdirectory packages.
-
-Else, `pnpm install` will exclusively build the package in the current
-directory.
+By default, `pnpm install` and `pnpm update` select all workspace projects.
+Set this to `false` to select the current project and its workspace dependencies.
+Pass `-r` to select the whole workspace for one invocation.
 
 ### engineStrict
 

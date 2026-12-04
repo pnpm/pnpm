@@ -175,7 +175,7 @@ fn recursive_update_only_reaches_projects_that_have_the_dependency() {
     );
     pacquet(&workspace, ["install"]).assert().success();
 
-    pacquet(&workspace, ["-r", "update", &format!("{DEP}@100.1.0")]).assert().success();
+    pacquet(&workspace.join("project-2"), ["update", &format!("{DEP}@100.1.0")]).assert().success();
 
     assert_eq!(
         installed_version(&workspace.join("project-1"), DEP).as_deref(),
