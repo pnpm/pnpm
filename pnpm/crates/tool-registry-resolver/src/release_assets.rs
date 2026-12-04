@@ -82,13 +82,15 @@ const DARWIN: [&str; 4] = ["darwin", "apple", "macos", "osx"];
 const WINDOWS: [&str; 7] = ["windows", "win", "win32", "win64", "msvc", "mingw", "mingw64"];
 /// Systems whose names also hold a token of a system pnpm locks a tool for:
 /// `aarch64-linux-android`.
-const OTHER_SYSTEMS: [&str; 11] = [
+const OTHER_SYSTEMS: [&str; 13] = [
+    "aix",
     "android",
     "freebsd",
     "netbsd",
     "openbsd",
     "dragonfly",
     "illumos",
+    "plan9",
     "solaris",
     "ios",
     "wasm",
@@ -97,6 +99,8 @@ const OTHER_SYSTEMS: [&str; 11] = [
 ];
 /// Words of a release's installer programs, which are not the tool.
 const INSTALLERS: [&str; 2] = ["setup", "installer"];
+/// Words of a release's source archives.
+const SOURCES: [&str; 3] = ["source", "sources", "src"];
 const AMD64: [&str; 2] = ["amd64", "x64"];
 const ARM64: [&str; 2] = ["arm64", "aarch64"];
 const UNIVERSAL: [&str; 3] = ["universal", "universal2", "all"];
@@ -186,20 +190,16 @@ fn is_named_after(name: &str, command: &str) -> bool {
             .is_some_and(|word| !is_name_word(word))
 }
 
-/// Whether `name` is a build of the tool: it names a system and an
-/// architecture, ones pnpm locks tools for or not, and is not an installer.
-/// A source archive names no architecture.
+/// Whether `name` is a build of the tool for a system, one pnpm locks tools
+/// for or not. A source archive or an installer is not one.
 fn is_build(name: &str, tool_names: ToolNames<'_>) -> bool {
     let text = platform_text(name, tool_names);
     let tokens = Tokens::of(&text);
-    let names_any = |lists: &[&[&str]]| {
-        lists
-            .iter()
-            .any(|words| tokens.has_any(words))
-    };
     !tokens.has_any(&INSTALLERS)
-        && names_any(&[&LINUX, &DARWIN, &WINDOWS, &OTHER_SYSTEMS])
-        && names_any(&[&AMD64, &ARM64, &UNIVERSAL, &OTHER_ARCHITECTURES])
+        && !tokens.has_any(&SOURCES)
+        && [&LINUX[..], &DARWIN, &WINDOWS, &OTHER_SYSTEMS]
+            .iter()
+            .any(|systems| tokens.has_any(systems))
 }
 
 /// Whether `token` may be a word of a tool's name: not a version, a
