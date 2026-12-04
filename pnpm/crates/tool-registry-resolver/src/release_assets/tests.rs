@@ -266,7 +266,7 @@ fn an_installer_program_is_not_the_tool() {
     let release = release("v1", &["tool-windows-amd64.zip", "tool-windows-amd64-setup.exe"]);
     assert_eq!(
         chosen(&release, tool("tool", "tool")),
-        pairs(&[("windows-amd64", "tool-windows-amd64.zip")])
+        pairs(&[("windows-amd64", "tool-windows-amd64.zip")]),
     );
 }
 

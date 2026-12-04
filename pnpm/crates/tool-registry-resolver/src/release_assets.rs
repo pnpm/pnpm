@@ -159,6 +159,16 @@ pub struct ToolNames<'a> {
     pub command: &'a str,
 }
 
+impl<'a> ToolNames<'a> {
+    /// The names of the command `command` of the repository `name`,
+    /// `<owner>/<repository>`.
+    #[must_use]
+    pub fn of(name: &'a str, command: &'a str) -> Self {
+        let repository = name.rsplit('/').next().unwrap_or(name);
+        Self { repository, command }
+    }
+}
+
 /// Whether `name` starts with the words of `command`, followed by a
 /// platform or a version. `dylint-link-x86_64-unknown-linux-gnu.tar.gz` is
 /// named after `dylint-link`, not after `dylint`.

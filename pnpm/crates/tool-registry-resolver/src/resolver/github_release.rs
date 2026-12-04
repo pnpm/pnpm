@@ -104,8 +104,7 @@ impl ToolRegistryResolver {
         (release, version): (&'a Release, &str),
     ) -> Result<Vec<MatchedAsset<'a>>, ToolResolverError> {
         let host = result::host();
-        let repository = name.rsplit('/').next().unwrap_or(name);
-        let tool = (entry, ToolNames { repository, command });
+        let tool = (entry, ToolNames::of(name, command));
         let mut matched = Vec::new();
         let (mut host_error, mut other_error) = (None, None);
         for found in assets_for(release, self.release_targets(), tool) {
