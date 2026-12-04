@@ -1,11 +1,16 @@
 use super::{
     Bound,
     Interval,
+    compare_lower,
     intersect_intervals,
     is_valid_interval,
     max_lower,
     merge_overlapping_intervals,
     min_upper,
+    sort::{
+        into_deque,
+        sort_by_lower,
+    },
 };
 use pretty_assertions::assert_eq;
 use std::cmp::Ordering;
@@ -209,5 +214,44 @@ fn intervals_with_equal_lower_bounds_merge_in_their_given_order() {
             matches!(&merged[0].upper, Bound::Inclusive(upper) if upper.key == 3),
             "{merged:?}",
         );
+    }
+}
+
+/// A run of `length` intervals whose keys repeat throughout it, each tagged
+/// with its position in the run.
+fn tagged_run(length: u8) -> Vec<Interval<Tagged>> {
+    (0..length)
+        .map(|position| Interval {
+            lower: Bound::Inclusive(Tagged {
+                key: i32::from(position) * 7 % 5,
+                tag: char::from(b'0' + position),
+            }),
+            upper: Bound::Unbounded,
+        })
+        .collect()
+}
+
+fn lower_tags<'run>(intervals: impl IntoIterator<Item = &'run Interval<Tagged>>) -> Vec<char> {
+    intervals
+        .into_iter()
+        .map(|interval| match &interval.lower {
+            Bound::Inclusive(lower) | Bound::Exclusive(lower) => lower.tag,
+            Bound::Unbounded => '-',
+        })
+        .collect()
+}
+
+/// Equal lower bounds meet at every level of the sort's splits and merges in
+/// these runs, so a merge that took the right run's interval on a tie at any
+/// level would order them differently from the standard library's stable
+/// sort.
+#[test]
+fn sorting_keeps_equal_lower_bounds_in_their_given_order() {
+    for length in 2..=40 {
+        let run = tagged_run(length);
+        let mut expected = run.clone();
+        expected.sort_by(|left, right| compare_lower(&left.lower, &right.lower));
+        let sorted = sort_by_lower(into_deque(run));
+        assert_eq!(lower_tags(&sorted), lower_tags(&expected), "a run of {length}");
     }
 }
