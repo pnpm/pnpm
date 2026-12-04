@@ -132,6 +132,9 @@ fn latest_selector(alias: &str, spec: &str) -> Option<String> {
     if let Some(rest) = spec.strip_prefix("npm:") {
         return latest_npm_alias_selector(alias, rest);
     }
+    if let Some(request) = pnpm_tool_protocol::RegistryToolRequest::parse(spec) {
+        return Some(format!("{alias}@{}{}", request.source.protocol(), request.name));
+    }
     pnpm_tool_protocol::strip_tool_protocol(spec)
         .and_then(|runtime_spec| latest_runtime_selector(alias, runtime_spec))
 }

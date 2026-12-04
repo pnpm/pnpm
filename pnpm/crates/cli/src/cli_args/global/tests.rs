@@ -10,6 +10,7 @@ use super::{
     global_group_config,
     has_pnpm_cli_dependency,
     infer_local_package_alias,
+    link_global_bins,
     replacement_aliases,
     should_replace_existing_package,
     snapshot_global_package,
@@ -38,6 +39,7 @@ use crate::{
     shim_dispatch::{
         ShimTarget,
         install_native_shim,
+        native_shim_is_installed,
         remove_native_shim,
     },
 };
@@ -852,4 +854,49 @@ fn has_pnpm_cli_dependency_detects_exact_npm_spec_and_malformed_union() {
         dependencies: vec![("foo".to_string(), "npm:pnpm@9||".to_string())],
     };
     assert!(has_pnpm_cli_dependency(&aliased_malformed_union));
+}
+
+#[test]
+fn update_selectors_move_a_registry_tool_to_its_newest_release_only_with_latest() {
+    let deps = vec![
+        ("jq".to_string(), "aqua:jqlang/jq@^1.7.0".to_string()),
+        ("kit".to_string(), "gh-release:acme/kit@2.0.0".to_string()),
+    ];
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::Latest, &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq", "kit@gh-release:acme/kit"],
+    );
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::DeclaredRange, &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq@^1.7.0", "kit@gh-release:acme/kit@2.0.0"],
+    );
+    assert_eq!(
+        update_selectors(&deps, GlobalUpdateMode::Tag("next"), &HashMap::new()),
+        vec!["jq@aqua:jqlang/jq@^1.7.0", "kit@gh-release:acme/kit@2.0.0"],
+    );
+}
+
+#[test]
+fn the_commands_of_a_registry_tool_are_linked_as_executables() {
+    let dir = TempDir::new().expect("temp dir");
+    let install_dir = dir.path().join("group");
+    let global_bin_dir = dir.path().join("bin");
+    let tool_dir = install_dir.join("node_modules/jq");
+    fs::create_dir_all(&tool_dir).expect("create the tool dir");
+    let manifest = json!({ "name": "jq", "version": "1.8.1", "bin": { "jq": "jq" } });
+    let pkgs = [PackageBinSource::new(tool_dir, std::sync::Arc::new(manifest))];
+    let dependencies = [("jq".to_string(), "aqua:jqlang/jq@^1.8.1".to_string())];
+
+    link_global_bins(
+        &Config::new(),
+        &install_dir,
+        &pkgs,
+        &dependencies,
+        &global_bin_dir,
+        &HashSet::new(),
+    )
+    .expect("link the tool's commands");
+
+    assert!(native_shim_is_installed(&global_bin_dir, "jq"));
+    assert!(!global_bin_dir.join("jq.cmd").exists());
 }

@@ -29,7 +29,10 @@ use super::{
     virtual_shim_restoration_owners,
 };
 use pnpm_deps_restorer::hoisted_node_paths;
-use pnpm_tool_protocol::is_tool_specifier;
+use pnpm_tool_protocol::{
+    RegistryToolRequest,
+    is_tool_specifier,
+};
 
 /// Link `pkgs`' bins into the global bin dir in the shape selected by the
 /// `globalShims` record: bins of an enabled providing package become
@@ -56,9 +59,12 @@ pub(super) fn link_global_bins(
         .filter_map(|pkg| pkg.manifest.get("name")?.as_str());
     let newly_enabled = record_package_manager_shims(config, names)?;
 
-    let (direct, context_aware): (Vec<_>, Vec<_>) = pkgs
+    let (tools, packages): (Vec<_>, Vec<_>) = pkgs
         .iter()
         .cloned()
+        .partition(|pkg| is_registry_tool(pkg, dependencies));
+    let (direct, context_aware): (Vec<_>, Vec<_>) = packages
+        .into_iter()
         .partition(|pkg| {
             let name = pkg.manifest.get("name").and_then(serde_json::Value::as_str);
             !name.is_some_and(|name| {
@@ -93,7 +99,24 @@ pub(super) fn link_global_bins(
             .into_diagnostic()
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
     }
+    for (command, _) in choose_bins::<CmdShimHost>(&tools, bins_to_skip) {
+        install_native_shim(global_bin_dir, &command.name, &ShimTarget::Executable(command.path))
+            .into_diagnostic()
+            .wrap_err_with(|| format!("install the {} shim", command.name))?;
+    }
     Ok(())
+}
+
+/// Whether `pkg` is an `aqua:` or `gh-release:` tool. Its commands are
+/// programs, linked as executables: Cargo cannot start a `.cmd` file as a
+/// subcommand on Windows.
+fn is_registry_tool(pkg: &PackageBinSource, dependencies: &[(String, String)]) -> bool {
+    dependencies
+        .iter()
+        .any(|(alias, spec)| {
+            pkg.location.ends_with(Path::new("node_modules").join(alias))
+                && RegistryToolRequest::parse(spec).is_some()
+        })
 }
 
 /// Direct shims put the group's hidden hoisted modules dir on `NODE_PATH`,

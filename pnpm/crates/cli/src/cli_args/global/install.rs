@@ -313,14 +313,6 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         .iter()
         .map(|selector| infer_local_package_alias(selector))
         .collect::<miette::Result<Vec<_>>>()?;
-    if let Some(selector) = selectors
-        .iter()
-        .find(|selector| pnpm_tool_protocol::RegistryToolRequest::from_selector(selector).is_some())
-    {
-        return Err(
-            super::GlobalError::RegistryToolNotSupported { selector: selector.clone() }.into()
-        );
-    }
     let state = State::init(install.install_dir.join("package.json"), config, false)
         .wrap_err("initialize the global install state")?;
     add_packages::<Reporter, _>(
@@ -330,7 +322,9 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         None,
         install.lockfile_only,
         config.supported_architectures.clone(),
-        AddGroups { save_target: Some([DependencyGroup::Prod]), included: None, save_types: false },
+        // No save target: a registry tool is saved to `devDependencies`,
+        // the only group it may be in, and any other package to `dependencies`.
+        AddGroups { save_target: None::<[DependencyGroup; 0]>, included: None, save_types: false },
     )
     .await?;
 
