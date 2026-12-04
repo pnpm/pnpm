@@ -33,7 +33,7 @@ enum ConsumerChange {
 }
 
 #[test]
-fn tightening_a_siblings_peer_range_keeps_the_locked_direct_provider() {
+fn a_changed_sibling_peer_range_can_upgrade_but_cannot_downgrade_a_direct_dependency() {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -41,15 +41,25 @@ fn tightening_a_siblings_peer_range_keeps_the_locked_direct_provider() {
         [
             json!({"name": "provider", "version": "1.0.0"}),
             json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "provider", "version": "1.2.0"}),
+            json!({"name": "other", "version": "1.0.0", "dependencies": {"nested": "1.0.0"}}),
+            json!({"name": "nested", "version": "1.0.0", "peerDependencies": {"provider": "<1.2.0"}}),
             json!({"name": "consumer", "version": "1.0.0", "peerDependencies": {"provider": "^1.0.0"}}),
             json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"provider": "^1.1.0"}}),
+            json!({"name": "consumer", "version": "1.3.0", "peerDependencies": {"provider": "^1.3.0"}}),
+            json!({"name": "consumer", "version": "1.2.0", "peerDependencies": {"provider": "~1.0.0"}}),
         ],
     );
     for (provider, consumer) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.project(
+            "unrelated",
+            "unrelated",
+            ManifestDeps { prod: &[("provider", provider)], ..Default::default() },
+        );
         fixture.write_root_manifest(
             "root",
             ManifestDeps {
-                prod: &[("provider", provider), ("consumer", consumer)],
+                prod: &[("provider", provider), ("consumer", consumer), ("other", "1.0.0")],
                 ..Default::default()
             },
         );
@@ -57,14 +67,105 @@ fn tightening_a_siblings_peer_range_keeps_the_locked_direct_provider() {
     }
     let lockfile = fixture.wanted();
     let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
-    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.0.0");
+    let provider = &direct[&"provider".parse().unwrap()];
+    assert_eq!(provider.version.to_string(), "1.1.0");
+    assert_eq!(provider.specifier, "^1.0.0");
+    let unrelated = lockfile.importers["packages/unrelated"].dependencies.as_ref().unwrap();
+    assert_eq!(unrelated[&"provider".parse().unwrap()].version.to_string(), "1.0.0");
+    assert_success(&fixture.command_at(&fixture.workspace, ["peers", "check"]));
+    assert_success(&fixture.command_at(&fixture.workspace, ["install", "--frozen-lockfile"]));
 
-    let check = fixture.command_at(&fixture.workspace, ["peers", "check", "--json"]);
-    assert_eq!(check.status.code(), Some(1), "{check:?}");
-    let issues: Value = serde_json::from_slice(&check.stdout).unwrap();
-    let bad = &issues["."]["bad"]["provider"][0];
-    assert_eq!(bad["wantedRange"], "^1.1.0", "{issues:#}");
-    assert_eq!(bad["foundVersion"], "1.0.0", "{issues:#}");
+    for (consumer, required) in [("1.2.0", "~1.0.0"), ("1.3.0", "^1.3.0")] {
+        for version in ["1.1.0", consumer] {
+            fixture.write_root_manifest(
+                "root",
+                ManifestDeps {
+                    prod: &[("provider", "^1.0.0"), ("consumer", version)],
+                    ..Default::default()
+                },
+            );
+            assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+        }
+        let check = fixture.command_at(&fixture.workspace, ["peers", "check", "--json"]);
+        assert_eq!(check.status.code(), Some(1), "{check:?}");
+        let issues: Value = serde_json::from_slice(&check.stdout).unwrap();
+        let bad = &issues["."]["bad"]["provider"][0];
+        assert_eq!(bad["wantedRange"], required, "{issues:#}");
+        assert_eq!(bad["foundVersion"], "1.1.0", "{issues:#}");
+    }
+}
+
+#[test]
+fn adding_a_peer_consumer_upgrades_a_locked_direct_dependency() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "consumer", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "any", "version": "1.0.0", "peerDependencies": {"provider": ""}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("any", "1.0.0")],
+        &[("provider", "^1.0.0"), ("any", "1.0.0")],
+        &[("provider", "^1.0.0"), ("any", "1.0.0"), ("consumer", "1.0.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.1.0")]);
+}
+
+#[test]
+fn a_direct_peer_upgrade_unblocks_an_upgrade_it_previously_excluded() {
+    let manifests = [
+        json!({"name": "a", "version": "1.0.0"}),
+        json!({"name": "a", "version": "1.1.0"}),
+        json!({"name": "b", "version": "1.0.0", "peerDependencies": {"a": "<1.1.0"}}),
+        json!({"name": "b", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0"}}),
+        json!({"name": "consumer", "version": "1.0.0"}),
+        json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0", "b": "^1.1.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("a", "1.0.0"), ("b", "1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
+}
+
+#[test]
+fn a_direct_peer_upgrade_upgrades_the_provider_its_new_version_requires() {
+    let manifests = [
+        json!({"name": "a", "version": "1.0.0", "peerDependencies": {"b": "^1.0.0"}}),
+        json!({"name": "a", "version": "1.1.0", "peerDependencies": {"b": "^1.1.0"}}),
+        json!({"name": "b", "version": "1.0.0"}),
+        json!({"name": "b", "version": "1.1.0"}),
+        json!({"name": "consumer", "version": "1.0.0"}),
+        json!({"name": "consumer", "version": "1.1.0", "peerDependencies": {"a": "^1.1.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("a", "1.0.0"), ("b", "1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.0.0")],
+        &[("a", "^1.0.0"), ("b", "^1.0.0"), ("consumer", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
+}
+
+fn assert_direct_versions(
+    manifests: impl IntoIterator<Item = Value>,
+    installs: &[&[(&str, &str)]],
+    expected: &[(&str, &str)],
+) {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(registry_dir.path(), manifests);
+    for prod in installs {
+        fixture.write_root_manifest("root", ManifestDeps { prod, ..Default::default() });
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    for (name, version) in expected {
+        let locked = direct[&name.parse().unwrap()].version.to_string();
+        assert_eq!(locked.split('(').next(), Some(*version), "{name}");
+    }
+    assert_success(&fixture.command_at(&fixture.workspace, ["peers", "check"]));
 }
 
 #[test]

@@ -470,6 +470,28 @@ pub async fn extend_tree<Chain>(
 where
     Chain: Resolver + ?Sized,
 {
+    let direct =
+        walk_direct_dependencies(ctx, resolver, wanted, reuse_importer_id, parent_pkg_aliases)
+            .await?;
+    ctx.publish_direct_dependencies(&direct);
+    Ok(direct)
+}
+
+impl TreeCtx {
+    pub(crate) fn publish_direct_dependencies(&self, direct: &[DirectDep]) {
+        self.workspace.versions.record_preferred_version_roots(direct.iter().map(|dep| &*dep.id));
+        // A read racing with the walk can have cached its entry revision before the roots settled.
+        self.workspace.tree.bump_revision();
+    }
+}
+
+pub(crate) async fn walk_direct_dependencies<Chain: Resolver + ?Sized>(
+    ctx: &TreeCtx,
+    resolver: &Chain,
+    wanted: Vec<DependencySpec>,
+    reuse_importer_id: Option<&str>,
+    parent_pkg_aliases: &Arc<ParentPkgAliases>,
+) -> Result<Vec<DirectDep>, ResolveDependencyTreeError> {
     ctx.workspace.tree.bump_revision();
     let reuse = match reuse_importer_id.filter(|_| ctx.workspace.reuse.lockfile.is_some()) {
         Some(importer_id) => ReuseSource::Importer { importer_id: importer_id.to_string() },
@@ -504,15 +526,7 @@ where
     let children_pkg_aliases = parent_pkg_aliases.extend(level_aliases(&seeds));
     // Phase 2: settle this level's children ownership and walk the tree
     // below it a level at a time.
-    let direct =
-        walk_from_seeds(ctx, resolver, seeds, children_overlay, children_pkg_aliases).await?;
-    ctx.workspace.versions.record_preferred_version_roots(direct.iter().map(|dep| &*dep.id));
-    // Second bump, after every write of this wave (including the roots
-    // above) has landed: a `run_preferred_versions` read racing with
-    // this call could bind the entry bump's revision to a partial
-    // closure, and without a completion bump it would never refresh.
-    ctx.workspace.tree.bump_revision();
-    Ok(direct)
+    walk_from_seeds(ctx, resolver, seeds, children_overlay, children_pkg_aliases).await
 }
 
 /// What every direct dep of one importer wave resolves against.
