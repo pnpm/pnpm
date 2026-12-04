@@ -179,6 +179,9 @@ fn pinned_selector(alias: &str, spec: &str, pin: &str) -> String {
     if let Some(runtime_spec) = pnpm_tool_protocol::strip_tool_protocol(spec) {
         return pinned_runtime_selector(alias, runtime_spec, pin);
     }
+    if let Some(request) = pnpm_tool_protocol::RegistryToolRequest::parse(spec) {
+        return format!("{alias}@{}", request.with_selector(pin));
+    }
     format!("{alias}@{pin}")
 }
 

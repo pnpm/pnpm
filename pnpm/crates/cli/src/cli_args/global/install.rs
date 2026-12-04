@@ -195,10 +195,10 @@ pub(super) struct GroupActivation<'a> {
 /// lifecycle scripts. The install that follows reuses the lockfile written here
 /// and only re-resolves what a pin changes.
 ///
-/// Only plain version dependencies, `npm:` aliases, and `runtime:` dependencies
-/// are considered: every other spec form says where the package comes from, so
-/// holding one at a bare version would resolve a different package from the
-/// default registry.
+/// Only plain version dependencies, `npm:` aliases, `runtime:` dependencies, and
+/// `aqua:` and `gh-release:` tools are considered: every other spec form says
+/// where the package comes from, so holding one at a bare version would resolve
+/// a different package from the default registry.
 pub(super) async fn pins_for_downgrades<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
     global_pkg_dir: &Path,
@@ -247,9 +247,9 @@ pub(super) async fn pins_for_downgrades<Reporter: self::Reporter + 'static>(
 }
 
 /// The version each direct dependency resolved to, read from the lockfile the
-/// resolve pass wrote. Covers plain semver, `npm:` aliases, and `runtime:`
-/// dependencies.
-fn resolved_direct_versions(install_dir: &Path) -> HashMap<String, Version> {
+/// resolve pass wrote. Covers plain semver, `npm:` aliases, `runtime:`
+/// dependencies, and `aqua:` and `gh-release:` tools.
+pub(super) fn resolved_direct_versions(install_dir: &Path) -> HashMap<String, Version> {
     let Ok(Some(lockfile)) = Lockfile::load_from_path(&install_dir.join(Lockfile::FILE_NAME))
     else {
         return HashMap::new();
@@ -257,17 +257,17 @@ fn resolved_direct_versions(install_dir: &Path) -> HashMap<String, Version> {
     let Some(importer) = lockfile.importers.get(Lockfile::ROOT_IMPORTER_KEY) else {
         return HashMap::new();
     };
-    importer.dependencies
-        .iter()
+    [&importer.dependencies, &importer.dev_dependencies]
+        .into_iter()
+        .flatten()
         .flatten()
         .filter_map(|(alias, resolved)| {
-            Some((
-                alias.to_string(),
-                resolved.version
-                    .ver_peer()?
-                    .version_semver()?
-                    .clone(),
-            ))
+            let version = resolved.version.ver_peer()?;
+            let version = match version.registry_tool() {
+                Some((_, tool_version)) => Version::parse(tool_version).ok()?,
+                None => version.version_semver()?.clone(),
+            };
+            Some((alias.to_string(), version))
         })
         .collect()
 }
