@@ -157,6 +157,58 @@ fn private_release_commits_its_changelog_and_collects_its_intent() {
     drop(root);
 }
 
+/// A private package listed in `versioning.publishedPrivatePackages` is
+/// probed like a public one, so the unpublished `999.0.0` debuts verbatim,
+/// and its section is parked for the registry instead of committed.
+#[test]
+fn published_private_package_is_probed_and_parks_its_changelog() {
+    let CommandTempCwd { workspace, root, .. } = CommandTempCwd::init().add_mocked_registry();
+    setup_mock_workspace(&workspace);
+    let mut yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    yaml.push_str("versioning:\n  publishedPrivatePackages:\n    - '@pnpm.e2e/foo'\n");
+    fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write yaml");
+    let pkg_dir = workspace.join("packages").join("foo");
+    fs::create_dir_all(&pkg_dir).expect("create package dir");
+    fs::write(
+        pkg_dir.join("package.json"),
+        "{\"name\": \"@pnpm.e2e/foo\", \"version\": \"999.0.0\", \"private\": true}\n",
+    )
+    .expect("write package.json");
+
+    stdout_of(
+        pnpm_probing(&workspace)
+            .with_args([
+                "change",
+                "--bump",
+                "minor",
+                "--summary",
+                "First release.",
+                "@pnpm.e2e/foo",
+            ]),
+    );
+    let status = stdout_of(pnpm_probing(&workspace).with_args(["change", "status"]));
+    assert!(status.contains("@pnpm.e2e/foo: 999.0.0 → 999.0.0"), "unexpected: {status}");
+    let applied = stdout_of(pnpm_probing(&workspace).with_args(["version", "-r"]));
+    assert!(applied.contains("@pnpm.e2e/foo: 999.0.0 → 999.0.0"), "unexpected: {applied}");
+
+    assert!(!pkg_dir.join("CHANGELOG.md").exists(), "the section was committed");
+    let parked: Vec<String> = fs::read_dir(workspace.join(".changeset/changelogs"))
+        .expect("read parked changelogs")
+        .map(|entry| entry.expect("parked entry"))
+        .map(|entry| entry.path())
+        .map(fs::read_to_string)
+        .map(|section| section.expect("read parked"))
+        .collect();
+    assert!(
+        parked
+            .iter()
+            .any(|section| section.contains("First release.")),
+        "unexpected: {parked:?}",
+    );
+
+    drop(root);
+}
+
 /// A project renamed by `publishConfig.name` is only on the registry under the
 /// published name, the workspace name is either absent or, as with `pacquet`,
 /// someone else's package. Probing the workspace name would read as unpublished

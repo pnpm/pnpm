@@ -1,5 +1,5 @@
 ---
-"pnpm": patch
+"pnpm": minor
 ---
 
-`pnpm version -r` now stores changelog sections for published private workspace packages until their releases are confirmed in the registry. List these packages in `versioning.publishedPrivatePackages`.
+Added the `versioning.publishedPrivatePackages` setting. `pnpm version -r` treats the private packages it lists as published. It checks the registry for their first release and stores their changelog sections according to `versioning.changelog.storage`.
