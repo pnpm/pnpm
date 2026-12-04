@@ -337,6 +337,7 @@ fn deploy_normalizes_registry_specifiers_and_preserves_snapshot_references() {
             },
             projects_by_path: HashMap::new(),
             workspace_projects: Vec::new(),
+            workspace_packages: HashMap::new(),
         };
         let config = Config { lockfile_format: LockfileFormat::V9, ..Default::default() };
         let result = create_deploy_files(
@@ -435,6 +436,7 @@ fn deploy_preserves_metadata_only_peers_in_an_excluded_group() {
         },
         projects_by_path: HashMap::new(),
         workspace_projects: Vec::new(),
+        workspace_packages: HashMap::new(),
     };
     let result = create_deploy_files(
         &lockfile,

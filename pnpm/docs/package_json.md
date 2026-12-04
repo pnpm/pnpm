@@ -339,6 +339,8 @@ manifest before the package is packed. The following fields may be overridden:
 * [`name`](#publishconfigname)
 
 To override a field, add the publish version of the field to `publishConfig`.
+[`pnpm deploy`](./cli/deploy.md#what-the-deployed-project-gets) applies the
+same overrides to the projects it deploys.
 
 For instance, the following `package.json`:
 

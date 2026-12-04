@@ -119,6 +119,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("dedupe_peer_dependents", Recorded { key: "dedupePeerDependents", change: |config| config.dedupe_peer_dependents = !config.dedupe_peer_dependents }),
     ("dedupe_peers", Recorded { key: "dedupePeers", change: |config| config.dedupe_peers = !config.dedupe_peers }),
     ("deploy_all_files", NotAnInput(OTHER_COMMAND)),
+    ("deployed_manifests", NotAnInput(OTHER_COMMAND)),
     ("disallow_workspace_cycles", NotAnInput("whether a cycle fails the install")),
     ("dir", Through("the modules directory and project selection the checks run in")),
     ("dlx_cache_max_age", NotAnInput(OTHER_COMMAND)),

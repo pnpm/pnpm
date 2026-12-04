@@ -220,10 +220,12 @@ pub fn is_lockfile_staging_file(file_name: &str) -> bool {
     )
 }
 
-/// The [`normalize_contained_field_path`]-ed `main`, `browser`, and `bin`
-/// paths that stay inside the package. A non-string value, such as a
-/// `browser` replacement map, is skipped.
-fn required_field_paths(manifest: &Value) -> Vec<String> {
+/// The `main`, `browser`, and `bin` paths that stay inside the package,
+/// normalized to forward-slash relative paths. A non-string value, such as a
+/// `browser` replacement map, is skipped. The package files always include
+/// them.
+#[must_use]
+pub fn required_field_paths(manifest: &Value) -> Vec<String> {
     let bin_paths = match manifest.get("bin") {
         Some(Value::String(bin)) => vec![bin.as_str()],
         Some(Value::Object(map)) => map

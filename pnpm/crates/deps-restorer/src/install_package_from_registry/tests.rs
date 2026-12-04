@@ -206,6 +206,7 @@ fn create_config(
         store_index_format: StoreIndexFormat::Sqlite,
         force: false,
         isolate_local_directory_imports: false,
+        deployed_manifests: None,
         side_effects_cache: true,
         side_effects_cache_readonly: false,
         side_effects_cache_exclude: None,
