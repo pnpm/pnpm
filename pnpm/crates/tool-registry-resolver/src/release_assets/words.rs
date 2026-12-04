@@ -76,7 +76,7 @@ pub(super) const OTHER_ARCHITECTURES: [&str; 29] = [
 pub(super) struct Tokens<'a>(pub(super) Vec<&'a str>);
 
 impl<'a> Tokens<'a> {
-    /// The words of `text`, which is a [`platform_text`].
+    /// The words of `text`, which is a [`platform_text`](super::platform_text).
     pub(super) fn of(text: &'a str) -> Self {
         Tokens(
             text.split(|character: char| !character.is_ascii_alphanumeric())
