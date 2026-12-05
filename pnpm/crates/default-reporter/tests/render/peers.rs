@@ -113,6 +113,16 @@ fn peer_resolution_line_names_a_lockfile_dir_other_than_the_cwd() {
 }
 
 #[test]
+fn peer_resolution_line_strips_control_characters_from_the_lockfile_dir() {
+    let mut reporter = state(false);
+    let frame = render(
+        &mut reporter,
+        vec![stage_at("/repo/app\n\u{1b}[2Kfake", Stage::PeerResolutionStarted)],
+    );
+    assert_eq!(frame, "app[2Kfake                               | Resolving peer dependencies...");
+}
+
+#[test]
 fn append_only_prints_no_peer_resolution_line() {
     let mut reporter =
         state_with_options(ReporterOptions { append_only: true, ..ReporterOptions::default() });
