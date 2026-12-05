@@ -386,7 +386,7 @@ fn a_named_relative_directory_path_saves_as_a_link() {
 
     assert_eq!(prod_spec(&workspace, "localpkg"), "link:localpkg");
     assert_eq!(prod_spec(&workspace, "missing"), "link:missing dir/x");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
