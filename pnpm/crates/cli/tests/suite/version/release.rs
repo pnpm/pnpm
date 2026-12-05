@@ -230,3 +230,42 @@ fn version_recursive_skips_lifecycle_scripts_when_ignore_scripts_is_passed() {
     assert_eq!(pkg_a_manifest["version"], "1.1.0");
     assert!(!workspace.join("packages/pkg-a/ran.txt").exists());
 }
+
+/// The release route reaches the check through `release_from_intents`,
+/// not `collect_version_changes`, which the other `version -r` tests cover.
+#[test]
+fn version_recursive_release_rejects_an_incompatible_project_before_its_hooks() {
+    let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
+    write_release_workspace(&workspace, "packages:\n  - packages/*\n");
+    write_pkg(
+        &workspace,
+        "pkg-a",
+        &json!({
+            "name": "pkg-a",
+            "version": "1.0.0",
+            "engines": { "pnpm": ">=99.0.0" },
+            "scripts": {
+                "preversion": r#"node -e "require('node:fs').writeFileSync('ran.txt', '1')""#,
+            },
+        }),
+    );
+    write_pkg(&workspace, "pkg-b", &json!({ "name": "pkg-b", "version": "1.0.0" }));
+    write_intent(&workspace, "demo", "---\n\"pkg-a\": minor\n---\n\nDemo change.\n");
+
+    let output =
+        pacquet_version_assuming_published(&workspace, &["version", "-r", "--no-git-checks"]);
+
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(!output.status.success(), "{text}");
+    assert!(text.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "{text}");
+    assert!(!workspace.join("packages/pkg-a/ran.txt").exists(), "{text}");
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(workspace.join("packages/pkg-a/package.json")).expect("read pkg-a"),
+    )
+    .expect("parse pkg-a");
+    assert_eq!(manifest["version"], "1.0.0");
+}

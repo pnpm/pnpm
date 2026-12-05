@@ -1,5 +1,8 @@
-//! A recursive `run` or `exec` checking what every workspace project's
-//! manifest requires of the host before it runs code in them.
+//! A recursive `run`, `exec`, `pack`, `publish` or `version` checking what
+//! every workspace project's manifest requires of the host before it runs
+//! code in them: `pack` and `publish` run the projects' `prepack` /
+//! `prepare` and publish lifecycle scripts, `version` runs the
+//! `preversion` / `version` / `postversion` hooks.
 
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -37,7 +40,11 @@ fn write_manifest(dir: &Path, name: &str, extra: &Value) {
     let mut manifest = json!({
         "name": name,
         "version": "1.0.0",
-        "scripts": { "build": format!(r#"node -e "{MARKER_CODE}""#) },
+        "scripts": {
+            "build": format!(r#"node -e "{MARKER_CODE}""#),
+            "prepack": format!(r#"node -e "{MARKER_CODE}""#),
+            "preversion": format!(r#"node -e "{MARKER_CODE}""#),
+        },
     });
     manifest
         .as_object_mut()
@@ -233,4 +240,121 @@ fn a_recursive_run_falling_back_to_exec_warns_once() {
     assert_eq!(text.matches("Unsupported engine for").count(), 1, "{text}");
     assert!(ran_in(&workspace, "packages/app"), "{text}");
     drop(root);
+}
+
+/// The recursive commands that run the projects' lifecycle scripts rather
+/// than shell scripts and executables: `pack` and `publish` run the
+/// `prepack` / `prepare` and publish lifecycle scripts, `version` runs the
+/// `preversion` / `version` / `postversion` hooks.
+const LIFECYCLE_COMMANDS: [&str; 3] = ["pack", "publish", "version"];
+
+/// Run `pnpm -r pack`, `pnpm -r publish` or `pnpm -r version minor` in the
+/// workspace, with the git checks every temp workspace fails.
+fn run_lifecycle_command(pacquet: Command, command: &str) -> Output {
+    let args: &[&str] = match command {
+        "pack" => &["pack"],
+        "publish" => &["publish", "--no-git-checks", "--report-summary"],
+        _ => &["version", "--no-git-checks", "minor"],
+    };
+    pacquet
+        .with_args(["-r"])
+        .with_args(args)
+        .output()
+        .expect("run pnpm")
+}
+
+fn tarballs_in(workspace: &Path) -> Vec<String> {
+    fs::read_dir(workspace)
+        .expect("read the workspace")
+        .filter_map(|entry| {
+            let name = entry
+                .expect("a workspace entry")
+                .file_name()
+                .into_string()
+                .ok()?;
+            name.ends_with(".tgz").then_some(name)
+        })
+        .collect()
+}
+
+fn manifest_version(dir: &Path) -> String {
+    let manifest: Value = serde_json::from_str(
+        &fs::read_to_string(dir.join("package.json")).expect("read package.json"),
+    )
+    .expect("parse package.json");
+    manifest["version"]
+        .as_str()
+        .expect("a version")
+        .to_owned()
+}
+
+/// The rejected command left no trace: no project's `prepack` / `preversion`
+/// scripts ran, pack wrote no tarball, publish no summary file, version
+/// bumped no manifest.
+fn assert_left_no_trace(command: &str, workspace: &Path) {
+    let project_dirs = fs::read_dir(workspace.join("packages"))
+        .expect("read the packages dir")
+        .map(|entry| {
+            workspace
+                .join("packages")
+                .join(entry.expect("a project dir").file_name())
+        });
+    for dir in std::iter::once(workspace.to_path_buf()).chain(project_dirs) {
+        assert!(!dir.join("ran").exists(), "{} ran code in {}", command, dir.display());
+    }
+    let untouched = match command {
+        "pack" => tarballs_in(workspace).is_empty(),
+        "publish" => !workspace.join("pnpm-publish-summary.json").exists(),
+        _ => manifest_version(&workspace.join("packages/lib")) == "1.0.0",
+    };
+    assert!(untouched, "{command} left a trace");
+}
+
+#[test]
+fn a_project_with_an_incompatible_pnpm_version_fails_the_lifecycle_commands() {
+    for command in LIFECYCLE_COMMANDS {
+        let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+        write_workspace(&workspace, &json!({ "engines": { "pnpm": ">=99.0.0" } }), &json!({}));
+
+        let output = run_lifecycle_command(pacquet, command);
+
+        let text = output_text(&output);
+        assert!(!output.status.success(), "{command}: {text}");
+        assert!(text.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "{command}: {text}");
+        assert_left_no_trace(command, &workspace);
+        drop(root);
+    }
+}
+
+/// The root project is checked although `-r` leaves it out of the run.
+#[test]
+fn a_root_project_with_an_incompatible_pnpm_version_fails_the_lifecycle_commands() {
+    for command in LIFECYCLE_COMMANDS {
+        let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+        write_workspace(&workspace, &json!({}), &json!({ "engines": { "pnpm": ">=99.0.0" } }));
+
+        let output = run_lifecycle_command(pacquet, command);
+
+        let text = output_text(&output);
+        assert!(!output.status.success(), "{command}: {text}");
+        assert!(text.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "{command}: {text}");
+        drop(root);
+    }
+}
+
+/// Publish is left out: its happy path needs a registry, and the failing
+/// runs above already cover its check.
+#[test]
+fn a_project_node_mismatch_warns_when_pack_and_version_run() {
+    for command in ["pack", "version"] {
+        let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+        write_workspace(&workspace, &json!({ "engines": { "node": ">=99.0.0" } }), &json!({}));
+
+        let output = run_lifecycle_command(pacquet, command);
+
+        let text = output_text(&output);
+        assert!(output.status.success(), "{command}: {text}");
+        assert!(text.contains("Unsupported engine for"), "{command}: {text}");
+        drop(root);
+    }
 }

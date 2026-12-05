@@ -47,9 +47,11 @@ the project prints a warning. The required dependencies with an incompatible
 `engines.node` are listed at the end of the install output.
 
 In a workspace, these checks apply to every workspace project, even when
-`pnpm add` or `pnpm remove` changes only one of them. `pnpm run -r` and
-`pnpm exec -r` run them too, before running anything. A project whose `os`,
-`cpu`, or `libc` excludes the current platform prints a warning.
+`pnpm add` or `pnpm remove` changes only one of them. `pnpm run -r`,
+`pnpm exec -r`, `pnpm pack -r`, `pnpm publish -r`, and `pnpm version -r`
+run them too, before running anything. A project whose `os`, `cpu`, or
+`libc` excludes the current platform prints a warning.
+`pnpm version -r --dry-run` runs no scripts and skips all of these checks.
 
 A project's `engines.node` is checked against the first of these that applies:
 

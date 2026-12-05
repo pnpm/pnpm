@@ -13,6 +13,7 @@ use crate::cli_args::{
     },
     recursive::{
         AutoExcludeRoot,
+        check_workspace_requirements,
         discover_workspace_projects,
         select_recursive_projects,
     },
@@ -220,6 +221,14 @@ impl VersionArgs {
         let (projects, _) = discover_workspace_projects(&base, config)?;
         let selection =
             select_recursive_projects(&projects, config, &base, AutoExcludeRoot::Disabled)?;
+        if !self.dry_run {
+            check_workspace_requirements(
+                &selection,
+                config,
+                &base,
+                <Reporter as pnpm_reporter::Reporter>::emit,
+            )?;
+        }
         let mut changes = Vec::new();
         for pkg_dir in selection.selected.keys() {
             if let Some(change) = self.bump_package_version::<Reporter>(pkg_dir, bump, config, dir)?
