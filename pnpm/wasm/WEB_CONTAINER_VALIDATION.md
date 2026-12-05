@@ -56,9 +56,12 @@ workflow succeeds; workspace cleanup remains an observed filesystem failure.
 
 The WebContainer host does not support the Linux `/proc/self/fd` permission
 grant path. The fallback opens the verified directory with `O_PATH`, changes
-its mode through that handle, and restores its exact prior mode if a walked
-path changes during the operation. The browser probe swaps the directory at
-the mode change and verifies that the outside directory remains unchanged.
+its mode through that handle, and verifies the requested bits were applied. The
+browser probe confirms a mode `0300` directory receives inherited mode `02370`,
+then swaps an ancestor during the mode change and verifies the moved directory
+returns to `0300` and the outside directory remains unchanged. The walk still
+resolves parent components by path, so concurrent changes before the target is
+opened remain host-limited.
 
 Five host network restrictions were probed against the packaged CLI: an
 explicit HTTPS proxy, disabled TLS verification, a pinned local address, custom
