@@ -166,6 +166,8 @@ overrides:
 
 ### warnUnusedOverrides
 
+Deprecated: use [`overrides.unused`](#overridesrules-and-overridesunused) instead. pnpm 13 does not read `warnUnusedOverrides`.
+
 * Default: **true**
 * Type: **Boolean**
 

@@ -107,6 +107,7 @@ fn redacts_credentials_in_the_warning() {
 
 mod workspace_key_issues {
     use super::super::{
+        deprecated_workspace_keys_warning,
         non_camel_case_workspace_keys_warning,
         refused_workspace_keys_warning,
         report_workspace_key_issues,
@@ -208,6 +209,30 @@ mod workspace_key_issues {
         let error =
             report_workspace_key_issues(&issues, true).expect_err("strict must fail").to_string();
         assert!(error.contains("minimumReleaseAg"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn deprecated_keys_name_what_to_do_instead() {
+        assert_eq!(
+            deprecated_workspace_keys_warning(&[
+                "dedupePeers".to_string(),
+                "dedupePeerDependents".to_string(),
+            ]),
+            "The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not \
+             read them: \"dedupePeers\" (use \"lockfile.format: v13\"), \"dedupePeerDependents\" \
+             (remove it).",
+        );
+    }
+
+    /// A deprecated setting still applies, so even the running pnpm being
+    /// the pinned version does not make it an error.
+    #[test]
+    fn deprecated_keys_never_fail_the_command() {
+        let issues = WorkspaceKeyIssues {
+            deprecated: vec!["updateConfig".to_string()],
+            ..WorkspaceKeyIssues::default()
+        };
+        report_workspace_key_issues(&issues, true).expect("a warning, not an error");
     }
 
     #[test]

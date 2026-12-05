@@ -302,6 +302,23 @@ fn a_kebab_case_spelling_of_a_known_setting_warns() {
     );
 }
 
+/// A deprecated setting still applies, so it warns even when the running
+/// pnpm is the version the project pins, which makes an unrecognized key fail.
+#[test]
+fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = init_with_running_pin();
+    write_workspace_yaml(&workspace, "catalogPrune: true\npackages:\n  - .\n");
+
+    let output =
+        run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: "catalogPrune" (use "catalog.unused: prune")."#,
+    );
+}
+
 #[test]
 fn shared_workspace_lockfile_cli_option_warns_outside_a_workspace() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

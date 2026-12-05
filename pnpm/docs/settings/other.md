@@ -253,6 +253,8 @@ Only the dependencies declared in `package.json` count as direct here. A peer de
 
 ### registrySupportsTimeField
 
+Deprecated: declare [`supportsTimeField`](../registries.md#supportstimefield) for the registry in `registries` instead. pnpm 13 does not read `registrySupportsTimeField`.
+
 * Default: **false**
 * Type: **Boolean**
 
