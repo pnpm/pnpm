@@ -484,7 +484,6 @@ impl WorkspaceSettings {
             SaveWorkspaceProtocol
         );
         json_field!(settings, reader, allowed_deprecated_versions, "ALLOWED_DEPRECATED_VERSIONS");
-        json_field!(settings, reader, update_config, "UPDATE_CONFIG");
         json_field!(settings, reader, peer_dependency_rules, "PEER_DEPENDENCY_RULES");
     }
 }

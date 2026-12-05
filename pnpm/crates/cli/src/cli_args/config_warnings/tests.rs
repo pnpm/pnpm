@@ -229,7 +229,7 @@ mod workspace_key_issues {
     #[test]
     fn deprecated_keys_never_fail_the_command() {
         let issues = WorkspaceKeyIssues {
-            deprecated: vec!["updateConfig".to_string()],
+            deprecated: vec!["catalogPrune".to_string()],
             ..WorkspaceKeyIssues::default()
         };
         report_workspace_key_issues(&issues, true).expect("a warning, not an error");

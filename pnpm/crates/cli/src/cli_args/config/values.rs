@@ -373,7 +373,7 @@ fn config_to_record(config: &Config) -> Map<String, Value> {
 }
 
 fn record_command_settings(result: &mut Map<String, Value>, config: &Config) {
-    for key in ["update", "updateConfig", "audit"] {
+    for key in ["update", "audit"] {
         result.remove(key);
     }
     if let Some(update) = config.resolved_update_settings() {

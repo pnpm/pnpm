@@ -228,7 +228,7 @@ async fn update_ecosystem_targets<Reporter: self::Reporter + 'static>(
 
 /// The toolchain pin moves only to the latest release, when the update
 /// names `rust` or covers everything `!rust` does not exclude. It is a dev
-/// dependency, which `updateConfig.ignoreDependencies` can hold back as it
+/// dependency, which `update.ignoreDeps` can hold back as it
 /// holds back a crate, even one the update names.
 fn updates_rust_toolchain(
     options: &EcosystemUpdateStepOptions<'_>,

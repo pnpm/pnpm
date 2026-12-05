@@ -118,7 +118,7 @@ pub struct UpdateSaveArgs {
     /// package whose production dependencies the update changed.
     #[clap(long, overrides_with = "no_changeset")]
     pub changeset: bool,
-    /// Do not generate a changeset, even when `updateConfig.changeset` enables
+    /// Do not generate a changeset, even when `update.changeset` enables
     /// changeset generation by default.
     #[clap(long = "no-changeset", overrides_with = "changeset")]
     pub no_changeset: bool,

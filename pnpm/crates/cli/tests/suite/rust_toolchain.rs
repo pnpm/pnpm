@@ -375,7 +375,7 @@ fn the_pinned_rust_release_is_kept_without_latest_or_when_excluded() {
     update(&workspace, &server, &["--latest", "--prod"]);
     let workspace_manifest = workspace.join("pnpm-workspace.yaml");
     let mut settings = fs::read_to_string(&workspace_manifest).unwrap();
-    settings.push_str("updateConfig:\n  ignoreDependencies:\n    - rust\n");
+    settings.push_str("update:\n  ignoreDeps:\n    - rust\n");
     fs::write(&workspace_manifest, settings).unwrap();
     update(&workspace, &server, &["--latest", "rust"]);
 

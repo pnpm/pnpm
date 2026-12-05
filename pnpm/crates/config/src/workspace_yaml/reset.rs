@@ -312,7 +312,7 @@ impl WorkspaceSettings {
             }
             "strictSsl" | "localAddress" => reset_tls_setting(config, defaults, key),
             "audit" => reset_audit_settings(config, defaults),
-            "update" | "updateConfig" => config.update_config.clone_from(&defaults.update_config),
+            "update" => config.update_config.clone_from(&defaults.update_config),
             "virtualStoreType" => {
                 config.enable_global_virtual_store = defaults.enable_global_virtual_store;
             }

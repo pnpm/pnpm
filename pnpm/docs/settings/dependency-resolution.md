@@ -328,7 +328,7 @@ The base URL of the GitHub server that hosts the repositories of the GitHub Acti
 
 :::info
 
-`updateConfig.ignoreDependencies` is the deprecated name of `update.ignoreDeps` and keeps working. When both are set, the `update` section takes precedence and a warning is printed.
+pnpm 13 does not read `updateConfig`. Move its `ignoreDependencies` list to `update.ignoreDeps`.
 
 :::
 

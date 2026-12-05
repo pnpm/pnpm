@@ -330,11 +330,8 @@ impl WorkspaceSettings {
             strict_ssl: config.tls.strict_ssl,
             local_address: config.tls.local_address.map(|address| address.to_string()),
 
-            // `update` is the canonical spelling, so the deprecated
-            // `updateConfig` stays unset rather than restating it.
             audit: config.resolved_audit_settings(),
             update: config.resolved_update_settings(),
-            update_config: None,
             ..self
         }
     }

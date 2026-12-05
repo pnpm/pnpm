@@ -292,21 +292,23 @@ pub fn lockfile_package_keys(dir: &Path) -> Vec<String> {
     keys
 }
 
-/// Append an `updateConfig.ignoreDependencies` block to the
-/// `pnpm-workspace.yaml` the harness already wrote.
+/// Append an `update.ignoreDeps` block to the `pnpm-workspace.yaml` the
+/// harness already wrote.
 pub fn set_ignore_dependencies(workspace: &Path, names: &[&str]) {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
-    // Fail loudly if the harness ever starts writing `updateConfig`,
+    // Fail loudly if the harness ever starts writing `update`,
     // appending a second top-level mapping key produces invalid YAML.
     assert!(
-        !yaml.contains("updateConfig:"),
-        "pnpm-workspace.yaml already has an `updateConfig:` key, update this helper",
+        !yaml
+            .lines()
+            .any(|line| line == "update:"),
+        "pnpm-workspace.yaml already has an `update:` key, update this helper",
     );
     if !yaml.ends_with('\n') {
         yaml.push('\n');
     }
-    yaml.push_str("updateConfig:\n  ignoreDependencies:\n");
+    yaml.push_str("update:\n  ignoreDeps:\n");
     for name in names {
         writeln!(yaml, r#"    - "{name}""#).unwrap();
     }

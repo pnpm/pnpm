@@ -120,7 +120,6 @@ define_workspace_only_groups! {
         save_types,
         allowed_deprecated_versions,
         update,
-        update_config,
         peer_dependency_rules,
         minimum_release_age_exclude_prune,
         // A fixed check time describes one repository's lockfile.

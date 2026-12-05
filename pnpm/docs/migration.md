@@ -59,6 +59,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `nodePackageMapType` | [`nodePackageMap.type`](./settings/node-modules.md#nodepackagemaptype) |
 | `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |
 | `sideEffectsCacheReadonly` | [`sideEffectsCache: { write: false }`](./settings/build.md#sideeffectscache) if it was `true`. The `--side-effects-cache-readonly` flag is removed too. |
+| `updateConfig` | [`update`](./settings/dependency-resolution.md#updateignoredeps), with `ignoreDependencies` renamed to `ignoreDeps` |
 
 ### Global commands ignore the `pnpm-workspace.yaml` in the pnpm home
 

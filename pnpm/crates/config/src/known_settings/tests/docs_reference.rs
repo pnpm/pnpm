@@ -44,7 +44,6 @@ const UNDOCUMENTED_SETTINGS: &[&str] = &[
     "noproxy",                // noProxy
     "proxy",                  // httpProxy
     "remoteSideEffectsCache", // sideEffectsCache.remote
-    "updateConfig",           // update
     // Replaced by allowBuilds, listed only in its migration note in settings/build.md.
     "ignoredBuiltDependencies",
     "neverBuiltDependencies",

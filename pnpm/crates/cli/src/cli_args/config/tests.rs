@@ -1189,7 +1189,6 @@ fn get_update_and_audit_return_resolved_settings() {
     let mut config = config_for_get(
         &[
             ("update", json!({ "ignoreDeps": ["webpack"], "changeset": true })),
-            ("updateConfig", json!({ "ignoreDependencies": ["webpack"] })),
             ("audit", json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] })),
         ],
         &[],
@@ -1213,15 +1212,6 @@ fn get_update_and_audit_return_resolved_settings() {
         .unwrap(),
         json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] }),
     );
-
-    // The deprecated internal spelling is no longer part of the record.
-    for deprecated_key in ["updateConfig"] {
-        assert_eq!(
-            config_get(&config, flags(false, None, false), deprecated_key).unwrap(),
-            "undefined",
-            "{deprecated_key}",
-        );
-    }
 }
 
 #[test]

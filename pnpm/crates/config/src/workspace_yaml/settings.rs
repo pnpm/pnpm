@@ -43,7 +43,6 @@ use super::{
     SystemEnv,
     TaskSettings,
     TrustPolicy,
-    UpdateConfig,
     UpdateSettings,
     VerifyDepsBeforeRun,
     VirtualStoreType,
@@ -771,17 +770,10 @@ pub struct WorkspaceSettings {
     /// [`Config::allowed_deprecated_versions`]: crate::Config::allowed_deprecated_versions
     pub allowed_deprecated_versions: Option<BTreeMap<String, String>>,
 
-    /// `update` from `pnpm-workspace.yaml`. Supersedes `updateConfig`;
-    /// see [`UpdateSettings`]. When both are set, `update` wins (with a
-    /// warning), the mapping onto [`Config::update_config`](crate::settings::Config::update_config) happens in
-    /// [`Self::apply_to`].
+    /// `update` from `pnpm-workspace.yaml`; see [`UpdateSettings`]. The
+    /// mapping onto [`Config::update_config`](crate::settings::Config::update_config)
+    /// happens in [`Self::apply_to`].
     pub update: Option<UpdateSettings>,
-
-    /// `updateConfig` from `pnpm-workspace.yaml`. See [`UpdateConfig`].
-    ///
-    /// Deprecated in favor of [`Self::update`], kept for backward
-    /// compatibility until the next major version.
-    pub update_config: Option<UpdateConfig>,
 
     /// `peerDependencyRules` from `pnpm-workspace.yaml`. See
     /// [`PeerDependencyRules`].

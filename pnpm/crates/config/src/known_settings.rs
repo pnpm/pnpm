@@ -58,7 +58,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "supportedArchitectures",
     "tasks",
     "update",
-    "updateConfig",
     "versioning",
     "virtualStoreType",
 ];
@@ -132,7 +131,6 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
-    ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
     (
         "warnUnusedOverrides",
         r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
@@ -152,6 +150,7 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
         "sideEffectsCacheReadonly",
         r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
     ),
+    ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
 ];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde

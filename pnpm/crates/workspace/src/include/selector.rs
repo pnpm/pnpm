@@ -85,7 +85,6 @@ pub fn canonical_setting_name(key: &str) -> &str {
         "permissions" => "allowBuilds",
         "maxsockets" => "maxSockets",
         "namedRegistries" => "registries",
-        "updateConfig" => "update",
         "warnUnusedOverrides" => "overrides.unused",
         _ => key,
     }

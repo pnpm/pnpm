@@ -27,11 +27,6 @@ impl WorkspaceSettings {
     pub fn apply_to(mut self, config: &mut Config, base_dir: &Path) {
         self.apply_proxy_to(&mut config.proxy, &mut config.proxy_keys);
 
-        // Captured before the `apply!` macro and audit if-lets below move
-        // these out of `self`; consumed after, to warn on the redundant
-        // combination of a new section key and its deprecated counterpart.
-        let update_config_in_yaml = self.update_config.is_some();
-
         // Tri-state on `Config`: `exec` treats "never asked" differently
         // from an explicit `false`, so the macro's "apply when set" shape
         // would collapse the distinction.
@@ -65,7 +60,7 @@ impl WorkspaceSettings {
             config.enable_global_virtual_store = virtual_store_type.is_global();
         }
 
-        self.apply_update_settings(config, update_config_in_yaml);
+        self.apply_update_settings(config);
 
         self.apply_optional_settings(config);
 
@@ -84,21 +79,8 @@ impl WorkspaceSettings {
         }
     }
 
-    pub(super) fn apply_update_settings(
-        &mut self,
-        config: &mut Config,
-        update_config_in_yaml: bool,
-    ) {
-        // The `update` section supersedes the deprecated `updateConfig`.
-        // Applied after the macro so it overrides an `updateConfig` set in
-        // the same file; both together is redundant and warned about.
+    pub(super) fn apply_update_settings(&mut self, config: &mut Config) {
         if let Some(update) = self.update.take() {
-            if update_config_in_yaml {
-                tracing::warn!(
-                    target: "pacquet::config",
-                    r#"Both the "update" and "updateConfig" settings are set. The deprecated "updateConfig" setting is ignored in favor of "update"."#,
-                );
-            }
             config.update_config = UpdateConfig {
                 ignore_dependencies: update.ignore_deps,
                 changeset: update.changeset,

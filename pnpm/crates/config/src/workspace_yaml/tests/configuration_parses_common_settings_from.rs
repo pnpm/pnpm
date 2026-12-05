@@ -610,15 +610,16 @@ trustPolicyIgnoreAfter: 525600
     assert_eq!(config.trust_policy_ignore_after, Some(525_600));
 }
 
-/// The deprecated `updateConfig.ignoreDependencies` parses from the nested
-/// camelCase shape and lands on `Config.update_config`.
 #[test]
-fn parses_update_config_from_yaml_and_applies() {
+fn parses_update_and_audit_sections_and_applies() {
     let yaml = r#"
-updateConfig:
-  ignoreDependencies:
+update:
+  ignoreDeps:
     - "@pnpm.e2e/foo"
-    - "@pnpm.e2e/bar"
+audit:
+  level: critical
+  ignore:
+    - GHSA-new
 "#;
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
 
@@ -627,47 +628,8 @@ updateConfig:
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(
         config.update_config.ignore_dependencies.as_deref(),
-        Some(&["@pnpm.e2e/foo".to_string(), "@pnpm.e2e/bar".to_string()][..]),
-    );
-}
-
-#[test]
-fn update_section_takes_precedence_over_update_config() {
-    let yaml = r#"
-update:
-  ignoreDeps:
-    - "@pnpm.e2e/foo"
-updateConfig:
-  ignoreDependencies:
-    - "@pnpm.e2e/bar"
-"#;
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.update_config.ignore_dependencies.as_deref(),
         Some(&["@pnpm.e2e/foo".to_string()][..]),
-        "the update section should override updateConfig",
     );
-}
-
-#[test]
-fn audit_section_takes_precedence_over_audit_level_and_config() {
-    let yaml = r"
-audit:
-  level: critical
-  ignore:
-    - GHSA-new
-auditLevel: low
-auditConfig:
-  ignoreGhsas:
-    - GHSA-old
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.audit_level, Some(AuditLevel::Critical));
     assert_eq!(config.audit_config.ignore_ghsas, vec!["GHSA-new".to_string()]);
 }
