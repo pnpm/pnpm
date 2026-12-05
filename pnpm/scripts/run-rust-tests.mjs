@@ -22,9 +22,11 @@ const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
  *
  * pnpm reads the proxy variables as configuration, so the tests run without
  * them, but cargo downloads through them. So `cargo fetch` first downloads
- * every crate the tests build, with the proxy variables kept. An offline run
- * skips it: the fetch could download nothing, and it asks for the crates of
- * every target, not just the ones the tests build.
+ * every crate the tests build, with the proxy variables kept. The tests run
+ * whether or not it succeeds: the fetch asks for the crates of every target,
+ * so an offline cargo fails it with a cache that holds what the tests build,
+ * and a crate the tests need but could not download fails them too. With
+ * `--offline` or `--frozen` it would download nothing, so it does not run.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
@@ -58,7 +60,6 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
         stdio: 'inherit',
       })
       if (fetched.error != null) throw fetched.error
-      if (fetched.status !== 0) return fetched.status ?? 1
     }
 
     const result = spawn('cargo', ['nextest', 'run', ...args], {

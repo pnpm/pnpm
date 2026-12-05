@@ -81,11 +81,11 @@ test('fetches nothing for an offline run', () => {
   }
 })
 
-test('runs no tests when the fetch fails', () => {
+test('runs the tests when the fetch fails', () => {
   const { calls, spawn } = recordingSpawn(0, 101)
 
-  assert.equal(runRustTests([], { spawn, env: {} }), 101)
-  assert.equal(testRun(calls), undefined)
+  assert.equal(runRustTests([], { spawn, env: {} }), 0)
+  assert.notEqual(testRun(calls), undefined)
 })
 
 test('drops npm and pnpm configuration from the environment', () => {
