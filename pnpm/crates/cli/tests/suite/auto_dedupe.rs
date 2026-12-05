@@ -31,9 +31,7 @@ pub(crate) fn write_settings(workspace: &Path, settings: impl AsRef<str>) -> std
     let path = workspace.join("pnpm-workspace.yaml");
     let mut current: serde_json::Map<String, serde_json::Value> =
         serde_saphyr::from_str(&fs::read_to_string(&path)?).unwrap();
-    current.retain(|key, _| {
-        matches!(key.as_str(), "storeDir" | "cacheDir" | "enableGlobalVirtualStore")
-    });
+    current.retain(|key, _| matches!(key.as_str(), "storeDir" | "cacheDir" | "virtualStoreType"));
     let new: serde_json::Map<String, serde_json::Value> =
         serde_saphyr::from_str(settings.as_ref()).unwrap();
     current.extend(new);

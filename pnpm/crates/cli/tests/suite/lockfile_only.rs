@@ -561,7 +561,7 @@ fn write_registry_workspace(workspace: &Path, registry: &str) {
     fs::write(workspace.join(".npmrc"), format!("registry={registry}/\n")).expect("write .npmrc");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nenableGlobalVirtualStore: false\n",
+        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nvirtualStoreType: project\n",
     )
     .expect("write pnpm-workspace.yaml");
 }

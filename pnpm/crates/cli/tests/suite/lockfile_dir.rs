@@ -337,7 +337,7 @@ fn frozen_replay_resolves_local_overrides_from_the_custom_lockfile_dir() {
          lockfileDir: ..\n\
          storeDir: ../pacquet-store\n\
          cacheDir: ../pacquet-cache\n\
-         enableGlobalVirtualStore: false\n\
+         virtualStoreType: project\n\
          offline: true\n\
          overrides:\n  vendored: file:./vendored.tgz\n  linked: link:./linked\n",
     )

@@ -84,8 +84,9 @@ In `pnpm-workspace.yaml`, an omitted `read` or `write` is `true`.
 * Default: **false**
 * Type: **Boolean**
 
+Deprecated: remove this setting. If it is `true`, set [`sideEffectsCache: { write: false }`](#sideeffectscache) instead. pnpm 13 does not read `sideEffectsCacheReadonly`.
+
 Only use the side effects cache if present, do not create it for new packages.
-The older spelling of `sideEffectsCache: { read: true, write: false }`.
 
 ### sideEffectsCache.remote
 

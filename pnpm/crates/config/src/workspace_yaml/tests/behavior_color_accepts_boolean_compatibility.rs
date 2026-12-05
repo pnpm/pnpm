@@ -63,6 +63,49 @@ fn load_at_buckets_the_problem_keys() {
     assert_eq!(settings.key_issues.non_camel_case, ["store-dir"]);
 }
 
+/// A deprecated setting is reported in its own bucket, and only in its
+/// camelCase spelling, the one pnpm reads.
+#[test]
+fn load_at_buckets_deprecated_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(WORKSPACE_MANIFEST_FILENAME),
+        "dedupePeers: true\nupdateConfig:\n  ignoreDependencies: [foo]\ndedupe-peer-dependents: false\npackages:\n  - apps/*\n",
+    )
+    .unwrap();
+
+    let settings = WorkspaceSettings::load_at(dir.path())
+        .expect("load pnpm-workspace.yaml")
+        .expect("pnpm-workspace.yaml is present");
+
+    assert_eq!(settings.key_issues.deprecated, ["dedupePeers", "updateConfig"]);
+    assert_eq!(settings.key_issues.non_camel_case, ["dedupe-peer-dependents"]);
+}
+
+/// `pnpm deploy` writes `dedupePeerDependents: false` into every deployed
+/// project, so only `true` is reported.
+#[test]
+fn load_at_reports_dedupe_peer_dependents_only_when_true() {
+    for (value, reported) in [("false", false), ("true", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(WORKSPACE_MANIFEST_FILENAME),
+            format!("dedupePeerDependents: {value}\n"),
+        )
+        .unwrap();
+
+        let settings = WorkspaceSettings::load_at(dir.path())
+            .expect("load pnpm-workspace.yaml")
+            .expect("pnpm-workspace.yaml is present");
+
+        assert_eq!(
+            settings.key_issues.deprecated.contains(&"dedupePeerDependents".to_string()),
+            reported,
+            "dedupePeerDependents: {value}",
+        );
+    }
+}
+
 #[test]
 fn parses_and_applies_scope_from_yaml() {
     let settings: crate::MachineSettings = serde_saphyr::from_str("scope: '@my-org'\n").unwrap();

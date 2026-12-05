@@ -361,7 +361,7 @@ The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` 
 
 :::note
 
-[`virtualStoreType`](#virtualstoretype) is the canonical spelling of this setting: `enableGlobalVirtualStore: true` is `virtualStoreType: global`. Both work, and `virtualStoreType` wins when a project sets both.
+Deprecated: use [`virtualStoreType`](#virtualstoretype) instead. `enableGlobalVirtualStore: true` is `virtualStoreType: global`, and `false` is `virtualStoreType: project`. Both work, and `virtualStoreType` wins when a project sets both. pnpm 13 does not read `enableGlobalVirtualStore`.
 
 :::
 

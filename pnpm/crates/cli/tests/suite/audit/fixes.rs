@@ -4,10 +4,10 @@ use super::{
     advisory_response,
     assert_failure,
     assert_success,
-    audit_config_ignore_ghsas,
     audit_mock,
     fs,
     pnpm_cmd,
+    saved_ignored_ghsas,
     set_minimum_release_age,
     stderr,
     stdout,
@@ -492,7 +492,7 @@ fn audit_fix_ignore_prune_normalizes_ghsa_casing() {
     // Retained entries are rewritten to their canonical spelling regardless
     // of the casing the user originally ignored them with, and deduplicated,
     // the exact list must be just the one canonical, still-relevant id.
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
 }
 
@@ -522,7 +522,7 @@ fn audit_fix_ignore_prune_persists_canonical_form_even_when_nothing_is_removed()
 
     assert_success(&output);
     assert!(!stdout(&output).contains("unused ignored GHSA"));
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
 }
 
@@ -799,7 +799,7 @@ fn audit_fix_accepts_true_string() {
 }
 
 #[test]
-fn audit_ignore_writes_ghsa_to_audit_config() {
+fn audit_ignore_writes_ghsa_to_audit_ignore() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -826,7 +826,8 @@ fn audit_ignore_writes_ghsa_to_audit_config() {
     let manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
-        manifest.contains("auditConfig:") && manifest.contains("- GHSA-test-1111-2222"),
+        manifest.contains("audit:\n  ignore:\n    - GHSA-test-1111-2222")
+            && !manifest.contains("auditConfig"),
         "manifest should hold the ignored GHSA:\n{manifest}",
     );
     mock.assert();
@@ -893,7 +894,7 @@ fn audit_ignore_unfixable_ignores_advisories_whose_inferred_fix_was_never_publis
          All found vulnerabilities were already reviewed and decided to be ignored\n\
          1 ignored: 1 high\n",
     );
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
     packument_mock.assert();
 }
@@ -922,7 +923,7 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
         .expect("run pacquet audit --ignore-unfixable");
 
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(audit_config_ignore_ghsas(&workspace), Vec::<String>::new());
+    assert_eq!(saved_ignored_ghsas(&workspace), Vec::<String>::new());
     mock.assert();
     packument_mock.assert();
 }

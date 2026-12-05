@@ -1044,7 +1044,7 @@ fn saved_spec(dir: &Path, name: &str) -> Option<String> {
 /// directories, or they race every other test over the developer's real
 /// store.
 const HERMETIC_STORE_YAML: &str =
-    "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nenableGlobalVirtualStore: false\n";
+    "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nvirtualStoreType: project\n";
 
 fn write_json(path: &Path, value: &serde_json::Value) {
     std::fs::write(path, value.to_string()).expect("write manifest");

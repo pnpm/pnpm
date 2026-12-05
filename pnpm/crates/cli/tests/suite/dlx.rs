@@ -39,7 +39,7 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
     }
     std::fs::write(workspace.join("package.json"), r#"{"name":"project","private":true}"#)
         .expect("write nearest project manifest");
-    std::fs::write(workspace.join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: false\n")
+    std::fs::write(workspace.join("pnpm-workspace.yaml"), "virtualStoreType: project\n")
         .expect("write workspace config");
     std::fs::write(
         fixture.join("package.json"),

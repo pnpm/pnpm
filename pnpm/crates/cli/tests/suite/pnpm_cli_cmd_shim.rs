@@ -76,7 +76,7 @@ impl GlobalCli {
         fs::write(
             pnpm_home.join("pnpm-workspace.yaml"),
             format!(
-                "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n",
+                "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n",
                 root.path().join("store").display(),
                 root.path().join("cache").display(),
             ),

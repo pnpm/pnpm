@@ -26,7 +26,7 @@ fn external_virtual_store_packages_resolve_root_dependencies() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_workspace_yaml(
         &workspace,
-        "enableGlobalVirtualStore: false\nvirtualStoreDir: ../external-store\n",
+        "virtualStoreType: project\nvirtualStoreDir: ../external-store\n",
     );
     write_manifest(
         &workspace,

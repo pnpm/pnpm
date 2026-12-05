@@ -18,6 +18,8 @@ catalog:
 * Default: **false**
 * Type: **Boolean**
 
+Deprecated: use [`catalog.unused`](#catalogentries-and-catalogunused) instead, with the catalog's packages under `catalog.entries`. `catalogPrune: true` is `catalog.unused: prune`, and `false` is `catalog.unused: ignore`. pnpm 13 does not read `catalogPrune` or its older spelling, `cleanupUnusedCatalogs`.
+
 When set to `true`, pnpm will remove unused catalog entries during installation.
 
-`cleanupUnusedCatalogs` is the deprecated spelling of this setting and continues to work; when both are set, `catalogPrune` wins.
+When both `catalogPrune` and `cleanupUnusedCatalogs` are set, `catalogPrune` wins.

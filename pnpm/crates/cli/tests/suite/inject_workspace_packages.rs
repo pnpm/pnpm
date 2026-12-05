@@ -196,7 +196,7 @@ fn inject_workspace_packages_writes_file_resolutions_and_lockfile_setting() {
     // hoist target `node_modules/` (default `hoistPattern: ["*"]`
     // privately hoists every transitive to `<vs>/node_modules/`).
     // Empirically matches pnpm v11.4.0 with the same
-    // `enableGlobalVirtualStore: false` config, pnpm produces the
+    // `virtualStoreType: project` config, pnpm produces the
     // same nine entries on the equivalent fixture.
     let dot_pnpm = workspace.join("node_modules/.pnpm");
     let entries: Vec<String> = fs::read_dir(&dot_pnpm)

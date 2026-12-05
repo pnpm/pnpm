@@ -384,7 +384,7 @@ fn install_unpatched_sibling(root: &Path, extra_yaml: &str) -> String {
     let mut workspace_yaml = String::from(concat!(
         "storeDir: ../pacquet-store\n",
         "cacheDir: ../pacquet-cache\n",
-        "enableGlobalVirtualStore: false\n",
+        "virtualStoreType: project\n",
         "offline: true\n",
     ));
     workspace_yaml.push_str(extra_yaml);
