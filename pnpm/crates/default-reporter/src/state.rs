@@ -243,6 +243,8 @@ struct DisplayState {
     config_deps_slot: BlockSlot,
     lockfile_verification_slot: BlockSlot,
     exec_slot: BlockSlot,
+    /// The line of each lockfile directory resolving peer dependencies.
+    peer_resolution_slots: HashMap<String, BlockSlot>,
 }
 
 #[derive(Default)]
