@@ -166,7 +166,7 @@ fn apply_scenario_settings(manifest: &mut MinimalWorkspaceManifest, scenario: Be
         manifest.packages = Some(vec![".".to_string(), "packages/*".to_string()]);
     }
     if scenario.enables_gvs() {
-        manifest.enable_global_virtual_store = Some(true);
+        manifest.virtual_store_type = Some("global".to_string());
     }
     if scenario.store_only() {
         manifest.enable_modules_dir = Some(false);

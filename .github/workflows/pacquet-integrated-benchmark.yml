@@ -698,7 +698,7 @@ jobs:
         shell: bash
         # The layout pnpm 12 installs into by default, which no other
         # scenario measures — every `isolated-linker.*` fixture pins
-        # `enableGlobalVirtualStore: false`.
+        # `virtualStoreType: project`.
         #
         # Same frozen install as the isolated fresh-restore hot/hot
         # scenario, against the same warm cache and store, so the pair

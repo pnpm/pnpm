@@ -296,7 +296,7 @@ pub enum BenchmarkScenario {
     /// once per importer that reaches it (pnpm/pnpm#14906).
     #[value(name = "isolated-linker.linked-workspace-resolve.hot-cache.offline")]
     IsolatedLinkedWorkspaceResolveHotCacheOffline,
-    /// Frozen lockfile, hot cache + hot store, `enableGlobalVirtualStore: true` with a pre-warmed GVS.
+    /// Frozen lockfile, hot cache + hot store, `virtualStoreType: global` with a pre-warmed GVS.
     #[value(name = "gvs-linker.fresh-restore.hot-cache.hot-store")]
     GvsFreshRestoreHotCacheHotStore,
     /// Frozen repeat install of a populated injected workspace package with many small files.
@@ -538,7 +538,7 @@ impl BenchmarkScenario {
         }
     }
 
-    /// Whether this scenario requires `enableGlobalVirtualStore: true`
+    /// Whether this scenario requires `virtualStoreType: global`
     /// in the workspace manifest, and a pre-warm pass that primes the
     /// store before hyperfine's warmup runs.
     pub fn enables_gvs(self) -> bool {
