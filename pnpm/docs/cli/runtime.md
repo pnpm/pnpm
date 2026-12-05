@@ -1,7 +1,7 @@
 ---
 id: runtime
 title: "pnpm runtime <cmd>"
----
+---pnpm runtime set node 22 -g
 
 Manage runtimes.
 
