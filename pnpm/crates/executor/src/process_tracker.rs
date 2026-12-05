@@ -166,18 +166,8 @@ impl ProcessTracker {
             );
             executions
         };
-        self.stop(executions);
+        stop_executions(&self.state, executions);
         true
-    }
-
-    /// Stop `executions` the way the cancellation stops every task.
-    fn stop(&self, executions: Vec<(usize, RunningExecution)>) {
-        #[cfg(unix)]
-        grace::stop_gracefully(&self.state, executions);
-        #[cfg(not(unix))]
-        for (_, execution) in executions {
-            execution.stop();
-        }
     }
 
     #[must_use]
@@ -214,9 +204,22 @@ impl ProcessTracker {
             "register",
         );
         if cancelled {
-            self.stop(vec![(id, execution)]);
+            stop_executions(&self.state, vec![(id, execution)]);
         }
         Registration { tracker: self, id }
+    }
+}
+
+/// Stop `executions` the way a cancellation stops every task.
+#[cfg(unix)]
+fn stop_executions(state: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, RunningExecution)>) {
+    grace::stop_gracefully(state, executions);
+}
+
+#[cfg(not(unix))]
+fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, RunningExecution)>) {
+    for (_, execution) in executions {
+        execution.stop();
     }
 }
 
