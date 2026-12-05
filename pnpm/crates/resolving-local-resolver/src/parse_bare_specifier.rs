@@ -203,8 +203,8 @@ fn fetched_and_normalized(spec: &str, project_dir: &Path, protocol: &str) -> (Pa
     if strip_tilde_prefix(spec).is_some() || is_absolute_specifier(spec) {
         let verbatim = format!("{protocol}{spec}");
         let resolved = format!("{protocol}{}", forward_slashes(fetched.display().to_string()));
-        let recorded = if normalize_specifier(&verbatim) == spec
-            || !reads_back(&resolved, project_dir, &fetched)
+        let recorded = if reads_back(&verbatim, spec, project_dir)
+            || !reads_back(&resolved, spec, project_dir)
         {
             verbatim
         } else {
@@ -230,15 +230,14 @@ pub fn local_path_save_specifier(
     project_dir: &Path,
 ) -> Option<String> {
     let spec = parse_local_path(wanted, project_dir, project_dir, ParseOptions::default())?;
-    let fetched = lexical_normalize(&project_dir.join(&spec.fetch_spec));
-    reads_back(&spec.normalized_bare_specifier, project_dir, &fetched)
+    reads_back(&spec.normalized_bare_specifier, &wanted.bare_specifier, project_dir)
         .then_some(spec.normalized_bare_specifier)
 }
 
-/// Whether `recorded`, read in `project_dir`, names `path` again.
-fn reads_back(recorded: &str, project_dir: &Path, path: &Path) -> bool {
-    let read = resolve_normalized_spec(&normalize_specifier(recorded), project_dir);
-    lexical_normalize(&read) == lexical_normalize(path)
+/// Whether `recorded` and `spec` name the same path when the project in
+/// `project_dir` declares them.
+fn reads_back(recorded: &str, spec: &str, project_dir: &Path) -> bool {
+    local_spec_path(recorded, project_dir) == local_spec_path(spec, project_dir)
 }
 
 /// The path a local specifier names when the project in `project_dir`

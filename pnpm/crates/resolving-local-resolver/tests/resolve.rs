@@ -1122,3 +1122,25 @@ fn saved_absolute_path_reads_back_as_the_same_path() {
     assert_eq!(saved("/.hidden/lib"), None);
     assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
 }
+
+/// The round trip compares like with like for a relative project directory.
+#[test]
+fn saved_path_reads_back_in_a_relative_project_directory() {
+    let wanted = WantedLocalDependency { bare_specifier: "foo/bar".to_string(), injected: false };
+    assert_eq!(
+        local_path_save_specifier(&wanted, Path::new("project")).as_deref(),
+        Some("link:foo/bar"),
+    );
+}
+
+/// A rooted path without a drive takes the project's drive on both sides of
+/// the round trip.
+#[cfg(windows)]
+#[test]
+fn saved_rooted_path_reads_back_under_a_drive_qualified_project() {
+    let wanted = WantedLocalDependency { bare_specifier: "/vendor".to_string(), injected: false };
+    assert_eq!(
+        local_path_save_specifier(&wanted, Path::new(r"C:\project")).as_deref(),
+        Some("link:/vendor"),
+    );
+}
