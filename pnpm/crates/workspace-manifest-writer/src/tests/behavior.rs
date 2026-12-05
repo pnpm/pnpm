@@ -708,8 +708,6 @@ fn delete_unset_field_is_noop() {
 }
 
 /// pnpm scaffolds undecided entries with a multi-word plain scalar.
-/// Recording a decision removes that legacy placeholder before writing the
-/// permission.
 #[test]
 fn allow_builds_migrates_a_multi_word_placeholder_value() {
     let out = run_allow_builds(

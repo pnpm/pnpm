@@ -139,8 +139,7 @@ candidate when it also passes [`permissions`](#permissions) or the deprecated
 here does not review its build scripts for you. Under the default
 [`strictDepBuilds`](#strictdepbuilds) an install still fails with
 `ERR_PNPM_IGNORED_BUILDS` when it reaches a build nobody has ruled on, and a
-package denied with `build: false` in `permissions` or `false` in `allowBuilds` is never built, from the cache or
-otherwise.
+package whose build is denied is never built, from the cache or otherwise.
 
 The organization and the trust material are set under
 [`remoteCache`](#remotecache). They can also be set under
@@ -557,7 +556,7 @@ A `skills` list names the only skills of the package that pnpm links, and a skil
 
 `false` records a denial, so the package is not offered for approval again. [`pnpm approve`](../cli/permissions.md) writes these entries.
 
-New build decisions are written to `permissions`. Existing `allowBuilds` entries remain active until a new decision is saved for that package. pnpm then moves that entry to `permissions` and leaves the other entries in `allowBuilds`. Older pnpm versions do not read build decisions from `permissions`.
+New build decisions are written to `permissions`. Existing `allowBuilds` entries remain active until a new decision is saved for that package. pnpm then moves that entry to `permissions` and leaves the other entries in `allowBuilds`. pnpm before v12.11.0 does not read build decisions from `permissions`.
 
 #### permissions.rules and permissions.unused
 
@@ -604,7 +603,7 @@ An empty list turns agent skills off. pnpm stops offering them for approval and 
 * Default: **false**
 * Type: **Boolean**
 
-If set to `true`, all build scripts (e.g. `preinstall`, `install`, `postinstall`) from dependencies will run automatically, without requiring approval. A package whose build is denied, by `false` in [`allowBuilds`](#allowbuilds) or `build: false` in [`permissions`](#permissions), is still blocked, so this setting allows every build except the denied ones. A package's `permissions` entry outranks its `allowBuilds` entry.
+If set to `true`, all build scripts (e.g. `preinstall`, `install`, `postinstall`) from dependencies will run automatically, without requiring approval. A package whose build is denied is still blocked, so this setting allows every build except the denied ones. A package's [`permissions`](#permissions) entry outranks its [`allowBuilds`](#allowbuilds) entry.
 
 :::warning
 

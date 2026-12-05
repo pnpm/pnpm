@@ -256,3 +256,24 @@ fn a_path_set_on_an_included_file_keeps_meaning_what_it_means_in_the_root() {
         "nodeLinker: hoisted\nstoreDir: ../store\n",
     );
 }
+
+#[test]
+fn a_build_decision_in_a_file_restricted_to_allow_builds_survives_a_reload() {
+    let dir = TempDir::new().expect("temp dir");
+    let root = "include:\n  ./security.yaml: [allowBuilds]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).expect("seed root");
+    fs::write(dir.path().join("security.yaml"), "allowBuilds:\n  esbuild: false\n  sharp: true\n")
+        .expect("seed include");
+    set_allow_builds(dir.path(), [("esbuild", true)]).expect("set");
+    assert_eq!(
+        read(dir.path(), "security.yaml"),
+        "allowBuilds:\n  sharp: true\npermissions:\n  esbuild:\n    build: true\n",
+    );
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+    let merged = pnpm_workspace::read_workspace_manifest_document(dir.path())
+        .expect("reload")
+        .expect("manifest")
+        .text;
+    let merged: yaml_serde::Value = yaml_serde::from_str(&merged).expect("parse merged settings");
+    assert_eq!(merged["permissions"]["esbuild"]["build"], yaml_serde::Value::Bool(true));
+}
