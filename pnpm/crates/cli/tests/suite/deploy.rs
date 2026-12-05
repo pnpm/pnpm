@@ -225,7 +225,7 @@ fn deployed_project_gets_no_deprecation_warning() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -237,7 +237,7 @@ fn deployed_project_gets_no_deprecation_warning() {
             "deploy wrote the default {key}:\n{workspace_manifest}",
         );
     }
-    let output = pacquet_cmd(&deploy_dir)
+    let output = pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .output()
         .unwrap();
