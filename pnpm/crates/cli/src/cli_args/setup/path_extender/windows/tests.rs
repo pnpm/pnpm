@@ -1,7 +1,7 @@
 //! Unit tests for the pure pieces of the Windows registry path-extender:
 //! the `reg query` line parser, the code-page number extraction, and the
 //! before/after report rendering. The registry-mutating commands need a real
-//! Windows host and are exercised by `pacquet setup` end to end there.
+//! Windows host and are exercised by `pnpm setup` end to end there.
 
 use super::{
     AddDirToEnvPathOpts,

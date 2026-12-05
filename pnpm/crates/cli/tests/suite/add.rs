@@ -41,7 +41,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-fn exec_pacquet_in_temp_cwd<Args>(args: Args) -> (TempDir, PathBuf, AddMockedRegistry)
+fn exec_pnpm_in_temp_cwd<Args>(args: Args) -> (TempDir, PathBuf, AddMockedRegistry)
 where
     Args: IntoIterator,
     Args::Item: AsRef<OsStr>,
@@ -257,7 +257,7 @@ fn add_denies_a_build_with_the_negation_prefix() {
 #[test]
 fn should_install_all_dependencies() {
     let (root, workspace, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin-parent"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin-parent"]);
 
     eprintln!("Directory list");
     insta::assert_debug_snapshot!(get_all_folders(&workspace));
@@ -292,7 +292,7 @@ fn should_install_all_dependencies() {
 #[cfg(unix)]
 pub fn should_symlink_correctly() {
     let (root, workspace, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin-parent"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin-parent"]);
 
     eprintln!("Directory list");
     insta::assert_debug_snapshot!(get_all_folders(&workspace));
@@ -332,7 +332,7 @@ pub fn should_symlink_correctly() {
 
 #[test]
 fn should_add_to_package_json() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin"]);
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin"]);
     let file = PackageManifest::from_path(dir.join("package.json")).unwrap();
     eprintln!("Ensure @pnpm.e2e/hello-world-js-bin is added to package.json#dependencies");
     assert!(
@@ -614,7 +614,7 @@ fn add_existing_dependency_ignores_pin_from_peer_range() {
 /// ordinary dependency and must still be installed.
 #[test]
 fn add_aliasing_a_package_manager_name_installs_the_aliased_package() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "yarn@npm:@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0",
         "--lockfile-only",
@@ -657,7 +657,7 @@ fn add_registry_tarball_url_is_kept_verbatim() {
 #[test]
 fn should_add_dev_dependency() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-dev"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-dev"]);
     let file = PackageManifest::from_path(dir.join("package.json")).unwrap();
     eprintln!("Ensure @pnpm.e2e/hello-world-js-bin is added to package.json#devDependencies");
     assert!(
@@ -670,7 +670,7 @@ fn should_add_dev_dependency() {
 #[test]
 fn should_add_peer_dependency() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-peer"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-peer"]);
     let file = PackageManifest::from_path(dir.join("package.json")).unwrap();
     eprintln!("Ensure @pnpm.e2e/hello-world-js-bin is added to package.json#devDependencies");
     assert!(
@@ -694,7 +694,7 @@ fn should_add_peer_dependency() {
 #[test]
 fn add_materializes_transitive_optional_dependencies() {
     let (root, workspace, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/pkg-with-good-optional"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/pkg-with-good-optional"]);
 
     let virtual_store = workspace.join("node_modules").join(".pnpm");
     assert!(
@@ -871,7 +871,7 @@ fn add_accepts_lowercase_save_aliases() {
 #[test]
 fn add_keeps_entries_of_other_dependency_groups() {
     let (root, workspace, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "--save-dev", "@pnpm.e2e/hello-world-js-bin"]);
+        exec_pnpm_in_temp_cwd(["add", "--save-dev", "@pnpm.e2e/hello-world-js-bin"]);
 
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")

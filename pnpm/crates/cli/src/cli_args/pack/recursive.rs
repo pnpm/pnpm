@@ -199,7 +199,7 @@ fn render_recursive_pack(
 ) -> miette::Result<String> {
     if packed.is_empty() {
         tracing::info!(
-            target: "pacquet::pack",
+            target: "pnpm::pack",
             prefix = %dir.display(),
             "There are no packages that should be packed",
         );

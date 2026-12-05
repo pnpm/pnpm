@@ -5,7 +5,7 @@ exclude = ["vendor/tar", "vendor/deno_task_shell"]
 
 [workspace.package]
 authors = ["Yagiz Nizipli <yagiz@nizipli.com"]
-description = "Pacquet"
+description = "pnpm"
 edition = "2024"
 homepage = "https://pnpm.io"
 keywords = ["nodejs", "package", "manager", "pnpm", "npm"]
@@ -548,7 +548,7 @@ strip = false
 [profile.release-debug.package.pnpr]
 strip = false
 
-# Profile for the Node.js NAPI addon (`pacquet-node-api`, a cdylib loaded
+# Profile for the Node.js NAPI addon (`pnpm-napi`, a cdylib loaded
 # into a host `node` process). The `release` profile above uses
 # `panic = "abort"`, which would abort the entire host process on any Rust
 # panic that unwinds to the FFI boundary. napi-rs catches unwinding panics

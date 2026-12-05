@@ -6,7 +6,7 @@
 use crate::_utils::{
     ManifestDeps,
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_manifest,
     write_project_manifest,
 };
@@ -71,7 +71,7 @@ fn assert_frozen_replay_installs_local_overrides(target_dir: &str) {
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read(&lockfile_path).expect("read generated lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -136,7 +136,7 @@ fn assert_exec_content_check_accepts_link_override(custom_lockfile_dir: bool) {
     let lockfile = fs::read(&lockfile_path).expect("read generated lockfile");
     bump_mtime(&workspace.join("packages/nested/a/package.json"));
 
-    pacquet_in(&workspace.join("packages/nested/a"))
+    pnpm_in(&workspace.join("packages/nested/a"))
         .with_args(["exec", "node", "-p", "require('linked/package.json').version"])
         .assert()
         .success()

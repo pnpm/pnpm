@@ -121,7 +121,7 @@ pub enum LogEvent {
     /// presence-tagged shapes per pnpm's union: `initial` (emitted
     /// once at install start with the on-disk manifest) and
     /// `updated` (emitted after the manifest is rewritten, e.g.
-    /// `pacquet add` saves a new dependency entry).
+    /// `pnpm add` saves a new dependency entry).
     #[serde(rename = "pnpm:package-manifest")]
     PackageManifest(PackageManifestLog),
 

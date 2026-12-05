@@ -269,7 +269,7 @@ impl StoreIndex {
             Ok(index) => index,
             Err(error) => {
                 tracing::warn!(
-                    target: "pacquet::store_index",
+                    target: "pnpm::store_index",
                     ?error,
                     "store-index open task failed; continuing without a shared cache index",
                 );

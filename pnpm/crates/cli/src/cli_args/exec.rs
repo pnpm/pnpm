@@ -60,7 +60,7 @@ pub struct ExecArgs {
     pub workspace: crate::cli_args::recursive::RecursiveExecutionArgs,
 }
 
-/// Errors from `pacquet exec`.
+/// Errors from `pnpm exec`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum ExecError {

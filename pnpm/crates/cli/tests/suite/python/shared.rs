@@ -7,7 +7,7 @@ use super::{
     serve_backends,
     wheel,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use std::{
@@ -64,7 +64,7 @@ async fn members_of_a_shared_workspace_install_into_one_environment() {
     )
     .unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -82,14 +82,14 @@ async fn members_of_a_shared_workspace_install_into_one_environment() {
         .assert()
         .success()
         .stdout(line("workspace lib workspace app"));
-    pacquet_in(&app)
+    pnpm_in(&app)
         .with_args(["exec", "python", "-c", "import alpha, app; print(app.MARKER)"])
         .assert()
         .success()
         .stdout(line("workspace app"));
 
     pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -119,7 +119,7 @@ async fn members_that_cannot_be_installed_together_are_refused() {
     // canonical one where the temporary directory is reached through a link.
     let packages = dunce::canonicalize(root.path()).unwrap().join("packages");
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         &format!(
             "cannot be installed together: {} requires `alpha==1.0` and {} requires `alpha==2.0`, \
              and no version of alpha the index offers satisfies both",
@@ -138,7 +138,7 @@ async fn members_that_cannot_be_installed_together_are_refused() {
     );
     python_project(&root.path().join("packages/b"), "b", "dependencies = ['alpha==1.0']");
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         &format!(
             "{} requires `alpha==1.0` and {} requires `alpha==2.0`",
             packages.join("b").display(),
@@ -158,7 +158,7 @@ async fn selecting_one_member_installs_the_environment_they_share() {
     python_project(&root.path().join("packages/a"), "a", "dependencies = ['alpha']");
     python_project(&root.path().join("packages/b"), "b", "dependencies = ['beta']");
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "a", "--fail-if-no-match"])
         .assert()
         .success();
@@ -186,7 +186,7 @@ async fn adding_to_a_member_updates_its_manifest_and_the_shared_lockfile() {
     fs::create_dir(&worker).unwrap();
     fs::write(worker.join("requirements.txt"), "beta>=1").unwrap();
 
-    pacquet_in(&root.path().join("packages/b"))
+    pnpm_in(&root.path().join("packages/b"))
         .with_args(["add", "pypi:gamma"])
         .assert()
         .success();
@@ -218,7 +218,7 @@ async fn adding_to_a_member_updates_its_manifest_and_the_shared_lockfile() {
         &[("1.0", wheel("beta", "1.0", "", &[])), ("2.0", wheel("beta", "2.0", "", &[]))],
     )
     .await;
-    pacquet_in(&root.path().join("packages/b"))
+    pnpm_in(&root.path().join("packages/b"))
         .with_args(["update", "pypi:gamma"])
         .assert()
         .success();
@@ -227,7 +227,7 @@ async fn adding_to_a_member_updates_its_manifest_and_the_shared_lockfile() {
         .assert()
         .success();
     assert_eq!(fs::read_to_string(worker.join("requirements.txt")).unwrap(), "beta>=1");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -252,7 +252,7 @@ async fn a_shared_member_with_dynamic_metadata_is_prepared_with_the_shared_inter
     )
     .unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -322,7 +322,7 @@ async fn a_shared_members_metadata_is_prepared_with_the_interpreter_the_root_ask
     logging_shim(&shims, "python3.11", "3.11.9", &log);
     logging_shim(&shims, "python3.12", "3.12.7", &log);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .with_env("PATH", format!("{}:{}", shims.display(), std::env::var("PATH").unwrap()))
         .assert()
@@ -378,7 +378,7 @@ async fn an_add_outside_the_declared_workspace_reads_the_project_alone() {
     }
     let outside = root.path().join("tools/x");
 
-    pacquet_in(&outside)
+    pnpm_in(&outside)
         .with_args(["add", "pypi:alpha"])
         .assert()
         .success();
@@ -392,7 +392,7 @@ async fn an_add_outside_the_declared_workspace_reads_the_project_alone() {
             .exists(),
         "the workspace was not installed",
     );
-    pacquet_in(&root.path().join("api/providers/good"))
+    pnpm_in(&root.path().join("api/providers/good"))
         .with_args(["add", "pypi:alpha"])
         .assert()
         .failure();
@@ -419,7 +419,7 @@ async fn update_at_a_virtual_shared_workspace_root_updates_member_manifests_and_
     );
     python_project(&root.path().join("packages/app"), "app", "dependencies = ['lib>=0.1.0']");
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -441,7 +441,7 @@ async fn update_at_a_virtual_shared_workspace_root_updates_member_manifests_and_
     )
     .await;
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "pypi:alpha"])
         .assert()
         .success();
@@ -456,7 +456,7 @@ async fn update_at_a_virtual_shared_workspace_root_updates_member_manifests_and_
         .assert()
         .success();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("update")
         .assert()
         .success();
@@ -472,7 +472,7 @@ async fn update_at_a_virtual_shared_workspace_root_updates_member_manifests_and_
         .assert()
         .success();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "--latest", "pypi:alpha"])
         .assert()
         .success();
@@ -482,13 +482,13 @@ async fn update_at_a_virtual_shared_workspace_root_updates_member_manifests_and_
         .with_args(["-c", "import alpha; assert alpha.VERSION == '2.0'"])
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
 
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["update", "pypi:missing"]),
+        &mut pnpm_in(root.path()).with_args(["update", "pypi:missing"]),
         "package missing is not a declared dependency in pyproject.toml",
     );
 }

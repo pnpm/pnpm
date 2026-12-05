@@ -3,7 +3,7 @@
 
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -40,7 +40,7 @@ fn every_install_puts_a_members_dependencies_in_its_own_nested_modules_dir() {
         assert!(workspace.join("www/modules/.pnpm").is_dir(), "{install}: no virtual store");
     };
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -48,7 +48,7 @@ fn every_install_puts_a_members_dependencies_in_its_own_nested_modules_dir() {
 
     fs::remove_dir_all(workspace.join("www")).expect("remove www");
     fs::remove_dir_all(member.join("www")).expect("remove member www");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -63,7 +63,7 @@ fn bin_prints_the_whole_nested_modules_dir() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "modulesDir: www/modules\n")
         .expect("write pnpm-workspace.yaml");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("bin")
         .output()
         .expect("run pnpm bin");

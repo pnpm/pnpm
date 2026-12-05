@@ -6,7 +6,7 @@
 
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -43,7 +43,7 @@ fn bins_in_a_custom_modules_dir_load_plugins_installed_in_it() {
         }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -52,7 +52,7 @@ fn bins_in_a_custom_modules_dir_load_plugins_installed_in_it() {
         r#"{"plugin":"plugin loaded","isPositive":"3.1.0","ownIsPositive":"1.0.0"}"#,
     );
     for args in [["run", "lint"], ["exec", "tool"]] {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(args)
             .output()
             .expect("run pnpm");
@@ -65,7 +65,7 @@ fn bins_in_a_custom_modules_dir_load_plugins_installed_in_it() {
     }
 
     fs::remove_dir_all(workspace.join("vendor")).expect("remove vendor");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -91,14 +91,14 @@ fn bins_in_a_custom_modules_dir_are_relinked_when_extend_node_path_changes() {
         &serde_json::json!({ "dependencies": { "plugin": "file:plugin", "tool": "file:tool" } }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert_plugin_not_found(&run_tool(&workspace));
 
     set_extend_node_path(&workspace, "false", "true");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -108,7 +108,7 @@ fn bins_in_a_custom_modules_dir_are_relinked_when_extend_node_path_changes() {
     );
 
     set_extend_node_path(&workspace, "true", "false");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -142,7 +142,7 @@ fn bins_of_every_project_load_plugins_only_from_that_projects_modules_dir() {
         }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -177,7 +177,7 @@ fn project_lifecycle_scripts_run_bins_from_its_custom_modules_dir() {
         }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -245,7 +245,7 @@ fn assert_symlinked_bins_load_plugins_per_project(
         );
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -276,7 +276,7 @@ fn assert_symlinked_bins_load_plugins_per_project(
         .output()
         .expect("run the bin");
     assert_eq!(String::from_utf8_lossy(&direct.stdout).trim_end(), "project-2: missing");
-    pacquet_in(&workspace.join("project-2"))
+    pnpm_in(&workspace.join("project-2"))
         .with_args(["version", "patch", "--no-git-checks"])
         .assert()
         .success();
@@ -335,7 +335,7 @@ fn run_probe_in_single_project<const COMMANDS: usize>(
         }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -350,7 +350,7 @@ fn run_probe_in_single_project<const COMMANDS: usize>(
 }
 
 fn probe_stdout(dir: &Path, args: &[&str]) -> String {
-    let output = pacquet_in(dir)
+    let output = pnpm_in(dir)
         .with_args(args)
         .output()
         .expect("run pnpm");
@@ -462,7 +462,7 @@ fn development_preinstall_hooks_give_installed_tools_their_custom_modules_dir() 
         "dependencies": { "plugin": "file:plugin", "tool": "file:tool" },
     });
     write_manifest(&workspace, &manifest);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -470,7 +470,7 @@ fn development_preinstall_hooks_give_installed_tools_their_custom_modules_dir() 
         "pnpm:devPreinstall": "tool > preinstall-output.txt",
     });
     write_manifest(&workspace, &manifest);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -511,7 +511,7 @@ fn the_hoisted_linker_installs_into_a_custom_modules_dir() {
     };
 
     for args in [&["install"][..], &["install", "--frozen-lockfile"]] {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -548,7 +548,7 @@ fn repeat_install_rewrites_registry_bins_when_extend_node_path_changes() {
         &serde_json::json!({ "dependencies": { "@pnpm.e2e/hello-world-js-bin": "1.0.0" } }),
     );
     let install = |env_value: Option<&str>| {
-        let mut command = pacquet_in(&workspace).with_arg("install");
+        let mut command = pnpm_in(&workspace).with_arg("install");
         if let Some(value) = env_value {
             command = command.with_env("PNPM_CONFIG_EXTEND_NODE_PATH", value);
         }
@@ -662,7 +662,7 @@ fn install_with_modules_dir_outside_the_project(linker: &str, setting: ModulesDi
 
     for args in [&["install"][..], &["install", "--frozen-lockfile"]] {
         let context = format!("{linker} {setting:?} {args:?}");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -676,12 +676,12 @@ fn install_with_modules_dir_outside_the_project(linker: &str, setting: ModulesDi
     }
 
     let context = format!("{linker} {setting:?} removal");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     write_manifests(IsPositive::Removed);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -790,7 +790,7 @@ fn link_with_modules_dir_outside_the_project(
 
     for args in [&["install"][..], &["install", "--frozen-lockfile"]] {
         let context = format!("{linker} {setting:?} {links:?} {args:?}");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -801,7 +801,7 @@ fn link_with_modules_dir_outside_the_project(
     }
 
     let context = format!("{linker} {setting:?} {links:?} --prod");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--prod"])
         .assert()
         .success();
@@ -831,7 +831,7 @@ fn the_loaded_linker_links_bins_into_a_modules_dir_outside_the_project() {
             }),
         );
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -879,7 +879,7 @@ fn commands_find_each_projects_modules_dir_outside_the_project() {
                 }),
             );
         }
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -906,7 +906,7 @@ fn assert_commands_use(dir: &Path, modules_dir: &Path, command: &str, setting: M
         "{context}",
     );
     for args in [&["run", "greet"][..], &["exec", command]] {
-        pacquet_in(dir)
+        pnpm_in(dir)
             .with_args(args)
             .assert()
             .success();

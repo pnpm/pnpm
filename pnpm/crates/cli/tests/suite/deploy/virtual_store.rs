@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_project,
     write_workspace,
 };
@@ -57,7 +57,7 @@ fn shared_lockfile_deploy_resolves_virtual_store_dir_against_the_deploy_dir() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -88,7 +88,7 @@ fn legacy_deploy_resolves_virtual_store_dir_against_the_deploy_dir() {
     write_app_with_foo(&workspace);
     append_workspace_yaml_key(&workspace, "virtualStoreDir", "node_modules/.custom");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "deploy"])
         .assert()
         .success();
@@ -122,7 +122,7 @@ fn deploy_keeps_the_default_virtual_store_when_virtual_store_dir_names_the_globa
     .unwrap();
     append_workspace_yaml_key(&workspace, "virtualStoreDir", "global-virtual-store");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "deploy"])
         .assert()
         .success();
@@ -158,7 +158,7 @@ fn deploy_keeps_the_default_virtual_store_when_virtual_store_dir_is_absolute() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();

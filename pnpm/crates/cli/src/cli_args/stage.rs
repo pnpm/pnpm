@@ -1,4 +1,4 @@
-//! `pacquet stage`: stage packages for publishing, deferring
+//! `pnpm stage`: stage packages for publishing, deferring
 //! proof-of-presence (2FA) approval to a later point in time.
 //!
 //! `stage publish` runs the regular publish pipeline (packing, lifecycle

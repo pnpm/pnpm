@@ -291,7 +291,7 @@ pub(super) fn announce_import<Reporter: self::Reporter>(
         prefix: workspace.prefix.clone(),
         stage: Stage::ImportingStarted,
     }));
-    tracing::info!(target: "pacquet::install", "Start all");
+    tracing::info!(target: "pnpm::install", "Start all");
     Ok(root_preinstall_ran)
 }
 /// What the frozen-vs-fresh dispatch decides on.
@@ -464,7 +464,7 @@ pub(super) async fn auto_frozen_path(
         }
         Err(error @ (FreshnessCheckError::Stale(_) | FreshnessCheckError::NoImporter { .. })) => {
             tracing::info!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 reason = %error,
                 "lockfile not usable as-is; falling through to a fresh resolve",
             );

@@ -74,7 +74,7 @@ pub struct UpdateProjectManifestOptions<'a> {
 /// against the exact request rather than a pairing reconstructed by alias,
 /// specifier shape, or array position. This keeps a failed optional update from
 /// rewriting an unrelated dependency and lets aliasless selectors
-/// (`pacquet add ./local`, `jsr:@x/y`, a bare
+/// (`pnpm add ./local`, `jsr:@x/y`, a bare
 /// `owner/repo#sha`, a GitHub URL) be saved even when they resolve to an alias
 /// already present in the manifest. A wanted dep flagged `update_spec` that
 /// resolved to nothing is re-saved with no specifier, so it keeps its existing

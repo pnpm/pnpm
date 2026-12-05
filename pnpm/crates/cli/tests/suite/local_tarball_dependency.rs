@@ -890,7 +890,7 @@ fn adding_package_succeeds_after_deleting_local_tarball_source() {
     fs::remove_file(&tarball_path).expect("delete local tarball");
     assert!(!tarball_path.exists());
 
-    let add_cmd = crate::_utils::pacquet_in(&workspace);
+    let add_cmd = crate::_utils::pnpm_in(&workspace);
     add_cmd
         .with_args(["add", "ms"])
         .assert()
@@ -968,7 +968,7 @@ fn install_re_resolves_a_local_tarball_replaced_at_the_same_path() {
             assert_eq!(index, "module.exports = 'second'\n", "{context}");
         };
 
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -978,7 +978,7 @@ fn install_re_resolves_a_local_tarball_replaced_at_the_same_path() {
         assert!(lockfile.contains("version: 1.0.1"), "the lockfile must record 1.0.1:\n{lockfile}");
 
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .success();
@@ -1022,7 +1022,7 @@ fn install_keeps_a_deleted_local_tarball_installed() {
     fs::remove_file(workspace.join("pkg-from-tarball.tgz")).expect("delete local tarball");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();

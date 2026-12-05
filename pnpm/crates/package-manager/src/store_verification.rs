@@ -119,7 +119,7 @@ impl StoreVerification {
             Ok(keys) => Some(StoreVerified { keys: Arc::new(keys), files: started.files }),
             Err(error) => {
                 tracing::warn!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     ?error,
                     "early store verification failed; the store fetch verifies the rows itself",
                 );

@@ -5,7 +5,7 @@ use super::{
     Lockfile,
     PkgName,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_ambiguous_peer_workspace,
     write_peer_workspace,
     write_project,
@@ -60,7 +60,7 @@ fn check_linked_workspace_peer(declaration: PeerDeclaration) {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -110,7 +110,7 @@ fn shared_lockfile_deploy_binds_the_peer_of_a_workspace_package_linked_from_its_
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -162,7 +162,7 @@ fn shared_lockfile_deploy_binds_a_singleton_peer_outside_the_declared_range() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -225,7 +225,7 @@ fn shared_lockfile_deploy_refuses_a_linked_workspace_package_with_an_ambiguous_p
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .output()
@@ -287,7 +287,7 @@ fn injected_workspace_deploy_binds_the_peer_of_a_deduped_workspace_package() {
         &workspace_lockfile.importers["packages/app"].dependencies.as_ref().unwrap()[&lib].version;
     assert_eq!(lib_version.to_string(), "link:../lib");
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -365,7 +365,7 @@ fn injected_workspace_deploy_ignores_external_dev_links_of_linked_workspace_pack
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -399,7 +399,7 @@ fn an_override_collapsing_the_peer_unblocks_a_non_injected_deploy() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -450,7 +450,7 @@ fn shared_lockfile_deploy_keeps_an_optional_peer_optional() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -512,7 +512,7 @@ fn shared_lockfile_deploy_does_not_resurrect_an_excluded_optional_peer() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--no-optional"])
         .with_arg(&deploy_dir)
         .assert()
@@ -559,7 +559,7 @@ fn deploy_records_the_peers_a_workspace_package_declares() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -578,7 +578,7 @@ fn deploy_records_the_peers_a_workspace_package_declares() {
     );
     fs::copy(workspace.join(".npmrc"), deploy_dir.join(".npmrc")).unwrap();
     fs::remove_dir_all(deploy_dir.join("node_modules")).unwrap();
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

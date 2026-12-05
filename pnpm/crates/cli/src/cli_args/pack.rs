@@ -1,4 +1,4 @@
-//! `pacquet pack`: create a tarball from a package.
+//! `pnpm pack`: create a tarball from a package.
 //!
 //! The single-project work lives in [`pnpm_pack::api`]; this module
 //! maps the resolved [`Config`] and CLI flags onto

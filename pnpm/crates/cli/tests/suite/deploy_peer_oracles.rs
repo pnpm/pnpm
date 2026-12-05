@@ -4,7 +4,7 @@ use crate::_utils::{
     TreeView,
     WorkspaceFixture,
     assert_success,
-    pacquet_in,
+    pnpm_in,
     read_manifest,
     resolve_node_modules_package,
     write_manifest_value,
@@ -327,7 +327,7 @@ fn check_frozen_deploy(fixture: &WorkspaceFixture, deployed: &Path, expected_pee
 }
 
 fn frozen_install_deployed(fixture: &WorkspaceFixture, deployed: &Path) -> Output {
-    pacquet_in(deployed)
+    pnpm_in(deployed)
         .with_env("PNPM_CONFIG_REGISTRY", fixture.registry.mock_instance.url())
         .with_env("PNPM_CONFIG_STORE_DIR", &fixture.registry.store_dir)
         .with_env("PNPM_CONFIG_CACHE_DIR", &fixture.registry.cache_dir)

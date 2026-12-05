@@ -2,7 +2,7 @@ mod oidc;
 
 use crate::_utils::{
     init_registry_workspace,
-    pacquet_in,
+    pnpm_in,
 };
 use command_extra::CommandExtra;
 use mockito::Matcher;
@@ -40,7 +40,7 @@ fn run_dist_tag_command(
     command: &str,
     args: &[&str],
 ) -> std::process::Output {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg(command)
@@ -336,7 +336,7 @@ fn ls_redacts_registry_credentials_on_network_error() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = configure(root.path(), &workspace, "http://127.0.0.1:1/", "");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_env("PNPM_CONFIG_FETCH_TIMEOUT", "100")
         .with_arg("--npmrc-auth-file")

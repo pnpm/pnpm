@@ -187,7 +187,7 @@ fn exec_does_not_resolve_node_from_project_bin() {
     drop(root);
 }
 
-/// `pacquet exec <command>` resolves the command against the project's
+/// `pnpm exec <command>` resolves the command against the project's
 /// `node_modules/.bin` directory and runs it. Mirrors pnpm's exec, which
 /// prepends `./node_modules/.bin` to PATH before spawning.
 #[cfg(unix)]
@@ -272,7 +272,7 @@ fn exec_passes_arguments_to_the_command() {
     drop(root);
 }
 
-/// `pacquet exec` with no command is an error, mirroring pnpm's
+/// `pnpm exec` with no command is an error, mirroring pnpm's
 /// `ERR_PNPM_EXEC_MISSING_COMMAND`.
 #[test]
 fn exec_errors_when_no_command_given() {

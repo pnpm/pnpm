@@ -1,4 +1,4 @@
-//! `pacquet audit signatures`: verify ECDSA registry signatures for the
+//! `pnpm audit signatures`: verify ECDSA registry signatures for the
 //! installed packages.
 //!
 //! For every installed `name@version`, the package's own registry is asked

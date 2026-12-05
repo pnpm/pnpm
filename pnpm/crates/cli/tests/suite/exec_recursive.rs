@@ -1,6 +1,6 @@
 //! Recursive-exec integration tests.
 //!
-//! `pacquet exec` spawns its command directly unless `-c` puts it through
+//! `pnpm exec` spawns its command directly unless `-c` puts it through
 //! the platform shell, so the commands here are `node` invocations rather
 //! than the POSIX programs Windows has none of.
 
@@ -76,7 +76,7 @@ fn summary_statuses(workspace: &Path) -> HashMap<String, String> {
         .collect()
 }
 
-/// `pacquet exec` arguments that create `relative_path` as an empty file:
+/// `pnpm exec` arguments that create `relative_path` as an empty file:
 /// the portable stand-in for `touch`, which Windows has no program for.
 fn marker_args(relative_path: &str) -> [String; 3] {
     [
@@ -86,7 +86,7 @@ fn marker_args(relative_path: &str) -> [String; 3] {
     ]
 }
 
-/// The probe sits at the workspace root while `pacquet exec` runs with a
+/// The probe sits at the workspace root while `pnpm exec` runs with a
 /// project directory as its cwd, hence the `..` the returned arguments
 /// reach it through.
 fn write_exec_probe(workspace: &Path, file: &str, source: &str) -> [String; 2] {
@@ -162,7 +162,7 @@ parent_group=$(ps -o pgid= -p $PPID | tr -d ' ')
 printf "%s %s\n" "$child_group" "$parent_group" > ../process-groups.txt"#
 }
 
-/// `pacquet -r exec <command>` runs the command once in every workspace
+/// `pnpm -r exec <command>` runs the command once in every workspace
 /// project, each with cwd == its own package root, so a marker written at
 /// a relative path lands inside each package directory.
 #[test]
@@ -492,7 +492,7 @@ fn parallel_recursive_exec_has_no_workspace_concurrency_cap() {
     drop(root);
 }
 
-/// `pacquet -r --filter <name> exec <command>` runs the command only in
+/// `pnpm -r --filter <name> exec <command>` runs the command only in
 /// the `--filter`-selected project. Threads `config.filter` through the
 /// recursive exec dispatch.
 #[test]

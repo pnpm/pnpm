@@ -245,7 +245,7 @@ impl NpmrcAuth {
     /// [`Config::npmrc_warnings`].
     pub fn move_warnings_to(&mut self, config: &mut Config) {
         for message in std::mem::take(&mut self.warnings) {
-            tracing::warn!(target: "pacquet::npmrc", "{message}");
+            tracing::warn!(target: "pnpm::npmrc", "{message}");
             config.npmrc_warnings.push(message);
         }
     }

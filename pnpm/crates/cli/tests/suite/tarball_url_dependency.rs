@@ -44,7 +44,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -127,7 +127,7 @@ fn remote_tarball_integrity_survives_unrelated_install() {
         serde_json::json!({ "dependencies": { "is-positive": tarball } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -150,7 +150,7 @@ fn remote_tarball_integrity_survives_unrelated_install() {
     )
     .expect("rewrite package.json with an unrelated dependency");
     bump_mtime(&manifest_path);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -169,7 +169,7 @@ fn remote_tarball_integrity_survives_unrelated_install() {
     // The frozen install is the symptom
     // <https://github.com/pnpm/pnpm/issues/12001> reports: it fails
     // closed when the tarball entry has lost its integrity.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -190,7 +190,7 @@ fn remote_tarball_integrity_survives_unrelated_install() {
 ///
 /// The proof serves the tarball from a throwaway HTTP server, then tears
 /// it down before the re-resolve: a fresh install warms the store and
-/// records the integrity; `pacquet update` then forces a re-resolution
+/// records the integrity; `pnpm update` then forces a re-resolution
 /// with the server gone. It can only succeed if the resolver reused the
 /// warm store entry instead of re-fetching the (now unreachable) tarball.
 #[test]
@@ -226,7 +226,7 @@ fn remote_tarball_reresolves_from_warm_store_without_refetch() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -243,7 +243,7 @@ fn remote_tarball_reresolves_from_warm_store_without_refetch() {
     // `pacquet update` re-resolves the tarball dependency. With the server
     // gone it can only succeed by reusing the warm store entry rather than
     // re-downloading.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("update")
         .assert()
         .success();
@@ -298,7 +298,7 @@ fn frozen_install_refuses_a_remote_tarball_without_integrity() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -332,7 +332,7 @@ fn frozen_install_refuses_a_remote_tarball_without_integrity() {
         .expect(0)
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .failure()
@@ -393,7 +393,7 @@ fn a_remote_tarball_is_indexed_once_under_the_bare_url() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -450,7 +450,7 @@ fn remote_tarball_behind_an_immutable_redirect_reuses_the_warm_store() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &requested_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -473,7 +473,7 @@ fn remote_tarball_behind_an_immutable_redirect_reuses_the_warm_store() {
     get_mock.assert();
     drop((redirect_mock, head_mock, get_mock, tarball_server));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("update")
         .assert()
         .success();
@@ -502,13 +502,13 @@ fn repeat_install_of_a_remote_tarball_reuses_the_lockfile() {
         serde_json::json!({ "dependencies": { "is-positive": tarball } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -559,7 +559,7 @@ fn fresh_remote_tarball_skips_the_network_without_a_lockfile() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -575,7 +575,7 @@ fn fresh_remote_tarball_skips_the_network_without_a_lockfile() {
         .mock("GET", tarball_path)
         .expect(0)
         .create();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -621,7 +621,7 @@ fn stale_remote_tarball_revalidates_with_if_none_match() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -642,7 +642,7 @@ fn stale_remote_tarball_revalidates_with_if_none_match() {
         .with_header("cache-control", "public, max-age=31536000, immutable")
         .expect(1)
         .create();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -699,7 +699,7 @@ fn not_modified_from_a_different_redirect_target_downloads_again() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -732,7 +732,7 @@ fn not_modified_from_a_different_redirect_target_downloads_again() {
         .mock("HEAD", "/v2.tgz")
         .with_status(200)
         .create();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -793,7 +793,7 @@ fn response_varying_on_user_agent_is_not_reused() {
     )
     .expect("write package.json");
     for _ in 0..2 {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -844,13 +844,13 @@ fn not_modified_varying_on_user_agent_downloads_again() {
         serde_json::json!({ "dependencies": { "pkg-from-tarball": &tarball_url } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     expire_tarball_resolution_cache(&cache_dir);
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -916,11 +916,11 @@ fn remote_tarball_peer_of_a_linked_package_uses_the_manifest_version() {
                 .expect("write project package.json");
         }
 
-        let install = pacquet_at(&workspace)
+        let install = pnpm_at(&workspace)
             .with_arg("install")
             .output()
             .expect("run install");
-        let check = pacquet_at(&workspace)
+        let check = pnpm_at(&workspace)
             .with_args(["peers", "check"])
             .output()
             .expect("run peers check");
@@ -971,7 +971,7 @@ fn remote_tarball_resolves_an_immutable_redirect_with_one_download() {
         .create();
     let requested_url = format!("{}{requested_path}", tarball_server.url());
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", &requested_url, &requested_url])
         .assert()
         .success();
@@ -1011,7 +1011,7 @@ fn a_remote_tarball_whose_manifest_has_no_name_fails_the_install() {
         )
         .expect("write package.json");
 
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .failure()
@@ -1047,7 +1047,7 @@ fn a_remote_tarball_without_a_manifest_installs_under_its_alias() {
     )
     .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

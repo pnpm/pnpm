@@ -53,7 +53,7 @@ where
     fs::rename(&staged, dst)?;
     if let Err(error) = Sys::remove_dirent(src) {
         tracing::warn!(
-            target: "pacquet::rename_even_across_devices",
+            target: "pnpm::rename_even_across_devices",
             ?src,
             ?dst,
             %error,

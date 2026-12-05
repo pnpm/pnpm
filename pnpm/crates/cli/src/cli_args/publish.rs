@@ -1,4 +1,4 @@
-//! `pacquet publish`: publish a package to an npm registry.
+//! `pnpm publish`: publish a package to an npm registry.
 //!
 //! The registry-facing work (OIDC, OTP, the publish document and PUT) lives in
 //! [`pnpm_publish`]; this module maps the resolved [`Config`] and CLI flags

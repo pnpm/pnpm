@@ -1,4 +1,4 @@
-use super::pacquet_at;
+use super::pnpm_at;
 use crate::_utils;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -38,7 +38,7 @@ fn store_status_uses_installed_build_approvals() {
         serde_saphyr::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
     yaml["allowBuilds"]["@pnpm.e2e/generated-bins"] = serde_json::Value::Bool(false);
     fs::write(&settings, serde_saphyr::to_string(&yaml).unwrap()).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "status"])
         .assert()
         .success();
@@ -53,7 +53,7 @@ fn store_status_checks_global_packages_without_optional_dependencies() {
         .with_args(["add", "@pnpm.e2e/pkg-with-good-optional", "--no-optional"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "status"])
         .assert()
         .success();
@@ -75,7 +75,7 @@ fn store_status_finds_global_slots_after_node_version_changes() {
     let settings = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&settings).unwrap();
     fs::write(&settings, yaml.replace("22.0.0", "24.0.0")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "status"])
         .assert()
         .success();
@@ -94,7 +94,7 @@ fn store_status_rejects_project_links_to_a_different_global_slot() {
     fs::create_dir(&replacement).unwrap();
     fs::write(replacement.join("package.json"), "{}\n").unwrap();
     pnpm_fs::force_symlink_dir(&replacement, &workspace.join("node_modules/is-odd")).unwrap();
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "status"])
         .output()
         .unwrap();
@@ -114,7 +114,7 @@ fn store_status_reports_dangling_global_links_as_unverifiable() {
         .success();
     let package_dir = fs::canonicalize(workspace.join("node_modules/is-odd")).unwrap();
     fs::remove_dir_all(package_dir).unwrap();
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "status"])
         .output()
         .unwrap();
@@ -149,7 +149,7 @@ fn store_status_rejects_escaping_importer_paths() {
     let root = importers.remove(".").unwrap();
     importers.insert("../outside".to_string(), root);
     fs::write(&lockfile, serde_saphyr::to_string(&value).unwrap()).unwrap();
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "status"])
         .output()
         .unwrap();
@@ -194,7 +194,7 @@ snapshots:
         if enable_gvs {
             _utils::enable_gvs_in_workspace_yaml(&workspace, "");
         }
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_args(["store", "status"])
             .output()
             .unwrap();
@@ -228,7 +228,7 @@ fn check_workspace_links(settings: &str, modules_dir: &str) {
             .join("is-odd")
             .exists(),
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "status"])
         .assert()
         .success();
@@ -252,13 +252,13 @@ fn check_global_virtual_store_status(settings: &str) {
     let generated_bin = workspace.join("node_modules/@pnpm.e2e/generated-bins/bin/cmd1");
     assert!(generated_bin.is_file(), "build output at {generated_bin:?}");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "status"])
         .assert()
         .success();
 
     fs::write(workspace.join("node_modules/@pnpm.e2e/abc/package.json"), "{}\n").unwrap();
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "status"])
         .output()
         .unwrap();

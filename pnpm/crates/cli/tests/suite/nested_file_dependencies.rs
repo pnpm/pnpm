@@ -25,7 +25,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -200,7 +200,7 @@ fn install_refreshes_transitive_dependencies_of_a_file_directory() {
     config.push_str("shamefullyHoist: true\n");
     fs::write(&workspace_yaml, config).expect("enable shamefullyHoist");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -214,7 +214,7 @@ fn install_refreshes_transitive_dependencies_of_a_file_directory() {
         }),
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

@@ -147,7 +147,7 @@ fn concurrent_gates_on_a_stale_tree_start_one_install() {
     bump_mtime(&workspace.join("package.json"));
     let runs = (0..RUNS)
         .map(|_| {
-            pacquet_in(&workspace)
+            pnpm_in(&workspace)
                 .with_args(["run", "hello"])
                 .with_stdout(Stdio::null())
                 .with_stderr(Stdio::piped())
@@ -221,7 +221,7 @@ fn install_action_reruns_a_production_only_install() {
     write_project("100.1.0");
     bump_mtime(&workspace.join("package.json"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -281,11 +281,11 @@ fn dedupe_peers_lockfile_rewrite_runs_the_script_without_an_install() {
     );
 
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -302,7 +302,7 @@ fn dedupe_peers_lockfile_rewrite_runs_the_script_without_an_install() {
     relaid_lockfile.push('\n');
     fs::write(workspace.join("pnpm-lock.yaml"), &relaid_lockfile).expect("rewrite the lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -335,11 +335,11 @@ fn error_action_follows_the_dependency_state() {
     );
     assert!(!marker.exists(), "the script must not run");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .assert()
         .success();
@@ -351,7 +351,7 @@ fn error_action_follows_the_dependency_state() {
     let manifest = fs::read_to_string(workspace.join("package.json")).expect("read package.json");
     fs::write(workspace.join("package.json"), manifest).expect("rewrite package.json");
     bump_mtime(&workspace.join("package.json"));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .assert()
         .success();
@@ -364,7 +364,7 @@ fn error_action_follows_the_dependency_state() {
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
     fs::remove_file(workspace.join("node_modules/.pnpm/lock.yaml"))
         .expect("remove the current lockfile");
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -376,7 +376,7 @@ fn error_action_follows_the_dependency_state() {
         !workspace.join("pnpm-lock.yaml").exists(),
         "the pre-run check must not write pnpm-lock.yaml",
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -391,7 +391,7 @@ fn error_action_follows_the_dependency_state() {
     fs::write(workspace.join("package.json"), manifest.to_string())
         .expect("write modified package.json");
     bump_mtime(&workspace.join("package.json"));
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -445,7 +445,7 @@ fn check_file_directory_dependency(dependency_name: &str) {
 
     let marker = workspace.join("edited-marker.txt");
     write_manifest_with_dependency_groups(&workspace, &marker, groups.clone());
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .assert()
         .success();
@@ -454,7 +454,7 @@ fn check_file_directory_dependency(dependency_name: &str) {
     write_local_dir_manifest(json!({ "@pnpm.e2e/foo": "100.0.0" }));
     write_manifest_with_dependency_groups(&workspace, &workspace.join("marker.txt"), groups);
     bump_mtime(&workspace.join("package.json"));
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -489,11 +489,11 @@ fn separate_lockfiles_check_only_the_active_workspace_project() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["run", "hello"])
         .assert()
         .success();
-    pacquet_in(&project)
+    pnpm_in(&project)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -508,7 +508,7 @@ fn separate_lockfiles_check_only_the_active_workspace_project() {
         json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } }),
     );
     bump_mtime(&project.join("package.json"));
-    let output = pacquet_in(&project)
+    let output = pnpm_in(&project)
         .with_args(["run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -540,11 +540,11 @@ fn separate_lockfiles_allow_a_nested_project_without_a_root_manifest() {
     let marker = project.join("project-marker.txt");
     write_manifest(&project, &marker);
 
-    pacquet_in(&project)
+    pnpm_in(&project)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&project)
+    pnpm_in(&project)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -576,25 +576,25 @@ fn separate_lockfiles_filtered_recursive_run_checks_selected_project() {
     write_named_manifest(&project_a, "project-a", &marker_a);
     write_named_manifest(&project_b, "project-b", &marker_b);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "install"])
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "run", "hello"])
         .assert()
         .success();
     assert!(marker_a.exists(), "project-a script must run");
     fs::remove_file(&marker_a).expect("clean marker-a");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "hello"])
         .assert()
         .success();
     assert!(marker_a.exists(), "project-a shortcut script must run");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "exec", "node", "-e", "0"])
         .assert()
         .success();
@@ -607,7 +607,7 @@ fn separate_lockfiles_filtered_recursive_run_checks_selected_project() {
     )
     .expect("write project-c package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args([
             "--filter",
             "project-a",
@@ -622,7 +622,7 @@ fn separate_lockfiles_filtered_recursive_run_checks_selected_project() {
     assert!(marker_a.exists(), "project-a script must run with uninstalled project-c skipped");
     fs::remove_file(&marker_a).expect("clean marker-a");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "project-b", "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -640,7 +640,7 @@ fn separate_lockfiles_filtered_recursive_run_checks_selected_project() {
         json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } }),
     );
     bump_mtime(&project_a.join("package.json"));
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -652,17 +652,17 @@ fn separate_lockfiles_filtered_recursive_run_checks_selected_project() {
     );
 
     write_named_manifest(&project_a, "project-a", &marker_a);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "install"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-b", "install"])
         .assert()
         .success();
     let _ = fs::remove_file(&marker_a);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--recursive", "run", "hello"])
         .assert()
         .success();
@@ -695,17 +695,17 @@ fn filtered_install_accepts_a_touched_lockfile_with_unchanged_contents() {
     write_named_manifest(&project_a, "project-a", &marker_a);
     write_named_manifest(&project_b, "project-b", &project_b.join("marker-b.txt"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "install", "--frozen-lockfile"])
         .assert()
         .success();
     bump_mtime(&workspace.join("pnpm-lock.yaml"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "run", "hello"])
         .assert()
         .success();
@@ -736,31 +736,31 @@ fn separate_lockfiles_with_package_configs_overrides_allows_script_run() {
     write_named_manifest(&project_a, "project-a", &marker_a);
     write_named_manifest(&project_b, "project-b", &marker_b);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    pacquet_in(&project_a)
+    pnpm_in(&project_a)
         .with_args(["run", "hello"])
         .assert()
         .success();
     assert!(marker_a.exists(), "project-a script must run from inside package dir");
     fs::remove_file(&marker_a).expect("clean marker-a");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "project-a", "run", "hello"])
         .assert()
         .success();
     assert!(marker_a.exists(), "project-a script must run via --filter from root");
     fs::remove_file(&marker_a).expect("clean marker-a");
 
-    pacquet_in(&project_a)
+    pnpm_in(&project_a)
         .with_args(["exec", "node", "-e", "0"])
         .assert()
         .success();
 
-    pacquet_in(&project_b)
+    pnpm_in(&project_b)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -775,7 +775,7 @@ fn separate_lockfiles_with_package_configs_overrides_allows_script_run() {
     )
     .expect("write updated pnpm-workspace.yaml");
 
-    let output = pacquet_in(&project_a)
+    let output = pnpm_in(&project_a)
         .with_args(["run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -809,7 +809,7 @@ fn a_shared_lockfile_is_checked_from_a_directory_without_a_manifest() {
     let tools = workspace.join("tools");
     fs::create_dir_all(&tools).expect("create the directory without a manifest");
 
-    let output = pacquet_in(&tools)
+    let output = pnpm_in(&tools)
         .with_args(["exec", "true"])
         .output()
         .expect("spawn pacquet exec");
@@ -824,7 +824,7 @@ fn a_shared_lockfile_is_checked_from_a_directory_without_a_manifest() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&tools)
+    pnpm_in(&tools)
         .with_args(["exec", "true"])
         .assert()
         .success();
@@ -883,7 +883,7 @@ fn error_action_applies_runtime_on_fail_to_the_manifest() {
     assert!(!lockfile.contains("runtime:"), "the install must skip the runtime:\n{lockfile}");
 
     let run_hello = || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
             .assert()
             .success();
@@ -940,7 +940,7 @@ fn error_action_applies_runtime_on_fail_to_workspace_projects() {
         .assert()
         .success();
     // Not recursive, so the install reads the other workspace projects itself.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "--workspace-root", "link:./linked-dep"])
         .assert()
         .success();
@@ -954,7 +954,7 @@ fn error_action_applies_runtime_on_fail_to_workspace_projects() {
     manifest["description"] = json!("edited");
     fs::write(&manifest_path, manifest.to_string()).expect("write the edited package.json");
     bump_mtime(&manifest_path);
-    pacquet_in(&project_dir)
+    pnpm_in(&project_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .assert()
         .success();
@@ -1014,7 +1014,7 @@ fn install_action_refuses_to_drop_settings_of_the_ignored_pnpm_field() {
 }
 
 fn assert_refuses_to_drop_overrides(workspace: &Path, action: &str) {
-    let output = pacquet_in(workspace)
+    let output = pnpm_in(workspace)
         .with_args([&format!("--config.verify-deps-before-run={action}"), "run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -1202,11 +1202,11 @@ fn exec_runs_the_gate_too() {
         "expected the verify-deps error:\n{stderr}",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "exec", "true"])
         .assert()
         .success();
@@ -1228,7 +1228,7 @@ fn exec_keeps_verifier_output_out_of_child_stdout() {
     fs::create_dir_all(&project).expect("create workspace project");
     write_manifest(&project, &project.join("marker.txt"));
 
-    let output = pacquet_in(&project)
+    let output = pnpm_in(&project)
         .with_args([
             "exec",
             "node",
@@ -1266,7 +1266,7 @@ fn filtered_exec_installs_only_the_selected_projects() {
         write_named_manifest(&project, name, &project.join("marker.txt"));
     }
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--filter",
             "project",
@@ -1336,7 +1336,7 @@ fn filtered_exec_keeps_the_packages_of_the_other_projects_in_a_hoisted_layout() 
     fs::write(&workspace_yaml, &yaml).expect("write pnpm-workspace.yaml");
     bump_mtime(&workspace_yaml);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--filter",
             "project",
@@ -1387,7 +1387,7 @@ fn separate_lockfiles_recursive_exec_installs_the_selected_projects() {
         );
     }
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--recursive",
             "--filter",
@@ -1442,7 +1442,7 @@ fn exec_installs_the_selected_project_after_a_filtered_install() {
     }
 
     // the first filtered exec installs `foo` and leaves `bar` without a modules directory
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "exec", "node", "-e", r#"process.stdout.write("foo-ok")"#])
         .assert()
         .success();
@@ -1457,7 +1457,7 @@ fn exec_installs_the_selected_project_after_a_filtered_install() {
 
     // the second filtered exec must install `bar` instead of treating the
     // recorded filtered install as up to date
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "bar", "exec", "node", "-e", r#"process.stdout.write("bar-ok")"#])
         .output()
         .expect("spawn pacquet exec");
@@ -1502,18 +1502,18 @@ fn exec_installs_the_changed_dependencies_of_a_project_a_filtered_install_left_b
         }
     };
     write_projects(json!({ "@pnpm.e2e/foo": "100.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     // what a `git pull` brings in: both manifests and the lockfile change
     write_projects(json!({ "@pnpm.e2e/foo": "100.0.0", "@pnpm.e2e/bar": "100.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "exec", "node", "-e", ""])
         .assert()
         .success();
@@ -1521,7 +1521,7 @@ fn exec_installs_the_changed_dependencies_of_a_project_a_filtered_install_left_b
     assert!(!workspace.join("packages/bar/node_modules/@pnpm.e2e/bar").exists());
 
     let exec_bar = |action: &str| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args([
                 &format!("--config.verify-deps-before-run={action}"),
                 "--filter",
@@ -1592,7 +1592,7 @@ fn filtered_exec_installs_the_workspace_dependencies_of_the_selected_projects() 
         );
     }
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "foo", "exec", "node", "-e", r#"process.stdout.write("foo-ok")"#])
         .output()
         .expect("spawn pacquet exec");
@@ -1636,7 +1636,7 @@ fn filtered_exec_with_workspace_root_installs_the_root() {
         );
     }
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "foo", "--workspace-root", "exec", "node", "-e", "0"])
         .output()
         .expect("spawn pacquet exec");
@@ -1683,7 +1683,7 @@ fn filtered_install_that_prunes_direct_dependencies_does_not_vouch_for_the_works
         json!({ "dependencies": { "@pnpm.e2e/foo": "=100.0.0" } }),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter=foo", "--config.prune-direct-dependencies=true", "install"])
         .assert()
         .success();
@@ -1705,7 +1705,7 @@ fn filtered_install_that_prunes_direct_dependencies_does_not_vouch_for_the_works
         .expect("validation.manifests must be an object");
     assert_eq!(manifests.keys().collect::<Vec<_>>(), vec!["foo"]);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--filter=foo",
             "--workspace-root",
@@ -1731,7 +1731,7 @@ fn filtered_install_that_prunes_direct_dependencies_does_not_vouch_for_the_works
         .collect::<Vec<_>>();
     assert_eq!(manifests, vec!["foo"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args([
             "--filter=foo",
             "--workspace-root",
@@ -1792,7 +1792,7 @@ fn filtered_exec_installs_a_workspace_dependency_a_filtered_install_left_alone()
 
     // the filtered install selects `foo` alone, so its workspace dependency
     // `bar` has no modules directory
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "install"])
         .assert()
         .success();
@@ -1807,7 +1807,7 @@ fn filtered_exec_installs_a_workspace_dependency_a_filtered_install_left_alone()
 
     // the next filtered exec must install the workspace dependency of the
     // project it selected instead of treating the recorded state as up to date
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "foo", "exec", "node", "-e", r#"process.stdout.write("foo-ok")"#])
         .output()
         .expect("spawn pacquet exec");
@@ -1859,7 +1859,7 @@ fn filtered_exec_holds_a_link_dependency_under_dedicated_lockfiles_with_injectio
         );
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "install"])
         .assert()
         .success();
@@ -1867,7 +1867,7 @@ fn filtered_exec_holds_a_link_dependency_under_dedicated_lockfiles_with_injectio
 
     // An injected `workspace:*` dependency is covered by `foo`'s own install,
     // so an uninstalled `bar` does not block a filtered exec on `foo`.
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--config.verify-deps-before-run=error",
             "--filter",
@@ -1895,13 +1895,13 @@ fn filtered_exec_holds_a_link_dependency_under_dedicated_lockfiles_with_injectio
         &workspace.join("packages/foo/marker.txt"),
         json!({ "dependencies": { "bar": "workspace:*", "baz": "link:../baz" } }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "install"])
         .assert()
         .success();
     assert!(!workspace.join("packages/baz/node_modules").exists());
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--config.verify-deps-before-run=error",
             "--filter",
@@ -1919,7 +1919,7 @@ fn filtered_exec_holds_a_link_dependency_under_dedicated_lockfiles_with_injectio
         "a never-installed link: dependency must fail the verify-deps check:\n{stderr}",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "--config.verify-deps-before-run=install",
             "--filter",
@@ -1942,7 +1942,7 @@ fn filtered_exec_holds_a_link_dependency_under_dedicated_lockfiles_with_injectio
         "the gate must install the link: dependency:\n{stderr}",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args([
             "--config.verify-deps-before-run=error",
             "--filter",
@@ -1992,7 +1992,7 @@ fn filtered_exec_does_not_require_a_workspace_dependency_a_negated_selector_excl
         );
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "!bar", "install"])
         .assert()
         .success();
@@ -2001,7 +2001,7 @@ fn filtered_exec_does_not_require_a_workspace_dependency_a_negated_selector_excl
         "the filtered install must not install the project it excluded",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "!bar", "exec", "node", "-e", r#"process.stdout.write("ok")"#])
         .output()
         .expect("spawn pacquet exec");
@@ -2183,7 +2183,7 @@ fn unreachable_lockfile_snapshots_do_not_trigger_reinstall_loop() {
     // The frozen install settles the tree on what the importers reach: it
     // materializes only that graph, and records the same graph as the current
     // lockfile.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -2209,7 +2209,7 @@ fn unreachable_lockfile_snapshots_do_not_trigger_reinstall_loop() {
     // frozen install faces the same input as the first. It has nothing left to
     // do: no re-import, and no lifecycle script rerun.
     fs::remove_file(&marker).expect("clear the prepare marker");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -2218,7 +2218,7 @@ fn unreachable_lockfile_snapshots_do_not_trigger_reinstall_loop() {
         "a repeated frozen install must not re-materialize the tree and rerun `prepare`",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "exec", "node", "-e", "0"])
         .assert()
         .success();
@@ -2262,7 +2262,7 @@ fn run_in_a_dependency_free_project_the_workspace_leaves_out_writes_nothing() {
         .assert()
         .success();
 
-    let output = pacquet_in(&scripts)
+    let output = pnpm_in(&scripts)
         .with_args(["run", "hi"])
         .output()
         .expect("run the script");
@@ -2326,7 +2326,7 @@ fn run_in_a_left_out_project_with_a_required_peer_installs_it() {
         .assert()
         .success();
 
-    let output = pacquet_in(&scripts)
+    let output = pnpm_in(&scripts)
         .with_args(["run", "hi"])
         .output()
         .expect("run the script");
@@ -2389,7 +2389,7 @@ fn run_in_a_left_out_project_with_only_an_optional_peer_writes_nothing() {
         .assert()
         .success();
 
-    let output = pacquet_in(&scripts)
+    let output = pnpm_in(&scripts)
         .with_args(["run", "hi"])
         .output()
         .expect("run the script");
@@ -2556,7 +2556,7 @@ fn a_pnpmfile_beside_a_separate_lockfile_starts_an_install() {
     fs::write(member.join(".pnpmfile.cjs"), "module.exports = { hooks: {} }\n")
         .expect("write .pnpmfile.cjs");
 
-    pacquet_in(&member)
+    pnpm_in(&member)
         .with_args(["run", "hello"])
         .assert()
         .success();
@@ -2579,7 +2579,7 @@ fn a_pinned_lockfile_dir_starts_an_install() {
         json!({}),
     );
 
-    let output = pacquet_in(&project)
+    let output = pnpm_in(&project)
         .with_args([&format!("--config.lockfile-dir={}", workspace.display()), "run", "hello"])
         .output()
         .expect("run the script");
@@ -2651,7 +2651,7 @@ impl LocalDirectoryFixture {
     }
 
     fn install(&self) {
-        pacquet_in(&self.cwd)
+        pnpm_in(&self.cwd)
             .with_arg("install")
             .assert()
             .success();
@@ -2664,7 +2664,7 @@ impl LocalDirectoryFixture {
             ProjectLayout::Standalone => {}
         }
         args.extend(["exec", "node", "-e", ""]);
-        pacquet_in(&self.cwd)
+        pnpm_in(&self.cwd)
             .with_args(args)
             .output()
             .expect("spawn pacquet exec")

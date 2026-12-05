@@ -12,7 +12,7 @@ use super::{
     flatten_report,
     fs,
     json,
-    pacquet_in,
+    pnpm_in,
     project,
     python,
     serve,
@@ -33,7 +33,7 @@ fn failed_python_preparation_does_not_publish_cargo_metadata() {
     )
     .unwrap();
     fs::write(root.path().join("pyproject.toml"), "not valid TOML").unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .assert()
         .failure();
@@ -62,7 +62,7 @@ fn failed_publication_restores_prior_cargo_workspaces_and_discards_python_genera
     let second_config = root.path().join("rust-b/.cargo/config.toml");
     fs::write(&first_config, "# preserve user settings\n").unwrap();
     fs::write(&second_config, "# >>> pnpm-managed cargo sources >>>\n").unwrap();
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .output()
         .unwrap();
@@ -94,7 +94,7 @@ async fn rejects_archive_integrity_failure_and_offline_store_misses() {
         .create_async()
         .await;
     project(root.path(), &server.url(), &["alpha"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .failure();
@@ -102,7 +102,7 @@ async fn rejects_archive_integrity_failure_and_offline_store_misses() {
     artifact.assert_async().await;
     assert!(!root.path().join(".venv").exists());
     drop(server);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .assert()
         .failure();
@@ -120,13 +120,13 @@ async fn rejects_conflicts_and_cyclic_dependency_groups_before_publication() {
     )
     .await;
     project(root.path(), &server.url(), &["alpha<2", "alpha>=2"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .failure();
     assert!(!root.path().join("pylock.toml").exists());
     fs::write(root.path().join("pyproject.toml"), "[project]\nname = 'app'\nversion = '1.0'\n[dependency-groups]\ndev = [{include-group = 'test'}]\ntest = [{include-group = 'dev'}]\n").unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .failure();
@@ -150,7 +150,7 @@ async fn dependency_cycles_resolve_and_tampered_lockfile_closure_is_rejected() {
     )
     .await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -162,7 +162,7 @@ async fn dependency_cycles_resolve_and_tampered_lockfile_closure_is_rejected() {
         .unwrap()
         .retain(|package| package["name"].as_str() != Some("beta"));
     fs::write(root.path().join("pylock.toml"), toml::to_string(&lock).unwrap()).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .failure();
@@ -189,7 +189,7 @@ async fn backtracks_instead_of_rejecting_conflicting_latest_versions() {
     )
     .await;
     project(root.path(), &server.url(), &["alpha>=1", "beta<2"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -216,7 +216,7 @@ async fn rejects_oversized_python_index_without_caching_or_publication() {
         .await;
     project(root.path(), &server.url(), &["alpha"]);
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "Python index response for alpha exceeds",
     );
     request.assert_async().await;
@@ -245,7 +245,7 @@ fn rejects_oversized_python_index_cache_before_parsing() {
     .set_len(64 * 1024 * 1024 + 64 * 1024 + 1)
     .unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
         "Python index cache for alpha exceeds",
     );
 }
@@ -266,7 +266,7 @@ fn refuses_to_replace_an_environment_behind_a_symlinked_pnpm_directory() {
     let link = project_root.join(".venv");
     std::os::unix::fs::symlink(".pnpm/python-envs/env-user", &link).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
         &format!("pnpm will not replace an unmanaged Python environment: {}", link.display()),
     );
     assert_eq!(fs::read_link(&link).unwrap(), std::path::Path::new(".pnpm/python-envs/env-user"));
@@ -284,7 +284,7 @@ fn refuses_to_replace_a_link_to_an_environment_outside_the_store() {
     fs::write(target.join("owned-by-user"), "preserve").unwrap();
     pnpm_fs::force_symlink_dir(&target, &project_root.join(".venv")).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
         &format!(
             "pnpm will not replace an unmanaged Python environment: {}",
             project_root.join(".venv").display(),
@@ -300,14 +300,14 @@ async fn frozen_lockfile_rejects_changed_manifest_without_mutation() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
     assert!(!root.path().join(".venv").exists());
     let lock = fs::read(root.path().join("pylock.toml")).unwrap();
     project(root.path(), &server.url(), &["alpha>=2"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .failure();
@@ -321,7 +321,7 @@ async fn failed_mixed_add_restores_manifests_and_keeps_the_previous_environment(
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &[]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install"])
         .assert()
         .success();
@@ -332,7 +332,7 @@ async fn failed_mixed_add_restores_manifests_and_keeps_the_previous_environment(
     fs::write(root.path().join(".npmrc"), format!("registry={}\n", server.url())).unwrap();
     let manifest = fs::read(root.path().join("pyproject.toml")).unwrap();
     let node_manifest = fs::read(root.path().join("package.json")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", "pypi:alpha@>=1", "nonexistent-node-package"])
         .assert()
         .failure();
@@ -351,7 +351,7 @@ async fn inconsistent_python_lockfile_reports_a_dependency_explanation() {
     let mut server = mockito::Server::new_async().await;
     let _requests = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -361,7 +361,7 @@ async fn inconsistent_python_lockfile_reports_a_dependency_explanation() {
         toml::from_str(&fs::read_to_string(root.path().join("pylock.toml")).unwrap()).unwrap();
     lock["tool"]["pnpm"]["requirements"][0] = toml::Value::String("alpha>=2".to_string());
     fs::write(root.path().join("pylock.toml"), toml::to_string(&lock).unwrap()).unwrap();
-    let result = pacquet_in(root.path())
+    let result = pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .failure();
@@ -383,7 +383,7 @@ fn python_add_rejects_dynamic_metadata_without_mutating_the_manifest() {
         project(root.path(), "https://unused.invalid", &[]);
         let manifest = "[project]\nname = 'dynamic-app'\ndynamic = ['dependencies']\n";
         fs::write(root.path().join("pyproject.toml"), manifest).unwrap();
-        let mut command = pacquet_in(root.path()).with_args(["add", "pypi:alpha"]);
+        let mut command = pnpm_in(root.path()).with_args(["add", "pypi:alpha"]);
         if development {
             command = command.with_arg("--save-dev");
         }
@@ -417,7 +417,7 @@ async fn installs_wheel_with_mismatched_record_hashes() {
     let _alpha =
         serve(&mut server, "alpha", &[("1.0", altered.finish().unwrap().into_inner())]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -436,7 +436,7 @@ async fn refuses_unmanaged_environment_and_rolls_back_add() {
     fs::create_dir(root.path().join(".venv")).unwrap();
     fs::write(root.path().join(".venv/owned-by-user"), "preserve").unwrap();
     let manifest = fs::read(root.path().join("pyproject.toml")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", "pypi:alpha"])
         .assert()
         .failure();
@@ -450,7 +450,7 @@ async fn frozen_lockfile_rejects_wheels_the_target_cannot_install() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -462,11 +462,11 @@ async fn frozen_lockfile_rejects_wheels_the_target_cannot_install() {
     let foreign = toml::to_string(&lock).unwrap();
     fs::write(root.path().join("pylock.toml"), &foreign).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
         "frozen Python lockfile is missing or out of date",
     );
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
         "the Python lockfile pins no wheel of alpha==1.0 this interpreter can install",
     );
     assert_eq!(fs::read_to_string(root.path().join("pylock.toml")).unwrap(), foreign);
@@ -485,7 +485,7 @@ async fn an_install_resolves_again_when_the_lockfile_no_longer_satisfies_the_pro
     .await;
     let _beta = serve(&mut server, "beta", &[("1.0", wheel("beta", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -496,7 +496,7 @@ async fn an_install_resolves_again_when_the_lockfile_no_longer_satisfies_the_pro
         .unwrap()
         .retain(|package| package["name"].as_str() != Some("beta"));
     fs::write(root.path().join("pylock.toml"), toml::to_string(&lock).unwrap()).unwrap();
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_arg("install")
         .output()
         .unwrap();
@@ -522,7 +522,7 @@ async fn an_unfetchable_wheel_fails_only_a_lockfile_resolved_for_this_target() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -541,7 +541,7 @@ async fn an_unfetchable_wheel_fails_only_a_lockfile_resolved_for_this_target() {
     );
     fs::write(root.path().join("pylock.toml"), toml::to_string(&lock).unwrap()).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
         "gamma-1.0-py3-none-any.whl",
     );
 
@@ -550,11 +550,11 @@ async fn an_unfetchable_wheel_fails_only_a_lockfile_resolved_for_this_target() {
     let foreign = toml::to_string(&lock).unwrap();
     fs::write(root.path().join("pylock.toml"), &foreign).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
         "gamma-1.0-py3-none-any.whl",
     );
     assert_eq!(fs::read_to_string(root.path().join("pylock.toml")).unwrap(), foreign);
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .output()
         .unwrap();

@@ -7,7 +7,7 @@ use crate::_utils::{
     append_workspace_yaml_key,
     enable_gvs_in_workspace_yaml,
     flatten_report,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -122,7 +122,7 @@ fn add_refuses_a_modules_dir_installed_with_another_node_linker() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     append_workspace_yaml_key(&workspace, "nodeLinker", "hoisted");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "@pnpm.e2e/pkg-with-1-dep@100.0.0"])
         .assert()
         .success();
@@ -140,7 +140,7 @@ fn add_refuses_a_modules_dir_installed_with_another_node_linker() {
     );
     assert!(hoisted.exists(), "add purged node_modules");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -162,7 +162,7 @@ fn install_warns_why_it_recreates_the_modules_dir() {
         .replace("nodeLinker: hoisted", "nodeLinker: isolated");
     fs::write(&yaml, switched).expect("write pnpm-workspace.yaml");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -206,7 +206,7 @@ fn a_filtered_install_refuses_a_layout_drift() {
         assert_report_contains(&run_failing(&workspace, &["--filter", "root", "install"]), &[code]);
         assert!(skipped_dep.exists(), "{key}: the filtered install broke the skipped project");
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -233,7 +233,7 @@ fn a_filtered_install_keeps_the_records_of_a_tree_linked_from_the_v3_store() {
     modules["storeDir"] = v3_store.display().to_string().into();
     fs::write(&modules_path, modules.to_string()).expect("write .modules.yaml");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "root", "install"])
         .assert()
         .success();
@@ -267,7 +267,7 @@ fn install_warns_why_it_recreates_a_tree_linked_from_the_v3_store() {
     modules["storeDir"] = v3_store.display().to_string().into();
     fs::write(&modules_path, modules.to_string()).expect("write .modules.yaml");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -297,7 +297,7 @@ fn install_two_project_workspace(workspace: &Path) -> PathBuf {
     )
     .expect("write project-2 package.json");
     append_workspace_yaml_key(workspace, "packages", "[project-2]");
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -323,13 +323,13 @@ fn run_passes_verification_after_a_store_change_that_install_acts_on() {
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     switch_store_dir(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .assert()
         .success();
@@ -379,7 +379,7 @@ fn switch_store_dir(workspace: &Path) {
 }
 
 fn install_is_positive(workspace: &Path) {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -388,7 +388,7 @@ fn install_is_positive(workspace: &Path) {
 /// `pnpm install` recreates the modules directory, whose `.modules.yaml`
 /// then records a `field` path ending in `expected`.
 fn install_records(workspace: &Path, field: &str, expected: &Path) {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -414,7 +414,7 @@ fn recorded_path(record: &serde_json::Value, field: &str) -> PathBuf {
 }
 
 fn run_failing(workspace: &Path, args: &[&str]) -> String {
-    let output = pacquet_in(workspace)
+    let output = pnpm_in(workspace)
         .with_args(args)
         .assert()
         .failure();

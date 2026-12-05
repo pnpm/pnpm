@@ -66,7 +66,7 @@ pub(super) async fn apply_materialization_result<Reporter: self::Reporter + 'sta
     let phase_start = std::time::Instant::now();
     apply::<Reporter>(inputs).await?;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "apply_materialization_result",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",
@@ -140,7 +140,7 @@ async fn link_apply_projects<Reporter: self::Reporter + 'static>(
         materialized_project_manifests: &state.project_manifests,
     })
     .await?;
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.link_projects", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.link_projects", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     Ok(())
 }
@@ -203,7 +203,7 @@ fn commit_apply_state<Reporter: self::Reporter>(
         write: inputs.write,
         force_prune: inputs.force_prune(),
     })?;
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.commit_modules_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.commit_modules_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
     crate::agent_skills::report_pending_skills::<Reporter>(pending_skills);
     run_apply_scripts::<Reporter>(inputs, state)
 }
@@ -249,7 +249,7 @@ async fn apply<Reporter: self::Reporter + 'static>(
     // `pruneLockfileImporters` has yet to drop.
     let installed_importer_ids =
         inputs.projects.importers.requested_ids.unwrap_or(inputs.projects.importers.real_ids);
-    tracing::info!(target: "pacquet::install", "Complete all");
+    tracing::info!(target: "pnpm::install", "Complete all");
 
     if complete_resolve_only::<Reporter>(&ResolveOnlyCompletionInputs {
         mode: crate::install::state_options::CompletionMode {
@@ -486,5 +486,5 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
         &state,
         inputs.completion.config,
     );
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.workspace_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.workspace_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 }

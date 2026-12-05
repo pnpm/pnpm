@@ -5,7 +5,7 @@ use command_extra::CommandExtra;
 
 use crate::_utils::{
     flatten_report,
-    pacquet_in,
+    pnpm_in,
 };
 
 use assert_cmd::prelude::*;
@@ -66,7 +66,7 @@ fn jsr_project() -> TempDir {
 fn a_jsr_lockfile_entry_is_verified_against_the_jsr_registry() {
     let root = jsr_project();
 
-    let assert = pacquet_in(root.path())
+    let assert = pnpm_in(root.path())
         .with_args(["install", "--frozen-lockfile", "--offline"])
         .assert()
         .failure();

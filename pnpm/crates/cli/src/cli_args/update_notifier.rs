@@ -87,7 +87,7 @@ pub(crate) fn settle(pending: PendingUpdateCheck) {
     let Some(handle) = pending else { return };
     if !handle.is_finished() {
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             "the update check has not heard back from the registry; the command does not wait for it",
         );
     }

@@ -57,11 +57,11 @@ pub(super) fn commit_modules_state(
     let phase_start = std::time::Instant::now();
     write_modules_manifest::<Host>(&inputs.tree.config.modules_dir, next_modules)
         .map_err(InstallError::WriteModules)?;
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.modules_yaml", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.modules_yaml", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     let phase_start = std::time::Instant::now();
     save_current_lockfile(inputs.tree.config, inputs.lockfiles.materialized)?;
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.current_lockfile", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.current_lockfile", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
     if inputs.materialized.frozen {
         save_relinked_wanted_lockfile(&RelinkedLockfileSave {
             config: inputs.tree.config,
@@ -131,7 +131,7 @@ pub(super) fn prepare_committed_build_state(
         inputs.force_prune,
         now,
     );
-    tracing::info!(target: "pacquet::install::phase", phase = "apply.prune", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.prune", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
     let pruned_at =
         pruned_at(inputs.prior.layout, did_prune, now, inputs.tree.config.source_date_epoch);
     // The build phase settles a dependency only when it actually

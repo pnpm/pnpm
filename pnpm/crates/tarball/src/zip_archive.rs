@@ -369,7 +369,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
     .run(store_dir)
     .await?;
 
-    tracing::info!(target: "pacquet::download", ?package_url, "Checksum verified");
+    tracing::info!(target: "pnpm::download", ?package_url, "Checksum verified");
 
     Ok(result)
 }

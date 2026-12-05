@@ -3,7 +3,7 @@ use super::{
     CommandExtra,
     CommandTempCwd,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -33,7 +33,7 @@ fn deploy_records_source_date_epoch_in_bookkeeping_files() {
 
     let deploy_dir = workspace.join("out");
     let deploy = || {
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_env("SOURCE_DATE_EPOCH", "1700000000")
             .with_args(["--filter", "app", "deploy", "--prod", "out"])
             .assert()
@@ -53,7 +53,7 @@ fn deploy_records_source_date_epoch_in_bookkeeping_files() {
         "{workspace_state}",
     );
     assert_eq!(deploy(), (modules_yaml, workspace_state));
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .assert()
         .success();

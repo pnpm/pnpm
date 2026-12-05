@@ -12,7 +12,7 @@ use super::{
     project,
     repository,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use std::fs;
@@ -32,7 +32,7 @@ async fn inactive_git_sources_in_frozen_lockfiles_are_rejected_before_building()
         &["fork", &format!("fork @ {direct} ; sys_platform == 'never'")],
     );
     approve(root.path(), "fork");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -54,7 +54,7 @@ async fn inactive_git_sources_in_frozen_lockfiles_are_rejected_before_building()
     fs::write(path, toml::to_string(&lock).unwrap()).unwrap();
     let trace = root.path().join("git-trace");
     assert_failure_contains(
-        &mut pacquet_in(root.path())
+        &mut pnpm_in(root.path())
             .with_env("GIT_TRACE", &trace)
             .with_args(["install", "--frozen-lockfile"]),
         "inactive source",
@@ -85,11 +85,11 @@ async fn production_subsets_keep_sources_validated_in_the_complete_lock_graph() 
     let manifest = root.path().join("pyproject.toml");
     let contents = fs::read_to_string(&manifest).unwrap();
     fs::write(manifest, format!("{contents}\n[dependency-groups]\ndev = ['devhelper']\n")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--prod"])
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--prod", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -124,13 +124,13 @@ async fn frozen_git_dependencies_activate_transitive_sources_from_verified_metad
     project(root.path(), &server.url(), &[&format!("fork @ git+{parent_url}@{parent_commit}")]);
     approve(root.path(), "fork");
     approve(root.path(), "aardvark");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
     drop(parent);
     drop(child);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_env("GIT_ALLOW_PROTOCOL", "https")
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
@@ -167,7 +167,7 @@ async fn frozen_git_sources_cannot_replace_an_explicit_commit_pin() {
     let _backends = serve_backends(&mut server).await;
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@{commit}")]);
     approve(root.path(), "fork");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -188,7 +188,7 @@ async fn frozen_git_sources_cannot_replace_an_explicit_commit_pin() {
     fs::write(path, toml::to_string(&lock).unwrap()).unwrap();
     let trace = root.path().join("git-trace");
     assert_failure_contains(
-        &mut pacquet_in(root.path())
+        &mut pnpm_in(root.path())
             .with_env("GIT_TRACE", &trace)
             .with_args(["install", "--frozen-lockfile"]),
         "does not satisfy the source",

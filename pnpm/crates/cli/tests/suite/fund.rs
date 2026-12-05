@@ -4,7 +4,7 @@
 //! `src/cli_args/fund/tests.rs` through the `OpenUrl` seam: running it
 //! against the real binary would launch the developer's browser.
 
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
@@ -55,8 +55,8 @@ fn write_funded_packages(dir: &Path) {
     );
 }
 
-fn run(pacquet: Command, args: &[&str]) -> String {
-    let output = pacquet
+fn run(pnpm: Command, args: &[&str]) -> String {
+    let output = pnpm
         .with_args(args)
         .output()
         .expect("run pnpm");
@@ -81,14 +81,14 @@ fn installed_project() -> (CommandTempCwd<AddMockedRegistry>, impl Fn() -> Comma
         }),
     );
     let workspace = env.workspace.clone();
-    let pacquet = move || pacquet_in(&workspace);
-    run(pacquet(), &["install"]);
-    (env, pacquet)
+    let pnpm = move || pnpm_in(&workspace);
+    run(pnpm(), &["install"]);
+    (env, pnpm)
 }
 
 #[test]
 fn fund_prints_the_npm_fund_tree() {
-    let (env, pacquet) = installed_project();
+    let (env, pnpm) = installed_project();
 
     let expected = [
         "root@1.0.0",
@@ -98,17 +98,17 @@ fn fund_prints_the_npm_fund_tree() {
         "      └── b@2.0.0",
         "",
     ];
-    assert_eq!(run(pacquet(), &["fund"]), expected.join("\n"));
+    assert_eq!(run(pnpm(), &["fund"]), expected.join("\n"));
 
     drop(env);
 }
 
 #[test]
 fn fund_json_prints_the_npm_fund_report() {
-    let (env, pacquet) = installed_project();
+    let (env, pnpm) = installed_project();
 
     let report: Value =
-        serde_json::from_str(&run(pacquet(), &["fund", "--json"])).expect("parse fund JSON");
+        serde_json::from_str(&run(pnpm(), &["fund", "--json"])).expect("parse fund JSON");
     assert_eq!(
         report,
         json!({
@@ -142,7 +142,7 @@ fn fund_json_prints_the_npm_fund_report() {
 
 #[test]
 fn fund_lists_the_sources_of_a_package_with_several() {
-    let (env, pacquet) = installed_project();
+    let (env, pnpm) = installed_project();
 
     let expected = [
         "1: github funding available at the following URL: https://github.com/sponsors/b",
@@ -150,16 +150,16 @@ fn fund_lists_the_sources_of_a_package_with_several() {
         "Run `pnpm fund b --which=1`, for example, to open the first funding URL listed in that package",
         "",
     ];
-    assert_eq!(run(pacquet(), &["fund", "b"]), expected.join("\n"));
+    assert_eq!(run(pnpm(), &["fund", "b"]), expected.join("\n"));
 
     drop(env);
 }
 
 #[test]
 fn fund_fails_for_a_package_without_funding() {
-    let (env, pacquet) = installed_project();
+    let (env, pnpm) = installed_project();
 
-    let output = pacquet()
+    let output = pnpm()
         .with_args(["fund", "missing"])
         .output()
         .expect("run pnpm fund");
@@ -192,14 +192,14 @@ fn installed_workspace(settings: &str) -> CommandTempCwd<AddMockedRegistry> {
         &workspace.join("projects/second"),
         &json!({ "name": "second", "version": "2.0.0", "dependencies": { "b": "file:../../libs/b" } }),
     );
-    run(pacquet_in(workspace), &["install"]);
+    run(pnpm_in(workspace), &["install"]);
     env
 }
 
 /// Each report's project name and the names of its funded dependencies.
 fn recursive_summary(workspace: &Path, args: &[&str]) -> Vec<(String, Vec<String>)> {
     let reports: Value =
-        serde_json::from_str(&run(pacquet_in(workspace), args)).expect("parse fund JSON");
+        serde_json::from_str(&run(pnpm_in(workspace), args)).expect("parse fund JSON");
     reports
         .as_array()
         .expect("a recursive report is an array")
@@ -246,7 +246,7 @@ fn fund_recursive_reports_every_selected_project() {
         summary(&[("second", &["b"])]),
     );
     let expected = ["first@1.0.0", "└── https://example.com/shared", "    └── c@3.0.0", ""];
-    assert_eq!(run(pacquet_in(&workspace.join("projects/first")), &["fund"]), expected.join("\n"));
+    assert_eq!(run(pnpm_in(&workspace.join("projects/first")), &["fund"]), expected.join("\n"));
 
     drop(env);
 }
@@ -280,10 +280,10 @@ fn fund_recursive_lists_shared_dependencies_in_every_project() {
             &json!({ "name": name, "version": "1.0.0", "dependencies": { "a": "file:../../libs/a" } }),
         );
     }
-    run(pacquet_in(workspace), &["install"]);
+    run(pnpm_in(workspace), &["install"]);
 
     let reports: Value = serde_json::from_str(&run(
-        pacquet_in(workspace),
+        pnpm_in(workspace),
         &["--filter", "./projects/*", "fund", "--json"],
     ))
     .expect("parse fund JSON");

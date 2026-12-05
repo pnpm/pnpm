@@ -13,7 +13,7 @@ use super::{
     serve_backends,
     wheel,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use sha2::{
     Digest,
@@ -61,7 +61,7 @@ async fn direct_and_uv_url_wheels_are_hashed_and_replayed_offline() {
             project(root.path(), &server.url(), &[&format!("alpha @ {url}")]);
         }
         declare_platforms(root.path());
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_arg("install")
             .assert()
             .success();
@@ -72,7 +72,7 @@ async fn direct_and_uv_url_wheels_are_hashed_and_replayed_offline() {
         artifact.assert_async().await;
         index.assert_async().await;
         pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .assert()
             .success();
@@ -97,12 +97,12 @@ async fn direct_wheel_hashes_and_identities_are_verified() {
         .await;
     let url = format!("{}/alpha-1.0-py3-none-any.whl", server.url());
     project(root.path(), &server.url(), &[&format!("alpha @ {url}#sha256={}", "0".repeat(64))]);
-    assert_failure_contains(&mut pacquet_in(root.path()).with_arg("install"), "integrity");
+    assert_failure_contains(&mut pnpm_in(root.path()).with_arg("install"), "integrity");
     artifact.assert_async().await;
     let digest = format!("{:x}", Sha256::digest(&archive));
     project(root.path(), &server.url(), &[&format!("other @ {url}#sha256={digest}")]);
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "names a wheel of alpha",
     );
     assert!(!root.path().join("pylock.toml").exists(), "failed install published a lockfile");
@@ -126,11 +126,11 @@ async fn a_transitive_direct_wheel_is_not_resolved_from_the_index() {
         .create_async()
         .await;
     project(root.path(), &server.url(), &["alpha"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -212,7 +212,7 @@ async fn git_revisions_and_direct_requirements_pin_commits_and_replay_offline() 
         fs::write(root.path().join("pyproject.toml"), &manifest).unwrap();
         declare_platforms(root.path());
         let trace = root.path().join("git-trace");
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_env("GIT_TRACE", &trace)
             .with_arg("install")
             .assert()
@@ -225,7 +225,7 @@ async fn git_revisions_and_direct_requirements_pin_commits_and_replay_offline() 
         python(root.path()).with_args(["-c", "import fork, importlib.metadata as m, json; print(fork.MARKER); print(json.loads(m.distribution('fork').read_text('direct_url.json'))['vcs_info']['commit_id'])"])
             .assert().success().stdout(format!("workspace fork{newline}{commit}{newline}", newline=if cfg!(windows) { "\r\n" } else { "\n" }));
         pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_env("GIT_ALLOW_PROTOCOL", "https")
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .assert()
@@ -235,7 +235,7 @@ async fn git_revisions_and_direct_requirements_pin_commits_and_replay_offline() 
         fs::write(root.path().join("pyproject.toml"), manifest.replace(revision, "different"))
             .unwrap();
         assert_failure_contains(
-            &mut pacquet_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
+            &mut pnpm_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
             "requirements changed",
         );
     }
@@ -249,7 +249,7 @@ async fn a_git_dependency_is_not_built_without_its_own_approval() {
     let server = mockito::Server::new_async().await;
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@{commit}")]);
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "requires approval of pkg:pypi/fork",
     );
 }
@@ -263,11 +263,11 @@ async fn inactive_url_requirements_are_not_fetched() {
         &server.url(),
         &["alpha @ https://example.invalid/alpha-1.0-py3-none-any.whl ; sys_platform == 'never'"],
     );
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -301,11 +301,11 @@ async fn transitive_urls_selected_by_extras_replay_from_the_lockfile() {
         .create_async()
         .await;
     project(root.path(), &server.url(), &["alpha[helpers]"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -340,7 +340,7 @@ async fn a_git_subdirectory_stays_at_its_locked_commit_when_the_branch_moves() {
     let commit = git(repo.path(), &["rev-parse", "HEAD"]);
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@main#subdirectory=python")]);
     approve(root.path(), "fork");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -351,7 +351,7 @@ async fn a_git_subdirectory_stays_at_its_locked_commit_when_the_branch_moves() {
         repo.path(),
         &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "move"],
     );
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -361,13 +361,13 @@ async fn a_git_subdirectory_stays_at_its_locked_commit_when_the_branch_moves() {
         .success();
     assert_eq!(fs::read_to_string(root.path().join("pylock.toml")).unwrap(), lock);
     drop(repo);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
     fs::write(root.path().join("pylock.toml"), lock.replace(&commit, "main")).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline", "--frozen-lockfile"]),
         "requires a full commit hash",
     );
 }
@@ -381,7 +381,7 @@ async fn git_subdirectories_cannot_escape_the_repository() {
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@{commit}#subdirectory=..")]);
     approve(root.path(), "fork");
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "subdirectory must be relative and stay inside",
     );
 }
@@ -402,7 +402,7 @@ async fn git_version_constraints_still_apply_to_uv_sources() {
     )
     .unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "Python dependency resolution failed",
     );
 }
@@ -418,7 +418,7 @@ async fn git_sources_are_inherited_from_a_workspace_root() {
     approve(root.path(), "fork");
     fs::write(root.path().join("pyproject.toml"), format!("[tool.uv.workspace]\nmembers=['packages/*']\n[tool.uv.sources]\nfork = {{ git = '{url}', rev = '{commit}' }}\n")).unwrap();
     python_project(&root.path().join("packages/app"), "app", "dependencies=['fork']");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -426,7 +426,7 @@ async fn git_sources_are_inherited_from_a_workspace_root() {
         .with_args(["-c", "import fork"])
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -478,7 +478,7 @@ async fn git_projects_without_a_pyproject_use_legacy_backend_dependencies() {
     let _helper = serve(&mut server, "helper", &[("1.0", wheel("helper", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@{commit}")]);
     approve(root.path(), "fork");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -487,7 +487,7 @@ async fn git_projects_without_a_pyproject_use_legacy_backend_dependencies() {
         .assert()
         .success();
     pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -531,7 +531,7 @@ async fn nested_git_builds_reuse_completed_backend_environments() {
         "requires = ['tinybackend']",
         &format!("requires = ['tinybackend', 'fork @ git+{first_url}@{first_commit}', 'otherfork @ git+{second_url}@{second_commit}']"),
     )).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -560,7 +560,7 @@ async fn cyclic_git_build_requirements_fail_without_hanging() {
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@main")]);
     approve(root.path(), "fork");
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "cyclic Python build requirements",
     );
 }
@@ -594,7 +594,7 @@ async fn git_submodules_are_preserved_in_offline_checkouts() {
     let _backends = serve_backends(&mut server).await;
     project(root.path(), &server.url(), &[&format!("fork @ git+{url}@main#subdirectory=src/fork")]);
     approve(root.path(), "fork");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_env("GIT_CONFIG_COUNT", "1")
         .with_env("GIT_CONFIG_KEY_0", "protocol.file.allow")
         .with_env("GIT_CONFIG_VALUE_0", "always")
@@ -603,7 +603,7 @@ async fn git_submodules_are_preserved_in_offline_checkouts() {
         .success();
     drop(child);
     drop(repo);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_env("GIT_CONFIG_COUNT", "1")
         .with_env("GIT_CONFIG_KEY_0", "protocol.file.allow")
         .with_env("GIT_CONFIG_VALUE_0", "always")
@@ -670,7 +670,7 @@ async fn remote_and_index_sources_of_one_version_replay_for_the_correct_platform
         );
         approve(root.path(), "fork");
         declare_platforms(root.path());
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_arg("install")
             .assert()
             .success();
@@ -697,7 +697,7 @@ async fn remote_and_index_sources_of_one_version_replay_for_the_correct_platform
             .with_args(["-c", &code])
             .assert()
             .success();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .assert()
             .success();
@@ -748,7 +748,7 @@ async fn different_git_versions_keep_their_built_files_until_installation() {
     );
     approve(root.path(), "fork");
     declare_platforms(root.path());
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -757,7 +757,7 @@ async fn different_git_versions_keep_their_built_files_until_installation() {
         .with_args(["-c", code])
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -782,7 +782,7 @@ async fn narrowed_remote_sources_are_rejected_before_fetching() {
             let manifest = fs::read_to_string(&path).unwrap();
             fs::write(&path, format!("{manifest}\n[tool.uv.sources]\nalpha = {{ {kind} = 'https://example.test/alpha', {narrowing} }}\n")).unwrap();
             assert_failure_contains(
-                &mut pacquet_in(root.path()).with_arg("install"),
+                &mut pnpm_in(root.path()).with_arg("install"),
                 &format!("pnpm does not support the {diagnostic} Python source"),
             );
         }
@@ -795,7 +795,7 @@ async fn offline_git_cache_errors_redact_ssh_userinfo() {
     let server = mockito::Server::new_async().await;
     project(root.path(), &server.url(), &["alpha @ git+ssh://secret-token@example.test/repo@main"]);
     approve(root.path(), "alpha");
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .output()
         .unwrap();
@@ -836,12 +836,12 @@ async fn add_supports_pep508_direct_wheel_and_git_urls_and_preserves_disjoint_ma
     approve(root.path(), "fork");
 
     let url = format!("{}/files/alpha-1.0-py3-none-any.whl#sha256={digest}", server.url());
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", "--save-exact", &format!("pypi:alpha[fast] @ {url}")])
         .assert()
         .success();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", &format!("pypi:fork @ git+{git_url}@{commit}")])
         .assert()
         .success();
@@ -853,7 +853,7 @@ async fn add_supports_pep508_direct_wheel_and_git_urls_and_preserves_disjoint_ma
     } else {
         "linux"
     };
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", &format!("pypi:beta>=2.0 ; sys_platform == '{active_platform}'")])
         .assert()
         .success();

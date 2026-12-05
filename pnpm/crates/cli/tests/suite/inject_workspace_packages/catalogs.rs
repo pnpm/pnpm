@@ -1,6 +1,6 @@
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -38,7 +38,7 @@ fn relative_injected_workspace_dependencies_resolve_catalogs() {
             vec!["install", "--no-frozen-lockfile"],
             vec!["install", "--frozen-lockfile"],
         ] {
-            pacquet_in(workspace)
+            pnpm_in(workspace)
                 .with_args(args)
                 .assert()
                 .success();
@@ -72,7 +72,7 @@ fn ordinary_file_dependencies_do_not_inherit_importer_catalogs() {
                 .expect("parse app manifest");
         manifest["dependencies"]["peer"] = serde_json::json!("file:../peer");
         fs::write(manifest_path, manifest.to_string()).expect("write file dependency");
-        let output = pacquet_in(&fixture.workspace)
+        let output = pnpm_in(&fixture.workspace)
             .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
             .output()
             .expect("run install");
@@ -111,7 +111,7 @@ fn file_dependencies_on_a_workspace_publish_directory_resolve_catalogs() {
     fs::write(workspace.join("lib/dist/package.json"), &lib_manifest)
         .expect("write the published manifest");
 
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
         .assert()
         .success();
@@ -160,7 +160,7 @@ fn ordinary_file_dependency_peers_resolve_catalogs() {
     )
     .expect("write peer manifest");
 
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--lockfile-only", "--no-frozen-lockfile"])
         .assert()
         .success();
@@ -279,11 +279,11 @@ fn assert_frozen_install_accepts_catalog_peers(shared_lockfile: bool, peer_speci
     )
     .expect("write app manifest");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -300,7 +300,7 @@ fn assert_frozen_install_accepts_catalog_peers(shared_lockfile: bool, peer_speci
     changed_manifest["peerDependencies"]["@pnpm.e2e/foo"] = serde_json::json!("2.0.0");
     fs::write(workspace.join("lib/package.json"), changed_manifest.to_string())
         .expect("change library peer range");
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "app", "install", "--frozen-lockfile"])
         .output()
         .expect("run frozen install after changing peer range");
@@ -353,19 +353,19 @@ fn install_resolves_the_catalog_deps_of_a_package_injected_by_relative_path() {
         .to_string(),
     )
     .expect("write app manifest");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     let lib_manifest = lib_manifest("catalog:project/common");
     fs::write(lib.join("package.json"), &lib_manifest).expect("switch lib to the catalog");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove the lockfile");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -389,7 +389,7 @@ fn install_resolves_the_catalog_deps_of_a_package_injected_by_relative_path() {
         "the manifest keeps its catalog reference",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

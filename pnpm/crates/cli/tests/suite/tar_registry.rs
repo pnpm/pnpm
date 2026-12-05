@@ -105,7 +105,7 @@ fn installs_from_a_tar_registry_and_pins_the_tar_hashes() {
     // A frozen install into an empty store verifies every tar against the pins.
     fs::remove_dir_all(workspace.join("node_modules")).unwrap();
     fs::remove_dir_all(&npmrc_info.store_dir).unwrap();
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -189,7 +189,7 @@ fn switching_to_a_tar_registry_needs_update_checksums() {
     use_tar_registry(&workspace, &tar_registry, Some("pnpr"));
     fs::remove_dir_all(workspace.join("node_modules")).unwrap();
     fs::remove_dir_all(&npmrc_info.store_dir).unwrap();
-    let frozen = crate::_utils::pacquet_in(&workspace)
+    let frozen = crate::_utils::pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -197,7 +197,7 @@ fn switching_to_a_tar_registry_needs_update_checksums() {
     let stderr = String::from_utf8_lossy(&frozen.get_output().stderr).into_owned();
     assert!(stderr.contains("ERR_PNPM_TARBALL_INTEGRITY"), "{stderr}");
 
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--update-checksums"])
         .assert()
         .success();

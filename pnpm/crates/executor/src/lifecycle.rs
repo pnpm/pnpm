@@ -359,7 +359,7 @@ pub fn run_lifecycle_hook<Reporter: self::Reporter>(
     parent_env: &HashMap<String, String>,
 ) -> Result<(), LifecycleScriptError> {
     tracing::debug!(
-        target: "pacquet::lifecycle",
+        target: "pnpm::lifecycle",
         dep_path = opts.dep_path,
         stage,
         script,

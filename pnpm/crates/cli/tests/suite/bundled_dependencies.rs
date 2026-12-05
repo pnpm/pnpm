@@ -4,7 +4,7 @@
 pub use _utils::{
     append_workspace_yaml_key,
     assert_bin_linked,
-    pacquet_in,
+    pnpm_in,
 };
 
 use assert_cmd::prelude::*;
@@ -120,7 +120,7 @@ fn bundle_dependencies_true_is_recorded_as_true() {
     // The boolean form has to survive a round trip through the lockfile,
     // both to parse at all and to keep driving the bundled-bin linking.
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -217,7 +217,7 @@ fn bundled_dependencies_survive_a_lockfile_rewrite() {
 
     // Adding an unrelated package rewrites the lockfile while the first
     // entry's resolution is reused rather than resolved again.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "@pnpm.e2e/foo@100.0.0"])
         .assert()
         .success();

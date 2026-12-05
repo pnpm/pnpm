@@ -75,7 +75,7 @@ fn recursive_pack_silent_preserves_json_output() {
     drop(root);
 }
 
-/// `pacquet -r --filter <name> pack` packs only the `--filter`-selected
+/// `pnpm -r --filter <name> pack` packs only the `--filter`-selected
 /// project, leaving the rest unpacked.
 #[test]
 fn recursive_pack_filter_packs_only_selected_project() {

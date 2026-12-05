@@ -230,7 +230,7 @@ impl InstallPackageFromRegistry<'_> {
         }
         .map_err(InstallPackageFromRegistryError::IngestTarballToStore)?;
 
-        tracing::info!(target: "pacquet::import", ?save_path, "Import package");
+        tracing::info!(target: "pnpm::import", ?save_path, "Import package");
 
         import_indexed_dir::<Reporter>(
             self.logged_methods,

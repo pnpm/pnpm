@@ -17,10 +17,10 @@ use pnpm_store_dir::StoreOperationLock;
 use std::path::Path;
 
 /// Take the store lock the install holds for its whole run, inside a
-/// `pacquet::install` span of its own: a lock another process holds is a
+/// `pnpm::install` span of its own: a lock another process holds is a
 /// wait nothing else reports.
 pub(super) fn lock_store(config: &Config) -> Result<StoreOperationLock, InstallError> {
-    let _span = tracing::debug_span!(target: "pacquet::install", "lock_store").entered();
+    let _span = tracing::debug_span!(target: "pnpm::install", "lock_store").entered();
     config.lock_store_for_use().map_err(InstallError::StoreLock)
 }
 
@@ -43,12 +43,12 @@ pub(super) struct UpToDateCheck<'a> {
 /// before any of the install setup (no lockfile reads, no verifier fan-out, no
 /// `getContext`).
 ///
-/// Only a full `pacquet install` may short-circuit. `add` and `remove` mutate
+/// Only a full `pnpm install` may short-circuit. `add` and `remove` mutate
 /// the manifest in memory and persist it after this run returns, so the
 /// on-disk mtimes the check reads still describe the pre-mutation project,
 /// without this gate a fresh workspace state would read as "nothing changed →
 /// already up to date" and the mutation would never be resolved or
-/// materialized. `pacquet update` is excluded through its seed policy: a
+/// materialized. `pnpm update` is excluded through its seed policy: a
 /// compatible bump leaves the manifest byte-identical, which the check would
 /// likewise read as up to date and skip the registry re-resolution. A
 /// `--frozen-lockfile` install never short-circuits: it always goes through
@@ -77,7 +77,7 @@ pub(super) fn repeat_install_verdict(
         repeat_install(&check.workspace, check.scope)
     {
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             reason,
             "repeat-install fast path skipped; running the full install",
         );
@@ -237,14 +237,14 @@ pub(crate) fn register_workspace_in_store(
     // workspace prefix).
     if let Err(error) = std::fs::create_dir_all(pnpm_store_dir::StoreDir::root(&config.store_dir)) {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to ensure store root exists before project registry write; install continues",
         );
     }
     if let Err(error) = pnpm_store_dir::register_project(&config.store_dir, workspace_root) {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to register workspace root in the store project registry; install continues",
         );
@@ -273,7 +273,7 @@ fn register_global_virtual_store_install(
     }
     if let Err(error) = registered {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to register workspace root in the frozen store's project registry; install continues",
         );

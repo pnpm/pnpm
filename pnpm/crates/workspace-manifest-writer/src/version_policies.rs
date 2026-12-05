@@ -75,7 +75,7 @@ pub fn set_patched_dependencies(
 /// Upsert `selector → specifier` entries into `dir`'s `pnpm-workspace.yaml`
 /// `overrides:` block (creating the file/block if absent), preserving the
 /// rest of the document's formatting, and write the file back only when
-/// something actually changed. Used by `pacquet link` to record `link:`
+/// something actually changed. Used by `pnpm link` to record `link:`
 /// overrides and by `pnpm audit --fix` to force non-vulnerable versions.
 /// A hand-written non-string (parent-scoped object) value is refused rather
 /// than clobbered.
@@ -218,7 +218,7 @@ pub fn set_minimum_release_age_excludes(
 /// dropping the block (and the file, once it has no other top-level keys)
 /// when nothing remains, and writing back only when something actually
 /// changed. A missing file is a no-op. The inverse of [`set_overrides`];
-/// used by `pacquet unlink` to drop link: overrides.
+/// used by `pnpm unlink` to drop link: overrides.
 pub fn remove_overrides(
     dir: &Path,
     selectors: &[String],

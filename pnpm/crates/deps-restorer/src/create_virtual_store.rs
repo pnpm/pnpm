@@ -283,7 +283,7 @@ impl CasPrefetch {
 /// (directory and git), which therefore has no row to prefetch.
 pub(crate) type SnapshotWithCacheKey<'a> = (&'a PackageKey, &'a SnapshotEntry, Option<String>);
 
-/// This subroutine generates filesystem layout for the virtual store at `node_modules/.pacquet`.
+/// This subroutine generates filesystem layout for the virtual store at `node_modules/.pnpm`.
 #[must_use]
 pub struct CreateVirtualStore<'a> {
     pub fetching: crate::VirtualStoreFetchInputs<'a>,

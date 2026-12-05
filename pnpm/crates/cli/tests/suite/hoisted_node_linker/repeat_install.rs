@@ -8,8 +8,8 @@ use super::{
     fs_remove_dir_all,
     is_real_dir,
     is_symlink_or_junction,
-    pacquet_at,
-    pacquet_in,
+    pnpm_at,
+    pnpm_in,
     read_modules_manifest,
     read_pkg_version,
     retouch_recorded_integrity,
@@ -53,7 +53,7 @@ fn lifecycle_scripts_do_not_fail_on_repeat_hoisted_install() {
             "example": "npm:@pnpm.e2e/pre-and-postinstall-scripts-example@2.0.0",
         }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -124,7 +124,7 @@ fn a_repeat_frozen_install_leaves_present_hoisted_packages_alone() {
         .collect();
 
     write_local("second");
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
         .expect("run pnpm install");
@@ -201,7 +201,7 @@ fn a_repeat_frozen_install_leaves_present_patched_hoisted_packages_alone() {
         .collect();
 
     write_local("second");
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
         .expect("run pnpm install");
@@ -263,13 +263,13 @@ fn a_repeat_frozen_install_does_not_rebuild_present_hoisted_packages() {
     assert!(generated.exists(), "the first install ran the postinstall");
     fs::remove_file(&generated).expect("remove the postinstall output");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
     assert!(!generated.exists(), "a repeat install does not rerun scripts of a present package");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("rebuild")
         .assert()
         .success();
@@ -305,7 +305,7 @@ fn adding_a_dependency_leaves_present_hoisted_packages_alone() {
         .map(|relative| DirWitness::take(&workspace.join(relative)))
         .collect();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .output()
         .expect("run pnpm add");
@@ -358,7 +358,7 @@ fn a_repeat_frozen_install_restores_a_removed_or_altered_hoisted_package() {
     fs::write(&ms_manifest, altered).expect("alter ms/package.json");
     assert_eq!(read_pkg_version(&workspace, "node_modules/ms"), "0.0.0-stale");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -418,7 +418,7 @@ fn a_repeat_frozen_install_reimports_a_hoisted_package_whose_resolution_changed(
 
     retouch_recorded_integrity(&workspace, "is-positive@1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -457,7 +457,7 @@ fn adding_a_dependency_reimports_a_hoisted_package_whose_resolution_changed() {
 
     retouch_recorded_integrity(&workspace, "is-positive@1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/foo@100.0.0"])
         .assert()
         .success();
@@ -518,7 +518,7 @@ fn a_repeat_frozen_install_replaces_a_hoisted_package_behind_a_link() {
     symlink_dir(&elsewhere, &hoisted).expect("link ms back into node_modules");
     assert_eq!(read_pkg_version(&workspace, "node_modules/ms"), "1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -535,7 +535,7 @@ fn a_repeat_frozen_install_replaces_a_hoisted_package_behind_a_link() {
     symlink_file(&manifest_elsewhere, &manifest).expect("link the ms manifest back");
     assert_eq!(read_pkg_version(&workspace, "node_modules/ms"), "1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -600,7 +600,7 @@ fn a_repeat_frozen_install_replaces_a_hoisted_package_behind_a_linked_scope() {
     // of what the link resolves to is the evidence it was written again.
     let linked_package = DirWitness::take(&elsewhere.join("foo"));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -649,7 +649,7 @@ fn a_newly_allowed_build_runs_on_a_present_hoisted_package() {
             "nodeLinker: hoisted\nstrictDepBuilds: false\noptimisticRepeatInstall: false\nallowBuilds:\n  '{SCRIPTS}': true\n",
         ),
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -704,7 +704,7 @@ fn a_repeat_ignore_scripts_install_does_not_defer_present_hoisted_builds() {
             .exists(),
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -757,7 +757,7 @@ fn an_explicit_denial_turned_approval_builds_a_present_hoisted_package() {
         &workspace,
         &format!("nodeLinker: hoisted\nallowBuilds:\n  '{SCRIPTS}': true\n"),
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "ms@1.0.0"])
         .assert()
         .success();
@@ -806,7 +806,7 @@ fn a_directory_dependency_is_recopied_under_the_hoisted_linker() {
     );
 
     write_local("second");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -859,7 +859,7 @@ fn a_repeat_install_restores_a_removed_workspace_project_modules_dir() {
         .success();
     assert!(!workspace.join("packages/pkg-c/node_modules").exists());
 
-    let repeat = pacquet_in(&workspace)
+    let repeat = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -877,7 +877,7 @@ fn a_repeat_install_restores_a_removed_workspace_project_modules_dir() {
                 .join(project)
                 .join("node_modules"),
         );
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -937,7 +937,7 @@ fn a_repeat_frozen_install_keeps_each_projects_own_nested_copy() {
         .success();
 
     for _ in 0..2 {
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .output()
             .expect("run pnpm install");
@@ -990,7 +990,7 @@ fn removing_a_linked_dependency_unlinks_it_under_the_hoisted_linker() {
         "the install should link the local package",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["remove", "@local/pkg"])
         .assert()
         .success();
@@ -1004,7 +1004,7 @@ fn removing_a_linked_dependency_unlinks_it_under_the_hoisted_linker() {
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the lockfile");
     assert!(!lockfile.contains("@local/pkg"), "the lockfile should drop the dependency");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1049,7 +1049,7 @@ fn removing_a_linked_dependency_does_not_unlink_through_a_symlinked_scope() {
     fs_remove_dir_all(&scope_dir);
     symlink_dir(&external_scope, &scope_dir).expect("link the scope dir outside node_modules");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["remove", "@local/pkg"])
         .assert()
         .success();
@@ -1095,7 +1095,7 @@ fn an_interrupted_hoisted_install_forgets_the_locations_it_replaces() {
     };
     write_manifest(&workspace, serde_json::json!({ REPLACED: "100.1.0", "is-positive": "1.0.0" }));
     set_mode(0o555);
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install"])
         .output()
         .expect("run pnpm install");
@@ -1115,7 +1115,7 @@ fn an_interrupted_hoisted_install_forgets_the_locations_it_replaces() {
     );
 
     write_manifest(&workspace, serde_json::json!({ REPLACED: "100.0.0", "is-positive": "1.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install"])
         .assert()
         .success();

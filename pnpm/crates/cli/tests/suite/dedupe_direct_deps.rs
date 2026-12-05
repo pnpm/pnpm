@@ -1,4 +1,4 @@
-//! `dedupeDirectDeps` workspace coverage for `pacquet install`.
+//! `dedupeDirectDeps` workspace coverage for `pnpm install`.
 //!
 //! When the workspace root provides the same `(alias → resolution)`
 //! a non-root project depends on, the dep must not appear under
@@ -234,7 +234,7 @@ fn dedupes_direct_deps_with_frozen_lockfile() {
     fs_remove_dir_all(&workspace.join("node_modules"));
     fs_remove_dir_all(&dup_modules);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -396,7 +396,7 @@ fn fs_remove_dir_all(path: &Path) {
 /// Build a fresh `pacquet` `Command` rooted at `workspace`. Used to
 /// drive a second invocation in the same workspace because
 /// [`assert_cmd::Command::assert`] consumes the wrapped command.
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -537,7 +537,7 @@ fn removes_a_project_link_the_root_starts_providing() {
     assert!(dup_bin.exists(), "project bin shim missing at {dup_bin:?} before dedupe");
 
     write_root_manifest(serde_json::json!({ "@pnpm.e2e/hello-world-js-bin": "1.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -551,7 +551,7 @@ fn removes_a_project_link_the_root_starts_providing() {
 
     // Dropping the root's declaration hands the dep back to the project.
     write_root_manifest(serde_json::json!({}));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -722,7 +722,7 @@ fn dedupes_direct_dep_against_publicly_hoisted_root_dep() {
     fs_remove_dir_all(&workspace.join("node_modules"));
     fs_remove_dir_all(&workspace.join("packages/dup/node_modules"));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -757,7 +757,7 @@ fn dedupes_direct_dep_against_publicly_hoisted_root_dep() {
 /// root's `node_modules/`. A non-root importer's direct dep that also lands
 /// at root via hoist gets deduped from the importer.
 ///
-/// Runs through pacquet's fresh-install path (single `pacquet install`,
+/// Runs through pacquet's fresh-install path (single `pnpm install`,
 /// no `--frozen-lockfile`), exercising the hoist pass that fresh
 /// install runs end-to-end.
 #[test]

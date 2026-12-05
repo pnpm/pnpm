@@ -101,7 +101,7 @@ pub(crate) async fn load_cached_cas_paths<Reporter: crate::Reporter>(
             // falls through to a fresh download, but surface the error so
             // the panic / cancellation stays diagnosable.
             tracing::warn!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?error,
                 cache_key = ?outer_cache_key,
                 "store-index lookup task failed; treating cache lookup as a miss",
@@ -188,7 +188,7 @@ fn cached_row(
         // scrapers can correlate the per-file debug lines with the
         // snapshot they belong to.
         tracing::debug!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             ?cache_key,
             "store-index entry failed integrity check; re-fetching",
         );
@@ -265,7 +265,7 @@ pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>
     };
     if cached_manifest != expected.bytes {
         tracing::debug!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             ?package_id,
             "legacy store row has a different synthesized manifest; treating it as a miss",
         );
@@ -299,7 +299,7 @@ pub(super) fn read_raw_rows_under_lock(
 ) -> Option<Vec<(String, Vec<u8>)>> {
     let Ok(guard) = index.lock() else {
         tracing::debug!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             "store-index mutex poisoned at prefetch start; falling back to per-snapshot lookups",
         );
         return None;
@@ -308,7 +308,7 @@ pub(super) fn read_raw_rows_under_lock(
         .get_many_raw(cache_keys)
         .inspect_err(|error| {
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?error,
                 "store-index batched read failed at prefetch start; falling back to per-snapshot lookups",
             );

@@ -1,4 +1,4 @@
-//! `pacquet doctor`: diagnose the pnpm installation and the environment it
+//! `pnpm doctor`: diagnose the pnpm installation and the environment it
 //! runs in.
 //!
 //! The checks are the ones that predict whether an install will work on this

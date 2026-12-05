@@ -331,7 +331,7 @@ impl Patches {
         })
     }
 }
-/// Where lockfile reuse is suppressed: `pacquet update` must re-resolve
+/// Where lockfile reuse is suppressed: `pnpm update` must re-resolve
 /// its targets (and their subtrees) to highest-in-range, and a custom
 /// resolver may widen the scope to everything via
 /// `shouldRefreshResolution`.

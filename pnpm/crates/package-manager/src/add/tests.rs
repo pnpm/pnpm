@@ -190,7 +190,7 @@ async fn add_npm_selector_in_workspace(
     saved_dependency_specifier(&manifest, &alias)
 }
 
-/// Run `pacquet add <selector>` against a mocked `@jsr` registry and report
+/// Run `pnpm add <selector>` against a mocked `@jsr` registry and report
 /// the specifier the manifest ends up with. The default registry is mocked
 /// too, expecting no request: a JSR package must be looked up under the
 /// `@jsr` scope, never on the registry the project defaults to.

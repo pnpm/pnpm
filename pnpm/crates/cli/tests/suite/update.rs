@@ -148,7 +148,7 @@ fn list_virtual_store(workspace: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `pacquet update` re-resolves a dependency to the highest version
+/// `pnpm update` re-resolves a dependency to the highest version
 /// inside its range, even when the lockfile pins an older one, the
 /// behaviour that distinguishes it from a plain `install` (which keeps
 /// the pin because it still satisfies the range).
@@ -471,7 +471,7 @@ fn update_runs_with_ndjson_and_silent_reporters() {
     }
 }
 
-/// `pacquet update --latest` ignores the manifest range, bumps to the
+/// `pnpm update --latest` ignores the manifest range, bumps to the
 /// `latest` dist-tag, and rewrites `package.json`.
 #[test]
 fn update_latest_rewrites_manifest() {
@@ -689,7 +689,7 @@ fn update_latest_with_spec_is_rejected() {
     drop((root, anchor));
 }
 
-/// The failing half of a `pacquet update` run: the command must exit
+/// The failing half of a `pnpm update` run: the command must exit
 /// non-zero and its stderr must mention `needle`.
 fn assert_update_fails(workspace: &Path, args: &[&str], needle: &str) {
     let output = pacquet(workspace, args).output().expect("run pacquet update");

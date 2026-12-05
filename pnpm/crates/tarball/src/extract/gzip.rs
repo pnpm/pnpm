@@ -202,7 +202,7 @@ pub(crate) fn extract_gzipped_tarball_with_tar(
         }
         Err(error) if is_eager_decode_limit_exceeded(&error) => {
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 gz_data_len = gz_data.len(),
                 "archive inflated past the eager decode ceiling; extracting it as a stream",
             );

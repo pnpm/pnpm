@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-fs"
-description = "Filesystem utility functions used by pacquet"
+description = "Filesystem utility functions used by pnpm"
 version = "0.0.1"
 publish = false
 authors.workspace = true

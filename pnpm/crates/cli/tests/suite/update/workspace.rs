@@ -256,7 +256,7 @@ fn update_latest_unmatched_selector_does_not_read_catalogs() {
     drop((root, anchor));
 }
 
-/// `pacquet update --latest` on a `catalog:` dependency keeps the
+/// `pnpm update --latest` on a `catalog:` dependency keeps the
 /// `catalog:` reference in `package.json` and bumps the catalog entry to
 /// the latest version, preserving the entry's own range operator, even
 /// under the default `manual` catalogMode (which does not auto-catalog).
@@ -442,7 +442,7 @@ fn update_latest_default_catalog_preserves_reference() {
     drop((root, anchor));
 }
 
-/// `pacquet update --lockfile-only <pkg>@<version>` under
+/// `pnpm update --lockfile-only <pkg>@<version>` under
 /// `catalogMode: strict`, where the wanted version falls outside the
 /// catalog entry's range, rejects with
 /// `ERR_PNPM_CATALOG_VERSION_MISMATCH` instead of crashing

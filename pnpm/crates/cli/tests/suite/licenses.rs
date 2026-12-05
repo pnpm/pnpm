@@ -3,7 +3,7 @@ use command_extra::CommandExtra;
 
 use _utils::{
     enable_gvs_in_workspace_yaml,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use pnpm_testing_utils_registry::bin::{
@@ -118,7 +118,7 @@ snapshots:
     )
     .expect("write zeta manifest");
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -140,7 +140,7 @@ snapshots:
     assert_eq!(report["Zlib"][0]["author"], "Alpha Team");
     assert_eq!(report["Zlib"][0]["homepage"], "https://github.com/example/alpha#readme");
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list"])
         .output()
         .expect("run licenses");
@@ -161,7 +161,7 @@ fn licenses_requires_a_lockfile() {
     let project = tempfile::tempdir().expect("create project");
     fs::write(project.path().join("package.json"), "{}").expect("write manifest");
 
-    let output = pacquet_in(project.path())
+    let output = pnpm_in(project.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -187,7 +187,7 @@ fn licenses_renders_empty_results_in_the_requested_format() {
         (vec!["licenses", "list", "--json"], "{}\n"),
         (vec!["licenses", "list", "--prod"], "No licenses in packages found\n"),
     ] {
-        let output = pacquet_in(project.path())
+        let output = pnpm_in(project.path())
             .with_args(arguments)
             .output()
             .expect("run licenses");
@@ -212,7 +212,7 @@ fn licenses_renders_empty_results_when_no_recursive_projects_match() {
             .expect("write project manifest");
 
         for (json, expected) in [(false, "No licenses in packages found\n"), (true, "{}\n")] {
-            let mut command = pacquet_in(workspace.path())
+            let mut command = pnpm_in(workspace.path())
                 .with_args(["--filter", "no-such-pkg", "--recursive", "licenses", "list"]);
             if json {
                 command = command.with_arg("--json");
@@ -247,7 +247,7 @@ fn licenses_does_not_use_root_dependencies_for_an_unrecorded_workspace_project()
     )
     .expect("write package manifest");
 
-    let output = pacquet_in(&project)
+    let output = pnpm_in(&project)
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -259,7 +259,7 @@ fn licenses_does_not_use_root_dependencies_for_an_unrecorded_workspace_project()
         ["alpha"],
     );
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--dev"])
         .output()
         .expect("run licenses for dev dependencies");
@@ -314,7 +314,7 @@ fn licenses_reads_global_store_metadata_with_a_manifest_selected_runtime() {
         .success();
 
     for subcommand in ["list", "ls"] {
-        let licenses_command = pacquet_in(&workspace);
+        let licenses_command = pnpm_in(&workspace);
         let output = licenses_command
             .with_env("XDG_CONFIG_HOME", &config_home)
             .with_args(["licenses", subcommand, "--json"])
@@ -538,7 +538,7 @@ snapshots:
 
 /// The `MIT` group of `pnpm licenses list --json` run with `args` in `dir`.
 fn listed_mit_packages(dir: &Path, args: &[&str]) -> Vec<Value> {
-    let output = pacquet_in(dir)
+    let output = pnpm_in(dir)
         .with_args(args)
         .output()
         .expect("run licenses");
@@ -652,7 +652,7 @@ snapshots:
     .expect("write root lockfile");
 
     let listed = |dir: &str, args: &[&str]| -> Vec<(String, String)> {
-        let output = pacquet_in(&workspace.path().join(dir))
+        let output = pnpm_in(&workspace.path().join(dir))
             .with_args(args)
             .output()
             .expect("run licenses");
@@ -726,7 +726,7 @@ fn licenses_lists_all_valid_copies_of_a_collapsed_hoisted_variant() {
             "peer@1.0.0": ["node_modules/peer"],
         },
     }).to_string()).expect("write modules manifest");
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -773,7 +773,7 @@ fn licenses_lists_distinct_isolated_peer_installations_of_one_version() {
         )
         .expect("write manifest");
     }
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -877,7 +877,7 @@ publicHoistPattern:
     )
     .expect("write .modules.yaml");
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -970,7 +970,7 @@ hoistedLocations:
     )
     .expect("write .modules.yaml");
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -1063,7 +1063,7 @@ snapshots:
     )
     .expect("write .modules.yaml");
 
-    let output = pacquet_in(workspace.path())
+    let output = pnpm_in(workspace.path())
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -1137,13 +1137,13 @@ fn licenses_reads_cached_metadata_without_node_modules() {
     )
     .unwrap();
     for args in [["install", "--lockfile-only"].as_slice(), ["fetch"].as_slice()] {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
     }
     let read_licenses = || {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(["licenses", "list", "--json"])
             .output()
             .unwrap();
@@ -1181,7 +1181,7 @@ fn licenses_reads_license_file_from_cached_local_tarball() {
         )
         .unwrap();
         fs::write(package.join("LICENSE"), "MIT License").unwrap();
-        pacquet_in(&package)
+        pnpm_in(&package)
             .with_args(["pack", "--pack-destination"])
             .with_arg(&workspace)
             .assert()
@@ -1193,12 +1193,12 @@ fn licenses_reads_license_file_from_cached_local_tarball() {
         let config = fs::read_to_string(&config_path).unwrap_or_default();
         let config = format!("{config}\nstoreIndexFormat: {format}\n");
         fs::write(&config_path, &config).unwrap();
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
         assert!(!workspace.join("node_modules").exists());
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("fetch")
             .assert()
             .success();
@@ -1206,7 +1206,7 @@ fn licenses_reads_license_file_from_cached_local_tarball() {
             fs::remove_dir_all(workspace.join("node_modules")).unwrap();
         }
         fs::write(&config_path, format!("{config}frozenStore: true\n")).unwrap();
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(["licenses", "list", "--json"])
             .output()
             .unwrap();
@@ -1241,7 +1241,7 @@ fn licenses_reads_cached_git_metadata() {
         .unwrap();
         let args =
             if ignore_scripts { vec!["install", "--ignore-scripts"] } else { vec!["install"] };
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -1250,7 +1250,7 @@ fn licenses_reads_cached_git_metadata() {
         if ignore_scripts {
             args.push("--ignore-scripts");
         }
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(args)
             .output()
             .unwrap();

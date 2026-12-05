@@ -209,7 +209,7 @@ impl PrepareGitCheckout<'_> {
         if prepared.ignored_build {
             let repo = redact_and_sanitize(self.source.repo);
             tracing::warn!(
-                target: "pacquet::git_fetcher",
+                target: "pnpm::git_fetcher",
                 repo = %repo,
                 "the git-hosted package fetched from {repo} has to be built but the build scripts were ignored",
             );

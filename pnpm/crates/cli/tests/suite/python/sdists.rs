@@ -12,7 +12,7 @@ use super::{
     serve_wheels,
     wheel,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use std::fs;
@@ -39,7 +39,7 @@ async fn a_release_with_only_a_source_distribution_is_built_and_replayed_offline
         project(root.path(), &server.url(), &["alpha>=1"]);
         approve(root.path(), "alpha");
 
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_arg("install")
             .assert()
             .success();
@@ -56,7 +56,7 @@ async fn a_release_with_only_a_source_distribution_is_built_and_replayed_offline
         assert!(lock.contains(&pinned), "the lockfile pins the archive and no wheel of alpha");
 
         pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .assert()
             .success();
@@ -112,7 +112,7 @@ async fn a_source_distribution_without_a_manifest_is_read_from_the_wheel_it_buil
     project(root.path(), &server.url(), &["alpha>=1"]);
     approve(root.path(), "alpha");
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -137,7 +137,7 @@ async fn a_source_distribution_is_not_built_without_its_own_approval() {
     project(root.path(), &server.url(), &["alpha>=1"]);
 
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "requires approval of pkg:pypi/alpha under allowBuilds",
     );
     assert!(!root.path().join("pylock.toml").exists(), "a refused build published a lockfile");
@@ -163,7 +163,7 @@ async fn a_wheel_is_taken_over_the_source_distribution_of_its_own_release() {
         .await;
     project(root.path(), &server.url(), &["alpha>=1"]);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -189,7 +189,7 @@ async fn a_resolution_failure_says_what_the_index_offered() {
     project(root.path(), &server.url(), &["alpha>=1"]);
 
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "No index pnpm reads publishes a distribution named alpha",
     );
     missing.assert_async().await;
@@ -199,7 +199,7 @@ async fn a_resolution_failure_says_what_the_index_offered() {
     project(root.path(), &server.url(), &["beta>=1"]);
 
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "beta publishes 1 releases (1.0), none of which publishes a wheel this interpreter \
          installs or a source distribution pnpm can build",
     );
@@ -209,7 +209,7 @@ async fn a_resolution_failure_says_what_the_index_offered() {
     project(root.path(), &server.url(), &["gamma>=2"]);
 
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "gamma is offered at 1.0, and this project's requirements select none of them",
     );
 }
@@ -243,7 +243,7 @@ async fn one_release_pins_the_wheel_an_environment_takes_beside_the_archive_the_
             .collect::<Vec<_>>(),
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -280,7 +280,7 @@ async fn a_source_distribution_whose_entries_are_dot_prefixed_builds() {
     project(root.path(), &server.url(), &["alpha>=1"]);
     approve(root.path(), "alpha");
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();

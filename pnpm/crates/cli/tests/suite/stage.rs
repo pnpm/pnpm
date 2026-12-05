@@ -1,4 +1,4 @@
-//! `pacquet stage` integration tests: drive the real binary end-to-end
+//! `pnpm stage` integration tests: drive the real binary end-to-end
 //! against a hosted in-process pnpr for the staging lifecycle, and against a
 //! `mockito` registry only for the faults a well-behaved registry cannot
 //! produce (OTP challenges, hostile tarball manifests, a misbehaving

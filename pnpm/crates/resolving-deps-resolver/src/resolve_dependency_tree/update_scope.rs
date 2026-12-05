@@ -5,7 +5,7 @@ use super::{
 };
 use pnpm_resolving_resolver_base::WantedDependency;
 
-/// Which dependencies `pacquet update` excludes from lockfile-resolution
+/// Which dependencies `pnpm update` excludes from lockfile-resolution
 /// reuse. An excluded package re-resolves to highest-in-range, and its
 /// whole subtree re-resolves with it (so the bump's new transitive deps
 /// are picked up).
@@ -14,11 +14,11 @@ pub enum UpdateReuseScope {
     /// Reuse every still-satisfied dependency. `install` / `add`.
     #[default]
     All,
-    /// Reuse nothing, the whole graph re-resolves. `pacquet update`
+    /// Reuse nothing, the whole graph re-resolves. `pnpm update`
     /// with no selectors.
     None,
     /// Reuse everything except the update's targets (matched at any depth
-    /// the update reaches). `pacquet update <pattern>`.
+    /// the update reaches). `pnpm update <pattern>`.
     Except(UpdateTargets),
 }
 
@@ -28,15 +28,15 @@ pub enum UpdateReuseScope {
 /// runtime edge keeps its pin the way a reopened npm edge does.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum LockedRuntimeReuse {
-    /// Pick the runtime again. `pacquet update`.
+    /// Pick the runtime again. `pnpm update`.
     #[default]
     Repick,
-    /// Keep the locked runtime. `pacquet dedupe`.
+    /// Keep the locked runtime. `pnpm dedupe`.
     Keep,
 }
 
 /// The major and minor of a version, which is how far an exact update
-/// selector reaches. `pacquet update foo@1.2.3` targets only the copies of
+/// selector reaches. `pnpm update foo@1.2.3` targets only the copies of
 /// `foo` that could resolve to `1.2.3`: the same major, or (on `0.x`,
 /// where the minor is the compatibility boundary) the same minor. Copies
 /// on another line keep their locked resolution, so bumping one line of a
@@ -71,7 +71,7 @@ impl VersionLine {
     }
 }
 
-/// The packages a `pacquet update` targets, each mapped to the version
+/// The packages a `pnpm update` targets, each mapped to the version
 /// lines its selectors scoped it to, to the exact versions its caller
 /// named, or to `None` when a selector named no single version, which
 /// targets the package at every version. See [`VersionLine`].
@@ -168,7 +168,7 @@ impl FromIterator<(String, Option<VersionLine>)> for UpdateTargets {
     }
 }
 
-/// How deep `pacquet update` reaches, the `--depth` ceiling. A node
+/// How deep `pnpm update` reaches, the `--depth` ceiling. A node
 /// below it keeps its locked resolution even when its name is an update
 /// target, matching pnpm's `currentDepth <= updateDepth` gate.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -192,7 +192,7 @@ impl UpdateDepth {
     }
 }
 
-/// The `pacquet update` scope a node is judged against: which names the
+/// The `pnpm update` scope a node is judged against: which names the
 /// update targets, and how deep it reaches.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct UpdateScope<'a> {
@@ -231,7 +231,7 @@ fn update_excludes(
     }
 }
 
-/// Whether the running `pacquet update` reaches this edge, so its
+/// Whether the running `pnpm update` reaches this edge, so its
 /// locked-version pin must not survive, the update exists to move it.
 /// Unlike [`fn@is_update_target`], an update-everything scope
 /// ([`UpdateReuseScope::None`]) unpins every edge the depth ceiling

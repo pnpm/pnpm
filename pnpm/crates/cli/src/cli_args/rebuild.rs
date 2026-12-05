@@ -158,7 +158,7 @@ impl RebuildArgs {
     }
 }
 
-/// What a `pacquet rebuild` invocation was asked to rebuild.
+/// What a `pnpm rebuild` invocation was asked to rebuild.
 #[derive(Debug, Default)]
 pub(crate) struct RebuildSelection {
     /// Allow-build keys of the dependencies to rebuild, or `None` for
@@ -237,8 +237,8 @@ fn pending_entry_is_project(lockfile_dir: &Path, active_importer_id: &str, entry
 
 /// Drive a forced rebuild of the selected packages (or every build-needing
 /// package when `selected_names` is `None`) through the frozen-install
-/// pipeline. Shared by `pacquet rebuild` and the rebuild step of
-/// `pacquet approve-builds`.
+/// pipeline. Shared by `pnpm rebuild` and the rebuild step of
+/// `pnpm approve-builds`.
 pub(crate) async fn run_rebuild<Reporter: self::Reporter + 'static>(
     state: &State,
     selection: RebuildSelection,

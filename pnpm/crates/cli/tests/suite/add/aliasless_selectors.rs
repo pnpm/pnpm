@@ -5,7 +5,7 @@ use super::{
 };
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
 };
 use assert_cmd::prelude::*;
@@ -250,14 +250,14 @@ fn assert_unnamed_tarball_replacement(new_version: &str) {
             .to_string()
     };
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &old_tarball])
         .assert()
         .success();
     assert_eq!(installed_version(), "1.0.0");
     let old_package_dir = fs::canonicalize(workspace.join("node_modules/is-positive"))
         .expect("resolve installed package directory");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &new_tarball])
         .assert()
         .success();
@@ -284,7 +284,7 @@ fn assert_unnamed_tarball_replacement(new_version: &str) {
     assert_eq!(dbg!(package_keys), [format!("is-positive@{new_tarball}")]);
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

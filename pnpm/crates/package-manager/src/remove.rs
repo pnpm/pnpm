@@ -66,7 +66,7 @@ pub struct Remove<'a> {
     pub resources: RemoveResources,
 }
 
-/// The up-front validation failures of `pacquet remove`, raised before
+/// The up-front validation failures of `pnpm remove`, raised before
 /// the manifest is mutated or any install runs.
 ///
 /// Kept separate from [`RemoveError`] so the removability guard
@@ -241,7 +241,7 @@ pub struct RemoveResources {
 /// lockfile fast path absorbs without resolving. When it
 /// declines, the freshness check fails and the install
 /// re-resolves as it always did.
-/// `pacquet remove` is a partial install (an
+/// `pnpm remove` is a partial install (an
 /// `uninstallSome` mutation), so the root project's install
 /// stages must not run; it runs the uninstall stages instead.
 /// Removing a dependency must not bump the survivors: keep

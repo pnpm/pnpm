@@ -139,8 +139,8 @@ pub type LockfileVerificationOverride<'a> =
 /// * Iterate over each snapshot in the v9 `snapshots:` map.
 /// * Fetch the tarball for the matching `packages:` entry.
 /// * Extract each tarball into the store directory.
-/// * Import the files from the store dir to each `node_modules/.pacquet/{name}@{version}/node_modules/{name}/`.
-/// * Create dependency symbolic links in each `node_modules/.pacquet/{name}@{version}/node_modules/`.
+/// * Import the files from the store dir to each `node_modules/.pnpm/{name}@{version}/node_modules/{name}/`.
+/// * Create dependency symbolic links in each `node_modules/.pnpm/{name}@{version}/node_modules/`.
 /// * Create a symbolic link at each `node_modules/{name}`.
 #[must_use]
 pub struct InstallFrozenLockfile<'a> {
@@ -536,7 +536,7 @@ impl<'a> InstallFrozenLockfile<'a> {
         )
         .await?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "build_phase",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",
@@ -599,7 +599,7 @@ impl<'a> InstallFrozenLockfile<'a> {
             &mut settled.skipped,
         )?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "link_phase",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",

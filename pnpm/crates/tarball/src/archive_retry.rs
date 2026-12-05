@@ -43,7 +43,7 @@ where
             Err(err) if !is_transient_error(&err) => return Err(err),
             Err(err) if attempt >= max_retries => {
                 tracing::warn!(
-                    target: "pacquet::download",
+                    target: "pnpm::download",
                     package_url = %redact_url_for_display(package_url),
                     attempts = u64::from(attempt) + 1,
                     %err,
@@ -69,7 +69,7 @@ fn report_archive_retry<Reporter: self::Reporter>(
     delay: std::time::Duration,
 ) {
     tracing::warn!(
-        target: "pacquet::download",
+        target: "pnpm::download",
         package_url = %redact_url_for_display(package_url),
         attempt = u64::from(attempt) + 1,
         max_attempts = u64::from(max_retries) + 1,

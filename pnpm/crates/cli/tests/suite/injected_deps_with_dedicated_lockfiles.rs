@@ -8,7 +8,7 @@
 
 #![cfg(unix)]
 
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
@@ -58,7 +58,7 @@ fn an_injected_project_with_a_postinstall_script_is_hard_linked() {
     )
     .expect("write app package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -120,7 +120,7 @@ fn an_injected_project_that_publishes_from_a_prepared_directory_gets_the_built_c
     )
     .expect("write app package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -172,7 +172,7 @@ fn an_injected_project_keeps_only_the_files_its_manifest_lists() {
     )
     .expect("write app package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();

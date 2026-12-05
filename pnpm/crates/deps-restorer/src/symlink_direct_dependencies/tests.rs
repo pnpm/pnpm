@@ -563,7 +563,7 @@ fn empty_importers_is_a_no_op() {
 }
 
 /// A symlink already pointing at its target is "reused", and a reused
-/// symlink is NOT a `pnpm:root added`, so a re-link (e.g. `pacquet add`
+/// symlink is NOT a `pnpm:root added`, so a re-link (e.g. `pnpm add`
 /// over an already-installed project) emits an event only for genuinely
 /// new dependencies, not every previously-linked one.
 #[test]

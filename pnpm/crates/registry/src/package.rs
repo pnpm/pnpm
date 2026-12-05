@@ -72,7 +72,7 @@ pub struct Package {
     pub etag: Option<String>,
 
     /// Package-level `homepage` URL, shown in the `Details` column of
-    /// `pacquet outdated --long`.
+    /// `pnpm outdated --long`.
     ///
     /// Only the full-metadata endpoint (`application/json`) carries this
     /// field; the abbreviated install metadata pacquet fetches by default

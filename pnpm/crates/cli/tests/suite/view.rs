@@ -1,4 +1,4 @@
-//! `pacquet view` (aliases `info`, `show`, `v`) prints package metadata
+//! `pnpm view` (aliases `info`, `show`, `v`) prints package metadata
 //! from the registry: a formatted summary, a JSON dump (`--json`), or
 //! selected fields.
 //!
@@ -12,7 +12,7 @@
 
 use crate::_utils::{
     init_registry_workspace,
-    pacquet_in,
+    pnpm_in,
 };
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -34,7 +34,7 @@ fn empty_auth_file(root: &Path) -> PathBuf {
 }
 
 fn run_view(workspace: &Path, auth_file: &Path, args: &[&str]) -> std::process::Output {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("view")
@@ -109,7 +109,7 @@ fn serve(server: &mut mockito::Server, path: &str, body: &str) -> mockito::Mock 
 fn aliases_are_recognised() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     for alias in ["view", "info", "show", "v"] {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args([alias, "--help"])
             .output()
             .unwrap_or_else(|err| panic!("run pacquet {alias} --help: {err}"));
@@ -245,7 +245,7 @@ fn json_flag_prints_errors_to_stdout_for_all_aliases() {
     let auth_file = empty_auth_file(root.path());
 
     for alias in ["view", "info", "show", "v"] {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_arg("--npmrc-auth-file")
             .with_arg(&auth_file)
             .with_args([
@@ -309,7 +309,7 @@ fn info_json_reports_unpublished_package_as_not_found() {
     let auth_file = empty_auth_file(root.path());
 
     for specifier in ["removed-package", "removed-package@1.0.0"] {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
             .with_arg("--npmrc-auth-file")
             .with_arg(&auth_file)
@@ -821,7 +821,7 @@ fn resolves_manifest_from_dir_flag_when_cwd_differs() {
 
     // Run from the parent dir but point `-C` at the workspace: the nearest
     // manifest is resolved from `--dir`, not the process cwd.
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_arg("-C")
         .with_arg(&workspace)
         .with_arg("--npmrc-auth-file")

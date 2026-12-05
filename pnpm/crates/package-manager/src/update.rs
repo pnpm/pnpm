@@ -111,7 +111,7 @@ use std::{
     sync::Arc,
 };
 
-/// Everything `pacquet update` (alias `up` / `upgrade`) does.
+/// Everything `pnpm update` (alias `up` / `upgrade`) does.
 ///
 /// Runs on pacquet's always-fresh-resolve install path. Its behavior:
 ///
@@ -470,7 +470,7 @@ pub struct UpdateResources {
     pub supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
     /// Sink notified for each resolved tarball package, and the source of
     /// the optional resolver-time [`PackageVersionGuard`]. `None` for a
-    /// plain `pacquet update`; `pacquet audit --fix update` installs one
+    /// plain `pnpm update`; `pnpm audit --fix update` installs one
     /// whose guard rejects vulnerable versions so the resolver falls back
     /// to a safe one.
     ///

@@ -312,10 +312,10 @@ fn gate_from_records(
     let recorded_digests = stand_ins::stand_in_digests(&project_manifests, &stand_ins, manifest);
     let declared = crate::DeclaredManifests::with_stand_ins(&project_manifests, &recorded_digests);
     if run_gate(gate, declared, None) == crate::RunDepsStatus::UpToDate {
-        tracing::debug!(target: "pacquet::run", "the recorded manifests decided the dependencies");
+        tracing::debug!(target: "pnpm::run", "the recorded manifests decided the dependencies");
         return Ok(());
     }
-    tracing::debug!(target: "pacquet::run", "the recorded manifests cannot decide the dependencies");
+    tracing::debug!(target: "pnpm::run", "the recorded manifests cannot decide the dependencies");
     Err(Some(listed))
 }
 

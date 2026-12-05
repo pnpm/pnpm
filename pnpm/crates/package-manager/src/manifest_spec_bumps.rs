@@ -48,7 +48,7 @@ use std::{
     sync::Mutex,
 };
 
-/// Which declared ranges `pacquet update` may move onto the versions the run
+/// Which declared ranges `pnpm update` may move onto the versions the run
 /// resolves, and where the answer is reported back.
 ///
 /// A compatible update cannot know the version it will land on before it has

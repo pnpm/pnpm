@@ -66,7 +66,7 @@ fn resolved_injected_targets(
 ) -> Option<Vec<PathBuf>> {
     let Some(injected_deps) = modules.and_then(|modules| modules.injected_deps.as_ref()) else {
         tracing::debug!(
-            target: "pacquet::sync_injected_deps",
+            target: "pnpm::sync_injected_deps",
             "Skipping sync of injected dependencies because none were detected",
         );
         return None;
@@ -77,7 +77,7 @@ fn resolved_injected_targets(
         .filter(|dirs| !dirs.is_empty())
     else {
         tracing::debug!(
-            target: "pacquet::sync_injected_deps",
+            target: "pnpm::sync_injected_deps",
             pkg_root_dir = ?opts.pkg_root_dir,
             "There are no injected dependencies from this package",
         );

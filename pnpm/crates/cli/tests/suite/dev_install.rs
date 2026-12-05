@@ -27,7 +27,7 @@ const ROOT_OPTIONAL: &str = "@pnpm.e2e/bravo";
 fn dev_install_installs_the_optional_dependencies_of_dev_dependencies() {
     let (root, npmrc_info, workspace) = prepare_workspace();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--dev"])
         .assert()
         .success();
@@ -41,7 +41,7 @@ fn frozen_dev_install_installs_the_optional_dependencies_of_dev_dependencies() {
     let (root, npmrc_info, workspace) = prepare_workspace();
     write_lockfile(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--dev", "--frozen-lockfile"])
         .assert()
         .success();
@@ -55,7 +55,7 @@ fn hoisted_dev_install_installs_the_optional_dependencies_of_dev_dependencies() 
     let (root, npmrc_info, workspace) = prepare_workspace();
     write_lockfile(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--dev", "--frozen-lockfile", "--node-linker=hoisted"])
         .assert()
         .success();
@@ -69,7 +69,7 @@ fn dev_install_with_no_optional_skips_the_optional_dependencies_of_dev_dependenc
     let (root, npmrc_info, workspace) = prepare_workspace();
     write_lockfile(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--dev", "--frozen-lockfile", "--no-optional"])
         .assert()
         .success();
@@ -83,7 +83,7 @@ fn fetch_dev_fetches_the_optional_dependencies_of_dev_dependencies() {
     let (root, npmrc_info, workspace) = prepare_workspace();
     write_lockfile(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["fetch", "--dev"])
         .assert()
         .success();
@@ -107,7 +107,7 @@ fn dev_install_without_production_dependencies_installs_the_optional_dependencie
     )
     .expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--dev"])
         .assert()
         .success();
@@ -135,7 +135,7 @@ fn prepare_workspace() -> (tempfile::TempDir, AddMockedRegistry, PathBuf) {
 }
 
 fn write_lockfile(workspace: &Path) {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();

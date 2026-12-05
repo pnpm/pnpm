@@ -2,7 +2,7 @@ use super::{
     _utils,
     CommandExtra,
     fs,
-    pacquet_at,
+    pnpm_at,
     two_project_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -40,7 +40,7 @@ fn assert_dedicated_project_state(virtual_store_dir: Option<&str>) {
     }
     _utils::enable_gvs_in_workspace_yaml(workspace, &settings);
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();

@@ -639,7 +639,7 @@ fn assert_fixture_paths(root: &Path, paths: &[&Path]) {
     }
 }
 
-/// `pacquet add -g <pkg>` installs the package under the global packages
+/// `pnpm add -g <pkg>` installs the package under the global packages
 /// directory, links its bin into the global bin directory, and records a
 /// cache-keyed hash symlink. `list -g` then reports it, and `remove -g`
 /// tears it all down.
@@ -1637,7 +1637,7 @@ fn recursive_global_outdated_reads_each_global_install_lockfile() {
     drop((root, npmrc_info));
 }
 
-/// `pacquet list -g` with nothing installed reports the empty state rather
+/// `pnpm list -g` with nothing installed reports the empty state rather
 /// than erroring. No registry needed.
 #[test]
 fn global_list_empty() {

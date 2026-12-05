@@ -1,4 +1,4 @@
-//! End-to-end `pacquet catalog migrate` tests.
+//! End-to-end `pnpm catalog migrate` tests.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -304,7 +304,7 @@ fn adds_entries_a_merging_hook_passes_through() {
     );
 }
 
-/// Runs `pacquet catalog migrate` in a workspace whose one project declares
+/// Runs `pnpm catalog migrate` in a workspace whose one project declares
 /// `dependencies`, with `hook` as the body of an `updateConfig` hook, and
 /// returns stdout.
 fn migrate_with_hook(

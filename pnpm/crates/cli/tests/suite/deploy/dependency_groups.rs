@@ -7,7 +7,7 @@ use super::{
     deploy_graph_keys,
     deploy_optional_edges,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     virtual_store_entries,
     write_project,
     write_workspace,
@@ -32,7 +32,7 @@ fn production_deploy_does_not_require_dev_only_workspace_sources() {
         .success();
     fs::remove_dir_all(workspace.join("packages/dev-only")).unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -93,7 +93,7 @@ fn shared_lockfile_deploy_honors_no_optional_in_graph_and_virtual_store() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy-with-optional"])
         .assert()
         .success();
@@ -126,7 +126,7 @@ fn shared_lockfile_deploy_honors_no_optional_in_graph_and_virtual_store() {
         "default deploy should keep the optional edge on the retained production dependency: {optional_edges:#?}",
     );
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -212,7 +212,7 @@ fn shared_lockfile_deploy_drops_excluded_direct_dependencies() {
         .success();
     // Deploying outside the workspace keeps the follow-up install standalone.
     let deploy_dir = root.path().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "--no-optional"])
         .with_arg(&deploy_dir)
         .assert()
@@ -261,7 +261,7 @@ fn shared_lockfile_deploy_drops_excluded_direct_dependencies() {
 
     fs::copy(&npmrc_path, deploy_dir.join(".npmrc")).unwrap();
     fs::remove_dir_all(deploy_dir.join("node_modules")).unwrap();
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -272,7 +272,7 @@ fn shared_lockfile_deploy_drops_excluded_direct_dependencies() {
     );
 
     let dev_deploy_dir = root.path().join("dev-deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--dev", "--no-optional"])
         .with_arg(&dev_deploy_dir)
         .assert()
@@ -341,7 +341,7 @@ fn release_style_deploy_accepts_pre_subcommand_flags_and_forces_foreign_platform
         .success();
 
     let incompatible = "node_modules/@pnpm.e2e/not-compatible-with-any-os";
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--config.inject-workspace-packages=true",
             "--config.node-linker=hoisted",
@@ -369,7 +369,7 @@ fn release_style_deploy_accepts_pre_subcommand_flags_and_forces_foreign_platform
     fs::create_dir_all(&deploy_dir).unwrap();
     fs::write(deploy_dir.join("pre-existing.txt"), "stale").unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--config.inject-workspace-packages=true",
             "--config.node-linker=hoisted",
@@ -457,7 +457,7 @@ fn deploy_prod_preserves_optional_dependencies_of_referenced_workspace_packages_
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();

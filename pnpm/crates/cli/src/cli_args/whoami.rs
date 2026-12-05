@@ -25,7 +25,7 @@ use serde::Deserialize;
 #[cfg(test)]
 mod tests;
 
-/// Errors from `pacquet whoami`.
+/// Errors from `pnpm whoami`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum WhoamiError {
@@ -53,7 +53,7 @@ pub struct WhoamiArgs {
 }
 
 impl WhoamiArgs {
-    /// `pacquet whoami`: return the username the configured registry
+    /// `pnpm whoami`: return the username the configured registry
     /// associates with the current auth token.
     ///
     /// Resolve the default registry (or `--registry` override), look up its

@@ -8,7 +8,7 @@
 use crate::_utils::{
     ManifestDeps,
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_manifest,
     write_project_manifest,
 };
@@ -190,7 +190,7 @@ fn adopting_lockfile_dir_re_installs_at_the_pin() {
     assert!(workspace.join("pnpm-lock.yaml").is_file(), "the first install writes in place");
 
     append_workspace_yaml_key(&workspace, "lockfileDir", "..");
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--reporter=ndjson"])
         .output()
         .expect("spawn pacquet install");
@@ -246,7 +246,7 @@ fn a_pinned_install_is_current_for_repeat_installs_and_for_run() {
         .assert()
         .success();
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--reporter=ndjson"])
         .output()
         .expect("spawn pacquet install");
@@ -257,7 +257,7 @@ fn a_pinned_install_is_current_for_repeat_installs_and_for_run() {
         "the repeat install must short-circuit on the state written at the pin:\n{ndjson}",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["run", "hello"])
         .output()
         .expect("spawn pacquet run");
@@ -361,7 +361,7 @@ fn frozen_replay_resolves_local_overrides_from_the_custom_lockfile_dir() {
     let lockfile =
         fs::read(&lockfile_path).expect("read generated lockfile at the custom location");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

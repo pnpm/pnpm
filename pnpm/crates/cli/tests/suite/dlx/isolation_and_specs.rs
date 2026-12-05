@@ -1,4 +1,4 @@
-use super::pacquet_in;
+use super::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 #[cfg(unix)]
@@ -260,7 +260,7 @@ fn dlx_preserves_user_global_config_and_explicit_policies() {
         String::from_utf8_lossy(&allowed.stderr),
     );
 
-    let ext_output = pacquet_in(&repo_dir, &npmrc_info)
+    let ext_output = pnpm_in(&repo_dir, &npmrc_info)
         .with_env(
             "PNPM_CONFIG_PACKAGE_EXTENSIONS",
             r#"{"@pnpm.e2e/bravo":{"dependencies":{"@pnpm.e2e/romeo":"1.0.0"}}}"#,
@@ -299,14 +299,14 @@ fn dlx_isolates_workspace_ignore_scripts_and_keys_cache_by_explicit_ignore_scrip
         .create();
     let url = format!("{}/dlx-cache-tool.tgz", server.url());
 
-    let skipped = pacquet_in(&clean_dir, &npmrc_info)
+    let skipped = pnpm_in(&clean_dir, &npmrc_info)
         .with_args(["dlx", "--ignore-scripts", url.as_str()])
         .output()
         .expect("run dlx with --ignore-scripts");
     assert!(skipped.status.success(), "stderr: {}", String::from_utf8_lossy(&skipped.stderr));
     assert_eq!(String::from_utf8_lossy(&skipped.stdout).trim(), "MISSING_BUILD");
 
-    let from_ws = pacquet_in(&ws_ignore_dir, &npmrc_info)
+    let from_ws = pnpm_in(&ws_ignore_dir, &npmrc_info)
         .with_args(["dlx", url.as_str()])
         .output()
         .expect("run dlx in workspace with ignoreScripts: true");
@@ -317,7 +317,7 @@ fn dlx_isolates_workspace_ignore_scripts_and_keys_cache_by_explicit_ignore_scrip
         "neither --ignore-scripts cache nor workspace ignoreScripts: true may suppress build",
     );
 
-    let from_clean = pacquet_in(&clean_dir, &npmrc_info)
+    let from_clean = pnpm_in(&clean_dir, &npmrc_info)
         .with_args(["dlx", url.as_str()])
         .output()
         .expect("run dlx in clean dir");
@@ -352,7 +352,7 @@ fn dlx_resolves_relative_local_directory_and_tarball_specs_against_caller_cwd() 
     fs::write(dir_a.join("dlx-tool.tgz"), tgz_bytes).expect("write local tarball");
 
     let run_in = |cwd: &Path, spec: &str| {
-        let out = pacquet_in(cwd, &npmrc_info)
+        let out = pnpm_in(cwd, &npmrc_info)
             .with_args(["dlx", spec])
             .output()
             .expect("run dlx on relative local spec");
@@ -402,21 +402,21 @@ fn dlx_and_create_run_postinstall_for_direct_url_and_local_tarball_specs() {
     let dlx_url = format!("{}/dlx-url-tool.tgz", server.url());
     let create_spec = format!("url-tool@{}/create-url-tool.tgz", server.url());
 
-    let denied = pacquet_in(&workspace, &npmrc_info)
+    let denied = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", "--allow-build=!dlx-url-tool", dlx_url.as_str()])
         .output()
         .expect("run dlx with negated --allow-build on URL tarball");
     assert!(denied.status.success(), "stderr: {}", String::from_utf8_lossy(&denied.stderr));
     assert_eq!(String::from_utf8_lossy(&denied.stdout).trim(), "MISSING_BUILD");
 
-    let url_built = pacquet_in(&workspace, &npmrc_info)
+    let url_built = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", dlx_url.as_str()])
         .output()
         .expect("run dlx on URL tarball");
     assert!(url_built.status.success(), "stderr: {}", String::from_utf8_lossy(&url_built.stderr));
     assert_eq!(String::from_utf8_lossy(&url_built.stdout).trim(), "BUILT_OK");
 
-    let local_built = pacquet_in(&workspace, &npmrc_info)
+    let local_built = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", "./local-postinstall.tgz"])
         .output()
         .expect("run dlx on local tarball with postinstall");
@@ -427,7 +427,7 @@ fn dlx_and_create_run_postinstall_for_direct_url_and_local_tarball_specs() {
     );
     assert_eq!(String::from_utf8_lossy(&local_built.stdout).trim(), "BUILT_OK");
 
-    let create_built = pacquet_in(&workspace, &npmrc_info)
+    let create_built = pnpm_in(&workspace, &npmrc_info)
         .with_args(["create", create_spec.as_str()])
         .output()
         .expect("run create on URL tarball");
@@ -456,7 +456,7 @@ fn dlx_recovers_unbuilt_cached_url_pkg_and_skips_aliased_registry_indirect_build
         .create();
     let dlx_url = format!("{}/dlx-hit-tool.tgz", server.url());
 
-    let first = pacquet_in(&workspace, &npmrc_info)
+    let first = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", dlx_url.as_str()])
         .output()
         .expect("populate dlx URL cache");
@@ -482,14 +482,14 @@ fn dlx_recovers_unbuilt_cached_url_pkg_and_skips_aliased_registry_indirect_build
     pnpm_modules_yaml::write_modules_manifest::<pnpm_modules_yaml::Host>(&modules_dir, modules)
         .expect("simulate pre-upgrade unbuilt cache entry");
 
-    let failed_recovery = pacquet_in(&workspace, &npmrc_info)
+    let failed_recovery = pnpm_in(&workspace, &npmrc_info)
         .with_env("FAIL_DLX_RECOVERY_BUILD", "1")
         .with_args(["dlx", dlx_url.as_str()])
         .output()
         .expect("run failing recovery on unbuilt cached URL entry");
     assert!(!failed_recovery.status.success(), "failed recovery build must reject");
 
-    let hit = pacquet_in(&workspace, &npmrc_info)
+    let hit = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", dlx_url.as_str()])
         .output()
         .expect("retry dlx on unbuilt cached URL entry");
@@ -502,7 +502,7 @@ fn dlx_recovers_unbuilt_cached_url_pkg_and_skips_aliased_registry_indirect_build
     assert!(recovered_modules.ignored_builds.is_none());
     assert!(recovered_modules.pending_builds.is_empty());
 
-    pacquet_in(&workspace, &npmrc_info)
+    pnpm_in(&workspace, &npmrc_info)
         .with_args([
             "dlx",
             "--package=my-alias@npm:@pnpm.e2e/pre-and-postinstall-scripts-example@1.0.0",

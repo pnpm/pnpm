@@ -109,7 +109,7 @@ pub(super) fn remote_cache_setup(
     let store = match ArtifactStore::from_options(artifact_store_options(config, &settings)) {
         Ok(store) => store?,
         Err(error) => {
-            tracing::warn!(target: "pacquet::install", %error, "remote side-effects cache is unusable");
+            tracing::warn!(target: "pnpm::install", %error, "remote side-effects cache is unusable");
             return None;
         }
     };
@@ -118,7 +118,7 @@ pub(super) fn remote_cache_setup(
     let supported_tags = match platform.supported_tags() {
         Ok(tags) => tags,
         Err(error) => {
-            tracing::warn!(target: "pacquet::install", %error, "remote side-effects platform is unsupported");
+            tracing::warn!(target: "pnpm::install", %error, "remote side-effects platform is unsupported");
             return None;
         }
     };
@@ -146,12 +146,12 @@ pub(super) async fn resolve_remote_artifacts(
     remote_side_effects_quarantine_by_snapshot: &RemoteSideEffectsQuarantineBySnapshot,
 ) -> Option<(BTreeMap<String, pnpm_pnpr_client::VerifiedArtifact>, Vec<RejectedArtifact>)> {
     tracing::debug!(
-        target: "pacquet::install",
+        target: "pnpm::install",
         candidates = groups.len(),
         "querying remote side-effects cache",
     );
     if let Err(error) = setup.store.handshake().await {
-        tracing::warn!(target: "pacquet::install", %error, "remote side-effects cache handshake failed");
+        tracing::warn!(target: "pnpm::install", %error, "remote side-effects cache handshake failed");
         return None;
     }
     let quarantined_envelope_digests = quarantined_digests(
@@ -176,7 +176,7 @@ pub(super) async fn resolve_remote_artifacts(
     {
         Ok(resolved) => resolved,
         Err(error) => {
-            tracing::warn!(target: "pacquet::install", %error, "remote side-effects cache lookup failed");
+            tracing::warn!(target: "pnpm::install", %error, "remote side-effects cache lookup failed");
             return None;
         }
     };
@@ -255,7 +255,7 @@ pub(super) async fn apply_resolved_artifact(
     // must not stand in for the build.
     if artifact.payload.manifest.is_empty() {
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             input_key,
             "remote side-effects artifact restores nothing; building locally instead",
         );
@@ -372,7 +372,7 @@ pub(super) fn report_rejected_artifact(
         );
     }
     tracing::warn!(
-        target: "pacquet::install",
+        target: "pnpm::install",
         package = %dependency_package(&group.candidate).name,
         %error,
         "remote side-effects artifact was rejected",

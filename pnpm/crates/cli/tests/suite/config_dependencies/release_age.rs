@@ -1,4 +1,4 @@
-use super::pacquet_at;
+use super::pnpm_at;
 use crate::_utils::{
     append_workspace_yaml_key,
     bravo_dep_mature_up_to_1_0_1_minimum_release_age,
@@ -51,14 +51,14 @@ fn config_dependency_resolution_skips_versions_newer_than_minimum_release_age() 
     declare_config_dependency(&workspace, "^1.0.0");
     set_minimum_release_age(&workspace, bravo_dep_mature_up_to_1_0_1_minimum_release_age());
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(installed_bravo_dep_version(&workspace), "1.0.1");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -75,7 +75,7 @@ fn config_dependency_newer_than_minimum_release_age_is_rejected() {
     declare_config_dependency(&workspace, "1.1.0");
     set_minimum_release_age(&workspace, bravo_dep_mature_up_to_1_0_1_minimum_release_age());
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .output()
         .expect("run pnpm install");
@@ -99,12 +99,12 @@ fn scoped_version_exclusion_admits_only_the_pinned_release() {
         "['@pnpm.e2e/bravo-*@1.0.1']",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(installed_bravo_dep_version(&workspace), "1.0.1");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -132,7 +132,7 @@ fn minimum_release_age_exclude_in_workspace_yaml_admits_a_config_dependency() {
         "['@pnpm.e2e/bravo-dep@1.0.0 || 1.1.0', 'unused-plugin']",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -143,7 +143,7 @@ fn minimum_release_age_exclude_in_workspace_yaml_admits_a_config_dependency() {
     assert_eq!(settings.minimum_release_age_exclude, Some(vec!["@pnpm.e2e/bravo-dep".into()]));
     assert_eq!(settings.trust_policy_exclude, Some(vec!["@pnpm.e2e/bravo-dep@1.1.0".into()]));
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -155,7 +155,7 @@ fn minimum_release_age_exclude_in_workspace_yaml_admits_a_config_dependency() {
     document["configDependencies"] = serde_json::json!({});
     fs::write(&yaml_path, serde_saphyr::to_string(&document).expect("serialize settings"))
         .expect("remove the config dependency declaration");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -183,7 +183,7 @@ fn config_dependency_with_an_optional_dependency_newer_than_minimum_release_age_
         "['@pnpm.e2e/optional-platform-selector']",
     );
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .output()
         .expect("run pnpm install");

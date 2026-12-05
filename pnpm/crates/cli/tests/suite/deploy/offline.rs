@@ -5,7 +5,7 @@ use super::{
     append_workspace_yaml_key,
     deployed_package_version,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -29,17 +29,17 @@ fn offline_deploy_reuses_source_lockfile_without_metadata() {
                 .unwrap(),
             )
             .unwrap();
-            pacquet_cmd(workspace)
+            pnpm_cmd(workspace)
                 .with_arg("install")
                 .assert()
                 .success();
             let lockfile = fs::read(workspace.join(Lockfile::FILE_NAME)).unwrap();
             fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
-            pacquet_cmd(workspace)
+            pnpm_cmd(workspace)
                 .with_args(["install", "--offline", "--frozen-lockfile"])
                 .assert()
                 .success();
-            let mut deploy = pacquet_cmd(workspace)
+            let mut deploy = pnpm_cmd(workspace)
                 .with_args(["--filter=.", "deploy", "out", "--offline", "--frozen-lockfile"]);
             if mode == "legacy" {
                 deploy = deploy.with_arg("--legacy");
@@ -67,12 +67,12 @@ fn offline_legacy_deploy_reuses_registry_dependencies_of_workspace_projects() {
     let mut lib: serde_json::Value = serde_json::from_slice(&fs::read(&lib_path).unwrap()).unwrap();
     lib["dependencies"] = serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" });
     fs::write(&lib_path, serde_json::to_vec(&lib).unwrap()).unwrap();
-    pacquet_cmd(workspace)
+    pnpm_cmd(workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
-    pacquet_cmd(workspace)
+    pnpm_cmd(workspace)
         .with_args(["--filter=app", "deploy", "out", "--legacy", "--offline", "--frozen-lockfile"])
         .assert()
         .success();

@@ -437,7 +437,7 @@ fn update_config_extra_env_cannot_override_reserved_stamps() {
     drop((root, mock_instance));
 }
 
-/// `pacquet add <pkg>` is a partial install, so the project's own
+/// `pnpm add <pkg>` is a partial install, so the project's own
 /// lifecycle scripts must not run: `postinstall`/`prepare` are not
 /// executed after a named install.
 #[test]
@@ -509,10 +509,10 @@ fn ignore_scripts_skips_project_lifecycle_scripts() {
     drop((root, mock_instance));
 }
 
-/// `pacquet update --latest` with no selectors rewrites every direct
+/// `pnpm update --latest` with no selectors rewrites every direct
 /// dependency's spec, which makes it pnpm's `installSome`, a partial
 /// mutation that does not run the project's own lifecycle scripts,
-/// unlike a bare `pacquet update`.
+/// unlike a bare `pnpm update`.
 #[test]
 fn latest_update_without_selectors_does_not_run_project_lifecycle_scripts() {
     let CommandTempCwd {

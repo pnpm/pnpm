@@ -176,7 +176,7 @@ impl<'a> OnDiskInputs<'a> {
         .await
         .map_err(InstallWithFreshLockfileError::CreateVirtualStore)?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "create_virtual_store",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",
@@ -277,7 +277,7 @@ impl<'a> OnDiskInputs<'a> {
     }
 
     /// Run lifecycle scripts, report ignored builds, and re-link top-level
-    /// bins: the build phase the frozen path runs, so `pacquet add esbuild`
+    /// bins: the build phase the frozen path runs, so `pnpm add esbuild`
     /// reports the blocked `esbuild` build (and builds approved packages)
     /// exactly like `pnpm`. Scripts see the install root as `INIT_CWD`.
     ///
@@ -394,7 +394,7 @@ pub(super) async fn finish_early_materialization<Reporter: self::Reporter + 'sta
     )
     .await;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "early_materialization",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         materialized,

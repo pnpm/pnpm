@@ -401,7 +401,7 @@ fn publish_file(
         .and_then(|file| file.set_modified(modified))
     {
         tracing::debug!(
-            target: "pacquet::sync_injected_deps",
+            target: "pnpm::sync_injected_deps",
             path = ?target_path,
             "Failed to preserve the modification time of a published injected file: {error}",
         );

@@ -104,7 +104,7 @@ impl ArchiveVerification {
                 let tar = tar
                     .inspect_err(|error| {
                         tracing::debug!(
-                            target: "pacquet::download",
+                            target: "pnpm::download",
                             %error,
                             "the .tgz does not decode to a complete tar; recording no tar integrity",
                         );

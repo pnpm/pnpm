@@ -103,7 +103,7 @@ where
         Box::pin(self.validate_frozen_silent(selection)).await
     }
 
-    /// Execute `pacquet prune`, enabling extraneous direct-dependency
+    /// Execute `pnpm prune`, enabling extraneous direct-dependency
     /// removal and optional workspace project selection.
     pub async fn run_prune<Reporter: self::Reporter + 'static>(
         self,
@@ -227,7 +227,7 @@ where
         .await
     }
 
-    /// `pacquet update`'s install: the same run as [`Self::run`], with the
+    /// `pnpm update`'s install: the same run as [`Self::run`], with the
     /// declared ranges of `bumps`'s targets moved onto the versions the
     /// resolve settles on. See [`crate::ManifestSpecBumps`].
     pub async fn run_with_manifest_spec_bumps<Reporter: self::Reporter + 'static>(
@@ -322,7 +322,7 @@ where
         .await
     }
 
-    /// Execute a shared-lockfile `pacquet deploy` frozen install, preserving
+    /// Execute a shared-lockfile `pnpm deploy` frozen install, preserving
     /// workspace-project status for sibling workspace packages rewritten to `file:`.
     pub async fn run_shared_deploy<Reporter: self::Reporter + 'static>(
         self,
@@ -335,7 +335,7 @@ where
         .await
     }
 
-    /// Execute the install a legacy `pacquet deploy` runs in its target
+    /// Execute the install a legacy `pnpm deploy` runs in its target
     /// directory: the deployed manifest is the sole root importer, while
     /// workspace discovery stays anchored at the source workspace so
     /// `workspace:` dependencies still resolve to their projects.
@@ -373,8 +373,8 @@ where
     /// already-resolved lockfile + materialized `node_modules`, bypass the
     /// "up to date" short-circuit, and re-run the lifecycle scripts of the
     /// selected packages (or every build-needing package when
-    /// `rebuild.selected_names` is `None`). Drives `pacquet rebuild` and
-    /// the rebuild step of `pacquet approve-builds`.
+    /// `rebuild.selected_names` is `None`). Drives `pnpm rebuild` and
+    /// the rebuild step of `pnpm approve-builds`.
     ///
     /// # Panics
     ///

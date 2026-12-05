@@ -52,11 +52,11 @@ impl<'a> RunExecution<'a> {
     ) -> Result<RepeatInstallVerdict, InstallError> {
         let verdict = self
             .repeat_install_verdict(scope)
-            .instrument(tracing::debug_span!(target: "pacquet::install", "check_repeat_install"))
+            .instrument(tracing::debug_span!(target: "pnpm::install", "check_repeat_install"))
             .await?;
         if matches!(verdict, RepeatInstallVerdict::Unchanged) {
             tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 "repeat-install fast path taken; nothing changed since the previous install",
             );
         }

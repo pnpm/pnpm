@@ -430,7 +430,7 @@ fn explicit_recursive_run_does_not_exec_local_bin() {
 
 /// Recursive `run` must resolve each package's `node_modules/.bin` on
 /// PATH so locally-installed bins (e.g. `tsc`, `eslint`) work, for every
-/// project. Without it, `pacquet -r run build` would fail with
+/// project. Without it, `pnpm -r run build` would fail with
 /// `command not found` for any bare bin name living under `.bin`.
 #[test]
 fn recursive_run_resolves_local_bin_on_path_per_project() {

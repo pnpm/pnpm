@@ -84,7 +84,7 @@ impl PickPolicy {
 
     /// [`Self::from_config`] with extra `minimumReleaseAgeExclude` specs
     /// merged on top of the config value before the exclude policy is
-    /// compiled. `pacquet audit --fix update` uses this to let the resolver
+    /// compiled. `pnpm audit --fix update` uses this to let the resolver
     /// install patched versions that the maturity cutoff would otherwise
     /// block. With no extra specs this is exactly [`Self::from_config`].
     pub(crate) fn from_config_with_extra_excludes(
@@ -309,7 +309,7 @@ pub(crate) fn offline_store_view(config: &Config) -> Option<OfflineStoreView> {
 }
 
 /// Build the [`PickPackageContext`] shared by every config-driven pick in a
-/// `pacquet add`/`update` pre-resolution, so every pre-resolution derives
+/// `pnpm add`/`update` pre-resolution, so every pre-resolution derives
 /// byte-identical context.
 ///
 /// `meta_cache`, `fetch_locker` and `store_view` are borrowed from

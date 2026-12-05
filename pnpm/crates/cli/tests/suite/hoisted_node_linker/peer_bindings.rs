@@ -1,6 +1,6 @@
 use super::{
     fs_remove_dir_all,
-    pacquet_at,
+    pnpm_at,
     write_manifest,
     write_workspace_yaml,
 };
@@ -60,7 +60,7 @@ assert.equal(require(resolve('@pnpm/y', host)).version, '1.0.0');
         .success();
     assert_layout("fresh install");
     fs_remove_dir_all(&workspace.join("node_modules"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

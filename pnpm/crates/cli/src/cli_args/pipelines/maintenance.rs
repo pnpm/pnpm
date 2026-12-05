@@ -18,7 +18,7 @@ use super::{
     select_install_family_plan,
 };
 
-/// The reporter-generic body of `pacquet dedupe`: snapshots the lockfile
+/// The reporter-generic body of `pnpm dedupe`: snapshots the lockfile
 /// (when `--check`), runs config-dependency installation and `updateConfig`
 /// hooks, then dispatches to the install pipeline. The snapshot is taken ahead
 /// of config-deps so a lockfile write they make is reported as a change; the
@@ -127,7 +127,7 @@ async fn dedupe_dedicated_project<Reporter: self::Reporter + 'static>(
     Box::pin(args.run::<Reporter>(state, existing, &lockfile_path, None)).await
 }
 
-/// The reporter-generic body of `pacquet prune`: runs config-deps and
+/// The reporter-generic body of `pnpm prune`: runs config-deps and
 /// `updateConfig` hooks first, then applies prune-specific config
 /// overrides (`modules_cache_max_age`, `ignore_scripts`) on the
 /// post-hook config, and finally dispatches to the install pipeline.

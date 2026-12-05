@@ -13,7 +13,7 @@ use super::{
     canonical,
     fs,
     json,
-    pacquet_in,
+    pnpm_in,
     recursive_project_names,
     run_ok,
     setup_registry,
@@ -235,7 +235,7 @@ fn fail_if_no_match_setting_is_read_from_the_workspace_manifest() {
     )
     .expect("write pnpm-workspace.yaml");
     let list_unmatched = |extra_args: &[&str]| {
-        pacquet_in(&workspace, ["list", "--filter=not-exists"].iter().chain(extra_args))
+        pnpm_in(&workspace, ["list", "--filter=not-exists"].iter().chain(extra_args))
             .output()
             .expect("spawn pacquet list")
     };

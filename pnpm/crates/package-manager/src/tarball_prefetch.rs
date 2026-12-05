@@ -219,7 +219,7 @@ impl TarballPrefetcher {
                 Ok(store_index) => store_index,
                 Err(error) => {
                     tracing::warn!(
-                        target: "pacquet::pnpr",
+                        target: "pnpm::pnpr",
                         ?error,
                         "store-index open task failed; prefetching without a shared cache index",
                     );
@@ -267,7 +267,7 @@ impl TarballPrefetcher {
             Ok(integrity) => integrity,
             Err(error) => {
                 tracing::debug!(
-                    target: "pacquet::pnpr",
+                    target: "pnpm::pnpr",
                     %package_url,
                     ?error,
                     "skipping tarball prefetch: unparsable integrity",

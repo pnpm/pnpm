@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     configure_pnpr_auth,
     fs,
-    pacquet_at,
+    pnpm_at,
     revision_fixture_tarball,
     start_pnpr,
 };
@@ -53,7 +53,7 @@ fn install_with_pnpr_server_falls_back_locally_for_file_link_and_bare_local_spec
     )
     .expect("write app manifest");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -99,7 +99,7 @@ fn install_with_pnpr_server_falls_back_locally_for_file_specs_in_overrides_and_c
     )
     .expect("write package.json");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_mock.url()])
         .assert()
@@ -129,7 +129,7 @@ fn install_with_pnpr_server_falls_back_locally_for_file_specs_in_overrides_and_c
     )
     .expect("write catalog package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_mock.url()])
         .assert()
@@ -159,13 +159,13 @@ fn install_and_ci_with_pnpr_and_frozen_store_fall_back_locally_for_file_specs() 
     .expect("write app manifest");
 
     // Populate the store first so `--frozen-store` can read from it.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     for cmd in ["install", "ci"] {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args([
                 cmd,
                 "--frozen-lockfile",
@@ -194,7 +194,7 @@ fn ci_fix_lockfile_ignore_manifest_check_with_pnpr_uses_repair_loader_before_loc
         r#"{"name":"app","version":"1.0.0","dependencies":{"is-positive":"1.0.0"}}"#,
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_arg("install")
         .assert()
@@ -214,7 +214,7 @@ fn ci_fix_lockfile_ignore_manifest_check_with_pnpr_uses_repair_loader_before_loc
     fs::write(&lockfile_path, serde_saphyr::to_string(&broken).expect("serialize broken lockfile"))
         .expect("write broken lockfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["ci", "--fix-lockfile", "--ignore-manifest-check", "--pnpr-server", &pnpr_url])
         .assert()

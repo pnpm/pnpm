@@ -73,7 +73,7 @@ pub(crate) async fn extract_tarball_buffer_with_permit(
     store_dir: &StoreDir,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
 ) -> Result<ExtractedFiles, TarballError> {
-    tracing::info!(target: "pacquet::download", ?package_url, "Download completed");
+    tracing::info!(target: "pnpm::download", ?package_url, "Download completed");
 
     let extraction =
         BufferedExtraction::new(archive, package_url.to_owned(), store_dir, ignore_file_pattern);
@@ -81,7 +81,7 @@ pub(crate) async fn extract_tarball_buffer_with_permit(
         .await
         .map_err(TarballError::TaskJoin)??;
 
-    tracing::info!(target: "pacquet::download", ?package_url, "Checksum verified");
+    tracing::info!(target: "pnpm::download", ?package_url, "Checksum verified");
 
     Ok(result)
 }
@@ -93,7 +93,7 @@ pub(crate) async fn extract_local_tarball_buffer_with_sha1(
     store_dir: &StoreDir,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
 ) -> Result<(ExtractedFiles, Integrity), TarballError> {
-    tracing::info!(target: "pacquet::download", ?package_url, "Download completed");
+    tracing::info!(target: "pnpm::download", ?package_url, "Download completed");
 
     let extraction =
         BufferedExtraction::new(archive, package_url.to_owned(), store_dir, ignore_file_pattern);
@@ -108,7 +108,7 @@ pub(crate) async fn extract_local_tarball_buffer_with_sha1(
     .await
     .map_err(TarballError::TaskJoin)??;
 
-    tracing::info!(target: "pacquet::download", ?package_url, "Checksum verified");
+    tracing::info!(target: "pnpm::download", ?package_url, "Checksum verified");
 
     Ok(result)
 }

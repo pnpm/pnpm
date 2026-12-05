@@ -3,7 +3,7 @@
 //! concurrent branch changes.
 
 use crate::_utils::{
-    pacquet_in,
+    pnpm_in,
     write_manifest_value,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -37,7 +37,7 @@ fn install_writes_the_v13_lockfile_and_a_frozen_install_reads_it() {
     });
     fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -53,7 +53,7 @@ fn install_writes_the_v13_lockfile_and_a_frozen_install_reads_it() {
     assert!(!lockfile.contains("snapshots"), "{lockfile}");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
@@ -114,7 +114,7 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
             format!("lockfile:\n  format: {format}\n"),
         )
         .unwrap();
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -127,7 +127,7 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
         if format == "v9" {
             assert!(text.starts_with("lockfileVersion: '9.0'"), "{text}");
         }
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["dedupe", "--check"])
             .assert()
             .success();
@@ -136,7 +136,7 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
 }
 
 fn install_and_read_lockfile(workspace: &Path) -> Lockfile {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -167,7 +167,7 @@ fn write_state(workspace: &Path, state: &BranchState<'_>) {
 
 fn install_v13_state(workspace: &Path, state: &BranchState<'_>) -> String {
     write_state(workspace, state);
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -212,7 +212,7 @@ fn assert_clean_v13_git_merge(
 
     write_state(&workspace, expected_merged);
     fs::write(workspace.join("pnpm-lock.yaml"), &merged_lockfile).expect("write merged lockfile");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
@@ -541,7 +541,7 @@ fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
             .to_string(),
         )
         .expect("write directory manifest");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--reporter=silent"])
             .assert()
             .success();
@@ -561,19 +561,19 @@ fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
         )
         .expect("change declared range");
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules");
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
             .output()
             .expect("run frozen install");
         assert_eq!(output.status.success(), format == "v9", "{output:?}");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--no-frozen-lockfile", "--reporter=silent"])
             .assert()
             .success();
         let updated = fs::read_to_string(&lockfile_path).expect("read updated lockfile");
         assert_eq!(updated != original, format == "v13", "{updated}");
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules again");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
             .assert()
             .success();
@@ -592,7 +592,7 @@ fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
             fs::write(&lockfile_path, &legacy_text).expect("save lockfile without input records");
             fs::remove_dir_all(workspace.join("node_modules"))
                 .expect("remove modules for fallback");
-            pacquet_in(&workspace)
+            pnpm_in(&workspace)
                 .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
                 .assert()
                 .success();
@@ -608,7 +608,7 @@ fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
                 .to_string(),
             )
             .expect("change a legacy entry's dependency");
-            pacquet_in(&workspace)
+            pnpm_in(&workspace)
                 .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
                 .assert()
                 .failure();
@@ -699,7 +699,7 @@ fn directory_input_case(hook: &str, location: &str, layout: LockfileLayout, sele
         Selection::Filtered => vec!["--filter", "app"],
         Selection::All => Vec::new(),
     };
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(&selection)
         .with_args(["install", "--reporter=silent"])
         .assert()
@@ -734,25 +734,25 @@ fn directory_input_case(hook: &str, location: &str, layout: LockfileLayout, sele
             Some("100.0.0"),
         );
     }
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(&selection)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
     manifest["dependencies"]["@pnpm.e2e/foo"] = json!("^100.0.0");
     fs::write(local.join("package.json"), manifest.to_string()).expect("edit local range");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(&selection)
         .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
         .assert()
         .failure();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(&selection)
         .with_args(["install", "--no-frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
     assert_ne!(fs::read_to_string(&lockfile_path).expect("read changed lockfile"), original);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(&selection)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
@@ -786,7 +786,7 @@ fn recorded_directory_target_case(spec: &str) {
         fs::create_dir_all(&directory).expect("create project");
         fs::write(directory.join("package.json"), manifest.to_string()).expect("write project");
     }
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -795,7 +795,7 @@ fn recorded_directory_target_case(spec: &str) {
         json!({ "name": "host", "version": "2.0.0" }).to_string(),
     )
     .expect("change target version");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
         .assert()
         .failure();
@@ -824,7 +824,7 @@ fn recorded_inputs_cover_a_directory_beneath_a_registry_package() {
         .to_string(),
     )
     .expect("write directory manifest");
-    pacquet_in(&fixture.workspace)
+    pnpm_in(&fixture.workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -836,7 +836,7 @@ fn recorded_inputs_cover_a_directory_beneath_a_registry_package() {
         .to_string(),
     )
     .expect("change nested directory range");
-    pacquet_in(&fixture.workspace)
+    pnpm_in(&fixture.workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
         .assert()
         .failure();

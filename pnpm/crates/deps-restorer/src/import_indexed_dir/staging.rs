@@ -423,7 +423,7 @@ where
     };
     if let Err(error) = result {
         tracing::warn!(
-            target: "pacquet::import_indexed_dir",
+            target: "pnpm::import_indexed_dir",
             ?stage_modules,
             ?target_modules,
             %error,
@@ -439,7 +439,7 @@ pub(super) fn discard_replaced_modules(preserved_modules: &PreservedModules) {
         && let Err(error) = fs::remove_dir_all(backup)
     {
         tracing::warn!(
-            target: "pacquet::import_indexed_dir",
+            target: "pnpm::import_indexed_dir",
             ?backup,
             %error,
             "failed to remove replaced node_modules/ entries after a successful stage-and-swap",
@@ -455,7 +455,7 @@ pub(super) fn leak_stage(stage: &Path, stage_modules: &Path, preserved_modules: 
         PreservedModules::None | PreservedModules::Directory => None,
     };
     tracing::warn!(
-        target: "pacquet::import_indexed_dir",
+        target: "pnpm::import_indexed_dir",
         ?stage,
         ?stage_modules,
         ?modules_backup,

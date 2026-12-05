@@ -686,7 +686,7 @@ where
     if let Some(bundle) = v11_bundle {
         return fixture.v11_command_at(bundle, cwd, args);
     }
-    pacquet_in(cwd)
+    pnpm_in(cwd)
         .without_ambient_pnpm_config()
         .with_current_dir(cwd)
         .with_env("PNPM_CONFIG_REGISTRY", fixture.registry.mock_instance.url())
@@ -1589,7 +1589,7 @@ fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
         let command = if let Some(bundle) = v11_bundle {
             Command::new("node").with_arg(bundle).with_arg("--config.confirm-modules-purge=false")
         } else {
-            pacquet_in(scenario.workspace())
+            pnpm_in(scenario.workspace())
         };
         command
             .without_ambient_pnpm_config()

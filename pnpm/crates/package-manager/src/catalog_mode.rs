@@ -1,4 +1,4 @@
-//! `catalogMode` reconciliation for `pacquet add` / `pacquet update`.
+//! `catalogMode` reconciliation for `pnpm add` / `pnpm update`.
 //!
 //! Two halves of catalog-mode handling:
 //!

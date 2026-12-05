@@ -1,4 +1,4 @@
-//! Recursive `pacquet exec`, run a command across the `--filter`-selected
+//! Recursive `pnpm exec`, run a command across the `--filter`-selected
 //! workspace projects, scheduled over the project dependency graph.
 //!
 //! Reuses the shared graph / summary machinery in

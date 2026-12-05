@@ -12,7 +12,7 @@ use super::{
     write_workspace_with_pnpmfile,
     write_workspace_with_project_lockfiles,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -39,7 +39,7 @@ fn project_manifests(workspace: &Path) -> Vec<PathBuf> {
 }
 
 fn install(workspace: &Path, registry: &str) {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
         .with_arg("install")
         .assert()
@@ -120,9 +120,9 @@ fn a_recursive_exec_gate_decides_from_the_records() {
     install(&workspace, mock_instance.url());
     trust_recorded_stats(&workspace, mock_instance.url());
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
-        .with_env("TRACE", "pacquet::run=debug")
+        .with_env("TRACE", "pnpm::run=debug")
         .with_args(["-r", "exec", "node", "-e", "0"])
         .output()
         .expect("run pnpm -r exec");
@@ -180,7 +180,7 @@ fn a_recursive_exec_with_project_lockfiles_discovers_the_projects_once() {
     install(&workspace, mock_instance.url());
 
     let opens = count_opens(&[workspace.join("packages/a/package.json")], || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(["-r", "exec", "true"])
             .assert()
@@ -211,7 +211,7 @@ fn a_recursive_exec_with_project_lockfiles_rediscovers_after_an_outdated_gate() 
         .expect("edit packages/b/package.json");
 
     let opens = count_opens(&[workspace.join("packages/a/package.json")], || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_env("PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN", "warn")
             .with_args(["-r", "exec", "true"])

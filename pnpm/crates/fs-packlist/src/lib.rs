@@ -1,7 +1,7 @@
 //! Decide which files inside a package directory end up in a published
 //! tarball. Port of [`npm-packlist`](https://github.com/npm/npm-packlist).
 //!
-//! Both `pacquet pack` (computing a tarball's contents) and the
+//! Both `pnpm pack` (computing a tarball's contents) and the
 //! git / directory fetchers (deciding what to import into the CAS) need
 //! this, so it lives in its own crate.
 //!

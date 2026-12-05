@@ -25,7 +25,7 @@ use std::{
 const SIMPLE_GRAPH: &[&str] =
     &["@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0", "@pnpm.e2e/pkg-with-1-dep@100.0.0"];
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -44,7 +44,7 @@ fn dedupe_fixture() -> CommandTempCwd<AddMockedRegistry> {
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -57,7 +57,7 @@ fn full_dedupe_reports_one_store_status_per_resolved_package() {
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
     assert_one_store_status_per_resolved_package(
-        &pacquet_at(&workspace)
+        &pnpm_at(&workspace)
             .with_args(["dedupe", "--reporter=ndjson"])
             .output()
             .expect("run dedupe"),
@@ -72,7 +72,7 @@ fn resolve_only_dedupe_preserves_store_reuse_reporting() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } = dedupe_fixture();
 
     assert_one_store_status_per_resolved_package(
-        &pacquet_at(&workspace)
+        &pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only", "--reporter=ndjson"])
             .output()
             .expect("run lockfile-only dedupe"),
@@ -82,7 +82,7 @@ fn resolve_only_dedupe_preserves_store_reuse_reporting() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "enableModulesDir: false\n")
         .expect("write pnpm-workspace.yaml");
     assert_one_store_status_per_resolved_package(
-        &pacquet_at(&workspace)
+        &pnpm_at(&workspace)
             .with_args(["dedupe", "--reporter=ndjson"])
             .output()
             .expect("run config resolve-only dedupe"),
@@ -115,13 +115,13 @@ fn filtered_dedupe_reports_the_whole_resolved_graph() {
         )
         .expect("write package.json");
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     assert_one_store_status_per_resolved_package(
-        &pacquet_at(&workspace)
+        &pnpm_at(&workspace)
             .with_args(["dedupe", "--filter", "a", "--reporter=ndjson"])
             .output()
             .expect("run filtered dedupe"),

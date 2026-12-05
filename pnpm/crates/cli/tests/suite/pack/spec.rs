@@ -147,7 +147,7 @@ fn assert_registry_pack_rejects_dist(make_dist: impl FnOnce(&str) -> Value) {
         .with_body(tarball)
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["pack", "foo@1.0.0"])
@@ -495,7 +495,7 @@ fn a_failing_url_spec_redacts_credentials_from_the_error() {
         .create();
     let url = format!("{}/pkg.tgz", server.url()).replacen("http://", "http://user:secret@", 1);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["pack", &url])
         .output()
         .expect("spawn pacquet pack");
@@ -535,7 +535,7 @@ fn a_url_spec_error_omits_the_query_string() {
         .create();
     let url = format!("{}/pkg.tgz?token=secret", server.url());
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["pack", &url])
         .output()
         .expect("spawn pacquet pack");
@@ -605,7 +605,7 @@ fn tarball_entry_names(tarball: &Path) -> Vec<String> {
         .collect()
 }
 
-fn pacquet_at(workspace: &Path) -> std::process::Command {
+fn pnpm_at(workspace: &Path) -> std::process::Command {
     std::process::Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)

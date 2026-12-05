@@ -42,7 +42,7 @@ fn write_workspace(workspace: &Path, packages: &[&str], names: &[&str]) {
 
 /// A second `pnpm` command in the same workspace, for the tests that
 /// compare two invocations.
-fn pacquet_in(workspace: &Path) -> Command {
+fn pnpm_in(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -71,7 +71,7 @@ fn ignore_workspace_drops_the_workspace_manifest_settings() {
     );
     assert_eq!(
         stdout_of(
-            pacquet_in(&workspace).with_args(["--ignore-workspace", "config", "get", "nodeLinker"])
+            pnpm_in(&workspace).with_args(["--ignore-workspace", "config", "get", "nodeLinker"])
         ),
         "undefined",
     );
@@ -137,7 +137,7 @@ fn assert_only_the_nested_project_is_installed(subcommand: &str) {
     )
     .expect("write the nested package.json");
 
-    let output = pacquet_in(&nested)
+    let output = pnpm_in(&nested)
         .with_args([subcommand, "--ignore-workspace"])
         .output()
         .expect("spawn pacquet");
@@ -185,7 +185,7 @@ fn ignore_workspace_survives_the_repeat_install_fast_path() {
     assert!(output.status.success(), "the workspace install failed: {output:?}");
 
     let project = workspace.join("packages/alfa");
-    let output = pacquet_in(&project)
+    let output = pnpm_in(&project)
         .with_args(["install", "--ignore-workspace"])
         .output()
         .expect("spawn pacquet");
@@ -210,7 +210,7 @@ fn a_configured_ignore_workspace_still_installs_the_workspace() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     write_workspace(&workspace, &["packages/*"], &["packages/alfa"]);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_IGNORE_WORKSPACE", "true")
         .with_args(["install"])
         .output()
@@ -261,7 +261,7 @@ fn ignore_workspace_keeps_the_pre_command_pass_off_the_workspace_manifest() {
     )
     .expect("write the nested package.json");
 
-    let output = pacquet_in(&nested)
+    let output = pnpm_in(&nested)
         .with_args(["install", "--ignore-workspace"])
         .output()
         .expect("spawn pacquet");
@@ -295,7 +295,7 @@ fn ignore_workspace_does_not_install_subdirectories_of_the_nested_project() {
     )
     .expect("write the child package.json");
 
-    let output = pacquet_in(&nested)
+    let output = pnpm_in(&nested)
         .with_args(["install", "--ignore-workspace"])
         .output()
         .expect("spawn pacquet");
@@ -323,8 +323,7 @@ fn a_project_the_workspace_leaves_out_runs_standalone() {
 
     assert_eq!(
         stdout_of(
-            pacquet_in(&workspace.join("packages/alfa"))
-                .with_args(["config", "get", "nodeLinker",])
+            pnpm_in(&workspace.join("packages/alfa")).with_args(["config", "get", "nodeLinker",])
         ),
         "hoisted",
         "a project the workspace lists reads the workspace manifest's settings",
@@ -332,7 +331,7 @@ fn a_project_the_workspace_leaves_out_runs_standalone() {
     for left_out in ["examples/bravo", "docs"] {
         assert_eq!(
             stdout_of(
-                pacquet_in(&workspace.join(left_out)).with_args(["config", "get", "nodeLinker"])
+                pnpm_in(&workspace.join(left_out)).with_args(["config", "get", "nodeLinker"])
             ),
             "undefined",
             "{left_out} is not one of the workspace's projects",
@@ -352,7 +351,7 @@ fn a_directory_without_a_manifest_still_belongs_to_the_workspace() {
     fs::create_dir_all(&source_dir).expect("create source dir");
 
     assert_eq!(
-        stdout_of(pacquet_in(&source_dir).with_args(["config", "get", "nodeLinker"])),
+        stdout_of(pnpm_in(&source_dir).with_args(["config", "get", "nodeLinker"])),
         "hoisted",
     );
 

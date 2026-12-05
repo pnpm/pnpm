@@ -144,7 +144,7 @@ impl StoreIndex {
                     out.insert(key, entry);
                 }
                 Err(error) => tracing::debug!(
-                    target: "pacquet::store_index",
+                    target: "pnpm::store_index",
                     ?key,
                     ?error,
                     "skipping undecodable package_index row in get_many",
@@ -319,7 +319,7 @@ impl StoreIndex {
     /// One `BEGIN IMMEDIATE` ... `COMMIT` wraps the inserts, which amortizes the
     /// WAL commit fsync across the whole batch. At 1352 snapshots that
     /// turns 1352 per-row fsyncs into ⌈`1352/batch_size`⌉, on APFS this is
-    /// the single biggest lever for `pacquet install` wall time ([#263]).
+    /// the single biggest lever for `pnpm install` wall time ([#263]).
     ///
     /// `SQLite` errors during the transaction roll it back before returning,
     /// so a partial apply never leaves the index in a half-written state.

@@ -338,7 +338,7 @@ fn read_previous_modules_metadata(
         Err(error) if filtered_install => Err(InstallError::ReadModules(error)),
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 "failed to fully parse .modules.yaml; skipping orphan hoist-link cleanup",
             );

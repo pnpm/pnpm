@@ -13,12 +13,12 @@ mod quiet_output;
 mod dependency_build_scripts;
 
 /// `.modules.yaml`'s `pendingBuilds`, the record of builds
-/// `--ignore-scripts` deferred, which `pacquet rebuild --pending`
+/// `--ignore-scripts` deferred, which `pnpm rebuild --pending`
 /// later drains.
 mod pending_builds;
 
 /// Project (workspace/root) lifecycle scripts run during
-/// `pacquet install` (preinstall, install, postinstall, preprepare,
+/// `pnpm install` (preinstall, install, postinstall, preprepare,
 /// prepare, postprepare) as opposed to the dependency build scripts
 /// the [`dependency_build_scripts`] module above exercises.
 mod project_scripts;

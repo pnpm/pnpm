@@ -865,7 +865,7 @@ fn force_defeats_the_up_to_date_fast_path() {
     .expect("write package.json");
 
     let run_install = |args: &[&str]| {
-        let assert = pacquet_in(&workspace)
+        let assert = pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .assert()
@@ -943,7 +943,7 @@ fn force_install_repairs_tampered_store_blob_in_place() {
     fs::write(&installed, b"tampered").expect("tamper through the hard link");
     bump_mtime(&installed);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_PACKAGE_IMPORT_METHOD", "hardlink")
         .with_args(["install", "--force"])
@@ -980,7 +980,7 @@ fn trust_policy_change_defeats_the_up_to_date_fast_path() {
     .expect("write package.json");
 
     let run_install = || {
-        let assert = pacquet_in(&workspace)
+        let assert = pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_arg("install")
             .assert()

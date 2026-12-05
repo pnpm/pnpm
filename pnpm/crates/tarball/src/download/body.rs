@@ -123,10 +123,10 @@ where
     drop(feed);
     drop(stream);
     drop(network_permit);
-    tracing::info!(target: "pacquet::download", ?package_url, "Download completed");
+    tracing::info!(target: "pnpm::download", ?package_url, "Download completed");
     let extracted = extract_task.await.map_err(TarballError::TaskJoin)?;
     let result = rank_verdicts(body_error, extracted)?;
-    tracing::info!(target: "pacquet::download", ?package_url, "Checksum verified");
+    tracing::info!(target: "pnpm::download", ?package_url, "Checksum verified");
     progress.finish::<Reporter>();
     Ok(result)
 }

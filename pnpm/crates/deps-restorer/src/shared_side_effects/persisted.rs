@@ -201,7 +201,7 @@ pub(super) fn quarantine_remote_side_effects(
         }
     }
     tracing::warn!(
-        target: "pacquet::install",
+        target: "pnpm::install",
         reason = %rejected.reason,
         "remote side-effects artifact was quarantined",
     );
@@ -220,7 +220,7 @@ pub(super) fn decoded_trusted_keys(
     pnpm_pnpr_client::decode_trusted_keys(encoded)
         .inspect_err(|key_id| {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 key_id,
                 "remote side-effects public key is not valid base64",
             );

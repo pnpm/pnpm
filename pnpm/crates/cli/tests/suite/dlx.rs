@@ -184,7 +184,7 @@ fn dlx_does_not_resolve_node_from_dlx_bin() {
     drop(root);
 }
 
-/// `pacquet dlx` with no command is an error, mirroring pnpm's dlx, which
+/// `pnpm dlx` with no command is an error, mirroring pnpm's dlx, which
 /// prints help and exits non-zero when given neither a command nor a
 /// `--package`.
 ///
@@ -238,7 +238,7 @@ fn dlx_and_create_reject_an_empty_allow_build_item() {
     }
 }
 
-/// `pacquet dlx <package>` resolves the package against the mocked
+/// `pnpm dlx <package>` resolves the package against the mocked
 /// registry, installs it into the dlx cache under `config.cache_dir`,
 /// and runs its bin in the process cwd. Mirrors pnpm's `dlx` happy
 /// path (dlx.ts). Uses `@foo/touch-file-one-bin`, whose single bin
@@ -373,7 +373,7 @@ fn dlx_resolves_caller_catalog_references_in_overrides() {
     );
     std::fs::remove_file(workspace.join("touch.txt")).expect("remove first touch.txt");
 
-    pacquet_in(&workspace, &npmrc_info)
+    pnpm_in(&workspace, &npmrc_info)
         .with_env("PNPM_CONFIG_OVERRIDES", r#"{"is-positive":"catalog:"}"#)
         .with_arg("dlx")
         .with_arg("@foo/touch-file-one-bin")
@@ -703,7 +703,7 @@ fn dlx_ignores_the_caller_projects_tag_setting() {
     drop(root);
 }
 
-fn pacquet_in(
+fn pnpm_in(
     cwd: &std::path::Path,
     npmrc_info: &pnpm_testing_utils_registry::bin::AddMockedRegistry,
 ) -> std::process::Command {
@@ -746,7 +746,7 @@ fn dlx_isolates_caller_workspace_overrides_and_keys_explicit_overrides() {
         r#"""#,
     );
 
-    let from_ws = pacquet_in(&ws_with_override, &npmrc_info)
+    let from_ws = pnpm_in(&ws_with_override, &npmrc_info)
         .with_args(["dlx", "--package", "@pnpm.e2e/bravo@1.0.0", "-c", print_bravo_dep])
         .output()
         .expect("run dlx inside workspace with overrides");
@@ -757,7 +757,7 @@ fn dlx_isolates_caller_workspace_overrides_and_keys_explicit_overrides() {
         "caller pnpm-workspace.yaml overrides must not hijack dlx transitive resolution",
     );
 
-    let with_env_override = pacquet_in(&clean_dir, &npmrc_info)
+    let with_env_override = pnpm_in(&clean_dir, &npmrc_info)
         .with_env("PNPM_CONFIG_OVERRIDES", r#"{"@pnpm.e2e/bravo-dep":"1.0.0"}"#)
         .with_args(["dlx", "--package", "@pnpm.e2e/bravo@1.0.0", "-c", print_bravo_dep])
         .output()
@@ -773,7 +773,7 @@ fn dlx_isolates_caller_workspace_overrides_and_keys_explicit_overrides() {
         "explicit PNPM_CONFIG_OVERRIDES must apply to dlx",
     );
 
-    let with_cli_catalog_override = pacquet_in(&ws_with_override, &npmrc_info)
+    let with_cli_catalog_override = pnpm_in(&ws_with_override, &npmrc_info)
         .with_args([
             r#"--config.overrides={"@pnpm.e2e/bravo-dep":"catalog:"}"#,
             "dlx",
@@ -795,7 +795,7 @@ fn dlx_isolates_caller_workspace_overrides_and_keys_explicit_overrides() {
         "CLI --config.overrides with catalog: must resolve against caller catalog",
     );
 
-    let from_clean = pacquet_in(&clean_dir, &npmrc_info)
+    let from_clean = pnpm_in(&clean_dir, &npmrc_info)
         .with_args(["dlx", "--package", "@pnpm.e2e/bravo@1.0.0", "-c", print_bravo_dep])
         .output()
         .expect("run clean dlx after overridden runs");
@@ -832,14 +832,14 @@ fn dlx_does_not_reuse_unverified_cache_under_minimum_release_age() {
         r#"""#,
     );
 
-    let unguarded_transitive = pacquet_in(&workspace, &npmrc_info)
+    let unguarded_transitive = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", "--package", "@pnpm.e2e/bravo@1.0.0", "-c", print_bravo_dep])
         .output()
         .expect("populate dlx cache without minimumReleaseAge");
     assert!(unguarded_transitive.status.success());
     assert_eq!(String::from_utf8_lossy(&unguarded_transitive.stdout).trim(), "1.1.0");
 
-    let guarded_transitive = pacquet_in(&workspace, &npmrc_info)
+    let guarded_transitive = pnpm_in(&workspace, &npmrc_info)
         .with_args([
             cutoff_flag.as_str(),
             "dlx",
@@ -861,12 +861,12 @@ fn dlx_does_not_reuse_unverified_cache_under_minimum_release_age() {
         "minimumReleaseAge must not reuse the cached install with immature bravo-dep@1.1.0",
     );
 
-    pacquet_in(&workspace, &npmrc_info)
+    pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", "--package", "@pnpm.e2e/bravo-dep@1.1.0", "-c", "node -e 1"])
         .assert()
         .success();
 
-    let guarded_direct = pacquet_in(&workspace, &npmrc_info)
+    let guarded_direct = pnpm_in(&workspace, &npmrc_info)
         .with_args([
             cutoff_flag.as_str(),
             "dlx",
@@ -896,7 +896,7 @@ fn dlx_allow_build_negation_skips_postinstall_and_prompt() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
 
-    let missing_pkg = pacquet_in(&workspace, &npmrc_info)
+    let missing_pkg = pnpm_in(&workspace, &npmrc_info)
         .with_args(["dlx", "--allow-build=!", "@pnpm.e2e/hello-world-js-bin"])
         .output()
         .expect("run dlx with empty negated allow-build");
@@ -929,7 +929,7 @@ fn dlx_allow_build_negation_skips_postinstall_and_prompt() {
     std::fs::write(demo_pkg.join("bin.js"), "#!/usr/bin/env node\nconsole.log('ok');\n")
         .expect("write demo-pkg bin");
 
-    let denied_top = pacquet_in(&workspace, &npmrc_info)
+    let denied_top = pnpm_in(&workspace, &npmrc_info)
         .with_env("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS", "1")
         .with_arg("dlx")
         .with_arg("--allow-build=!demo-pkg")
@@ -943,7 +943,7 @@ fn dlx_allow_build_negation_skips_postinstall_and_prompt() {
         "`--allow-build=!demo-pkg` must skip postinstall on the executed package",
     );
 
-    pacquet_in(&workspace, &npmrc_info)
+    pnpm_in(&workspace, &npmrc_info)
         .with_env("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS", "1")
         .with_args([
             "dlx",

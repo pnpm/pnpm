@@ -1,7 +1,7 @@
 //! The `verify-deps-before-run` gate with `overrides` that point a
 //! dependency at a workspace project.
 
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
@@ -38,14 +38,14 @@ fn filtered_exec_holds_a_link_override_under_dedicated_lockfiles_with_injection(
         fs::write(project.join("package.json"), manifest.to_string()).expect("write package.json");
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "foo", "install"])
         .assert()
         .success();
     assert!(!workspace.join("packages/baz/node_modules").exists());
 
     let exec = |action: &str, script: &str| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args([
                 &format!("--config.verify-deps-before-run={action}"),
                 "--filter",

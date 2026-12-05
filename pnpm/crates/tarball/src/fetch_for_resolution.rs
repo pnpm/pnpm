@@ -537,7 +537,7 @@ impl FetchTarballForResolution<'_> {
             writer.queue(index_key, pkg_files_idx);
         } else {
             tracing::warn!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?index_key,
                 "no shared store-index writer; skipping index row for this resolve-time tarball",
             );

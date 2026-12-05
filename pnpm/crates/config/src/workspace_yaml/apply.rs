@@ -115,7 +115,7 @@ impl WorkspaceSettings {
         if let Some(update) = self.update.take() {
             if update_config_in_yaml {
                 tracing::warn!(
-                    target: "pacquet::config",
+                    target: "pnpm::config",
                     r#"Both the "update" and "updateConfig" settings are set. The deprecated "updateConfig" setting is ignored in favor of "update"."#,
                 );
             }
@@ -285,13 +285,13 @@ impl WorkspaceSettings {
         };
         if declared_prefixes {
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"Both the "registries" and "namedRegistries" settings declare registry prefixes. The deprecated "namedRegistries" setting is only read for prefixes "registries" does not declare."#,
             );
         }
         apply_registry_aliases(config, named, |name| {
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 prefix = name,
                 r#"The deprecated "namedRegistries" setting addresses a registry that "registries" declares an index of another ecosystem. The prefix is not declared."#,
             );
@@ -416,7 +416,7 @@ impl WorkspaceSettings {
             match super::validation::parse_reference_time(&value) {
                 Ok(time) => config.reference_time = Some(time),
                 Err(reason) => tracing::warn!(
-                    target: "pacquet::config",
+                    target: "pnpm::config",
                     "Ignoring referenceTime: {value:?} {reason}",
                 ),
             }

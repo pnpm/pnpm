@@ -4,7 +4,7 @@ use crate::{
     _utils::{
         ManifestDeps,
         append_workspace_yaml_key,
-        pacquet_in,
+        pnpm_in,
         write_project_manifest,
     },
     repeat_install::version_of,
@@ -116,7 +116,7 @@ fn copied_workspace_is_up_to_date_after_one_state_write() {
     for node_linker in ["isolated", "hoisted"] {
         let (temp_cwd, workspace) = pinned_workspace();
         append_workspace_yaml_key(&workspace, "nodeLinker", node_linker);
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["add", "@pnpm.e2e/hello-world-js-bin-parent@1.0.0"])
             .assert()
             .success();
@@ -131,7 +131,7 @@ fn copied_workspace_is_up_to_date_after_one_state_write() {
         assert!(bin.is_file(), "{node_linker}: the fixture must contain a bin");
         let before = tree_snapshot(&copy);
 
-        let first = pacquet_in(&copy)
+        let first = pnpm_in(&copy)
             .with_arg("install")
             .assert()
             .success();
@@ -150,7 +150,7 @@ fn copied_workspace_is_up_to_date_after_one_state_write() {
                 format!("node_modules/{WORKSPACE_STATE_FILENAME}"),
             ]),
         );
-        pacquet_in(&copy)
+        pnpm_in(&copy)
             .with_arg("install")
             .assert()
             .success();
@@ -181,14 +181,14 @@ fn moved_rootless_workspace_reuses_its_sibling_projects() {
             );
         }
         assert!(!workspace.join("package.json").exists());
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
         let moved = workspace.with_file_name("moved-rootless");
         fs::rename(&workspace, &moved).expect("move the rootless workspace");
         let before = tree_snapshot(&moved);
-        let install = pacquet_in(&moved)
+        let install = pnpm_in(&moved)
             .with_arg("install")
             .assert()
             .success();
@@ -220,7 +220,7 @@ fn moved_rootless_workspace_reuses_its_sibling_projects() {
             expected.into(),
         );
         let settled = tree_snapshot(&moved);
-        pacquet_in(&moved)
+        pnpm_in(&moved)
             .with_arg("install")
             .assert()
             .success();
@@ -235,7 +235,7 @@ fn moved_rootless_workspace_reuses_its_sibling_projects() {
 #[test]
 fn transplanted_node_modules_is_not_up_to_date() {
     let (temp_cwd, workspace) = pinned_workspace();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"])
         .assert()
         .success();
@@ -252,7 +252,7 @@ fn transplanted_node_modules_is_not_up_to_date() {
             .to_string(),
     )
     .expect("pin the checkout to another version");
-    pacquet_in(&checkout)
+    pnpm_in(&checkout)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -264,7 +264,7 @@ fn transplanted_node_modules_is_not_up_to_date() {
         set_mtime_ms(&checkout.join(file), validated - 2 * MTIME_STEP_MS);
     }
 
-    let install = pacquet_in(&checkout)
+    let install = pnpm_in(&checkout)
         .with_arg("install")
         .assert()
         .success();
@@ -287,7 +287,7 @@ fn install_patched_workspace() -> (CommandTempCwd<AddMockedRegistry>, PathBuf) {
         "patchedDependencies",
         format!("\n  is-positive@1.0.0: {IS_POSITIVE_PATCH_FILE}"),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -310,7 +310,7 @@ fn a_moved_patched_workspace_is_up_to_date_until_its_patch_is_edited() {
         .with_arg(&copy)
         .assert()
         .success();
-    let first = pacquet_in(&copy)
+    let first = pnpm_in(&copy)
         .with_arg("install")
         .assert()
         .success();
@@ -327,7 +327,7 @@ fn a_moved_patched_workspace_is_up_to_date_until_its_patch_is_edited() {
         crate::patch::MARKER_PATCH.replace("+patched", "+edited"),
     )
     .expect("edit the patch");
-    pacquet_in(&moved)
+    pnpm_in(&moved)
         .with_arg("install")
         .assert()
         .success();
@@ -366,14 +366,14 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
             serde_json::json!({ "scripts": { "hello": "hello-world-js-bin" } }).to_string(),
         )
         .expect("write package.json");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["add", "@pnpm.e2e/hello-world-js-bin@1.0.0"])
             .assert()
             .success();
 
         let moved = workspace.with_file_name("moved");
         fs::rename(&workspace, &moved).expect("move the project");
-        let run = pacquet_in(&moved)
+        let run = pnpm_in(&moved)
             .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
             .assert()
             .success();
@@ -386,7 +386,7 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
 
         let moved_again = workspace.with_file_name("moved-again");
         fs::rename(&moved, &moved_again).expect("move the project again");
-        pacquet_in(&moved_again)
+        pnpm_in(&moved_again)
             .with_arg("install")
             .assert()
             .success();
@@ -402,7 +402,7 @@ fn a_moved_project_runs_and_is_recorded_where_it_is_now() {
 #[test]
 fn moved_tree_with_a_stale_slot_bin_is_not_up_to_date() {
     let (temp_cwd, workspace) = pinned_workspace();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -416,7 +416,7 @@ fn moved_tree_with_a_stale_slot_bin_is_not_up_to_date() {
 
     let moved = workspace.with_file_name("moved");
     fs::rename(&workspace, &moved).expect("move the workspace");
-    let install = pacquet_in(&moved)
+    let install = pnpm_in(&moved)
         .with_arg("install")
         .assert()
         .success();
@@ -473,7 +473,7 @@ fn check_absolute_shim_repair(state: &str) {
         let deps = ManifestDeps { prod: &prod, ..ManifestDeps::default() };
         write_project_manifest(&workspace.join(project), project, deps);
     }
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -485,25 +485,25 @@ fn check_absolute_shim_repair(state: &str) {
         "invalid" => fs::write(&state_path, "{").expect("corrupt workspace state"),
         _ => {}
     }
-    pacquet_in(&moved)
+    pnpm_in(&moved)
         .with_args(["--filter", "a", "install"])
         .assert()
         .success();
-    pacquet_in(&moved)
+    pnpm_in(&moved)
         .with_arg("install")
         .assert()
         .success();
     let mentions = files_mentioning(&moved, &workspace);
     assert!(mentions.is_empty(), "files naming where the tree was: {mentions:?}");
     let relinked = tree_snapshot(&moved);
-    pacquet_in(&moved)
+    pnpm_in(&moved)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(changed_entries(&relinked, &tree_snapshot(&moved), &moved), BTreeSet::new());
 
     let moved_again = make_shims_absolute_and_move(&moved, "second-move");
-    pacquet_in(&moved_again)
+    pnpm_in(&moved_again)
         .with_args(["install", "--no-prefer-frozen-lockfile"])
         .assert()
         .success();

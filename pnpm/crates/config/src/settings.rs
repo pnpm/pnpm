@@ -519,7 +519,7 @@ pub struct Config {
 
     /// When set to false, pnpm won't read or generate a pnpm-lock.yaml file.
     ///
-    /// Defaults to `true` so a fresh `pacquet install` writes a
+    /// Defaults to `true` so a fresh `pnpm install` writes a
     /// lockfile by default.
     #[default = true]
     pub lockfile: bool,
@@ -556,7 +556,7 @@ pub struct Config {
     /// CLI-beats-config order.
     pub frozen_lockfile: Option<bool>,
 
-    /// When `true`, `pacquet install` performs a workspace-state
+    /// When `true`, `pnpm install` performs a workspace-state
     /// freshness check before any of the install setup runs and
     /// returns immediately ("Already up to date") if nothing has
     /// changed since the previous install.
@@ -830,7 +830,7 @@ pub struct Config {
     /// Default `false` (`'link-workspace-packages': false`).
     pub link_workspace_packages: LinkWorkspacePackages,
 
-    /// `saveWorkspaceProtocol`. How `pacquet update --workspace`
+    /// `saveWorkspaceProtocol`. How `pnpm update --workspace`
     /// writes a dependency it links to a workspace package. See
     /// [`SaveWorkspaceProtocol`].
     /// Default `"rolling"` (`'save-workspace-protocol': 'rolling'`).
@@ -1144,7 +1144,7 @@ pub struct Config {
     #[default(_code = "default_user_agent()")]
     pub user_agent: String,
 
-    /// URL of a `pnpr` server. When set, `pacquet install` offloads
+    /// URL of a `pnpr` server. When set, `pnpm install` offloads
     /// dependency resolution to the server: it sends its own registry
     /// configuration, the server resolves against those registries and
     /// streams back resolved package metadata frames as it walks the graph

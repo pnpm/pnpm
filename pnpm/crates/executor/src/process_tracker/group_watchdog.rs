@@ -241,7 +241,7 @@ impl GroupWatchdog {
             Ok(process) => process,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 tracing::debug!(
-                    target: "pacquet::process_tracker",
+                    target: "pnpm::process_tracker",
                     "no `sh` to watch process groups with",
                 );
                 return Ok(None);

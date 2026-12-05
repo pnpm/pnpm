@@ -18,7 +18,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_in(workspace: &std::path::Path) -> Command {
+fn pnpm_in(workspace: &std::path::Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -47,7 +47,7 @@ fn script_sees_env_file_variables() {
     )
     .expect("write .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", ".env", "print-env"])
         .output()
         .expect("run pacquet with --env-file");
@@ -77,7 +77,7 @@ PACQUET_ENV_FILE_QUOTED={"k":"v"}
     )
     .expect("write .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", ".env", "print-env"])
         .output()
         .expect("run pacquet with --env-file");
@@ -105,7 +105,7 @@ fn later_env_file_overrides_earlier_env_file() {
     fs::write(workspace.join("second.env"), "PACQUET_ENV_FILE_SCRIPT=second\n")
         .expect("write second.env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", "first.env", "--env-file=second.env", "run", "print-env"])
         .output()
         .expect("run pacquet with layered --env-file");
@@ -127,7 +127,7 @@ fn existing_environment_wins_over_env_file() {
     fs::write(workspace.join(".env"), "PACQUET_ENV_FILE_SCRIPT=from-env-file\n")
         .expect("write .env");
 
-    let command = pacquet_in(&workspace).with_env("PACQUET_ENV_FILE_SCRIPT", "from-process");
+    let command = pnpm_in(&workspace).with_env("PACQUET_ENV_FILE_SCRIPT", "from-process");
     let output = command
         .with_args(["--env-file", ".env", "run", "print-env"])
         .output()
@@ -148,7 +148,7 @@ fn pm_prefix_still_loads_env_file() {
     fs::write(workspace.join(".env"), "PACQUET_ENV_FILE_SCRIPT=from-env-file\n")
         .expect("write .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["pm", "--env-file", ".env", "run", "print-env"])
         .output()
         .expect("run pacquet with pm prefix and --env-file");
@@ -160,7 +160,7 @@ fn pm_prefix_still_loads_env_file() {
     );
 
     let env_path = workspace.join(".env");
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args([
             "--dir",
             workspace.to_str().expect("UTF-8 workspace path"),
@@ -179,7 +179,7 @@ fn pm_prefix_still_loads_env_file() {
         "script must see the layered variables; stdout: {stdout:?}",
     );
 
-    let list_output = pacquet_in(root.path())
+    let list_output = pnpm_in(root.path())
         .with_args([
             "--dir",
             workspace.to_str().expect("UTF-8 workspace path"),
@@ -205,7 +205,7 @@ fn missing_env_file_fails_loudly() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages: []\n")
         .expect("write pnpm-workspace.yaml");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", "does-not-exist.env", "get", "registry"])
         .output()
         .expect("run pacquet with a missing --env-file");
@@ -229,7 +229,7 @@ fn malformed_env_file_loads_like_node() {
     )
     .expect("write .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", ".env", "print-env"])
         .output()
         .expect("run pacquet with --env-file");
@@ -253,7 +253,7 @@ fn bom_prefixed_env_file_loads() {
     contents.extend_from_slice(b"PACQUET_ENV_FILE_SCRIPT=from-bom-env\n");
     fs::write(workspace.join(".env"), contents).expect("write .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", ".env", "run", "print-env"])
         .output()
         .expect("run pacquet with a BOM-prefixed --env-file");
@@ -285,7 +285,7 @@ fn npmrc_placeholders_resolve_from_env_file() {
     fs::write(workspace.join("authrc"), "registry=${PACQUET_ENV_FILE_TEST_REGISTRY}\n")
         .expect("write authrc");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--env-file", ".env", "--npmrc-auth-file", "./authrc", "get", "registry"])
         .output()
         .expect("run pacquet get registry");
@@ -312,7 +312,7 @@ fn relative_env_file_resolves_against_invocation_cwd() {
     fs::write(subdir.join(".env"), "PACQUET_ENV_FILE_SCRIPT=from-subdir\n")
         .expect("write subdir .env");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--dir", "subproject", "--env-file", ".env", "run", "print-env"])
         .output()
         .expect("run pacquet with --dir and --env-file");

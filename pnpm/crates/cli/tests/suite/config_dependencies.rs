@@ -30,11 +30,11 @@ use std::{
     },
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
-    _utils::pacquet_in(workspace).with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", workspace.join(".npmrc"))
+fn pnpm_at(workspace: &Path) -> Command {
+    _utils::pnpm_in(workspace).with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", workspace.join(".npmrc"))
 }
 
-/// `pacquet install` resolves the `configDependencies` declared in
+/// `pnpm install` resolves the `configDependencies` declared in
 /// `pnpm-workspace.yaml`, links them under `node_modules/.pnpm-config`,
 /// and records them in the env lockfile (the first document of
 /// `pnpm-lock.yaml`).
@@ -91,7 +91,7 @@ fn config_dependency_install_waits_for_the_store_operation_lock() {
 
     let prune_lock = store_dir.lock_for_prune().expect("lock store for prune");
     let output_path = workspace.join("config-dependency-lock.ndjson");
-    let mut install = pacquet_at(&workspace)
+    let mut install = pnpm_at(&workspace)
         .with_args(["--reporter=ndjson", "--loglevel=debug", "install"])
         .with_stdout(Stdio::null())
         .with_stderr(fs::File::create(&output_path).expect("create install output").into())
@@ -123,7 +123,7 @@ fn config_dependency_install_waits_for_the_store_operation_lock() {
     drop((root, mock_instance));
 }
 
-/// A second `pacquet install` with the env lockfile already in place is
+/// A second `pnpm install` with the env lockfile already in place is
 /// a no-op for config deps; it must still succeed and keep the link.
 #[test]
 fn second_install_keeps_config_dependency() {
@@ -138,11 +138,11 @@ fn second_install_keeps_config_dependency() {
     yaml.push_str("\nconfigDependencies:\n  '@pnpm.e2e/foo': 100.0.0\n");
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -195,7 +195,7 @@ fn offline_config_dependency_reuses_regular_dependency_store_entry() {
     );
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--offline"])
         .assert()
         .success();
@@ -231,7 +231,7 @@ fn offline_config_dependency_reuses_prior_config_dependency_store_entry() {
     );
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -242,7 +242,7 @@ fn offline_config_dependency_reuses_prior_config_dependency_store_entry() {
         fs::remove_dir_all(&links_dir).expect("remove global virtual store links");
     }
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--offline"])
         .assert()
         .success();
@@ -278,7 +278,7 @@ fn update_config_hook_mutates_config_before_install() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -318,7 +318,7 @@ fn update_config_hook_cannot_override_command_line_settings() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--registry")
         .with_arg(registry_url)
@@ -357,7 +357,7 @@ fn update_config_hook_cannot_override_command_line_scoped_registry() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg(format!("--config.@pnpm.e2e:registry={registry_url}"))
         .assert()
@@ -392,7 +392,7 @@ fn update_config_hook_cannot_override_command_line_proxy_settings() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--registry")
         .with_arg(registry_url)
@@ -408,7 +408,7 @@ fn update_config_hook_cannot_override_command_line_proxy_settings() {
     drop((root, mock_instance));
 }
 
-/// `pacquet add --config <pkg>@<version>` resolves and installs the
+/// `pnpm add --config <pkg>@<version>` resolves and installs the
 /// package as a configurational dependency, writing the clean specifier
 /// to `pnpm-workspace.yaml` and linking it under `.pnpm-config`.
 #[test]
@@ -420,7 +420,7 @@ fn add_config_writes_workspace_yaml_and_installs() {
     fs::write(workspace.join("package.json"), serde_json::json!({}).to_string())
         .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("add")
         .with_arg("--config")
         .with_arg("@pnpm.e2e/foo@100.0.0")
@@ -452,7 +452,7 @@ fn add_config_accepts_multiple_package_selectors_in_one_operation() {
     fs::write(workspace.join("package.json"), serde_json::json!({}).to_string())
         .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", "@pnpm.e2e/foo@100.0.0", "@pnpm.e2e/bar@100.0.0"])
         .assert()
         .success();
@@ -496,7 +496,7 @@ fn add_config_saves_a_range_for_a_dist_tag() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", "@pnpm.e2e/foo"])
         .assert()
         .success();
@@ -515,7 +515,7 @@ fn add_config_resolves_a_locked_specifier_again() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     add_config_dependency_declared_as(&workspace, "@pnpm.e2e/foo@100.0.0", "latest");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", "@pnpm.e2e/foo@latest"])
         .assert()
         .success();
@@ -530,7 +530,7 @@ fn add_config_keeps_an_integrity_pin() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", "@pnpm.e2e/foo@100.0.0"])
         .assert()
         .success();
@@ -552,7 +552,7 @@ fn add_config_keeps_an_integrity_pin() {
     fs::write(&yaml_path, undeclared).expect("write pnpm-workspace.yaml");
     let pinned = format!("100.0.0+{integrity}");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", &format!("@pnpm.e2e/foo@{pinned}")])
         .assert()
         .success();
@@ -571,7 +571,7 @@ fn rejected_update_leaves_config_dependencies_alone() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     add_config_dependency_declared_as(&workspace, "@pnpm.e2e/foo@1.0.0", "^1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["update", "--latest", "--workspace"])
         .assert()
         .failure();
@@ -588,7 +588,7 @@ fn update_resolves_config_dependencies_within_their_range() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     add_config_dependency_declared_as(&workspace, "@pnpm.e2e/foo@1.0.0", "^1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("update")
         .assert()
         .success();
@@ -606,7 +606,7 @@ fn update_keeps_the_dist_tag_of_a_config_dependency() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     add_config_dependency_declared_as(&workspace, "@pnpm.e2e/foo@100.0.0", "latest");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("update")
         .assert()
         .success();
@@ -621,12 +621,12 @@ fn update_latest_keeps_the_exact_pin_of_a_config_dependency() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "--config", "@pnpm.e2e/foo@1.0.0"])
         .assert()
         .success();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["update", "--latest", "@pnpm.e2e/foo"])
         .assert()
         .success();
@@ -643,7 +643,7 @@ fn update_leaves_config_dependencies_the_selectors_do_not_name() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     add_config_dependency_declared_as(&workspace, "@pnpm.e2e/foo@1.0.0", "^1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["update", "--latest", "@pnpm.e2e/bar"])
         .assert()
         .success();
@@ -656,7 +656,7 @@ fn update_leaves_config_dependencies_the_selectors_do_not_name() {
 /// in both `pnpm-workspace.yaml` and the env lockfile, keeping the version
 /// `selector` locked.
 fn add_config_dependency_declared_as(workspace: &Path, selector: &str, specifier: &str) {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["add", "--config", selector])
         .assert()
         .success();
@@ -728,7 +728,7 @@ fn update_config_hook_injects_catalog() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -761,7 +761,7 @@ fn update_config_observes_but_cannot_replace_the_cli_store_dir() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--store-dir=cli-store"])
         .assert()
         .success();
@@ -805,7 +805,7 @@ fn update_config_observes_an_empty_cli_store_dir() {
     )
     .expect("write .pnpmfile.cjs");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--store-dir="])
         .assert()
         .success();
@@ -848,7 +848,7 @@ fn ignore_pnpmfile_skips_a_config_dependency_plugin_pnpmfile() {
             .node_linker
     };
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--ignore-pnpmfile"])
         .assert()
         .success();
@@ -861,7 +861,7 @@ fn ignore_pnpmfile_skips_a_config_dependency_plugin_pnpmfile() {
     // Install again with the plugin honored, so the assertion above
     // cannot pass on a fixture whose hook never ran.
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -894,7 +894,7 @@ fn config_dependency_plugin_read_package_hook_shapes_the_install() {
     yaml.push_str("\nconfigDependencies:\n  '@pnpm.e2e/pnpm-plugin-read-package': 1.0.0\n");
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -919,7 +919,7 @@ fn config_dependency_plugin_read_package_hook_shapes_the_install() {
     assert!(lockfile.pnpmfile_checksum.is_some(), "the plugin's pnpmfile is checksummed");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -961,7 +961,7 @@ fn install_merges_a_conflicted_env_document() {
     .expect("write conflicted lockfile");
     bump_mtime(&workspace.join("pnpm-lock.yaml"));
 
-    let install = pacquet_at(&workspace)
+    let install = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -986,7 +986,7 @@ fn install_merges_a_conflicted_env_document() {
 fn env_document_locking(workspace: &Path, config_deps: &str) -> String {
     set_config_dependencies(workspace, config_deps);
     let _ = fs::remove_file(workspace.join("pnpm-lock.yaml"));
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1026,7 +1026,7 @@ fn update_config_hook_switches_loaded_linker_back_to_isolated_layout() {
     yaml.push_str("nodeLinker:\n  type: loaded\n");
     fs::write(yaml_path, yaml).unwrap();
     fs::write(workspace.join(".pnpmfile.cjs"), "module.exports = { hooks: { updateConfig(config) { config.nodeLinker = 'isolated'; return config } } }").unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1064,7 +1064,7 @@ fn removal_of_last_config_dependency_is_reconciled() {
             format!("{original}\nconfigDependencies:\n  '@pnpm.e2e/foo': 100.0.0\n"),
         )
         .unwrap();
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -1073,12 +1073,12 @@ fn removal_of_last_config_dependency_is_reconciled() {
         let lockfile_path = workspace.join("pnpm-lock.yaml");
         let before = fs::read_to_string(&lockfile_path).unwrap();
         fs::write(&yaml_path, format!("{original}{declaration}")).unwrap();
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["list", "--json"])
             .assert()
             .success();
         assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), before);
-        let frozen = pacquet_at(&workspace)
+        let frozen = pnpm_at(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .failure();
@@ -1088,7 +1088,7 @@ fn removal_of_last_config_dependency_is_reconciled() {
         );
         assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), before);
         assert!(installed.exists());
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--offline"])
             .assert()
             .success();
@@ -1097,7 +1097,7 @@ fn removal_of_last_config_dependency_is_reconciled() {
         assert!(env.packages.is_empty());
         assert!(env.snapshots.is_empty());
         assert!(!installed.exists());
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--frozen-lockfile", "--offline"])
             .assert()
             .success();
@@ -1111,7 +1111,7 @@ fn cleans_stale_config_dependency_links_without_an_env_lockfile() {
     fs::write(workspace.join("package.json"), "{}").unwrap();
     let stale = workspace.join("node_modules/.pnpm-config/@example/removed");
     fs::create_dir_all(&stale).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["exec", "node", "-e", ""])
         .assert()
         .success();

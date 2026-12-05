@@ -10,7 +10,7 @@ use super::{
     fs,
     get_all_files,
     is_symlink_or_junction,
-    pacquet_at,
+    pnpm_at,
     pnpr_done_frame,
     point_npmrc_registry_at,
     read_workspace_lockfile,
@@ -133,7 +133,7 @@ fn install_via_pnpr_merges_a_conflicted_lockfile() {
     );
 
     fs::write(workspace.join("pnpm-lock.yaml"), &conflicted).expect("rewrite conflicted lockfile");
-    let repair = pacquet_at(&workspace)
+    let repair = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--fix-lockfile", "--pnpr-server", &pnpr_url])
         .assert()
@@ -400,7 +400,7 @@ fn update_patches_resolves_locally_when_pnpr_refuses_the_request() {
         .success();
     let (server, resolve_mock) = refusing_pnpr_server();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["update", "--patches", "--pnpr-server", &server.url()])
         .output()
@@ -429,7 +429,7 @@ fn install_via_pnpr_preserves_the_lockfiles_time_section() {
             .expect("write package.json");
     };
     let install_via_pnpr = || {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_arg("install")
             .with_arg("--pnpr-server")
@@ -528,7 +528,7 @@ fn frozen_install_via_pnpr_verifies_the_local_lockfile_without_resolving_or_redo
         .create();
     point_npmrc_registry_at(&npmrc_path, &silent_registry.url());
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .with_arg("--pnpr-server")
@@ -580,7 +580,7 @@ fn repeat_install_via_pnpr_short_circuits_without_contacting_the_server() {
         .expect(0)
         .create();
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_arg("install")
         .with_arg("--pnpr-server")
@@ -636,7 +636,7 @@ fn install_via_pnpr_skips_the_server_when_the_lockfile_satisfies_the_manifest() 
         .expect(0)
         .create();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--pnpr-server")
         .with_arg(silent_pnpr.url())
@@ -705,7 +705,7 @@ fn satisfied_install_via_pnpr_delegates_verification_when_the_cache_is_cold() {
         .expect(0)
         .create();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_arg("install")
         .with_arg("--pnpr-server")
@@ -981,7 +981,7 @@ fn delegated_install_rekeys_an_existing_secondary_registry_alias() {
         ),
     )
     .unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--no-frozen-lockfile")
         .with_arg("--pnpr-server")
@@ -1032,7 +1032,7 @@ fn loose_minimum_release_age_picks_are_persisted_and_reused_via_pnpr() {
     fs::write(&workspace_config, settings).expect("write release-age settings");
 
     let install = || {
-        let assert = pacquet_at(&workspace)
+        let assert = pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(["install", "--pnpr-server", &pnpr_url])
             .assert()
@@ -1072,7 +1072,7 @@ fn pnpr_patch_refresh_does_not_persist_release_age_picks_under_no_save() {
     fs::write(workspace.join("package.json"), r#"{"dependencies":{"@foo/no-deps":"1.0.0"}}"#)
         .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -1085,7 +1085,7 @@ fn pnpr_patch_refresh_does_not_persist_release_age_picks_under_no_save() {
     );
     fs::write(&workspace_config, settings).expect("write release-age settings");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["update", "--patches", "--no-save", "--pnpr-server", &pnpr_url])
         .assert()
@@ -1122,7 +1122,7 @@ fn strict_minimum_release_age_honors_versioned_scoped_exclusions_via_pnpr() {
     };
     write_exclusion("2.0.0");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .output()
@@ -1134,7 +1134,7 @@ fn strict_minimum_release_age_honors_versioned_scoped_exclusions_via_pnpr() {
         String::from_utf8_lossy(&output.stderr),
     );
     write_exclusion("1.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()

@@ -136,7 +136,7 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
     let modules_dir = config.workspace_state_modules_dir(workspace_root);
     if let Err(error) = update_workspace_state_in_modules(&modules_dir, state) {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to write the workspace state",
         );

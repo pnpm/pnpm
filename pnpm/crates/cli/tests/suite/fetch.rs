@@ -15,7 +15,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -63,7 +63,7 @@ fn write_manifest_and_lockfile(workspace: &Path) {
     )
     .expect("write package.json");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -115,7 +115,7 @@ fn fetch_populates_every_group_by_default() {
     append_workspace_yaml_key(&workspace, "autoInstallPeers", false);
     write_manifest_and_lockfile(&workspace);
     fs::write(config_path, fetch_config).unwrap();
-    let failure = pacquet_at(&workspace)
+    let failure = pnpm_at(&workspace)
         .with_args([
             "install",
             "--frozen-lockfile",
@@ -128,7 +128,7 @@ fn fetch_populates_every_group_by_default() {
     assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
     fs::remove_file(workspace.join("package.json")).unwrap();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -159,7 +159,7 @@ fn fetch_prod_keeps_optional_drops_dev() {
 
     write_manifest_and_lockfile(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["fetch", "--prod"])
         .assert()
         .success();
@@ -186,7 +186,7 @@ fn fetch_dev_drops_prod_and_optional() {
 
     write_manifest_and_lockfile(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["fetch", "--dev"])
         .assert()
         .success();
@@ -218,7 +218,7 @@ fn fetch_populates_the_global_virtual_store_without_importer_links() {
         .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
     fs::write(&yaml_path, yaml).expect("enable the global virtual store");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -259,7 +259,7 @@ fn fetch_under_pnp_does_not_write_the_loader() {
     fs::write(&workspace_manifest, yaml).expect("write pnpm-workspace.yaml");
 
     write_manifest_and_lockfile(&workspace);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -300,7 +300,7 @@ fn fetch_runs_a_build_script_that_calls_a_sibling_dependency_bin() {
         serde_json::json!({ "dependencies": { BUILT_DEP: "1.0.0" } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -309,7 +309,7 @@ fn fetch_runs_a_build_script_that_calls_a_sibling_dependency_bin() {
     // the workspace manifest, with no project manifest to import from.
     fs::remove_file(workspace.join("package.json")).expect("remove package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -357,13 +357,13 @@ fn fetch_fails_with_patch_not_found_when_a_patch_file_is_missing() {
             serde_json::json!({ "dependencies": { PATCHED_DEP: "1.0.0" } }).to_string(),
         )
         .expect("write package.json");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
         fs::remove_dir_all(workspace.join("patches")).expect("remove patches dir");
 
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_arg("fetch")
             .output()
             .expect("run pnpm fetch");
@@ -422,14 +422,14 @@ fn fetch_under_hoisted_defers_patches_and_builds_until_offline_install() {
     })
     .to_string();
     fs::write(workspace.join("package.json"), &manifest).expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
 
     fs::remove_file(workspace.join("package.json")).expect("remove package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -459,7 +459,7 @@ fn fetch_under_hoisted_defers_patches_and_builds_until_offline_install() {
 
     fs::write(workspace.join("package.json"), &manifest).expect("restore package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile", "--config.frozen-store=true"])
         .assert()
         .success();
@@ -511,7 +511,7 @@ fn fetch_under_hoisted_preserves_existing_hoisted_locations_and_ignored_builds()
         serde_json::json!({ "dependencies": { BUILT_DEP: "1.0.0" } }).to_string(),
     )
     .expect("write initial package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -554,7 +554,7 @@ fn fetch_under_hoisted_preserves_existing_hoisted_locations_and_ignored_builds()
         .to_string(),
     )
     .expect("write updated package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -565,7 +565,7 @@ fn fetch_under_hoisted_preserves_existing_hoisted_locations_and_ignored_builds()
     )
     .expect("approve build in pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -587,7 +587,7 @@ fn fetch_under_hoisted_preserves_existing_hoisted_locations_and_ignored_builds()
     assert_eq!(modules_after_fetch.hoisted_locations, modules_before_fetch.hoisted_locations);
     assert_eq!(modules_after_fetch.ignored_builds, modules_before_fetch.ignored_builds);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -664,7 +664,7 @@ fn fetch_installs_the_pnpm_the_lockfile_pins() {
 
     write_lockfile_pinning_pnpm(&workspace);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .without_ambient_pnpm_config()
         .with_arg("fetch")
         .output()
@@ -685,7 +685,7 @@ fn fetch_leaves_the_pinned_pnpm_alone_when_version_switching_is_off() {
 
     write_lockfile_pinning_pnpm(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .without_ambient_pnpm_config()
         .with_env("PNPM_CONFIG_MANAGE_PACKAGE_MANAGER_VERSIONS", "false")
         .with_arg("fetch")
@@ -747,7 +747,7 @@ fn fetch_dedicated_lockfiles_for_offline_install(selection: FetchSelection) {
                 (&["-r"], &["--lockfile-dir", "lockfiles"], &["a", "b"])
             }
         };
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .with_args(lockfile_args)
         .with_arg("--store-dir")
@@ -765,7 +765,7 @@ fn fetch_dedicated_lockfiles_for_offline_install(selection: FetchSelection) {
         );
     }
     let store = root.path().join("fetch-store");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(selection_args)
         .with_args(lockfile_args)
         .with_args(["fetch", "--store-dir"])
@@ -779,7 +779,7 @@ fn fetch_dedicated_lockfiles_for_offline_install(selection: FetchSelection) {
         assert_eq!(virtual_dep(&target, dependency).exists(), expected_projects.contains(&name));
         assert_no_importer_links(&target);
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(selection_args)
         .with_args(lockfile_args)
         .with_args(["install", "--offline", "--frozen-lockfile", "--store-dir"])
@@ -818,13 +818,13 @@ fn filtered_fetch_populates_only_selected_projects_of_shared_lockfile() {
         )
         .unwrap();
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only", "--store-dir"])
         .with_arg(root.path().join("seed-store"))
         .assert()
         .success();
     let store = root.path().join("fetch-store");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["--filter", "a", "fetch", "--store-dir"])
         .with_arg(&store)
         .assert()
@@ -835,7 +835,7 @@ fn filtered_fetch_populates_only_selected_projects_of_shared_lockfile() {
     // offline run needs the root's packages.
     assert!(virtual_dep(&workspace, OPTIONAL_DEP).exists());
     assert_no_importer_links(&workspace.join("packages/a"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["--filter", "a", "install", "--offline", "--frozen-lockfile", "--store-dir"])
         .with_arg(&store)
         .assert()

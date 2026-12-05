@@ -66,7 +66,7 @@ impl Drop for RootMtimeGuard {
         }
         if let Err(error) = set_dir_mtime(&self.root, snapshot.mtime) {
             tracing::debug!(
-                target: "pacquet::store_index",
+                target: "pnpm::store_index",
                 ?error,
                 root = %self.root.display(),
                 "failed to restore the store root's mtime",

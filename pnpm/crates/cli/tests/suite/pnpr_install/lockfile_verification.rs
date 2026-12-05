@@ -15,7 +15,7 @@ use pnpm_testing_utils_registry::{
 
 use super::{
     configure_pnpr_auth,
-    pacquet_at,
+    pnpm_at,
     pnpr_done_frame,
     start_pnpr,
 };
@@ -130,7 +130,7 @@ fn frozen_install_via_pnpr_rejects_shape_mismatch_without_running_builds_or_cach
     }
 
     // `--trust-lockfile` opts out only of online supply-chain policies, never offline shape checks.
-    let trusted_assert = pacquet_at(&workspace)
+    let trusted_assert = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("MARKER_FILE", &pnpr_marker)
         .with_args(["install", "--frozen-lockfile", "--trust-lockfile"])
@@ -154,7 +154,7 @@ fn frozen_install_via_pnpr_rejects_shape_mismatch_without_running_builds_or_cach
     )
     .expect("write local pnpm-workspace.yaml");
     let local_marker = root.path().join("marker-local");
-    let local_assert = pacquet_at(&workspace)
+    let local_assert = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("MARKER_FILE", &local_marker)
         .with_args(["install", "--frozen-lockfile"])
@@ -222,7 +222,7 @@ fn client_rejects_shape_mismatched_lockfile_from_permissive_pnpr_server() {
 
     let marker = root.path().join("marker-malicious-server");
     for extra_flag in [None, Some("--trust-lockfile")] {
-        let mut cmd = pacquet_at(&workspace)
+        let mut cmd = pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_env("MARKER_FILE", &marker)
             .with_args(["install", "--pnpr-server", &malicious_server.url()]);

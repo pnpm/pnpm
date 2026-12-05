@@ -4,7 +4,7 @@
 use crate::_utils::{
     append_workspace_yaml_key,
     assert_failure,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -118,7 +118,7 @@ fn frozen_install_accepts_a_directory_without_a_manifest() {
         .assert()
         .success();
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

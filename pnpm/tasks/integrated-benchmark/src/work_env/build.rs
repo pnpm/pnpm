@@ -59,12 +59,12 @@ impl WorkEnv {
             .to_string()
     }
     /// Output binary a `pacquet@<rev>` target runs.
-    fn pacquet_binary(&self, revision: &str) -> PathBuf {
+    fn pnpm_binary(&self, revision: &str) -> PathBuf {
         WorkEnv::client_binary_in(&self.pacquet_source_dir(revision))
     }
     /// The client binary a `pnpr@<rev>` build produces (the pnpr
     /// target builds the client and `pnpr` bins together).
-    fn pnpr_pacquet_binary(&self, revision: &str) -> PathBuf {
+    fn pnpr_pnpm_binary(&self, revision: &str) -> PathBuf {
         WorkEnv::client_binary_in(&self.pnpr_source_dir(revision))
     }
     /// `<source_dir>/target/release/<client bin>` under either bin name:
@@ -153,7 +153,7 @@ impl WorkEnv {
         }
     }
     pub(super) fn build_pacquet(&self, revision: &str) {
-        let dest = self.pacquet_binary(revision);
+        let dest = self.pnpm_binary(revision);
 
         // Restored from the per-commit CI binary cache: nothing to build.
         if self.options.build.reuse_prebuilt_binaries && dest.is_file() {
@@ -200,7 +200,7 @@ impl WorkEnv {
             .iter()
             .any(|target| target.kind == TargetKind::Pnpr && target.rev == revision)
         {
-            let from_pnpr = self.pnpr_pacquet_binary(revision);
+            let from_pnpr = self.pnpr_pnpm_binary(revision);
             if from_pnpr.is_file() {
                 eprintln!(
                     "Revision: {revision:?} (pacquet), reusing the binary from the pnpr@{revision} build",
@@ -232,7 +232,7 @@ impl WorkEnv {
     fn build_pnpr(&self, revision: &str) {
         // Restored from the per-commit CI binary cache: nothing to build.
         if self.options.build.reuse_prebuilt_binaries
-            && self.pnpr_pacquet_binary(revision).is_file()
+            && self.pnpr_pnpm_binary(revision).is_file()
             && self.pnpr_server_binary(revision).is_file()
         {
             eprintln!("Revision: {revision:?} (pnpr), reusing prebuilt binaries");

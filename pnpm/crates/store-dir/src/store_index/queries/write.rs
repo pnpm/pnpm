@@ -18,7 +18,7 @@ pub(super) fn encode_index_entry(
             EncodingErrorPolicy::Return => Err(StoreIndexError::Encode { source }),
             EncodingErrorPolicy::Skip => {
                 tracing::warn!(
-                    target: "pacquet::store_index",
+                    target: "pnpm::store_index",
                     ?key,
                     error = ?source,
                     "failed to encode package_index row; skipping",

@@ -59,7 +59,7 @@ pub(crate) struct InstallSaveOptions {
     pub(crate) workspace_state: bool,
     /// pnpm's `lockfileCheck`: the run hands the wanted lockfile to the sink
     /// instead of writing it, and must leave nothing else on disk changed
-    /// either. Only `pacquet dedupe --check` sets it.
+    /// either. Only `pnpm dedupe --check` sets it.
     pub(crate) lockfile_check: Option<LockfileCheckSink>,
     /// Overrides `lockfile_policy.trust` when recording `trustLockfile` in
     /// `.pnpm-workspace-state-v1.json`, for `pnpr` link passes that skip local
@@ -95,22 +95,22 @@ pub(crate) struct InstallManifestOptions<'install> {
     pub(crate) overrides_root_dir: Option<&'install Path>,
     /// pnpm's `pruneDirectDependencies`: scan each importer's `node_modules`
     /// and remove extraneous direct entries not recorded in the wanted
-    /// lockfile or public hoist set. Only `pacquet prune` sets it.
+    /// lockfile or public hoist set. Only `pnpm prune` sets it.
     pub(crate) prune_direct_dependencies: bool,
     /// Project manifests used only as the source for lockfile importer
-    /// specifiers. `pacquet update --no-save` resolves against an in-memory
+    /// specifiers. `pnpm update --no-save` resolves against an in-memory
     /// manifest rewrite but must serialize importer specifiers from the
     /// manifest the user kept on disk. Supplied already
     /// `readPackage`-transformed.
     pub(crate) specifier_manifests: Option<Vec<(PathBuf, PackageManifest)>>,
-    /// Manifest paths `pacquet update --no-save` already ran `readPackage`
+    /// Manifest paths `pnpm update --no-save` already ran `readPackage`
     /// over before preparing its in-memory resolution rewrite. The hook must
     /// observe each project manifest exactly once, so the install layer skips
     /// these and still hooks every project manifest outside the set, the
     /// workspace projects the non-selected update path never loads. Dependency
     /// manifests always flow through the resolver's hook path.
     pub(crate) hooked_paths: HashSet<PathBuf>,
-    /// See [`crate::ManifestSpecBumps`]. Only `pacquet update` sets it.
+    /// See [`crate::ManifestSpecBumps`]. Only `pnpm update` sets it.
     pub(crate) spec_bumps: Option<&'install crate::ManifestSpecBumps>,
     /// Pre-seeded `requiresBuild` verdicts from a `pnpr` resolve stream.
     pub(crate) known_requires_build: Option<pnpm_deps_restorer::RequiresBuildBySnapshot>,

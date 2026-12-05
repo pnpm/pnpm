@@ -92,7 +92,7 @@ fn acquire(modules_dir: &Path) -> Option<pnpm_fs::DirLock> {
         Ok(Some(lock)) => Some(lock),
         Ok(None) => {
             tracing::debug!(
-                target: "pacquet::import_indexed_dir",
+                target: "pnpm::import_indexed_dir",
                 ?modules_dir,
                 "timed out waiting for the modules swap lock; replacing packages unserialized",
             );
@@ -100,7 +100,7 @@ fn acquire(modules_dir: &Path) -> Option<pnpm_fs::DirLock> {
         }
         Err(error) => {
             tracing::debug!(
-                target: "pacquet::import_indexed_dir",
+                target: "pnpm::import_indexed_dir",
                 ?modules_dir,
                 %error,
                 "could not take the modules swap lock; replacing packages unserialized",

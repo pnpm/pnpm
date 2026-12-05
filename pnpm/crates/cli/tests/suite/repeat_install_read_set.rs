@@ -15,7 +15,7 @@
 
 use crate::{
     _utils::{
-        pacquet_in,
+        pnpm_in,
         v11_in,
     },
     repeat_install_oracle::Input,
@@ -376,7 +376,7 @@ impl Cli {
 
     fn command_in(&self, workspace: &Path) -> std::process::Command {
         match self {
-            Cli::V12 => pacquet_in(workspace),
+            Cli::V12 => pnpm_in(workspace),
             Cli::V11(bundle) => v11_in(bundle, workspace),
         }
     }

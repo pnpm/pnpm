@@ -1,4 +1,4 @@
-//! Builds the gzipped tar archive a `pacquet pack` writes to disk.
+//! Builds the gzipped tar archive a `pnpm pack` writes to disk.
 //!
 //! Every entry is stamped with a fixed mtime so the archive is
 //! reproducible, executable bins get mode `0o755` and everything else

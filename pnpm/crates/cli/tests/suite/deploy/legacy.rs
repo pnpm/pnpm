@@ -12,7 +12,7 @@ use super::{
     deployed_package_version,
     fs,
     pack_pnpmfile_with_project,
-    pacquet_cmd,
+    pnpm_cmd,
     set_app_foo_dependency,
     virtual_store_entries,
     write_project,
@@ -56,11 +56,11 @@ fn legacy_deploy_includes_nested_linked_dependencies() {
     fs::write(workspace.join("packages/lib/index.js"), "module.exports = require('leaf')").unwrap();
     fs::write(workspace.join("packages/app/index.js"), "console.log(require('lib'))").unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "deployed"])
         .assert()
         .success();
@@ -105,11 +105,11 @@ fn legacy_deploy_installs_a_project_with_a_yaml_or_json5_manifest() {
         fs::write(app.join(basename), manifest).unwrap();
         fs::write(app.join("index.js"), "console.log(require('lib'), require('linked'))").unwrap();
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--legacy", "deployed"])
             .assert()
             .success();
@@ -170,11 +170,11 @@ fn legacy_deploy_resolves_local_dependencies_from_the_selected_project() {
     )
     .unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "deployed"])
         .assert()
         .success();
@@ -206,11 +206,11 @@ fn legacy_deploy_resolves_a_workspace_path_from_the_selected_project() {
     fs::write(workspace.join("packages/lib/index.js"), "module.exports = 'lib'").unwrap();
     fs::write(workspace.join("packages/app/index.js"), "console.log(require('lib'))").unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "deployed"])
         .assert()
         .success();
@@ -244,7 +244,7 @@ fn legacy_deploy_installs_selected_project() {
     let workspace_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
     let workspace_state = fs::read_to_string(&workspace_state_path).unwrap();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -276,15 +276,15 @@ fn legacy_deploy_excludes_fetched_dependencies_of_unselected_projects() {
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app...", "install", "--frozen-lockfile", "--offline"])
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -343,7 +343,7 @@ fn legacy_deploy_injects_transitive_workspace_dependencies() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -436,7 +436,7 @@ fn legacy_deploy_injects_workspace_peers_of_workspace_dependencies() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -502,7 +502,7 @@ fn legacy_deploy_prefers_workspace_lockfile_versions() {
     let source_lockfile = fs::read(&source_lockfile_path).expect("read source lockfile");
     set_app_foo_dependency(&workspace, "^100.0.0");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -617,7 +617,7 @@ fn legacy_deploy_prefers_dedicated_lockfile_versions() {
     let source_lockfile = fs::read(&source_lockfile_path).expect("read source project lockfile");
     set_app_foo_dependency(&workspace, "^100.0.0");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -677,7 +677,7 @@ fn legacy_deploy_prefers_git_branch_lockfile_versions() {
     assert!(!workspace.join(Lockfile::FILE_NAME).exists());
     set_app_foo_dependency(&workspace, "^100.0.0");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -713,7 +713,7 @@ fn legacy_deploy_without_dedicated_lockfile_fresh_resolves() {
     let app_dir = workspace.join("packages/app");
     assert!(!workspace.join(Lockfile::FILE_NAME).exists());
     assert!(!app_dir.join(Lockfile::FILE_NAME).exists());
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -762,7 +762,7 @@ fn legacy_deploy_ignores_malformed_dedicated_lockfile() {
     let malformed_source_lockfile =
         fs::read(&source_lockfile_path).expect("read malformed source project lockfile");
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args([
             "--reporter=ndjson",
             "--filter",
@@ -807,7 +807,7 @@ fn legacy_deploy_preserves_source_pnpmfile_hooks() {
     )
     .expect("write source pnpmfile");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -865,7 +865,7 @@ fn legacy_deploy_of_the_workspace_root_injects_its_workspace_dependencies() {
         .assert()
         .success();
     let workspace_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", ".", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();
@@ -912,7 +912,7 @@ fn legacy_deploy_without_lockfile_installs_selected_project_at_root() {
     let source_lockfile = fs::read(&source_lockfile_path).expect("read source lockfile");
     set_app_foo_dependency(&workspace, "^100.0.0");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_env("PNPM_CONFIG_LOCKFILE", "false")
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy-no-lockfile"])
         .assert()
@@ -936,7 +936,7 @@ fn legacy_deploy_without_source_lockfile_fresh_resolves() {
     write_workspace(&workspace, false);
     set_app_foo_dependency(&workspace, "^100.0.0");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -981,7 +981,7 @@ fn legacy_deploy_ignores_malformed_source_lockfile() {
     let malformed_source_lockfile =
         fs::read(&source_lockfile_path).expect("read malformed source lockfile");
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args([
             "--reporter=ndjson",
             "--filter",
@@ -1032,7 +1032,7 @@ fn legacy_deploy_ignores_the_pnpmfile_copied_into_the_deploy_dir() {
         .success();
     fs::remove_file(project_dir.join(PNPMFILE_SENTINEL)).expect("the install ran the pnpmfile");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "deploy"])
         .assert()
         .success();
@@ -1082,7 +1082,7 @@ fn legacy_deploy_keeps_the_workspace_branch_lockfiles() {
     let branch_lockfile = workspace.join("pnpm-lock.other.yaml");
     fs::write(&branch_lockfile, "lockfileVersion: '9.0'\n").unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "deploy"])
         .assert()
         .success();
@@ -1115,7 +1115,7 @@ fn legacy_deploy_with_dedicated_lockfile_writes_no_workspace_state() {
     let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
     let workspace_state = fs::read_to_string(&workspace_state_path).unwrap();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .assert()
         .success();

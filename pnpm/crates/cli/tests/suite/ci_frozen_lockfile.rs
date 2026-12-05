@@ -1,4 +1,4 @@
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 
 use assert_cmd::prelude::*;
@@ -15,21 +15,21 @@ use tempfile::{
 const OUTDATED_LOCKFILE: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      old-dependency:\n        specifier: file:dependency\n        version: link:dependency\n";
 const EMPTY_LOCKFILE: &str = "lockfileVersion: '9.0'\nimporters:\n  .: {}\n";
 
-fn pacquet_in_ci(workspace: &Path) -> Command {
+fn pnpm_in_ci(workspace: &Path) -> Command {
     pacquet_without_ci(workspace).with_env("CI", "true")
 }
 
-fn pacquet_in_github_actions(workspace: &Path) -> Command {
+fn pnpm_in_github_actions(workspace: &Path) -> Command {
     pacquet_without_ci(workspace).with_env("GITHUB_ACTIONS", "true")
 }
 
-fn pacquet_in_aws_codebuild(workspace: &Path) -> Command {
+fn pnpm_in_aws_codebuild(workspace: &Path) -> Command {
     pacquet_without_ci(workspace)
         .with_env("CODEBUILD_BUILD_ARN", "arn:aws:codebuild:us-east-1:000000000000:build/project:1")
 }
 
 fn pacquet_without_ci(workspace: &Path) -> Command {
-    let mut command = pacquet_in(workspace).without_env("PNPM_CONFIG_CI").without_env("NODE");
+    let mut command = pnpm_in(workspace).without_env("PNPM_CONFIG_CI").without_env("NODE");
     for name in pnpm_config::CI_ENV_VARS {
         command = command.without_env(name);
     }
@@ -68,7 +68,7 @@ fn assert_lockfile_was_updated(workspace: &Path) {
 
 #[test]
 fn ci_rejects_an_outdated_lockfile_by_default() {
-    for command_in_ci in [pacquet_in_ci, pacquet_in_github_actions, pacquet_in_aws_codebuild] {
+    for command_in_ci in [pnpm_in_ci, pnpm_in_github_actions, pnpm_in_aws_codebuild] {
         let root = outdated_lockfile_project();
         let workspace = root.path();
         let lockfile_path = workspace.join("pnpm-lock.yaml");
@@ -90,7 +90,7 @@ fn ci_rejects_an_outdated_lockfile_by_default() {
 
     let root = outdated_lockfile_project();
     let workspace = root.path();
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("CI", "true")
         .with_env("PNPM_CONFIG_CI", "false")
         .with_arg("install")
@@ -140,7 +140,7 @@ fn workspace_manifest_cannot_disable_ci_detection() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "ci: false\n")
         .expect("write workspace manifest");
 
-    let assert = pacquet_in_ci(workspace)
+    let assert = pnpm_in_ci(workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -160,7 +160,7 @@ fn workspace_manifest_cannot_disable_ci_detection() {
 fn ci_honors_explicit_prefer_frozen_lockfile_values() {
     let frozen_root = outdated_lockfile_project();
     let frozen_workspace = frozen_root.path();
-    let assert = pacquet_in_ci(frozen_workspace)
+    let assert = pnpm_in_ci(frozen_workspace)
         .with_args(["install", "--prefer-frozen-lockfile"])
         .assert()
         .failure();
@@ -177,7 +177,7 @@ fn ci_honors_explicit_prefer_frozen_lockfile_values() {
 
     let mutable_root = outdated_lockfile_project();
     let mutable_workspace = mutable_root.path();
-    pacquet_in_ci(mutable_workspace)
+    pnpm_in_ci(mutable_workspace)
         .with_args(["install", "--no-prefer-frozen-lockfile"])
         .assert()
         .success();
@@ -188,7 +188,7 @@ fn ci_honors_explicit_prefer_frozen_lockfile_values() {
 fn ci_honors_configured_prefer_frozen_lockfile_values() {
     let frozen_root = outdated_lockfile_project();
     let frozen_workspace = frozen_root.path();
-    let assert = pacquet_in_ci(frozen_workspace)
+    let assert = pnpm_in_ci(frozen_workspace)
         .with_env("PNPM_CONFIG_PREFER_FROZEN_LOCKFILE", "true")
         .with_arg("install")
         .assert()
@@ -206,7 +206,7 @@ fn ci_honors_configured_prefer_frozen_lockfile_values() {
 
     let mutable_root = outdated_lockfile_project();
     let mutable_workspace = mutable_root.path();
-    pacquet_in_ci(mutable_workspace)
+    pnpm_in_ci(mutable_workspace)
         .with_env("PNPM_CONFIG_PREFER_FROZEN_LOCKFILE", "false")
         .with_arg("install")
         .assert()
@@ -223,7 +223,7 @@ fn ci_honors_pnpmfile_prefer_frozen_lockfile_values() {
         "module.exports = { hooks: { updateConfig (config) { config.preferFrozenLockfile = true; return config } } }",
     )
     .expect("write updateConfig hook");
-    let assert = pacquet_in_ci(frozen_workspace)
+    let assert = pnpm_in_ci(frozen_workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -246,7 +246,7 @@ fn ci_honors_pnpmfile_prefer_frozen_lockfile_values() {
         "module.exports = { hooks: { updateConfig (config) { config.preferFrozenLockfile = false; return config } } }",
     )
     .expect("write updateConfig hook");
-    pacquet_in_ci(mutable_workspace)
+    pnpm_in_ci(mutable_workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -259,7 +259,7 @@ fn ci_honors_workspace_manifest_prefer_frozen_lockfile_values() {
     let frozen_workspace = frozen_root.path();
     fs::write(frozen_workspace.join("pnpm-workspace.yaml"), "preferFrozenLockfile: true\n")
         .expect("write pnpm-workspace.yaml");
-    let assert = pacquet_in_ci(frozen_workspace)
+    let assert = pnpm_in_ci(frozen_workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -275,7 +275,7 @@ fn ci_honors_workspace_manifest_prefer_frozen_lockfile_values() {
     let mutable_workspace = mutable_root.path();
     fs::write(mutable_workspace.join("pnpm-workspace.yaml"), "preferFrozenLockfile: false\n")
         .expect("write pnpm-workspace.yaml");
-    pacquet_in_ci(mutable_workspace)
+    pnpm_in_ci(mutable_workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -287,7 +287,7 @@ fn explicit_frozen_lockfile_values_take_priority_over_prefer_flags() {
     for prefer_arg in ["--prefer-frozen-lockfile", "--no-prefer-frozen-lockfile"] {
         let frozen_root = outdated_lockfile_project();
         let frozen_workspace = frozen_root.path();
-        let assert = pacquet_in_ci(frozen_workspace)
+        let assert = pnpm_in_ci(frozen_workspace)
             .with_args(["install", prefer_arg, "--frozen-lockfile"])
             .assert()
             .failure();
@@ -301,7 +301,7 @@ fn explicit_frozen_lockfile_values_take_priority_over_prefer_flags() {
 
         let mutable_root = outdated_lockfile_project();
         let mutable_workspace = mutable_root.path();
-        pacquet_in_ci(mutable_workspace)
+        pnpm_in_ci(mutable_workspace)
             .with_args(["install", prefer_arg, "--no-frozen-lockfile"])
             .assert()
             .success();
@@ -314,7 +314,7 @@ fn configured_frozen_lockfile_values_take_priority_over_prefer_flags() {
     for prefer_arg in ["--prefer-frozen-lockfile", "--no-prefer-frozen-lockfile"] {
         let frozen_root = outdated_lockfile_project();
         let frozen_workspace = frozen_root.path();
-        let assert = pacquet_in_ci(frozen_workspace)
+        let assert = pnpm_in_ci(frozen_workspace)
             .with_env("PNPM_CONFIG_FROZEN_LOCKFILE", "true")
             .with_args(["install", prefer_arg])
             .assert()
@@ -329,7 +329,7 @@ fn configured_frozen_lockfile_values_take_priority_over_prefer_flags() {
 
         let mutable_root = outdated_lockfile_project();
         let mutable_workspace = mutable_root.path();
-        pacquet_in_ci(mutable_workspace)
+        pnpm_in_ci(mutable_workspace)
             .with_env("PNPM_CONFIG_FROZEN_LOCKFILE", "false")
             .with_args(["install", prefer_arg])
             .assert()
@@ -369,7 +369,7 @@ fn ci_install_without_a_nonempty_lockfile_generates_one() {
             fs::write(workspace.join("pnpm-lock.yaml"), "").expect("write empty lockfile");
         }
 
-        pacquet_in_ci(workspace)
+        pnpm_in_ci(workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -387,7 +387,7 @@ fn ci_install_with_a_semantically_empty_lockfile_updates_it() {
     fs::write(workspace.join("pnpm-lock.yaml"), EMPTY_LOCKFILE)
         .expect("write semantically empty lockfile");
 
-    pacquet_in_ci(workspace)
+    pnpm_in_ci(workspace)
         .with_arg("install")
         .assert()
         .success();

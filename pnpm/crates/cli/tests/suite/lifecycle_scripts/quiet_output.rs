@@ -1,7 +1,7 @@
 use super::{
     _utils::{
         ndjson_records,
-        pacquet_in,
+        pnpm_in,
     },
     workspace_yaml::{
         allow_builds,
@@ -21,7 +21,7 @@ const FAILURE: &str = "@pnpm.e2e/failing-postinstall";
 const SUCCESS: &str = "@pnpm.e2e/install-script-example";
 
 fn install(workspace: &Path, level: &str, frozen: bool) -> Output {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--loglevel", level])
         .with_arg(if frozen { "--frozen-lockfile" } else { "--no-frozen-lockfile" })
         .output()
@@ -89,7 +89,7 @@ fn quiet_dependency_failure_and_optional_status_match_on_both_install_paths() {
         allow_builds(&fixture.workspace, &[(FAILURE, true)]);
         for frozen in [false, true] {
             if frozen && !optional {
-                let output = pacquet_in(&fixture.workspace)
+                let output = pnpm_in(&fixture.workspace)
                     .with_args(["install", "--lockfile-only", "--ignore-scripts"])
                     .output()
                     .unwrap();
@@ -191,14 +191,14 @@ fn quiet_explicit_reporters_and_direct_run_preserve_their_contracts() {
     }).to_string()).unwrap();
     fs::write(fixture.workspace.join("diagnostics.cjs"),
         "console.log('root-reporter-output'); console.error('root-reporter-error'); process.exit(1)").unwrap();
-    let output = pacquet_in(&fixture.workspace)
+    let output = pnpm_in(&fixture.workspace)
         .with_args(["install", "--loglevel=warn", "--reporter=silent"])
         .output()
         .unwrap();
     let text = output_text(&output);
     assert_eq!(output.status.code(), Some(1));
     assert!(!text.contains("postinstall$"));
-    let output = pacquet_in(&fixture.workspace)
+    let output = pnpm_in(&fixture.workspace)
         .with_args(["install", "--loglevel=warn", "--reporter=ndjson"])
         .output()
         .unwrap();
@@ -223,7 +223,7 @@ fn quiet_explicit_reporters_and_direct_run_preserve_their_contracts() {
         serde_json::json!({ "scripts": { "test": r#"node -e "console.log('direct-run-output')""# } }).to_string(),
     ).unwrap();
     for level in ["warn", "error"] {
-        let output = pacquet_in(&fixture.workspace)
+        let output = pnpm_in(&fixture.workspace)
             .with_args(["--loglevel", level, "run", "test"])
             .output()
             .unwrap();
@@ -286,7 +286,7 @@ fn parallel_dependency_builds_isolate_failed_and_successful_output() {
     for level in ["warn", "error"] {
         let fixture = CommandTempCwd::init().add_mocked_registry();
         parallel_build_fixture(&fixture.workspace);
-        let output = pacquet_in(&fixture.workspace)
+        let output = pnpm_in(&fixture.workspace)
             .with_args(["install", "--loglevel", level, "--child-concurrency=2"])
             .output()
             .unwrap();

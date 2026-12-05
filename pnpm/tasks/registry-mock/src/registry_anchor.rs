@@ -74,7 +74,7 @@ impl Drop for RegistryAnchor {
 impl RegistryAnchor {
     fn path() -> &'static Path {
         static PATH: LazyLock<PathBuf> =
-            LazyLock::new(|| temp_dir().join("pacquet-registry-mock-anchor.json"));
+            LazyLock::new(|| temp_dir().join("pnpm-registry-mock-anchor.json"));
         PATH.as_path()
     }
 
@@ -159,7 +159,7 @@ impl GuardFile {
                 .write(true)
                 .create(true)
                 .truncate(false)
-                .open(temp_dir().join("pacquet-registry-mock-anchor.lock"))
+                .open(temp_dir().join("pnpm-registry-mock-anchor.lock"))
                 .expect("open the guard file")
         });
         &PATH

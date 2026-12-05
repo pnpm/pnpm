@@ -142,7 +142,7 @@ impl TokenHelpers {
                         Err(error) => {
                             let program = command.first().map_or("", String::as_str);
                             tracing::error!(
-                                target: "pacquet::auth",
+                                target: "pnpm::auth",
                                 "token helper {program:?} failed; the request will be sent \
                                  without authentication: {error}",
                             );

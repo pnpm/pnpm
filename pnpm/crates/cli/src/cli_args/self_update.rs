@@ -1,4 +1,4 @@
-//! `pacquet self-update`: update pnpm to the latest version (or a given one).
+//! `pnpm self-update`: update pnpm to the latest version (or a given one).
 //!
 //! The target version is resolved from the trusted package-manager
 //! bootstrap registry. When the project pins pnpm via

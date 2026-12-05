@@ -297,7 +297,7 @@ pub(super) fn log_layout_phase(config: &Config, phase_start: std::time::Instant)
         return;
     }
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "virtual_store_layout_new",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",

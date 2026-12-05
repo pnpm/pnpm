@@ -20,7 +20,7 @@ use pnpm_network::{
 use serde_json::Value;
 use std::time::Instant;
 
-/// Errors from `pacquet ping`.
+/// Errors from `pnpm ping`.
 ///
 /// Both a transport failure and a non-success status map to the single
 /// `PING_ERROR` code.

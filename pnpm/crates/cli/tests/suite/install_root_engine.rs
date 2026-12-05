@@ -150,12 +150,12 @@ fn repeat_install_warns_for_incompatible_root_engines() {
     )
     .expect("write package.json");
 
-    _utils::pacquet_in(&workspace)
+    _utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = _utils::pacquet_in(&workspace)
+    let output = _utils::pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run repeat install");
@@ -443,12 +443,12 @@ fn repeat_install_under_engine_strict_reports_the_unsupported_engine() {
     )
     .expect("write package.json");
 
-    _utils::pacquet_in(&workspace)
+    _utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = _utils::pacquet_in(&workspace)
+    let output = _utils::pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .output()
         .expect("run repeat install");
@@ -475,12 +475,12 @@ fn repeat_install_with_an_external_lockfile_dir_checks_the_project_engines() {
     )
     .expect("write package.json");
 
-    _utils::pacquet_in(&project_dir)
+    _utils::pnpm_in(&project_dir)
         .with_args(["install", "--lockfile-dir", ".."])
         .assert()
         .success();
 
-    let output = _utils::pacquet_in(&project_dir)
+    let output = _utils::pnpm_in(&project_dir)
         .with_args(["install", "--lockfile-dir", ".."])
         .output()
         .expect("run repeat install");

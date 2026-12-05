@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_project,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -46,12 +46,12 @@ fn deploy_builds_a_workspace_project_it_converts_to_a_file_dependency() {
         let AddMockedRegistry { mock_instance, .. } = npmrc_info;
         write_workspace_with_built_lib(&workspace);
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
         remove_source_build_output(&workspace);
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg("out")
@@ -74,12 +74,12 @@ fn deploy_keeps_an_explicit_denial_of_a_workspace_project_build() {
     write_workspace_with_built_lib(&workspace);
     append_workspace_yaml_key(&workspace, "allowBuilds", "{ lib: false }");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("install")
         .assert()
         .success();
     remove_source_build_output(&workspace);
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "out"])
         .assert()
         .success();
@@ -132,11 +132,11 @@ fn deploy_builds_the_publish_directory_of_a_workspace_project() {
         let AddMockedRegistry { mock_instance, .. } = npmrc_info;
         write_workspace_with_built_publish_directory(&workspace);
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg("out")
