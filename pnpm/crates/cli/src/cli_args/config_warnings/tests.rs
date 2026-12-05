@@ -219,8 +219,8 @@ mod workspace_key_issues {
                 "dedupePeerDependents".to_string(),
             ]),
             "The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not \
-             read them: \"dedupePeers\" (use \"lockfile.format: v13\"), \"dedupePeerDependents\" \
-             (remove it).",
+             read them: \"dedupePeers\" (remove it, and set \"lockfile.format: v13\" if it is \
+             true), \"dedupePeerDependents\" (remove it).",
         );
     }
 

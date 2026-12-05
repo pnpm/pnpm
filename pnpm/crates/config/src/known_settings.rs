@@ -122,16 +122,19 @@ const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &[
 
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] = &[("confirmModulesPurge", "pnpm v11")];
 
+/// Without `entries`, a `catalog` key named `unused` is a package.
+const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
+
 /// Settings pnpm 13 no longer reads, each with what to do instead. When
 /// pnpm 13 removes one, it moves to [`SETTINGS_OF_OTHER_PNPM_VERSIONS`]
 /// there.
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"use "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
-    ("catalogPrune", r#"use "catalog.unused: prune""#),
-    ("cleanupUnusedCatalogs", r#"use "catalog.unused: prune""#),
+    ("catalogPrune", CATALOG_PRUNE_ADVICE),
+    ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
-    ("dedupePeers", r#"use "lockfile.format: v13""#),
+    ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
@@ -139,7 +142,10 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
-    ("sideEffectsCacheReadonly", r#"use "sideEffectsCache.write: false""#),
+    (
+        "sideEffectsCacheReadonly",
+        r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
+    ),
     ("updateConfig", r#"use "update""#),
     ("warnUnusedOverrides", r#"use "overrides.unused""#),
 ];

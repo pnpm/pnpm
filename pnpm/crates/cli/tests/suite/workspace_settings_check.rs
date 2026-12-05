@@ -315,7 +315,7 @@ fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
     assert_success(&output);
     assert_contains(
         &stderr(&output),
-        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: "catalogPrune" (use "catalog.unused: prune")."#,
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: "catalogPrune" (use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries")."#,
     );
 }
 

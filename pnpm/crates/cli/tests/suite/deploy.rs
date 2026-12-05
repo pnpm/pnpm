@@ -199,6 +199,55 @@ fn deployed_project_passes_dependency_verification() {
     drop((root, mock_instance));
 }
 
+/// A deploy from a project that sets none of the deprecated settings writes
+/// none the deployed project would be warned about: `dedupePeers` and
+/// `ignoredOptionalDependencies` only when they differ from the default, and
+/// `dedupePeerDependents: false`, which the deprecation report skips.
+#[test]
+fn deployed_project_gets_no_deprecation_warning() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_reachability_workspace(&workspace);
+    let app_manifest_path = workspace.join("packages/app/package.json");
+    let mut app_manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&app_manifest_path).unwrap()).unwrap();
+    app_manifest["scripts"] = serde_json::json!({ "start": "node index.js" });
+    fs::write(app_manifest_path, app_manifest.to_string()).unwrap();
+    let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deployment");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    pacquet_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
+        .assert()
+        .success();
+
+    let workspace_manifest = fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap();
+    for key in ["dedupePeers", "ignoredOptionalDependencies"] {
+        assert!(
+            !workspace_manifest.contains(key),
+            "deploy wrote the default {key}:\n{workspace_manifest}",
+        );
+    }
+    let output = pacquet_cmd(&deploy_dir)
+        .with_args(["--config.verify-deps-before-run=error", "run", "start"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("deprecated"), "unexpected warning:\n{stderr}");
+
+    drop((root, mock_instance));
+}
+
 /// The deploy install normalizes `dedupeInjectedDeps`, `dedupePeerDependents`,
 /// `autoDedupe`, and `linkWorkspacePackages`, and writes
 /// `lockfile.includeResolutionSettings` to `pnpm-workspace.yaml` when the
