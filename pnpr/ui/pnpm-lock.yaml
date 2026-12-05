@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: 5.3.0
+        version: 5.3.0
       '@pnpm/pnpr.apps.pnpr-web':
         specifier: 0.2.7
         version: 0.2.7(@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(@types/react@19.3.0)(react-dom@19.0.0(react@19.0.0))(react@19.0.0))(@types/react@19.3.0)(react-dom@19.0.0(react@19.0.0))(react@19.0.0)(vite@7.3.7(sass@1.105.1))(vitest@3.2.7(@types/debug@4.1.13)(sass@1.105.1))
@@ -50,28 +53,28 @@ packages:
     engines: {node: '>=6.9.0'}
 
   '@bitdesign/sparks.content.table@0.0.15':
-    resolution: {integrity: sha512-nNOof8MIYJUK5phjgeCSznYD0O/fZnA+ukAVhsRmm1/is0KGdoGzSGmBnk9gEgvJyFBwePjnZD1tRxbpp1+H3w==, tarball: https://node-registry.bit.cloud/@bitdesign/sparks.content.table/-/sparks.content.table-0.0.15.tgz}
+    resolution: {integrity: sha512-nNOof8MIYJUK5phjgeCSznYD0O/fZnA+ukAVhsRmm1/is0KGdoGzSGmBnk9gEgvJyFBwePjnZD1tRxbpp1+H3w==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@bitdesign/sparks.foundations.color-palette@0.0.4':
-    resolution: {integrity: sha512-1SqDc1bY8+wXuf9MkbwiwEhhT+PnsIiu16C4415bVSXT4RoDpyaRhjD6yD1ONOfDMpSgUrHbcds/LBCPkLO27Q==, tarball: https://node-registry.bit.cloud/@bitdesign/sparks.foundations.color-palette/-/sparks.foundations.color-palette-0.0.4.tgz}
+    resolution: {integrity: sha512-1SqDc1bY8+wXuf9MkbwiwEhhT+PnsIiu16C4415bVSXT4RoDpyaRhjD6yD1ONOfDMpSgUrHbcds/LBCPkLO27Q==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@bitdesign/sparks.foundations.spacing@0.0.3':
-    resolution: {integrity: sha512-Ba+dU9S2NGzMbbZzdnjCOukT8AxsRwlwgGDYlq2LsgIwXlXtGUMI+dqFXdnEpvpkSRUTLL0xp/ICOL6XWB+3fA==, tarball: https://node-registry.bit.cloud/@bitdesign/sparks.foundations.spacing/-/sparks.foundations.spacing-0.0.3.tgz}
+    resolution: {integrity: sha512-Ba+dU9S2NGzMbbZzdnjCOukT8AxsRwlwgGDYlq2LsgIwXlXtGUMI+dqFXdnEpvpkSRUTLL0xp/ICOL6XWB+3fA==}
 
   '@bitdesign/sparks.foundations.typography@0.0.3':
-    resolution: {integrity: sha512-N5PWd3AFTGBdx0m6+ll0jpPT/9EShWF4Zk2F3KRVOwfzozmta3jiQNikL5l7pnXxNuPTztkDhhM7eSXKBlT41g==, tarball: https://node-registry.bit.cloud/@bitdesign/sparks.foundations.typography/-/sparks.foundations.typography-0.0.3.tgz}
+    resolution: {integrity: sha512-N5PWd3AFTGBdx0m6+ll0jpPT/9EShWF4Zk2F3KRVOwfzozmta3jiQNikL5l7pnXxNuPTztkDhhM7eSXKBlT41g==}
 
   '@bitdesign/sparks.sparks-theme@0.0.17':
-    resolution: {integrity: sha512-77fYIKDkI+4nKeyGLpQKreQcqXM2JcaVnR2Kk+57o8QaXfz2wx3KRkVoIv+PPeuHdamsU2+UJMSeupmqBNfUzw==, tarball: https://node-registry.bit.cloud/@bitdesign/sparks.sparks-theme/-/sparks.sparks-theme-0.0.17.tgz}
+    resolution: {integrity: sha512-77fYIKDkI+4nKeyGLpQKreQcqXM2JcaVnR2Kk+57o8QaXfz2wx3KRkVoIv+PPeuHdamsU2+UJMSeupmqBNfUzw==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@bitdev/react.app-types.vite-react@3.0.15':
-    resolution: {integrity: sha512-GHL3yt0IjbuWegvoU5c74t7ff5xUosua2JoznAU0ywO/+2XGWeMyMD7NEOROsZiEX8ycatamzIYNSdbD5GWJOQ==, tarball: https://node-registry.bit.cloud/@bitdev/react.app-types.vite-react/-/react.app-types.vite-react-3.0.15.tgz}
+    resolution: {integrity: sha512-GHL3yt0IjbuWegvoU5c74t7ff5xUosua2JoznAU0ywO/+2XGWeMyMD7NEOROsZiEX8ycatamzIYNSdbD5GWJOQ==}
     peerDependencies:
       vite: '>= 5'
 
@@ -231,6 +234,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource-variable/inter@5.3.0':
+    resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
@@ -324,113 +330,113 @@ packages:
     engines: {node: '>= 10.0.0'}
 
   '@pnpm/design.actions.button@1.0.1':
-    resolution: {integrity: sha512-z6lrOTVBpNCFJx/s32/fentRgtL0IlFJNBzh4OucEb0sX+Yd2BBFecPv1wLmbXaiXbpCWlB8E6mNZ8Mj6vwMsQ==, tarball: https://node-registry.bit.cloud/@pnpm/design.actions.button/-/design.actions.button-1.0.1.tgz}
+    resolution: {integrity: sha512-z6lrOTVBpNCFJx/s32/fentRgtL0IlFJNBzh4OucEb0sX+Yd2BBFecPv1wLmbXaiXbpCWlB8E6mNZ8Mj6vwMsQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^5.3.4 || ^6.30.6
 
   '@pnpm/design.content.badge@1.0.0':
-    resolution: {integrity: sha512-O9cZiPKMyNbOTSePQofF0HVE8WQkEMr4JIbirSARmQtc4X0eMbzOGXCxFMFaCU2crNIfC4J6qyn7fnrtSio7tg==, tarball: https://node-registry.bit.cloud/@pnpm/design.content.badge/-/design.content.badge-1.0.0.tgz}
+    resolution: {integrity: sha512-O9cZiPKMyNbOTSePQofF0HVE8WQkEMr4JIbirSARmQtc4X0eMbzOGXCxFMFaCU2crNIfC4J6qyn7fnrtSio7tg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/design.content.card@1.0.0':
-    resolution: {integrity: sha512-3Rpp9BFwfAFDUPpMMipw2TeTVV2xEKBt1AsUX74gJF1f/DyE6wSzDNLzl9InEiBI9ybcmTA/kfyTQB0u3jeesA==, tarball: https://node-registry.bit.cloud/@pnpm/design.content.card/-/design.content.card-1.0.0.tgz}
+    resolution: {integrity: sha512-3Rpp9BFwfAFDUPpMMipw2TeTVV2xEKBt1AsUX74gJF1f/DyE6wSzDNLzl9InEiBI9ybcmTA/kfyTQB0u3jeesA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^5.3.4
 
   '@pnpm/design.content.image@1.0.0':
-    resolution: {integrity: sha512-hNxbMjWNgaTVHewSqvpb76KaMuATvABwC1kKBKaMWT+DKo+OvtwP2uZluTq1W5fAKcspCM6n2io4/v83jEjeUA==, tarball: https://node-registry.bit.cloud/@pnpm/design.content.image/-/design.content.image-1.0.0.tgz}
+    resolution: {integrity: sha512-hNxbMjWNgaTVHewSqvpb76KaMuATvABwC1kKBKaMWT+DKo+OvtwP2uZluTq1W5fAKcspCM6n2io4/v83jEjeUA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^5.3.4
 
   '@pnpm/design.navigation.link@1.0.1':
-    resolution: {integrity: sha512-R3A/G8EX8bV5woTyrC5PPZd+mIZmTdc3ufEcp2a5xZgYefaoZZ/u49cylakZ0oGdPVcQnL19kiHFt1GSckKq3A==, tarball: https://node-registry.bit.cloud/@pnpm/design.navigation.link/-/design.navigation.link-1.0.1.tgz}
+    resolution: {integrity: sha512-R3A/G8EX8bV5woTyrC5PPZd+mIZmTdc3ufEcp2a5xZgYefaoZZ/u49cylakZ0oGdPVcQnL19kiHFt1GSckKq3A==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^5.3.4 || ^6.30.6
 
   '@pnpm/design.pnpm-theme@1.0.0':
-    resolution: {integrity: sha512-UMRH+zfjVnyRVRJWWaPTsrB/IxdbZwvjqzFiFtsriCmGYnIODS4fi3hdIFHNrb48WYJHIWdYKxbBKM5kbKUDnw==, tarball: https://node-registry.bit.cloud/@pnpm/design.pnpm-theme/-/design.pnpm-theme-1.0.0.tgz}
+    resolution: {integrity: sha512-UMRH+zfjVnyRVRJWWaPTsrB/IxdbZwvjqzFiFtsriCmGYnIODS4fi3hdIFHNrb48WYJHIWdYKxbBKM5kbKUDnw==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/design.typography.heading@1.0.0':
-    resolution: {integrity: sha512-uAuj6H0IAMgL0BXimgW+Bnxq7KFwgiqeb90KhVH3NnsOc4dRy1RgEeXVTN9yk+GZzYBoK9zAZ2eC/SLkgfUcNw==, tarball: https://node-registry.bit.cloud/@pnpm/design.typography.heading/-/design.typography.heading-1.0.0.tgz}
+    resolution: {integrity: sha512-uAuj6H0IAMgL0BXimgW+Bnxq7KFwgiqeb90KhVH3NnsOc4dRy1RgEeXVTN9yk+GZzYBoK9zAZ2eC/SLkgfUcNw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/design.typography.paragraph@1.0.0':
-    resolution: {integrity: sha512-e4bKTjhBjO/w6rm2FpeRN54UpX2kAQdAdlslF+g9/6c/v2CFJW6pCWJGWSDYU8l2mv+4ypCflA5Tj5XOucx9dg==, tarball: https://node-registry.bit.cloud/@pnpm/design.typography.paragraph/-/design.typography.paragraph-1.0.0.tgz}
+    resolution: {integrity: sha512-e4bKTjhBjO/w6rm2FpeRN54UpX2kAQdAdlslF+g9/6c/v2CFJW6pCWJGWSDYU8l2mv+4ypCflA5Tj5XOucx9dg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.api.account@0.2.5':
-    resolution: {integrity: sha512-pO3xn/NjeynuEHDT8zoWQ6iRXmEhqc4kqaXzlPCpaCzvThmJjd7hhSvrNi/1r9gqCu4ZmPcMmA1yOD73vsUf1w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.account/-/pnpr.api.account-0.2.5.tgz}
+    resolution: {integrity: sha512-pO3xn/NjeynuEHDT8zoWQ6iRXmEhqc4kqaXzlPCpaCzvThmJjd7hhSvrNi/1r9gqCu4ZmPcMmA1yOD73vsUf1w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.cargo-registry@0.2.5':
-    resolution: {integrity: sha512-1Sg1H6Mz11cwli0XWpo4PCh5JpB188a+yoRu4rXQU66Z+MKL643tQyv7i6ye3iaiYWD99XqDRENm0U0Y5f6aDA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.cargo-registry/-/pnpr.api.cargo-registry-0.2.5.tgz}
+    resolution: {integrity: sha512-1Sg1H6Mz11cwli0XWpo4PCh5JpB188a+yoRu4rXQU66Z+MKL643tQyv7i6ye3iaiYWD99XqDRENm0U0Y5f6aDA==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.npm-registry@0.2.5':
-    resolution: {integrity: sha512-zQasKLM193fye4E7QLCM9DqMxiUJ/bsk9VrpDnbAZ5NVlx3e+Edxom9yf3lZEQHdFHYivJNm/r1m2mbbiN6A9w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.npm-registry/-/pnpr.api.npm-registry-0.2.5.tgz}
+    resolution: {integrity: sha512-zQasKLM193fye4E7QLCM9DqMxiUJ/bsk9VrpDnbAZ5NVlx3e+Edxom9yf3lZEQHdFHYivJNm/r1m2mbbiN6A9w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.oci-registry@0.2.5':
-    resolution: {integrity: sha512-I/8qH38TnQeQH0lTPQ32I51WfgF7/5WNTAPW3LCrOBN6nCoXlcozMe5in4phNaumQIQZs3pTUJntCYorPWtzgQ==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.oci-registry/-/pnpr.api.oci-registry-0.2.5.tgz}
+    resolution: {integrity: sha512-I/8qH38TnQeQH0lTPQ32I51WfgF7/5WNTAPW3LCrOBN6nCoXlcozMe5in4phNaumQIQZs3pTUJntCYorPWtzgQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.pnpr-client@0.2.5':
-    resolution: {integrity: sha512-M3EjXcaHHxgwytAtKjAZmRrrmWTm9klbETFwdBSywNNtbUxO1+0dJEGglow4qmc1rYRQzTFXXk1xi7S2hsSePw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.pnpr-client/-/pnpr.api.pnpr-client-0.2.5.tgz}
+    resolution: {integrity: sha512-M3EjXcaHHxgwytAtKjAZmRrrmWTm9klbETFwdBSywNNtbUxO1+0dJEGglow4qmc1rYRQzTFXXk1xi7S2hsSePw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.pypi-registry@0.2.5':
-    resolution: {integrity: sha512-hqlQy4k2EQ0qdiCoKAWiurrmLhxmE1T73XYhsX8RVS66wY2ogzeJxrl8usPYJzmplEWX93N44mjlVxkLGTCpIw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.pypi-registry/-/pnpr.api.pypi-registry-0.2.5.tgz}
+    resolution: {integrity: sha512-hqlQy4k2EQ0qdiCoKAWiurrmLhxmE1T73XYhsX8RVS66wY2ogzeJxrl8usPYJzmplEWX93N44mjlVxkLGTCpIw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.registry-rules@0.0.5':
-    resolution: {integrity: sha512-oaSjeFzrt6qrJYf8JkhuP6GRDAlhhuiE37w7ipd0QOF+seLhJJfPDPJQ03mcHQcmFPCKPu4Bv5qcgal2gAJUXw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.registry-rules/-/pnpr.api.registry-rules-0.0.5.tgz}
+    resolution: {integrity: sha512-oaSjeFzrt6qrJYf8JkhuP6GRDAlhhuiE37w7ipd0QOF+seLhJJfPDPJQ03mcHQcmFPCKPu4Bv5qcgal2gAJUXw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.api.use-capabilities@0.2.5':
-    resolution: {integrity: sha512-PnBzcfIgim0qXiiMGy3+trMJGQrqt230ZBb21YzDrfjlkKhfTBX3JrebaOyR6EP+OeMtTUrZ7pi3aW1Jpp91kg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.api.use-capabilities/-/pnpr.api.use-capabilities-0.2.5.tgz}
+    resolution: {integrity: sha512-PnBzcfIgim0qXiiMGy3+trMJGQrqt230ZBb21YzDrfjlkKhfTBX3JrebaOyR6EP+OeMtTUrZ7pi3aW1Jpp91kg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.apps.pnpr-web@0.2.7':
-    resolution: {integrity: sha512-DYzDGo3E7/GVZp3nARsx+OwL4MpngIe0xhEmefbZLcnM0viBl023J0ycdAFglWH/62NcOjh7TXif2vvs081E8g==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.apps.pnpr-web/-/pnpr.apps.pnpr-web-0.2.7.tgz}
+    resolution: {integrity: sha512-DYzDGo3E7/GVZp3nARsx+OwL4MpngIe0xhEmefbZLcnM0viBl023J0ycdAFglWH/62NcOjh7TXif2vvs081E8g==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -438,97 +444,97 @@ packages:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.account@0.1.0':
-    resolution: {integrity: sha512-MLVHNQXcivDZA11AYRjJbNbucrOjUIOzv0OsU9tr5+2NeT/WT3VwhC/W6FVneQJv1CXR5aKouuDuo5G+fSNJjw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.account/-/pnpr.entities.account-0.1.0.tgz}
+    resolution: {integrity: sha512-MLVHNQXcivDZA11AYRjJbNbucrOjUIOzv0OsU9tr5+2NeT/WT3VwhC/W6FVneQJv1CXR5aKouuDuo5G+fSNJjw==}
 
   '@pnpm/pnpr.entities.browse-query@0.2.2':
-    resolution: {integrity: sha512-acb7tGzHHwXeugth4C0niuP+ap/HMFq8P2w1HoPP8X3jJM3AG3cExpVDWMsb2ONS7uSPi+fBB69F9jYFFBfHIw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.browse-query/-/pnpr.entities.browse-query-0.2.2.tgz}
+    resolution: {integrity: sha512-acb7tGzHHwXeugth4C0niuP+ap/HMFq8P2w1HoPP8X3jJM3AG3cExpVDWMsb2ONS7uSPi+fBB69F9jYFFBfHIw==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.cargo-crate@0.0.1':
-    resolution: {integrity: sha512-UBiqwr/VES5J54TSdppr4jVHpwEcmTXzJxzApsK6FAt90+zY+CPcir5gUAcFYoGjUc+s055+1JwmGXwy+8Dhyg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.cargo-crate/-/pnpr.entities.cargo-crate-0.0.1.tgz}
+    resolution: {integrity: sha512-UBiqwr/VES5J54TSdppr4jVHpwEcmTXzJxzApsK6FAt90+zY+CPcir5gUAcFYoGjUc+s055+1JwmGXwy+8Dhyg==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.npm-package@0.0.1':
-    resolution: {integrity: sha512-2hiqpf/0ZY3xwYK97w9G9zRZ0aPytBI1BB/eKAjvM2aDbrq3CNkbDBzdV2MQ0/Ru4dpJymgdBqa1deJ67Y8f/A==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.npm-package/-/pnpr.entities.npm-package-0.0.1.tgz}
+    resolution: {integrity: sha512-2hiqpf/0ZY3xwYK97w9G9zRZ0aPytBI1BB/eKAjvM2aDbrq3CNkbDBzdV2MQ0/Ru4dpJymgdBqa1deJ67Y8f/A==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.oci-image@0.0.1':
-    resolution: {integrity: sha512-05NAhElJlNKY76f5EkQKKc1GspLH9s1+3NLmA7oZJJCG6Q+WIjcwdYiKd8phfF2gfztys1tpzOOSyu6zpO16pw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.oci-image/-/pnpr.entities.oci-image-0.0.1.tgz}
+    resolution: {integrity: sha512-05NAhElJlNKY76f5EkQKKc1GspLH9s1+3NLmA7oZJJCG6Q+WIjcwdYiKd8phfF2gfztys1tpzOOSyu6zpO16pw==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.pypi-project@0.0.1':
-    resolution: {integrity: sha512-g7ZCn9T3WmnIoe4H4HNv6zZpYV8lw+kcPFTmmhExS3kqpkAxF6SF7/S+IF2LmbbZ/PEQXnWaf938Vocu0unlWg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.pypi-project/-/pnpr.entities.pypi-project-0.0.1.tgz}
+    resolution: {integrity: sha512-g7ZCn9T3WmnIoe4H4HNv6zZpYV8lw+kcPFTmmhExS3kqpkAxF6SF7/S+IF2LmbbZ/PEQXnWaf938Vocu0unlWg==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.entities.registry-target@0.2.2':
-    resolution: {integrity: sha512-5wVGUO7yq6Yg9EjUORSrEy+JlrSmPmBImKHqgqwXwb8tD4bMEIFH/vc5Q3az4Da8d1CMfaVbrZwtXkGUDWXa2Q==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.entities.registry-target/-/pnpr.entities.registry-target-0.2.2.tgz}
+    resolution: {integrity: sha512-5wVGUO7yq6Yg9EjUORSrEy+JlrSmPmBImKHqgqwXwb8tD4bMEIFH/vc5Q3az4Da8d1CMfaVbrZwtXkGUDWXa2Q==}
     peerDependencies:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.pages.account@0.2.5':
-    resolution: {integrity: sha512-51R9jU4ak8PK6spu39ESE9qyr3Na6KznYhnYd6MXnnttiGKUU9wRcigly4zpy+YNjloATKF6q+sj4jvq3gw4Xg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.account/-/pnpr.pages.account-0.2.5.tgz}
+    resolution: {integrity: sha512-51R9jU4ak8PK6spu39ESE9qyr3Na6KznYhnYd6MXnnttiGKUU9wRcigly4zpy+YNjloATKF6q+sj4jvq3gw4Xg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.browse@0.2.6':
-    resolution: {integrity: sha512-IVhAy9YOviI/NJMOBNjRvImNmUnAMMx9bkFxq9QALCjeevbOZ9cvpGiUirzbEDGKSmue/YCH0SzXv/2K+8ZOiA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.browse/-/pnpr.pages.browse-0.2.6.tgz}
+    resolution: {integrity: sha512-IVhAy9YOviI/NJMOBNjRvImNmUnAMMx9bkFxq9QALCjeevbOZ9cvpGiUirzbEDGKSmue/YCH0SzXv/2K+8ZOiA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^6.30.6
 
   '@pnpm/pnpr.pages.cargo-crate@0.2.6':
-    resolution: {integrity: sha512-3azmkaaoiOkHlw9hMbOUMQP8RRew2iKC8twW+iAb/ghkwEZeeQhXFixSz8SCYa9Jn317IuE6YA9gX1/iyEuRCw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.cargo-crate/-/pnpr.pages.cargo-crate-0.2.6.tgz}
+    resolution: {integrity: sha512-3azmkaaoiOkHlw9hMbOUMQP8RRew2iKC8twW+iAb/ghkwEZeeQhXFixSz8SCYa9Jn317IuE6YA9gX1/iyEuRCw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.connect@0.2.6':
-    resolution: {integrity: sha512-Qr2tpwZckNQS5C/nHAcxCrhxA1Rqh1CszI+IV1cLsSzzFjiLFioLSdfY8zxrYwWO9qrHpPGYXEIUyweVpjGqJQ==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.connect/-/pnpr.pages.connect-0.2.6.tgz}
+    resolution: {integrity: sha512-Qr2tpwZckNQS5C/nHAcxCrhxA1Rqh1CszI+IV1cLsSzzFjiLFioLSdfY8zxrYwWO9qrHpPGYXEIUyweVpjGqJQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.pages.npm-package@0.2.6':
-    resolution: {integrity: sha512-irAou6OjKoEcBux6QFCsjv1veHYL/yBXJA6CARKjgXU6jrrLVPRPnRgf7aFV8ZF5+V819tjf/2sO7KJyCMoiow==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.npm-package/-/pnpr.pages.npm-package-0.2.6.tgz}
+    resolution: {integrity: sha512-irAou6OjKoEcBux6QFCsjv1veHYL/yBXJA6CARKjgXU6jrrLVPRPnRgf7aFV8ZF5+V819tjf/2sO7KJyCMoiow==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.npm-scope@0.2.6':
-    resolution: {integrity: sha512-/rR20dcLt4hWK54WyUca81/cJa3genZ9rlXbDQB+c/fYL7WsIGBHthR0XOdH9K378Ah8X8M3Zo6cXwhAOL7usA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.npm-scope/-/pnpr.pages.npm-scope-0.2.6.tgz}
+    resolution: {integrity: sha512-/rR20dcLt4hWK54WyUca81/cJa3genZ9rlXbDQB+c/fYL7WsIGBHthR0XOdH9K378Ah8X8M3Zo6cXwhAOL7usA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.oci-repository@0.2.6':
-    resolution: {integrity: sha512-y1wKtB4tivkDJJcEFbFbmtWsnpQ0vVYCEF2Gad/D29/aPFqsAWzjzxwmsqHnit5qerVbxNiha+qV8zgb6FnhBg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.oci-repository/-/pnpr.pages.oci-repository-0.2.6.tgz}
+    resolution: {integrity: sha512-y1wKtB4tivkDJJcEFbFbmtWsnpQ0vVYCEF2Gad/D29/aPFqsAWzjzxwmsqHnit5qerVbxNiha+qV8zgb6FnhBg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.overview@0.2.6':
-    resolution: {integrity: sha512-tLvoluTvDeAzm/yG9dXbrdAp5znq+ynF/sBkHAenTKb03CUghYd7cfLVMRI7lnkvI7DZrQ/cmjQB2j9N8sz1Ag==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.overview/-/pnpr.pages.overview-0.2.6.tgz}
+    resolution: {integrity: sha512-tLvoluTvDeAzm/yG9dXbrdAp5znq+ynF/sBkHAenTKb03CUghYd7cfLVMRI7lnkvI7DZrQ/cmjQB2j9N8sz1Ag==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.pages.pypi-project@0.2.5':
-    resolution: {integrity: sha512-vkRm1W0PK+yqD4mA4p1SZs+j+JLLpaTh1NZcZJu9A4LQAqlcyslta807iWYBryY2qg4VMYoCWzBceM2CqA3a5w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.pypi-project/-/pnpr.pages.pypi-project-0.2.5.tgz}
+    resolution: {integrity: sha512-vkRm1W0PK+yqD4mA4p1SZs+j+JLLpaTh1NZcZJu9A4LQAqlcyslta807iWYBryY2qg4VMYoCWzBceM2CqA3a5w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.registries@0.2.5':
-    resolution: {integrity: sha512-D3uVqTYN7BmqKU2enIkHff9lHtU7rEkMOZOcoeLvb4JSGaSPg4XYxxZav4EFii+zTwVvYGwMx7kZRSnlT3D3rg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.registries/-/pnpr.pages.registries-0.2.5.tgz}
+    resolution: {integrity: sha512-D3uVqTYN7BmqKU2enIkHff9lHtU7rEkMOZOcoeLvb4JSGaSPg4XYxxZav4EFii+zTwVvYGwMx7kZRSnlT3D3rg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: 19.0.0
@@ -536,7 +542,7 @@ packages:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.pages.sign-in@0.0.3':
-    resolution: {integrity: sha512-fY3X0bnmQ2hMXhjAJ2vxBFf4ypWvSbW48nbzaIwkdT+MYJiqiUt8sP+USLBRkBWwDyqCuL2CoE4gMdz+brkP/w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.sign-in/-/pnpr.pages.sign-in-0.0.3.tgz}
+    resolution: {integrity: sha512-fY3X0bnmQ2hMXhjAJ2vxBFf4ypWvSbW48nbzaIwkdT+MYJiqiUt8sP+USLBRkBWwDyqCuL2CoE4gMdz+brkP/w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -544,124 +550,124 @@ packages:
       vitest: ^3.1.1
 
   '@pnpm/pnpr.pages.staged-publishes@0.2.6':
-    resolution: {integrity: sha512-6scPqdNTT3yfL6S5v6/lU7eYG2E8Msq773riwKTkO0Xw0qmbSy5KkJPVn49uVplw4GTXDsVIiPv554G61+2zPg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.staged-publishes/-/pnpr.pages.staged-publishes-0.2.6.tgz}
+    resolution: {integrity: sha512-6scPqdNTT3yfL6S5v6/lU7eYG2E8Msq773riwKTkO0Xw0qmbSy5KkJPVn49uVplw4GTXDsVIiPv554G61+2zPg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.pages.users@0.2.6':
-    resolution: {integrity: sha512-IPpDJubHrGBbtybxEc5Z08IEiqg2fe/b/BWpJjo/2USzbkmARedmVtIY0RZfUVSSTLSEv9/DKEMw7yAs7ZgQlQ==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.pages.users/-/pnpr.pages.users-0.2.6.tgz}
+    resolution: {integrity: sha512-IPpDJubHrGBbtybxEc5Z08IEiqg2fe/b/BWpJjo/2USzbkmARedmVtIY0RZfUVSSTLSEv9/DKEMw7yAs7ZgQlQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.ui.app-shell@0.2.4':
-    resolution: {integrity: sha512-i4+K4KGCsmF4hz6TU0a1sBC6iQNORRwFM6WDHju0pc7rt3b4sCPwc9GPeFBS5c1lZCaAX+4lDf+1hwZVOTU26A==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.app-shell/-/pnpr.ui.app-shell-0.2.4.tgz}
+    resolution: {integrity: sha512-i4+K4KGCsmF4hz6TU0a1sBC6iQNORRwFM6WDHju0pc7rt3b4sCPwc9GPeFBS5c1lZCaAX+4lDf+1hwZVOTU26A==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.connect-form@0.2.4':
-    resolution: {integrity: sha512-qHmIEQ6p00klkPixGOxo5B68INob7GwhOFnM9/mAvBEhXyI9Mj+4r6FSxDNOvTb+dgDdUlK0DszPUtk3QiclgA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.connect-form/-/pnpr.ui.connect-form-0.2.4.tgz}
+    resolution: {integrity: sha512-qHmIEQ6p00klkPixGOxo5B68INob7GwhOFnM9/mAvBEhXyI9Mj+4r6FSxDNOvTb+dgDdUlK0DszPUtk3QiclgA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.copyable-command@0.0.1':
-    resolution: {integrity: sha512-2U09mv116KREXwe5M9citYlvcS9oHcF7hpKBk87U+SVevlx9AzsGRruyCngbKs/sDjcWhY+TtGwYyCjPrSWGjg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.copyable-command/-/pnpr.ui.copyable-command-0.0.1.tgz}
+    resolution: {integrity: sha512-2U09mv116KREXwe5M9citYlvcS9oHcF7hpKBk87U+SVevlx9AzsGRruyCngbKs/sDjcWhY+TtGwYyCjPrSWGjg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.data-table@0.0.1':
-    resolution: {integrity: sha512-j83dEowkwoCuyiNTfUlcvG+aapNAfy8jY85f5WTp0fDYFEU2sWCfHLmqGPG06ldO2gx0F0bJL2RNMjl9ZBHTaw==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.data-table/-/pnpr.ui.data-table-0.0.1.tgz}
+    resolution: {integrity: sha512-j83dEowkwoCuyiNTfUlcvG+aapNAfy8jY85f5WTp0fDYFEU2sWCfHLmqGPG06ldO2gx0F0bJL2RNMjl9ZBHTaw==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.dist-tag-list@0.0.1':
-    resolution: {integrity: sha512-TciDmL6hjJhxGUgKsd6EMxZJZVzVGaM1jOwd4+yfz+2ZvI2it7bJ+Wj3Edht+TybvtQ7f5AAoihRW72DDnVioA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.dist-tag-list/-/pnpr.ui.dist-tag-list-0.0.1.tgz}
+    resolution: {integrity: sha512-TciDmL6hjJhxGUgKsd6EMxZJZVzVGaM1jOwd4+yfz+2ZvI2it7bJ+Wj3Edht+TybvtQ7f5AAoihRW72DDnVioA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.ecosystem-badge@0.2.2':
-    resolution: {integrity: sha512-Vb2rpAChN8rG6yIlZDylGVqBV73d8k/Tvgc9bhR/H/+oNbjTSHrGzUI1xSLfzDZAdga30arr34XOVBlV5PY1AA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.ecosystem-badge/-/pnpr.ui.ecosystem-badge-0.2.2.tgz}
+    resolution: {integrity: sha512-Vb2rpAChN8rG6yIlZDylGVqBV73d8k/Tvgc9bhR/H/+oNbjTSHrGzUI1xSLfzDZAdga30arr34XOVBlV5PY1AA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.facet-rail@0.2.2':
-    resolution: {integrity: sha512-5AG+yTRYSBTk0pCOsMp4JaAFXY41x6Fr3PHi8sPwumjB+AFLs5bg8Uv6onoNPvG9BEOczeCmEnn9Niq78eH9zQ==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.facet-rail/-/pnpr.ui.facet-rail-0.2.2.tgz}
+    resolution: {integrity: sha512-5AG+yTRYSBTk0pCOsMp4JaAFXY41x6Fr3PHi8sPwumjB+AFLs5bg8Uv6onoNPvG9BEOczeCmEnn9Niq78eH9zQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.file-table@0.0.1':
-    resolution: {integrity: sha512-Xw4jK6deVNRo8K2/JGH2BP/02eRXgFQhMSd/Rx7+ZT2F75p9zeYiJuqKsS867T7lqM2yVLj5hE12RnmhfnL+9w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.file-table/-/pnpr.ui.file-table-0.0.1.tgz}
+    resolution: {integrity: sha512-Xw4jK6deVNRo8K2/JGH2BP/02eRXgFQhMSd/Rx7+ZT2F75p9zeYiJuqKsS867T7lqM2yVLj5hE12RnmhfnL+9w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.json-viewer@0.0.1':
-    resolution: {integrity: sha512-hFItco6r8U+l5zuSKkqO2RpjPK2LaeS8zs3O6HVaCDHQdHL49qaOnh3dUx91/UqsRTKsiqWal6qvrB88cxjmwg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.json-viewer/-/pnpr.ui.json-viewer-0.0.1.tgz}
+    resolution: {integrity: sha512-hFItco6r8U+l5zuSKkqO2RpjPK2LaeS8zs3O6HVaCDHQdHL49qaOnh3dUx91/UqsRTKsiqWal6qvrB88cxjmwg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.key-value-panel@0.0.1':
-    resolution: {integrity: sha512-ZcV5C3wAn36T/iKxXWptMTy9nxJirfdYC8J+8LrKKjN2+7qfR1COQZAWBOjaNk9x10ARS4KVIX8uk28hi1lT4g==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.key-value-panel/-/pnpr.ui.key-value-panel-0.0.1.tgz}
+    resolution: {integrity: sha512-ZcV5C3wAn36T/iKxXWptMTy9nxJirfdYC8J+8LrKKjN2+7qfR1COQZAWBOjaNk9x10ARS4KVIX8uk28hi1lT4g==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.mono-value@0.0.1':
-    resolution: {integrity: sha512-o15PnXqfa/Tn0Sk0CVgrlVLD+IPhdIxtTGCl7BnmHYFg8qYbSbamo8aH2oxfL5tm/h8bc4+Cvxe6XX1ybW2A5w==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.mono-value/-/pnpr.ui.mono-value-0.0.1.tgz}
+    resolution: {integrity: sha512-o15PnXqfa/Tn0Sk0CVgrlVLD+IPhdIxtTGCl7BnmHYFg8qYbSbamo8aH2oxfL5tm/h8bc4+Cvxe6XX1ybW2A5w==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.package-card@0.2.3':
-    resolution: {integrity: sha512-+zyk9nPZQAhdKZ5mH2hr9lSFFRwPYU41ugFvYcx0rtldINGrZNTTbjlasVCvqUJHIs2Kba8BjMIPd28nlpgEkQ==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.package-card/-/pnpr.ui.package-card-0.2.3.tgz}
+    resolution: {integrity: sha512-+zyk9nPZQAhdKZ5mH2hr9lSFFRwPYU41ugFvYcx0rtldINGrZNTTbjlasVCvqUJHIs2Kba8BjMIPd28nlpgEkQ==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.readme-viewer@0.0.1':
-    resolution: {integrity: sha512-b0pPuUMt6VFzGYPLSvsI0trLFmV/BAMY3JsIbAkQPxL4taTRNOx04OI5XOel9VJyBq3pyaB2SQl14HyJGRSV4A==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.readme-viewer/-/pnpr.ui.readme-viewer-0.0.1.tgz}
+    resolution: {integrity: sha512-b0pPuUMt6VFzGYPLSvsI0trLFmV/BAMY3JsIbAkQPxL4taTRNOx04OI5XOel9VJyBq3pyaB2SQl14HyJGRSV4A==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.search-input@0.0.1':
-    resolution: {integrity: sha512-4oCA/cGCzCXQzpgRNh8Ckh5QzdiCDvPS6KSUM9TfCRO1sRceatPnsiPyFh6m5NQhfK7EAtJj2dbSiLbcMgNpKA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.search-input/-/pnpr.ui.search-input-0.0.1.tgz}
+    resolution: {integrity: sha512-4oCA/cGCzCXQzpgRNh8Ckh5QzdiCDvPS6KSUM9TfCRO1sRceatPnsiPyFh6m5NQhfK7EAtJj2dbSiLbcMgNpKA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       vitest: ^3.1.1
 
   '@pnpm/pnpr.ui.skeleton@0.0.1':
-    resolution: {integrity: sha512-w7igd5ccZcpaPs2/OfKOX6pRi6eNUlM4ekvN6wu0427aQnnHZwCuKJVztSnjH1YyhCSq0U6wh4AH5LR4zvocSA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.skeleton/-/pnpr.ui.skeleton-0.0.1.tgz}
+    resolution: {integrity: sha512-w7igd5ccZcpaPs2/OfKOX6pRi6eNUlM4ekvN6wu0427aQnnHZwCuKJVztSnjH1YyhCSq0U6wh4AH5LR4zvocSA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.source-results@0.2.3':
-    resolution: {integrity: sha512-ZnKH+wtz6V5VDX4O3qM2nrLdQaRtCR1rNgn6OW4DThSaJXkfJ8/Oo1i4Qi7KzGaNy4TdDXgFLg1Z8FRY19nuMA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.source-results/-/pnpr.ui.source-results-0.2.3.tgz}
+    resolution: {integrity: sha512-ZnKH+wtz6V5VDX4O3qM2nrLdQaRtCR1rNgn6OW4DThSaJXkfJ8/Oo1i4Qi7KzGaNy4TdDXgFLg1Z8FRY19nuMA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-router-dom: ^6.30.6
 
   '@pnpm/pnpr.ui.state-message@0.2.2':
-    resolution: {integrity: sha512-aFp1TdAmnuZDBoMZDray1MPmSZzzMJLy29mGORXyVbrzcDgWdf82NZXnYd9amo/McHX+9Y8MU1c6stz0VjWTQA==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.state-message/-/pnpr.ui.state-message-0.2.2.tgz}
+    resolution: {integrity: sha512-aFp1TdAmnuZDBoMZDray1MPmSZzzMJLy29mGORXyVbrzcDgWdf82NZXnYd9amo/McHX+9Y8MU1c6stz0VjWTQA==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
 
   '@pnpm/pnpr.ui.version-table@0.0.1':
-    resolution: {integrity: sha512-0IH2O2V/Q+qTw/t01HfJ4OlAKdu+ruealIHU3hu29Uwburapq8Ay5AKKM957aOgpTStgKn5QYNxlI7D53w//mg==, tarball: https://node-registry.bit.cloud/@pnpm/pnpr.ui.version-table/-/pnpr.ui.version-table-0.0.1.tgz}
+    resolution: {integrity: sha512-0IH2O2V/Q+qTw/t01HfJ4OlAKdu+ruealIHU3hu29Uwburapq8Ay5AKKM957aOgpTStgKn5QYNxlI7D53w//mg==}
     peerDependencies:
       '@testing-library/react': ^16.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -820,12 +826,12 @@ packages:
     engines: {node: '>=12'}
 
   '@teambit/base-react.themes.theme-provider@1.1.5':
-    resolution: {integrity: sha512-5sUD4mLopFIWhW8nDTqyLfNnj600qz+in9h8jK/2ML7MA3oDUdK666MqgpMeviL8gIIU6LjCR4UOnaAX5hSr7g==, tarball: https://node-registry.bit.cloud/@teambit/base-react.themes.theme-provider/-/base-react.themes.theme-provider-1.1.5.tgz}
+    resolution: {integrity: sha512-5sUD4mLopFIWhW8nDTqyLfNnj600qz+in9h8jK/2ML7MA3oDUdK666MqgpMeviL8gIIU6LjCR4UOnaAX5hSr7g==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0
 
   '@teambit/toolbox.network.get-port@1.0.20':
-    resolution: {integrity: sha512-u9GeTFPm4JApTNV2rgVXfc8H9A8IWY4Dut0NeWZ1Y91YV7zmOv9cdE9aK8QKp2HPkDZJqXceioSbNlrkJPJrjw==, tarball: https://node-registry.bit.cloud/@teambit/toolbox.network.get-port/-/toolbox.network.get-port-1.0.20.tgz}
+    resolution: {integrity: sha512-u9GeTFPm4JApTNV2rgVXfc8H9A8IWY4Dut0NeWZ1Y91YV7zmOv9cdE9aK8QKp2HPkDZJqXceioSbNlrkJPJrjw==}
     engines: {node: '>=12.22.0'}
 
   '@testing-library/dom@10.4.2':
@@ -1930,6 +1936,8 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/inter@5.3.0': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 

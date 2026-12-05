@@ -79,6 +79,8 @@ async fn serves_the_ui_and_its_routes_from_index_html() {
         let policy = response.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(policy.contains("script-src 'self';"), "{policy}");
         assert!(policy.contains("connect-src 'self';"), "{policy}");
+        assert!(policy.contains("font-src 'self';"), "{policy}");
+        assert!(!policy.contains("https://fonts."), "{policy}");
         assert!(policy.contains("base-uri 'self';"), "{policy}");
         assert_eq!(body_bytes(response.into_body()).await, page_with_base(root));
     }
