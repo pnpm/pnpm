@@ -1361,7 +1361,7 @@ pub(crate) fn prepare_workspace(root: &TempDir, extra_yaml: &str) -> PathBuf {
     fs::create_dir(&workspace).unwrap();
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!("storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n{extra_yaml}",),
+        format!("storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n{extra_yaml}"),
     )
     .unwrap();
     workspace
