@@ -89,8 +89,8 @@ pub fn registry_server_type(
 }
 
 /// Whether `registry`'s abbreviated metadata carries the `time` field, per its
-/// own declaration or its declared `serverType: pnpr`. [`None`] when neither
-/// applies, which leaves the answer to the `registrySupportsTimeField` setting.
+/// own declaration or its declared `serverType: pnpr`. `false` when neither
+/// applies.
 ///
 /// Keyed like [`registry_server_type`], which is why the query is normalized
 /// the same way.
@@ -98,7 +98,7 @@ pub fn registry_server_type(
 pub fn registry_supports_time_field(
     registry_options_by_url: &BTreeMap<String, RegistryOptions>,
     registry: &str,
-) -> Option<bool> {
+) -> bool {
     let key = if registry.ends_with('/') {
         Cow::Borrowed(registry)
     } else {
@@ -108,9 +108,7 @@ pub fn registry_supports_time_field(
         .get(key.as_ref())
         .copied()
         .unwrap_or_default();
-    options.supports_time_field.or_else(|| {
-        (options.server_type == Some(RegistryServerType::Pnpr)).then_some(true)
-    })
+    options.supports_time_field.unwrap_or(options.server_type == Some(RegistryServerType::Pnpr))
 }
 
 /// A declared server type wins; otherwise the built-in layout of a known

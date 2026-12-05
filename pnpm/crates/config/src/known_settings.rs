@@ -126,9 +126,8 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
 /// Without `entries`, a `catalog` key named `unused` is a package.
 const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
 
-/// Settings pnpm 13 no longer reads, each with what to do instead. When
-/// pnpm 13 removes one, it moves to [`SETTINGS_OF_OTHER_PNPM_VERSIONS`]
-/// there.
+/// Settings pnpm 13 stops reading, each with what to do instead. When the
+/// reading code goes, the entry moves to [`REMOVED_SETTINGS`].
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
@@ -142,7 +141,6 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
-    ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
     (
         "sideEffectsCacheReadonly",
         r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
@@ -153,6 +151,10 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
         r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
     ),
 ];
+
+/// pnpm 12 settings this pnpm does not read, each with what to do instead.
+const REMOVED_SETTINGS: &[(&str, &str)] =
+    &[("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#)];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde
 /// serialization so the set cannot drift from the struct.
@@ -222,6 +224,12 @@ pub fn annotate_unknown_setting(key: &str) -> String {
         .find(|(setting, _)| *setting == camel)
     {
         return format!(r#""{key}" (a {version} setting)"#);
+    }
+    if let Some((_, advice)) = REMOVED_SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == camel)
+    {
+        return format!(r#""{key}" (a pnpm v12 setting, {advice})"#);
     }
     match did_you_mean(&camel, known_setting_keys_sorted().iter().map(String::as_str)) {
         Some(suggestion) => format!(r#""{key}" (did you mean "{suggestion}"?)"#),

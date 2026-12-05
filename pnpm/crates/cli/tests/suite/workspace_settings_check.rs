@@ -94,6 +94,31 @@ fn scripts_prepend_node_path_is_rejected_under_a_satisfied_pin() {
     assert_contains(&stderr, r#""scriptsPrependNodePath""#);
 }
 
+/// A setting pnpm 13 removed is rejected under a satisfied pin, and the error
+/// names what to use instead.
+#[test]
+fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info: _registry,
+        ..
+    } = init_with_running_pin();
+    write_workspace_yaml(&workspace, "registrySupportsTimeField: true\npackages:\n  - .\n");
+
+    let output =
+        run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+
+    assert_failure(&output);
+    let stderr = stderr(&output);
+    assert_contains(&stderr, "ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS");
+    assert_contains(
+        &stderr,
+        r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
+    );
+}
+
 #[test]
 fn an_unrecognized_task_setting_warns_without_a_pin() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

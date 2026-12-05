@@ -246,11 +246,11 @@ impl Config {
     ///
     /// The `no-downgrade` trust check reads per-version trust evidence
     /// (`_npmUser` / `dist.attestations`) that the abbreviated packument
-    /// *never* carries (`registrySupportsTimeField` only concerns the
-    /// `time` field) so it always requires the full packument. Time-based
+    /// *never* carries (`supportsTimeField` only concerns the `time`
+    /// field) so it always requires the full packument. Time-based
     /// resolution needs only `time`, which abbreviated metadata carries
-    /// when the registry advertises it, so it is gated on
-    /// `!registrySupportsTimeField`.
+    /// when the registry declares `supportsTimeField`, so it is gated on
+    /// that declaration.
     ///
     /// `minimumReleaseAge` is intentionally absent: the resolver upgrades
     /// abbreviated metadata to full on demand for the maturity check (see
@@ -293,12 +293,11 @@ impl Config {
     }
 
     /// Whether `registry`'s abbreviated metadata carries the `time` field,
-    /// from its own declaration if it has one and from the
-    /// `registrySupportsTimeField` setting otherwise.
+    /// as its `supportsTimeField` declaration says. A registry without one
+    /// does not.
     #[must_use]
     pub fn registry_supports_time_field(&self, registry: &str) -> bool {
         pnpm_lockfile::registry_supports_time_field(&self.registry_options_by_url, registry)
-            .unwrap_or(self.registry_supports_time_field)
     }
 
     pub(super) fn full_metadata_policy(
@@ -321,13 +320,11 @@ impl Config {
     #[must_use]
     pub fn requires_full_metadata_for_registry_fn(&self) -> NeedsFullMetadataFor {
         let registry_options_by_url = self.registry_options_by_url.clone();
-        let default_supports_time_field = self.registry_supports_time_field;
         let trust_policy = self.trust_policy;
         let time_based = self.resolution_mode == ResolutionMode::TimeBased;
         Arc::new(move |registry: &str, optional: bool| {
             let supports_time_field =
-                pnpm_lockfile::registry_supports_time_field(&registry_options_by_url, registry)
-                    .unwrap_or(default_supports_time_field);
+                pnpm_lockfile::registry_supports_time_field(&registry_options_by_url, registry);
             let server_type =
                 pnpm_lockfile::registry_server_type(&registry_options_by_url, registry);
             full_metadata_policy(

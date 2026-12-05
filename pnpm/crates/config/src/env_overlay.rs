@@ -490,7 +490,6 @@ impl WorkspaceSettings {
             "SAVE_WORKSPACE_PROTOCOL",
             SaveWorkspaceProtocol
         );
-        json_field!(settings, reader, registry_supports_time_field, "REGISTRY_SUPPORTS_TIME_FIELD");
         json_field!(settings, reader, allowed_deprecated_versions, "ALLOWED_DEPRECATED_VERSIONS");
         json_field!(settings, reader, update_config, "UPDATE_CONFIG");
         json_field!(settings, reader, peer_dependency_rules, "PEER_DEPENDENCY_RULES");

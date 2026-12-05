@@ -365,7 +365,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [preferSymlinkedExecutables](./settings/other.md#prefersymlinkedexecutables)
 * [ignoreCompatibilityDb](./settings/other.md#ignorecompatibilitydb)
 * [resolutionMode](./settings/other.md#resolutionmode)
-* [registrySupportsTimeField](./settings/other.md#registrysupportstimefield)
 * [extendNodePath](./settings/other.md#extendnodepath)
   * [Why this is needed](./settings/other.md#why-this-is-needed)
   * [When to disable](./settings/other.md#when-to-disable)

@@ -749,34 +749,34 @@ fn a_configured_jsr_route_beats_the_builtin_one() {
     );
 }
 
-/// The setting is the answer for every registry that does not describe itself.
+/// A registry that does not describe itself is assumed to omit the `time`
+/// field.
 #[test]
-fn the_time_field_setting_answers_for_an_undeclared_registry() {
+fn an_undeclared_registry_needs_full_metadata_for_time_based_resolution() {
     let yaml = r"
 resolutionMode: time-based
-registrySupportsTimeField: true
 registries:
-  https://old.example.com/: {supportsTimeField: false}
+  https://new.example.com/: {supportsTimeField: true}
 ";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));
 
-    assert!(!config.requires_full_metadata_for_registry("https://registry.npmjs.org/"));
+    assert!(!config.requires_full_metadata_for_registry("https://new.example.com/"));
     assert!(config.requires_full_metadata_for_registry("https://old.example.com/"));
 }
 
 /// The filtered mirror is chosen once for the whole resolver, so it has to
-/// cover the registry that asks for the most: one the setting exempts but a
-/// declaration does not.
+/// cover the registry that asks for the most: one without the `time` field,
+/// even when the default registry has it.
 #[test]
-fn the_filtered_mirror_covers_a_registry_the_setting_exempts() {
-    let yaml = r"
+fn the_filtered_mirror_covers_a_registry_without_the_time_field() {
+    let yaml = r#"
 resolutionMode: time-based
-registrySupportsTimeField: true
 registries:
+  https://registry.npmjs.org/: {scopes: ["@"], supportsTimeField: true}
   https://old.example.com/: {supportsTimeField: false}
-";
+"#;
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));

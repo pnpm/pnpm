@@ -1905,16 +1905,6 @@ pub struct Config {
     /// `tsconfig.json`.
     pub save_types: Option<bool>,
 
-    /// Whether the configured registry returns the per-version `time`
-    /// field in its *abbreviated* metadata. When `false` (the default),
-    /// [`ResolutionMode::TimeBased`] resolution (and the
-    /// [`TrustPolicy::NoDowngrade`] check) must fetch full metadata to
-    /// obtain publication dates. Setting this to `true` for a registry
-    /// that includes `time` in abbreviated metadata (Verdaccio 5.15.1+)
-    /// avoids the slower full-metadata fetch. The
-    /// `registrySupportsTimeField` setting (default `false`).
-    pub registry_supports_time_field: bool,
-
     /// `name → semver-range` map of deprecated package versions whose
     /// deprecation warning should be suppressed. A deprecated package
     /// is reported unless its name has an entry here whose range the

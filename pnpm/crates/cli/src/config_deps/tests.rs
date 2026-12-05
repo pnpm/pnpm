@@ -1272,8 +1272,8 @@ const ABBREVIATED_BODY: &str = r#"{
     }
 }"#;
 
-/// Abbreviated packument that *does* carry `time`, what a registry with
-/// `registrySupportsTimeField=true` serves. It still omits the trust
+/// Abbreviated packument that *does* carry `time`, what a registry declaring
+/// `supportsTimeField: true` serves. It still omits the trust
 /// evidence (`_npmUser` / `dist.attestations`) that no abbreviated
 /// packument carries, so a no-downgrade check run against it would see no
 /// evidence and miss the downgrade.
@@ -1392,11 +1392,11 @@ async fn resolve_pnpm_version_resolves_a_clean_update_under_no_downgrade() {
     assert!(resolved.policy_violation.is_none());
 }
 
-/// `registrySupportsTimeField=true` (abbreviated metadata carries `time`)
-/// must NOT let the no-downgrade check settle for abbreviated metadata:
-/// abbreviated still omits the trust evidence, so the check would see none
-/// and miss the downgrade. The probe must fetch full metadata regardless of
-/// `registrySupportsTimeField` and skip the downgrade.
+/// `supportsTimeField: true` (abbreviated metadata carries `time`) must NOT
+/// let the no-downgrade check settle for abbreviated metadata: abbreviated
+/// still omits the trust evidence, so the check would see none and miss the
+/// downgrade. The probe must fetch full metadata regardless of
+/// `supportsTimeField` and skip the downgrade.
 #[tokio::test]
 async fn resolve_pnpm_version_forces_full_metadata_for_no_downgrade_despite_registry_time_field() {
     let mut server = mockito::Server::new_async().await;
@@ -1407,8 +1407,8 @@ async fn resolve_pnpm_version_forces_full_metadata_for_no_downgrade_despite_regi
         .with_body(FULL_DOWNGRADE_BODY)
         .create_async()
         .await;
-    // Abbreviated here carries `time` (as a `registrySupportsTimeField`
-    // registry would) but no trust evidence. If the probe wrongly settled
+    // Abbreviated here carries `time` (as a `supportsTimeField` registry
+    // would) but no trust evidence. If the probe wrongly settled
     // for it, the downgrade would be missed and `1.1.0` would resolve.
     let _abbreviated = server
         .mock("GET", "/pnpm")
@@ -1419,14 +1419,17 @@ async fn resolve_pnpm_version_forces_full_metadata_for_no_downgrade_despite_regi
         .await;
     let cache_dir = tempfile::TempDir::new().expect("cache tempdir");
     let mut config = no_downgrade_config(format!("{}/", server.url()), cache_dir.path());
-    config.registry_supports_time_field = true;
+    config.registry_options_by_url.insert(
+        config.package_manager_bootstrap.registry.clone(),
+        pnpm_lockfile::RegistryOptions { supports_time_field: Some(true), ..Default::default() },
+    );
 
     let resolved = resolve_engine_version(&config, "pnpm", "^1.0.0").await
         .expect("a range falls back past the downgrade")
         .expect("a matching pnpm version resolves");
     assert_eq!(
         resolved.version, "1.0.0",
-        "the downgrade must be skipped even with registrySupportsTimeField",
+        "the downgrade must be skipped even with supportsTimeField",
     );
 }
 

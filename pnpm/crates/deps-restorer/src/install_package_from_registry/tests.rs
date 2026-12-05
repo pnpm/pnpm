@@ -311,7 +311,6 @@ fn create_config(
         save_exact: false,
         save_peer: false,
         save_types: Some(false),
-        registry_supports_time_field: false,
         allowed_deprecated_versions: Default::default(),
         update_config: Default::default(),
         tasks: Default::default(),

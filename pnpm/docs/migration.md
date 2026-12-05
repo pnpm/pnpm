@@ -45,6 +45,14 @@ A project gets a missing optional peer only from its own dependencies, or from t
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.
 
+### Settings deprecated in pnpm 12 are removed
+
+pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-workspace.yaml`. pnpm 13 reports it as an unrecognized setting and names its replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. pnpm 13 also ignores these settings in the global `config.yaml`, in `.npmrc`, and in `pnpm_config_*` environment variables.
+
+| Setting | Replacement |
+| --- | --- |
+| `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |
+
 ### Global commands ignore the `pnpm-workspace.yaml` in the pnpm home
 
 Commands that act on [global packages](./global-packages.md), such as `pnpm add -g`, no longer read settings from a `pnpm-workspace.yaml` in the pnpm home directory. pnpm prints a warning if the file exists. Move settings for global packages under [`globalPackagesConfig`](./configuring.md#settings-for-global-packages) in the global `config.yaml`. Move machine settings, such as `storeDir` and [`globalShims`](./settings/other.md#globalshims), to the top level of that file. Then delete the `pnpm-workspace.yaml` from the pnpm home.

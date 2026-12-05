@@ -375,7 +375,6 @@ macro_rules! identically_named_settings {
             sync_injected_deps_after_scripts, required_scripts,
             resolution_mode, catalog_mode, catalog_prune,
             minimum_release_age_exclude_prune, save_peer, save_exact,
-            registry_supports_time_field,
             allowed_deprecated_versions, update_config, peer_dependency_rules,
             enable_pre_post_scripts, dlx_cache_max_age,
             allow_unused_patches, tasks, pipelines,

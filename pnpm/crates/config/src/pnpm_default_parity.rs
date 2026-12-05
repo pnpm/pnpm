@@ -77,7 +77,7 @@ const NON_LITERAL: &[&str] = &[
 const NOT_PORTED: &[&str] = &[];
 
 /// pnpm v11 settings this pnpm rejects as unrecognized.
-const REJECTED: &[&str] = &["scripts-prepend-node-path"];
+const REJECTED: &[&str] = &["registry-supports-time-field", "scripts-prepend-node-path"];
 
 /// Settings both stacks implement but deliberately default differently,
 /// with the reason each divergence is intended. Entries here are exempt
@@ -158,7 +158,6 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ),
         ("optimistic-repeat-install", Bool(cfg.optimistic_repeat_install)),
         ("prefer-workspace-packages", Bool(cfg.prefer_workspace_packages)),
-        ("registry-supports-time-field", Bool(cfg.registry_supports_time_field)),
         ("resolve-peers-from-workspace-root", Bool(cfg.resolve_peers_from_workspace_root)),
         ("side-effects-cache", Bool(cfg.side_effects_cache)),
         ("shared-workspace-lockfile", Bool(cfg.shared_workspace_lockfile)),

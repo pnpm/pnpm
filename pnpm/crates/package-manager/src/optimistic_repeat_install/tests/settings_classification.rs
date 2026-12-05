@@ -267,7 +267,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("registry", NotAnInput("switching the default registry is a switch between mirrors of one registry")),
     ("registry_creds_by_uri", NotAnInput(AUTH)),
     ("registry_options_by_url", NotAnInput(NETWORK)),
-    ("registry_supports_time_field", NotAnInput(RESOLUTION_ONLY)),
     ("remote_cache", NotAnInput(STORE_INTERNALS)),
     ("remote_side_effects_cache", NotAnInput(STORE_INTERNALS)),
     ("reporter", NotAnInput(CLI_ONLY)),

@@ -793,12 +793,6 @@ pub struct WorkspaceSettings {
     /// Whether add also saves available `DefinitelyTyped` packages.
     pub save_types: Option<bool>,
 
-    /// `registrySupportsTimeField` from `pnpm-workspace.yaml`. See
-    /// [`Config::registry_supports_time_field`].
-    ///
-    /// [`Config::registry_supports_time_field`]: crate::Config::registry_supports_time_field
-    pub registry_supports_time_field: Option<bool>,
-
     /// `allowedDeprecatedVersions` from `pnpm-workspace.yaml`. See
     /// [`Config::allowed_deprecated_versions`].
     ///

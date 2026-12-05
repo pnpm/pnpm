@@ -172,7 +172,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("skip-manifest-obfuscation", false),
     ("update-notifier", false),
     ("pnpr-server", false),
-    ("registry-supports-time-field", false),
     ("fail-if-no-match", false),
     ("sync-injected-deps-after-scripts", false),
     ("cpu", false),

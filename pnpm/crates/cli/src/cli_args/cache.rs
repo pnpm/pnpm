@@ -73,7 +73,7 @@ impl CacheCommand {
         if server_type == Some(pnpm_lockfile::RegistryServerType::Pnpr) {
             PNPR_META_DIR
         } else if config.resolution_mode == ResolutionMode::TimeBased
-            && !config.registry_supports_time_field
+            && !config.registry_supports_time_field(&config.registry)
         {
             FULL_FILTERED_META_DIR
         } else {
