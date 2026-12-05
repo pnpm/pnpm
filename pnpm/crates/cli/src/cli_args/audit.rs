@@ -376,20 +376,24 @@ impl AuditArgs {
         settings_dir: &Path,
         audit_level: ConfigAuditLevel,
     ) -> miette::Result<AuditOutcome> {
-        if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
-            let ignored = ignore_vulnerabilities(
+        let ignored = if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
+            let saved = ignore_vulnerabilities(
                 &report,
                 config,
                 settings_dir,
                 &self.advisories.ignore,
                 self.advisories.ignore_unfixable,
             )?;
-            print_command_output(&ignored.summary);
-            remove_advisories_by_ghsa(&mut report, &ignored.ignore_ghsas);
-            return Ok(audit_outcome(&report, audit_level));
-        }
-
-        let ignored = filter_ignored_advisories(&mut report, config);
+            // stdout carries only the JSON report under `--json`.
+            if self.json {
+                pnpm_diagnostics::eprintln!("{}", saved.summary);
+            } else {
+                print_command_output(&saved.summary);
+            }
+            remove_advisories_by_ghsa(&mut report, &saved.ignore_ghsas)
+        } else {
+            filter_ignored_advisories(&mut report, config)
+        };
 
         let output = if self.json {
             render_json_report(&report, audit_level)?
