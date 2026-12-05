@@ -6,6 +6,8 @@
 #[cfg(creusot)]
 pub mod logic;
 
+use std::collections::VecDeque;
+
 #[cfg(creusot)]
 use creusot_std::{
     invariant::Invariant,
@@ -95,9 +97,9 @@ impl<'text> Group<'text> {
         && forall<start> !is_group(text@.to_bytes(), start, end),
 }))]
 #[must_use]
-pub fn split_trailing_groups(text: &str) -> Option<(&str, Vec<Group<'_>>)> {
+pub fn split_trailing_groups(text: &str) -> Option<(&str, VecDeque<Group<'_>>)> {
     let bytes = text.as_bytes();
-    let mut groups: Vec<Group<'_>> = Vec::new();
+    let mut groups: VecDeque<Group<'_>> = VecDeque::new();
     let mut end = text.len();
     #[cfg(creusot)]
     proof_assert! { ends_are_boundaries(text@); is_boundary(text@, end@) };
@@ -115,10 +117,7 @@ pub fn split_trailing_groups(text: &str) -> Option<(&str, Vec<Group<'_>>)> {
         };
         #[cfg(creusot)]
         proof_assert! { ascii_byte(text@, start@); is_boundary(text@, start@) };
-        // Inserted at the front rather than pushed and reversed: `creusot-std`
-        // specifies `Vec::insert` and no `reverse`, and a dep path ends in a
-        // handful of groups.
-        groups.insert(0, Group { text, start, end });
+        groups.push_front(Group { text, start, end });
         end = start;
     }
     Some((&text[..end], groups))
