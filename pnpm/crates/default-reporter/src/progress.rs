@@ -49,6 +49,6 @@ pub(crate) fn is_suppressed(event: &LogEvent) -> bool {
             event,
             LogEvent::Progress(_)
                 | LogEvent::FetchingProgress(_)
-                | LogEvent::Stage(StageLog { stage: Stage::PeerResolutionStarted, .. })
+                | LogEvent::Stage(StageLog { stage: Stage::PeerResolutionStarted, .. }),
         )
 }
