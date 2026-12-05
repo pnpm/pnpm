@@ -256,11 +256,13 @@ async fn concurrent_uploads_of_one_blob_all_succeed() {
         let size = bytes.len() as u64;
         let uploads =
             (0..UPLOADS).map(|_| store.store_blob("acme", &owner, &declared, size, body(&bytes)));
-        for result in futures_util::future::join_all(uploads).await {
-            if let Err(error) = result {
-                failures.push(format!("round {round}: {error} / {error:?}"));
-            }
-        }
+        let results = futures_util::future::join_all(uploads).await;
+        failures.extend(
+            results
+                .into_iter()
+                .filter_map(Result::err)
+                .map(|error| format!("round {round}: {error} / {error:?}")),
+        );
     }
     assert!(failures.is_empty(), "concurrent uploads failed:\n{}", failures.join("\n"));
 }
