@@ -109,7 +109,7 @@ fn peer_resolution_line_names_a_lockfile_dir_other_than_the_cwd() {
     let mut reporter = state(false);
     let frame =
         render(&mut reporter, vec![stage_at("/repo/packages/app", Stage::PeerResolutionStarted)]);
-    assert_eq!(frame, "packages/app                             | Resolving peer dependencies...",);
+    assert_eq!(frame, "packages/app                             | Resolving peer dependencies...");
 }
 
 #[test]
