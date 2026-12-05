@@ -260,6 +260,24 @@ async fn should_install_dependencies() {
             && resolved_indices[0] < importing_done_indices[0],
         "install events must report the manifest, resolve the dependency, then close importing; events={captured:#?}",
     );
+    let resolution_stages: Vec<Stage> = captured
+        .iter()
+        .filter_map(|event| match event {
+            LogEvent::Stage(StageLog { stage, .. }) => Some(*stage),
+            _ => None,
+        })
+        .filter(|stage| !matches!(stage, Stage::ImportingStarted | Stage::ImportingDone))
+        .collect();
+    assert_eq!(
+        resolution_stages,
+        [
+            Stage::ResolutionStarted,
+            Stage::PeerResolutionStarted,
+            Stage::PeerResolutionDone,
+            Stage::ResolutionDone,
+        ],
+        "the peer phase must be bracketed inside resolution",
+    );
     drop(captured);
 
     let path = project_root.join("node_modules/@pnpm.e2e/hello-world-js-bin");

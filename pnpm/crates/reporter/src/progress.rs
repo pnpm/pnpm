@@ -50,6 +50,10 @@ pub enum PromptAction {
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
     ResolutionStarted,
+    /// Resolution moves on to peer dependencies. Absent from the TypeScript
+    /// protocol, whose `@pnpm/cli.default-reporter` ignores unknown stages.
+    PeerResolutionStarted,
+    PeerResolutionDone,
     ResolutionDone,
     ImportingStarted,
     ImportingDone,

@@ -289,11 +289,12 @@ pub fn format_prefix(cwd: &str, prefix: &str) -> String {
 }
 
 /// `zooming.ts` `zoomOut`: a fixed-width `<prefix> | <line>` gutter so a
-/// monorepo project's output is attributable.
+/// monorepo project's output is attributable. The prefix is a path, which
+/// can hold control characters, so it is sanitized to a single line.
 #[must_use]
 pub fn zoom_out(current_prefix: &str, log_prefix: &str, line: &str) -> String {
     let prefix = format_prefix(current_prefix, log_prefix);
-    let padded = pad_end(&prefix, PREFIX_MAX_LENGTH);
+    let padded = pad_end(&pnpm_text_sanitize::sanitize_inline(&prefix), PREFIX_MAX_LENGTH);
     format!("{padded} | {line}")
 }
 

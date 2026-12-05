@@ -34,11 +34,8 @@ use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
     Reporter,
     Stage,
-    StageLog,
 };
 use pnpm_resolving_deps_resolver::UpdateTargets;
 use std::{
@@ -421,11 +418,7 @@ pub(super) async fn run_prepared_resolve<'m, Reporter: self::Reporter + 'static>
             context.preferred_versions_seeds(&importer_manifests, &stale_override_targets);
     }
     let phase_start = std::time::Instant::now();
-    Reporter::emit(&LogEvent::Stage(StageLog {
-        level: LogLevel::Debug,
-        prefix: context.install.projects.lockfile_dir.display().to_string(),
-        stage: Stage::ResolutionStarted,
-    }));
+    context.emit_stage(Stage::ResolutionStarted);
     let workspace_result = context.resolve_rounds(
         &importer_manifests,
         lockfile_reuse_seed.clone(),

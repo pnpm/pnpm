@@ -1,7 +1,11 @@
 use super::{
+    CWD,
     Output,
     flush_checks,
+    progress,
     render,
+    stage_at,
+    state,
     state_with_options,
 };
 use pnpm_default_reporter::{
@@ -15,6 +19,7 @@ use pnpm_reporter::{
     LogEvent,
     LogLevel,
     PeerDependencyIssuesLog,
+    Stage,
 };
 
 #[test]
@@ -81,4 +86,48 @@ fn footer_highlights_package_names_and_commands() {
         "\n\u{1b}[31m✗\u{1b}[39m 1 peer dependency has issues: \u{1b}[35mreact\u{1b}[39m \
          (see \"\u{1b}[36mpnpm peers check\u{1b}[39m\")\n",
     );
+}
+
+#[test]
+fn peer_resolution_shows_a_line_below_the_progress_until_it_finishes() {
+    let mut reporter = state(false);
+    let resolving = render(
+        &mut reporter,
+        vec![progress("resolved"), stage_at(CWD, Stage::PeerResolutionStarted)],
+    );
+    assert_eq!(
+        resolving,
+        "Progress: resolved 1, reused 0, downloaded 0, added 0\nResolving peer dependencies...",
+    );
+
+    let resolved = render(&mut reporter, vec![stage_at(CWD, Stage::PeerResolutionDone)]);
+    assert_eq!(resolved, "Progress: resolved 1, reused 0, downloaded 0, added 0");
+}
+
+#[test]
+fn peer_resolution_line_names_a_lockfile_dir_other_than_the_cwd() {
+    let mut reporter = state(false);
+    let frame =
+        render(&mut reporter, vec![stage_at("/repo/packages/app", Stage::PeerResolutionStarted)]);
+    assert_eq!(frame, "packages/app                             | Resolving peer dependencies...");
+}
+
+#[test]
+fn peer_resolution_line_strips_control_characters_from_the_lockfile_dir() {
+    let mut reporter = state(false);
+    let frame = render(
+        &mut reporter,
+        vec![stage_at("/repo/app\n\u{1b}[2Kfake", Stage::PeerResolutionStarted)],
+    );
+    assert_eq!(frame, "app[2Kfake                               | Resolving peer dependencies...");
+}
+
+#[test]
+fn append_only_prints_no_peer_resolution_line() {
+    let mut reporter =
+        state_with_options(ReporterOptions { append_only: true, ..ReporterOptions::default() });
+    for stage in [Stage::PeerResolutionStarted, Stage::PeerResolutionDone] {
+        let output = reporter.handle(&stage_at(CWD, stage));
+        assert!(matches!(output, Output::None), "a line append-only output cannot erase");
+    }
 }

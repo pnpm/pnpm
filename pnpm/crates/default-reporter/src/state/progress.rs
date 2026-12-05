@@ -114,6 +114,8 @@ impl ReporterState {
     pub(super) fn on_stage(&mut self, prefix: &str, stage: Stage) {
         match stage {
             Stage::ResolutionStarted => {}
+            Stage::PeerResolutionStarted => self.start_peer_resolution(prefix),
+            Stage::PeerResolutionDone => self.finish_peer_resolution(prefix),
             Stage::ResolutionDone => self.flush_unused_overrides(),
             Stage::ImportingStarted => self.downloads.restart_finished(prefix),
             Stage::ImportingDone => self.finish_importing(prefix),
