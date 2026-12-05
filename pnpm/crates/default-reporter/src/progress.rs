@@ -8,7 +8,11 @@ use std::sync::{
     },
 };
 
-use pnpm_reporter::LogEvent;
+use pnpm_reporter::{
+    LogEvent,
+    Stage,
+    StageLog,
+};
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static HIDE_PREFIX: OnceLock<bool> = OnceLock::new();
@@ -36,9 +40,15 @@ pub(crate) fn prefix_hidden() -> bool {
 }
 
 /// Whether `event` is one of the progress updates a disabled `progress`
-/// setting drops. Only the two progress streams are gated: warnings,
-/// lifecycle output, and the summary still render.
+/// setting drops. Only the two progress streams and the start of the
+/// peer-resolution line are gated: warnings, lifecycle output, and the
+/// summary still render.
 pub(crate) fn is_suppressed(event: &LogEvent) -> bool {
     !ENABLED.load(Ordering::Relaxed)
-        && matches!(event, LogEvent::Progress(_) | LogEvent::FetchingProgress(_))
+        && matches!(
+            event,
+            LogEvent::Progress(_)
+                | LogEvent::FetchingProgress(_)
+                | LogEvent::Stage(StageLog { stage: Stage::PeerResolutionStarted, .. })
+        )
 }

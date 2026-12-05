@@ -5,6 +5,8 @@ use pnpm_reporter::{
     ProgressLog,
     ProgressMessage,
     PromptAction,
+    Stage,
+    StageLog,
     StatsLog,
     StatsMessage,
 };
@@ -124,14 +126,21 @@ fn disabled_progress_drops_only_the_progress_streams() {
         message: StatsMessage::Added { prefix: "/repo".to_string(), added: 1 },
     });
 
+    let stage = |stage| {
+        LogEvent::Stage(StageLog { level: LogLevel::Debug, prefix: "/repo".to_string(), stage })
+    };
+    let peers_started = stage(Stage::PeerResolutionStarted);
+    let peers_done = stage(Stage::PeerResolutionDone);
+
     set_progress(true);
     assert!(!progress::is_suppressed(&resolved));
 
     set_progress(false);
-    let suppressed = [&resolved, &downloading, &stats].map(progress::is_suppressed);
+    let suppressed =
+        [&resolved, &downloading, &peers_started, &peers_done, &stats].map(progress::is_suppressed);
     set_progress(true);
 
-    assert_eq!(suppressed, [true, true, false]);
+    assert_eq!(suppressed, [true, true, true, false, false]);
     assert!(!progress::is_suppressed(&resolved));
 }
 
