@@ -39,8 +39,7 @@ impl ArchitecturePolicy {
             return None;
         }
         if let Some(host) = SupportedPlatform::expand(&[SupportedPlatform::Current]).pop() {
-            let target = SupportedPlatform::Named(host);
-            return (!resolve.contains(&target)).then(|| target.to_string());
+            return (!covers_host(resolve, &host)).then(|| host.to_string());
         }
         let os = pnpm_detect_libc::host_platform();
         let cpu = pnpm_detect_libc::host_arch();
@@ -54,7 +53,10 @@ impl ArchitecturePolicy {
         let tag = format!("{os}-{cpu}{suffix}");
         let covered = tag
             .parse::<SupportedPlatform>()
-            .is_ok_and(|host| resolve.contains(&host));
+            .is_ok_and(|host| match host {
+                SupportedPlatform::Named(host) => covers_host(resolve, &host),
+                SupportedPlatform::Current => false,
+            });
         (!covered).then_some(tag)
     }
 
@@ -80,6 +82,15 @@ impl ArchitecturePolicy {
         }
         Ok(())
     }
+}
+
+fn covers_host(resolve: &[SupportedPlatform], host: &super::NamedPlatform) -> bool {
+    resolve
+        .iter()
+        .any(|target| match target {
+            SupportedPlatform::Named(named) => named.is_machine(host),
+            SupportedPlatform::Current => false,
+        })
 }
 
 fn uncovered_target<'a>(

@@ -407,7 +407,7 @@ supportedArchitectures:
 * `fetch` selects which optional dependencies to install and which available aqua tool binaries to cache locally. It defaults to `[current]`. pnpm links the host's tool binary.
 * `required` makes resolution fail if an aqua tool lacks a download for a listed platform. Optional dependencies stay optional.
 
-You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
+You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. An entry for the host's system, CPU, and C library covers it, even if the entry adds a floor such as `manylinux_2_28` or `macos_14_0`. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
 
 ### optional
 
