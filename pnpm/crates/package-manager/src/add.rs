@@ -1,3 +1,5 @@
+pub(crate) use specifier::path_save_specifier;
+
 mod install;
 use install::{
     add_install,
@@ -6,7 +8,6 @@ use install::{
 };
 
 mod specifier;
-pub(crate) use specifier::path_save_specifier;
 use specifier::{
     normalized_save_specifier,
     resolve_added_dependency,

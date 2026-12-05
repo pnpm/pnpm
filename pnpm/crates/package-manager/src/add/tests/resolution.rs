@@ -18,8 +18,11 @@ async fn add_saves_an_npm_selector_as_the_plain_registry_range() {
 }
 #[test]
 fn saves_only_a_path_under_a_local_protocol() {
-    let project_dir = std::path::Path::new("/project");
-    let saved = |spec| path_save_specifier(spec, project_dir);
+    let manifest = pnpm_package_manifest::PackageManifest::from_value(
+        "/project/package.json".into(),
+        serde_json::json!({ "name": "project" }),
+    );
+    let saved = |spec| path_save_specifier(spec, &manifest);
     assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
     assert_eq!(saved("./lib/").as_deref(), Some("link:lib"));
     assert_eq!(saved("missing dir/x").as_deref(), Some("link:missing dir/x"));

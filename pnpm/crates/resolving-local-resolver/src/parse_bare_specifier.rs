@@ -209,8 +209,8 @@ fn fetched_and_normalized(spec: &str, project_dir: &Path, protocol: &str) -> (Pa
 /// `project_dir`, under the `link:` protocol for a directory or `file:` for a
 /// tarball. `None` when the path shape does not claim it.
 #[must_use]
-pub fn local_path_save_specifier(bare: &str, project_dir: &Path) -> Option<String> {
-    let wanted = WantedLocalDependency { bare_specifier: bare.to_string(), injected: false };
+pub fn local_path_save_specifier(bare: String, project_dir: &Path) -> Option<String> {
+    let wanted = WantedLocalDependency { bare_specifier: bare, injected: false };
     parse_local_path(&wanted, project_dir, project_dir, ParseOptions::default())
         .map(|spec| spec.normalized_bare_specifier)
 }

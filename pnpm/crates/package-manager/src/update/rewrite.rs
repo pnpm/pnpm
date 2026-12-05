@@ -40,7 +40,10 @@ use pnpm_engine_runtime_node_resolver::{
     parse_node_specifier,
 };
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::real_package_name_of;
@@ -131,6 +134,9 @@ pub(super) async fn matched_direct_rewrite<Reporter: self::Reporter>(
             requested.as_deref(),
         ));
     }
+    if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx.manifest, requested.as_deref()) {
+        return Ok(rewrite);
+    }
     saved_direct_rewrite::<Reporter>(scope, plan, inputs, declared, requested).await
 }
 /// The rewrite a saving update performs: seed a requested version, resolve a
@@ -151,15 +157,6 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
         catalog_ctx,
         ..
     } = inputs;
-    let project_dir = rewrite_ctx.manifest
-        .path()
-        .parent()
-        .expect("manifest path always has a parent dir");
-    if let Some(specifier) =
-        requested.as_deref().and_then(|spec| crate::add::path_save_specifier(spec, project_dir))
-    {
-        return Ok(MatchedRewrite::Target(Some(specifier)));
-    }
     if let Some(version) = requested.as_deref() {
         if let Some(effective) = super::catalogs::update_versioned_catalog_entry(
             plan,
@@ -188,6 +185,11 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
         return Ok(MatchedRewrite::Target(None));
     }
     Ok(requested_direct_rewrite(scope, plan, declared, requested))
+}
+/// A `<name>@<path>` selector writes the path under its local protocol.
+fn path_rewrite(manifest: &PackageManifest, requested: Option<&str>) -> Option<MatchedRewrite> {
+    let specifier = crate::add::path_save_specifier(requested?, manifest)?;
+    Some(MatchedRewrite::Target(Some(specifier)))
 }
 fn no_save_direct_rewrite<Reporter: self::Reporter>(
     scope: &UpdateScope<'_>,
