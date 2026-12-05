@@ -189,9 +189,10 @@ pub(crate) struct UnrecognizedTaskSettingsError {
 }
 
 /// Report the problem keys of the project's `pnpm-workspace.yaml`, in pnpm's
-/// order (refused, unrecognized, kebab-case), then the deprecated ones. Unrecognized keys are a
-/// warning, or (when `strict` (the running pnpm is the version the project
-/// pins)) the errors above, raised after the other warnings are out.
+/// order (refused, unrecognized, kebab-case), then the deprecated ones.
+/// Unrecognized keys are a warning, or (when `strict` (the running pnpm is
+/// the version the project pins)) the errors above, raised after the other
+/// warnings are out.
 pub(crate) fn report_workspace_key_issues(
     issues: &WorkspaceKeyIssues,
     strict: bool,
@@ -217,12 +218,7 @@ pub(crate) fn report_workspace_key_issues(
         ));
     }
     warn_unrecognized_permissions(&issues.unrecognized_permissions);
-    if !issues.non_camel_case.is_empty() {
-        emit_config_warning(&non_camel_case_workspace_keys_warning(&issues.non_camel_case));
-    }
-    if !issues.deprecated.is_empty() {
-        emit_config_warning(&deprecated_workspace_keys_warning(&issues.deprecated));
-    }
+    warn_spelling_and_deprecation_issues(issues);
     if !strict {
         return Ok(());
     }
@@ -238,6 +234,17 @@ pub(crate) fn report_workspace_key_issues(
 /// Whether [`report_workspace_key_issues`] fails under `strict`.
 pub(crate) fn key_issues_fail_when_strict(issues: &WorkspaceKeyIssues) -> bool {
     !issues.unrecognized.is_empty() || issues.unrecognized_task_settings.total > 0
+}
+
+/// Warn about kebab-case spellings of known settings and about deprecated
+/// settings. Neither fails the command under `strict`.
+fn warn_spelling_and_deprecation_issues(issues: &WorkspaceKeyIssues) {
+    if !issues.non_camel_case.is_empty() {
+        emit_config_warning(&non_camel_case_workspace_keys_warning(&issues.non_camel_case));
+    }
+    if !issues.deprecated.is_empty() {
+        emit_config_warning(&deprecated_workspace_keys_warning(&issues.deprecated));
+    }
 }
 
 fn warn_unrecognized_permissions(permissions: &UnrecognizedSettings) {
