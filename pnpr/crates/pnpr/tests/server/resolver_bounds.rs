@@ -66,23 +66,36 @@ async fn request_timeout_continues_to_bound_streaming_resolve_after_headers() {
     let mut config = config_for(&origin, tmp.path().to_path_buf());
     config.http.request_timeout = Some(Duration::from_millis(1000));
     let app = router_with_auth(config, auth);
+    let resolve = |dependencies: serde_json::Value| {
+        let body = json!({
+            "dependencies": dependencies,
+            "registry": format!("{origin}/"),
+            "trustLockfile": true,
+            "preferFrozenLockfile": false,
+        });
+        app.clone()
+            .oneshot(
+                Request::post("/-/pnpr/v0/resolve")
+                    .header("content-type", "application/json")
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap(),
+            )
+    };
 
-    let body = json!({
-        "dependencies": { "stalled-pkg": "1.0.0" },
-        "registry": format!("{origin}/"),
-        "trustLockfile": true,
-        "preferFrozenLockfile": false,
-    });
-    let response = app
-        .oneshot(
-            Request::post("/-/pnpr/v0/resolve")
-                .header("content-type", "application/json")
-                .header("authorization", format!("Bearer {token}"))
-                .body(Body::from(serde_json::to_vec(&body).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    // The first resolve builds the resolver engine inside the request's
+    // timeout. A slow runner can spend the whole timeout there and answer 504
+    // before any header, which is not the case under test. The build is
+    // synchronous, so it completes even when this warmup itself times out.
+    let (warmup_status, warmup_body) =
+        drain_resolve_response(resolve(json!({})).await.unwrap()).await;
+    assert!(
+        [StatusCode::OK, StatusCode::GATEWAY_TIMEOUT].contains(&warmup_status),
+        "{warmup_status}: {}",
+        String::from_utf8_lossy(&warmup_body),
+    );
+
+    let response = resolve(json!({ "stalled-pkg": "1.0.0" })).await.unwrap();
 
     let (status, body) =
         tokio::time::timeout(Duration::from_secs(5), drain_resolve_response(response))
