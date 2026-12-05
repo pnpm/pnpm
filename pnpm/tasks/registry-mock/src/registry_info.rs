@@ -64,23 +64,28 @@ impl PreparedRegistryInfo {
         PATH.as_path()
     }
 
-    fn load_from(path: &Path) -> Option<Self> {
+    fn load_from(path: &Path) -> Result<Option<Self>, String> {
         match path.pipe(fs::read_to_string) {
             Ok(text) => text
                 .pipe_as_ref(serde_json::from_str::<PreparedRegistryInfo>)
-                .expect("parse prepared registry info")
-                .pipe(Some),
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
+                .map(Some)
+                .map_err(|error| {
+                    format!("Failed to parse prepared registry info at {}: {error}", path.display())
+                }),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => {
-                panic!("Failed to load prepared registry info at {}: {error}", path.display())
+                Err(format!("Failed to load prepared registry info at {}: {error}", path.display()))
             }
         }
     }
 
     #[must_use]
     pub fn try_load() -> Option<Self> {
-        PreparedRegistryInfo::load_from(PreparedRegistryInfo::path())
-            .or_else(|| PreparedRegistryInfo::load_from(PreparedRegistryInfo::legacy_path()))
+        [PreparedRegistryInfo::path(), PreparedRegistryInfo::legacy_path()]
+            .into_iter()
+            .find_map(|path| {
+                PreparedRegistryInfo::load_from(path).unwrap_or_else(|error| panic!("{error}"))
+            })
     }
 
     fn save(&self) {
@@ -117,12 +122,33 @@ impl PreparedRegistryInfo {
 
     #[must_use]
     pub fn end() -> Option<Self> {
+        // Current comes last so the return value matches `try_load`'s
+        // preference.
+        let (ended, errors) = PreparedRegistryInfo::end_records(&[
+            PreparedRegistryInfo::legacy_path(),
+            PreparedRegistryInfo::path(),
+        ]);
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+        ended
+    }
+
+    /// Stop the server of every readable record in `paths` and remove that
+    /// record. Each record names a different server when several exist. An
+    /// unreadable record is kept for investigation, and its error is
+    /// returned after the other records have been handled. Returns the last
+    /// record ended.
+    fn end_records(paths: &[&Path]) -> (Option<Self>, Vec<String>) {
         let mut ended = None;
-        // Each record names a different server when both exist, so stop every
-        // recorded server before removing its record. Current comes last so the
-        // return value matches `try_load`'s preference.
-        for path in [PreparedRegistryInfo::legacy_path(), PreparedRegistryInfo::path()] {
-            let Some(prepared) = PreparedRegistryInfo::load_from(path) else { continue };
+        let mut errors = Vec::new();
+        for &path in paths {
+            let prepared = match PreparedRegistryInfo::load_from(path) {
+                Ok(Some(prepared)) => prepared,
+                Ok(None) => continue,
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
             let pid = prepared.info.pid;
 
             eprintln!("info: Terminating pnpr pid {pid}...");
@@ -132,6 +158,9 @@ impl PreparedRegistryInfo {
             PreparedRegistryInfo::delete(path);
             ended = Some(prepared);
         }
-        ended
+        (ended, errors)
     }
 }
+
+#[cfg(test)]
+mod tests;
