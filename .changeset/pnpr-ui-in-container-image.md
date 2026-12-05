@@ -3,4 +3,4 @@
 "@pnpm/pnpr-ui": minor
 ---
 
-The `ghcr.io/pnpm/pnpr` container image now includes the web UI and serves it at `/-/ui/` without a `ui.dir` setting. Outside npm, pnpr installed as `<prefix>/bin/pnpr` serves the UI from `<prefix>/share/pnpr/ui` when that directory exists.
+The `ghcr.io/pnpm/pnpr` container image now includes the web UI and serves it at `/-/ui/` without a `ui.dir` setting. The new `--ui-dir` flag and `PNPR_UI_DIR` environment variable override `ui.dir`.

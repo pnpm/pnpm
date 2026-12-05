@@ -9,7 +9,8 @@ ghcr.io/pnpm/pnpr
 
 Based on `debian:stable-slim` with the standalone `pnpr` binary (static musl
 build, the same artifact published to npm) and the web UI from
-`@pnpm/pnpr-ui` in `/usr/local/share/pnpr/ui`. The container runs as a
+`@pnpm/pnpr-ui` in `/usr/local/share/pnpr/ui`, which `PNPR_UI_DIR` points
+pnpr at. The container runs as a
 non-root `pnpr` user and listens on port `7677`.
 
 ## Tags
@@ -64,6 +65,7 @@ cross build -p pnpr --bin pnpr --release --target x86_64-unknown-linux-musl
 cp target/x86_64-unknown-linux-musl/release/pnpr pnpr/docker/pnpr-amd64
 pnpm --dir pnpr/ui install --frozen-lockfile
 pnpm --dir pnpr/ui build
+rm -rf pnpr/docker/ui
 cp -R pnpr/npm/pnpr-ui/dist pnpr/docker/ui
 docker buildx build \
   --build-arg PNPR_VERSION=${VERSION} \

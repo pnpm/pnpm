@@ -2,6 +2,7 @@ use super::{
     Args,
     RegistryError,
     StorageArgs,
+    apply_server_overrides,
     apply_storage_overrides,
     redacted_report,
     without_env_values,
@@ -17,7 +18,7 @@ use std::{
     time::Duration,
 };
 
-const ENV_VARS: [&str; 12] = [
+const ENV_VARS: [&str; 13] = [
     "PNPR_CONFIG",
     "PNPR_STORAGE",
     "PNPR_CACHE",
@@ -26,6 +27,7 @@ const ENV_VARS: [&str; 12] = [
     "PNPR_PACKUMENT_TTL",
     "PNPR_OSV",
     "PNPR_OSV_DB",
+    "PNPR_UI_DIR",
     "PNPR_DISABLE_REGISTRY",
     "PNPR_DISABLE_RESOLVER",
     "PNPR_DISABLE_ARTIFACTS",
@@ -78,6 +80,7 @@ fn env_vars_stand_in_for_omitted_flags() {
     env.set("PNPR_PACKUMENT_TTL", "90s");
     env.set("PNPR_OSV", "1");
     env.set("PNPR_OSV_DB", "/var/cache/osv/all.zip");
+    env.set("PNPR_UI_DIR", "/usr/local/share/pnpr/ui");
     env.set("PNPR_DISABLE_REGISTRY", "yes");
     env.set("PNPR_DISABLE_RESOLVER", "true");
     env.set("PNPR_DISABLE_ARTIFACTS", "on");
@@ -93,6 +96,7 @@ fn env_vars_stand_in_for_omitted_flags() {
     assert_eq!(args.server.packument_ttl, Some(Duration::from_secs(90)));
     assert_eq!(args.server.osv_options.osv, Some(true));
     assert_eq!(args.server.osv_options.osv_db.as_deref(), Some("/var/cache/osv/all.zip".as_ref()));
+    assert_eq!(args.server.ui_dir.as_deref(), Some("/usr/local/share/pnpr/ui".as_ref()));
     assert!(args.server.features.disable_registry);
     assert!(args.server.features.disable_resolver);
     assert!(args.server.features.disable_artifacts);
@@ -372,4 +376,19 @@ fn package_export_is_not_a_command() {
             .any(|command| command.get_name() == "export"),
     );
     assert!(Args::try_parse_from(["pnpr", "registries", "export"]).is_ok());
+}
+
+#[test]
+fn a_ui_dir_flag_replaces_the_configured_ui_dir() {
+    let _env = scrubbed_env();
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("config.yaml");
+    std::fs::write(&path, "ui:\n  dir: ./configured-ui\n").unwrap();
+    let mut config =
+        pnpr::Config::from_yaml(&path, "127.0.0.1:4873".parse().unwrap(), None).unwrap();
+    let args = Args::try_parse_from(["pnpr", "--ui-dir", "/usr/local/share/pnpr/ui"]).unwrap();
+
+    apply_server_overrides(&mut config, &args.server);
+
+    assert_eq!(config.http.ui.dir.as_deref(), Some("/usr/local/share/pnpr/ui".as_ref()));
 }

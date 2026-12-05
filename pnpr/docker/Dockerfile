@@ -22,8 +22,9 @@ RUN set -eu; \
 COPY pnpr-${TARGETARCH} /usr/local/bin/pnpr
 
 # The build context stages the built web UI, the `dist` directory of
-# `@pnpm/pnpr-ui`, as ui/. pnpr serves it from <prefix>/share/pnpr/ui.
+# `@pnpm/pnpr-ui`, as ui/.
 COPY ui /usr/local/share/pnpr/ui
+ENV PNPR_UI_DIR=/usr/local/share/pnpr/ui
 
 # Verify the staged binary against the checksum pinned by the release job
 # before trusting it. `pnpr --version` only confirms reported metadata, so

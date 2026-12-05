@@ -54,8 +54,7 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; st
 /// UI.
 ///
 /// An explicit `ui.dir` without an `index.html` is a config error. Without
-/// one, pnpr serves the first [installed UI](installed_ui_dirs) that has an
-/// `index.html`, or no UI.
+/// one, a missing `@pnpm/pnpr-ui` package means no UI.
 pub(super) fn locate(config: &UiConfig) -> pnpr_error::Result<Option<PathBuf>> {
     if !config.enabled {
         return Ok(None);
@@ -65,9 +64,8 @@ pub(super) fn locate(config: &UiConfig) -> pnpr_error::Result<Option<PathBuf>> {
             .ok()
             .map(|executable| executable.canonicalize())
             .and_then(Result::ok)
-            .and_then(|executable| {
-                installed_ui_dirs(&executable).find(|dir| dir.join(INDEX_FILE).is_file())
-            })
+            .and_then(|executable| ui_dir_beside(&executable))
+            .filter(|dir| dir.join(INDEX_FILE).is_file())
             .map(|dir| dir.canonicalize())
             .and_then(Result::ok));
     };
@@ -81,22 +79,6 @@ pub(super) fn locate(config: &UiConfig) -> pnpr_error::Result<Option<PathBuf>> {
         .map(Some)
         .map_err(|error| error.to_string())
         .map_err(invalid)
-}
-
-/// Where an installed UI sits relative to the pnpr `executable`, in lookup
-/// order: [`ui_dir_beside`], then [`ui_dir_in_share`].
-fn installed_ui_dirs(executable: &Path) -> impl Iterator<Item = PathBuf> {
-    [ui_dir_beside(executable), ui_dir_in_share(executable)].into_iter().flatten()
-}
-
-/// `<prefix>/share/pnpr/ui` when `executable` is `<prefix>/bin/pnpr`. The
-/// container image installs the UI there.
-pub(super) fn ui_dir_in_share(executable: &Path) -> Option<PathBuf> {
-    let prefix = executable
-        .parent()
-        .filter(|dir| dir.ends_with("bin"))?
-        .parent()?;
-    Some(prefix.join("share/pnpr/ui"))
 }
 
 /// The build in `@pnpm/pnpr-ui`, when `executable` is the `bin/pnpr` of an
