@@ -4,10 +4,12 @@
 
 use crate::{
     ArchitectureAxes,
+    ArchitecturePolicy,
     SupportedArchitectures,
     SupportedPlatform,
     WantedPlatformRef,
     platform_is_supported,
+    supported_architectures::platform::NamedPlatform,
 };
 use pretty_assertions::assert_eq;
 
@@ -332,4 +334,57 @@ fn a_named_platform_answers_for_its_own_c_library() {
     assert!(takes(&platforms, "linux", "x64", "musl"));
     assert!(!takes(&platforms, "linux", "x64", "glibc"));
     assert!(takes(&platforms, "win32", "x64", "glibc"));
+}
+
+fn host_named(os: &str, cpu: &str, libc: &str) -> NamedPlatform {
+    listed(&["current"])
+        .platforms(os, cpu, libc)
+        .pop()
+        .expect("a machine pnpm knows")
+}
+
+fn platform(entry: &str) -> NamedPlatform {
+    match entry
+        .parse()
+        .unwrap_or_else(|error| panic!("{entry}: {error}"))
+    {
+        SupportedPlatform::Named(named) => named,
+        SupportedPlatform::Current => panic!("{entry} names no platform"),
+    }
+}
+
+/// A host is named without floors, so a platform that states one on top
+/// of the host's machine still is that machine.
+#[test]
+fn a_platform_with_a_floor_is_the_machine_it_states_it_for() {
+    let linux = host_named("linux", "x64", "glibc");
+    assert!(platform("linux-x64-manylinux_2_28").is_machine(&linux));
+    assert!(platform("linux-x64-napi8").is_machine(&linux));
+    assert!(!platform("linux-arm64-manylinux_2_28").is_machine(&linux));
+    assert!(!platform("linux-x64-musl").is_machine(&linux));
+
+    let musl = host_named("linux", "x64", "musl");
+    assert!(platform("linux-x64-musllinux_1_2").is_machine(&musl));
+    assert!(!platform("linux-x64-manylinux_2_28").is_machine(&musl));
+
+    let darwin = host_named("darwin", "arm64", "unknown");
+    assert!(platform("darwin-arm64-macos_14_0").is_machine(&darwin));
+    assert!(!platform("darwin-x64-macos_14_0").is_machine(&darwin));
+}
+
+/// `fetch: [current]` installs on a host that `resolve` names with a
+/// floor, such as a `manylinux` wheel baseline.
+#[test]
+fn resolve_with_a_floor_covers_the_host_it_names() {
+    let host = listed(&["current"])
+        .host_platforms()
+        .pop()
+        .expect("a machine pnpm knows");
+    let policy = |resolve: &str| ArchitecturePolicy {
+        resolve: Some(vec![resolve.parse().unwrap()]),
+        ..Default::default()
+    };
+    assert_eq!(policy(&format!("{host}-napi8")).uncovered_fetch_host(), None);
+    let elsewhere = if host.os() == "linux" { "darwin-arm64" } else { "linux-x64" };
+    assert_eq!(policy(elsewhere).uncovered_fetch_host(), Some(host.to_string()));
 }

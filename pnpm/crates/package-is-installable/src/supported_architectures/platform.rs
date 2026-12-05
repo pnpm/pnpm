@@ -238,6 +238,16 @@ impl NamedPlatform {
         Some((Os::parse(self.os())?, self.architecture?))
     }
 
+    /// Whether this platform is `machine`, ignoring any floor or ABI it
+    /// states on top.
+    #[must_use]
+    pub fn is_machine(&self, machine: &NamedPlatform) -> bool {
+        self.platform.os == machine.platform.os
+            && self.platform.cpu == machine.platform.cpu
+            && self.platform.libc == machine.platform.libc
+            && self.architecture == machine.architecture
+    }
+
     /// The `manylinux` or `musllinux` baseline a Python wheel for this
     /// platform is built against, when the platform states one.
     #[must_use]
