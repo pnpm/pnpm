@@ -100,6 +100,9 @@ use std::{
 
 const BENCHMARK_OUTPUT_LOG: &str = "BENCHMARK_OUTPUT.ndjson";
 const PREWARM_SCRIPT: &str = "prewarm.bash";
+// `pacquet::install::phase` is the target revisions built before the rename
+// emit. Keep both so a comparison can read phase events from either revision.
+const PHASE_TRACE_TARGETS: [&str; 2] = ["pnpm::install::phase", "pacquet::install::phase"];
 const BENCHMARK_DIAGNOSTICS_JSON: &str = "BENCHMARK_DIAGNOSTICS.json";
 const BENCHMARK_DIAGNOSTICS_MD: &str = "BENCHMARK_DIAGNOSTICS.md";
 // Two traced runs per target let the comparison tell a count that moved

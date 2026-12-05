@@ -123,9 +123,8 @@ pub(crate) fn prefer_requested_version(
         );
 }
 impl UpdateSeedPolicy {
-    /// Withhold every pin at every depth, the re-resolve `pacquet
-    /// dedupe` / `pnpm import` and the napi install perform, none of
-    /// which expose a `--depth`.
+    /// Withhold every pin at every depth, the re-resolve `pnpm import`
+    /// and the napi install perform, none of which expose a `--depth`.
     #[must_use]
     pub fn drop_all() -> Self {
         UpdateSeedPolicy::DropAll { max_depth: UpdateDepth::UNLIMITED }

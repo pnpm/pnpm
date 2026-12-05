@@ -56,15 +56,31 @@ impl PreparedRegistryInfo {
         PATH.as_path()
     }
 
-    pub fn try_load() -> Option<Self> {
-        match PreparedRegistryInfo::path().pipe(fs::read_to_string) {
+    /// The record a build that used the `pacquet` prefix wrote, so `end()` can
+    /// also stop a registry launched before the rename.
+    fn legacy_path() -> &'static Path {
+        static PATH: LazyLock<PathBuf> =
+            LazyLock::new(|| temp_dir().join("pacquet-registry-mock-prepared-registry-info.json"));
+        PATH.as_path()
+    }
+
+    fn load_from(path: &Path) -> Option<Self> {
+        match path.pipe(fs::read_to_string) {
             Ok(text) => text
                 .pipe_as_ref(serde_json::from_str::<PreparedRegistryInfo>)
                 .expect("parse prepared registry info")
                 .pipe(Some),
             Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => panic!("Failed to load prepared registry info: {error}"),
+            Err(error) => {
+                panic!("Failed to load prepared registry info at {}: {error}", path.display())
+            }
         }
+    }
+
+    #[must_use]
+    pub fn try_load() -> Option<Self> {
+        PreparedRegistryInfo::load_from(PreparedRegistryInfo::path())
+            .or_else(|| PreparedRegistryInfo::load_from(PreparedRegistryInfo::legacy_path()))
     }
 
     fn save(&self) {
@@ -73,7 +89,15 @@ impl PreparedRegistryInfo {
     }
 
     fn delete() {
-        fs::remove_file(PreparedRegistryInfo::path()).expect("delete prepared registry info");
+        for path in [PreparedRegistryInfo::path(), PreparedRegistryInfo::legacy_path()] {
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => {
+                    panic!("delete prepared registry info at {}: {error}", path.display())
+                }
+            }
+        }
     }
 
     pub async fn launch(options: MockInstanceOptions<'_>) -> Self {

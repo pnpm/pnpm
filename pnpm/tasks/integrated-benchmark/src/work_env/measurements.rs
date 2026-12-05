@@ -114,7 +114,12 @@ pub(super) fn read_phase_events(path: &Path) -> Vec<PhaseEvent> {
     text.lines()
         .map(serde_json::from_str::<Value>)
         .filter_map(Result::ok)
-        .filter(|value| value.get("target").and_then(Value::as_str) == Some("pnpm::install::phase"))
+        .filter(|value| {
+            value
+                .get("target")
+                .and_then(Value::as_str)
+                .is_some_and(|target| super::PHASE_TRACE_TARGETS.contains(&target))
+        })
         .filter_map(|value| {
             let phase = event_str(&value, "phase")?.to_string();
             Some(PhaseEvent {

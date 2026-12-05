@@ -253,7 +253,7 @@ fn phase_event_parser_reads_flat_and_nested_json_trace_fields() {
         concat!(
             r#"{"target":"pnpm::install::phase","phase":"create_virtual_store_partition","warm":3,"cold":7,"skipped":1,"total":11}"#,
             "\n",
-            r#"{"target":"pnpm::install::phase","fields":{"phase":"create_virtual_store","elapsed_ms":42}}"#,
+            r#"{"target":"pacquet::install::phase","fields":{"phase":"create_virtual_store","elapsed_ms":42}}"#,
             "\n",
             r#"{"name":"pnpm:progress","status":"resolved"}"#,
             "\n",
