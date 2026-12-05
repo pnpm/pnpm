@@ -46,7 +46,7 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @pnpm-private/wasm-runtime
 
       - name: Test host filesystem
-        run: node --test --test-name-pattern='unreadable directories on macOS' pnpm/wasm/host/filesystem.test.mjs
+        run: node --test --test-name-pattern='directories on macOS' pnpm/wasm/host/filesystem.test.mjs
 
   webcontainer:
     name: Build and run pnpm in WebContainers

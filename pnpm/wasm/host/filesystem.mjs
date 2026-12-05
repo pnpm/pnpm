@@ -291,10 +291,7 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   if (merged === mode) return walkedPathChanged(walked) ? errno.ELOOP : 0
   let descriptor
   try {
-    const flags = process.platform === 'linux' && 'webcontainer' in process.versions
-      ? linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
-      : (process.platform === 'darwin' ? darwinOSearch : fs.constants.O_RDONLY) | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
-    descriptor = fs.openSync(target.path, flags)
+    descriptor = openDirectoryHandle(target.path)
     const opened = fs.fstatSync(descriptor, { bigint: true })
     if (!opened.isDirectory()) return errno.ENOTDIR
     if (opened.dev !== verified.dev || opened.ino !== verified.ino) return errno.ELOOP
@@ -325,6 +322,21 @@ function grantVerifiedDirectoryMode (template, components, extra) {
     return errorNumber(error)
   } finally {
     if (descriptor !== undefined) fs.closeSync(descriptor)
+  }
+}
+
+// WebContainer's `O_PATH` needs no permission on the directory. `O_RDONLY`
+// needs read permission, so Darwin retries with `O_SEARCH`, which needs search.
+function openDirectoryHandle (directory) {
+  const flags = fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+  if (process.platform === 'linux' && 'webcontainer' in process.versions) {
+    return fs.openSync(directory, linuxOPath | flags)
+  }
+  try {
+    return fs.openSync(directory, fs.constants.O_RDONLY | flags)
+  } catch (error) {
+    if (error.code !== 'EACCES' || process.platform !== 'darwin') throw error
+    return fs.openSync(directory, darwinOSearch | flags)
   }
 }
 
