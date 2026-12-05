@@ -19,7 +19,7 @@ Before v12.2.0, the command refused every non-injected workspace up front. `--le
 
 :::note
 
-When the [`enableGlobalVirtualStore`](../settings/node-modules.md#enableglobalvirtualstore) option is set, `pnpm deploy` ignores it and always creates a localized virtual store within the deploy directory. This keeps the deploy directory self-contained and portable.
+When [`virtualStoreType`](../settings/node-modules.md#virtualstoretype) is `global`, `pnpm deploy` ignores it and always creates a localized virtual store within the deploy directory. This keeps the deploy directory self-contained and portable.
 
 :::
 

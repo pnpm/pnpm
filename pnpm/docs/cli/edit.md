@@ -13,7 +13,7 @@ pnpm edit @scope/package --editor "code --wait"
 
 Edits apply to the installed files in your project. pnpm breaks their hard links before opening the editor to protect other projects that share the store. Build results from edited files are not saved to shared caches. Use [`pnpm patch`](patch.md) to create a patch that survives reinstalls.
 
-`pnpm edit` does not support a shared virtual store (`enableGlobalVirtualStore: true`). Use `pnpm patch` to change a dependency for your project in this mode.
+`pnpm edit` does not support a shared virtual store (`virtualStoreType: global`). Use `pnpm patch` to change a dependency for your project in this mode.
 
 ## --editor <editor>
 
