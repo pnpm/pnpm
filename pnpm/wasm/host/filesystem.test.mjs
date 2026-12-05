@@ -242,6 +242,19 @@ test('the portable directory grant restores the opened mode when the target move
   fs.chmodSync(path.join(outside, 'b'), 0o755)
 })
 
+test('the portable directory grant reports unsupported when a descriptor chmod is ineffective', context => {
+  const { imports, guestPath, target, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalFchmod = fs.fchmodSync
+  fs.fchmodSync = () => {}
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ENOTSUP)
+  } finally {
+    fs.fchmodSync = originalFchmod
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(target).mode & 0o7777, 0o700)
+})
+
 test('the portable directory grant fails closed on a replaced ancestor when no mode change is needed', context => {
   const { imports, guestPath, target, template, templateBytes, originalExists } = swapMidWalkFixture(context)
   fs.chmodSync(target, 0o2370)

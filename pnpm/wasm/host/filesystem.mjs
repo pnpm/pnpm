@@ -302,6 +302,14 @@ function grantVerifiedDirectoryMode (template, components, extra) {
     const openedMerged = openedMode | extra
     if (openedMerged === openedMode) return 0
     fs.fchmodSync(descriptor, openedMerged)
+    if ((Number(fs.fstatSync(descriptor, { bigint: true }).mode) & 0o7777) !== openedMerged) {
+      try {
+        fs.fchmodSync(descriptor, openedMode)
+      } catch {
+        return errno.ENOTSUP
+      }
+      return errno.ENOTSUP
+    }
     if (walkedPathChanged(walked)) {
       try {
         fs.fchmodSync(descriptor, openedMode)

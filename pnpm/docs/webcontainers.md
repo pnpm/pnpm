@@ -80,8 +80,12 @@ host-specific limits:
     not UTF-8 or contain control characters or backslashes return an error.
 
 When pnpm grants inherited permissions to a directory, it changes the mode
-through an open handle. If the directory moves during the change, pnpm restores
-the original mode on that directory and fails the command.
+through an open handle and verifies the result. If the host cannot apply the
+change, pnpm fails with an "Operation not supported" error. If the directory
+moves during a successful change, pnpm restores the original mode on that
+directory and fails the command. The directory walk still resolves each path
+component separately, so an untrusted process must not modify the store tree
+while pnpm is working.
 
 WebContainer's bundled npm applies its own package compatibility replacements.
 This runtime does not use those private integrations. Select
