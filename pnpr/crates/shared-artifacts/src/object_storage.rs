@@ -15,6 +15,7 @@ use super::{
     QuotaCoordination,
     Result,
     SharedArtifactStore,
+    is_access_denied,
     is_create_conflict,
     stored_object_too_large,
 };
@@ -29,6 +30,8 @@ impl SharedArtifactStore {
         }
     }
 
+    /// Write `bytes` to `relative` unless an object is already there,
+    /// reporting whether this write created it.
     pub(super) async fn create_object(
         &self,
         relative: &str,
@@ -43,6 +46,11 @@ impl SharedArtifactStore {
         {
             Ok(_) => Ok(true),
             Err(error) if is_create_conflict(&error) => Ok(false),
+            Err(error)
+                if is_access_denied(&error) && self.stored_size(relative).await?.is_some() =>
+            {
+                Ok(false)
+            }
             Err(error) => Err(error.into()),
         }
     }
