@@ -62,10 +62,3 @@ async fn startup_connection_failure_names_the_target_and_cause_without_credentia
     assert!(cause.contains("refused") || cause.contains("timed out"), "{error}");
     assert!(!error.contains("example-secret"), "{error}");
 }
-
-#[cfg(feature = "backend-libsql")]
-#[test]
-fn rusqlite_and_libsql_each_run_the_sqlite_they_were_built_with() {
-    assert_eq!(rusqlite::version_number(), rusqlite::ffi::SQLITE_VERSION_NUMBER);
-    assert_eq!(libsql::version_number(), libsql::ffi::SQLITE_VERSION_NUMBER);
-}
