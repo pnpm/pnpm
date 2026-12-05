@@ -61,12 +61,24 @@ test('fetches with the proxy variables and runs the tests without them', () => {
   assert.equal(run.env.HOME, '/home/user')
 })
 
-test('passes the lockfile and network flags to the fetch', () => {
+test('passes the lockfile flag and the cargo configuration to the fetch', () => {
   const { calls, spawn } = recordingSpawn()
+  const args = ['--locked', '--config', 'http.proxy="http://a.test"', '--config=net.retry=1', '--no-fail-fast', '-p', 'pnpm-config']
 
-  runRustTests(['--locked', '--offline', '--no-fail-fast', '-p', 'pnpm-config'], { spawn, env: {} })
+  runRustTests(args, { spawn, env: {} })
 
-  assert.deepEqual(calls[0].args, ['fetch', '--locked', '--offline'])
+  assert.deepEqual(calls[0].args, ['fetch', '--locked', '--config', 'http.proxy="http://a.test"', '--config=net.retry=1'])
+  assert.deepEqual(testRun(calls).args, ['nextest', 'run', ...args])
+})
+
+test('fetches nothing for an offline run', () => {
+  for (const flag of ['--offline', '--frozen']) {
+    const { calls, spawn } = recordingSpawn()
+
+    runRustTests([flag], { spawn, env: {} })
+
+    assert.deepEqual(calls.map((call) => call.args[0]), ['nextest'], flag)
+  }
 })
 
 test('runs no tests when the fetch fails', () => {

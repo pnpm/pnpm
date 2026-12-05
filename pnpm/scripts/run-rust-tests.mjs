@@ -10,8 +10,8 @@ const TOOLS_BIN_DIR = path.resolve(import.meta.dirname, '../../.config/tools/nod
 // The proxy variables pnpm reads, compared in lower case.
 const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
 
-// The flags of `cargo nextest run` that `cargo fetch` takes too.
-const FETCH_FLAGS = new Set(['--locked', '--frozen', '--offline'])
+// Flags with which cargo downloads nothing.
+const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
 
 /**
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
@@ -22,7 +22,9 @@ const FETCH_FLAGS = new Set(['--locked', '--frozen', '--offline'])
  *
  * pnpm reads the proxy variables as configuration, so the tests run without
  * them, but cargo downloads through them. So `cargo fetch` first downloads
- * every crate the tests build, with the proxy variables kept.
+ * every crate the tests build, with the proxy variables kept. An offline run
+ * skips it: the fetch could download nothing, and it asks for the crates of
+ * every target, not just the ones the tests build.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
@@ -49,13 +51,15 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     })
     prependToPath(env, TOOLS_BIN_DIR)
 
-    const proxies = Object.entries(parentEnv).filter(([name]) => PROXY_VARIABLES.has(name.toLowerCase()))
-    const fetched = spawn('cargo', ['fetch', ...args.filter((arg) => FETCH_FLAGS.has(arg))], {
-      env: { ...env, ...Object.fromEntries(proxies) },
-      stdio: 'inherit',
-    })
-    if (fetched.error != null) throw fetched.error
-    if (fetched.status !== 0) return fetched.status ?? 1
+    if (!args.some((arg) => OFFLINE_FLAGS.has(arg))) {
+      const proxies = Object.entries(parentEnv).filter(([name]) => PROXY_VARIABLES.has(name.toLowerCase()))
+      const fetched = spawn('cargo', ['fetch', ...fetchArgs(args)], {
+        env: { ...env, ...Object.fromEntries(proxies) },
+        stdio: 'inherit',
+      })
+      if (fetched.error != null) throw fetched.error
+      if (fetched.status !== 0) return fetched.status ?? 1
+    }
 
     const result = spawn('cargo', ['nextest', 'run', ...args], {
       env,
@@ -67,6 +71,16 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     fs.rmSync(configDir, { recursive: true, force: true })
     fs.rmSync(cacheDir, { recursive: true, force: true })
   }
+}
+
+// The arguments of `cargo nextest run` that also shape what `cargo fetch`
+// downloads: `--locked`, and each `--config` with its value.
+function fetchArgs (args) {
+  return args.flatMap((arg, index) => {
+    if (arg === '--locked' || arg.startsWith('--config=')) return [arg]
+    if (arg === '--config' && index + 1 < args.length) return [arg, args[index + 1]]
+    return []
+  })
 }
 
 function prependToPath (env, dir) {
