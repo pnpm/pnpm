@@ -300,7 +300,7 @@ impl WorkspaceSettings {
         let mut issues = Self::top_level_key_issues(text);
         issues.unrecognized_task_settings = unrecognized_task_settings;
         issues.unrecognized_permissions = unrecognized_permissions;
-        if self.dedupe_peer_dependents == Some(false) {
+        if !self.dedupe_peer_dependents.unwrap_or(true) {
             // `pnpm deploy` writes this value into every deployed project.
             issues.deprecated.retain(|key| key != "dedupePeerDependents");
         }
