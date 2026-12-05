@@ -286,6 +286,14 @@ export function packageInstallSteps () {
   ]
 }
 
+export function commandOverrideSteps (entry) {
+  return [
+    { name: 'run an overriding script for a built-in command', command: 'node', args: [entry, '--dir', 'packages/local', 'rebuild'], expectOutput: 'wasm-rebuild-script-override' },
+    { name: 'propagate a failing script that overrides a built-in command', command: 'node', args: [entry, '--dir', 'packages/local', 'rebuild'], env: { PNPM_WASM_OVERRIDE_EXIT_CODE: '17' }, expectExitCode: 17, expectOutput: 'wasm-rebuild-script-override' },
+    { name: 'force a built-in through pnpm pm', command: 'node', args: [entry, '--dir', 'packages/local', 'pm', 'rebuild'], expectNoOutput: 'wasm-rebuild-script-override' },
+  ]
+}
+
 function aliasSteps (directory) {
   return [
     { name: `pn alias from ${directory}`, command: `${directory}/pn`, args: ['--version'], expectOutput: '12.' },

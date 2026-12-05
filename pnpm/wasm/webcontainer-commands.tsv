@@ -123,7 +123,7 @@ mode:pnpm-pm-dispatch	partial	available
 mode:recursive-execution	complete	available
 mode:filter-selection	partial	available
 mode:global-install	partial	available
-mode:command-overriding-script	partial	available
+mode:command-overriding-script	complete	available
 mode:interactive-terminal	partial	host-limited
 mode:package-manager-version-switch	partial	implementation-gap
 alias:bugs=issues	complete	host-limited

@@ -5,6 +5,7 @@
 //
 // Usage: node run.mjs --pnpm-dir <dir>
 // <dir> is a pnpm v11 package with a built dist/, such as an installed `pnpm@11`.
+// --wasm-package-command-override <file> runs the package script dispatch probes.
 // --wasm-probe <file> runs the Rust WASI capability probe instead of pnpm.
 
 import fs from 'node:fs'
@@ -16,7 +17,7 @@ import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 import { chromium } from 'playwright-core'
 
-import { cleanCapabilitySteps, coreWorkflowSteps, inspectionWorkflowSteps, networkCapabilitySteps, packageInstallSteps, packageWorkflowSteps, patchWorkflowSteps } from './cli-workflows.mjs'
+import { cleanCapabilitySteps, commandOverrideSteps, coreWorkflowSteps, inspectionWorkflowSteps, networkCapabilitySteps, packageInstallSteps, packageWorkflowSteps, patchWorkflowSteps } from './cli-workflows.mjs'
 
 const STEP_TIMEOUT_MS = 10 * 60_000
 
@@ -69,15 +70,16 @@ const { values: opts } = parseArgs({
     'wasm-global': { type: 'string' },
     'wasm-patch': { type: 'string' },
     'wasm-package': { type: 'string' },
+    'wasm-package-command-override': { type: 'string' },
     'wasm-package-registry': { type: 'string' },
     'wasm-package-frontend': { type: 'string' },
     'host-probe': { type: 'string' },
   },
 })
 if (Object.values(opts).some(value => value === '')) throw new Error('Probe artifact paths cannot be empty')
-if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-argument-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
+if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-argument-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-command-override'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
 const wasmCliArtifact = opts['wasm-catalog'] ?? opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-argument-validation'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
-const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend']
+const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-command-override'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend']
 const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(packageArtifact)]]) : wasmCliArtifact ? runtimeFiles().set('runtime/pnpm.wasm', path.resolve(wasmCliArtifact)) : opts['host-probe'] ? runtimeFiles().set('probe.mjs', path.resolve(opts['host-probe'])) : opts['wasm-runtime'] ? runtimeFiles(opts['wasm-runtime']) : opts['wasm-probe']
   ? new Map([
     ['probe.wasm', path.resolve(opts['wasm-probe'])],
@@ -94,7 +96,12 @@ if (opts['wasm-cli'] || packageArtifact) servedFiles.set('metadata-bench.mjs', f
 if (opts['wasm-cli'] || packageArtifact) servedFiles.set('webcontainer-commands.tsv', fileURLToPath(new URL('../../../wasm/webcontainer-commands.tsv', import.meta.url)))
 if (opts['wasm-package']) servedFiles.set('process-tree-probe.mjs', fileURLToPath(new URL('./process-tree-probe.mjs', import.meta.url)))
 for (const file of servedFiles.values()) fs.accessSync(file, fs.constants.R_OK)
-const steps = opts['wasm-package'] ? [
+const steps = opts['wasm-package-command-override'] ? [
+  { name: 'install @pnpm/wasm with npm', command: 'npm', args: ['install', '--prefix', '../installed', '../pnpm/pnpm-wasm.tgz'] },
+  { name: 'create workspace fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs'] },
+  { name: 'install workspace fixture', command: '../installed/node_modules/.bin/pnpm', args: ['install'] },
+  ...commandOverrideSteps('../installed/node_modules/.bin/pnpm'),
+] : opts['wasm-package'] ? [
   ...packageInstallSteps(),
   ...installedCliSteps('../installed/node_modules/.bin/pnpm'),
   { name: 'cancel an owned child process tree', command: 'node', args: ['../pnpm/process-tree-probe.mjs'], env: { PNPM_WASM_HOST_MODULE: '../installed/node_modules/@pnpm/wasm/dist/host/operations.mjs' }, expectOutput: 'Owned process tree cancellation passed' },
@@ -251,8 +258,7 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'run project script', command: 'node', args: [entry, 'run', 'verify'], expectOutput: 'wasm-script-ok' },
     { name: 'run-script alias', command: 'node', args: [entry, 'run-script', 'verify'], expectOutput: 'wasm-script-ok' },
     { name: 'dispatch an external package script', command: 'node', args: [entry, 'wasm-external'], expectOutput: 'wasm-external-script-ok' },
-    { name: 'run an overriding script for a built-in command', command: 'node', args: [entry, '--dir', 'packages/local', 'rebuild'], expectOutput: 'wasm-rebuild-script-override' },
-    { name: 'force a built-in through pnpm pm', command: 'node', args: [entry, '--dir', 'packages/local', 'pm', 'rebuild'], expectNoOutput: 'wasm-rebuild-script-override' },
+    ...commandOverrideSteps(entry),
     { name: 'run filtered workspace script', command: 'node', args: [entry, '--filter', '@fixture/local', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
     { name: 'run scripts recursively', command: 'node', args: [entry, '-r', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
     { name: 'report a missing script through the recursive alias', command: 'node', args: [entry, '-r', 'run', 'missing-script'], expectExitCode: 1, expectOutput: 'ERR_PNPM_RECURSIVE_RUN_NO_SCRIPT' },

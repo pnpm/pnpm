@@ -745,7 +745,7 @@ function createWorkspaceFixture () {
     bin: { 'fixture-bin': 'bin.cjs' },
     scripts: {
       build: 'node -e "console.log(\'wasm-filter-ok\')"',
-      rebuild: 'node -e "console.log(\'wasm-rebuild-script-override\')"',
+      rebuild: 'node -e "console.log(\'wasm-rebuild-script-override\'); process.exitCode = Number(process.env.PNPM_WASM_OVERRIDE_EXIT_CODE || 0)"',
     },
     dependencies: { semver: '7.6.3' },
     peerDependencies: { chalk: '^4.0.0' },
