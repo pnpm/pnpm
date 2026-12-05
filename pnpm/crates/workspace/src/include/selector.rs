@@ -79,13 +79,11 @@ pub(crate) const SCHEMA_DIRECTIVE_KEY: &str = "$schema";
 #[must_use]
 pub fn canonical_setting_name(key: &str) -> &str {
     match key {
-        "nodeExperimentalPackageMap" | "nodePackageMapType" => "nodePackageMap",
         "noproxy" => "noProxy",
         "proxy" => "httpsProxy",
         // A package's `build` permission outranks its `allowBuilds` entry.
         "permissions" => "allowBuilds",
         "auditConfig" | "auditLevel" => "audit",
-        "cleanupUnusedCatalogs" => "catalogPrune",
         "maxsockets" => "maxSockets",
         "namedRegistries" => "registries",
         "updateConfig" => "update",

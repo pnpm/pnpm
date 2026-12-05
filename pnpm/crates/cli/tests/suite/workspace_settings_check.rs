@@ -104,6 +104,10 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
             r#""enableGlobalVirtualStore" (a pnpm v12 setting, use "virtualStoreType")"#,
         ),
         (
+            "nodePackageMapType: loose\n",
+            r#""nodePackageMapType" (a pnpm v12 setting, use "nodePackageMap.type")"#,
+        ),
+        (
             "registrySupportsTimeField: true\n",
             r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
         ),

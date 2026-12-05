@@ -399,7 +399,6 @@ const BOOLEAN_SETTINGS: &[&str] = &[
     "useBetaCli",
     "hoist",
     "shamefullyHoist",
-    "nodeExperimentalPackageMap",
     "symlink",
     "virtualStoreOnly",
     "enableModulesDir",

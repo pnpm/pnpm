@@ -121,16 +121,6 @@ nodePackageMap:
   type: loose
 ```
 
-### nodeExperimentalPackageMap
-
-Deprecated since v12.13.0: use [`nodePackageMap.mode`](#nodepackagemapmode) instead. `nodeExperimentalPackageMap: true` is the same as `mode: load`, and `false` is the same as `mode: off`. When both are set in the same place, `nodePackageMap` takes precedence.
-
-CLI and environment configuration use the kebab-case name `node-experimental-package-map`.
-
-### nodePackageMapType
-
-Deprecated since v12.13.0: use [`nodePackageMap.type`](#nodepackagemaptype-1) instead. When both are set in the same place, `nodePackageMap` takes precedence.
-
 ### symlink
 
 * Default: **true**

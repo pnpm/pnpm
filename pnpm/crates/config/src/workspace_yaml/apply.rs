@@ -1,7 +1,6 @@
 use super::{
     Config,
     LockfileSetting,
-    NodePackageMapMode,
     Path,
     PnpmfileSetting,
     ProxyKeys,
@@ -35,10 +34,6 @@ impl WorkspaceSettings {
         let update_config_in_yaml = self.update_config.is_some();
         let audit_level_in_yaml = self.audit_level.is_some();
         let audit_config_in_yaml = self.audit_config.is_some();
-
-        // `catalogPrune`'s former name, applied before the macro so the
-        // canonical key wins when a file carries both.
-        overlay(&mut config.catalog_prune, self.cleanup_unused_catalogs.take());
 
         // Tri-state on `Config`: `exec` treats "never asked" differently
         // from an explicit `false`, so the macro's "apply when set" shape
@@ -85,13 +80,7 @@ impl WorkspaceSettings {
         self.apply_policy_settings(config, audit_level_in_yaml, audit_config_in_yaml);
     }
 
-    /// The `nodePackageMap` section is applied after its deprecated
-    /// spellings so it wins when one source carries both.
     fn apply_node_package_map(&mut self, config: &mut Config) {
-        if let Some(enabled) = self.node_experimental_package_map.take() {
-            config.node_package_map_mode = NodePackageMapMode::from_experimental_flag(enabled);
-        }
-        overlay(&mut config.node_package_map_type, self.node_package_map_type.take());
         if let Some(section) = self.node_package_map.take() {
             overlay(&mut config.node_package_map_mode, section.mode);
             overlay(&mut config.node_package_map_type, section.map_type);

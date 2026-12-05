@@ -371,7 +371,7 @@ pub struct Config {
     /// Package names excluded from loaded linking; their complete trees use the global virtual store.
     pub node_linker_excluded: Vec<String>,
 
-    /// `nodePackageMap.mode`, or the deprecated `nodeExperimentalPackageMap`.
+    /// `nodePackageMap.mode`.
     pub node_package_map_mode: NodePackageMapMode,
 
     /// Selects the package-map dependency surface.
@@ -1851,8 +1851,7 @@ pub struct Config {
     /// When `true`, commands that persist the workspace manifest
     /// (`add`, `remove`, `update`) also drop entries of the `catalog:`
     /// and `catalogs:` blocks that no workspace project references. The
-    /// `catalogPrune` setting (formerly `cleanupUnusedCatalogs`, still
-    /// accepted); default `false`, matching pnpm.
+    /// `catalogPrune` setting; default `false`, matching pnpm.
     pub catalog_prune: bool,
 
     /// Catalogs injected by an `updateConfig` pnpmfile hook, seeded from

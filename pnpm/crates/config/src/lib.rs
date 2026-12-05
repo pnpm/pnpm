@@ -344,22 +344,6 @@ impl PackageManagerBootstrap {
 /// Fold a source's explicitly-set settings into the running record, later
 /// sources overriding earlier ones. The `_auth` key is dropped: it carries
 /// credentials and never belongs in `pnpm config list` output.
-///
-/// `nodePackageMap` supersedes the deprecated spellings; mirror it there so
-/// `config get` answers for them as well.
-fn mirror_node_package_map(
-    target: &mut serde_json::Map<String, serde_json::Value>,
-    section: NodePackageMapSettings,
-) {
-    if let Some(mode) = section.mode {
-        target.insert("nodeExperimentalPackageMap".to_string(), mode.loads().into());
-    }
-    if let Some(map_type) = section.map_type
-        && let Ok(map_type) = serde_json::to_value(map_type)
-    {
-        target.insert("nodePackageMapType".to_string(), map_type);
-    }
-}
 
 fn collect_explicit_trusted_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,
@@ -390,9 +374,6 @@ fn collect_explicit_settings(
 ) {
     insert_set_fields(target, settings);
     settings.mirror_map_policies(target);
-    if let Some(section) = settings.node_package_map {
-        mirror_node_package_map(target, section);
-    }
     if let Some(node_linker) = &settings.node_linker {
         node_linker.mirror_flat_aliases(target);
     }

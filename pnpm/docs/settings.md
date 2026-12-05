@@ -186,8 +186,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [nodeLinker.excluded](./settings/node-modules.md#nodelinkerexcluded)
 * [nodePackageMap.mode](./settings/node-modules.md#nodepackagemapmode)
 * [nodePackageMap.type](./settings/node-modules.md#nodepackagemaptype)
-* [nodeExperimentalPackageMap](./settings/node-modules.md#nodeexperimentalpackagemap)
-* [nodePackageMapType](./settings/node-modules.md#nodepackagemaptype-1)
 * [symlink](./settings/node-modules.md#symlink)
 * [enableModulesDir](./settings/node-modules.md#enablemodulesdir)
 * [virtualStoreDir](./settings/node-modules.md#virtualstoredir)

@@ -519,7 +519,7 @@ fn filtered_install_refuses_a_shared_layout_drift() {
 #[test]
 fn filtered_hoisted_install_materializes_only_selected_projects_dependencies() {
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("nodeLinker: hoisted\nnodeExperimentalPackageMap: true\n");
+    fixture.append_workspace_yaml("nodeLinker: hoisted\nnodePackageMap:\n  mode: load\n");
     let selected = fixture.project(
         "selected",
         "selected",

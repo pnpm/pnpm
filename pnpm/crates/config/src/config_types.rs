@@ -93,8 +93,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("minimum-release-age-strict", false),
     ("modules-dir", false),
     ("network-concurrency", true),
-    ("node-experimental-package-map", false),
-    ("node-package-map-type", false),
     ("node-linker", false),
     ("noproxy", false),
     ("npm-path", false),

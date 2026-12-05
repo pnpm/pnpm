@@ -36,8 +36,6 @@ dedupePeers: true
 autoDedupe: true
 preferWorkspacePackages: true
 nodeLinker: hoisted
-nodeExperimentalPackageMap: true
-nodePackageMapType: loose
 nodePackageMap:
   mode: write-only
   type: loose
@@ -53,7 +51,6 @@ packages:
     assert_eq!(settings.auto_dedupe, Some(true));
     assert_eq!(settings.prefer_workspace_packages, Some(true));
     assert_eq!(settings.node_linker, Some(NodeLinker::Hoisted.into()));
-    assert_eq!(settings.node_experimental_package_map, Some(true));
     assert_eq!(
         settings.node_package_map,
         Some(NodePackageMapSettings {
@@ -61,7 +58,6 @@ packages:
             map_type: Some(NodePackageMapType::Loose),
         }),
     );
-    assert_eq!(settings.node_package_map_type, Some(NodePackageMapType::Loose));
 }
 
 #[test]

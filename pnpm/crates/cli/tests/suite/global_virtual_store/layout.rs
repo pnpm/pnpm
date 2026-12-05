@@ -536,7 +536,7 @@ fn an_isolated_install_clears_a_package_map_it_stops_maintaining() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     write_manifest(&workspace, &serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" }));
-    set_gvs_workspace_yaml(&workspace, "nodeExperimentalPackageMap: true\n");
+    set_gvs_workspace_yaml(&workspace, "nodePackageMap:\n  mode: load\n");
     pacquet(&workspace)
         .with_arg("install")
         .assert()

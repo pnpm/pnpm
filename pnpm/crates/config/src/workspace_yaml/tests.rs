@@ -84,7 +84,6 @@ const UNREPORTED_SETTINGS: &[&str] = &[
     "updateConfig",
     "auditLevel",
     "auditConfig",
-    "cleanupUnusedCatalogs",
     "virtualStoreType",
     // Never read from a project file.
     "_auth",

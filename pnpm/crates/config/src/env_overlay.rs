@@ -262,23 +262,14 @@ impl WorkspaceSettings {
         settings.read_virtual_store_env(reader);
     }
 
-    /// `nodePackageMap.type` and the deprecated `nodePackageMapType` share
-    /// the `NODE_PACKAGE_MAP_TYPE` variable.
     fn read_node_package_map_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
-        json_field!(
-            settings,
-            reader,
-            node_experimental_package_map,
-            "NODE_EXPERIMENTAL_PACKAGE_MAP"
-        );
-        enum_field!(
-            settings,
-            reader,
-            node_package_map_type,
-            "NODE_PACKAGE_MAP_TYPE",
-            NodePackageMapType
-        );
+        if let Some(map_type) = reader
+            .value("NODE_PACKAGE_MAP_TYPE")
+            .and_then(|value| parse_json_or_string::<NodePackageMapType>(&value))
+        {
+            settings.node_package_map.get_or_insert_default().map_type = Some(map_type);
+        }
         if let Some(mode) = reader
             .value("NODE_PACKAGE_MAP_MODE")
             .and_then(|value| parse_json_or_string::<NodePackageMapMode>(&value))

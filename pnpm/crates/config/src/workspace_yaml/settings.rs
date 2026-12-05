@@ -162,12 +162,8 @@ pub struct WorkspaceSettings {
     pub store_dir: Option<String>,
     pub modules_dir: Option<String>,
     pub node_linker: Option<NodeLinkerSetting>,
-    /// `nodePackageMap`. Wins over the deprecated
-    /// `nodeExperimentalPackageMap` and `nodePackageMapType` set in the same
-    /// source; see [`Self::apply_to`].
+    /// `nodePackageMap`.
     pub node_package_map: Option<NodePackageMapSettings>,
-    pub node_experimental_package_map: Option<bool>,
-    pub node_package_map_type: Option<NodePackageMapType>,
     pub symlink: Option<bool>,
     pub virtual_store_dir: Option<String>,
     /// `virtualStoreType` from `pnpm-workspace.yaml`. See
@@ -752,10 +748,6 @@ pub struct WorkspaceSettings {
     /// `catalogPrune` from `pnpm-workspace.yaml`. See
     /// [`Config::catalog_prune`](crate::settings::Config::catalog_prune).
     pub catalog_prune: Option<bool>,
-
-    /// `catalogPrune`'s former name, still accepted. [`Self::catalog_prune`]
-    /// wins when a file carries both.
-    pub cleanup_unused_catalogs: Option<bool>,
 
     /// `saveCatalogName` from `pnpm-workspace.yaml`. See
     /// [`Config::save_catalog_name`].

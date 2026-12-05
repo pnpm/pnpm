@@ -28,20 +28,12 @@ fn apply_named_reset(
     true
 }
 
-/// `nodePackageMap` and the deprecated spellings that land in the same fields.
 fn reset_node_package_map(config: &mut Config, defaults: &Config, key: &str) -> bool {
-    let (mode, map_type) = match key {
-        "nodePackageMap" => (true, true),
-        "nodeExperimentalPackageMap" => (true, false),
-        "nodePackageMapType" => (false, true),
-        _ => return false,
-    };
-    if mode {
-        config.node_package_map_mode = defaults.node_package_map_mode;
+    if key != "nodePackageMap" {
+        return false;
     }
-    if map_type {
-        config.node_package_map_type = defaults.node_package_map_type;
-    }
+    config.node_package_map_mode = defaults.node_package_map_mode;
+    config.node_package_map_type = defaults.node_package_map_type;
     true
 }
 
@@ -321,7 +313,6 @@ impl WorkspaceSettings {
             "strictSsl" | "localAddress" => reset_tls_setting(config, defaults, key),
             "audit" | "auditLevel" | "auditConfig" => reset_audit_settings(config, defaults),
             "update" | "updateConfig" => config.update_config.clone_from(&defaults.update_config),
-            "cleanupUnusedCatalogs" => config.catalog_prune = defaults.catalog_prune,
             "virtualStoreType" => {
                 config.enable_global_virtual_store = defaults.enable_global_virtual_store;
             }

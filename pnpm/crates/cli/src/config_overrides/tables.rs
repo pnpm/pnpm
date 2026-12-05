@@ -75,9 +75,6 @@ impl ConfigOverrides {
             "ignore-workspace-root-check" => {
                 self.ignore_workspace_root_check = parse_bool(value);
             }
-            "node-experimental-package-map" => {
-                self.node_experimental_package_map = parse_bool(value);
-            }
             "pending" => self.pending = parse_bool(value),
             "progress" => self.progress = parse_bool(value),
             "recursive-install" => self.recursive_install = parse_bool(value),

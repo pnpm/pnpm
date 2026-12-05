@@ -45,8 +45,6 @@ pub(super) const PNPM_CONFIG_FILE_KEYS: &[&str] = &[
     "minimum-release-age-ignore-missing-time",
     "minimum-release-age-strict",
     "network-concurrency",
-    "node-experimental-package-map",
-    "node-package-map-type",
     "noproxy",
     "npm-path",
     "npmrc-auth-file",

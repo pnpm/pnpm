@@ -117,7 +117,6 @@ define_workspace_only_groups! {
         external_dependencies,
         catalog_mode,
         catalog_prune,
-        cleanup_unused_catalogs,
         save_types,
         allowed_deprecated_versions,
         update,

@@ -144,12 +144,6 @@ pub enum NodePackageMapMode {
 }
 
 impl NodePackageMapMode {
-    /// The mode the deprecated boolean `nodeExperimentalPackageMap` selects.
-    #[must_use]
-    pub fn from_experimental_flag(enabled: bool) -> Self {
-        if enabled { Self::Load } else { Self::Off }
-    }
-
     #[must_use]
     pub fn writes(self) -> bool {
         !matches!(self, Self::Off)

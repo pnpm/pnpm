@@ -91,8 +91,8 @@ pub struct HoistedPackageMapOptions<'a> {
 ///
 /// An install that does not write the map must not leave the previous
 /// one behind: [`package_map_path_for_execution`] finds the file by
-/// existence, so a map left over from a run with
-/// `nodeExperimentalPackageMap` on would be handed to Node the moment
+/// existence, so a map left over from a run with `nodePackageMap.mode:
+/// load` would be handed to Node the moment
 /// the setting came back on, describing a dependency set that has since
 /// changed.
 ///

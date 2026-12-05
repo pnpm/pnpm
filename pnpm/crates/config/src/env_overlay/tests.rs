@@ -572,7 +572,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "catalog",
     "catalogPrune",
     "catalogs",
-    "cleanupUnusedCatalogs",
     "configDependencies",
     "ignoredBuiltDependencies",
     "minimumReleaseAgeExcludePrune",

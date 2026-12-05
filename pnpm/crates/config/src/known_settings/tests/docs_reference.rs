@@ -42,7 +42,6 @@ const UNDOCUMENTED_SETTINGS: &[&str] = &[
     // Aliases, mentioned only in the section of the setting they alias.
     "auditConfig",            // audit.ignore
     "auditLevel",             // audit.level
-    "cleanupUnusedCatalogs",  // catalogPrune
     "maxSockets",             // maxsockets
     "noproxy",                // noProxy
     "proxy",                  // httpProxy

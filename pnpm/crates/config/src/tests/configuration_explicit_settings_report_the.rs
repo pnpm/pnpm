@@ -614,7 +614,7 @@ pub fn package_map_settings_load_from_env() {
     impl EnvVar for HostWithPackageMapEnv {
         fn var(name: &str) -> Option<String> {
             match name {
-                "PNPM_CONFIG_NODE_EXPERIMENTAL_PACKAGE_MAP" => Some("true".to_owned()),
+                "PNPM_CONFIG_NODE_PACKAGE_MAP_MODE" => Some("load".to_owned()),
                 "PNPM_CONFIG_NODE_PACKAGE_MAP_TYPE" => Some("loose".to_owned()),
                 _ => safe_host_var(name),
             }

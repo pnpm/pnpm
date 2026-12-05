@@ -32,7 +32,6 @@ use crate::{
     InitType,
     LinkWorkspacePackages,
     NodeLinker,
-    NodePackageMapType,
     ResolutionMode,
     SaveWorkspaceProtocol,
     VerifyDepsBeforeRun,
@@ -77,7 +76,12 @@ const NON_LITERAL: &[&str] = &[
 const NOT_PORTED: &[&str] = &[];
 
 /// pnpm v11 settings this pnpm rejects as unrecognized.
-const REJECTED: &[&str] = &["registry-supports-time-field", "scripts-prepend-node-path"];
+const REJECTED: &[&str] = &[
+    "node-experimental-package-map",
+    "node-package-map-type",
+    "registry-supports-time-field",
+    "scripts-prepend-node-path",
+];
 
 /// Settings both stacks implement but deliberately default differently,
 /// with the reason each divergence is intended. Entries here are exempt
@@ -175,8 +179,6 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         // the default is `'install'`.
         ("verify-deps-before-run", verify_deps_before_run_scalar(cfg.verify_deps_before_run)),
         ("node-linker", node_linker_scalar(cfg.node_linker)),
-        ("node-experimental-package-map", Bool(cfg.node_package_map_mode.loads())),
-        ("node-package-map-type", node_package_map_type_scalar(cfg.node_package_map_type)),
         ("resolution-mode", resolution_mode_scalar(cfg.resolution_mode)),
         ("catalog-mode", catalog_mode_scalar(cfg.catalog_mode)),
         ("save-catalog-name", save_catalog_name_scalar(cfg.save_catalog_name.as_deref())),
@@ -251,13 +253,6 @@ fn node_linker_scalar(value: NodeLinker) -> Scalar {
         NodeLinker::Hoisted => s("hoisted"),
         NodeLinker::Pnp => s("pnp"),
         NodeLinker::Loaded => s("loaded"),
-    }
-}
-
-fn node_package_map_type_scalar(value: NodePackageMapType) -> Scalar {
-    match value {
-        NodePackageMapType::Standard => s("standard"),
-        NodePackageMapType::Loose => s("loose"),
     }
 }
 

@@ -74,7 +74,6 @@ const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
     "autoConfirmAllPrompts",
     "bin",
     "catalogPrune",
-    "cleanupUnusedCatalogs",
     "configByUri",
     "enablePnp",
     "extraBinPaths",
@@ -131,13 +130,10 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
-    ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
     ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
-    ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
-    ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
     (
         "sideEffectsCacheReadonly",
@@ -152,7 +148,10 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
+    ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
+    ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
 ];
 
