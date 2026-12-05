@@ -129,7 +129,7 @@ const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "i
 /// pnpm 13 removes one, it moves to [`SETTINGS_OF_OTHER_PNPM_VERSIONS`]
 /// there.
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
-    ("auditConfig", r#"use "audit.ignore""#),
+    ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
@@ -146,8 +146,11 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
         "sideEffectsCacheReadonly",
         r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
     ),
-    ("updateConfig", r#"use "update""#),
-    ("warnUnusedOverrides", r#"use "overrides.unused""#),
+    ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
+    (
+        "warnUnusedOverrides",
+        r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
+    ),
 ];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde

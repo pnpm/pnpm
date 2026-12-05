@@ -137,9 +137,9 @@ fn ignore_ghsas_stay_a_flow_sequence_under_a_block_audit_config() {
 }
 
 #[test]
-fn ignore_ghsas_are_added_to_a_flow_audit_config() {
-    let out = run_ignore_ghsas(Some("auditConfig: {}\n"), &["GHSA-aaaa-bbbb-cccc"]);
-    assert_eq!(out.as_deref(), Some("auditConfig: { ignoreGhsas: [ GHSA-aaaa-bbbb-cccc ] }\n"));
+fn ignore_ghsas_are_added_to_a_flow_audit_block() {
+    let out = run_ignore_ghsas(Some("audit: {}\n"), &["GHSA-aaaa-bbbb-cccc"]);
+    assert_eq!(out.as_deref(), Some("audit: { ignore: [ GHSA-aaaa-bbbb-cccc ] }\n"));
 }
 
 #[test]

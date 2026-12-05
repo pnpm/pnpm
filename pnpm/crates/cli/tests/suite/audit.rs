@@ -784,13 +784,20 @@ fn advisory_entry(
     )
 }
 
-/// Parse `workspace`'s `pnpm-workspace.yaml` and return the exact
-/// `auditConfig.ignoreGhsas` list (empty when the key is absent).
-fn audit_config_ignore_ghsas(workspace: &Path) -> Vec<String> {
+/// Parse `workspace`'s `pnpm-workspace.yaml` and return the exact ignore
+/// list: `audit.ignore` when it is set, as the reader prefers it, otherwise
+/// `auditConfig.ignoreGhsas` (empty when both are absent).
+fn saved_ignored_ghsas(workspace: &Path) -> Vec<String> {
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
-    struct OnlyAuditConfig {
+    struct AuditLists {
+        audit: Option<Audit>,
         audit_config: AuditConfig,
+    }
+    #[derive(Default, serde::Deserialize)]
+    #[serde(rename_all = "camelCase", default)]
+    struct Audit {
+        ignore: Option<Vec<String>>,
     }
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
@@ -800,9 +807,8 @@ fn audit_config_ignore_ghsas(workspace: &Path) -> Vec<String> {
 
     let text =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
-    serde_saphyr::from_str::<OnlyAuditConfig>(&text).expect("parse pnpm-workspace.yaml")
-        .audit_config
-        .ignore_ghsas
+    let lists = serde_saphyr::from_str::<AuditLists>(&text).expect("parse pnpm-workspace.yaml");
+    lists.audit.and_then(|audit| audit.ignore).unwrap_or(lists.audit_config.ignore_ghsas)
 }
 
 fn write_audit_workspace(workspace: &Path, registry_url: &str, workspace_yaml: &str) {
