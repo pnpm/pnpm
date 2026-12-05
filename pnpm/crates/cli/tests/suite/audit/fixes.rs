@@ -817,7 +817,12 @@ fn audit_ignore_writes_ghsa_to_audit_config() {
         .expect("run pacquet audit --ignore");
 
     assert_success(&output);
-    assert_eq!(stdout(&output), "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n");
+    assert_eq!(
+        stdout(&output),
+        "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n\
+         All found vulnerabilities were already reviewed and decided to be ignored\n\
+         1 ignored: 1 high\n",
+    );
     let manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
@@ -882,7 +887,12 @@ fn audit_ignore_unfixable_ignores_advisories_whose_inferred_fix_was_never_publis
         .expect("run pacquet audit --ignore-unfixable");
 
     assert_success(&output);
-    assert_eq!(stdout(&output), "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n");
+    assert_eq!(
+        stdout(&output),
+        "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n\
+         All found vulnerabilities were already reviewed and decided to be ignored\n\
+         1 ignored: 1 high\n",
+    );
     assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
     packument_mock.assert();
@@ -919,8 +929,8 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
 
 /// Run `pnpm audit <args>` against a registry serving one unfixable high
 /// advisory (`GHSA-test-1111-2222`) and one fixable low advisory
-/// (`GHSA-test-3333-4444`), returning the exit code.
-fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
+/// (`GHSA-test-3333-4444`).
+fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -948,7 +958,39 @@ fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) ->
         .expect("run pacquet audit");
 
     mock.assert();
-    output.status.code()
+    output
+}
+
+fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
+    audit_with_mixed_advisories(workspace_yaml, args).status.code()
+}
+
+#[test]
+fn audit_ignore_unfixable_reports_the_vulnerabilities_that_remain() {
+    let output = audit_with_mixed_advisories("", &["--ignore-unfixable"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let out = stdout(&output);
+    assert!(out.starts_with("1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n"), "{out}");
+    assert!(out.contains("fixable") && out.contains("moderate-pkg"), "{out}");
+    assert!(!out.contains("unfixable"), "the ignored advisory must not be reported:\n{out}");
+    assert!(out.contains("1 vulnerabilities found") && out.contains("1 ignored: 1 high"), "{out}");
+}
+
+#[test]
+fn audit_ignore_with_json_prints_the_remaining_report_as_json() {
+    let output = audit_with_mixed_advisories("", &["--ignore", "GHSA-test-1111-2222", "--json"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value =
+        serde_json::from_str(&stdout(&output)).expect("stdout should be the JSON report");
+    let advisories = report["advisories"].as_object().expect("advisories object");
+    assert_eq!(advisories.keys().collect::<Vec<_>>(), ["402"]);
+    assert!(
+        stderr(&output).contains("1 new vulnerabilities were ignored:\nGHSA-test-1111-2222"),
+        "{}",
+        stderr(&output),
+    );
 }
 
 #[test]
