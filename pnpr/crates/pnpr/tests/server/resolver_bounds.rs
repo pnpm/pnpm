@@ -85,10 +85,15 @@ async fn request_timeout_continues_to_bound_streaming_resolve_after_headers() {
 
     // The first resolve builds the resolver engine inside the request's
     // timeout. A slow runner can spend the whole timeout there and answer 504
-    // before any header, which is not the case under test.
+    // before any header, which is not the case under test. The build is
+    // synchronous, so it completes even when this warmup itself times out.
     let (warmup_status, warmup_body) =
         drain_resolve_response(resolve(json!({})).await.unwrap()).await;
-    assert_eq!(warmup_status, StatusCode::OK, "{}", String::from_utf8_lossy(&warmup_body));
+    assert!(
+        [StatusCode::OK, StatusCode::GATEWAY_TIMEOUT].contains(&warmup_status),
+        "{warmup_status}: {}",
+        String::from_utf8_lossy(&warmup_body),
+    );
 
     let response = resolve(json!({ "stalled-pkg": "1.0.0" })).await.unwrap();
 
