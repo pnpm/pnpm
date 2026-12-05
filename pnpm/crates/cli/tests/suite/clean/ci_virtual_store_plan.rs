@@ -56,7 +56,7 @@ fn ci_dedicated_workspace_in_project_virtual_store_preserved_under_filter() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nenableGlobalVirtualStore: false\nvirtualStoreDir: .cache/pnpm\nstoreDir: {}\n",
+            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nvirtualStoreType: project\nvirtualStoreDir: .cache/pnpm\nstoreDir: {}\n",
             serde_json::to_string(&store_dir).expect("quote storeDir"),
         ),
     )
@@ -214,7 +214,7 @@ fn ci_shared_workspace_preserves_nonhidden_virtual_store_on_narrowed_runs() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - .\n  - packages/*\nenableGlobalVirtualStore: false\nvirtualStoreDir: node_modules/custom-store\nstoreDir: {}\n",
+            "packages:\n  - .\n  - packages/*\nvirtualStoreType: project\nvirtualStoreDir: node_modules/custom-store\nstoreDir: {}\n",
             serde_json::to_string(&store_dir).expect("quote storeDir"),
         ),
     )

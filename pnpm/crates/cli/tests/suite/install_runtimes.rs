@@ -911,7 +911,7 @@ fn assert_filtered_install_builds_dependencies_with_the_root_runtime(global_virt
         let workspace_yaml = workspace.join("pnpm-workspace.yaml");
         let yaml = fs::read_to_string(&workspace_yaml)
             .unwrap()
-            .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+            .replace("virtualStoreType: project", "virtualStoreType: global");
         fs::write(workspace_yaml, yaml).unwrap();
     }
     let dependency = workspace.join("dependency");
@@ -981,7 +981,7 @@ fn assert_downloaded_node_runtime_reaches_dependency_lifecycle_scripts(global_vi
         let workspace_yaml = workspace.join("pnpm-workspace.yaml");
         let yaml = fs::read_to_string(&workspace_yaml)
             .unwrap()
-            .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+            .replace("virtualStoreType: project", "virtualStoreType: global");
         fs::write(workspace_yaml, yaml).unwrap();
     }
     let dependency = workspace.join("dependency");
@@ -1361,9 +1361,7 @@ pub(crate) fn prepare_workspace(root: &TempDir, extra_yaml: &str) -> PathBuf {
     fs::create_dir(&workspace).unwrap();
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!(
-            "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: false\n{extra_yaml}",
-        ),
+        format!("storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n{extra_yaml}",),
     )
     .unwrap();
     workspace

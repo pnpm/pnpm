@@ -17,7 +17,8 @@ fn frozen_injected_installs_reuse_unchanged_hardlinks_and_refresh_replacements()
         )
         .unwrap();
         fs::write(workspace.join("pnpm-workspace.yaml"), format!(
-            "packages:\n  - packages/*\nstoreDir: ./store\ncacheDir: ./cache\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\nenableGlobalVirtualStore: {global_store}\n",
+            "packages:\n  - packages/*\nstoreDir: ./store\ncacheDir: ./cache\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\nvirtualStoreType: {}\n",
+            if global_store { "global" } else { "project" },
         )).unwrap();
         let source = workspace.join("packages/library");
         fs::create_dir_all(&source).unwrap();

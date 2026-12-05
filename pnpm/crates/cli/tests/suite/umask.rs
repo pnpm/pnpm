@@ -104,7 +104,7 @@ fn installs_materialize_files_at_the_current_umask_even_from_a_stale_store() {
     fs::write(
         other.join("pnpm-workspace.yaml"),
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n",
             store_dir.display(),
             cache_dir.display(),
         ),

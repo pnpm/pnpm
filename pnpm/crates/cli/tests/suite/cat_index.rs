@@ -74,7 +74,7 @@ fn should_cat_index_with_dir_pointing_to_workspace_project() {
     .expect("write root package.json");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nenableGlobalVirtualStore: false\npackages:\n  - 'packages/*'\n",
+        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nvirtualStoreType: project\npackages:\n  - 'packages/*'\n",
     )
     .expect("write pnpm-workspace.yaml");
 

@@ -1086,7 +1086,7 @@ fn global_add_installs_standalone_package_files_without_scripts() {
     fs::write(
         pnpm_home.join("pnpm-workspace.yaml"),
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\nignoreScripts: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\nignoreScripts: false\n",
             store_dir.display(),
             cache_dir.display(),
         ),
@@ -1704,7 +1704,7 @@ fn global_commands_read_group_lockfiles_when_the_lockfile_setting_is_off() {
     fs::write(
         pnpm_home.join("pnpm-workspace.yaml"),
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\nlockfile: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\nlockfile: false\n",
             npmrc_info.store_dir.display(),
             npmrc_info.cache_dir.display(),
         ),

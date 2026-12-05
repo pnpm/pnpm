@@ -151,7 +151,7 @@ impl Scenario {
         fs::write(
             self.workspace().join("pnpm-workspace.yaml"),
             format!(
-                "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n\
+                "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n\
                  packages:\n  - 'packages/*'\nsharedWorkspaceLockfile: {}\n\
                  injectWorkspacePackages: {}\ncatalog:\n  '@pnpm.e2e/bar': '{bar_catalog_entry}'\n  \
                  vendored: 'file:./packages/lib/vendor'\n",

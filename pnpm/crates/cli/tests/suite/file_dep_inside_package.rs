@@ -46,7 +46,7 @@ fn install_twice(settings: &str) -> (tempfile::TempDir, PathBuf) {
     .expect("write package.json");
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
-    fs::write(&yaml_path, yaml.replace("enableGlobalVirtualStore: false\n", settings))
+    fs::write(&yaml_path, yaml.replace("virtualStoreType: project\n", settings))
         .expect("write pnpm-workspace.yaml");
 
     pnpm_at(&workspace)
@@ -90,7 +90,7 @@ fn assert_links_into(link: &Path, parent: &Path) {
 
 #[test]
 fn a_file_dep_inside_a_registry_package_is_linked_in_the_virtual_store() {
-    let (root, workspace) = install_twice("enableGlobalVirtualStore: false\n");
+    let (root, workspace) = install_twice("virtualStoreType: project\n");
     let parent = parent_dir(&workspace);
     assert_links_into(
         &parent
@@ -104,7 +104,7 @@ fn a_file_dep_inside_a_registry_package_is_linked_in_the_virtual_store() {
 
 #[test]
 fn a_file_dep_inside_a_registry_package_is_linked_in_the_global_virtual_store() {
-    let (root, workspace) = install_twice("enableGlobalVirtualStore: true\n");
+    let (root, workspace) = install_twice("virtualStoreType: global\n");
     let parent = parent_dir(&workspace);
     assert_links_into(
         &parent
@@ -118,7 +118,7 @@ fn a_file_dep_inside_a_registry_package_is_linked_in_the_global_virtual_store() 
 
 #[test]
 fn a_file_dep_inside_a_registry_package_is_linked_with_the_hoisted_node_linker() {
-    let (root, workspace) = install_twice("enableGlobalVirtualStore: false\nnodeLinker: hoisted\n");
+    let (root, workspace) = install_twice("virtualStoreType: project\nnodeLinker: hoisted\n");
     let parent = parent_dir(&workspace);
     assert_links_into(
         &pnpm_fs::join_slash_separated_path(

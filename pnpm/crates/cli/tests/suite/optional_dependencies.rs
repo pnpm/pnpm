@@ -1024,7 +1024,7 @@ fn fail_on_failing_postinstall_when_package_is_both_optional_and_non_optional() 
 /// repeat-install fast path the way a config edit does for pnpm.
 fn write_arch_workspace_yaml(workspace: &Path, os: &str, cpu: &str, extra: &str) {
     let yaml = format!(
-        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nenableGlobalVirtualStore: false\n{extra}supportedArchitectures:\n  os: [{os}]\n  cpu: [{cpu}]\n",
+        "storeDir: ../pacquet-store\ncacheDir: ../pacquet-cache\nvirtualStoreType: project\n{extra}supportedArchitectures:\n  os: [{os}]\n  cpu: [{cpu}]\n",
     );
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write pnpm-workspace.yaml");
 }

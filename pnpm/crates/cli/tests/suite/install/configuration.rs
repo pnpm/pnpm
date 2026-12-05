@@ -197,7 +197,7 @@ fn prod_install_does_not_run_dev_dependency_postinstall() {
     .expect("write package.json");
 
     // Appended, not written: the harness already pinned `storeDir`,
-    // `cacheDir`, and `enableGlobalVirtualStore` in this file.
+    // `cacheDir`, and `virtualStoreType` in this file.
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
     yaml.push_str(

@@ -47,7 +47,7 @@ fn assert_frozen_replay_installs_local_overrides(target_dir: &str) {
         format!("packages: ['packages/*', 'packages/nested/*']\n\
          storeDir: ../pacquet-store\n\
          cacheDir: ../pacquet-cache\n\
-         enableGlobalVirtualStore: false\n\
+         virtualStoreType: project\n\
          offline: true\n\
          overrides:\n  vendored: file:{target_dir}/vendored.tgz\n  linked: link:{target_dir}/linked\n"),
     )
@@ -118,7 +118,7 @@ fn assert_exec_content_check_accepts_link_override(custom_lockfile_dir: bool) {
         "packages: ['packages/nested/*']\n\
          storeDir: ../pacquet-store\n\
          cacheDir: ../pacquet-cache\n\
-         enableGlobalVirtualStore: false\n\
+         virtualStoreType: project\n\
          offline: true\n\
          verifyDepsBeforeRun: error\n\
          overrides:\n  linked: link:./linked\n",

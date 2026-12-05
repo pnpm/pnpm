@@ -114,10 +114,10 @@ fn deploy_keeps_the_default_virtual_store_when_virtual_store_dir_names_the_globa
     write_app_with_foo(&workspace);
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).unwrap();
-    assert!(yaml.contains("enableGlobalVirtualStore: false\n"));
+    assert!(yaml.contains("virtualStoreType: project\n"));
     fs::write(
         &yaml_path,
-        yaml.replace("enableGlobalVirtualStore: false\n", "enableGlobalVirtualStore: true\n"),
+        yaml.replace("virtualStoreType: project\n", "virtualStoreType: global\n"),
     )
     .unwrap();
     append_workspace_yaml_key(&workspace, "virtualStoreDir", "global-virtual-store");
