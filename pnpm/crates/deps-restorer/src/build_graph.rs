@@ -7,7 +7,8 @@ use pnpm_lockfile::{
 };
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_patching::ExtendedPatchInfo;
-use pnpm_workspace_task_scheduler::StronglyConnectedComponents;
+use pnpm_reachability::reaching;
+use pnpm_strongly_connected_components::StronglyConnectedComponents;
 use std::collections::{
     HashMap,
     HashSet,
@@ -47,22 +48,7 @@ pub fn build_graph(
 
     let ctx = GetSubgraphCtx { children: &children, requires_build, patches, skipped };
     let nodes_to_build = subgraph_to_build(&root_dep_paths, &ctx);
-    let index_of: HashMap<&PackageKey, usize> = nodes_to_build
-        .iter()
-        .enumerate()
-        .map(|(index, key)| (key, index))
-        .collect();
-    let adjacency: Vec<Vec<usize>> = nodes_to_build
-        .iter()
-        .map(|key| {
-            children
-                .get(key)
-                .into_iter()
-                .flatten()
-                .filter_map(|child| index_of.get(child).copied())
-                .collect()
-        })
-        .collect();
+    let adjacency = adjacency_among(&nodes_to_build, &children);
 
     nodes_to_build
         .iter()
@@ -205,61 +191,40 @@ struct GetSubgraphCtx<'a> {
 /// reaches.
 fn subgraph_to_build(entry_nodes: &[PackageKey], ctx: &GetSubgraphCtx<'_>) -> Vec<PackageKey> {
     let walked = walk_order(entry_nodes, ctx);
-    let reaches_candidate = reaching_candidates(&walked, ctx);
-    walked
+    let adjacency = adjacency_among(&walked, ctx.children);
+    let candidates: Vec<bool> = walked
         .iter()
-        .filter(|key| reaches_candidate.contains(key))
-        .cloned()
+        .map(|key| node_builds(key, ctx))
+        .collect();
+    let reaches_candidate = reaching(&adjacency, &candidates);
+    walked
+        .into_iter()
+        .zip(reaches_candidate)
+        .filter_map(|(key, reaches_candidate)| reaches_candidate.then_some(key))
         .collect()
 }
 
-/// The packages of `walked` that are build candidates or reach one through
-/// packages of `walked`. The search follows edges backwards from every
-/// candidate and adds each package once, so it ends on a dependency cycle
-/// and still finds every member of one that reaches a candidate.
-fn reaching_candidates<'a>(
-    walked: &'a [PackageKey],
-    ctx: &GetSubgraphCtx<'_>,
-) -> HashSet<&'a PackageKey> {
-    let parents = parents_within(walked, ctx);
-    let mut reaching: HashSet<&PackageKey> = walked
+/// The edges among `keys`: for each key, the indices in `keys` of its
+/// children that are themselves in `keys`.
+fn adjacency_among(
+    keys: &[PackageKey],
+    children: &HashMap<PackageKey, Vec<PackageKey>>,
+) -> Vec<Vec<usize>> {
+    let index_of: HashMap<&PackageKey, usize> = keys
         .iter()
-        .filter(|key| node_builds(key, ctx))
+        .enumerate()
+        .map(|(index, key)| (key, index))
         .collect();
-    let mut pending: Vec<&PackageKey> = reaching.iter().copied().collect();
-    while let Some(node) = pending.pop() {
-        for &parent in parents.get(node).into_iter().flatten() {
-            if reaching.insert(parent) {
-                pending.push(parent);
-            }
-        }
-    }
-    reaching
-}
-
-/// Each package of `walked` mapped to the packages of `walked` that depend
-/// on it.
-fn parents_within<'a>(
-    walked: &'a [PackageKey],
-    ctx: &GetSubgraphCtx<'_>,
-) -> HashMap<&'a PackageKey, Vec<&'a PackageKey>> {
-    let walked_set: HashSet<&PackageKey> = walked.iter().collect();
-    let mut parents: HashMap<&PackageKey, Vec<&PackageKey>> = HashMap::new();
-    for parent in walked {
-        for child in ctx.children
-            .get(parent)
-            .into_iter()
-            .flatten()
-        {
-            if let Some(&child) = walked_set.get(child) {
-                parents
-                    .entry(child)
-                    .or_default()
-                    .push(parent);
-            }
-        }
-    }
-    parents
+    keys.iter()
+        .map(|key| {
+            children
+                .get(key)
+                .into_iter()
+                .flatten()
+                .filter_map(|child| index_of.get(child).copied())
+                .collect()
+        })
+        .collect()
 }
 
 /// Every package the walk from `entry_nodes` enters, each listed once the

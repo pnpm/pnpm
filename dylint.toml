@@ -38,6 +38,10 @@ ignore = [
     # already references / borrows that the macro forwards once);
     # hoisting to a `let` is purely noise.
     "params",
+    # A `proof_assert!` argument is a formula `cargo creusot` proves, never
+    # code that runs. The lint sees the `#[cfg(creusot)]` calls because it
+    # runs before `cfg` stripping.
+    "proof_assert",
 ]
 
 [perfectionist]

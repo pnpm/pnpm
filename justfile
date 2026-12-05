@@ -150,6 +150,14 @@ dylint:
 dylint-fix:
   cargo dylint --all --fix -- --all-targets --workspace --allow-dirty --allow-staged
 
+# Prove the crates Creusot verifies, passing any arguments to `cargo creusot`.
+creusot *args:
+  node pnpm/scripts/creusot.mjs {{args}}
+
+# Install Creusot, its nightly, and its SMT solvers.
+install-creusot *args:
+  node pnpm/scripts/install-creusot.mjs {{args}}
+
 # Get code coverage
 codecov:
   cargo codecov --html
