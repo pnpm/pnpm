@@ -38,8 +38,8 @@ let swapped = false
 let grantedMode
 fs.fchmodSync = (descriptor, mode) => {
   const result = originalChmod(descriptor, mode)
-  grantedMode = fs.fstatSync(descriptor).mode & 0o7777
   if (!swapped) {
+    grantedMode = fs.fstatSync(descriptor).mode & 0o7777
     swapped = true
     fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
     fs.symlinkSync(outside, path.join(template, 'a'))
@@ -54,8 +54,8 @@ try {
 }
 
 assert.ok(swapped)
-assert.ok(grantedMode === 0o2370 || grantedMode === 0o300)
-assert.ok(result === errno.ELOOP || result === errno.ENOTSUP)
+assert.equal(grantedMode, 0o2370)
+assert.equal(result, errno.ELOOP)
 assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o7777, 0o700)
 assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o300)
 process.stdout.write('WebContainer permission grant stayed bound to the opened directory\n')
