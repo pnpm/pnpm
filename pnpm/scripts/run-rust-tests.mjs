@@ -10,9 +10,8 @@ const TOOLS_BIN_DIR = path.resolve(import.meta.dirname, '../../.config/tools/nod
 // The proxy variables pnpm reads, compared in lower case.
 const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
 
-// The variables cargo takes its proxy from, in its order, when its
-// `http.proxy` setting is unset.
-const CARGO_PROXY_VARIABLES = ['HTTPS_PROXY', 'https_proxy', 'http_proxy']
+// The flags of `cargo nextest run` that `cargo fetch` takes too.
+const FETCH_FLAGS = new Set(['--locked', '--frozen', '--offline'])
 
 /**
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
@@ -20,6 +19,10 @@ const CARGO_PROXY_VARIABLES = ['HTTPS_PROXY', 'https_proxy', 'http_proxy']
  * cache: each run gets its own config and cache directories, removed after
  * it. The tools `pnpm install:tools` installs, cargo-nextest among them, come
  * first on `PATH`. Returns the exit code.
+ *
+ * pnpm reads the proxy variables as configuration, so the tests run without
+ * them, but cargo downloads through them. So `cargo fetch` first downloads
+ * every crate the tests build, with the proxy variables kept.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
@@ -29,10 +32,6 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       const lowerName = name.toLowerCase()
       return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_') && !PROXY_VARIABLES.has(lowerName)
     }))
-    // The tests must not see the proxy, but cargo downloads through it.
-    // pnpm does not read `CARGO_HTTP_PROXY`.
-    const cargoProxy = parentEnv.CARGO_HTTP_PROXY ?? CARGO_PROXY_VARIABLES.map((name) => parentEnv[name]).find(Boolean)
-    if (cargoProxy) env.CARGO_HTTP_PROXY = cargoProxy
     const npmrcPath = path.join(configDir, 'npmrc')
     fs.writeFileSync(npmrcPath, '')
     Object.assign(env, {
@@ -49,6 +48,14 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       XDG_CONFIG_HOME: configDir,
     })
     prependToPath(env, TOOLS_BIN_DIR)
+
+    const proxies = Object.entries(parentEnv).filter(([name]) => PROXY_VARIABLES.has(name.toLowerCase()))
+    const fetched = spawn('cargo', ['fetch', ...args.filter((arg) => FETCH_FLAGS.has(arg))], {
+      env: { ...env, ...Object.fromEntries(proxies) },
+      stdio: 'inherit',
+    })
+    if (fetched.error != null) throw fetched.error
+    if (fetched.status !== 0) return fetched.status ?? 1
 
     const result = spawn('cargo', ['nextest', 'run', ...args], {
       env,

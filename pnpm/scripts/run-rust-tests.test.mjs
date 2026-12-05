@@ -4,7 +4,9 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { runRustTests } from './run-rust-tests.mjs'
 
-function recordingSpawn (status = 0) {
+// Records each spawn. `cargo fetch` exits with `fetchStatus`, and every other
+// command with `status`.
+function recordingSpawn (status = 0, fetchStatus = 0) {
   const calls = []
   return {
     calls,
@@ -17,9 +19,13 @@ function recordingSpawn (status = 0) {
         cacheDirExisted: fs.existsSync(env.XDG_CACHE_HOME),
         configDirExisted: fs.existsSync(env.XDG_CONFIG_HOME),
       })
-      return { status }
+      return { status: args[0] === 'fetch' ? fetchStatus : status }
     },
   }
+}
+
+function testRun (calls) {
+  return calls.find((call) => call.args[0] === 'nextest')
 }
 
 test('runs nextest with a cache and a config directory of its own, removed afterwards', () => {
@@ -28,8 +34,9 @@ test('runs nextest with a cache and a config directory of its own, removed after
 
   assert.equal(runRustTests(['-p', 'pnpm-config'], { spawn, env }), 3)
 
-  assert.equal(calls.length, 1)
-  const [call] = calls
+  assert.equal(calls.length, 2)
+  const [fetch, call] = calls
+  assert.deepEqual([fetch.command, ...fetch.args], ['cargo', 'fetch'])
   assert.equal(call.command, 'cargo')
   assert.deepEqual(call.args, ['nextest', 'run', '-p', 'pnpm-config'])
   assert.notEqual(call.env.XDG_CACHE_HOME, env.XDG_CACHE_HOME)
@@ -40,30 +47,33 @@ test('runs nextest with a cache and a config directory of its own, removed after
   assert.ok(!fs.existsSync(call.env.XDG_CONFIG_HOME), 'the config directory is removed after the run')
 })
 
-test('drops the proxy variables pnpm reads from the environment', () => {
+test('fetches with the proxy variables and runs the tests without them', () => {
   const { calls, spawn } = recordingSpawn()
-  const env = { HOME: '/home/user', HTTPS_PROXY: 'http://proxy.test', http_proxy: 'http://proxy.test', NO_PROXY: 'localhost', PROXY: 'http://proxy.test' }
+  const proxies = { HTTPS_PROXY: 'http://proxy.test', http_proxy: 'http://proxy.test', NO_PROXY: 'localhost', PROXY: 'http://proxy.test' }
 
-  runRustTests([], { spawn, env })
+  runRustTests([], { spawn, env: { HOME: '/home/user', ...proxies } })
 
-  const [{ env: passed }] = calls
-  assert.deepEqual(['HTTPS_PROXY', 'http_proxy', 'NO_PROXY', 'PROXY'].filter((name) => name in passed), [])
-  assert.equal(passed.HOME, '/home/user')
+  const [fetch, run] = calls
+  for (const [name, value] of Object.entries(proxies)) {
+    assert.equal(fetch.env[name], value, `cargo fetch gets ${name}`)
+    assert.ok(!(name in run.env), `the tests do not get ${name}`)
+  }
+  assert.equal(run.env.HOME, '/home/user')
 })
 
-test('passes the proxy cargo would use as CARGO_HTTP_PROXY', () => {
+test('passes the lockfile and network flags to the fetch', () => {
   const { calls, spawn } = recordingSpawn()
-  runRustTests([], { spawn, env: { https_proxy: 'http://https.test', http_proxy: 'http://http.test' } })
-  runRustTests([], { spawn, env: { http_proxy: 'http://http.test' } })
-  runRustTests([], { spawn, env: { CARGO_HTTP_PROXY: 'http://cargo.test', HTTPS_PROXY: 'http://https.test' } })
-  runRustTests([], { spawn, env: {} })
 
-  assert.deepEqual(calls.map((call) => call.env.CARGO_HTTP_PROXY), [
-    'http://https.test',
-    'http://http.test',
-    'http://cargo.test',
-    undefined,
-  ])
+  runRustTests(['--locked', '--offline', '--no-fail-fast', '-p', 'pnpm-config'], { spawn, env: {} })
+
+  assert.deepEqual(calls[0].args, ['fetch', '--locked', '--offline'])
+})
+
+test('runs no tests when the fetch fails', () => {
+  const { calls, spawn } = recordingSpawn(0, 101)
+
+  assert.equal(runRustTests([], { spawn, env: {} }), 101)
+  assert.equal(testRun(calls), undefined)
 })
 
 test('drops npm and pnpm configuration from the environment', () => {
@@ -72,7 +82,7 @@ test('drops npm and pnpm configuration from the environment', () => {
 
   runRustTests([], { spawn, env })
 
-  const [{ env: passed }] = calls
+  const { env: passed } = testRun(calls)
   assert.equal(passed.npm_config_registry, undefined)
   assert.equal(passed.PNPM_CONFIG_STORE_DIR, undefined)
   assert.equal(passed.PNPM_CONFIG_CI, 'false')
@@ -84,7 +94,7 @@ test('puts the tools of .config/tools first on PATH', () => {
   const { calls, spawn } = recordingSpawn()
   runRustTests([], { spawn, env: { Path: '/bin' } })
 
-  const [call] = calls
+  const call = testRun(calls)
   assert.equal(call.env.PATH, undefined)
   const [first, ...rest] = call.env.Path.split(path.delimiter)
   assert.equal(first, path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin'))
