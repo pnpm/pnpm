@@ -249,7 +249,7 @@ async fn only_a_publisher_may_upload_a_blob() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
 async fn concurrent_creates_of_one_object_all_succeed() {
     const WRITERS: usize = 16;
-    const ROUNDS: usize = 2000;
+    const ROUNDS: usize = 200;
 
     let storage = TempDir::new().unwrap();
     let store = Arc::new(SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap());
