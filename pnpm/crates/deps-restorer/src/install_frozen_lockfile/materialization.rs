@@ -183,7 +183,7 @@ impl<'a> InstallFrozenLockfile<'a> {
             )
             .await?;
             tracing::info!(
-                target: "pacquet::install::phase",
+                target: "pnpm::install::phase",
                 phase = "create_virtual_store",
                 elapsed_ms = phase_start.elapsed().as_millis() as u64,
                 "phase complete",
@@ -406,7 +406,7 @@ fn ensure_runtime_provisioning(
 fn report_host_detection_wait(phase_start: std::time::Instant, needs_installability_check: bool) {
     if needs_installability_check {
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "await_installability_host",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",

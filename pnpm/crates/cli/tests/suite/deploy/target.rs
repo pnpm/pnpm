@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     flatten_miette_report,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_project,
     write_workspace,
 };
@@ -221,7 +221,7 @@ fn deployed_files_field_does_not_match_at_depth() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "packs-its-own-src", "deploy", "deploy"])
         .assert()
         .success();
@@ -260,7 +260,7 @@ fn deploy_respects_package_import_method() {
         .assert()
         .success();
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -280,7 +280,7 @@ fn deploy_respects_package_import_method() {
         "stdout should report copy: {copy_stdout}",
     );
 
-    let output_hardlink = pacquet_cmd(&workspace)
+    let output_hardlink = pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -362,7 +362,7 @@ fn deploy_preserves_internal_symlinks() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app-with-symlinks", "deploy", "deploy"])
         .assert()
         .success();
@@ -418,7 +418,7 @@ fn deploy_all_files_preserves_internal_symlinks() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app-with-symlinks", "deploy", "deploy"])
         .assert()
         .success();
@@ -477,7 +477,7 @@ fn deploy_preserves_symlinks_in_nested_node_modules_listed_in_files() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "nitro-app", "deploy", "deploy"])
         .assert()
         .success();
@@ -549,7 +549,7 @@ diff --git a/package.json b/package.json
     let link = root.path().join("link");
     pnpm_fs::symlink_dir(&deep_dir, &link).unwrap();
     let deploy_dir = link.join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -624,7 +624,7 @@ fn deploy_preserves_links_to_dependencies_and_copies_file_links_to_unselected_ta
             let destination = root
                 .path()
                 .join(format!("{mode}-{source_modules}"));
-            let command = pacquet_cmd(&workspace)
+            let command = pnpm_cmd(&workspace)
                 .with_args([
                     "--filter",
                     "app",
@@ -690,7 +690,7 @@ fn deployed_files_get_the_umask_mode() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "deploy"])
         .assert()
         .success();

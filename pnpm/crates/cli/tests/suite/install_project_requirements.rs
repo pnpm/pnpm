@@ -182,12 +182,12 @@ fn the_root_project_on_an_unsupported_platform_warns() {
 fn engine_strict_on_a_repeat_install_rejects_a_workspace_project() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     write_workspace(&workspace, &serde_json::json!({ "engines": { "node": ">=99.0.0" } }));
-    _utils::pacquet_in(&workspace)
+    _utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = _utils::pacquet_in(&workspace)
+    let output = _utils::pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .output()
         .expect("run the repeat install");
@@ -314,12 +314,12 @@ fn engine_strict_on_a_repeat_install_rejects_a_project_on_an_unsupported_platfor
             "engines": { "node": ">=99.0.0" },
         }),
     );
-    _utils::pacquet_in(&workspace)
+    _utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = _utils::pacquet_in(&workspace)
+    let output = _utils::pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .output()
         .expect("run the repeat install");

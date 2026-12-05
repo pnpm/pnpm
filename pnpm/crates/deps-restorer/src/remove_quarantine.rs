@@ -59,7 +59,7 @@ fn quarantined_native_binaries(dir_path: &Path, cas_paths: &pnpm_fs::CasPaths) -
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
             Err(error) => {
                 tracing::warn!(
-                    target: "pacquet::remove_quarantine",
+                    target: "pnpm::remove_quarantine",
                     ?path,
                     %error,
                     "failed to check the macOS quarantine attribute",
@@ -120,7 +120,7 @@ fn remove_quarantine_from_chunk(file_paths: &[&Path]) {
                 .collect();
             if !real_errors.is_empty() {
                 tracing::warn!(
-                    target: "pacquet::remove_quarantine",
+                    target: "pnpm::remove_quarantine",
                     errors = real_errors.join("\n"),
                     "failed to remove the macOS quarantine attribute",
                 );
@@ -128,7 +128,7 @@ fn remove_quarantine_from_chunk(file_paths: &[&Path]) {
         }
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::remove_quarantine",
+                target: "pnpm::remove_quarantine",
                 %error,
                 "failed to spawn xattr to remove the macOS quarantine attribute",
             );

@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_project,
     write_workspace,
 };
@@ -59,7 +59,7 @@ fn deploy_does_not_copy_the_package_manager_pin_of_the_workspace_root() {
         .success();
 
     for (deploy_args, target) in [(&[][..], "deploy"), (&["--legacy"][..], "legacy-deploy")] {
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg(target)

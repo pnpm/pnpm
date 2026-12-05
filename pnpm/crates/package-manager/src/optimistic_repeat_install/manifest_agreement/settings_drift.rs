@@ -28,7 +28,7 @@ pub(super) fn check_settings_match_lockfile(
             pnpmfile_checksum: pnpm_lockfile::PnpmfileChecksumCheck::Skip,
         },
     ) {
-        tracing::debug!(target: "pacquet::install", %error, "repeat-install content check: lockfile settings drift");
+        tracing::debug!(target: "pnpm::install", %error, "repeat-install content check: lockfile settings drift");
         return Err(settings_drift_reason(&error));
     }
     Ok(())

@@ -7,7 +7,7 @@
 //! directory, its native binary linked, its registry signature verified,
 //! and its bins linked into the global bin directory.
 
-// `pub(crate)` so `pacquet with` can reuse the engine installer and the
+// `pub(crate)` so `pnpm with` can reuse the engine installer and the
 // engine-identity verifier; both commands install the same pnpm engine.
 pub(crate) mod install_pnpm;
 pub(super) mod project_pin;

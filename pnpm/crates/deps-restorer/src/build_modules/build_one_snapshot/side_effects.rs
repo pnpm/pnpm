@@ -125,7 +125,7 @@ pub(super) fn rebuild_found_empty_row(
         && cache_key.is_some_and(|key| context.cache.side_effects.has_empty_row(snapshot_key, key));
     if hit {
         tracing::debug!(
-            target: "pacquet::build",
+            target: "pnpm::build",
             ?snapshot_key,
             cache_key,
             "side-effects cache holds an empty build; skipping the rebuild",
@@ -157,7 +157,7 @@ pub(super) fn satisfy_from_side_effects_cache<Reporter: self::Reporter>(
 ) -> Result<bool, BuildModulesError> {
     let (key, overlay) = cached;
     tracing::debug!(
-        target: "pacquet::build",
+        target: "pnpm::build",
         ?snapshot_key,
         cache_key = key,
         "side-effects cache hit; skipping build",
@@ -175,7 +175,7 @@ pub(super) fn satisfy_from_side_effects_cache<Reporter: self::Reporter>(
             OverlayOutcome::Materialized => {}
             OverlayOutcome::Rebuild(error) => {
                 tracing::warn!(
-                    target: "pacquet::build",
+                    target: "pnpm::build",
                     ?snapshot_key,
                     cache_key = key,
                     %error,
@@ -308,7 +308,7 @@ pub(super) fn upload_side_effects_cache(
         (upload, metadata),
     ) {
         tracing::warn!(
-            target: "pacquet::build",
+            target: "pnpm::build",
             ?err,
             dep_path = %snapshot_key,
             "side-effects cache upload failed; build proceeds",
@@ -353,7 +353,7 @@ pub(super) fn upload_and_publish(
         )
     {
         tracing::warn!(
-            target: "pacquet::build",
+            target: "pnpm::build",
             dep_path = %snapshot_key,
             %error,
             "remote side-effects publication failed; build proceeds",

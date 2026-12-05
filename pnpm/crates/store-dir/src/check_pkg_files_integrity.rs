@@ -252,7 +252,7 @@ pub fn defer_pkg_files_integrity(
             // would crash at import time; this `None` is a
             // pacquet-specific guardrail.
             tracing::debug!(
-                target: "pacquet::store_index",
+                target: "pnpm::store_index",
                 ?filename,
                 digest = %info.digest,
                 "malformed CAFS digest in store-index row; re-fetching",
@@ -307,7 +307,7 @@ pub fn side_effects_overlay(
 ) -> Option<SideEffectsOverlay> {
     if diff.is_empty() {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             cache_key,
             "side-effects row records no in-package change; dropping this cache_key entry entirely so the importer falls back to rebuild",
         );
@@ -352,7 +352,7 @@ fn restorable_overlay(cache_key: &str, overlay: SideEffectsOverlay) -> Option<Si
         return Some(overlay);
     }
     tracing::debug!(
-        target: "pacquet::store_index",
+        target: "pnpm::store_index",
         cache_key,
         "side-effects symlinks cannot be restored here; dropping this cache_key entry entirely so the importer falls back to rebuild",
     );
@@ -363,12 +363,12 @@ fn restorable_overlay(cache_key: &str, overlay: SideEffectsOverlay) -> Option<Si
 /// restored and its whole cache key must be dropped.
 fn overlay_symlink_target(cache_key: &str, filename: &str, cas_path: &Path) -> Option<String> {
     let target = read_recorded_symlink_target(filename, cas_path).unwrap_or_else(|error| {
-        tracing::debug!(target: "pacquet::store_index", ?error, ?cas_path, "failed to read a side-effects symlink target");
+        tracing::debug!(target: "pnpm::store_index", ?error, ?cas_path, "failed to read a side-effects symlink target");
         None
     });
     if target.is_none() {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             cache_key,
             "unrestorable symlink in side-effects `added` overlay; dropping this cache_key entry entirely so the importer falls back to rebuild",
@@ -391,7 +391,7 @@ fn overlay_path(
     // could otherwise escape the slot via a `..` or absolute `added` key.
     if !is_safe_overlay_path(filename) {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             cache_key,
             "unsafe path in side-effects `added` overlay; dropping this cache_key entry entirely so the importer falls back to rebuild",
@@ -405,7 +405,7 @@ fn overlay_path(
         // corruption: build skipped but a required artifact missing from
         // disk.
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             digest = %info.digest,
             cache_key,
@@ -467,7 +467,7 @@ fn verify_file(
 ) -> Option<Option<pnpm_fs::FileMode>> {
     let Some((is_modified, metadata)) = check_file(path, info.checked_at) else {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             ?path,
             "CAFS file missing or unreadable; re-fetching",
@@ -497,7 +497,7 @@ fn verify_modified_file(
     // without trying to delete a path that's already gone.
     let Some((is_modified, metadata)) = check_file(path, info.checked_at) else {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             ?path,
             "CAFS file disappeared between fast-path stat and lock acquisition; re-fetching",
@@ -515,7 +515,7 @@ fn verify_modified_file(
         // the caller re-fetches; see `scrub_directory_at_cafs_path` for
         // why nothing but a directory is removed here.
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?filename,
             ?path,
             expected_size = info.size,
@@ -529,7 +529,7 @@ fn verify_modified_file(
         return Some(pnpm_fs::file_mode::metadata_mode(&metadata));
     }
     tracing::debug!(
-        target: "pacquet::store_index",
+        target: "pnpm::store_index",
         ?filename,
         ?path,
         "CAFS file digest mismatch, read failure, or unknown algo; re-fetching",
@@ -596,7 +596,7 @@ fn scrub_directory_at_cafs_path(path: &Path) {
     };
     if let Err(error) = result {
         tracing::debug!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             ?path,
             ?scrub_path,
             ?error,

@@ -243,7 +243,7 @@ pub(crate) async fn wait_for_cached_tarball(
         CacheValue::Failed(cause) => return Err(sibling_fetch_failed(cause)),
     };
 
-    tracing::info!(target: "pacquet::download", package_url = ?package_url, "Wait for cache");
+    tracing::info!(target: "pnpm::download", package_url = ?package_url, "Wait for cache");
     loop {
         let notified = notify.notified();
         let mut notified = std::pin::pin!(notified);

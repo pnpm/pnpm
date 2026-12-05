@@ -293,7 +293,7 @@ impl<'install> DirCloneCache<'install> {
             return true;
         };
         tracing::debug!(
-            target: "pacquet::dir_clone_cache",
+            target: "pnpm::dir_clone_cache",
             package = %package_key,
             %error,
             "failed to materialize the canonical slot; falling back to the per-file import",
@@ -311,7 +311,7 @@ impl<'install> DirCloneCache<'install> {
     ) -> bool {
         let Err(error) = reflink_copy::reflink(canonical, save_path) else {
             tracing::trace!(
-                target: "pacquet::dir_clone_cache",
+                target: "pnpm::dir_clone_cache",
                 package = %package_key,
                 target_path = %save_path.display(),
                 "cloned the canonical slot",
@@ -322,7 +322,7 @@ impl<'install> DirCloneCache<'install> {
             self.disabled.store(true, Ordering::Relaxed);
         }
         tracing::debug!(
-            target: "pacquet::dir_clone_cache",
+            target: "pnpm::dir_clone_cache",
             package = %package_key,
             %error,
             "failed to clone the canonical slot; falling back to the per-file import",

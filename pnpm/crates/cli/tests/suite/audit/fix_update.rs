@@ -3,7 +3,7 @@ use super::{
     Path,
     advisory_response,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -20,9 +20,9 @@ fn audit_fix_update_re_resolves_only_vulnerable_versions() {
     let pnpr_url = npmrc_info.mock_instance.url();
 
     write_manifest(&workspace, ["2.0.0", "1.0.0", "3.0.0"]);
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     write_manifest(&workspace, ["^2.0.0", "^1.0.0", "^3.0.0"]);
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     let lockfile = read_lockfile(&workspace);
     eprintln!("LOCKFILE BEFORE AUDIT:\n{lockfile}");
     for locked in ["multi-version-a@2.0.0", "multi-version-a@1.0.0", "multi-version-b@3.0.0"] {
@@ -53,7 +53,7 @@ fn audit_fix_update_re_resolves_only_vulnerable_versions() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
     assert!(

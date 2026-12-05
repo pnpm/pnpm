@@ -2,7 +2,7 @@
 
 use crate::_utils::{
     gzipped_tarball,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -112,7 +112,7 @@ fn legacy_deploy_reports_no_unused_override() {
         .with_arg("install")
         .assert()
         .success();
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "deploy"])
         .assert()
         .success();

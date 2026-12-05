@@ -6,7 +6,7 @@ use super::{
     generate_lockfile,
     hoisted_dependencies,
     is_symlink_or_junction,
-    pacquet_in,
+    pnpm_in,
     write_manifest,
     write_workspace_yaml,
 };
@@ -90,7 +90,7 @@ fn root_direct_dependency_replaces_private_hoist() {
             (alias): "1.0.0",
         }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -356,7 +356,7 @@ fn hoist_pattern_mismatch_throws_against_existing_modules_yaml() {
         .success();
 
     write_workspace_yaml(&workspace, "");
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["add", "is-negative@1.0.0"])
         .assert()
         .failure();
@@ -389,7 +389,7 @@ fn hoist_pattern_undefined_throws_against_hoisted_modules_yaml() {
         .success();
 
     write_workspace_yaml(&workspace, "hoistPattern: []\n");
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["add", "is-negative@1.0.0"])
         .assert()
         .failure();
@@ -509,7 +509,7 @@ fn should_remove_aliased_hoisted_dependencies() {
         .with_args(["add", "@pnpm.e2e/pkg-with-1-aliased-dep@100.0.0"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/pkg-with-1-aliased-dep"])
         .assert()
         .success();
@@ -568,7 +568,7 @@ fn hoist_succeeds_when_node_modules_is_symlink() {
         "hoisted link should resolve inside the symlink target",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

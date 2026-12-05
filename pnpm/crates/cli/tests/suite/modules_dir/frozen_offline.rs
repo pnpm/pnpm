@@ -10,7 +10,7 @@ use super::{
 };
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use pnpm_testing_utils_registry::bin::{
@@ -109,7 +109,7 @@ fn install_with_external_modules(scenario: &Scenario<'_>, mode: InstallMode) {
         source,
         virtual_store,
     } = *scenario;
-    let mut command = pacquet_in(workspace).with_arg("install");
+    let mut command = pnpm_in(workspace).with_arg("install");
     match source {
         ModulesDirSource::WorkspaceYaml => {}
         ModulesDirSource::CliFlag => {

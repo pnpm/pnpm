@@ -124,7 +124,7 @@ fn expands_braced_parameter_expansions_in_scripts() {
 
     // The fallback is only reached when the variable is unset, so the host's
     // own environment must not decide it.
-    let without_the_var = _utils::pacquet_in(&workspace).without_env("MY_VAR");
+    let without_the_var = _utils::pnpm_in(&workspace).without_env("MY_VAR");
     without_the_var
         .with_arg("run")
         .with_arg("write-var")

@@ -415,7 +415,7 @@ impl CreatedSlots {
             Ok(()) => Self::Record,
             Err(error) => {
                 tracing::warn!(
-                    target: "pacquet::cargo",
+                    target: "pnpm::cargo",
                     ?error,
                     "Failed to register a Cargo workspace in the store; install continues",
                 );
@@ -434,7 +434,7 @@ impl CreatedSlots {
         for slot in slots.filter(|slot| !slot.exists()) {
             if let Err(error) = pnpm_store_dir::record_created_crate_slot(&slot) {
                 tracing::warn!(
-                    target: "pacquet::cargo",
+                    target: "pnpm::cargo",
                     ?error,
                     slot = %slot.display(),
                     "Failed to record a created Cargo package slot; install continues",

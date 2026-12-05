@@ -197,7 +197,7 @@ fn runtime_slot_lock(environments_dir: &Path, key: &str) -> Option<DirLock> {
         Ok(lock) => lock,
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::shim_dispatch",
+                target: "pnpm::shim_dispatch",
                 path = %lock_path.display(),
                 %error,
                 "could not lock the managed runtime slot; installing it privately",

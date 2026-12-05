@@ -57,7 +57,7 @@ pub(super) fn plan_eligible_roots(
         &setup.eligible_packages,
     );
     tracing::debug!(
-        target: "pacquet::install",
+        target: "pnpm::install",
         eligible_snapshots = roots.len(),
         "planned remote side-effects candidates",
     );
@@ -311,7 +311,7 @@ pub(super) async fn reuse_persisted_overlay(
         // either: the local build stands in for it.
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 package = %dependency_package(candidate).name,
                 %error,
                 "persisted remote side-effects artifact could not be checked",

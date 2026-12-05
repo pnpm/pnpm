@@ -193,7 +193,7 @@ impl HostDetection {
                 ..
             } => task.await.unwrap_or_else(|error| {
                 tracing::warn!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     ?error,
                     "host detection task failed; falling back to the synthetic host",
                 );

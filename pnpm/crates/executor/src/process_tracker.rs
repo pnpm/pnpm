@@ -161,7 +161,7 @@ impl ProcessTracker {
                 .map(|(&id, execution)| (id, execution.clone()))
                 .collect::<Vec<_>>();
             tracing::debug!(
-                target: "pacquet::process_tracker",
+                target: "pnpm::process_tracker",
                 executions = ?executions.iter().map(|(id, execution)| (id, execution.describe())).collect::<Vec<_>>(),
                 "cancel",
             );
@@ -195,7 +195,7 @@ impl ProcessTracker {
             // that a graceful stop would save.
             drop(state);
             tracing::debug!(
-                target: "pacquet::process_tracker",
+                target: "pnpm::process_tracker",
                 execution = execution.describe(),
                 "kill an execution registered after the cancellation",
             );
@@ -204,7 +204,7 @@ impl ProcessTracker {
         }
         let id = state.next_id;
         tracing::debug!(
-            target: "pacquet::process_tracker",
+            target: "pnpm::process_tracker",
             id,
             execution = execution.describe(),
             "register",
@@ -310,7 +310,7 @@ impl SpawnedChild<'_> {
     pub fn wait(&mut self) -> io::Result<crate::process::ExitStatus> {
         let status = self.child.wait()?;
         tracing::debug!(
-            target: "pacquet::process_tracker",
+            target: "pnpm::process_tracker",
             pid = self.child.id(),
             %status,
             relayed = self.relay.relayed(),
@@ -417,7 +417,7 @@ impl Drop for Registration<'_> {
         let Some(id) = self.id else { return };
         let mut state = self.tracker.state.lock().expect("process tracker lock is not poisoned");
         state.executions.remove(&id);
-        tracing::debug!(target: "pacquet::process_tracker", id, "deregister");
+        tracing::debug!(target: "pnpm::process_tracker", id, "deregister");
     }
 }
 

@@ -300,7 +300,7 @@ fn pacquet(workspace: &Path) -> Command {
 /// `pacquet` on a pseudo-terminal outside CI, where a person is there to
 /// answer for the run.
 #[cfg(unix)]
-fn pacquet_in_terminal(workspace: &Path) -> Command {
+fn pnpm_in_terminal(workspace: &Path) -> Command {
     let pacquet = pacquet(workspace);
     Command::new("python3")
         .with_env("CI", "false")
@@ -431,7 +431,7 @@ fn allow_builds_placeholder_does_not_block_commands() {
 #[test]
 fn install_scaffolds_an_allow_builds_entry_for_the_blocked_build() {
     let (harness, workspace) = workspace_with_unapproved_build();
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -445,7 +445,7 @@ fn install_scaffolds_an_allow_builds_entry_for_the_blocked_build() {
         "yaml: {yaml}",
     );
 
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -494,7 +494,7 @@ fn ci_install_on_a_terminal_does_not_scaffold_allow_builds() {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let before = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
 
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_env("CI", "true")
         .with_arg("install")
         .assert()
@@ -529,7 +529,7 @@ fn install_scaffolds_allow_builds_in_discovered_workspace_with_project_lockfiles
     )
     .expect("write project package.json");
 
-    pacquet_in_terminal(&project)
+    pnpm_in_terminal(&project)
         .with_arg("install")
         .assert()
         .success();
@@ -1125,7 +1125,7 @@ fn ignore_workspace_skips_the_allow_builds_scaffold() {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let before = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
 
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_arg("--ignore-workspace")
         // The run reads no workspace manifest, so the settings the
         // harness put there (the test store and cache, and the relaxed

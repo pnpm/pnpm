@@ -9,7 +9,7 @@ use crate::_utils;
 
 use _utils::{
     enable_gvs_in_workspace_yaml,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -390,7 +390,7 @@ fn newly_injected_workspace_dep_with_dedupe_off_replaces_recorded_link() {
     )
     .expect("rewrite packages/a/package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();

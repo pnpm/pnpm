@@ -20,7 +20,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -37,7 +37,7 @@ fn run_ping(workspace: &Path, auth_file: &Path, registry: Option<&str>) -> std::
     if !pkg_json.exists() {
         fs::write(pkg_json, "{}").expect("write package.json");
     }
-    let mut command = pacquet_at(workspace)
+    let mut command = pnpm_at(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("ping");
@@ -265,7 +265,7 @@ fn proxy_false_ignores_proxy_environment_variables() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     let dead_proxy = "http://0.0.0.0:1";
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("HTTP_PROXY", dead_proxy)
         .with_env("http_proxy", dead_proxy)
         .with_env("HTTPS_PROXY", dead_proxy)

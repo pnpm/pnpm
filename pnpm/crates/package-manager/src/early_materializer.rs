@@ -255,13 +255,13 @@ impl SlotJob {
         match outcome {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 package_url = %package_url,
                 %error,
                 "early materialization failed; the link phase retries the slot",
             ),
             Err(error) => tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 package_url = %package_url,
                 %error,
                 "early materialization task panicked; the link phase retries the slot",
@@ -323,7 +323,7 @@ fn early_link_pool() -> Option<&'static rayon::ThreadPool> {
             .build()
             .map_err(|error| {
                 tracing::warn!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     ?error,
                     "failed to build the early-materialization pool; falling back to the global rayon pool",
                 );

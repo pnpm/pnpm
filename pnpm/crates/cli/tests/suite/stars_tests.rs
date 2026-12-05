@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     let mut cmd = Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -46,7 +46,7 @@ fn configure(root: &Path, workspace: &Path, registry: &str, auth_token: Option<&
 fn stars_unauthorized_without_username() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = configure(root.path(), &workspace, "http://127.0.0.1:9/", None);
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -79,7 +79,7 @@ fn stars_returns_self_starred_packages_as_array() {
         .with_body(r#"["foo","bar","baz"]"#)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -116,7 +116,7 @@ fn stars_returns_self_starred_packages_as_object() {
         .with_body(r#"{"foo":"1.0.0","bar":"2.0.0"}"#)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -153,7 +153,7 @@ fn stars_self_empty_when_no_packages_are_starred() {
         .with_body(r"[]")
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -181,7 +181,7 @@ fn stars_lists_another_users_starred_packages() {
         .with_body(r#"["foo","bar"]"#)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -216,7 +216,7 @@ fn stars_other_user_falls_back_to_util_endpoint() {
         .with_body(r#"["foo"]"#)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -250,7 +250,7 @@ fn stars_user_not_found() {
         .expect_at_least(1)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -285,7 +285,7 @@ fn stars_other_user_401_falls_through_to_util_endpoint() {
         .with_body(r#"["foo"]"#)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")
@@ -319,7 +319,7 @@ fn stars_other_user_registry_error() {
         .expect_at_least(1)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("stars")

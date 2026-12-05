@@ -18,7 +18,7 @@ use std::{
 };
 
 /// A fresh `pacquet` command rooted at `workspace`.
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -97,7 +97,7 @@ fn dry_run_reports_added_dependency_without_touching_the_lockfile() {
     )
     .expect("rewrite package.json");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--dry-run"])
         .output()
         .expect("spawn pacquet");
@@ -143,7 +143,7 @@ fn dry_run_reports_no_changes_when_up_to_date() {
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--dry-run"])
         .output()
         .expect("spawn pacquet");

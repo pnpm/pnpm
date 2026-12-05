@@ -1609,7 +1609,7 @@ fn update_bumps_package_manager_and_non_downloaded_runtime_in_dev_engines() {
     let registry_flag = format!("--registry={server_url}/npm/");
     let auth_file_flag = format!("--npmrc-auth-file={}", workspace.join(".npmrc").display());
 
-    // In-range `pacquet update` bumps within `^10.0.0` and `^22.0.0`, and syncs `packageManager`.
+    // In-range `pnpm update` bumps within `^10.0.0` and `^22.0.0`, and syncs `packageManager`.
     pacquet(&workspace, ["update", &registry_flag, &auth_file_flag]).assert().success();
     let manifest: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(workspace.join("package.json")).unwrap()).unwrap();
@@ -1622,7 +1622,7 @@ fn update_bumps_package_manager_and_non_downloaded_runtime_in_dev_engines() {
         "lockfile should record updated pnpm pin in packageManagerDependencies:\n{lockfile}",
     );
 
-    // `pacquet update --latest` bumps across majors to 11.0.0 and 24.0.0.
+    // `pnpm update --latest` bumps across majors to 11.0.0 and 24.0.0.
     pacquet(&workspace, ["update", "--latest", &registry_flag, &auth_file_flag]).assert().success();
     let manifest: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(workspace.join("package.json")).unwrap()).unwrap();
@@ -1635,7 +1635,7 @@ fn update_bumps_package_manager_and_non_downloaded_runtime_in_dev_engines() {
         "lockfile should record latest pnpm pin in packageManagerDependencies:\n{lockfile}",
     );
 
-    // Explicit `pacquet update pnpm` selector skips pre-command PM enforcement and updates
+    // Explicit `pnpm update pnpm` selector skips pre-command PM enforcement and updates
     // `packageManager` and `engines.pnpm`.
     fs::write(
         workspace.join("package.json"),
@@ -1698,7 +1698,7 @@ fn update_bumps_cargo_dependencies() {
     )
     .unwrap();
 
-    // Default `pacquet update` updates within `^1.0.0` to `^1.2.0` and locks `1.2.0` without creating package.json.
+    // Default `pnpm update` updates within `^1.0.0` to `^1.2.0` and locks `1.2.0` without creating package.json.
     pacquet(&workspace, ["update", "--offline", "--lockfile-only"]).assert().success();
     let cargo_toml = fs::read_to_string(workspace.join("Cargo.toml")).unwrap();
     assert!(cargo_toml.contains(r#"foo = "^1.2.0""#), "{cargo_toml}");
@@ -1706,7 +1706,7 @@ fn update_bumps_cargo_dependencies() {
     assert!(cargo_lock.contains("name = \"foo\"\nversion = \"1.2.0\""), "{cargo_lock}");
     assert!(!workspace.join("package.json").exists());
 
-    // `pacquet update --latest crate:foo` updates across major to `^2.0.0` and locks `2.0.0`.
+    // `pnpm update --latest crate:foo` updates across major to `^2.0.0` and locks `2.0.0`.
     pacquet(&workspace, ["update", "--latest", "crate:foo", "--offline", "--lockfile-only"])
         .assert()
         .success();

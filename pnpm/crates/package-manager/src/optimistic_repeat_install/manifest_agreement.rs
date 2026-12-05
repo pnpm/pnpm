@@ -288,7 +288,7 @@ fn project_content_check(
         if is_outdated_linked_package(context, (root_dir, manifest), importer, &error) {
             return Err("a linked package is out of date");
         }
-        tracing::debug!(target: "pacquet::install", %error, importer_id, "repeat-install content check: manifest no longer satisfied");
+        tracing::debug!(target: "pnpm::install", %error, importer_id, "repeat-install content check: manifest no longer satisfied");
         return Err("a modified manifest is no longer satisfied by the lockfile");
     }
     let Some(importer) = importer else {

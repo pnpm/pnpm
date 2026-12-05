@@ -31,7 +31,7 @@ use std::{
 /// A fresh `pacquet` command rooted at `workspace`. `std::process::Command`
 /// isn't `Clone` and each invocation consumes the builder, so tests that
 /// run pacquet more than once rebuild it here.
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -109,7 +109,7 @@ fn writes_lockfile_without_downloading_or_linking() {
     );
 
     // Repeat run: still resolve-and-write only, nothing materialized.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -124,7 +124,7 @@ fn writes_lockfile_without_downloading_or_linking() {
 
     // A subsequent ordinary install materializes from the lockfile the
     // --lockfile-only run produced, proving it left a usable state.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -165,7 +165,7 @@ fn frozen_lockfile_only_rejects_a_drifted_setting() {
 
     append_workspace_yaml_key(&workspace, "autoInstallPeers", false);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
         .output()
         .expect("spawn pacquet install");
@@ -221,7 +221,7 @@ fn frozen_lockfile_only_rejects_a_stale_lockfile() {
     )
     .expect("rewrite package.json");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
         .output()
         .expect("spawn pacquet install");
@@ -275,7 +275,7 @@ fn frozen_lockfile_only_succeeds_without_materializing_when_fresh() {
     // Headless lockfile-only: lockfile matches the manifest, so the
     // freshness gate passes and the run returns after re-persisting the
     // lockfile, without creating node_modules or fetching a tarball.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
         .assert()
         .success();
@@ -413,7 +413,7 @@ fn lockfile_only_updates_importers_when_a_project_is_added() {
     )
     .expect("write project-2 package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -469,7 +469,7 @@ fn computes_the_integrity_of_an_unpinned_tarball() {
     )
     .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -486,7 +486,7 @@ fn computes_the_integrity_of_an_unpinned_tarball() {
     packument_mock.assert();
     tarball_mock.assert();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -533,7 +533,7 @@ fn strips_default_ports_from_registry_tarball_urls_in_lockfile() {
     )
     .expect("write package.json");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();

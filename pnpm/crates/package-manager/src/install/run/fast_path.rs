@@ -17,10 +17,10 @@ use pnpm_store_dir::StoreOperationLock;
 use std::path::Path;
 
 /// Take the store lock the install holds for its whole run, inside a
-/// `pacquet::install` span of its own: a lock another process holds is a
+/// `pnpm::install` span of its own: a lock another process holds is a
 /// wait nothing else reports.
 pub(super) fn lock_store(config: &Config) -> Result<StoreOperationLock, InstallError> {
-    let _span = tracing::debug_span!(target: "pacquet::install", "lock_store").entered();
+    let _span = tracing::debug_span!(target: "pnpm::install", "lock_store").entered();
     config.lock_store_for_use().map_err(InstallError::StoreLock)
 }
 
@@ -77,7 +77,7 @@ pub(super) fn repeat_install_verdict(
         repeat_install(&check.workspace, check.scope)
     {
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             reason,
             "repeat-install fast path skipped; running the full install",
         );
@@ -237,14 +237,14 @@ pub(crate) fn register_workspace_in_store(
     // workspace prefix).
     if let Err(error) = std::fs::create_dir_all(pnpm_store_dir::StoreDir::root(&config.store_dir)) {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to ensure store root exists before project registry write; install continues",
         );
     }
     if let Err(error) = pnpm_store_dir::register_project(&config.store_dir, workspace_root) {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to register workspace root in the store project registry; install continues",
         );
@@ -273,7 +273,7 @@ fn register_global_virtual_store_install(
     }
     if let Err(error) = registered {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to register workspace root in the frozen store's project registry; install continues",
         );

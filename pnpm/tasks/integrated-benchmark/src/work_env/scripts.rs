@@ -273,7 +273,7 @@ pub(super) fn write_bench_script(
         // pacquet/pnpr-only. This adds a small one-sided tracing + file-I/O
         // cost to pnpm comparisons, but keeps materialization regressions
         // visible in the benchmark report.
-        writeln!(file, r#"export TRACE="${{TRACE:-pacquet::install::phase=info}}""#).unwrap();
+        writeln!(file, r#"export TRACE="${{TRACE:-pnpm::install::phase=info}}""#).unwrap();
         writeln!(file, r#"export TRACE_FORMAT="${{TRACE_FORMAT:-json}}""#).unwrap();
         writeln!(
             file,

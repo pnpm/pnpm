@@ -273,7 +273,7 @@ fn remove_honors_the_bare_trust_lockfile_flag() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     set_minimum_release_age(&workspace, 60 * 24 * 365 * 100);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/foo"])
         .output()
         .expect("spawn pacquet remove");
@@ -288,7 +288,7 @@ fn remove_honors_the_bare_trust_lockfile_flag() {
         "a rejected removal must not touch the manifest",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/foo", "--trust-lockfile"])
         .output()
         .expect("spawn pacquet remove");
@@ -331,7 +331,7 @@ fn remove_honors_no_trust_lockfile_flag_overriding_workspace_config() {
     set_minimum_release_age(&workspace, 60 * 24 * 365 * 100);
     append_workspace_yaml_key(&workspace, "trustLockfile", true);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/foo", "--no-trust-lockfile"])
         .output()
         .expect("spawn pacquet remove");
@@ -346,7 +346,7 @@ fn remove_honors_no_trust_lockfile_flag_overriding_workspace_config() {
         "a rejected removal must not touch the manifest",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/foo"])
         .output()
         .expect("spawn pacquet remove");
@@ -602,14 +602,14 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
 
     let reg_a_arg = format!("--registry={}/", registry_a.url());
-    let first = pacquet_in(&workspace)
+    let first = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", &reg_a_arg])
         .output()
         .expect("first install");
     assert_success(&first);
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    let cached = pacquet_in(&workspace)
+    let cached = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", &reg_a_arg])
         .output()
         .expect("cached install");
@@ -617,7 +617,7 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
     meta_a.assert();
 
     let reg_b_arg = format!("--registry={}/", registry_b.url());
-    let changed_default = pacquet_in(&workspace)
+    let changed_default = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", &reg_b_arg])
         .output()
         .expect("install with changed default registry");
@@ -630,7 +630,7 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
 
     fs::write(workspace.join(".npmrc"), format!("@corp:registry={}/\n", registry_b.url()))
         .expect("write .npmrc");
-    let changed_scope = pacquet_in(&workspace)
+    let changed_scope = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", &reg_a_arg])
         .output()
         .expect("install with changed @corp scope registry");

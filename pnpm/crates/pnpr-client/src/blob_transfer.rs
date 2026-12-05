@@ -250,7 +250,7 @@ pub(crate) async fn write_blob(
     if written.is_err() {
         drop(file);
         if let Err(error) = tokio::fs::remove_file(destination).await {
-            tracing::debug!(target: "pacquet::artifacts", %error, "a refused blob was not removed");
+            tracing::debug!(target: "pnpm::artifacts", %error, "a refused blob was not removed");
         }
     }
     written

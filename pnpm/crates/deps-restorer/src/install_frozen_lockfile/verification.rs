@@ -82,7 +82,7 @@ pub(super) async fn load_custom_fetcher_session(
         .await
         .map_err(|err| {
             tracing::error!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 "Failed to get custom fetchers from pnpmfile: {err}",
             );
             InstallFrozenLockfileError::CustomFetcherHook(err)

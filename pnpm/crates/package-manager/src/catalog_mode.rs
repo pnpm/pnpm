@@ -172,7 +172,7 @@ fn decide_catalog_entry(
         alias: dep.alias.to_string(),
         bare_specifier: catalog_specifier.clone(),
     };
-    // The entry is compared against the specifier `pacquet add` was given
+    // The entry is compared against the specifier `pnpm add` was given
     // and repeated back in a mismatch error, never installed from, so it
     // reads best exactly as `pnpm-workspace.yaml` writes it.
     let entry = match resolve_from_catalog(catalogs, &wanted, CatalogAnchor::AsWritten) {

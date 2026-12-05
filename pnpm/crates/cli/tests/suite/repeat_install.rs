@@ -79,7 +79,7 @@ fn reinstalls_missing_packages_during_headless_install() {
     pnpm_fs::remove_dirent(&workspace.join("node_modules/is-positive"))
         .expect("remove the direct-dep link");
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=ndjson"])
         .assert()
         .success();
@@ -127,7 +127,7 @@ fn repeat_install_relinks_a_dangling_direct_dependency() {
     pnpm_fs::symlink_dir(&workspace.join("node_modules/.pnpm/is-positive@0.0.0"), &direct_link)
         .expect("point the direct-dep link at a missing target");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -172,7 +172,7 @@ fn repeat_install_does_not_rerun_a_failed_optional_build() {
         "the failed optional dependency must not stay linked",
     );
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run the repeat install");
@@ -263,7 +263,7 @@ fn repeat_install_keeps_the_built_and_patched_slots_it_leaves_in_place() {
     let built_witness = SameFileWitness::take(&built, root.path());
     let patched_witness = SameFileWitness::take(&patched, root.path());
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .with_env("PNPM_E2E_OUTSIDE_LOG", &log_env)
         .assert()
@@ -304,7 +304,7 @@ fn repeat_install_relinks_a_dangling_optional_dependency() {
     pnpm_fs::symlink_dir(&workspace.join("node_modules/.pnpm/is-positive@0.0.0"), &optional_link)
         .expect("point the optional link at a missing target");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -333,7 +333,7 @@ fn repeat_install_with_no_inner_lockfile_keeps_packages_usable() {
     fs::remove_file(workspace.join("node_modules/.pnpm/lock.yaml"))
         .expect("remove the inner lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -381,12 +381,12 @@ fn subdeps_updated_when_outer_lockfile_diverges_from_inner() {
     // one (and node_modules) still holds 100.0.0 while the outer now
     // records 100.1.0 for both the direct dep and the subdep edge.
     fs::write(workspace.join("package.json"), manifest("100.1.0")).expect("bump the pin");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -430,7 +430,7 @@ fn installing_non_prod_deps_then_all_deps() {
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--dev"])
         .assert()
         .success();
@@ -450,7 +450,7 @@ fn installing_non_prod_deps_then_all_deps() {
         });
     assert!(!has_is_positive, "the excluded prod dep must not enter the current lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -510,7 +510,7 @@ fn available_packages_used_when_node_modules_not_clean() {
         .to_string(),
     )
     .expect("extend package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -523,7 +523,7 @@ fn available_packages_used_when_node_modules_not_clean() {
         .join("pacquet-store");
     fs::remove_dir_all(&store_dir).expect("wipe the store");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -589,7 +589,7 @@ fn available_packages_are_relinked_during_forced_fresh_install() {
     );
     fs::remove_file(&foobarqar_manifest).expect("remove a file of the materialized package");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--force", "--reporter=ndjson"])
         .output()
         .expect("run pacquet");
@@ -645,7 +645,7 @@ fn available_packages_are_relinked_during_forced_install() {
         .to_string(),
     )
     .expect("extend package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -658,7 +658,7 @@ fn available_packages_are_relinked_during_forced_install() {
     );
     fs::remove_file(&foobarqar_manifest).expect("remove a file of the materialized package");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--force", "--reporter=ndjson"])
         .output()
         .expect("run pacquet");
@@ -744,7 +744,7 @@ fn forced_install_replaces_a_slot_the_completion_marker_still_vouches_for() {
 
     let (body, original) = plant_stale_bytes(&workspace, PKG_WITH_1_DEP_BODY);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--force"])
         .assert()
         .success();
@@ -798,7 +798,7 @@ fn forced_fresh_install_replaces_a_slot_the_completion_marker_still_vouches_for(
     )
     .expect("extend package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -851,7 +851,7 @@ fn forced_install_replaces_a_drifted_global_virtual_store_slot() {
     fs::remove_file(&body).expect("remove the materialized body");
     fs::write(&body, STALE_BYTES).expect("write stale bytes into the slot");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -962,7 +962,7 @@ fn a_directory_dependency_is_recopied_when_its_source_changes() {
     // The version is left alone so nothing in the lockfile changes and
     // only a re-copy of the source can surface the edit.
     write_local("second");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1037,7 +1037,7 @@ fn repeat_hoisted_install_with_workspace_member_deps_is_up_to_date() {
     let hoisted_manifest = install_hoisted_workspace_member(pacquet, &workspace);
     let hoisted_witness = SameFileWitness::take(&hoisted_manifest, root.path());
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1067,7 +1067,7 @@ fn repeat_frozen_hoisted_install_with_named_workspace_member_is_up_to_date() {
     let hoisted_manifest = install_hoisted_workspace_member(pacquet, &workspace);
     let hoisted_witness = SameFileWitness::take(&hoisted_manifest, root.path());
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=ndjson"])
         .assert()
         .success();
@@ -1115,7 +1115,7 @@ fn repeat_frozen_hoisted_install_with_root_workspace_dependency_is_up_to_date() 
         .to_string(),
     )
     .expect("write the root package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1125,7 +1125,7 @@ fn repeat_frozen_hoisted_install_with_root_workspace_dependency_is_up_to_date() 
     );
     let hoisted_witness = SameFileWitness::take(&hoisted_manifest, root.path());
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=ndjson"])
         .assert()
         .success();
@@ -1193,7 +1193,7 @@ fn repeat_hoisted_install_with_unchanged_local_tarball_is_up_to_date() {
         workspace.join("node_modules/@pnpm.e2e/dep-of-pkg-with-1-dep/package.json");
     let hoisted_witness = SameFileWitness::take(&hoisted_manifest, root.path());
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1249,7 +1249,7 @@ fn repeat_install_with_an_absolute_tarball_path_containing_parent_segments_is_up
         .assert()
         .success();
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1282,7 +1282,7 @@ fn repeat_hoisted_install_reports_nothing_broken() {
     fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
         .expect("remove the workspace state");
 
-    let second = pacquet_in(&workspace)
+    let second = pnpm_in(&workspace)
         .with_args(["install", "--reporter=ndjson"])
         .assert()
         .success();
@@ -1313,12 +1313,12 @@ fn install_then_change_setting(
     )
     .expect("write package.json");
     before(&workspace);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     change(&workspace);
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run the repeat install");
@@ -1397,7 +1397,7 @@ fn only_repeat_install_acts_on_trust_lockfile_drift() {
     });
     fs::write(&manifest_path, manifest.to_string()).expect("write package.json");
     append_workspace_yaml_key(&workspace, "trustLockfile", true);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1412,7 +1412,7 @@ fn only_repeat_install_acts_on_trust_lockfile_drift() {
 
     manifest["description"] = serde_json::json!("edited");
     fs::write(&manifest_path, manifest.to_string()).expect("edit package.json");
-    let run = pacquet_in(&workspace)
+    let run = pnpm_in(&workspace)
         .with_args(["--config.verify-deps-before-run=error", "run", "hello"])
         .output()
         .expect("run the script");
@@ -1423,7 +1423,7 @@ fn only_repeat_install_acts_on_trust_lockfile_drift() {
     assert_eq!(refreshed.settings.trust_lockfile, Some(true));
     assert_ne!(original.validation.unwrap().manifests, refreshed.validation.unwrap().manifests);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--reporter=ndjson"])
         .output()
         .expect("run the repeat install");

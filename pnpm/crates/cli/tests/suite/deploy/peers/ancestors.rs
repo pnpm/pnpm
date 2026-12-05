@@ -7,7 +7,7 @@ use super::{
     Lockfile,
     PkgName,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_ambiguous_peer_workspace,
     write_peer_workspace,
     write_project,
@@ -34,7 +34,7 @@ fn shared_lockfile_deploy_binds_a_linked_peer_to_the_version_its_parent_provides
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -80,7 +80,7 @@ fn shared_lockfile_deploy_binds_a_workspace_protocol_peer_to_the_workspace_proje
     let dev_version = &lib_importer.dev_dependencies.as_ref().unwrap()[&peer_a].version;
     assert_eq!(dev_version.to_string(), "link:../peer-a");
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -147,7 +147,7 @@ fn shared_lockfile_deploy_binds_a_workspace_protocol_peer_to_the_registry_copy_i
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -203,7 +203,7 @@ fn shared_lockfile_deploy_binds_an_aliased_peer_to_what_its_parent_provides() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -257,7 +257,7 @@ fn shared_lockfile_deploy_binds_a_linked_peer_to_what_an_ancestor_provides() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -325,7 +325,7 @@ fn shared_lockfile_deploy_refuses_a_peer_its_parents_provide_as_different_packag
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .output()
@@ -396,7 +396,7 @@ fn shared_lockfile_deploy_does_not_treat_a_peer_consumer_as_a_parent() {
         "the source lockfile should record lib as a dependency of consumer",
     );
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -440,7 +440,7 @@ fn shared_lockfile_deploy_keeps_an_auto_installed_workspace_protocol_peer() {
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -546,7 +546,7 @@ fn shared_lockfile_deploy_binds_to_a_parent_that_also_declares_the_linked_packag
         .assert()
         .success();
     let deploy_dir = fs::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()

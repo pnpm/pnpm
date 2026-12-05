@@ -7,7 +7,7 @@ use _utils::{
     append_workspace_yaml_key,
     assert_success,
     ndjson_records,
-    pacquet_in,
+    pnpm_in,
 };
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -118,7 +118,7 @@ fn a_removed_link_dependency_is_reported() {
         let linked_before = is_linked(&link);
 
         write_root_manifest(workspace, &json!({}));
-        let records = install(pacquet_in(workspace));
+        let records = install(pnpm_in(workspace));
         LinkRemoval {
             linked_before,
             present_after: fs::symlink_metadata(&link).is_ok(),
@@ -169,7 +169,7 @@ fn remove_a_link_dependency_with_a_malformed_manifest(bins: LinkedBins) {
         fs::write(workspace.join("lib/package.json"), "{").expect("break the manifest");
 
         write_root_manifest(workspace, &json!({}));
-        let records = install(pacquet_in(workspace));
+        let records = install(pnpm_in(workspace));
         MalformedManifestRemoval {
             has_bins_dir,
             present_after: fs::symlink_metadata(workspace.join("node_modules/lib")).is_ok(),
@@ -216,7 +216,7 @@ fn dedupe_a_project_link_under_another_spelling(pacquet: Command, workspace: &Pa
     let linked_before = is_linked(&app_link);
 
     write_root_manifest(workspace, &json!({ "shared": "link:packages/shared" }));
-    let records = install(pacquet_in(workspace));
+    let records = install(pnpm_in(workspace));
     LinkRemoval {
         linked_before,
         present_after: fs::symlink_metadata(&app_link).is_ok(),
@@ -250,7 +250,7 @@ fn a_deduped_link_is_reported_once() {
             workspace,
             &json!({ "shared": "link:packages/shared", "other": "link:other" }),
         );
-        removals(&install(pacquet_in(workspace)))
+        removals(&install(pnpm_in(workspace)))
     });
     dbg!(&observed);
     for (linker, removals) in observed {
@@ -278,7 +278,7 @@ fn a_project_link_spelled_like_the_roots_to_another_dir_is_kept() {
         // A second install with a change to make, so it runs the prune.
         write_json(&workspace.join("other/package.json"), &json!({ "name": "other" }));
         write_root_manifest(workspace, &json!({ "x": "link:vendor/x", "other": "link:other" }));
-        let records = install(pacquet_in(workspace));
+        let records = install(pnpm_in(workspace));
         let app_link = workspace.join("packages/app/node_modules/x");
         let target_name = fs::read_to_string(app_link.join("package.json"))
             .ok()

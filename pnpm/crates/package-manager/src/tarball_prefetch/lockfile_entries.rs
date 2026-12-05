@@ -191,7 +191,7 @@ pub(super) fn registry_entries(
             Ok(Some(entry)) => pending.push(entry),
             Ok(None) => {}
             Err(error) => tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 %package_key,
                 ?error,
                 "skipping the tarball prefetch of an unfetchable registry entry",

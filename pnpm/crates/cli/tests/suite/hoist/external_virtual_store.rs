@@ -1,5 +1,5 @@
 use super::{
-    pacquet_in,
+    pnpm_in,
     write_manifest,
     write_workspace_yaml,
 };
@@ -56,7 +56,7 @@ fn external_virtual_store_packages_resolve_root_dependencies() {
     assert_resolution();
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove project modules");
     fs::remove_dir_all(workspace.join("../external-store")).expect("remove virtual store");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

@@ -148,11 +148,11 @@ impl CoveredProjects {
 /// [`crate::Install::run`] does.
 ///
 /// `Err` carries the reason the shortcut was not taken, for the
-/// `pacquet::install` trace. Failures deliberately collapse into it: the
+/// `pnpm::install` trace. Failures deliberately collapse into it: the
 /// caller falls through to the full install path, which reproduces the
 /// failure with its established error shape.
 ///
-/// The phases that read the project tree run inside `pacquet::install`
+/// The phases that read the project tree run inside `pnpm::install`
 /// spans, so a trace of a slow up-to-date install shows which of them took
 /// the time.
 pub fn install_already_up_to_date(
@@ -268,7 +268,7 @@ fn check_fast_path_repeat_install(
     context: &FastPathContext<'_>,
     projects: FastPathProjects<'_>,
 ) -> Result<(), &'static str> {
-    let _span = tracing::debug_span!(target: "pacquet::install", "check_repeat_install").entered();
+    let _span = tracing::debug_span!(target: "pnpm::install", "check_repeat_install").entered();
     let project_manifests = match projects.recorded_digests {
         Some(digests) => crate::DeclaredManifests::with_stand_ins(projects.manifests, digests),
         None => crate::DeclaredManifests::new(projects.manifests),
@@ -304,7 +304,7 @@ fn check_fast_path_repeat_install(
 /// `register_workspace_in_store` span.
 fn register_fast_path_workspace(config: &Config, lockfile_root: &Path) -> Result<(), &'static str> {
     let _span =
-        tracing::debug_span!(target: "pacquet::install", "register_workspace_in_store").entered();
+        tracing::debug_span!(target: "pnpm::install", "register_workspace_in_store").entered();
     register_workspace_in_store(config, lockfile_root)
         .map_err(|_| "the workspace cannot be registered in the store")
 }

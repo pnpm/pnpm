@@ -343,7 +343,7 @@ fn a_forced_install_does_not_revert_a_built_package_under_the_global_virtual_sto
         "the postinstall must run on the first install",
     );
 
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -390,7 +390,7 @@ fn a_forced_install_leaves_no_build_marker_behind_under_the_global_virtual_store
         .success();
     assert!(!marker.exists(), "a completed build must not leave the marker behind");
 
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -402,7 +402,7 @@ fn a_forced_install_leaves_no_build_marker_behind_under_the_global_virtual_store
     );
     assert!(!marker.exists(), "the restored build must not leave the forced import's marker");
 
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();

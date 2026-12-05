@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -32,7 +32,7 @@ fn assert_deployed_workspace_dependency_is_a_copy(node_linker: &str) {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();

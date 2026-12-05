@@ -765,7 +765,7 @@ fn injected_copy_gets_the_output_of_the_prepare_script_run_by_install() {
     for dir in ["node_modules", "project-1/dist", "project-2/node_modules"] {
         fs::remove_dir_all(workspace.join(dir)).expect("clean the install");
     }
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -982,7 +982,7 @@ fn assert_frozen_install_accepts_a_publish_directory_declared_as(spec: &str) {
     for dir in ["node_modules", "project-1/node_modules", "project-2/node_modules"] {
         let _ = fs::remove_dir_all(workspace.join(dir));
     }
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1030,7 +1030,7 @@ fn injected_copy_of_a_package_that_publishes_from_a_directory_gets_the_prepare_o
     for dir in ["node_modules", "project-1/dist", "project-2/node_modules"] {
         fs::remove_dir_all(workspace.join(dir)).expect("clean the install");
     }
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1070,7 +1070,7 @@ fn hoisted_reinstall_keeps_the_injected_copy_while_the_publish_directory_is_miss
 
     fs::remove_dir_all(workspace.join("project-1/dist")).expect("remove the publish directory");
     fs::write(workspace.join("project-1/build.cjs"), "").expect("stop prepare from building");
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1346,7 +1346,7 @@ fn assert_frozen_install_accepts_injected_optional_peer(declared_range: bool) {
                 })
         });
     assert!(has_sibling_optional_peer, "lib's optional peer must link to its sibling:\n{lockfile}");
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -1366,7 +1366,7 @@ fn assert_frozen_install_accepts_injected_optional_peer(declared_range: bool) {
     lib["peerDependenciesMeta"][peer_name]["optional"] = serde_json::json!(false);
     fs::write(workspace.join("lib/package.json"), lib.to_string())
         .expect("change the optional peer declaration");
-    let output = crate::_utils::pacquet_in(&workspace)
+    let output = crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .output()
         .expect("run frozen install after manifest change");
@@ -1441,7 +1441,7 @@ fn assert_frozen_install_accepts_an_injected_project(project_1: &serde_json::Val
     for dir in ["node_modules", "project-2/node_modules"] {
         let _ = fs::remove_dir_all(workspace.join(dir));
     }
-    crate::_utils::pacquet_in(&workspace)
+    crate::_utils::pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

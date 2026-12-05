@@ -419,7 +419,7 @@ where
         frontier = settle_level(ctx, seeded)?;
         level += 1;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "resolve_level",
             level,
             parents = frontier_len,

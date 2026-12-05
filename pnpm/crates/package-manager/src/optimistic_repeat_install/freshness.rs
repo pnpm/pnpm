@@ -500,12 +500,12 @@ fn write_state(
     // `tracing` takes the target as a literal.
     match policy.gate {
         Gate::Install => tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?error,
             "Failed to refresh the workspace state after the repeat-install content check",
         ),
         Gate::Run => tracing::warn!(
-            target: "pacquet::run",
+            target: "pnpm::run",
             ?error,
             "Failed to refresh the workspace state after the verify-deps-before-run content check",
         ),

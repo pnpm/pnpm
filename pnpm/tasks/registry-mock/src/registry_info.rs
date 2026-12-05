@@ -52,7 +52,7 @@ pub struct PreparedRegistryInfo {
 impl PreparedRegistryInfo {
     fn path() -> &'static Path {
         static PATH: LazyLock<PathBuf> =
-            LazyLock::new(|| temp_dir().join("pacquet-registry-mock-prepared-registry-info.json"));
+            LazyLock::new(|| temp_dir().join("pnpm-registry-mock-prepared-registry-info.json"));
         PATH.as_path()
     }
 

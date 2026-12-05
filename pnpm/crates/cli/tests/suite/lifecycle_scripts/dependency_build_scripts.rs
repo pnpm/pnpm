@@ -4,7 +4,7 @@ use super::{
         assert_success,
         enable_gvs_in_workspace_yaml,
         ndjson_records,
-        pacquet_in,
+        pnpm_in,
     },
     workspace_yaml::{
         allow_builds,
@@ -533,7 +533,7 @@ fn bins_linked_even_if_scripts_ignored() {
     fs::remove_dir_all(&node_modules).expect("remove node_modules");
 
     eprintln!("Running pacquet install --frozen-lockfile...");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -604,7 +604,7 @@ fn selectively_ignore_scripts_by_allow_builds() {
     eprintln!("Deleting node_modules for frozen reinstall...");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -682,7 +682,7 @@ fn selectively_allow_scripts_by_allow_builds() {
         ],
     );
 
-    let frozen_output = pacquet_in(&workspace)
+    let frozen_output = pnpm_in(&workspace)
         .with_args(["--reporter=ndjson", "install", "--frozen-lockfile"])
         .output()
         .expect("run pacquet install --frozen-lockfile");
@@ -763,7 +763,7 @@ fn selectively_allow_scripts_by_allow_builds_exact_versions() {
         ],
     );
 
-    let frozen_output = pacquet_in(&workspace)
+    let frozen_output = pnpm_in(&workspace)
         .with_args(["--reporter=ndjson", "install", "--frozen-lockfile"])
         .output()
         .expect("run pacquet install --frozen-lockfile");
@@ -1046,7 +1046,7 @@ fn install_runs_scripts_with_allow_build_flag() {
     );
 
     // Subsequent frozen install should succeed because package is in allowBuilds
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .with_arg(format!("--registry={registry}"))
         .assert()
@@ -1137,7 +1137,7 @@ fn install_allows_and_runs_scripts_on_subsequent_install() {
     );
 
     // Second install with --allow-build: should recognize allow-build changed and run scripts
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--allow-build=@pnpm.e2e/pre-and-postinstall-scripts-example"])
         .with_arg(format!("--registry={registry}"))
         .assert()
@@ -1175,7 +1175,7 @@ fn gypfile_false_keeps_a_dependency_off_the_build_gate() {
     fs::write(workspace.join("package.json"), package_json.to_string())
         .expect("write package.json");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--reporter=ndjson", "install"])
         .output()
         .expect("run pacquet install");

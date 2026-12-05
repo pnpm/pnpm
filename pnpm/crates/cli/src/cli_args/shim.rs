@@ -233,7 +233,7 @@ pub(crate) async fn add_shims(
             return Err(ShimError::ShimsDisabled.into());
         }
     }
-    // The global bin directory is `pacquet setup`'s to create, and a shim can
+    // The global bin directory is `pnpm setup`'s to create, and a shim can
     // be the first thing that ever goes in it.
     fs::create_dir_all(bin_dir)
         .into_diagnostic()
@@ -252,7 +252,7 @@ pub(crate) async fn add_shims(
     for (package, bins) in bins_by_package {
         // A bin already in the global bin directory belongs to something
         // else, a globally installed package, or another shim. Replacing
-        // it would take a working command away, and `pacquet shim rm` would
+        // it would take a working command away, and `pnpm shim rm` would
         // then delete it rather than give it back.
         if let Some(bin) = bins.iter().find(|bin| taken_by_another(bin_dir, bin, package)) {
             return Err(

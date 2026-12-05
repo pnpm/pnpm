@@ -4,7 +4,7 @@
 
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
 };
 use assert_cmd::prelude::*;
@@ -138,7 +138,7 @@ fn plain_scoped_range_and_prefixed_range_share_one_key_with_named_registries() {
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -151,7 +151,7 @@ fn plain_scoped_range_and_prefixed_range_share_one_key_with_named_registries() {
         ("work:^100.0.0".to_string(), "work:100.1.0".to_string()),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -175,7 +175,7 @@ fn plain_scoped_range_and_prefixed_range_share_one_key_with_registry_declaration
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -184,7 +184,7 @@ fn plain_scoped_range_and_prefixed_range_share_one_key_with_registry_declaration
     let lockfile = lockfile(&workspace);
     assert_eq!(package_keys(&lockfile, PARENT), ["@pnpm.e2e/foobar@work:100.0.0"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -215,7 +215,7 @@ fn same_version_from_two_registries_keeps_separate_keys() {
         r#"{ "@pnpm.e2e/foo": "work:100.1.0", "foo-plain": "npm:@pnpm.e2e/foo@100.1.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -240,7 +240,7 @@ fn entries_keyed_by_another_prefix_of_the_registry_are_re_keyed() {
     append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ zeta: '{registry}' }}"));
     append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foobar": "zeta:100.0.0" }"#);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -254,7 +254,7 @@ fn entries_keyed_by_another_prefix_of_the_registry_are_re_keyed() {
             &format!("zeta: '{registry}', work: '{registry}'"),
         );
     fs::write(&workspace_yaml, declared).expect("write pnpm-workspace.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -289,7 +289,7 @@ fn several_prefixes_for_one_registry_key_by_the_smallest() {
         r#"{ "@pnpm.e2e/foobar": "zeta:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -303,11 +303,11 @@ fn several_prefixes_for_one_registry_key_by_the_smallest() {
     );
     let written = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -367,14 +367,14 @@ fn frozen_install_keeps_an_older_duplicate_and_a_resolving_install_merges_it() {
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     duplicate_child_under_plain_key(&workspace, "100.1.0");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -385,7 +385,7 @@ fn frozen_install_keeps_an_older_duplicate_and_a_resolving_install_merges_it() {
     );
     assert_eq!(virtual_store_copies(&workspace, CHILD).len(), 2);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -422,17 +422,17 @@ fn inspection_commands_read_the_merged_keys() {
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["dedupe", "--check"])
         .assert()
         .success();
 
-    let outdated = pacquet_in(&workspace)
+    let outdated = pnpm_in(&workspace)
         .with_args(["outdated", "--json"])
         .output()
         .expect("run outdated");
@@ -442,7 +442,7 @@ fn inspection_commands_read_the_merged_keys() {
         String::from_utf8_lossy(&outdated.stderr),
     );
 
-    let licenses = pacquet_in(&workspace)
+    let licenses = pnpm_in(&workspace)
         .with_args(["licenses", "list", "--json"])
         .output()
         .expect("run licenses");
@@ -465,7 +465,7 @@ fn inspection_commands_read_the_merged_keys() {
     assert_eq!(foo_records[0]["versions"], serde_json::json!(["100.1.0"]));
     assert_eq!(foo_records[0]["registryName"], "work");
 
-    let sbom = pacquet_in(&workspace)
+    let sbom = pnpm_in(&workspace)
         .with_args(["sbom", "--sbom-format", "cyclonedx"])
         .output()
         .expect("run sbom");
@@ -523,7 +523,7 @@ fn a_resolving_install_re_keys_without_bumping_the_pinned_version() {
     append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
     append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foo": "work:100.0.0" }"#);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -531,7 +531,7 @@ fn a_resolving_install_re_keys_without_bumping_the_pinned_version() {
     widen_root_child_to_a_plain_pin(&workspace, "100.0.0");
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foo": "work:^100.0.0" }"#);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -557,14 +557,14 @@ fn a_resolving_install_re_keys_a_transitive_pin_without_bumping_it() {
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:100.0.0" }"#,
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert_single_child_copy(&workspace, "@pnpm.e2e/foo@work:100.0.0");
     duplicate_child_under_plain_key(&workspace, "100.0.0");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -590,7 +590,7 @@ fn jsr_specifiers_share_the_key_of_the_registry_prefix() {
         r#"{ "@pnpm-e2e/bar": "jsr:@pnpm-e2e/bar@2.0.0", "bar-work": "work:@jsr/pnpm-e2e__bar@2.0.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -618,14 +618,14 @@ fn frozen_reinstall_accepts_a_registry_qualified_child_of_a_local_directory_depe
     .expect("write local/package.json");
     write_manifest(&workspace, r#"{ "local": "file:./local" }"#);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(package_keys(&lockfile(&workspace), CHILD), ["@pnpm.e2e/foo@work:100.1.0"]);
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -648,7 +648,7 @@ fn a_prefix_of_the_default_registry_keeps_plain_keys() {
     );
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foobar": "100.0.0" }"#);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -673,7 +673,7 @@ fn a_prefixed_specifier_of_the_default_registry_shares_the_plain_key() {
         r#"{ "@pnpm.e2e/foobar": "100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -686,7 +686,7 @@ fn a_prefixed_specifier_of_the_default_registry_shares_the_plain_key() {
         ("work:^100.0.0".to_string(), "100.1.0".to_string()),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -706,7 +706,7 @@ fn keys_qualified_by_a_prefix_of_the_default_registry_are_re_keyed() {
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -720,7 +720,7 @@ fn keys_qualified_by_a_prefix_of_the_default_registry_are_re_keyed() {
     fs::write(&lockfile_path, &qualified).expect("write lockfile");
     assert_eq!(package_keys(&lockfile(&workspace), CHILD), ["@pnpm.e2e/foo@work:100.1.0"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -742,7 +742,7 @@ fn moving_the_default_registry_onto_a_prefix_re_keys_its_packages() {
     append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
     append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foobar": "work:100.0.0" }"#);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -752,7 +752,7 @@ fn moving_the_default_registry_onto_a_prefix_re_keys_its_packages() {
         .expect("read pnpm-workspace.yaml")
         .replace(&default_registry(&anchor), registry);
     fs::write(&workspace_yaml, moved).expect("write pnpm-workspace.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();

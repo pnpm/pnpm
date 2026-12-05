@@ -423,7 +423,7 @@ fn missing_directory(
             let prefix = opts.project_dir.display();
             let fetch_spec = spec.fetch_spec.display();
             tracing::warn!(
-                target: "pacquet::resolving-local-resolver",
+                target: "pnpm::resolving-local-resolver",
                 prefix = %prefix,
                 "Installing a dependency from a non-existent directory: {fetch_spec}",
             );

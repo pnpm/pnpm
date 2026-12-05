@@ -714,7 +714,7 @@ fn report_peer_issues(
     }
     for (importer_id, issues) in issues_by_importer {
         tracing::warn!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             importer_id = %importer_id,
             missing = issues.missing.len(),
             bad = issues.bad.len(),

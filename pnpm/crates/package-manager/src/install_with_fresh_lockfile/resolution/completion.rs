@@ -147,7 +147,7 @@ pub(super) fn report_resolve_phase(
     importer_count: usize,
 ) {
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "resolve_workspace",
         elapsed_ms = started.elapsed().as_millis() as u64,
         importers = importer_count,

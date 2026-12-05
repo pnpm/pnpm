@@ -176,7 +176,7 @@ impl<'a> OnDiskInputs<'a> {
         .await
         .map_err(InstallWithFreshLockfileError::CreateVirtualStore)?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "create_virtual_store",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",
@@ -394,7 +394,7 @@ pub(super) async fn finish_early_materialization<Reporter: self::Reporter + 'sta
     )
     .await;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "early_materialization",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         materialized,

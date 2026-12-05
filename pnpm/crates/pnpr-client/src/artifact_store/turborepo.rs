@@ -336,7 +336,7 @@ fn successful_lookups(
         return Err(failures.swap_remove(0));
     }
     for error in failures {
-        tracing::debug!(target: "pacquet::artifacts", %error, "remote cache lookup failed");
+        tracing::debug!(target: "pnpm::artifacts", %error, "remote cache lookup failed");
     }
     Ok(found)
 }

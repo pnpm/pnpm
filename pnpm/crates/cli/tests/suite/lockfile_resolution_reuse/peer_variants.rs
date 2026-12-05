@@ -3,7 +3,7 @@ use super::{
     CommandExtra,
     CommandTempCwd,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -31,7 +31,7 @@ fn promoting_a_peer_suffixed_transitive_dependency_resolves_its_importer_edge() 
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -56,7 +56,7 @@ fn promoting_a_peer_suffixed_transitive_dependency_resolves_its_importer_edge() 
     dependencies["@pnpm.e2e/abc"] = "1.0.0".into();
     fs::write(&manifest_path, serde_json::json!({ "dependencies": dependencies }).to_string())
         .expect("promote abc to a direct dependency");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -129,7 +129,7 @@ fn a_new_workspace_member_links_a_dependency_locked_only_as_a_peer_variant() {
             .to_string(),
     )
     .expect("write the member package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -148,7 +148,7 @@ fn a_new_workspace_member_links_a_dependency_locked_only_as_a_peer_variant() {
         .to_string(),
     )
     .expect("write the new member package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

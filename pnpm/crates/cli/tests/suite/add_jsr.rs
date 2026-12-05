@@ -5,7 +5,7 @@ use crate::_utils;
 
 use _utils::{
     dependency_spec,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
 };
 use assert_cmd::prelude::*;
@@ -59,7 +59,7 @@ fn root_dependency<'a>(lockfile: &'a Lockfile, alias: &str) -> &'a ResolvedDepen
 fn add_saves_a_jsr_selector_under_its_jsr_name() {
     let (root, workspace, anchor) = setup();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "jsr:@pnpm-e2e/bar"])
         .assert()
         .success();
@@ -81,7 +81,7 @@ fn add_saves_a_jsr_selector_under_its_jsr_name() {
 fn add_keeps_the_range_operator_a_jsr_selector_asks_for() {
     let (root, workspace, anchor) = setup();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "jsr:@pnpm-e2e/bar@1.0"])
         .assert()
         .success();
@@ -107,7 +107,7 @@ fn add_resolves_a_versionless_jsr_selector_to_the_configured_tag() {
     anchor.set_dist_tag("@jsr/pnpm-e2e__bar", "1.0.0", "dev");
     _utils::append_workspace_yaml_key(&workspace, "tag", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "jsr:@pnpm-e2e/bar", "--lockfile-only"])
         .assert()
         .success();

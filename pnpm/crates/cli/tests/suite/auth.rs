@@ -14,7 +14,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -30,7 +30,7 @@ fn write_project_config(root: &Path, workspace: &Path, registry: &str, credentia
 }
 
 fn install_command(workspace: &Path, root: &Path) -> Command {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_env("XDG_CONFIG_HOME", root.join("xdg"))
         .with_env("NO_PROXY", "127.0.0.1,localhost")
         .with_env("no_proxy", "127.0.0.1,localhost")

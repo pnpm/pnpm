@@ -35,7 +35,7 @@ fn add_fails_under_strict_dep_builds_when_a_build_is_ignored() {
 
     // No `allowBuilds` and `strictDepBuilds` defaults to true, so the
     // blocked build must fail the install with a non-zero exit, like
-    // `pacquet add`.
+    // `pnpm add`.
     let output = pacquet
         .with_args(["add", "@pnpm.e2e/pre-and-postinstall-scripts-example@1.0.0"])
         .output()

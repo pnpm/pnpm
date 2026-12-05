@@ -88,7 +88,7 @@ impl GitHostedTarballFetcher<'_> {
 
         if prepared.ignored_build {
             tracing::warn!(
-                target: "pacquet::git_hosted_tarball_fetcher",
+                target: "pnpm::git_hosted_tarball_fetcher",
                 package_id = %self.package_id,
                 "the git-hosted tarball package has to be built but the build scripts were ignored",
             );

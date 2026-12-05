@@ -428,7 +428,7 @@ impl PlacedPackage {
         }
         if let Err(error) = pnpm_fs::remove_dir_all_with_retry(&replaced) {
             tracing::warn!(
-                target: "pacquet::build",
+                target: "pnpm::build",
                 ?error,
                 path = %replaced.display(),
                 "failed to remove a replaced package directory",
@@ -442,7 +442,7 @@ impl PlacedPackage {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => tracing::warn!(
-                target: "pacquet::build",
+                target: "pnpm::build",
                 ?error,
                 path = %self.staging.display(),
                 "failed to remove a staged package",

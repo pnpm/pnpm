@@ -209,7 +209,7 @@ fn cas_write_pool() -> Option<&'static rayon::ThreadPool> {
             .build()
             .map_err(|error| {
                 tracing::warn!(
-                    target: "pacquet::download",
+                    target: "pnpm::download",
                     ?error,
                     "failed to build the dedicated CAS-write pool; falling back to the global rayon pool",
                 );
@@ -382,7 +382,7 @@ impl<'a> IngestTarballToStore<'a> {
         progress_key: Option<(&SharedReportedProgressKeys, &str)>,
     ) -> Arc<CachedTarball> {
         tracing::info!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             package_url = ?self.package.url,
             package_id = ?self.package.id,
             "Reusing prefetched CAFS entry, skipping download (warm-cache fast path)",

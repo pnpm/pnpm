@@ -149,13 +149,13 @@ TRACE=pnpm_tarball just cli add fastify
 ```
 
 An install that reports "Already up to date" slowly, or runs in full when
-nothing changed, explains itself under the `pacquet::install` target: why the
+nothing changed, explains itself under the `pnpm::install` target: why the
 repeat-install fast path was not taken, and how long loading the config,
 discovering the workspace projects, the up-to-date check, and the store
 registration took.
 
 ```sh
-TRACE='pacquet::install=debug' just cli install
+TRACE='pnpm::install=debug' just cli install
 ```
 
 ## Testing

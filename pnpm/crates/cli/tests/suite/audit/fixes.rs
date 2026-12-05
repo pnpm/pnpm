@@ -7,7 +7,7 @@ use super::{
     audit_config_ignore_ghsas,
     audit_mock,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     set_minimum_release_age,
     stderr,
     stdout,
@@ -334,7 +334,7 @@ fn audit_fix_override_writes_age_exclude_when_patched_version_is_within_the_wind
         "minimumReleaseAge: 10000000\nminimumReleaseAgeExclude: [existing@1.0.0]\n",
     );
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "--no-add-release-age-exclusions"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "--no-add-release-age-exclusions"])
         .output()
         .expect("run audit without adding age exclusions");
     assert_success(&output);
@@ -1056,7 +1056,7 @@ fn audit_fix_update_moves_to_a_non_vulnerable_version() {
 
     // Install against the pnpr fixture registry (the default registry the
     // harness wrote). The highest in-range version, 2.0.1, is installed.
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     assert!(
         workspace
             .join("node_modules/.pnpm")
@@ -1093,7 +1093,7 @@ fn audit_fix_update_moves_to_a_non_vulnerable_version() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 
@@ -1138,7 +1138,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let age =
         u64::try_from((jiff::Timestamp::now().as_second() - cutoff.as_second()) / 60).unwrap();
     set_minimum_release_age(&workspace, age);
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
 
     let mut audit_registry = mockito::Server::new();
     let mock = audit_mock(
@@ -1168,7 +1168,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let manifest = fs::read_to_string(&manifest_path).expect("read workspace manifest");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let output =
-        pacquet_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
+        pnpm_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
             .output()
             .expect("run audit without adding age exclusions");
     assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
@@ -1182,7 +1182,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let non_strict_manifest = format!("{manifest}\nminimumReleaseAgeStrict: false\n");
     fs::write(&manifest_path, &non_strict_manifest).expect("disable strict release age");
     let output =
-        pacquet_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
+        pnpm_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
             .output()
             .expect("run audit without adding age exclusions in non-strict mode");
     assert_success(&output);
@@ -1212,7 +1212,7 @@ fn audit_fix_update_keeps_going_when_no_version_in_range_is_safe() {
         ),
     )
     .expect("write package.json");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     assert!(
         workspace
             .join("node_modules/.pnpm")
@@ -1250,7 +1250,7 @@ fn audit_fix_update_keeps_going_when_no_version_in_range_is_safe() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 
@@ -1295,7 +1295,7 @@ fn audit_fix_update_skips_age_exclude_when_patched_version_is_unpublished() {
         ),
     )
     .expect("write package.json");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     set_minimum_release_age(&workspace, 1440);
 
     let mut audit_registry = mockito::Server::new();
@@ -1322,7 +1322,7 @@ fn audit_fix_update_skips_age_exclude_when_patched_version_is_unpublished() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 

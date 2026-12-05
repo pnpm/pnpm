@@ -71,7 +71,7 @@ fn record_local_side_effects(
 ) -> Option<SideEffectsDiff> {
     if row.algo != crate::upload::HASH_ALGORITHM {
         tracing::warn!(
-            target: "pacquet::store_index",
+            target: "pnpm::store_index",
             key = %key,
             row_algo = %row.algo,
             "algo mismatch on base row; skip side-effects upload",
@@ -152,11 +152,11 @@ fn load_index_row(index: &StoreIndex, key: &str) -> Option<PackageFilesIndex> {
     match index.get(key) {
         Ok(Some(row)) => Some(row),
         Ok(None) => {
-            tracing::debug!(target: "pacquet::store_index", key = %key, "no base row for side-effects upload; skip");
+            tracing::debug!(target: "pnpm::store_index", key = %key, "no base row for side-effects upload; skip");
             None
         }
         Err(error) => {
-            tracing::warn!(target: "pacquet::store_index", ?error, key = %key, "failed to read base row for side-effects upload");
+            tracing::warn!(target: "pnpm::store_index", ?error, key = %key, "failed to read base row for side-effects upload");
             None
         }
     }

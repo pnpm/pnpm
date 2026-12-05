@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use super::pacquet_in_terminal;
+use super::pnpm_in_terminal;
 use super::{
     INSTALL_MARKER,
     install_with_ignored_build,
@@ -45,7 +45,7 @@ fn approve_builds_and_approve_reject_ci_even_with_a_controlling_terminal() {
     let (harness, workspace) = install_with_ignored_build();
 
     for cmd in ["approve-builds", "approve"] {
-        let assert = pacquet_in_terminal(&workspace)
+        let assert = pnpm_in_terminal(&workspace)
             .with_env("CI", "true")
             .with_arg(cmd)
             .assert()
@@ -60,14 +60,14 @@ fn approve_builds_and_approve_reject_ci_even_with_a_controlling_terminal() {
     }
     assert!(!workspace.join(INSTALL_MARKER).exists());
 
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_env("CI", "true")
         .with_args(["approve", "--all"])
         .assert()
         .success();
     assert!(workspace.join(INSTALL_MARKER).exists());
 
-    pacquet_in_terminal(&workspace)
+    pnpm_in_terminal(&workspace)
         .with_env("CI", "true")
         .with_arg("approve")
         .assert()
@@ -107,7 +107,7 @@ fn dlx_skips_automatic_build_approval_prompt_in_ci_even_with_a_terminal() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
 
-    let cmd = pacquet_in_terminal(&workspace).without_env("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS");
+    let cmd = pnpm_in_terminal(&workspace).without_env("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS");
     cmd.with_env("CI", "true")
         .with_env("PNPM_CONFIG_STRICT_DEP_BUILDS", "false")
         .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
@@ -143,7 +143,7 @@ fn approve_selects_advance_permissions_without_changing_unselected_policy() {
     let original = "permissions:\n  example:\n    build: false\n";
     for (keys, grants_skills) in [("q", false), ("\r", false), ("j \r", true)] {
         fs::write(&settings, original).unwrap();
-        let result = pacquet_in_terminal(&workspace)
+        let result = pnpm_in_terminal(&workspace)
             .with_env("PNPM_TEST_PROMPT_TEXT", "Provide agent skills")
             .with_env("PNPM_TEST_PROMPT_ANSWER", keys)
             .with_args(["approve", "example", "example"])

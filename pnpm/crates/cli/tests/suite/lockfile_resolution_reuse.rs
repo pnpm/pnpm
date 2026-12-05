@@ -25,7 +25,7 @@ use std::{
 
 const IS_POSITIVE_PATCH: &str = include_str!("../fixtures/patches/is-positive@1.0.0.patch");
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -50,7 +50,7 @@ fn compatible_package_range_update_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -75,7 +75,7 @@ fn compatible_package_range_update_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -139,7 +139,7 @@ fn reuses_unchanged_subtree_without_re_resolving_from_the_registry() {
 
     // Fresh install against the live registry: warms the store and writes
     // the lockfile.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -175,7 +175,7 @@ fn reuses_unchanged_subtree_without_re_resolving_from_the_registry() {
 
     // Succeeds only because the unchanged subtree is reused from the
     // lockfile, re-resolving either package would hit the dead registry.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -210,13 +210,13 @@ fn a_reused_tree_is_structurally_identical_to_a_fresh_resolve() {
         ),
     )
     .expect("write the reuse scenario's initial manifest");
-    pacquet_at(&reused.workspace)
+    pnpm_at(&reused.workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::write(&reused_manifest, &both).expect("add the second dep to the reuse scenario");
     bump_mtime(&reused_manifest);
-    pacquet_at(&reused.workspace)
+    pnpm_at(&reused.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -225,7 +225,7 @@ fn a_reused_tree_is_structurally_identical_to_a_fresh_resolve() {
 
     let fresh = CommandTempCwd::init().add_mocked_registry();
     fs::write(fresh.workspace.join("package.json"), &both).expect("write the fresh manifest");
-    pacquet_at(&fresh.workspace)
+    pnpm_at(&fresh.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -322,7 +322,7 @@ fn an_edge_denied_reuse_keeps_the_subtree_instead_of_reading_the_synthesized_reu
     let pkg_b_manifest_path = workspace.join("pkg-b/package.json");
     fs::write(&pkg_b_manifest_path, pkg_b_manifest("100.0.0")).expect("write pkg-b/package.json");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -339,7 +339,7 @@ fn an_edge_denied_reuse_keeps_the_subtree_instead_of_reading_the_synthesized_reu
     fs::write(&pkg_b_manifest_path, pkg_b_manifest("100.1.0"))
         .expect("bump dep-of-pkg-with-1-dep in pkg-b");
     bump_mtime(&pkg_b_manifest_path);
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -383,14 +383,14 @@ fn reinstalling_an_unchanged_manifest_keeps_the_lockfile_byte_identical() {
     let project = CommandTempCwd::init().add_mocked_registry();
     fs::write(project.workspace.join("package.json"), &manifest).expect("write manifest");
 
-    pacquet_at(&project.workspace)
+    pnpm_at(&project.workspace)
         .with_arg("install")
         .assert()
         .success();
     let lockfile_path = project.workspace.join("pnpm-lock.yaml");
     let first = fs::read_to_string(&lockfile_path).expect("read lockfile after first install");
 
-    pacquet_at(&project.workspace)
+    pnpm_at(&project.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -425,7 +425,7 @@ fn peer_setting_change_on_a_peerless_lockfile_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -443,7 +443,7 @@ fn peer_setting_change_on_a_peerless_lockfile_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -484,7 +484,7 @@ fn peer_setting_change_falls_back_when_the_lockfile_records_peers() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -496,7 +496,7 @@ fn peer_setting_change_falls_back_when_the_lockfile_records_peers() {
     // Unlike the peerless sibling above, this install has to resolve, so it
     // keeps the mocked registry reachable: pointing it at a dead one would
     // only assert that the resolve happened to be satisfiable offline.
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -535,7 +535,7 @@ fn an_unused_patch_is_recorded_without_resolution_and_a_used_one_is_not() {
         format!("{workspace_yaml}trustLockfile: true\nallowUnusedPatches: true\n"),
     )
     .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -562,7 +562,7 @@ fn an_unused_patch_is_recorded_without_resolution_and_a_used_one_is_not() {
     )
     .expect("patch a package the lockfile does not record");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -596,7 +596,7 @@ fn an_unused_patch_is_recorded_without_resolution_and_a_used_one_is_not() {
     )
     .expect("patch a locked package");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -635,7 +635,7 @@ fn an_unused_patch_is_recorded_without_resolution_and_a_used_one_is_not() {
     )
     .expect("drop the patch");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -697,7 +697,7 @@ fn patching_a_package_with_an_install_script_rebuilds_it() {
         ),
     )
     .expect("allow the install script");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -737,7 +737,7 @@ fn patching_a_package_with_an_install_script_rebuilds_it() {
     )
     .expect("patch the package");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -790,7 +790,7 @@ fn combined_manifest_and_ignore_list_drift_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -825,7 +825,7 @@ fn combined_manifest_and_ignore_list_drift_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -884,7 +884,7 @@ fn updating_prerelease_to_stable_re_resolves_and_frozen_install_succeeds() {
     .expect("write package.json with prerelease");
 
     // 1. Install prerelease 1.0.0-rc.0
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -913,7 +913,7 @@ fn updating_prerelease_to_stable_re_resolves_and_frozen_install_succeeds() {
     .expect("update package.json to stable");
 
     // 3. Run pnpm install
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -934,7 +934,7 @@ fn updating_prerelease_to_stable_re_resolves_and_frozen_install_succeeds() {
     );
 
     // 5. Run pnpm install --frozen-lockfile and verify it succeeds
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -960,7 +960,7 @@ fn updating_prerelease_to_stable_range_with_lockfile_only_re_resolves() {
     )
     .expect("write package.json with prerelease");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -977,7 +977,7 @@ fn updating_prerelease_to_stable_range_with_lockfile_only_re_resolves() {
     )
     .expect("update package.json to stable range");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -993,7 +993,7 @@ fn updating_prerelease_to_stable_range_with_lockfile_only_re_resolves() {
         "1.0.0",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

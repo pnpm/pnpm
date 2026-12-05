@@ -1,4 +1,4 @@
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 
 use assert_cmd::prelude::*;
@@ -10,7 +10,7 @@ use std::{
 use tempfile::TempDir;
 
 fn pnpm_at(workspace: &Path) -> Command {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
 }
 
 fn workspace() -> (TempDir, std::path::PathBuf) {

@@ -233,7 +233,7 @@ fn unknown_option_goes_to_the_pinned_pnpm() {
         ["i", "--only-the-pinned-pnpm-knows"],
         ["--only-the-pinned-pnpm-knows", "install"],
     ] {
-        let output = test_command(pacquet_in(&workspace), root.path())
+        let output = test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .output()
@@ -269,7 +269,7 @@ fn unknown_option_stays_rejected_for_commands_that_do_not_switch() {
         &["c", "list", "--only-the-pinned-pnpm-knows"][..],
         &["add", "-gE", "is-positive", "--only-the-pinned-pnpm-knows"],
     ] {
-        let output = test_command(pacquet_in(&workspace), root.path())
+        let output = test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .output()
@@ -355,7 +355,7 @@ fn version_flag_reuses_the_pinned_engine_when_node_version_names_another_major()
     )
     .expect("write pnpm-workspace.yaml");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["--version"])
         .output()
@@ -364,7 +364,7 @@ fn version_flag_reuses_the_pinned_engine_when_node_version_names_another_major()
     assert!(output.status.success(), "the first pacquet --version should install the engine");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "9.3.0\n");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_args(["--version"])
@@ -396,7 +396,7 @@ fn version_flag_installs_the_pinned_engine_for_the_host_when_supported_architect
     )
     .expect("write pnpm-workspace.yaml");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["--version"])
         .output()
@@ -405,7 +405,7 @@ fn version_flag_installs_the_pinned_engine_for_the_host_when_supported_architect
     assert!(output.status.success(), "the first pacquet --version should install the engine");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "9.3.0\n");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_args(["--version"])
@@ -429,7 +429,7 @@ fn assert_pinned_engine_installs_and_reuses_with_workspace_yaml(workspace_yaml: 
     fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml)
         .expect("write pnpm-workspace.yaml");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["--version"])
         .output()
@@ -441,7 +441,7 @@ fn assert_pinned_engine_installs_and_reuses_with_workspace_yaml(workspace_yaml: 
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), "9.3.0\n");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_args(["--version"])
@@ -507,7 +507,7 @@ fn version_flag_reuses_the_pinned_engine_when_engine_strict_is_enabled() {
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), "99.0.0\n");
 
-    let output = test_command(pacquet_in(&workspace), root.path())
+    let output = test_command(pnpm_in(&workspace), root.path())
         .with_env("PNPM_CONFIG_REGISTRY", "http://127.0.0.1:9/")
         .with_env("PNPM_CONFIG_FETCH_RETRIES", "0")
         .with_args(["--version"])
@@ -536,7 +536,7 @@ fn version_flag_reinstalls_a_pinned_engine_slot_missing_the_host_binary() {
     )
     .expect("write package.json");
     let run = || {
-        test_command(pacquet_in(&workspace), root.path())
+        test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(["--version"])
             .output()
@@ -906,7 +906,7 @@ fn switching_runs_the_native_binary_of_the_pinned_pnpm_without_its_shell_shim() 
     let registry = mock_instance.url();
     write_dev_engine_pin(&workspace, "9.3.0");
     let with_version = || {
-        test_command(pacquet_in(&workspace), root.path())
+        test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", registry)
             .with_args(["with", "9.3.0", "--version"])
             .output()
@@ -1061,7 +1061,7 @@ fn assert_version_switch_case(
 
     let base_cmd = match v11_bundle {
         Some(bundle) => v11_in(bundle, &workspace),
-        None => pacquet_in(&workspace),
+        None => pnpm_in(&workspace),
     };
     let mut cmd = test_command(base_cmd, &case_dir);
     if case.registry_from_user_npmrc {
@@ -1345,7 +1345,7 @@ fn version_command(root: &Path, workspace: &Path, registry: &str) -> Command {
     test_command(command, root).with_env("PNPM_CONFIG_REGISTRY", registry).with_arg("--version")
 }
 
-fn pacquet_in(workspace: &Path) -> Command {
+fn pnpm_in(workspace: &Path) -> Command {
     use assert_cmd::cargo::CommandCargoExt as _;
     use pnpm_testing_utils_registry::command_env::CommandTestExt as _;
     Command::cargo_bin("pnpm")

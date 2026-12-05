@@ -4,7 +4,7 @@ use super::{
     Path,
     assert_eq,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -48,7 +48,7 @@ fn assert_lib_target(workspace: &Path, directory: &str) {
 fn filtered_dedicated_install_resolves_unselected_siblings_and_reloads_next_command() {
     let fixture = CommandTempCwd::init().add_mocked_registry();
     workspace(&fixture.workspace);
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--filter", "app", "--ignore-scripts"])
         .assert()
         .success();
@@ -63,7 +63,7 @@ fn filtered_dedicated_install_resolves_unselected_siblings_and_reloads_next_comm
     // Resolve again without the previous lockfile's workspace link target.
     fs::remove_file(fixture.workspace.join("packages/app/pnpm-lock.yaml")).unwrap();
     fs::remove_dir_all(fixture.workspace.join("packages/app/node_modules")).unwrap();
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--filter", "app", "--ignore-scripts", "--force"])
         .assert()
         .success();
@@ -92,7 +92,7 @@ fn dedicated_install_without_scripts_injects_workspace_dependencies() {
         .to_string(),
     )
     .unwrap();
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--ignore-scripts", "--config.dedupe-injected-deps=false"])
         .assert()
         .success();

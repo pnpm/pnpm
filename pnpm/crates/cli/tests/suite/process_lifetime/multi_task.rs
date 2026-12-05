@@ -128,7 +128,7 @@ fn recursive_run_bail_stops_running_scripts_gracefully_then_kills_them() {
     let log_path = root.path().join("pnpm.log");
     let log = fs::File::create(&log_path).expect("create the pnpm log");
     let mut run = pacquet
-        .with_env("TRACE", "pacquet::process_tracker=debug")
+        .with_env("TRACE", "pnpm::process_tracker=debug")
         .with_args(["--workspace-concurrency=3", "--no-sort", "-r", "run", "build"])
         .with_stdout(
             log.try_clone()

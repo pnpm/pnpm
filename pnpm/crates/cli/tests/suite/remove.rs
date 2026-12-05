@@ -14,7 +14,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -42,7 +42,7 @@ fn should_remove_from_package_json() {
         .success();
     assert!(manifest_has(&workspace, DependencyGroup::Prod, "@pnpm.e2e/hello-world-js-bin"));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["remove", "@pnpm.e2e/hello-world-js-bin"])
         .assert()
         .success();
@@ -71,7 +71,7 @@ fn remove_runs_with_ndjson_and_silent_reporters() {
             .success();
         assert!(manifest_has(&workspace, DependencyGroup::Prod, "@pnpm.e2e/hello-world-js-bin"));
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args([reporter, "remove", "@pnpm.e2e/hello-world-js-bin"])
             .assert()
             .success();
@@ -99,7 +99,7 @@ fn should_remove_only_from_targeted_field() {
     assert!(manifest_has(&workspace, DependencyGroup::Dev, "@pnpm.e2e/hello-world-js-bin"));
 
     eprintln!("`remove --save-prod` must not touch a devDependency");
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["remove", "@pnpm.e2e/hello-world-js-bin", "--save-prod"])
         .output()
         .expect("spawn pacquet remove");
@@ -116,7 +116,7 @@ fn should_remove_only_from_targeted_field() {
     assert!(manifest_has(&workspace, DependencyGroup::Dev, "@pnpm.e2e/hello-world-js-bin"));
 
     eprintln!("`remove --save-dev` removes it");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["remove", "@pnpm.e2e/hello-world-js-bin", "--save-dev"])
         .assert()
         .success();
@@ -247,7 +247,7 @@ fn should_accept_aliases() {
         .success();
 
     eprintln!("`rm` is an alias of `remove`");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["rm", "@pnpm.e2e/hello-world-js-bin"])
         .assert()
         .success();
@@ -271,7 +271,7 @@ fn recursive_remove_validates_selected_dependencies_before_writing() {
         vec!["--save-optional", "is-positive"],
         vec!["--save-prod", "is-negative"],
     ] {
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_args(["remove", "-r", "--lockfile-only"])
             .with_args(&args)
             .output()

@@ -5,7 +5,7 @@ use super::{
     Path,
     append_workspace_yaml_key,
     deployed_package_version,
-    pacquet_cmd,
+    pnpm_cmd,
     set_app_foo_dependency,
     write_workspace,
 };
@@ -18,7 +18,7 @@ use assert_cmd::assert::OutputAssertExt;
 fn write_policy_rejected_workspace(workspace: &Path) {
     write_workspace(workspace, false);
     set_app_foo_dependency(workspace, "100.0.0");
-    pacquet_cmd(workspace)
+    pnpm_cmd(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -33,7 +33,7 @@ fn legacy_deploy_rejects_source_lockfile_entries_that_fail_minimum_release_age()
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_policy_rejected_workspace(&workspace);
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
         .output()
         .expect("spawn pacquet deploy");
@@ -58,7 +58,7 @@ fn legacy_deploy_with_trust_lockfile_skips_source_lockfile_verification() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_policy_rejected_workspace(&workspace);
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args([
             "--filter",
             "app",

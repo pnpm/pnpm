@@ -121,7 +121,7 @@ fn prune_index(
         let mut package = match decode_package_files_index(&data) {
             Ok(package) => package,
             Err(error) => {
-                tracing::debug!(target: "pacquet::store", ?key, ?error, "keeping an undecodable package_index row");
+                tracing::debug!(target: "pnpm::store", ?key, ?error, "keeping an undecodable package_index row");
                 stats.undecodable_packages += 1;
                 return Ok(());
             }

@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     let mut cmd = Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -46,7 +46,7 @@ fn configure(root: &Path, workspace: &Path, registry: &str, auth_token: Option<&
 fn star_unauthorized() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = configure(root.path(), &workspace, "http://127.0.0.1:9/", None);
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -75,7 +75,7 @@ fn star_successfully_stars_a_package() {
         .with_status(200)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -108,7 +108,7 @@ fn star_falls_back_to_alt_endpoint_when_primary_fails() {
         .with_status(200)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -145,7 +145,7 @@ fn star_registry_error_when_both_endpoints_fail() {
         .expect_at_least(1)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -199,7 +199,7 @@ fn star_falls_back_to_legacy_packument_when_star_endpoints_unavailable() {
         .with_status(200)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -249,7 +249,7 @@ fn star_legacy_path_reports_package_not_found() {
         .expect_at_least(1)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")
@@ -284,7 +284,7 @@ fn star_stars_a_scoped_package() {
         .with_status(200)
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("star")

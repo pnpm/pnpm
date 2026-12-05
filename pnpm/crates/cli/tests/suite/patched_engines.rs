@@ -2,7 +2,7 @@
 
 use crate::_utils::{
     enable_gvs_in_workspace_yaml,
-    pacquet_in,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -88,7 +88,7 @@ fn engine_strict_unlinks_a_skipped_optional_patch_from_a_workspace_project() {
         &format!("packages:\n  - packages/*\n{PATCHED_ENGINE_STRICT_YAML}"),
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install"])
         .assert()
         .success();
@@ -108,7 +108,7 @@ fn engine_strict_leaves_a_skipped_optional_patch_out_of_its_global_virtual_store
     write_patch(&workspace);
     enable_gvs_in_workspace_yaml(&workspace, PATCHED_ENGINE_STRICT_YAML);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install"])
         .assert()
         .success();

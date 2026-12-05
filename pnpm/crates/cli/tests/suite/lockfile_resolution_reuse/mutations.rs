@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     dead_registry_url,
     fs,
-    pacquet_at,
+    pnpm_at,
     write_two_member_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -30,7 +30,7 @@ fn adding_and_removing_an_ignored_optional_dependency_uses_the_safe_path() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -52,7 +52,7 @@ fn adding_and_removing_an_ignored_optional_dependency_uses_the_safe_path() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -111,7 +111,7 @@ fn adding_and_removing_an_ignored_optional_dependency_uses_the_safe_path() {
         workspace_yaml.replace("ignoredOptionalDependencies:\n  - is-positive\n", ""),
     )
     .expect("remove ignored optional dependency");
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -171,7 +171,7 @@ fn dropping_a_dependency_from_the_manifest_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -196,7 +196,7 @@ fn dropping_a_dependency_from_the_manifest_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -252,7 +252,7 @@ fn remove_command_drops_the_dependency_without_resolving() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -269,7 +269,7 @@ fn remove_command_drops_the_dependency_without_resolving() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["remove", "is-positive"])
         .assert()
         .success();
@@ -351,7 +351,7 @@ fn moving_a_dependency_between_groups_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -379,7 +379,7 @@ fn moving_a_dependency_between_groups_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -465,7 +465,7 @@ fn a_remove_with_an_unchanged_pnpmfile_skips_resolution() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -480,7 +480,7 @@ fn a_remove_with_an_unchanged_pnpmfile_skips_resolution() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["remove", "is-positive"])
         .assert()
         .success();
@@ -544,7 +544,7 @@ fn a_remove_keeps_the_specifiers_a_project_rewriting_pnpmfile_recorded() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -569,7 +569,7 @@ fn a_remove_keeps_the_specifiers_a_project_rewriting_pnpmfile_recorded() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["remove", "@pnpm.e2e/pkg-with-1-dep"])
         .assert()
         .success();
@@ -596,7 +596,7 @@ fn a_frozen_install_skips_the_importer_of_an_absent_workspace_project() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_two_member_workspace(&workspace);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -604,7 +604,7 @@ fn a_frozen_install_skips_the_importer_of_an_absent_workspace_project() {
     // A Docker build context can leave a project out (pnpm/pnpm#16453).
     fs::remove_dir_all(workspace.join("packages/b")).expect("remove the member");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -624,7 +624,7 @@ fn removing_a_workspace_project_prunes_its_importer_without_resolving() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -640,7 +640,7 @@ fn removing_a_workspace_project_prunes_its_importer_without_resolving() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{dead_npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -693,7 +693,7 @@ fn add_command_reuses_a_locked_version_without_resolving() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -701,7 +701,7 @@ fn add_command_reuses_a_locked_version_without_resolving() {
     // The transitive `^100.0.0` of `@pnpm.e2e/pkg-with-1-dep` locks
     // `100.1.0`, so promoting it to a direct dependency at that version
     // changes nothing but the importer edge.
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"])
         .assert()
         .success();
@@ -748,12 +748,12 @@ fn promoting_the_locked_version_through_a_range_skips_resolution() {
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0"])
         .assert()
         .success();
@@ -779,12 +779,12 @@ fn readding_the_locked_version_through_a_range_skips_resolution() {
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0"])
         .assert()
         .success();
@@ -815,12 +815,12 @@ fn add_command_resolves_a_version_the_lockfile_does_not_hold() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let assert = pacquet_at(&workspace)
+    let assert = pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0"])
         .assert()
         .success();

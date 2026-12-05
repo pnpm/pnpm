@@ -5,7 +5,7 @@ use super::{
     configure_pnpr_auth,
     configure_workspace,
     fs,
-    pacquet_at,
+    pnpm_at,
     pnpr_done_frame,
     read_workspace_lockfile,
     start_pnpr,
@@ -36,7 +36,7 @@ fn project_scoped_optional_peers_resolve_via_pnpr() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
     let install = |args: &[&str]| {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .with_args(["--pnpr-server", &pnpr_url])
@@ -83,7 +83,7 @@ fn install_via_pnpr_rejects_a_lockfile_resolved_without_project_scoped_optional_
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     crate::_utils::append_workspace_yaml_key(&workspace, "projectScopedOptionalPeers", "true");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &older_server.url()])
         .output()

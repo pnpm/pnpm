@@ -4,7 +4,7 @@ use super::{
     fs,
     fs_remove_dir_all,
     is_real_dir,
-    pacquet_at,
+    pnpm_at,
     read_pkg_version,
     write_workspace_yaml,
 };
@@ -62,7 +62,7 @@ fn a_project_dependency_kept_in_the_project_goes_in_its_modules_dir() {
         .success();
     assert_ms_in_vendor_dirs(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -70,7 +70,7 @@ fn a_project_dependency_kept_in_the_project_goes_in_its_modules_dir() {
 
     fs_remove_dir_all(&workspace.join("vendor"));
     fs_remove_dir_all(&workspace.join("packages/foo/vendor"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -100,7 +100,7 @@ fn a_repeat_install_restores_a_removed_project_modules_dir() {
     assert_ms_in_vendor_dirs(&workspace);
 
     fs_remove_dir_all(&workspace.join("packages/foo/vendor"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -131,7 +131,7 @@ fn an_unplanned_package_in_a_modules_dir_is_quarantined() {
         fs::write(stray.join("package.json"), r#"{"name":"stray","version":"1.0.0"}"#)
             .expect("write stray package.json");
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--force"])
         .assert()
         .success();
@@ -181,7 +181,7 @@ fn an_install_removes_a_project_copy_an_earlier_layout_left_in_node_modules() {
     });
     fs::write(workspace.join("packages/foo/package.json"), foo_manifest.to_string())
         .expect("write packages/foo/package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

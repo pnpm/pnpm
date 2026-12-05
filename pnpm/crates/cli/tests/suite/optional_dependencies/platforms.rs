@@ -5,7 +5,7 @@ use super::{
     WorkspaceFixture,
     append_workspace_yaml_key,
     fs,
-    pacquet_in,
+    pnpm_in,
     read_current_lockfile,
     read_skipped,
     read_wanted_lockfile,
@@ -42,7 +42,7 @@ fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile(
         lockfile.settings.unwrap().resolve_platforms.unwrap(),
         ["darwin-arm64", "linux-x64"],
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -62,12 +62,12 @@ fn current_fetch_requires_host_coverage_only_when_fetching() {
             "supportedArchitectures",
             format!("{{ resolve: [{foreign}]{fetch} }}"),
         );
-        pacquet_in(workspace)
+        pnpm_in(workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
         for args in [vec!["install"], vec!["install", "--frozen-lockfile"], vec!["fetch"]] {
-            let result = pacquet_in(workspace)
+            let result = pnpm_in(workspace)
                 .with_args(args)
                 .assert()
                 .failure();
@@ -201,7 +201,7 @@ pub(super) fn forced_frozen_install_skips_incompatible_optionals() {
         .success();
     assert_eq!(read_skipped(&workspace), ["@pnpm.e2e/not-compatible-with-any-os@1.0.0"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--force", "--frozen-lockfile"])
         .assert()
         .success();
@@ -308,7 +308,7 @@ fn skip_optional_dependency_that_does_not_support_the_current_os() {
 
     // A previously skipped package is installed once it also becomes a
     // regular dependency.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-optional-pkg"])
         .assert()
         .success();
@@ -320,7 +320,7 @@ fn skip_optional_dependency_that_does_not_support_the_current_os() {
 
     // The skip set survives a frozen reinstall from scratch.
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -388,13 +388,13 @@ fn install_optional_dependency_for_the_supported_architectures() {
         assert!(installed_platform_dep("darwin-arm64"), "nodeLinker={node_linker}");
         assert!(!installed_platform_dep("darwin-x64"), "nodeLinker={node_linker}");
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--no-prefer-frozen-lockfile", "--os", "darwin", "--cpu", "x64"])
             .assert()
             .success();
         assert!(installed_platform_dep("darwin-x64"), "nodeLinker={node_linker}");
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--os", "linux", "--cpu", "x64"])
             .assert()
             .success();
@@ -495,7 +495,7 @@ fn fail_on_unsupported_dependency_of_optional_dependency_during_a_headless_insta
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     append_workspace_yaml_key(&workspace, "engineStrict", "true");
 
-    let assert = pacquet_in(&workspace)
+    let assert = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .failure();
@@ -533,7 +533,7 @@ fn remove_optional_dependencies_when_architectures_change_and_a_dependency_is_ad
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "is-positive@1.0.0", "--os", "darwin", "--cpu", "x64"])
         .assert()
         .success();
@@ -588,7 +588,7 @@ fn cli_architecture_flags_invalidate_the_up_to_date_fast_path() {
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--os", "darwin", "--cpu", "x64"])
         .assert()
         .success();

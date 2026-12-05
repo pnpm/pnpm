@@ -536,7 +536,7 @@ impl<'a> InstallFrozenLockfile<'a> {
         )
         .await?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "build_phase",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",
@@ -599,7 +599,7 @@ impl<'a> InstallFrozenLockfile<'a> {
             &mut settled.skipped,
         )?;
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "link_phase",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",

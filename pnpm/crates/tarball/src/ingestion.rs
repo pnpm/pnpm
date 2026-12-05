@@ -100,7 +100,7 @@ impl ArchiveIngestion<'_> {
             && let Some(cas_paths) = prefetched.get(cache_key.as_str())
         {
             tracing::info!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 package_url = ?self.package.url,
                 package_id = ?self.package.id,
                 "Reusing prefetched CAFS entry, skipping download",
@@ -118,7 +118,7 @@ impl ArchiveIngestion<'_> {
         )
         .await?
         {
-            tracing::info!(target: "pacquet::download", package_url = ?self.package.url, package_id = ?self.package.id, "Reusing cached CAFS entry, skipping download");
+            tracing::info!(target: "pnpm::download", package_url = ?self.package.url, package_id = ?self.package.id, "Reusing cached CAFS entry, skipping download");
             emit_progress_found_in_store::<Reporter>(self.package.id, self.requester, progress_key);
             return Ok(Some(cached));
         }
@@ -204,7 +204,7 @@ impl ArchiveIngestion<'_> {
             )
             .await?;
             if let Some(cas_paths) = cached {
-                tracing::info!(target: "pacquet::download", package_url = ?self.package.url, package_id = ?self.package.id, "Reusing compatible legacy CAFS entry, skipping download");
+                tracing::info!(target: "pnpm::download", package_url = ?self.package.url, package_id = ?self.package.id, "Reusing compatible legacy CAFS entry, skipping download");
                 emit_progress_found_in_store::<Reporter>(
                     self.package.id,
                     self.requester,
@@ -227,7 +227,7 @@ impl ArchiveIngestion<'_> {
         let cache_key = self.cache_key();
         self.check_offline_availability()?;
 
-        tracing::info!(target: "pacquet::download", package_url = ?self.package.url, "New cache");
+        tracing::info!(target: "pnpm::download", package_url = ?self.package.url, "New cache");
 
         let extracted = self.fetch_archive::<Reporter>(
             self.progress_reported.as_ref().zip(cache_key.as_deref()),
@@ -238,7 +238,7 @@ impl ArchiveIngestion<'_> {
             self.queue_computed_rows(&computed, pkg_files_idx);
         } else {
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 package_url = ?self.package.url,
                 package_id = ?self.package.id,
                 "resolution carries no integrity; skipping index row for this archive",
@@ -297,7 +297,7 @@ impl ArchiveIngestion<'_> {
     fn check_offline_availability(&self) -> Result<(), TarballError> {
         if self.fetching.offline && !self.format.is_local(self.package.url) {
             tracing::warn!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 package_url = ?self.package.url,
                 package_id = ?self.package.id,
                 "offline mode: tarball missing from local store; refusing network fetch",
@@ -428,7 +428,7 @@ impl ArchiveIngestion<'_> {
     ) {
         let Some(writer) = &self.store.index_writer else {
             tracing::warn!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?index_key,
                 "no shared store-index writer; skipping index row for this archive",
             );

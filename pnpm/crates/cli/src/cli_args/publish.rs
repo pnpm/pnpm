@@ -135,7 +135,7 @@ impl PublishArgs {
             before_packing_hooks,
         )
         .await?;
-        // Mirror `pacquet publish --json`: serialize only when asked. The
+        // Mirror `pnpm publish --json`: serialize only when asked. The
         // recursive path emits the array of per-package summaries (an empty
         // array when nothing was published).
         if self.flags.output.json {

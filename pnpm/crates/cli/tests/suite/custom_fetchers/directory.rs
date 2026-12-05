@@ -2,7 +2,7 @@ use super::{
     configure_fetcher_project,
     fetcher_pnpmfile,
     mock_fetcher_package,
-    pacquet_at,
+    pnpm_at,
     write_manifest,
 };
 use assert_cmd::prelude::*;
@@ -57,7 +57,7 @@ fn builtin_directory_fetcher_reads_only_the_directory_field() {
     }}",
             ),
         );
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -84,7 +84,7 @@ fn builtin_directory_fetcher_result_must_be_returned_unchanged() {
     }}",
             ),
         );
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .failure();
@@ -123,7 +123,7 @@ fn builtin_directory_fetcher_rejects_a_locked_archive_integrity() {
     )
     .expect("write directory fetcher");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -143,12 +143,12 @@ fn hoisted_reinstall_without_custom_fetchers_keeps_the_fast_path() {
         "module.exports = { hooks: { readPackage (pkg) { return pkg; } } };\n",
     )
     .expect("write pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -177,7 +177,7 @@ module.exports = {
 ",
     )
     .expect("write pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -185,7 +185,7 @@ module.exports = {
     // The hook can start failing without its own contents or the lockfile changing.
     fs::write(workspace.join("fail-fetchers"), "fail").expect("make the hook fail");
     for frozen in [false, true] {
-        let output = pacquet_at(&workspace)
+        let output = pnpm_at(&workspace)
             .with_arg("install")
             .with_args(frozen.then_some("--frozen-lockfile"))
             .assert()
@@ -238,7 +238,7 @@ fn set_up_directory_fetcher(workspace: &Path, fetch: &str) -> PathBuf {
 }
 
 fn assert_directory_is_refreshed(workspace: &Path, source: &Path) {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -247,7 +247,7 @@ fn assert_directory_is_refreshed(workspace: &Path, source: &Path) {
 
     fs::write(source.join("index.js"), "second").expect("edit source file");
     fs::write(source.join("new.js"), "new").expect("add source file");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -255,7 +255,7 @@ fn assert_directory_is_refreshed(workspace: &Path, source: &Path) {
     assert_eq!(fs::read_to_string(installed.join("new.js")).unwrap(), "new");
 
     fs::write(source.join("index.js"), "third").expect("edit source file again");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -348,7 +348,7 @@ module.exports = {
     )
     .expect("write pnpmfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

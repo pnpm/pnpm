@@ -233,7 +233,7 @@ impl CliArgs {
             return false;
         };
         let prepared = {
-            let _span = tracing::debug_span!(target: "pacquet::install", "load_config").entered();
+            let _span = tracing::debug_span!(target: "pnpm::install", "load_config").entered();
             self.prepare_fast_path_config(
                 invocation,
                 config_overrides,

@@ -8,7 +8,7 @@ use super::{
     serve,
     wheel,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use std::{
     fs,
@@ -72,7 +72,7 @@ async fn generations_live_in_the_store_and_the_project_holds_only_its_link() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -89,7 +89,7 @@ async fn generations_live_in_the_store_and_the_project_holds_only_its_link() {
         .assert()
         .success();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -108,18 +108,18 @@ async fn store_prune_removes_the_generations_the_project_does_not_run() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
     let current = environment(root.path());
     assert_eq!(generations(root.path()).len(), 2);
 
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["store", "prune"])
         .output()
         .unwrap();
@@ -161,11 +161,11 @@ async fn store_prune_keeps_the_generation_a_moved_project_runs() {
         format!("storeDir: '{}'\n", store.display()),
     )
     .unwrap();
-    pacquet_in(&project_dir)
+    pnpm_in(&project_dir)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&project_dir)
+    pnpm_in(&project_dir)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -174,7 +174,7 @@ async fn store_prune_keeps_the_generation_a_moved_project_runs() {
     let moved = root.path().join("moved");
     fs::rename(&project_dir, &moved).unwrap();
 
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["store", "prune"])
         .output()
         .unwrap();
@@ -196,7 +196,7 @@ async fn store_prune_keeps_the_generations_of_a_project_directory_without_a_link
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -206,7 +206,7 @@ async fn store_prune_keeps_the_generations_of_a_project_directory_without_a_link
     let older = directory.join("env-older");
     fs::create_dir(&older).unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["store", "prune"])
         .assert()
         .success();
@@ -224,12 +224,12 @@ async fn store_prune_keeps_the_wheels_of_an_installed_project() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
 
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["store", "prune"])
         .output()
         .unwrap();
@@ -239,7 +239,7 @@ async fn store_prune_keeps_the_wheels_of_an_installed_project() {
     assert!(stderr.contains("Removed 0 files"), "{stderr}");
 
     pnpm_fs::remove_symlink_dir(&root.path().join(".venv")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -255,14 +255,14 @@ async fn store_prune_stops_on_a_malformed_lockfile_without_quoting_it() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
     fs::write(root.path().join("pylock.toml"), "//registry.test/:_authToken=secret-token\n")
         .unwrap();
 
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["store", "prune"])
         .output()
         .unwrap();
@@ -290,7 +290,7 @@ async fn sibling_projects_keep_their_generations_apart() {
         )
         .unwrap();
     }
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -329,7 +329,7 @@ async fn a_moved_project_keeps_a_managed_environment() {
         ),
     )
     .unwrap();
-    pacquet_in(&before)
+    pnpm_in(&before)
         .with_arg("install")
         .assert()
         .success();
@@ -337,7 +337,7 @@ async fn a_moved_project_keeps_a_managed_environment() {
     let after = root.path().join("after");
     fs::rename(&before, &after).unwrap();
     assert_eq!(environment(&after), previous, "the link survives the move");
-    pacquet_in(&after)
+    pnpm_in(&after)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();
@@ -366,7 +366,7 @@ async fn an_install_writes_nothing_into_the_project_pnpm_directory() {
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
     std::os::unix::fs::symlink(outside.path(), root.path().join(".pnpm")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -386,7 +386,7 @@ async fn an_environment_beside_the_project_is_replaced_by_one_in_the_store() {
     fs::create_dir_all(&beside).unwrap();
     fs::write(beside.join("pyvenv.cfg"), "").unwrap();
     pnpm_fs::force_symlink_dir(&beside, &root.path().join(".venv")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -418,7 +418,7 @@ async fn a_dangling_link_is_replaced() {
     fs::create_dir_all(&gone).unwrap();
     pnpm_fs::force_symlink_dir(&gone, &root.path().join(".venv")).unwrap();
     fs::remove_dir_all(root.path().join("store")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -440,12 +440,12 @@ async fn a_frozen_store_keeps_generations_beside_the_project() {
     let mut server = mockito::Server::new_async().await;
     let _alpha = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &server.url(), &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
     let in_store = environment(root.path());
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline", "--frozen-lockfile", "--frozen-store"])
         .assert()
         .success();
@@ -528,7 +528,7 @@ async fn outdated_reports_divergent_platform_locked_versions() {
         ),
     )
     .unwrap();
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_args(["outdated", "pypi:*", "--format", "json"])
         .output()
         .unwrap();

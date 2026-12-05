@@ -84,7 +84,7 @@ fn write_workspace_yaml(workspace: &Path, linker: &str, extra: &str) {
 }
 
 fn install(workspace: &Path, args: &[&str]) {
-    crate::_utils::pacquet_in(workspace)
+    crate::_utils::pnpm_in(workspace)
         .with_arg("install")
         .with_args(args)
         .assert()

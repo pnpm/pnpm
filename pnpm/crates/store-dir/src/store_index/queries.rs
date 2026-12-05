@@ -144,7 +144,7 @@ impl StoreIndex {
                     out.insert(key, entry);
                 }
                 Err(error) => tracing::debug!(
-                    target: "pacquet::store_index",
+                    target: "pnpm::store_index",
                     ?key,
                     ?error,
                     "skipping undecodable package_index row in get_many",

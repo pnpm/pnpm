@@ -26,7 +26,7 @@ async fn workspace_selections_apply_only_to_projects_that_define_them() {
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("pyproject.toml"), format!("[project]\nname = '{name}'\nversion = '1.0'\ndependencies = []\n[project.optional-dependencies]\n{extra} = ['{optional}']\n[dependency-groups]\n{group} = ['{development}']\n")).unwrap();
     }
-    super::pacquet_in(root.path())
+    super::pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -45,18 +45,18 @@ async fn project_overrides_change_lock_inputs_and_preserve_production_projection
     super::add_python_settings(root.path(), "  extras: [cli]\n  groups: [test]\n");
     let manifest = "[project]\nname = 'app'\nversion = '1.0'\ndependencies = []\n[project.optional-dependencies]\ncli = ['alpha']\nweb = ['beta']\n[dependency-groups]\ntest = ['alpha']\ndev = ['gamma']\n[tool.pnpm.python]\nextras = ['web']\ngroups = ['dev']\n";
     fs::write(root.path().join("pyproject.toml"), manifest).unwrap();
-    super::pacquet_in(root.path())
+    super::pnpm_in(root.path())
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
     let lock = fs::read_to_string(root.path().join("pylock.toml")).unwrap();
-    super::pacquet_in(root.path())
+    super::pnpm_in(root.path())
         .with_args(["install", "--prod", "--frozen-lockfile"])
         .assert()
         .success();
     python(root.path()).with_args(["-c", "import beta; import importlib.util; assert importlib.util.find_spec('alpha') is None; assert importlib.util.find_spec('gamma') is None"]).assert().success();
     assert_eq!(fs::read_to_string(root.path().join("pylock.toml")).unwrap(), lock);
-    super::pacquet_in(root.path())
+    super::pnpm_in(root.path())
         .with_args(["install", "--dev", "--frozen-lockfile"])
         .assert()
         .success();
@@ -68,7 +68,7 @@ async fn project_overrides_change_lock_inputs_and_preserve_production_projection
     )
     .unwrap();
     super::assert_failure_contains(
-        &mut super::pacquet_in(root.path()).with_args(["install", "--frozen-lockfile"]),
+        &mut super::pnpm_in(root.path()).with_args(["install", "--frozen-lockfile"]),
         "frozen",
     );
 }

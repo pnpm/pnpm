@@ -118,7 +118,7 @@ fn displace_target(
 fn restore_displaced_target(displaced: &Path, dir_path: &Path) {
     if let Err(error) = pnpm_fs::rename_with_retry(displaced, dir_path) {
         tracing::warn!(
-            target: "pacquet::import_indexed_dir",
+            target: "pnpm::import_indexed_dir",
             ?displaced,
             ?dir_path,
             %error,

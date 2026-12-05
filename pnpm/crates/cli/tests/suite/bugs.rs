@@ -20,7 +20,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -36,7 +36,7 @@ fn empty_auth_file(root: &Path) -> PathBuf {
 }
 
 fn run_bugs(workspace: &Path, auth_file: &Path, args: &[&str]) -> std::process::Output {
-    let mut command = pacquet_at(workspace)
+    let mut command = pnpm_at(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("bugs");

@@ -66,7 +66,7 @@ pub(crate) fn discard_skipped_optional_dependency(
             && !is_contained_descendant(lockfile_dir, &pkg_dir)
         {
             tracing::warn!(
-                target: "pacquet::build",
+                target: "pnpm::build",
                 dep_path = %key,
                 pkg_dir = %pkg_dir.display(),
                 "refusing to remove a skipped optional dependency outside the project",

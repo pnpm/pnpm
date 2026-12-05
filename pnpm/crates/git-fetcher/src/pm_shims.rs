@@ -90,7 +90,7 @@ pub(crate) fn provide_running_pnpm(pnpm_execpath: Option<&Path>) -> Option<tempf
     provided
         .inspect_err(|error| {
             tracing::warn!(
-                target: "pacquet::git_fetcher",
+                target: "pnpm::git_fetcher",
                 "could not provide the running pnpm for the build: {error}",
             );
         })
