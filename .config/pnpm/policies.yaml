@@ -42,6 +42,11 @@ auditConfig:
     # .config/pnpm/patches/minimatch@10.2.6.patch. minimatch 3 and 5 predate the
     # affected range.
     - GHSA-c859-jr93-m5j4
+    # GHSA-c6wh-w8c3-cv3g: glob drops an absolute ignore pattern when root/cwd
+    # contains braces. The lockfile has only glob 7 and 8, which lack the
+    # vulnerable code: they compile ignore matchers from the caller's patterns
+    # alone and never paste root/cwd into a glob string.
+    - GHSA-c6wh-w8c3-cv3g
 
 minimumReleaseAge: 1440 # At least a day
 
