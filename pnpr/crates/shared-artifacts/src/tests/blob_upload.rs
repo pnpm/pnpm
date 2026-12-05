@@ -22,7 +22,10 @@ use futures_util::{
 };
 use object_store::ObjectStoreExt as _;
 use sha2::Digest as _;
-use std::convert::Infallible;
+use std::{
+    convert::Infallible,
+    sync::Arc,
+};
 
 fn body(bytes: &[u8]) -> impl Stream<Item = Result<Bytes, Infallible>> + Unpin + use<> {
     let chunks: Vec<_> = bytes
@@ -241,111 +244,33 @@ async fn only_a_publisher_may_upload_a_blob() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
-async fn concurrent_uploads_of_one_blob_all_succeed() {
-    const UPLOADS: usize = 16;
-    const ROUNDS: usize = 24;
+/// Uploads of one blob race to create it while others read its size. Each
+/// round creates a new object, so every round races the first write of it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_creates_of_one_object_all_succeed() {
+    const WRITERS: usize = 16;
+    const ROUNDS: usize = 2000;
 
     let storage = TempDir::new().unwrap();
-    let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
-    let owner = acme();
-    let mut failures = Vec::new();
-    for round in 0..ROUNDS {
-        let bytes = format!("shared addon {round}").into_bytes();
-        let declared = integrity(&bytes);
-        let size = bytes.len() as u64;
-        let uploads =
-            (0..UPLOADS).map(|_| store.store_blob("acme", &owner, &declared, size, body(&bytes)));
-        let results = futures_util::future::join_all(uploads).await;
-        failures.extend(
-            results
-                .into_iter()
-                .filter_map(Result::err)
-                .map(|error| format!("round {round}: {error} / {error:?}")),
-        );
-    }
-    assert!(failures.is_empty(), "concurrent uploads failed:\n{}", failures.join("\n"));
-}
-
-type ProbeErrors = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
-
-/// Temporary probe: which local store operation fails on Windows under load.
-#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
-async fn probe_local_store_operations_under_load() {
-    const TASKS: usize = 16;
-    let storage = TempDir::new().unwrap();
-    let store: std::sync::Arc<dyn object_store::ObjectStore> = std::sync::Arc::new(
-        object_store::local::LocalFileSystem::new_with_prefix(storage.path()).unwrap(),
-    );
-    let errors = ProbeErrors::default();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    let tasks: Vec<_> = (0..TASKS)
-        .map(|task| {
-            tokio::spawn(probe_task(
-                std::sync::Arc::clone(&store),
-                std::sync::Arc::clone(&errors),
-                task,
-                deadline,
-            ))
-        })
+    let store = Arc::new(SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap());
+    let writers: Vec<_> = (0..WRITERS)
+        .map(|_| tokio::spawn(create_and_read_back(Arc::clone(&store), ROUNDS)))
         .collect();
-    let mut rounds = 0;
-    for task in tasks {
-        rounds += task.await.unwrap();
+    let mut created = 0;
+    for writer in writers {
+        created += writer.await.unwrap();
     }
-    let errors = errors.lock().unwrap();
-    eprintln!("rounds: {rounds}, errors: {}", errors.len());
-    let shown: Vec<_> = errors
-        .iter()
-        .take(40)
-        .cloned()
-        .collect();
-    assert!(errors.is_empty(), "local store operations failed:\n{}", shown.join("\n"));
+    assert_eq!(created, ROUNDS, "each object is created by exactly one writer");
 }
 
-async fn probe_task(
-    store: std::sync::Arc<dyn object_store::ObjectStore>,
-    errors: ProbeErrors,
-    task: usize,
-    deadline: std::time::Instant,
-) -> u64 {
-    let own = object_store::path::Path::from(format!("usage/{task}.json"));
-    let shared = object_store::path::Path::from("staged/record");
-    let mut round = 0_u64;
-    while std::time::Instant::now() < deadline {
-        let fresh = object_store::path::Path::from(format!("blobs/{round}"));
-        let payload = object_store::PutPayload::from(format!("round {round}").into_bytes());
-        let create = object_store::PutOptions {
-            mode: object_store::PutMode::Create,
-            ..object_store::PutOptions::default()
-        };
-        let outcomes = [
-            ("overwrite-own", store.put(&own, payload.clone()).await.map(drop)),
-            ("create-fresh", ignore_conflict(store.put_opts(&fresh, payload, create).await)),
-            (
-                "overwrite-shared",
-                store
-                    .put(&shared, object_store::PutPayload::new())
-                    .await
-                    .map(drop),
-            ),
-            ("head-fresh", store.head(&fresh).await.map(drop)),
-        ];
-        let failed = outcomes
-            .into_iter()
-            .filter_map(|(operation, outcome)| Some((operation, outcome.err()?)))
-            .map(|(operation, error)| format!("{operation}: {error} / {error:?}"));
-        errors.lock().unwrap().extend(failed);
-        round += 1;
+async fn create_and_read_back(store: Arc<SharedArtifactStore>, rounds: usize) -> usize {
+    let mut created = 0;
+    for round in 0..rounds {
+        let path = format!("acme/blobs/{round}");
+        let stored = store.create_object(&path, format!("blob {round}").into_bytes());
+        created += usize::from(stored.await.expect("a racing create of one object succeeds"));
+        let size = store.stored_size(&path).await.expect("read the size of a created object");
+        assert!(size.is_some());
     }
-    round
-}
-
-fn ignore_conflict(
-    outcome: object_store::Result<object_store::PutResult>,
-) -> object_store::Result<()> {
-    match outcome {
-        Err(object_store::Error::AlreadyExists { .. }) | Ok(_) => Ok(()),
-        Err(error) => Err(error),
-    }
+    created
 }

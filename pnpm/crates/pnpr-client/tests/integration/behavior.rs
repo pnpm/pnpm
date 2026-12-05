@@ -274,22 +274,7 @@ async fn artifact_lookup_preserves_script_eligibility_and_allow_build_policy() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 16)]
-async fn probe_concurrent_artifact_publications_repeatedly() {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter("warn,pnpr=debug,pnpr_shared_artifacts=debug,pnpr_error=debug")
-        .with_test_writer()
-        .try_init();
-    for _ in 0..25 {
-        publish_concurrently().await;
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
 async fn concurrent_artifact_publications_apply_the_variant_limit_at_read_time() {
-    publish_concurrently().await;
-}
-
-async fn publish_concurrently() {
     const PUBLICATIONS: usize = 16;
 
     let (pnpr_url, pnpr_auth, _storage) = start_pnpr_artifacts().await;
