@@ -283,7 +283,7 @@ To bridge this gap, pnpm includes two types of paths in `NODE_PATH`:
    set. Node.js cannot discover this directory through its standard resolution
    algorithm, so it must be provided via `NODE_PATH`.
 
-`NODE_PATH` is also essential when [`enableGlobalVirtualStore`] is enabled.
+`NODE_PATH` is also essential when [`virtualStoreType`] is `global`.
 With a global virtual store, packages are symlinked from a central location
 outside the project, so Node.js's standard upward `node_modules` traversal from
 the binary's real path won't reach the project's own `node_modules` or its hoisted
@@ -300,7 +300,7 @@ virtual store. Disabling it produces slightly simpler command shims.
 [isolated `node_modules` layout]: ../symlinked-node-modules-structure.md
 [`import-local`]: https://github.com/sindresorhus/import-local
 [`hoistPattern`]: ./node-modules.md#hoistpattern
-[`enableGlobalVirtualStore`]: ./node-modules.md#enableglobalvirtualstore
+[`virtualStoreType`]: ./node-modules.md#virtualstoretype
 
 [`@yarnpkg/extensions`]: https://github.com/yarnpkg/berry/blob/master/packages/yarnpkg-extensions/sources/index.ts
 [full metadata]: https://github.com/npm/registry/blob/master/docs/responses/package-metadata.md#full-metadata-format

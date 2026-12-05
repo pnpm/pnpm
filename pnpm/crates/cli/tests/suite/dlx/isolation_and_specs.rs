@@ -123,7 +123,7 @@ storeDir: ./evil-store
             .without_ambient_pnpm_config()
             .with_env("XDG_CONFIG_HOME", &xdg_config)
             .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
-            .with_env("PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE", "false")
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
             .with_args(args)
     };
     let pnpm_cmd = Command::cargo_bin("pnpm").expect("find pnpm binary");
@@ -199,7 +199,7 @@ fn dlx_preserves_user_global_config_and_explicit_policies() {
             .without_ambient_pnpm_config()
             .with_env("XDG_CONFIG_HOME", &xdg_config)
             .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
-            .with_env("PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE", "false")
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
             .with_args(args)
             .output()
             .expect("run dlx with user global config")

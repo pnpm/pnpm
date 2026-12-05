@@ -51,6 +51,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 
 | Setting | Replacement |
 | --- | --- |
+| `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
 | `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |
 
 ### Global commands ignore the `pnpm-workspace.yaml` in the pnpm home
@@ -59,7 +60,7 @@ Commands that act on [global packages](./global-packages.md), such as `pnpm add 
 
 ### Projects use the global virtual store
 
-By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Existing `enableGlobalVirtualStore: false` or `virtualStoreType: project` settings remain effective, and you can set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project.
+By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project. pnpm 13 no longer reads `enableGlobalVirtualStore`, so replace `enableGlobalVirtualStore: false` with `virtualStoreType: project`.
 
 ### A filter that matches no project fails
 

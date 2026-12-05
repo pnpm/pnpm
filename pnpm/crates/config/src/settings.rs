@@ -406,7 +406,7 @@ pub struct Config {
     #[default(_code = "default_enable_global_virtual_store()")]
     pub enable_global_virtual_store: bool,
 
-    /// The `enableGlobalVirtualStore` value restored when a hook switches
+    /// The [`Self::enable_global_virtual_store`] value restored when a hook switches
     /// away from the loaded linker, which forces it on.
     pub global_virtual_store_before_loaded: Option<bool>,
 

@@ -14,7 +14,6 @@ pub(super) const PNPM_CONFIG_FILE_KEYS: &[&str] = &[
     "child-concurrency",
     "dangerously-allow-all-builds",
     "enable-modules-dir",
-    "enable-global-virtual-store",
     "exclude-links-from-lockfile",
     "extend-node-path",
     "fetch-timeout",

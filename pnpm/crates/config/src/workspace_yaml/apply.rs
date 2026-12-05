@@ -52,12 +52,6 @@ impl WorkspaceSettings {
         // only apply fields the two structs name identically.
         overlay(&mut config.use_git_branch_lockfile, self.git_branch_lockfile.take());
 
-        // `virtualStoreType` is the canonical spelling of the boolean
-        // `enableGlobalVirtualStore`, which the macro below applies. Both
-        // land in the same field, so applying this after the macro is what
-        // makes the canonical key win when a file carries both.
-        let virtual_store_type = self.virtual_store_type.take();
-
         macro_rules! apply {
             ($($field:ident),* $(,)?) => {$(
                 overlay(&mut config.$field, self.$field.take());
@@ -75,7 +69,7 @@ impl WorkspaceSettings {
             config.concurrency_groups.extend(concurrency_groups);
         }
 
-        if let Some(virtual_store_type) = virtual_store_type {
+        if let Some(virtual_store_type) = self.virtual_store_type.take() {
             config.enable_global_virtual_store = virtual_store_type.is_global();
         }
 

@@ -270,7 +270,7 @@ pub fn default_install_state_dir() -> PathBuf {
         .join(".pnpm")
 }
 
-/// Default for `virtualStoreType`: `global` (`enableGlobalVirtualStore: true`).
+/// Default for `virtualStoreType`: `global`.
 pub fn default_enable_global_virtual_store() -> bool {
     true
 }

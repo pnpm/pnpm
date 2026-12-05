@@ -37,7 +37,7 @@ fn an_explicit_global_virtual_store_keeps_dedicated_project_state_local() {
     let root = tempdir().unwrap();
     fs::write(
         root.path().join("pnpm-workspace.yaml"),
-        "enableGlobalVirtualStore: true\nvirtualStoreDir: links\nmodulesDir: vendor\n",
+        "virtualStoreType: global\nvirtualStoreDir: links\nmodulesDir: vendor\n",
     )
     .unwrap();
     let mut config = Config::new().current::<HostNoHome>(root.path()).unwrap();

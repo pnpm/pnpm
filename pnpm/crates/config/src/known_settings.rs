@@ -36,7 +36,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "catalog",
     "catalogs",
     "configDependencies",
-    "enableGlobalVirtualStore",
     "externalDependencies",
     "httpProxy",
     "httpsProxy",
@@ -135,7 +134,6 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
     ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
-    ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
@@ -153,8 +151,10 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
 ];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
-const REMOVED_SETTINGS: &[(&str, &str)] =
-    &[("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#)];
+const REMOVED_SETTINGS: &[(&str, &str)] = &[
+    ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
+];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde
 /// serialization so the set cannot drift from the struct.

@@ -401,7 +401,6 @@ const BOOLEAN_SETTINGS: &[&str] = &[
     "shamefullyHoist",
     "nodeExperimentalPackageMap",
     "symlink",
-    "enableGlobalVirtualStore",
     "virtualStoreOnly",
     "enableModulesDir",
     "lockfile",

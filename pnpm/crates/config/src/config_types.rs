@@ -41,7 +41,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("disallow-workspace-cycles", false),
     ("enable-modules-dir", false),
     ("enable-pre-post-scripts", false),
-    ("enable-global-virtual-store", false),
     ("exclude-links-from-lockfile", false),
     ("extend-node-path", false),
     ("fetch-timeout", true),

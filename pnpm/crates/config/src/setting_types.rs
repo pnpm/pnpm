@@ -104,16 +104,9 @@ pub enum VirtualStoreType {
 }
 
 impl VirtualStoreType {
-    /// The `enableGlobalVirtualStore` spelling of this setting.
     #[must_use]
     pub fn is_global(self) -> bool {
         matches!(self, VirtualStoreType::Global)
-    }
-
-    /// The type a given `enableGlobalVirtualStore` value selects.
-    #[must_use]
-    pub fn from_enable_global(enable_global: bool) -> Self {
-        if enable_global { VirtualStoreType::Global } else { VirtualStoreType::Project }
     }
 }
 

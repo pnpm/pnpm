@@ -548,8 +548,7 @@ fn install_fails_on_env_var_in_project_npmrc_registry() {
 }
 
 /// Fresh-install GVS regression: `pacquet install` (no flag, no
-/// lockfile) on a clean project with `enableGlobalVirtualStore: true`,
-/// the deprecated spelling of `virtualStoreType: global`, must
+/// lockfile) on a clean project with `virtualStoreType: global` must
 /// materialize packages under the shared
 /// `<store_dir>/v11/links/<scope>/<name>/<version>/<hash>` tree, not
 /// the project-local `node_modules/.pnpm/` legacy layout. Pins the
@@ -561,7 +560,7 @@ fn install_fails_on_env_var_in_project_npmrc_registry() {
 /// still reference the shared store.
 #[cfg(unix)]
 #[test]
-fn fresh_install_honors_enable_global_virtual_store() {
+fn fresh_install_honors_virtual_store_type_global() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -573,9 +572,9 @@ fn fresh_install_honors_enable_global_virtual_store() {
 
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
-    let legacy = yaml.replace("virtualStoreType: project", "enableGlobalVirtualStore: true");
-    assert_ne!(legacy, yaml, "the harness no longer writes `virtualStoreType: project`");
-    fs::write(&workspace_yaml, legacy).expect("write pnpm-workspace.yaml");
+    let global = yaml.replace("virtualStoreType: project", "virtualStoreType: global");
+    assert_ne!(global, yaml, "the harness no longer writes `virtualStoreType: project`");
+    fs::write(&workspace_yaml, global).expect("write pnpm-workspace.yaml");
 
     eprintln!("Creating package.json...");
     let manifest_path = workspace.join("package.json");

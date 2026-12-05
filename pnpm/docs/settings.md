@@ -197,7 +197,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [modulesCacheMaxAge](./settings/node-modules.md#modulescachemaxage)
 * [dlxCacheMaxAge](./settings/node-modules.md#dlxcachemaxage)
 * [virtualStoreType](./settings/node-modules.md#virtualstoretype)
-* [enableGlobalVirtualStore](./settings/node-modules.md#enableglobalvirtualstore)
 * [globalVirtualStoreDir](./settings/node-modules.md#globalvirtualstoredir)
 
 ### Dependency hoisting settings

@@ -98,25 +98,33 @@ fn scripts_prepend_node_path_is_rejected_under_a_satisfied_pin() {
 /// names what to use instead.
 #[test]
 fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
-    let CommandTempCwd {
-        pacquet,
-        root,
-        workspace,
-        npmrc_info: _registry,
-        ..
-    } = init_with_running_pin();
-    write_workspace_yaml(&workspace, "registrySupportsTimeField: true\npackages:\n  - .\n");
+    for (yaml, reported) in [
+        (
+            "enableGlobalVirtualStore: false\n",
+            r#""enableGlobalVirtualStore" (a pnpm v12 setting, use "virtualStoreType")"#,
+        ),
+        (
+            "registrySupportsTimeField: true\n",
+            r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
+        ),
+    ] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info: _registry,
+            ..
+        } = init_with_running_pin();
+        write_workspace_yaml(&workspace, &format!("{yaml}packages:\n  - .\n"));
 
-    let output =
-        run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+        let output =
+            run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
 
-    assert_failure(&output);
-    let stderr = stderr(&output);
-    assert_contains(&stderr, "ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS");
-    assert_contains(
-        &stderr,
-        r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
-    );
+        assert_failure(&output);
+        let stderr = stderr(&output);
+        assert_contains(&stderr, "ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS");
+        assert_contains(&stderr, reported);
+    }
 }
 
 #[test]

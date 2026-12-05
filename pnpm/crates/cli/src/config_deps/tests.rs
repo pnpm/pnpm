@@ -620,7 +620,7 @@ async fn update_config_default_lockfile_dir_refreshes_node_path_after_the_global
     fs::create_dir_all(&project).expect("create project directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nenableGlobalVirtualStore: true\n",
+        "packages:\n  - packages/*\nvirtualStoreType: global\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -653,7 +653,7 @@ async fn update_config_lockfile_dir_removes_old_global_virtual_store_node_path()
     fs::create_dir_all(&lockfile_dir).expect("create lockfile directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: external\nenableGlobalVirtualStore: true\n",
+        "packages:\n  - packages/*\nlockfileDir: external\nvirtualStoreType: global\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -729,7 +729,7 @@ async fn update_config_lockfile_dir_preserves_hook_node_options() {
     fs::create_dir_all(&lockfile_dir).expect("create lockfile directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: external\nenableGlobalVirtualStore: true\n",
+        "packages:\n  - packages/*\nlockfileDir: external\nvirtualStoreType: global\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -759,7 +759,7 @@ async fn update_config_lockfile_dir_preserves_existing_extra_env_node_options() 
     fs::create_dir_all(&lockfile_dir).expect("create lockfile directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nlockfileDir: external\nenableGlobalVirtualStore: true\n",
+        "packages:\n  - packages/*\nlockfileDir: external\nvirtualStoreType: global\n",
     )
     .expect("write workspace settings");
     fs::write(
@@ -939,7 +939,7 @@ async fn update_config_null_clears_global_virtual_store_dir() {
     let root = tempfile::tempdir().expect("workspace tempdir");
     fs::write(
         root.path().join("pnpm-workspace.yaml"),
-        "enableGlobalVirtualStore: true\nvirtualStoreDir: pinned-virtual\nglobalVirtualStoreDir: pinned-global\n",
+        "virtualStoreType: global\nvirtualStoreDir: pinned-virtual\nglobalVirtualStoreDir: pinned-global\n",
     )
     .expect("write workspace settings");
     fs::write(

@@ -36,12 +36,20 @@ impl Config {
             .global_virtual_store_before_loaded
             .take()
         {
-            self.enable_global_virtual_store = self.explicit_settings
-                .get("enableGlobalVirtualStore")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(global_store);
+            self.enable_global_virtual_store =
+                self.explicit_global_virtual_store().unwrap_or(global_store);
         }
         self.follow_modules_dir_with_install_state_dir();
+    }
+
+    /// Whether an explicitly set `virtualStoreType` selects the global
+    /// virtual store, or [`None`] when no source set it.
+    #[must_use]
+    pub fn explicit_global_virtual_store(&self) -> Option<bool> {
+        let value = self.explicit_settings.get("virtualStoreType")?;
+        serde_json::from_value::<crate::VirtualStoreType>(value.clone())
+            .ok()
+            .map(crate::VirtualStoreType::is_global)
     }
 
     /// The directory of the install rooted at `install_root` that holds

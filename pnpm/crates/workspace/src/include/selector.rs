@@ -79,7 +79,6 @@ pub(crate) const SCHEMA_DIRECTIVE_KEY: &str = "$schema";
 #[must_use]
 pub fn canonical_setting_name(key: &str) -> &str {
     match key {
-        "enableGlobalVirtualStore" => "virtualStoreType",
         "nodeExperimentalPackageMap" | "nodePackageMapType" => "nodePackageMap",
         "noproxy" => "noProxy",
         "proxy" => "httpsProxy",

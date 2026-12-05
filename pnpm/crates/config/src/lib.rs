@@ -345,9 +345,6 @@ impl PackageManagerBootstrap {
 /// sources overriding earlier ones. The `_auth` key is dropped: it carries
 /// credentials and never belongs in `pnpm config list` output.
 ///
-/// `virtualStoreType` and `enableGlobalVirtualStore` are two spellings of one
-/// setting, so a source that sets either one decides both, or `pnpm config
-/// get` would answer one of the two with the value the install did not use.
 /// `nodePackageMap` supersedes the deprecated spellings; mirror it there so
 /// `config get` answers for them as well.
 fn mirror_node_package_map(
@@ -393,17 +390,6 @@ fn collect_explicit_settings(
 ) {
     insert_set_fields(target, settings);
     settings.mirror_map_policies(target);
-    let virtual_store_type = settings.virtual_store_type.or_else(|| {
-        settings.enable_global_virtual_store.map(VirtualStoreType::from_enable_global)
-    });
-    if let Some(virtual_store_type) = virtual_store_type {
-        let Ok(named) = serde_json::to_value(virtual_store_type) else { return };
-        target.insert("virtualStoreType".to_string(), named);
-        target.insert(
-            "enableGlobalVirtualStore".to_string(),
-            serde_json::Value::Bool(virtual_store_type.is_global()),
-        );
-    }
     if let Some(section) = settings.node_package_map {
         mirror_node_package_map(target, section);
     }

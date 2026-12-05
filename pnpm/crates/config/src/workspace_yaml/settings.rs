@@ -174,10 +174,6 @@ pub struct WorkspaceSettings {
     /// [`crate::VirtualStoreType`], and
     /// [`Config::enable_global_virtual_store`](crate::settings::Config::enable_global_virtual_store) for the default.
     pub virtual_store_type: Option<VirtualStoreType>,
-    /// `enableGlobalVirtualStore`, the boolean spelling of
-    /// [`Self::virtual_store_type`]. A file may carry either or both; the
-    /// canonical key wins.
-    pub enable_global_virtual_store: Option<bool>,
     /// `virtualStoreOnly` from `pnpm-workspace.yaml`. See
     /// [`Config::virtual_store_only`](crate::settings::Config::virtual_store_only).
     pub virtual_store_only: Option<bool>,

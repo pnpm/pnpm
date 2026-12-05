@@ -291,7 +291,6 @@ impl WorkspaceSettings {
         let settings = self;
         string_field!(settings, reader, virtual_store_dir, "VIRTUAL_STORE_DIR");
         enum_field!(settings, reader, virtual_store_type, "VIRTUAL_STORE_TYPE", VirtualStoreType);
-        json_field!(settings, reader, enable_global_virtual_store, "ENABLE_GLOBAL_VIRTUAL_STORE");
         json_field!(settings, reader, virtual_store_only, "VIRTUAL_STORE_ONLY");
         json_field!(settings, reader, enable_modules_dir, "ENABLE_MODULES_DIR");
         string_field!(settings, reader, global_virtual_store_dir, "GLOBAL_VIRTUAL_STORE_DIR");
