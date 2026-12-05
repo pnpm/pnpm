@@ -1,4 +1,5 @@
 use super::{
+    Answer,
     Inspected,
     decide,
 };
@@ -21,7 +22,10 @@ fn inspect(graph: &[Package]) -> impl FnMut(&usize) -> Inspected<usize> + '_ {
 }
 
 fn answers(graph: &[Package], root: usize) -> BTreeMap<usize, bool> {
-    decide(&root, inspect(graph)).into_iter().collect()
+    decide(&root, inspect(graph))
+        .into_iter()
+        .map(|answer| (answer.key, answer.fit))
+        .collect()
 }
 
 /// `true` when no package `node` reaches, through packages that are not
@@ -76,7 +80,7 @@ fn a_memoised_package_stops_the_walk() {
         inspected.push(*node);
         inspect_graph(node)
     });
-    assert_eq!(answers, vec![(0, true), (1, true)]);
+    assert_eq!(answers, vec![Answer { key: 0, fit: true }, Answer { key: 1, fit: true }]);
     assert_eq!(inspected, vec![0, 1]);
 }
 
@@ -91,7 +95,7 @@ fn each_package_is_inspected_once() {
     });
     inspected.sort_unstable();
     assert_eq!(inspected, vec![0, 1, 2]);
-    assert_eq!(answers[0], (0, true));
+    assert_eq!(answers[0], Answer { key: 0, fit: true });
 }
 
 /// A fixed linear congruential generator, so a failure names a graph that

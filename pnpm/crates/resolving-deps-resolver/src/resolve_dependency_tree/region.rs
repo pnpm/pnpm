@@ -20,14 +20,21 @@ pub(super) enum Inspected<Key> {
     Children(Vec<Key>),
 }
 
+/// [`decide`]'s answer for one package it found.
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub(super) struct Answer<Key> {
+    pub(super) key: Key,
+    /// Whether no package `key` reaches, itself included, is settled `false`.
+    pub(super) fit: bool,
+}
+
 /// Every package reachable from `root` through packages `inspect` does not
-/// settle, `root` first, each with its answer: `true` when no package it
-/// reaches is settled `false`. `inspect` is called once per package, and
-/// the children of a settled package are not visited.
+/// settle, `root` first, each with its [`Answer`]. `inspect` is called once
+/// per package, and the children of a settled package are not visited.
 pub(super) fn decide<Key>(
     root: &Key,
     mut inspect: impl FnMut(&Key) -> Inspected<Key>,
-) -> Vec<(Key, bool)>
+) -> Vec<Answer<Key>>
 where
     Key: Clone + Eq + Hash,
 {
@@ -84,7 +91,7 @@ where
         index
     }
 
-    fn answers(self) -> Vec<(Key, bool)> {
+    fn answers(self) -> Vec<Answer<Key>> {
         let unfit: Vec<bool> = self.settled
             .iter()
             .map(|settled| !settled.unwrap_or(true))
@@ -93,7 +100,7 @@ where
         self.keys
             .into_iter()
             .zip(reaches_unfit)
-            .map(|(key, reaches_unfit)| (key, !reaches_unfit))
+            .map(|(key, reaches_unfit)| Answer { key, fit: !reaches_unfit })
             .collect()
     }
 }

@@ -64,8 +64,13 @@ pub(super) fn subtree_fully_reusable(
                 .unwrap_or(Inspected::Settled(false)),
         }
     });
-    let reusable = answers[0].1;
-    lock_recoverable(&ctx.workspace.cache.lockfile_reuse.reusable).extend(answers);
+    let reusable = answers[0].fit;
+    lock_recoverable(&ctx.workspace.cache.lockfile_reuse.reusable)
+        .extend(
+            answers
+                .into_iter()
+                .map(|answer| (answer.key, answer.fit)),
+        );
     reusable
 }
 

@@ -132,8 +132,12 @@ impl Sweep<'_> {
                 .map(Inspected::Children)
                 .unwrap_or(Inspected::Settled(false)),
         });
-        let verdict = verdicts[0].1;
-        self.verdicts.extend(verdicts);
+        let verdict = verdicts[0].fit;
+        self.verdicts.extend(
+            verdicts
+                .into_iter()
+                .map(|answer| (answer.key, answer.fit)),
+        );
         verdict
     }
 
