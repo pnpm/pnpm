@@ -894,3 +894,20 @@ fn update_tag_selector_replaces_a_declared_tag() {
 
     drop((root, anchor));
 }
+
+/// A path after `<name>@` is saved under the `link:` protocol, so the next
+/// install accepts the lockfile the update wrote (pnpm/pnpm#18700).
+#[test]
+fn update_saves_a_path_selector_as_a_link() {
+    let (root, workspace, anchor) = setup();
+
+    write_manifest(&workspace, &format!(r#"{{ "{DEP}": "^100.0.0" }}"#));
+    pacquet(&workspace, ["install"]).assert().success();
+
+    pacquet(&workspace, ["update", &format!("{DEP}@latest missing/x")]).assert().success();
+
+    assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("link:latest missing/x"));
+    pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
+
+    drop((root, anchor));
+}

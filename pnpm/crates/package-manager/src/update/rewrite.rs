@@ -151,6 +151,15 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
         catalog_ctx,
         ..
     } = inputs;
+    let project_dir = rewrite_ctx.manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    if let Some(specifier) =
+        requested.as_deref().and_then(|spec| crate::add::path_save_specifier(spec, project_dir))
+    {
+        return Ok(MatchedRewrite::Target(Some(specifier)));
+    }
     if let Some(version) = requested.as_deref() {
         if let Some(effective) = super::catalogs::update_versioned_catalog_entry(
             plan,

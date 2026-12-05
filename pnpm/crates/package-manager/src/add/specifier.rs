@@ -27,6 +27,7 @@ use crate::{
     },
 };
 use pnpm_catalogs_types::Catalogs;
+use pnpm_local_spec::is_filespec;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -36,9 +37,11 @@ use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
+use pnpm_resolving_local_resolver::local_path_save_specifier;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
 use pnpm_tool_protocol::RegistryToolRequest;
+use std::path::Path;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
@@ -254,6 +257,13 @@ pub(super) async fn bare_save_specifier(
         return Ok(resolve_jsr_save_specifier(jsr, manifest, inputs).await?
             .unwrap_or_else(|| package_selector.to_string().into()));
     }
+    let project_dir = manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    if let Some(specifier) = explicit_spec.and_then(|spec| path_save_specifier(spec, project_dir)) {
+        return Ok(specifier.into());
+    }
     registry_save_specifier(package_name, explicit_spec, prev_specifier, manifest, inputs).await
 }
 /// [`bare_save_specifier`] for a plain registry selector.
@@ -434,6 +444,18 @@ pub(super) fn normalized_save_specifier(spec: &str) -> String {
         Some(hosted) if hosted.auth.is_none() => hosted.shortcut(HostedOpts::default()),
         _ => spec.to_string(),
     }
+}
+
+/// The specifier `<name>@<spec>` saves when `<spec>` is a path, such as
+/// `../lib`: its `link:` or `file:` form. `None` for any other specifier.
+/// A hosted-git shorthand such as `owner/repo` is no path, because the
+/// install's resolver chain tries git first. A specifier with a protocol
+/// belongs to that protocol's resolver.
+pub(crate) fn path_save_specifier(spec: &str, project_dir: &Path) -> Option<String> {
+    if (spec.contains(':') && !is_filespec(spec)) || HostedGit::from_url(spec).is_some() {
+        return None;
+    }
+    local_path_save_specifier(spec, project_dir)
 }
 
 #[cfg(test)]

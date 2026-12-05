@@ -2,6 +2,7 @@ use super::{
     super::{
         install::same_build,
         normalized_save_specifier,
+        path_save_specifier,
     },
     add_jsr_selector,
     add_npm_selector,
@@ -14,6 +15,19 @@ async fn add_keeps_the_range_operator_a_jsr_selector_asks_for() {
 #[tokio::test]
 async fn add_saves_an_npm_selector_as_the_plain_registry_range() {
     assert_eq!(add_npm_selector("npm:foo@^1").await, Some("^1.0.0".to_string()));
+}
+#[test]
+fn saves_only_a_path_under_a_local_protocol() {
+    let project_dir = std::path::Path::new("/project");
+    let saved = |spec| path_save_specifier(spec, project_dir);
+    assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
+    assert_eq!(saved("./lib/").as_deref(), Some("link:lib"));
+    assert_eq!(saved("missing dir/x").as_deref(), Some("link:missing dir/x"));
+    assert_eq!(saved("./pkg.tgz").as_deref(), Some("file:pkg.tgz"));
+    assert_eq!(saved("owner/repo"), None);
+    assert_eq!(saved("https://example.test/pkg.tgz"), None);
+    assert_eq!(saved("^1.2.3"), None);
+    assert_eq!(saved("link:../lib"), None);
 }
 #[test]
 fn normalizes_hosted_git_specifiers_to_shortcut_form() {
