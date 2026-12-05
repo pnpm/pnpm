@@ -76,14 +76,9 @@ enum RunningExecution {
 
 impl RunningExecution {
     /// Ask the execution to stop: `SIGTERM` for a Unix process. Windows and
-    /// WebAssembly have nothing gentler than [`Self::kill`].
+    /// WebAssembly have nothing gentler than ending it.
     fn stop(&self) {
         self.end(Stop::Graceful);
-    }
-
-    /// End the execution without giving it a chance to clean up.
-    fn kill(&self) {
-        self.end(Stop::Forced);
     }
 
     fn end(&self, stop: Stop) {
@@ -124,6 +119,10 @@ impl RunningExecution {
 #[derive(Clone, Copy)]
 enum Stop {
     Graceful,
+    #[cfg_attr(
+        not(unix),
+        expect(dead_code, reason = "only Unix has a stop gentler than ending the task")
+    )]
     Forced,
 }
 
@@ -167,13 +166,18 @@ impl ProcessTracker {
             );
             executions
         };
+        self.stop(executions);
+        true
+    }
+
+    /// Stop `executions` the way the cancellation stops every task.
+    fn stop(&self, executions: Vec<(usize, RunningExecution)>) {
         #[cfg(unix)]
         grace::stop_gracefully(&self.state, executions);
         #[cfg(not(unix))]
         for (_, execution) in executions {
             execution.stop();
         }
-        true
     }
 
     #[must_use]
@@ -188,30 +192,31 @@ impl ProcessTracker {
         EmulatedCancellation { receiver, _registration: registration }
     }
 
+    /// Track `execution` until the returned registration drops.
+    ///
+    /// A child registers only once its spawn has returned, and it runs from
+    /// the moment it is spawned. A cancellation in between finds a script
+    /// that is already running, so the registration stops it the way the
+    /// cancellation stopped the others.
     fn register(&self, execution: RunningExecution) -> Registration<'_> {
-        let mut state = self.state.lock().expect("process tracker lock is not poisoned");
-        if state.cancelled {
-            // A task that starts after the cancellation has done no work yet
-            // that a graceful stop would save.
-            drop(state);
-            tracing::debug!(
-                target: "pnpm::process_tracker",
-                execution = execution.describe(),
-                "kill an execution registered after the cancellation",
-            );
-            execution.kill();
-            return Registration { tracker: self, id: None };
-        }
-        let id = state.next_id;
+        let (id, cancelled) = {
+            let mut state = self.state.lock().expect("process tracker lock is not poisoned");
+            let id = state.next_id;
+            state.next_id += 1;
+            state.executions.insert(id, execution.clone());
+            (id, state.cancelled)
+        };
         tracing::debug!(
             target: "pnpm::process_tracker",
             id,
             execution = execution.describe(),
+            cancelled,
             "register",
         );
-        state.next_id += 1;
-        state.executions.insert(id, execution);
-        Registration { tracker: self, id: Some(id) }
+        if cancelled {
+            self.stop(vec![(id, execution)]);
+        }
+        Registration { tracker: self, id }
     }
 }
 
@@ -394,7 +399,7 @@ impl EmulatedCancellation<'_> {
 
 struct Registration<'tracker> {
     tracker: &'tracker ProcessTracker,
-    id: Option<usize>,
+    id: usize,
 }
 
 impl Registration<'_> {
@@ -402,9 +407,8 @@ impl Registration<'_> {
     /// group it led (see [`RunningExecution::Group`]).
     #[cfg(unix)]
     fn keep_group_only(&self) {
-        let Some(id) = self.id else { return };
         let mut state = self.tracker.state.lock().expect("process tracker lock is not poisoned");
-        if let Some(execution) = state.executions.get_mut(&id)
+        if let Some(execution) = state.executions.get_mut(&self.id)
             && let RunningExecution::Process { pid, separate_process_group: true } = *execution
         {
             *execution = RunningExecution::Group { leader: pid };
@@ -414,7 +418,7 @@ impl Registration<'_> {
 
 impl Drop for Registration<'_> {
     fn drop(&mut self) {
-        let Some(id) = self.id else { return };
+        let id = self.id;
         let mut state = self.tracker.state.lock().expect("process tracker lock is not poisoned");
         state.executions.remove(&id);
         tracing::debug!(target: "pnpm::process_tracker", id, "deregister");
