@@ -523,6 +523,8 @@ mod tests;
 
 mod progress;
 
+mod peer_resolution;
+
 mod summary;
 
 mod checks;
