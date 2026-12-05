@@ -145,18 +145,24 @@ impl SharedArtifactStore {
         // Until now this registered upload keeps reclamation from running.
         // From now on the record keeps it off the blob, for as long as a
         // publication may take to arrive, so its age has to start here.
-        let record = self.object_path(&staged_record_path(&blob.owner, &blob.id));
-        if let Err(error) = self.store.put(&record, PutPayload::new()).await {
+        if let Err(error) = self.record_staged_blob(&blob.owner, &blob.id).await {
             // Nothing will vouch for the stored blob, so the reclamation
             // this asks for gives its charge back.
             *reclamation_needed = true;
-            return Err(error.into());
+            return Err(error);
         }
         *reclamation_needed = started.elapsed() >= ACTIVE_PUBLICATION_EXPIRY;
         if *reclamation_needed {
             self.begin_publication(publication).await?;
         }
         Ok(created)
+    }
+
+    /// Write, or refresh, the staged record of blob `id` in `owner`'s namespace.
+    pub(super) async fn record_staged_blob(&self, owner: &str, id: &str) -> Result<()> {
+        let record = self.object_path(&staged_record_path(owner, id));
+        self.store.put(&record, PutPayload::new()).await?;
+        Ok(())
     }
 
     /// Store `body` when the blob is missing, or verify `body` when the blob is
