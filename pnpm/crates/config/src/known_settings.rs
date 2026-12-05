@@ -123,6 +123,37 @@ const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &[
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
     &[("confirmModulesPurge", "pnpm v11"), ("projectScopedOptionalPeers", "pnpm v12")];
 
+/// Without `entries`, a `catalog` key named `unused` is a package.
+const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
+
+/// Settings pnpm 13 no longer reads, each with what to do instead. When
+/// pnpm 13 removes one, it moves to [`SETTINGS_OF_OTHER_PNPM_VERSIONS`]
+/// there.
+const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
+    ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
+    ("auditLevel", r#"use "audit.level""#),
+    ("catalogPrune", CATALOG_PRUNE_ADVICE),
+    ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
+    ("dedupePeerDependents", "remove it"),
+    ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
+    ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
+    ("namedRegistries", r#"use "prefix" in "registries""#),
+    ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
+    ("nodePackageMapType", r#"use "nodePackageMap.type""#),
+    ("peerDependencyRules", r#"use "overrides" with ":peer""#),
+    ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
+    (
+        "sideEffectsCacheReadonly",
+        r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
+    ),
+    ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
+    (
+        "warnUnusedOverrides",
+        r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
+    ),
+];
+
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde
 /// serialization so the set cannot drift from the struct.
 fn settings_field_keys() -> &'static HashSet<String> {
@@ -166,6 +197,16 @@ fn known_setting_keys_sorted() -> &'static Vec<String> {
 #[must_use]
 pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
+}
+
+/// What to do instead of setting `key`, given in camelCase, if pnpm 13 no
+/// longer reads it.
+#[must_use]
+pub fn deprecated_setting_advice(key: &str) -> Option<&'static str> {
+    DEPRECATED_SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == key)
+        .map(|(_, advice)| *advice)
 }
 
 /// Render an unrecognized key for a warning or error, appending the closest

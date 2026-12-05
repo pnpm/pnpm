@@ -26,7 +26,7 @@ fn fixture(settings: &str) -> WorkspaceFixture {
     let yaml_path = fixture.workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path)
         .expect("read pnpm-workspace.yaml")
-        .replace("enableGlobalVirtualStore: false\n", "enableGlobalVirtualStore: true\n");
+        .replace("virtualStoreType: project\n", "virtualStoreType: global\n");
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
     fixture.append_workspace_yaml(settings);
     fixture.write_root_manifest(

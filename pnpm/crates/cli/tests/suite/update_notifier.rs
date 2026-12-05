@@ -290,7 +290,7 @@ fn a_global_add_announces_a_newer_pnpm() {
     fs::write(
         config_home.join("pnpm").join("config.yaml"),
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n",
             npmrc_info.store_dir.display(),
             npmrc_info.cache_dir.display(),
         ),

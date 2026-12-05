@@ -800,7 +800,7 @@ fn list_returns_correct_paths_with_global_virtual_store() {
     .expect("write package.json");
     let mut yaml =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace yaml");
-    yaml = yaml.replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+    yaml = yaml.replace("virtualStoreType: project", "virtualStoreType: global");
     yaml.push_str("privateHoistPattern: '*'\n");
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write workspace yaml");
     run_ok(&workspace, &["install"]);

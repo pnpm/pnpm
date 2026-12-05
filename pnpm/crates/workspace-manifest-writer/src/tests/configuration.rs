@@ -86,27 +86,25 @@ fn patched_dependency_removes_manifest_when_last_setting_is_removed() {
     assert!(!path.exists(), "empty pnpm-workspace.yaml should be removed");
 }
 
+/// pnpm 13 does not read `auditConfig`, so a new list is the canonical one.
 #[test]
-fn audit_config_block_is_created() {
+fn audit_block_is_created() {
     let out = run_ignore_ghsas(None, &["GHSA-aaaa-bbbb-cccc"]).expect("written");
-    assert_eq!(out, "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n");
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n");
 }
 
 #[test]
-fn audit_config_block_with_multiple_ghsas() {
+fn audit_block_with_multiple_ghsas() {
     let out =
         run_ignore_ghsas(None, &["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"]).expect("written");
-    assert_eq!(
-        out,
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n",
-    );
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n");
 }
 
 #[test]
-fn ignore_ghsas_adds_key_to_existing_audit_config() {
-    let original = "auditConfig:\n  other: keep\n";
+fn ignore_ghsas_adds_key_to_existing_audit_block() {
+    let original = "audit:\n  level: high\n";
     let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc"]).expect("written");
-    assert_eq!(out, "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n  other: keep\n");
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n  level: high\n");
 }
 
 #[test]

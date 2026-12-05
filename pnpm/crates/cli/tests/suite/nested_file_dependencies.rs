@@ -300,7 +300,7 @@ fn file_dep_on_the_parent_directory_gets_a_windows_safe_slot() {
     fs::write(
         project.join("pnpm-workspace.yaml"),
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n",
             serde_json::to_string(&store_dir).expect("serialize the store dir"),
             serde_json::to_string(&cache_dir).expect("serialize the cache dir"),
         ),

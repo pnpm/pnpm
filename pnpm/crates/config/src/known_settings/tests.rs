@@ -2,6 +2,7 @@ mod docs_reference;
 
 use super::{
     CONFIG_ONLY_SETTING_KEYS,
+    DEPRECATED_SETTINGS,
     SETTINGS_OF_OTHER_PNPM_VERSIONS,
     TYPED_WORKSPACE_MANIFEST_KEYS,
     UNTYPED_WORKSPACE_SETTING_KEYS,
@@ -12,6 +13,15 @@ use super::{
 use crate::naming_cases::to_camel_case;
 use pretty_assertions::assert_eq;
 use std::collections::BTreeSet;
+
+/// A deprecated setting is one this pnpm still reads: an unknown key is
+/// reported as unrecognized before it can be reported as deprecated.
+#[test]
+fn every_deprecated_setting_is_a_known_setting() {
+    for (key, _) in DEPRECATED_SETTINGS {
+        assert!(is_known_setting_key(key), "{key} is deprecated but not a known setting");
+    }
+}
 
 #[test]
 fn recognizes_type_keys_in_both_spellings() {

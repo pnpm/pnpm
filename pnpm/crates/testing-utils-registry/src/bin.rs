@@ -247,7 +247,7 @@ impl CommandTempCwd<()> {
         let npmrc_text = format!("registry={mocked_registry}\n{npmrc_text}");
         fs::write(&npmrc_path, npmrc_text).expect("write to .npmrc");
 
-        // Explicitly pin `enableGlobalVirtualStore: false` so a test
+        // Explicitly pin `virtualStoreType: project` so a test
         // is hermetic regardless of any GVS opt-in the developer
         // has set in their global pnpm config (`~/.config/pnpm/config.yaml`
         // on Linux/macOS-with-XDG, `~/Library/Preferences/pnpm/config.yaml`
@@ -258,7 +258,7 @@ impl CommandTempCwd<()> {
         let workspace_yaml_text = text_block_fnl! {
             "storeDir: ../pacquet-store"
             "cacheDir: ../pacquet-cache"
-            "enableGlobalVirtualStore: false"
+            "virtualStoreType: project"
         };
         fs::write(&workspace_yaml, workspace_yaml_text).expect("write to pnpm-workspace.yaml");
 

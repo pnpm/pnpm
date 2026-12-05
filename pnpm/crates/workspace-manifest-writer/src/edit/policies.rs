@@ -5,6 +5,7 @@ use super::{
     flow,
     insert_top_level_block,
     locate,
+    locate_mapping,
     locate_sequence,
     mapping_keys,
     reconcile_sequence_items,
@@ -22,14 +23,17 @@ use super::{
 /// deprecated `auditConfig.ignoreGhsas`, matching the reader's precedence,
 /// so a stale canonical list can't shadow the update on the next read. When
 /// both spellings are present, the shadowed deprecated list is removed as
-/// part of the write. `auditConfig.ignoreGhsas` is created when neither is
-/// present. An empty `ghsas` removes the list, dropping its block when
-/// nothing else remains in it. Returns whether anything changed.
+/// part of the write. `audit.ignore` is created when neither is present,
+/// since pnpm 13 does not read `auditConfig`. An empty `ghsas` removes the
+/// list, dropping its block when nothing else remains in it. Returns whether
+/// anything changed.
 pub(crate) fn set_audit_ignore_ghsas(
     manifest: &mut Manifest,
     ghsas: &[String],
 ) -> Result<bool, Box<yamlpatch::Error>> {
-    if manifest.exceptions.audit.is_some() {
+    if manifest.exceptions.audit.is_some()
+        || manifest.exceptions.legacy_audit_ghsas.is_none()
+    {
         return Ok(set_audit_ignore(manifest, ghsas));
     }
 
@@ -41,17 +45,8 @@ pub(crate) fn set_audit_ignore_ghsas(
         return Ok(false);
     }
 
-    let text = manifest.document.text();
-    if locate(text, &[BLOCK]).is_some() {
-        let new_text = upsert_sequence_entry(text, BLOCK, "ignoreGhsas", ghsas);
-        manifest.document.set_text(new_text);
-    } else {
-        let block = render_audit_config_block(ghsas);
-        let new_text = insert_top_level_block(manifest, BLOCK, &block);
-        manifest.document.set_text(new_text);
-        manifest.document.keys =
-            render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
-    }
+    let new_text = upsert_sequence_entry(manifest.document.text(), BLOCK, "ignoreGhsas", ghsas);
+    manifest.document.set_text(new_text);
     manifest.exceptions.legacy_audit_ghsas = Some(ghsas.to_vec());
     Ok(true)
 }
@@ -60,14 +55,13 @@ pub(crate) fn set_audit_ignore_ghsas(
 /// legacy `auditConfig.ignoreGhsas` it also carries.
 fn set_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) -> bool {
     let mut changed = if ghsas.is_empty() {
+        let had_list = manifest.exceptions.audit.take().is_some();
         remove_block_list_key(manifest, "audit", "ignore");
-        manifest.exceptions.audit = None;
-        true
+        had_list
     } else if manifest.exceptions.audit.as_deref() == Some(ghsas) {
         false
     } else {
-        let new_text = upsert_sequence_entry(manifest.document.text(), "audit", "ignore", ghsas);
-        manifest.document.set_text(new_text);
+        write_audit_ignore(manifest, ghsas);
         manifest.exceptions.audit = Some(ghsas.to_vec());
         true
     };
@@ -77,6 +71,23 @@ fn set_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) -> bool {
         changed = true;
     }
     changed
+}
+
+/// Write `audit.ignore` into the `audit` block, creating the block when the
+/// manifest has none.
+fn write_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) {
+    const BLOCK: &str = "audit";
+    let text = manifest.document.text();
+    if locate(text, &[BLOCK]).is_some() || matches!(locate_mapping(text, &[BLOCK]), Inline::Flow(_))
+    {
+        let new_text = upsert_sequence_entry(text, BLOCK, "ignore", ghsas);
+        manifest.document.set_text(new_text);
+        return;
+    }
+    let block = render_audit_block(ghsas);
+    let new_text = insert_top_level_block(manifest, BLOCK, &block);
+    manifest.document.set_text(new_text);
+    manifest.document.keys = render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
 }
 
 fn remove_audit_config_ghsas(manifest: &mut Manifest, block: &str) -> bool {
@@ -276,8 +287,8 @@ fn prune_exclude_list(
 
 /// Render a brand-new `auditConfig:` block holding `ignoreGhsas`. GHSA IDs are
 /// plain scalars, but route through [`render::render_value`] for safety.
-fn render_audit_config_block(ghsas: &[String]) -> String {
-    let mut block = String::from("auditConfig:\n  ignoreGhsas:\n");
+fn render_audit_block(ghsas: &[String]) -> String {
+    let mut block = String::from("audit:\n  ignore:\n");
     for ghsa in ghsas {
         block.push_str("    - ");
         block.push_str(&render::render_value(ghsa));
