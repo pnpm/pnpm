@@ -135,10 +135,6 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
-    (
-        "sideEffectsCacheReadonly",
-        r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
-    ),
     ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
     (
         "warnUnusedOverrides",
@@ -153,6 +149,10 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
+    (
+        "sideEffectsCacheReadonly",
+        r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
+    ),
 ];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde

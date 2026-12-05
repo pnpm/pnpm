@@ -133,7 +133,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("shared-workspace-lockfile", false),
     ("shell-emulator", false),
     ("side-effects-cache", false),
-    ("side-effects-cache-readonly", false),
     ("symlink", false),
     ("symlinked-lockfile-target-dirs", false),
     ("sort", false),

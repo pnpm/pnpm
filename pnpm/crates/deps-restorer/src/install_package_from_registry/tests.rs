@@ -208,7 +208,6 @@ fn create_config(
         isolate_local_directory_imports: false,
         deployed_manifests: None,
         side_effects_cache: true,
-        side_effects_cache_readonly: false,
         side_effects_cache_exclude: None,
         side_effects_cache_key: None,
         side_effects_cache_read_setting: None,

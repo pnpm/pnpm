@@ -34,9 +34,6 @@ impl ConfigOverrides {
             }
             "shamefully-hoist" => self.shamefully_hoist = parse_bool(value),
             "side-effects-cache" => self.side_effects_cache = parse_bool(value),
-            "side-effects-cache-readonly" => {
-                self.side_effects_cache_readonly = parse_bool(value);
-            }
             "strict-peer-dependencies" => self.strict_peer_dependencies = parse_bool(value),
             "verify-store-integrity" => self.verify_store_integrity = parse_bool(value),
             "virtual-store-only" => self.virtual_store_only = parse_bool(value),

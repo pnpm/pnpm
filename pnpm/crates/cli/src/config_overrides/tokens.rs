@@ -163,7 +163,7 @@ pub(super) enum SettingArity {
 /// setting the invoked command declares as its own option is left for
 /// clap; a setting that collides with a *global* option would be claimed
 /// on every command line and so must not appear here at all.
-pub(super) const BARE_SETTING_FLAGS: [(&str, SettingArity); 50] = [
+pub(super) const BARE_SETTING_FLAGS: [(&str, SettingArity); 49] = [
     ("allow-unused-patches", SettingArity::Boolean),
     ("auto-dedupe", SettingArity::Boolean),
     ("cache-dir", SettingArity::Text),
@@ -209,7 +209,6 @@ pub(super) const BARE_SETTING_FLAGS: [(&str, SettingArity); 50] = [
     ("shamefully-hoist", SettingArity::Boolean),
     ("shared-workspace-lockfile", SettingArity::Boolean),
     ("side-effects-cache", SettingArity::Boolean),
-    ("side-effects-cache-readonly", SettingArity::Boolean),
     ("strict-peer-dependencies", SettingArity::Boolean),
     ("strict-ssl", SettingArity::Boolean),
     ("trust-lockfile", SettingArity::Boolean),

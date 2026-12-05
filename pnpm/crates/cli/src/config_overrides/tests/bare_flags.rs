@@ -59,7 +59,6 @@ fn extract_accepts_the_install_settings_as_bare_flags() {
         "--child-concurrency=3",
         "--strict-peer-dependencies",
         "--side-effects-cache",
-        "--side-effects-cache-readonly",
         "--optimistic-repeat-install",
         "--trust-policy=no-downgrade",
         "--trust-policy-exclude=lodash",
@@ -79,7 +78,6 @@ fn extract_accepts_the_install_settings_as_bare_flags() {
     assert_eq!(config.child_concurrency, 3);
     assert!(config.strict_peer_dependencies);
     assert!(config.side_effects_cache);
-    assert!(config.side_effects_cache_readonly);
     assert!(config.optimistic_repeat_install);
     assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
     assert_eq!(config.trust_policy_exclude, Some(vec!["lodash".to_string()]));

@@ -97,7 +97,6 @@ pub struct ConfigOverrides {
     shamefully_hoist: Option<bool>,
     shell_emulator: Option<bool>,
     side_effects_cache: Option<bool>,
-    side_effects_cache_readonly: Option<bool>,
     skip_manifest_obfuscation: Option<bool>,
     sort: Option<bool>,
     use_beta_cli: Option<bool>,

@@ -1035,25 +1035,11 @@ pub struct Config {
     /// Read from `pnpm-workspace.yaml`'s `sideEffectsCache` field
     /// (camelCase, optional, defaults `true`).
     ///
-    /// The READ gate combines this with [`side_effects_cache_readonly`]
-    /// via [`Config::side_effects_cache_read`]; the WRITE gate via
-    /// [`Config::side_effects_cache_write`]. Consume those helpers
-    /// rather than reading this field directly so the precedence
-    /// stays single-sourced.
-    ///
-    /// [`side_effects_cache_readonly`]: Self::side_effects_cache_readonly
+    /// Consume [`Config::side_effects_cache_read`] and
+    /// [`Config::side_effects_cache_write`] rather than reading this
+    /// field directly, so `sideEffectsCache.read` and `.write` apply.
     #[default = true]
     pub side_effects_cache: bool,
-
-    /// Treat the side-effects cache as read-only, pacquet still
-    /// honors cache hits on the READ side but does not populate
-    /// the cache after a successful postinstall. The
-    /// `side-effects-cache-readonly` setting; default `false`. Read
-    /// from `pnpm-workspace.yaml`'s `sideEffectsCacheReadonly` field.
-    ///
-    /// Consume via [`Config::side_effects_cache_read`] and
-    /// [`Config::side_effects_cache_write`].
-    pub side_effects_cache_readonly: bool,
 
     /// `name[@version]` patterns of packages whose builds bypass the
     /// side-effects cache: pnpm neither restores them from it nor saves
@@ -1171,12 +1157,8 @@ pub struct Config {
 
     /// `sideEffectsCache.read` and `.write` as declared, which
     /// [`Config::side_effects_cache_read`] and
-    /// [`Config::side_effects_cache_write`] prefer over the boolean pair.
-    ///
-    /// The pair cannot express every combination the declaration can: reading
-    /// without writing is `sideEffectsCacheReadonly`, but writing without
-    /// reading (populate a cache this run never consumes, which is what a
-    /// warming CI job wants) has no spelling in it at all.
+    /// [`Config::side_effects_cache_write`] prefer over the boolean
+    /// `sideEffectsCache`.
     pub side_effects_cache_read_setting: Option<bool>,
     pub side_effects_cache_write_setting: Option<bool>,
 

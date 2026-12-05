@@ -223,27 +223,8 @@ fn parses_side_effects_cache_from_yaml_and_applies() {
     assert!(!config.side_effects_cache, "yaml override wins");
 }
 
-/// `sideEffectsCacheReadonly` is pnpm's read-only flag for the
-/// side-effects cache.
-#[test]
-fn parses_side_effects_cache_readonly_from_yaml_and_applies() {
-    let yaml = "sideEffectsCacheReadonly: true\n";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.side_effects_cache_readonly, Some(true));
-
-    let mut config = Config::new();
-    assert!(!config.side_effects_cache_readonly, "the default is `false`");
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert!(config.side_effects_cache_readonly, "yaml override wins");
-}
-
-/// READ / WRITE gate helpers must combine the two knobs for the
-/// canonical state combinations:
-///
-/// - default (`cache=true`, `readonly=false`)  → read=on, write=on
-/// - cache off  (`cache=false`, `readonly=false`) → read=off, write=off
-/// - readonly on (`cache=true`, `readonly=true`)  → read=on, write=off
-/// - cache off + readonly on                      → read=on, write=off
+/// The READ and WRITE gates follow `sideEffectsCache.read` and `.write`, and
+/// fall back to the boolean `sideEffectsCache`.
 #[test]
 fn side_effects_cache_gates_truth_table() {
     let mut config = Config::new();
@@ -251,17 +232,16 @@ fn side_effects_cache_gates_truth_table() {
     assert!(config.side_effects_cache_write());
 
     config.side_effects_cache = false;
-    config.side_effects_cache_readonly = false;
     assert!(!config.side_effects_cache_read());
     assert!(!config.side_effects_cache_write());
 
     config.side_effects_cache = true;
-    config.side_effects_cache_readonly = true;
+    config.side_effects_cache_write_setting = Some(false);
     assert!(config.side_effects_cache_read());
     assert!(!config.side_effects_cache_write());
 
     config.side_effects_cache = false;
-    config.side_effects_cache_readonly = true;
+    config.side_effects_cache_read_setting = Some(true);
     assert!(config.side_effects_cache_read());
     assert!(!config.side_effects_cache_write());
 }
@@ -336,36 +316,6 @@ sideEffectsCache:
     let shared = config.remote_side_effects_cache.expect("shared cache config");
     assert_eq!(shared.org, "acme");
     assert_eq!(shared.packages, ["native-addon"]);
-}
-
-/// Retaining a remote tier across a boolean must not change what the boolean
-/// and `sideEffectsCacheReadonly` mean together: the read-only pair reads,
-/// whether or not a remote tier was declared earlier.
-#[test]
-fn a_retained_remote_tier_does_not_change_the_read_only_pair() {
-    let global: WorkspaceSettings = serde_saphyr::from_str(
-        r"
-sideEffectsCache:
-  remote:
-    org: acme
-",
-    )
-    .unwrap();
-    let workspace: WorkspaceSettings = serde_saphyr::from_str(
-        r"
-sideEffectsCache: false
-sideEffectsCacheReadonly: true
-",
-    )
-    .unwrap();
-
-    let mut config = Config::new();
-    global.apply_to(&mut config, Path::new("/global"));
-    workspace.apply_to(&mut config, Path::new("/workspace"));
-
-    assert!(config.side_effects_cache_read(), "the read-only pair still reads");
-    assert!(!config.side_effects_cache_write());
-    assert_eq!(config.remote_side_effects_cache.expect("shared cache config").org, "acme");
 }
 
 /// A file may carry both spellings of the field; `org` wins, and neither is a
@@ -488,7 +438,6 @@ fn the_boolean_shorthand_still_reads_and_writes() {
 fn the_canonical_declaration_wins_over_the_older_spellings() {
     let settings: WorkspaceSettings = serde_saphyr::from_str(
         r"
-sideEffectsCacheReadonly: true
 remoteSideEffectsCache:
   packages:
     - from-the-old-key

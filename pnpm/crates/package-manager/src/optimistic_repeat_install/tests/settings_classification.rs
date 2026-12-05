@@ -292,7 +292,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("side_effects_cache_exclude", Recorded { key: "sideEffectsCache.exclude", change: |config| config.side_effects_cache_exclude = Some(vec!["foo".into()]) }),
     ("side_effects_cache_key", Recorded { key: "sideEffectsCache.key.excludeNodeVersion", change: |config| config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings { env: None, exclude_node_version: Some(pnpm_config::ForEveryPackage(true)) }) }),
     ("side_effects_cache_read_setting", NotAnInput(STORE_INTERNALS)),
-    ("side_effects_cache_readonly", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_write_setting", NotAnInput(STORE_INTERNALS)),
     ("skills_dirs", Recorded { key: "skills.dirs", change: |config| config.skills_dirs = Some(vec!["foo".into()]) }),
     ("skip_manifest_obfuscation", NotAnInput(OTHER_COMMAND)),

@@ -314,7 +314,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [ignoreScripts](./settings/build.md#ignorescripts)
 * [childConcurrency](./settings/build.md#childconcurrency)
 * [sideEffectsCache](./settings/build.md#sideeffectscache)
-* [sideEffectsCacheReadonly](./settings/build.md#sideeffectscachereadonly)
 * [sideEffectsCache.remote](./settings/build.md#sideeffectscacheremote)
 * [sideEffectsCache.exclude](./settings/build.md#sideeffectscacheexclude)
 * [sideEffectsCache.key](./settings/build.md#sideeffectscachekey)

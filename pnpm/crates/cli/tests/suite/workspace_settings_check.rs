@@ -111,6 +111,10 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
             "registrySupportsTimeField: true\n",
             r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
         ),
+        (
+            "sideEffectsCacheReadonly: true\n",
+            r#""sideEffectsCacheReadonly" (a pnpm v12 setting, remove it, and set "sideEffectsCache.write: false" if it is true)"#,
+        ),
     ] {
         let CommandTempCwd {
             pacquet,

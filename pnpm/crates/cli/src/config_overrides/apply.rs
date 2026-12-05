@@ -205,7 +205,6 @@ impl ConfigOverrides {
         record_overrides!(
             self,
             config,
-            side_effects_cache_readonly => "sideEffectsCacheReadonly",
             optimistic_repeat_install => "optimisticRepeatInstall",
             trust_lockfile => "trustLockfile",
         );
