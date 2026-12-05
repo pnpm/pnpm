@@ -42,7 +42,7 @@ catalog:
   # undici 8.x requires Node.js >=22.19.0, above pnpm's supported floor of
   # Node.js >=22.13.
   undici: ^7.30.1
-  enhanced-resolve: 5.27.1
+  enhanced-resolve: 5.27.2
 catalogs:
   # The runtime dependencies of get-pnpm, which npx and pnpm/setup install from
   # its published manifest. Exact, so an installer that verifies what it
