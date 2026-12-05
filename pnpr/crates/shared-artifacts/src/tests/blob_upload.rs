@@ -241,18 +241,26 @@ async fn only_a_publisher_may_upload_a_blob() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-async fn concurrent_uploads_of_one_blob_all_record_it() {
-    const UPLOADS: usize = 64;
-    const ROUNDS: usize = 16;
+#[tokio::test(flavor = "multi_thread", worker_threads = 16)]
+async fn concurrent_uploads_of_one_blob_all_succeed() {
+    const UPLOADS: usize = 16;
+    const ROUNDS: usize = 24;
 
     let storage = TempDir::new().unwrap();
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
-    let (owner, id) = (org_key("acme"), blob_id(&integrity(b"shared addon")).unwrap());
-    for _ in 0..ROUNDS {
-        let records = (0..UPLOADS).map(|_| store.record_staged_blob(&owner, &id));
-        for result in futures_util::future::join_all(records).await {
-            result.expect("every concurrent upload of one blob records it");
+    let owner = acme();
+    let mut failures = Vec::new();
+    for round in 0..ROUNDS {
+        let bytes = format!("shared addon {round}").into_bytes();
+        let declared = integrity(&bytes);
+        let size = bytes.len() as u64;
+        let uploads =
+            (0..UPLOADS).map(|_| store.store_blob("acme", &owner, &declared, size, body(&bytes)));
+        for result in futures_util::future::join_all(uploads).await {
+            if let Err(error) = result {
+                failures.push(format!("round {round}: {error} / {error:?}"));
+            }
         }
     }
+    assert!(failures.is_empty(), "concurrent uploads failed:\n{}", failures.join("\n"));
 }
