@@ -93,13 +93,14 @@ impl PreparedRegistryInfo {
         fs::write(PreparedRegistryInfo::path(), text).expect("write to anchor");
     }
 
-    fn delete(path: &Path) {
+    fn delete(path: &Path) -> Result<(), String> {
         match fs::remove_file(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => {
-                panic!("delete prepared registry info at {}: {error}", path.display())
-            }
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!(
+                "Failed to delete prepared registry info at {}: {error}",
+                path.display()
+            )),
         }
     }
 
@@ -134,9 +135,9 @@ impl PreparedRegistryInfo {
 
     /// Stop the server of every readable record in `paths` and remove that
     /// record. Each record names a different server when several exist. An
-    /// unreadable record is kept for investigation, and its error is
-    /// returned after the other records have been handled. Returns the last
-    /// record ended.
+    /// unreadable record is kept for investigation. Read and removal errors
+    /// are returned after every record has been handled, together with the
+    /// last record ended.
     fn end_records(paths: &[&Path]) -> (Option<Self>, Vec<String>) {
         let mut ended = None;
         let mut errors = Vec::new();
@@ -155,7 +156,9 @@ impl PreparedRegistryInfo {
             let killed = kill_process_by_pid(Pid::from_u32(pid), Signal::Interrupt);
             eprintln!("info: kill signal delivered: {killed}");
 
-            PreparedRegistryInfo::delete(path);
+            if let Err(error) = PreparedRegistryInfo::delete(path) {
+                errors.push(error);
+            }
             ended = Some(prepared);
         }
         (ended, errors)
