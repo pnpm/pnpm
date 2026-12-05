@@ -95,6 +95,17 @@ const OTHER_SYSTEMS: [&str; 11] = [
     "wasi",
     "emscripten",
 ];
+const GNU_ABIS: [&str; 9] = [
+    "gnu",
+    "gnueabi",
+    "gnueabihf",
+    "gnuabi64",
+    "gnuabin32",
+    "gnuilp32",
+    "gnullvm",
+    "gnuspe",
+    "gnux32",
+];
 /// Words of a release's installer programs, which are not the tool.
 const INSTALLERS: [&str; 2] = ["setup", "installer"];
 const AMD64: [&str; 2] = ["amd64", "x64"];
@@ -125,12 +136,13 @@ const OTHER_ARCHITECTURES: [&str; 15] = [
 /// A target with a format takes an asset whose name gives it that format
 /// when one does, and the asset chosen for it is read in that format.
 ///
-/// `tool_names`, the repository's and the command's, are not read for a
-/// platform: `wasm-pack` names no WebAssembly build.
+/// Of the assets that fit a target, the ones named after the command are
+/// preferred, so each tool of a release that holds several is found by its
+/// own name.
 pub fn release_assets<'a>(
     release: &'a Release,
     targets: impl IntoIterator<Item = (Target, Option<Format>)>,
-    tool_names: &[&str],
+    tool_names: ToolNames<'_>,
 ) -> Vec<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let named: Vec<NamedAsset<'a>> = release.assets
         .iter()
@@ -141,8 +153,27 @@ pub fn release_assets<'a>(
         .collect();
     targets
         .into_iter()
-        .filter_map(|(target, format)| asset_for_target(&named, target, format))
+        .filter_map(|wanted| asset_for_target(&named, wanted, tool_names.command))
         .collect()
+}
+
+/// The names a release asset may hold besides its platform. They are not
+/// read for a platform: `wasm-pack` names no WebAssembly build.
+#[derive(Debug, Clone, Copy)]
+pub struct ToolNames<'a> {
+    /// The repository's name, without its owner.
+    pub repository: &'a str,
+    pub command: &'a str,
+}
+
+impl<'a> ToolNames<'a> {
+    /// The names of the command `command` of the repository `name`,
+    /// `<owner>/<repository>`.
+    #[must_use]
+    pub fn of(name: &'a str, command: &'a str) -> Self {
+        let repository = name.rsplit('/').next().unwrap_or(name);
+        Self { repository, command }
+    }
 }
 
 /// A platform, the release asset built for it, and the asset's format.
@@ -156,8 +187,8 @@ type NamedAsset<'a> = (&'a ReleaseAsset, Format, NamedPlatform);
 
 fn asset_for_target<'a>(
     named: &[NamedAsset<'a>],
-    target: Target,
-    declared: Option<Format>,
+    (target, declared): (Target, Option<Format>),
+    command: &str,
 ) -> Option<Result<MatchedAsset<'a>, (Target, ReleaseAssetError)>> {
     let matching: Vec<&NamedAsset<'a>> = named
         .iter()
@@ -165,7 +196,7 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
-    let matching = in_format(matching, declared);
+    let matching = named_after(in_format(matching, declared), command);
     let best = matching
         .iter()
         .map(|(_, _, platform)| preference(platform))
@@ -203,6 +234,58 @@ fn in_format<'n, 'a>(
     if named_so.is_empty() { matching } else { named_so }
 }
 
+/// The assets of `matching` named after `command`, or all of them when none
+/// is.
+fn named_after<'n, 'a>(
+    matching: Vec<&'n NamedAsset<'a>>,
+    command: &str,
+) -> Vec<&'n NamedAsset<'a>> {
+    let named_so: Vec<&NamedAsset<'a>> = matching
+        .iter()
+        .copied()
+        .filter(|(asset, _, _)| is_named_after(&asset.name, command))
+        .collect();
+    if named_so.is_empty() { matching } else { named_so }
+}
+
+/// Whether `name` starts with the words of `command`, followed by a
+/// platform, a C library, or a version.
+/// `dylint-link-x86_64-unknown-linux-gnu.tar.gz` is named after
+/// `dylint-link`, not after `dylint`.
+fn is_named_after(name: &str, command: &str) -> bool {
+    let (name, command) = (name.to_ascii_lowercase(), command.to_ascii_lowercase());
+    let (Tokens(name), Tokens(command)) = (Tokens::of(&name), Tokens::of(&command));
+    !command.is_empty()
+        && name
+            .strip_prefix(command.as_slice())
+            .and_then(|rest| rest.first())
+            .is_some_and(|word| !is_name_word(word))
+}
+
+/// Whether `token` may be a word of a tool's name: not a version, a
+/// system, an architecture, or a C library.
+fn is_name_word(token: &str) -> bool {
+    let starts_with_digit =
+        |text: &str| text.starts_with(|character: char| character.is_ascii_digit());
+    let is_version =
+        starts_with_digit(token) || token.strip_prefix('v').is_some_and(starts_with_digit);
+    let platform_words: [&[&str]; 8] = [
+        &LINUX,
+        &DARWIN,
+        &WINDOWS,
+        &OTHER_SYSTEMS,
+        &AMD64,
+        &ARM64,
+        &UNIVERSAL,
+        &OTHER_ARCHITECTURES,
+    ];
+    !is_version
+        && libc_of_word(token).is_none()
+        && !platform_words
+            .iter()
+            .any(|words| words.contains(&token))
+}
+
 /// Every platform pnpm locks a tool for, each once: the C library of a Linux
 /// target is read from the asset chosen for it.
 pub fn all_targets() -> impl Iterator<Item = Target> {
@@ -233,7 +316,7 @@ fn preference(platform: &NamedPlatform) -> u8 {
     }
 }
 
-fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
+fn named_platform(name: &str, tool_names: ToolNames<'_>) -> Option<NamedPlatform> {
     let text = platform_text(name, tool_names);
     let tokens = Tokens::of(&text);
     if tokens.has_any(&INSTALLERS) {
@@ -251,8 +334,8 @@ fn named_platform(name: &str, tool_names: &[&str]) -> Option<NamedPlatform> {
 /// one token. A tool name is removed only where delimiters surround it, and
 /// the longest first, so `x` leaves `linux` whole and `wasm-pack` goes
 /// before `pack`.
-fn platform_text(name: &str, tool_names: &[&str]) -> String {
-    let mut tool_names: Vec<String> = tool_names
+fn platform_text(name: &str, tool_names: ToolNames<'_>) -> String {
+    let mut tool_names: Vec<String> = [tool_names.repository, tool_names.command]
         .iter()
         .filter(|tool_name| !tool_name.is_empty())
         .map(|tool_name| tool_name.to_ascii_lowercase())
@@ -342,14 +425,23 @@ impl Tokens<'_> {
     }
 
     fn libc(&self) -> Option<Libc> {
-        let is_gnu = |token: &&str| token.starts_with("gnu") || *token == "glibc";
-        if self.has_any(&["musl"]) {
-            Some(Libc::Musl)
-        } else if self.0.iter().any(is_gnu) {
-            Some(Libc::Glibc)
-        } else {
-            None
-        }
+        let libcs: Vec<Libc> = self.0
+            .iter()
+            .filter_map(|token| libc_of_word(token))
+            .collect();
+        if libcs.contains(&Libc::Musl) { Some(Libc::Musl) } else { libcs.first().copied() }
+    }
+}
+
+/// The C library a word of an asset name says: `musl`, `glibc`, or a GNU
+/// ABI of a target triple. `gnuplot` says none.
+fn libc_of_word(token: &str) -> Option<Libc> {
+    if token == "musl" {
+        Some(Libc::Musl)
+    } else if token == "glibc" || GNU_ABIS.contains(&token) {
+        Some(Libc::Glibc)
+    } else {
+        None
     }
 }
 
