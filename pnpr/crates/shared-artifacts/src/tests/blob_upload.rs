@@ -300,7 +300,7 @@ async fn probe_local_store_operations_under_load() {
         .take(40)
         .cloned()
         .collect();
-    assert!(errors.is_empty(), "local store operations failed:\n{}", shown.join("\n"),);
+    assert!(errors.is_empty(), "local store operations failed:\n{}", shown.join("\n"));
 }
 
 async fn probe_task(
