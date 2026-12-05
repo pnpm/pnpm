@@ -364,3 +364,32 @@ fn a_directory_declaring_no_name_is_refused() {
 
     drop((root, npmrc_info));
 }
+
+/// A path after `<name>@` saves under the same `link:` protocol as the
+/// path alone. The bare form can fail the lockfile check of the next
+/// install when the directory is missing (pnpm/pnpm#18700).
+#[test]
+fn a_named_relative_directory_path_saves_as_a_link() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    write_local_package(&workspace);
+
+    pacquet
+        .with_args(["add", "localpkg@./localpkg", "missing@missing dir/x"])
+        .assert()
+        .success();
+
+    assert_eq!(prod_spec(&workspace, "localpkg"), "link:localpkg");
+    assert_eq!(prod_spec(&workspace, "missing"), "link:missing dir/x");
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    drop((root, npmrc_info));
+}

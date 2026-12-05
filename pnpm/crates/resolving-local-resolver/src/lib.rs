@@ -53,6 +53,7 @@ pub use parse_bare_specifier::{
     PathProtocolNotSupportedError,
     WantedLocalDependency,
     local_file_path,
+    local_path_save_specifier,
     local_spec_path,
     local_tarball_path,
     recorded_local_path,

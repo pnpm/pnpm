@@ -1,3 +1,5 @@
+pub(crate) use specifier::path_save_specifier;
+
 mod install;
 use install::{
     add_install,
