@@ -45,5 +45,6 @@ ui:
 
 The `ghcr.io/pnpm/pnpr` [container image](installation.md#container-image)
 includes the UI of the same release in `/usr/local/share/pnpr/ui` and sets
-`PNPR_UI_DIR` to it. To serve another build from a container, set
+`PNPR_UI_DIR` to it. `PNPR_UI_DIR` overrides `dir`, so a container ignores
+`dir` in its config. To serve another build from a container, set
 `PNPR_UI_DIR` to its directory.
