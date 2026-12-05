@@ -13,14 +13,33 @@ use crate::{
     org_key,
     staged_record_path,
 };
+use async_trait::async_trait;
 use base64::Engine as _;
 use bytes::Bytes;
 use futures_util::{
     Stream,
     StreamExt as _,
     stream,
+    stream::BoxStream,
 };
-use object_store::ObjectStoreExt as _;
+use object_store::{
+    CopyOptions,
+    GetOptions,
+    GetResult,
+    ListResult,
+    MultipartUpload,
+    ObjectMeta,
+    ObjectStore,
+    ObjectStoreExt as _,
+    PutMode,
+    PutMultipartOptions,
+    PutOptions,
+    PutPayload,
+    PutResult,
+    RenameOptions,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
 use sha2::Digest as _;
 use std::{
     convert::Infallible,
@@ -273,4 +292,118 @@ async fn create_and_read_back(store: Arc<SharedArtifactStore>, rounds: usize) ->
         assert!(size.is_some());
     }
     created
+}
+
+/// Refuses every create with an access error, as the local store on Windows
+/// refuses one that races another create of the same object.
+#[derive(Debug, Default)]
+struct DenyCreates {
+    inner: InMemory,
+}
+
+impl std::fmt::Display for DenyCreates {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("deny creates")
+    }
+}
+
+#[async_trait]
+impl ObjectStore for DenyCreates {
+    async fn put_opts(
+        &self,
+        location: &ObjectPath,
+        payload: PutPayload,
+        options: PutOptions,
+    ) -> object_store::Result<PutResult> {
+        if matches!(options.mode, PutMode::Create) {
+            return Err(object_store::Error::Generic {
+                store: "test",
+                source: std::io::Error::from(std::io::ErrorKind::PermissionDenied).into(),
+            });
+        }
+        self.inner.put_opts(location, payload, options).await
+    }
+
+    async fn put_multipart_opts(
+        &self,
+        location: &ObjectPath,
+        options: PutMultipartOptions,
+    ) -> object_store::Result<Box<dyn MultipartUpload>> {
+        self.inner.put_multipart_opts(location, options).await
+    }
+
+    async fn get_opts(
+        &self,
+        location: &ObjectPath,
+        options: GetOptions,
+    ) -> object_store::Result<GetResult> {
+        self.inner.get_opts(location, options).await
+    }
+
+    fn delete_stream(
+        &self,
+        locations: BoxStream<'static, object_store::Result<ObjectPath>>,
+    ) -> BoxStream<'static, object_store::Result<ObjectPath>> {
+        self.inner.delete_stream(locations)
+    }
+
+    fn list(
+        &self,
+        prefix: Option<&ObjectPath>,
+    ) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
+        self.inner.list(prefix)
+    }
+
+    fn list_with_offset(
+        &self,
+        prefix: Option<&ObjectPath>,
+        offset: &ObjectPath,
+    ) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
+        self.inner.list_with_offset(prefix, offset)
+    }
+
+    async fn list_with_delimiter(
+        &self,
+        prefix: Option<&ObjectPath>,
+    ) -> object_store::Result<ListResult> {
+        self.inner.list_with_delimiter(prefix).await
+    }
+
+    async fn copy_opts(
+        &self,
+        from: &ObjectPath,
+        to: &ObjectPath,
+        options: CopyOptions,
+    ) -> object_store::Result<()> {
+        self.inner.copy_opts(from, to, options).await
+    }
+
+    async fn rename_opts(
+        &self,
+        from: &ObjectPath,
+        to: &ObjectPath,
+        options: RenameOptions,
+    ) -> object_store::Result<()> {
+        self.inner.rename_opts(from, to, options).await
+    }
+}
+
+#[tokio::test]
+async fn a_create_refused_access_to_a_stored_object_is_a_conflict() {
+    let store = SharedArtifactStore::object_store(Arc::new(DenyCreates::default()), "");
+    let path = "acme/blobs/stored";
+    store.store
+        .put(&store.object_path(path), PutPayload::from_static(b"stored"))
+        .await
+        .unwrap();
+    assert!(!store.create_object(path, b"stored".to_vec()).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_create_refused_access_to_a_missing_object_fails() {
+    let store = SharedArtifactStore::object_store(Arc::new(DenyCreates::default()), "");
+    store
+        .create_object("acme/blobs/missing", b"missing".to_vec())
+        .await
+        .expect_err("an access error with nothing stored is a real failure");
 }
