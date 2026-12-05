@@ -238,10 +238,8 @@ impl NamedPlatform {
         Some((Os::parse(self.os())?, self.architecture?))
     }
 
-    /// Whether this platform is `machine`, with any floor or ABI it states
-    /// on top. A host is named by its system, architecture, and C library
-    /// alone, so `linux-x64-manylinux_2_28` and `darwin-arm64-macos_14_0`
-    /// are the machines `linux-x64` and `darwin-arm64`.
+    /// Whether this platform is `machine`, ignoring any floor or ABI it
+    /// states on top.
     #[must_use]
     pub fn is_machine(&self, machine: &NamedPlatform) -> bool {
         self.platform.os == machine.platform.os

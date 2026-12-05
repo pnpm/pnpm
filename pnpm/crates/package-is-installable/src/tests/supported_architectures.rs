@@ -381,7 +381,7 @@ fn resolve_with_a_floor_covers_the_host_it_names() {
         .pop()
         .expect("a machine pnpm knows");
     let policy = |resolve: &str| ArchitecturePolicy {
-        resolve: Some(vec![resolve.parse().unwrap(), "linux-riscv64".parse().unwrap()]),
+        resolve: Some(vec![resolve.parse().unwrap()]),
         ..Default::default()
     };
     assert_eq!(policy(&format!("{host}-napi8")).uncovered_fetch_host(), None);
