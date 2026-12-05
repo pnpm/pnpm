@@ -280,13 +280,18 @@ test('the portable directory grant applies inherited bits to unreadable director
   const templateBytes = new TextEncoder().encode(template)
   new Uint8Array(memory.buffer, 1024, templateBytes.length).set(templateBytes)
   const originalExists = fs.existsSync
+  let result
+  let grantedMode
   fs.existsSync = file => file === '/proc/self/fd' ? false : originalExists(file)
   try {
-    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), 0)
+    result = imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070)
+    grantedMode = fs.statSync(target).mode & 0o7777
   } finally {
     fs.existsSync = originalExists
+    fs.chmodSync(target, 0o700)
   }
-  assert.equal(fs.statSync(target).mode & 0o7777, 0o2370)
+  assert.equal(result, 0)
+  assert.equal(grantedMode, 0o2370)
 })
 
 test('the portable directory grant restores mode when checking the changed mode fails', context => {
