@@ -37,13 +37,13 @@ pub fn nothing_flagged_reaches_nothing(adjacency: &[Vec<usize>], targets: &[bool
 /// too, so the answer a node gets bounds the answers of its predecessors.
 #[requires(well_formed(adjacency@, targets@))]
 #[requires(edge(adjacency@, from@, to@))]
-#[ensures(result.1 ==> result.0)]
+#[ensures(result)]
 pub fn an_edge_carries_the_answer_back(
     adjacency: &[Vec<usize>],
     targets: &[bool],
     from: usize,
     to: usize,
-) -> (bool, bool) {
+) -> bool {
     let reaches = reaching(adjacency, targets);
     proof_assert! {
         crate::lemmas::has_element(adjacency@[from@]@, 0);
@@ -52,25 +52,25 @@ pub fn an_edge_carries_the_answer_back(
     proof_assert! {
         reaches@[to@] ==> { crate::lemmas::extend_back(adjacency@, targets@, from@, to@); reaches@[from@] }
     };
-    (reaches[from], reaches[to])
+    !reaches[to] || reaches[from]
 }
 
 /// Two nodes with edges to each other share one answer.
 #[requires(well_formed(adjacency@, targets@))]
 #[requires(edge(adjacency@, left@, right@) && edge(adjacency@, right@, left@))]
-#[ensures(result.0 == result.1)]
+#[ensures(result)]
 pub fn a_cycle_shares_one_answer(
     adjacency: &[Vec<usize>],
     targets: &[bool],
     left: usize,
     right: usize,
-) -> (bool, bool) {
+) -> bool {
     let reaches = reaching(adjacency, targets);
     proof_assert! {
         (reaches@[right@] ==> { crate::lemmas::extend_back(adjacency@, targets@, left@, right@); reaches@[left@] })
             && (reaches@[left@] ==> { crate::lemmas::extend_back(adjacency@, targets@, right@, left@); reaches@[right@] })
     };
-    (reaches[left], reaches[right])
+    reaches[left] == reaches[right]
 }
 
 /// A node with no edges reaches a flagged node exactly when it is flagged.
