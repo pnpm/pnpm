@@ -268,15 +268,6 @@ function secureDirectory (directory) {
   }
 }
 
-// The host cannot resolve an open relative to a directory descriptor, so
-// every step re-resolves a path and a concurrent rename can redirect it.
-// The target's identity is checked immediately before the mode change and
-// every walked component's after it. A replacement reverts the grant, but
-// only while the path still holds the directory the change landed on: its
-// exact prior mode when that is also the directory verified before the
-// change, otherwise just the granted bits, whose prior mode is unknowable.
-// Renames that land between the final checks stay unseen; the host offers
-// no way to pin an inode.
 function grantVerifiedDirectoryMode (template, components, extra) {
   const walked = []
   let current = template
@@ -296,35 +287,35 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   const mode = Number(verified.mode) & 0o7777
   const merged = mode | extra
   if (merged === mode) return walkedPathChanged(walked) ? errno.ELOOP : 0
-  fs.chmodSync(target.path, merged)
-  let changed
+  let descriptor
   try {
-    changed = fs.lstatSync(target.path, { bigint: true })
-  } catch {
-    return errno.ELOOP
-  }
-  if (walkedPathChanged(walked)) {
-    let holder
-    try {
-      holder = fs.lstatSync(target.path, { bigint: true })
-    } catch {
-      return errno.ELOOP
-    }
-    if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
-      const restored = holder.dev === verified.dev && holder.ino === verified.ino
-        ? mode
-        : Number(holder.mode) & 0o7777 & ~extra
-      // The detected replacement is the failure to report; a rollback that
-      // fails on its own must not override it with a less meaningful errno.
+    const flags = process.platform === 'linux' && 'webcontainer' in process.versions
+      ? linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+      : fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+    descriptor = fs.openSync(target.path, flags)
+    const opened = fs.fstatSync(descriptor, { bigint: true })
+    if (!opened.isDirectory()) return errno.ENOTDIR
+    if (opened.dev !== verified.dev || opened.ino !== verified.ino) return errno.ELOOP
+    if (uid !== undefined && Number(opened.uid) !== uid) return errno.EACCES
+    if (walkedPathChanged(walked)) return errno.ELOOP
+    const openedMode = Number(opened.mode) & 0o7777
+    const openedMerged = openedMode | extra
+    if (openedMerged === openedMode) return 0
+    fs.fchmodSync(descriptor, openedMerged)
+    if (walkedPathChanged(walked)) {
       try {
-        fs.chmodSync(target.path, restored)
+        fs.fchmodSync(descriptor, openedMode)
       } catch {
         return errno.ELOOP
       }
+      return errno.ELOOP
     }
-    return errno.ELOOP
+    return 0
+  } catch (error) {
+    return errorNumber(error)
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor)
   }
-  return 0
 }
 
 function walkedPathChanged (walked) {

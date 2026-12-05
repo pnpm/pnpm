@@ -79,6 +79,10 @@ host-specific limits:
   - Changes to binary file contents, symbolic links, and file names that are
     not UTF-8 or contain control characters or backslashes return an error.
 
+When pnpm grants inherited permissions to a directory, it changes the mode
+through an open handle. If the directory moves during the change, pnpm restores
+the original mode on that directory and fails the command.
+
 WebContainer's bundled npm applies its own package compatibility replacements.
 This runtime does not use those private integrations. Select
 WebAssembly alternatives explicitly when a dependency normally downloads native

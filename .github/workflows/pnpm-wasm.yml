@@ -76,6 +76,9 @@ jobs:
       - name: Install Chromium
         run: pnpm --filter @pnpm-private/ecosystem-e2e-webcontainer exec playwright-core install --with-deps --only-shell chromium
 
+      - name: Test WebContainer permission grant races
+        run: node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --host-probe pnpm/tasks/ecosystem-e2e/webcontainer/permission-grant-probe.mjs
+
       - name: Test shared libraries in a WebContainer
         run: node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --wasm-runtime target/wasm-runtime-probe/wasm32-wasip1-threads/debug/pnpm-wasm-runtime-probe.wasm
 
