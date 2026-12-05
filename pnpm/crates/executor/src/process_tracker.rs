@@ -210,7 +210,6 @@ impl ProcessTracker {
     }
 }
 
-/// Stop `executions` the way a cancellation stops every task.
 #[cfg(unix)]
 fn stop_executions(state: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, RunningExecution)>) {
     grace::stop_gracefully(state, executions);

@@ -253,11 +253,9 @@ fn a_child_registered_after_the_cancellation_is_asked_to_stop() {
     let mut command = Command::new("sh");
     command
         .arg("-c")
-        .arg(format!(
-            r#"trap ': > "{terminated}"; exit 0' TERM; : > "{ready}"; while :; do sleep 0.05; done"#,
-            terminated = terminated.display(),
-            ready = ready.display(),
-        ))
+        .arg(r#"trap ': > "$TERMINATED"; exit 0' TERM; : > "$READY"; while :; do sleep 0.05; done"#)
+        .env("TERMINATED", &terminated)
+        .env("READY", &ready)
         .stdin(Stdio::null())
         .process_group(0);
     let mut child = command.spawn().expect("spawn the child");
