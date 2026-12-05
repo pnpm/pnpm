@@ -1783,10 +1783,10 @@ pub struct Config {
     #[default(VerifyDepsBeforeRun::Install)]
     pub verify_deps_before_run: VerifyDepsBeforeRun,
 
-    /// `audit-level` / `auditLevel` config for `pnpm audit`.
+    /// `audit.level` config for `pnpm audit`.
     pub audit_level: Option<AuditLevel>,
 
-    /// `auditConfig` config for `pnpm audit`.
+    /// `audit.ignore` config for `pnpm audit`.
     pub audit_config: AuditConfig,
 
     /// `audit.ignorePrune` from `pnpm-workspace.yaml`. See

@@ -31,7 +31,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "allowUnusedPatches",
     "allowedDeprecatedVersions",
     "audit",
-    "auditConfig",
     "autoInstallPeersFromHighestMatch",
     "catalog",
     "catalogs",
@@ -127,8 +126,6 @@ const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "i
 /// Settings pnpm 13 stops reading, each with what to do instead. When the
 /// reading code goes, the entry moves to [`REMOVED_SETTINGS`].
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
-    ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
-    ("auditLevel", r#"use "audit.level""#),
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
     ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
@@ -144,6 +141,8 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
+    ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
+    ("auditLevel", r#"use "audit.level""#),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),

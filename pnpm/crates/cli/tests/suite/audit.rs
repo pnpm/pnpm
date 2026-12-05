@@ -387,7 +387,7 @@ fn audit_ignores_configured_ghsas_in_text_report() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-ignr-1111-2222\n",
+        "audit:\n  ignore:\n    - GHSA-ignr-1111-2222\n",
     );
 
     let output = pacquet
@@ -438,7 +438,7 @@ fn audit_keeps_reporting_advisories_that_are_not_ignored() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-ignr-1111-2222\n",
+        "audit:\n  ignore:\n    - GHSA-ignr-1111-2222\n",
     );
 
     let output = pacquet
@@ -483,7 +483,7 @@ fn audit_ignores_configured_ghsas_in_json_report() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-ignr-1111-2222\n",
+        "audit:\n  ignore:\n    - GHSA-ignr-1111-2222\n",
     );
 
     let output = pacquet
@@ -785,31 +785,24 @@ fn advisory_entry(
     )
 }
 
-/// Parse `workspace`'s `pnpm-workspace.yaml` and return the exact ignore
-/// list: `audit.ignore` when it is set, as the reader prefers it, otherwise
-/// `auditConfig.ignoreGhsas` (empty when both are absent).
+/// Parse `workspace`'s `pnpm-workspace.yaml` and return its `audit.ignore`
+/// list (empty when it is absent).
 fn saved_ignored_ghsas(workspace: &Path) -> Vec<String> {
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
     struct AuditLists {
         audit: Option<Audit>,
-        audit_config: AuditConfig,
     }
     #[derive(Default, serde::Deserialize)]
     #[serde(rename_all = "camelCase", default)]
     struct Audit {
         ignore: Option<Vec<String>>,
     }
-    #[derive(Default, serde::Deserialize)]
-    #[serde(rename_all = "camelCase", default)]
-    struct AuditConfig {
-        ignore_ghsas: Vec<String>,
-    }
 
     let text =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     let lists = serde_saphyr::from_str::<AuditLists>(&text).expect("parse pnpm-workspace.yaml");
-    lists.audit.and_then(|audit| audit.ignore).unwrap_or(lists.audit_config.ignore_ghsas)
+    lists.audit.and_then(|audit| audit.ignore).unwrap_or_default()
 }
 
 fn write_audit_workspace(workspace: &Path, registry_url: &str, workspace_yaml: &str) {

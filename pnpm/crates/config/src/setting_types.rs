@@ -338,7 +338,7 @@ pub enum AuditLevel {
     Critical,
 }
 
-/// `auditConfig` from `pnpm-workspace.yaml`.
+/// The GHSA IDs `pnpm audit` ignores, from `audit.ignore`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AuditConfig {

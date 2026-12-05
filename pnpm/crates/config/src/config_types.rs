@@ -173,7 +173,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("cpu", false),
     ("libc", false),
     ("os", false),
-    ("audit-level", false),
 ];
 
 /// `(kebab-key, type-includes-Number)` for the npm-compatible settings

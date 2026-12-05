@@ -181,7 +181,6 @@ pub(super) const EXCLUDED_PNPM_KEYS: &[&str] = &[
     "cpu",
     "libc",
     "os",
-    "audit-level",
     "yes",
 ];
 

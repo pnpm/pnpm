@@ -1190,8 +1190,7 @@ fn get_update_and_audit_return_resolved_settings() {
         &[
             ("update", json!({ "ignoreDeps": ["webpack"], "changeset": true })),
             ("updateConfig", json!({ "ignoreDependencies": ["webpack"] })),
-            ("auditConfig", json!({ "ignoreGhsas": ["GHSA-xxxx-yyyy-zzzz"] })),
-            ("auditLevel", json!("high")),
+            ("audit", json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] })),
         ],
         &[],
     );
@@ -1215,18 +1214,14 @@ fn get_update_and_audit_return_resolved_settings() {
         json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] }),
     );
 
-    // The deprecated internal spellings are no longer part of the record;
-    // `audit-level` still answers because it is a `types` key.
-    for deprecated_key in ["updateConfig", "auditConfig"] {
+    // The deprecated internal spelling is no longer part of the record.
+    for deprecated_key in ["updateConfig"] {
         assert_eq!(
             config_get(&config, flags(false, None, false), deprecated_key).unwrap(),
             "undefined",
             "{deprecated_key}",
         );
     }
-    assert_eq!(config_get(&config, flags(false, None, false), "audit-level").unwrap(), "high");
-    let listed: Value = serde_json::from_str(&config_list(&config)).unwrap();
-    assert_eq!(listed.get("auditLevel"), None);
 }
 
 #[test]

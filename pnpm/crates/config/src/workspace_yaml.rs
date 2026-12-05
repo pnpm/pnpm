@@ -65,7 +65,6 @@ pub use structured_validation::{
 };
 
 use crate::{
-    AuditConfig,
     AuditLevel,
     CatalogMode,
     Config,
@@ -446,18 +445,6 @@ fn explicit_pattern(config: &Config, key: &str) -> Option<Vec<String>> {
         .cloned()
         .map(serde_json::from_value)
         .and_then(Result::ok)
-}
-
-/// Warn that a file sets both the `audit` section and the deprecated
-/// setting `deprecated` it supersedes.
-fn warn_deprecated_pairing(also_set: bool, deprecated: &str) {
-    if !also_set {
-        return;
-    }
-    tracing::warn!(
-        target: "pacquet::config",
-        r#"Both the "audit" and "{deprecated}" settings are set. The deprecated "{deprecated}" setting is ignored in favor of "audit"."#,
-    );
 }
 
 /// Join `fragment` onto `base` the way pnpm's `path.join` does: concatenate

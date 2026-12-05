@@ -1,7 +1,5 @@
 use super::{
     AllowBuild,
-    AuditConfig,
-    AuditLevel,
     AuditSettings,
     BTreeMap,
     BTreeSet,
@@ -684,18 +682,6 @@ pub struct WorkspaceSettings {
     /// the mapping onto [`Config::audit_level`](crate::settings::Config::audit_level) / [`Config::audit_config`](crate::settings::Config::audit_config)
     /// happens in [`Self::apply_to`].
     pub audit: Option<AuditSettings>,
-
-    /// `auditLevel` from `pnpm-workspace.yaml`.
-    ///
-    /// Deprecated in favor of [`AuditSettings::level`], kept for backward
-    /// compatibility until the next major version.
-    pub audit_level: Option<AuditLevel>,
-
-    /// `auditConfig` from `pnpm-workspace.yaml`.
-    ///
-    /// Deprecated in favor of [`AuditSettings::ignore`], kept for backward
-    /// compatibility until the next major version.
-    pub audit_config: Option<AuditConfig>,
 
     /// `versioning` from `pnpm-workspace.yaml`: native workspace release
     /// management (fixed groups, ignore list, maxBump cap, per-package

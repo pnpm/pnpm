@@ -40,8 +40,6 @@ const UNDOCUMENTED_SETTINGS: &[&str] = &[
     "tagVersionPrefix",          // cli/version.md
     "testPattern",               // filtering.md
     // Aliases, mentioned only in the section of the setting they alias.
-    "auditConfig",            // audit.ignore
-    "auditLevel",             // audit.level
     "maxSockets",             // maxsockets
     "noproxy",                // noProxy
     "proxy",                  // httpProxy

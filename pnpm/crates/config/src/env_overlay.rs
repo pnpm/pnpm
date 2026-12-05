@@ -459,8 +459,11 @@ impl WorkspaceSettings {
 
     fn read_save_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
-        enum_field!(settings, reader, audit_level, "AUDIT_LEVEL", AuditLevel);
-        json_field!(settings, reader, audit_config, "AUDIT_CONFIG");
+        if let Some(level) =
+            reader.value("AUDIT_LEVEL").and_then(|value| parse_json_or_string::<AuditLevel>(&value))
+        {
+            settings.audit.get_or_insert_default().level = Some(level);
+        }
         json_field!(settings, reader, trust_policy_exclude, "TRUST_POLICY_EXCLUDE");
         json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);

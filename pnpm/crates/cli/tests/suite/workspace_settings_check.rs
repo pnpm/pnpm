@@ -99,6 +99,7 @@ fn scripts_prepend_node_path_is_rejected_under_a_satisfied_pin() {
 #[test]
 fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
     for (yaml, reported) in [
+        ("auditLevel: high\n", r#""auditLevel" (a pnpm v12 setting, use "audit.level")"#),
         (
             "enableGlobalVirtualStore: false\n",
             r#""enableGlobalVirtualStore" (a pnpm v12 setting, use "virtualStoreType")"#,

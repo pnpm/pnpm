@@ -127,8 +127,6 @@ define_workspace_only_groups! {
         reference_time,
         trust_policy_exclude_prune,
         audit,
-        audit_level,
-        audit_config,
     }
     clear_workspace_hooks_fields {
         patched_dependencies,

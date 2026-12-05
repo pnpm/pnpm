@@ -54,8 +54,7 @@ fn prune_ignored_advisories(
     if &prune.retained != configured_ghsas {
         pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &prune.retained)
             .map_err(|err| {
-                miette::Report::new(err)
-                    .wrap_err("write auditConfig.ignoreGhsas to pnpm-workspace.yaml")
+                miette::Report::new(err).wrap_err("write audit.ignore to pnpm-workspace.yaml")
             })?;
     }
     Ok(())

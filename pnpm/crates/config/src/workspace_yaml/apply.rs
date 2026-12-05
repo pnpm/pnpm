@@ -15,7 +15,6 @@ use super::{
     registries,
     resolve,
     resolve_child_concurrency,
-    warn_deprecated_pairing,
 };
 use pnpm_network::normalize_registry_url;
 
@@ -32,8 +31,6 @@ impl WorkspaceSettings {
         // these out of `self`; consumed after, to warn on the redundant
         // combination of a new section key and its deprecated counterpart.
         let update_config_in_yaml = self.update_config.is_some();
-        let audit_level_in_yaml = self.audit_level.is_some();
-        let audit_config_in_yaml = self.audit_config.is_some();
 
         // Tri-state on `Config`: `exec` treats "never asked" differently
         // from an explicit `false`, so the macro's "apply when set" shape
@@ -77,7 +74,7 @@ impl WorkspaceSettings {
         self.apply_project_settings(config, base_dir);
         self.apply_process_settings(config);
         self.apply_resolution_settings(config, base_dir);
-        self.apply_policy_settings(config, audit_level_in_yaml, audit_config_in_yaml);
+        self.apply_policy_settings(config);
     }
 
     fn apply_node_package_map(&mut self, config: &mut Config) {
@@ -373,12 +370,7 @@ impl WorkspaceSettings {
     }
 
     /// Release-age, trust and audit policy.
-    pub(super) fn apply_policy_settings(
-        &mut self,
-        config: &mut Config,
-        audit_level_in_yaml: bool,
-        audit_config_in_yaml: bool,
-    ) {
+    pub(super) fn apply_policy_settings(&mut self, config: &mut Config) {
         overlay_some(&mut config.boot_config, self.boot_config.take().map(Box::new));
         overlay_some(&mut config.minimum_release_age, self.minimum_release_age.take());
         overlay_some(
@@ -408,34 +400,21 @@ impl WorkspaceSettings {
         overlay(&mut config.trust_lockfile, self.trust_lockfile.take());
         overlay(&mut config.trust_policy, self.trust_policy.take());
         overlay_some(&mut config.pm_on_fail, self.pm_on_fail.take());
-        overlay_some(&mut config.audit_level, self.audit_level.take());
-        overlay(&mut config.audit_config, self.audit_config.take());
-
-        self.apply_audit_section(config, audit_level_in_yaml, audit_config_in_yaml);
+        self.apply_audit_section(config);
         overlay(&mut config.versioning, self.versioning.take());
         overlay_some(&mut config.trust_policy_exclude, self.trust_policy_exclude.take());
         overlay(&mut config.trust_policy_exclude_prune, self.trust_policy_exclude_prune.take());
         overlay_some(&mut config.trust_policy_ignore_after, self.trust_policy_ignore_after.take());
     }
 
-    /// The `audit` section supersedes the deprecated `auditLevel` and
-    /// `auditConfig`. Applied after them so it overrides values set in the
-    /// same file; each redundant pairing is warned about.
-    pub(super) fn apply_audit_section(
-        &mut self,
-        config: &mut Config,
-        audit_level_in_yaml: bool,
-        audit_config_in_yaml: bool,
-    ) {
+    pub(super) fn apply_audit_section(&mut self, config: &mut Config) {
         let Some(audit) = self.audit.take() else {
             return;
         };
         if let Some(level) = audit.level {
-            warn_deprecated_pairing(audit_level_in_yaml, "auditLevel");
             config.audit_level = Some(level);
         }
         if let Some(ignore) = audit.ignore {
-            warn_deprecated_pairing(audit_config_in_yaml, "auditConfig");
             config.audit_config.ignore_ghsas = ignore;
         }
         overlay_some(&mut config.audit_ignore_prune, audit.ignore_prune);
