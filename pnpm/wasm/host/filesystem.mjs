@@ -15,6 +15,8 @@ const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
 const linuxOPath = 0o10000000
+// Node does not expose Darwin O_SEARCH through fs.constants.
+const darwinOSearch = 0x40000000 | fs.constants.O_DIRECTORY
 
 export function createWasiFilesystem (options, memory) {
   const locks = createFileLocks()
@@ -291,7 +293,7 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   try {
     const flags = process.platform === 'linux' && 'webcontainer' in process.versions
       ? linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
-      : fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+      : (process.platform === 'darwin' ? darwinOSearch : fs.constants.O_RDONLY) | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
     descriptor = fs.openSync(target.path, flags)
     const opened = fs.fstatSync(descriptor, { bigint: true })
     if (!opened.isDirectory()) return errno.ENOTDIR
@@ -319,6 +321,7 @@ function grantVerifiedDirectoryMode (template, components, extra) {
     }
     return 0
   } catch (error) {
+    if (error.code === 'EACCES') return walkedPathChanged(walked) ? errno.ELOOP : errno.ENOTSUP
     return errorNumber(error)
   } finally {
     if (descriptor !== undefined) fs.closeSync(descriptor)

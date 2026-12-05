@@ -28,6 +28,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  host-filesystem:
+    name: Test WASM host filesystem on macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+
+      - name: Install runtime dependencies
+        run: pnpm install --frozen-lockfile --filter @pnpm-private/wasm-runtime
+
+      - name: Test host filesystem
+        run: node --test pnpm/wasm/host/filesystem.test.mjs
+
   webcontainer:
     name: Build and run pnpm in WebContainers
     runs-on: blacksmith-8vcpu-ubuntu-2404

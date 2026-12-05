@@ -255,6 +255,40 @@ test('the portable directory grant reports unsupported when a descriptor chmod i
   assert.equal(fs.statSync(target).mode & 0o7777, 0o700)
 })
 
+test('the portable directory grant reports unsupported when the host cannot open an owned directory', context => {
+  const { imports, guestPath, target, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalOpen = fs.openSync
+  fs.openSync = (file, ...args) => {
+    if (file === target) throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+    return originalOpen(file, ...args)
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.ENOTSUP)
+  } finally {
+    fs.openSync = originalOpen
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(target).mode & 0o7777, 0o700)
+})
+
+test('the portable directory grant applies inherited bits to unreadable directories on macOS', { skip: process.platform !== 'darwin' }, context => {
+  const { directory, memory, imports, guestPath } = fixture(context)
+  const template = path.join(directory, 'template')
+  const target = path.join(template, 'child')
+  fs.mkdirSync(target, { recursive: true })
+  fs.chmodSync(target, 0o300)
+  const templateBytes = new TextEncoder().encode(template)
+  new Uint8Array(memory.buffer, 1024, templateBytes.length).set(templateBytes)
+  const originalExists = fs.existsSync
+  fs.existsSync = file => file === '/proc/self/fd' ? false : originalExists(file)
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), 0)
+  } finally {
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(target).mode & 0o7777, 0o2370)
+})
+
 test('the portable directory grant restores mode when checking the changed mode fails', context => {
   const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
   const originalFstat = fs.fstatSync
