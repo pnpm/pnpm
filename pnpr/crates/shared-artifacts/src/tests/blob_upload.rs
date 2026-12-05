@@ -267,102 +267,85 @@ async fn concurrent_uploads_of_one_blob_all_succeed() {
     assert!(failures.is_empty(), "concurrent uploads failed:\n{}", failures.join("\n"));
 }
 
+type ProbeErrors = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
 /// Temporary probe: which local store operation fails on Windows under load.
 #[tokio::test(flavor = "multi_thread", worker_threads = 16)]
 async fn probe_local_store_operations_under_load() {
-    use object_store::{
-        ObjectStore,
-        PutMode,
-        PutOptions,
-        PutPayload,
-        local::LocalFileSystem,
-        path::Path as ObjectPath,
-    };
-    use std::{
-        sync::{
-            Arc,
-            Mutex,
-        },
-        time::{
-            Duration,
-            Instant,
-        },
-    };
-
     const TASKS: usize = 16;
     let storage = TempDir::new().unwrap();
-    let store: Arc<dyn ObjectStore> =
-        Arc::new(LocalFileSystem::new_with_prefix(storage.path()).unwrap());
-    let errors = Arc::new(Mutex::new(Vec::<String>::new()));
-    let counts = Arc::new(Mutex::new([0_u64; 4]));
-    let deadline = Instant::now() + Duration::from_secs(60);
-    let mut tasks = Vec::new();
-    for task in 0..TASKS {
-        let (store, errors, counts) =
-            (Arc::clone(&store), Arc::clone(&errors), Arc::clone(&counts));
-        tasks.push(tokio::spawn(async move {
-            let own = ObjectPath::from(format!("usage/{task}.json"));
-            let shared = ObjectPath::from("staged/record");
-            let mut round = 0_u64;
-            while Instant::now() < deadline {
-                let fresh = ObjectPath::from(format!("blobs/{round}"));
-                let payload = || PutPayload::from(format!("{{\"round\":{round}}}").into_bytes());
-                let outcomes = [
-                    (
-                        "overwrite-own",
-                        store
-                            .put(&own, payload())
-                            .await
-                            .map(|_| ()),
-                    ),
-                    (
-                        "create-fresh",
-                        match store.put_opts(
-                            &fresh,
-                            payload(),
-                            PutOptions { mode: PutMode::Create, ..PutOptions::default() },
-                        )
-                        .await
-                        {
-                            Err(object_store::Error::AlreadyExists { .. }) => Ok(()),
-                            other => other.map(|_| ()),
-                        },
-                    ),
-                    (
-                        "overwrite-shared",
-                        store
-                            .put(&shared, PutPayload::new())
-                            .await
-                            .map(|_| ()),
-                    ),
-                    ("head-fresh", store.head(&fresh).await.map(|_| ())),
-                ];
-                for (index, (operation, outcome)) in outcomes.into_iter().enumerate() {
-                    counts.lock().unwrap()[index] += 1;
-                    if let Err(error) = outcome {
-                        errors
-                            .lock()
-                            .unwrap()
-                            .push(format!("{operation}: {error} / {error:?}"));
-                    }
-                }
-                round += 1;
-            }
-        }));
-    }
+    let store: std::sync::Arc<dyn object_store::ObjectStore> = std::sync::Arc::new(
+        object_store::local::LocalFileSystem::new_with_prefix(storage.path()).unwrap(),
+    );
+    let errors = ProbeErrors::default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let tasks: Vec<_> = (0..TASKS)
+        .map(|task| {
+            tokio::spawn(probe_task(
+                std::sync::Arc::clone(&store),
+                std::sync::Arc::clone(&errors),
+                task,
+                deadline,
+            ))
+        })
+        .collect();
+    let mut rounds = 0;
     for task in tasks {
-        task.await.unwrap();
+        rounds += task.await.unwrap();
     }
     let errors = errors.lock().unwrap();
-    eprintln!("operations: {:?}, errors: {}", counts.lock().unwrap(), errors.len());
-    assert!(
-        errors.is_empty(),
-        "local store operations failed:\n{}",
-        errors
-            .iter()
-            .take(40)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    eprintln!("rounds: {rounds}, errors: {}", errors.len());
+    let shown: Vec<_> = errors
+        .iter()
+        .take(40)
+        .cloned()
+        .collect();
+    assert!(errors.is_empty(), "local store operations failed:\n{}", shown.join("\n"),);
+}
+
+async fn probe_task(
+    store: std::sync::Arc<dyn object_store::ObjectStore>,
+    errors: ProbeErrors,
+    task: usize,
+    deadline: std::time::Instant,
+) -> u64 {
+    let own = object_store::path::Path::from(format!("usage/{task}.json"));
+    let shared = object_store::path::Path::from("staged/record");
+    let mut round = 0_u64;
+    while std::time::Instant::now() < deadline {
+        let fresh = object_store::path::Path::from(format!("blobs/{round}"));
+        let payload = object_store::PutPayload::from(format!("round {round}").into_bytes());
+        let create = object_store::PutOptions {
+            mode: object_store::PutMode::Create,
+            ..object_store::PutOptions::default()
+        };
+        let outcomes = [
+            ("overwrite-own", store.put(&own, payload.clone()).await.map(drop)),
+            ("create-fresh", ignore_conflict(store.put_opts(&fresh, payload, create).await)),
+            (
+                "overwrite-shared",
+                store
+                    .put(&shared, object_store::PutPayload::new())
+                    .await
+                    .map(drop),
+            ),
+            ("head-fresh", store.head(&fresh).await.map(drop)),
+        ];
+        let failed = outcomes
+            .into_iter()
+            .filter_map(|(operation, outcome)| Some((operation, outcome.err()?)))
+            .map(|(operation, error)| format!("{operation}: {error} / {error:?}"));
+        errors.lock().unwrap().extend(failed);
+        round += 1;
+    }
+    round
+}
+
+fn ignore_conflict(
+    outcome: object_store::Result<object_store::PutResult>,
+) -> object_store::Result<()> {
+    match outcome {
+        Err(object_store::Error::AlreadyExists { .. }) | Ok(_) => Ok(()),
+        Err(error) => Err(error),
+    }
 }
