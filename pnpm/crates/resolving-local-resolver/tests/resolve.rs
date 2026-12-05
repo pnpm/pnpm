@@ -16,6 +16,7 @@ use pnpm_resolving_local_resolver::{
     ResolveLocalError,
     WantedLocalDependency,
     is_local_filesystem_specifier,
+    local_path_save_specifier,
     local_spec_path,
     recorded_local_path,
     resolve_from_local_path,
@@ -1104,4 +1105,20 @@ async fn workspace_only_policy_refuses_file_link_and_escaping_workspace_specs() 
         .expect("contained workspace path resolves")
         .expect("claimed");
     assert_eq!(resolved.manifest.expect("manifest")["name"], "@ws/lib");
+}
+
+/// A saved specifier reads back as the path the selector named. `link:/./x`
+/// reads as the project's `./x`, so `/./tmp/lib` is saved as the path it
+/// resolves to. No `link:` form reads back as `/.hidden/lib`.
+#[test]
+fn saved_absolute_path_reads_back_as_the_same_path() {
+    let project_dir = Path::new("/project");
+    let saved = |bare: &str| {
+        let wanted = WantedLocalDependency { bare_specifier: bare.to_string(), injected: false };
+        local_path_save_specifier(&wanted, project_dir)
+    };
+    assert_eq!(saved("/tmp/lib").as_deref(), Some("link:/tmp/lib"));
+    assert_eq!(saved("/./tmp/lib").as_deref(), Some("link:/tmp/lib"));
+    assert_eq!(saved("/.hidden/lib"), None);
+    assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
 }
