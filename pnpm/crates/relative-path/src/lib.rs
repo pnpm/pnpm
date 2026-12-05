@@ -193,7 +193,8 @@ pub enum EntryPathRejection {
     Err(_) => true,
 }))]
 pub fn clean_archive_entry_path(raw: &str) -> Result<String, EntryPathRejection> {
-    let (relative, had_leading_slash) = strip_leading_slashes(raw);
+    let relative = strip_leading_slashes(raw);
+    let had_leading_slash = relative.len() < raw.len();
     let Some(mut segments) = archive_entry_segments(relative) else {
         return Err(EntryPathRejection::NonNormalComponent);
     };
@@ -213,18 +214,16 @@ pub fn clean_archive_entry_path(raw: &str) -> Result<String, EntryPathRejection>
     Ok(path)
 }
 
-/// `raw` without its leading `/`s, and whether it had any.
-fn strip_leading_slashes(raw: &str) -> (&str, bool) {
+/// `raw` without its leading `/`s.
+fn strip_leading_slashes(raw: &str) -> &str {
     let mut rest = raw;
-    let mut stripped = false;
     while let Some((first, after)) = rest.split_first_char() {
         if first != '/' {
             break;
         }
         rest = after;
-        stripped = true;
     }
-    (rest, stripped)
+    rest
 }
 
 /// What a `..` that would climb past the root does.
