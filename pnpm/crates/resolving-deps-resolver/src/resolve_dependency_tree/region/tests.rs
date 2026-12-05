@@ -8,15 +8,15 @@ use std::collections::BTreeMap;
 
 /// A package's state as [`decide`] inspects it.
 enum Package {
-    Memoised(bool),
+    Memoised { fit: bool },
     Unfit,
     Fit(Vec<usize>),
 }
 
 fn inspect(graph: &[Package]) -> impl FnMut(&usize) -> Inspected<usize> + '_ {
     |&node| match &graph[node] {
-        Package::Memoised(answer) => Inspected::Settled(*answer),
-        Package::Unfit => Inspected::Settled(false),
+        Package::Memoised { fit } => Inspected::Settled { fit: *fit },
+        Package::Unfit => Inspected::Settled { fit: false },
         Package::Fit(children) => Inspected::Children(children.clone()),
     }
 }
@@ -36,8 +36,8 @@ fn expected(graph: &[Package], node: usize) -> bool {
     seen[node] = true;
     while let Some(current) = pending.pop() {
         let children = match &graph[current] {
-            Package::Memoised(true) => continue,
-            Package::Memoised(false) | Package::Unfit => return false,
+            Package::Memoised { fit: true } => continue,
+            Package::Memoised { fit: false } | Package::Unfit => return false,
             Package::Fit(children) => children,
         };
         for &child in children {
@@ -73,7 +73,7 @@ fn a_cycle_of_fit_packages_is_answered_true() {
 
 #[test]
 fn a_memoised_package_stops_the_walk() {
-    let graph = [Package::Fit(vec![1]), Package::Memoised(true), Package::Unfit];
+    let graph = [Package::Fit(vec![1]), Package::Memoised { fit: true }, Package::Unfit];
     let mut inspected = Vec::new();
     let mut inspect_graph = inspect(&graph);
     let answers = decide(&0, |node| {
@@ -112,7 +112,7 @@ impl Rng {
     fn package(&mut self, count: usize) -> Package {
         match self.below(10) {
             0 => Package::Unfit,
-            1 => Package::Memoised(self.below(2) == 0),
+            1 => Package::Memoised { fit: self.below(2) == 0 },
             _ => Package::Fit(
                 (0..self.below(4))
                     .map(|_| self.below(count))

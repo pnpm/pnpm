@@ -126,11 +126,11 @@ impl Sweep<'_> {
             return verdict;
         }
         let verdicts = region::decide(pkg_id, |pkg_id| match self.memoised(pkg_id) {
-            Some(verdict) => Inspected::Settled(verdict),
+            Some(verdict) => Inspected::Settled { fit: verdict },
             None => self
                 .own_children(pkg_id)
                 .map(Inspected::Children)
-                .unwrap_or(Inspected::Settled(false)),
+                .unwrap_or(Inspected::Settled { fit: false }),
         });
         let verdict = verdicts[0].fit;
         self.verdicts.extend(

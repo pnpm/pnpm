@@ -58,10 +58,10 @@ pub(super) fn subtree_fully_reusable(
         let memoised =
             lock_recoverable(&ctx.workspace.cache.lockfile_reuse.reusable).get(key).copied();
         match memoised {
-            Some(reusable) => Inspected::Settled(reusable),
+            Some(reusable) => Inspected::Settled { fit: reusable },
             None => own_children(ctx, lockfile, key)
                 .map(Inspected::Children)
-                .unwrap_or(Inspected::Settled(false)),
+                .unwrap_or(Inspected::Settled { fit: false }),
         }
     });
     let reusable = answers[0].fit;
