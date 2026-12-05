@@ -82,8 +82,9 @@ host-specific limits:
 When pnpm grants inherited permissions to a directory, it changes the mode
 through an open handle and verifies the result. If the host cannot apply the
 change, pnpm fails with an "Operation not supported" error. If the directory
-moves during a successful change, pnpm restores the original mode on that
-directory and fails the command. The directory walk still resolves each path
+moves during a successful change, pnpm attempts to restore the original mode
+on that directory and fails the command. If restoration fails, the directory
+may retain the added permissions. The directory walk still resolves each path
 component separately, so an untrusted process must not modify the store tree
 while pnpm is working.
 

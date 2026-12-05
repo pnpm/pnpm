@@ -255,6 +255,31 @@ test('the portable directory grant reports unsupported when a descriptor chmod i
   assert.equal(fs.statSync(target).mode & 0o7777, 0o700)
 })
 
+test('the portable directory grant restores mode when checking the changed mode fails', context => {
+  const { imports, guestPath, target, template, outside, templateBytes, originalExists } = swapMidWalkFixture(context)
+  const originalFstat = fs.fstatSync
+  const originalFchmod = fs.fchmodSync
+  let descriptorStats = 0
+  fs.fstatSync = (descriptor, ...args) => {
+    if (++descriptorStats === 2) throw Object.assign(new Error('stat failed'), { code: 'EIO' })
+    return originalFstat(descriptor, ...args)
+  }
+  fs.fchmodSync = (descriptor, ...args) => {
+    const result = originalFchmod(descriptor, ...args)
+    if (descriptorStats === 1) fs.renameSync(path.join(template, 'a'), path.join(template, 'a.real'))
+    return result
+  }
+  try {
+    assert.equal(imports.grant_directory_mode_beneath(...guestPath(target), 1024, templateBytes.length, 0o2070), errno.EIO)
+  } finally {
+    fs.fstatSync = originalFstat
+    fs.fchmodSync = originalFchmod
+    fs.existsSync = originalExists
+  }
+  assert.equal(fs.statSync(path.join(template, 'a.real', 'b')).mode & 0o7777, 0o700)
+  assert.equal(fs.statSync(path.join(outside, 'b')).mode & 0o7777, 0o755)
+})
+
 test('the portable directory grant fails closed on a replaced ancestor when no mode change is needed', context => {
   const { imports, guestPath, target, template, templateBytes, originalExists } = swapMidWalkFixture(context)
   fs.chmodSync(target, 0o2370)

@@ -302,20 +302,19 @@ function grantVerifiedDirectoryMode (template, components, extra) {
     const openedMerged = openedMode | extra
     if (openedMerged === openedMode) return 0
     fs.fchmodSync(descriptor, openedMerged)
-    if ((Number(fs.fstatSync(descriptor, { bigint: true }).mode) & 0o7777) !== openedMerged) {
-      try {
-        fs.fchmodSync(descriptor, openedMode)
-      } catch {
-        return errno.ENOTSUP
-      }
+    let changedMode
+    try {
+      changedMode = Number(fs.fstatSync(descriptor, { bigint: true }).mode) & 0o7777
+    } catch (error) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errorNumber(error)
+    }
+    if (changedMode !== openedMerged) {
+      restoreDirectoryMode(descriptor, openedMode)
       return errno.ENOTSUP
     }
     if (walkedPathChanged(walked)) {
-      try {
-        fs.fchmodSync(descriptor, openedMode)
-      } catch {
-        return errno.ELOOP
-      }
+      restoreDirectoryMode(descriptor, openedMode)
       return errno.ELOOP
     }
     return 0
@@ -323,6 +322,15 @@ function grantVerifiedDirectoryMode (template, components, extra) {
     return errorNumber(error)
   } finally {
     if (descriptor !== undefined) fs.closeSync(descriptor)
+  }
+}
+
+function restoreDirectoryMode (descriptor, mode) {
+  try {
+    fs.fchmodSync(descriptor, mode)
+    return true
+  } catch {
+    return false
   }
 }
 
