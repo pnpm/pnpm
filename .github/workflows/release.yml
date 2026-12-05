@@ -1742,6 +1742,7 @@ jobs:
     needs:
       - plan
       - build-pnpr
+      - build-pnpr-ui
       - publish-pnpr
     permissions:
       contents: read
@@ -1773,6 +1774,12 @@ jobs:
         with:
           pattern: binaries-pnpr-linux-*-musl
           merge-multiple: true
+
+      - name: Download the web UI into the build context
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pnpr-ui
+          path: pnpr/docker/ui
 
       - name: Stage binaries for the build context
         id: stage

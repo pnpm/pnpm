@@ -41,6 +41,9 @@ ui:
   `@pnpm/pnpr-ui`. A relative path is resolved against the directory of the
   config file. pnpr does not start when the directory has no `index.html`.
   Without `dir`, pnpr serves `@pnpm/pnpr-ui` when it is installed next to pnpr.
+  Otherwise, when pnpr runs as `<prefix>/bin/pnpr`, it serves
+  `<prefix>/share/pnpr/ui` if that directory has an `index.html`.
 
-The container image does not include the UI. To serve it from a container,
-mount the `dist` directory of `@pnpm/pnpr-ui` and set `dir`.
+The `ghcr.io/pnpm/pnpr` [container image](installation.md#container-image)
+includes the UI of the same release in `/usr/local/share/pnpr/ui`, so it
+serves the UI without a `dir` setting.

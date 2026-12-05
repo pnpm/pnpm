@@ -2,7 +2,10 @@ use std::path::Path;
 
 use tempfile::TempDir;
 
-use super::super::web_ui::ui_dir_beside;
+use super::super::web_ui::{
+    ui_dir_beside,
+    ui_dir_in_share,
+};
 
 fn write_package(dir: &Path, name: &str) {
     std::fs::create_dir_all(dir).unwrap();
@@ -31,4 +34,11 @@ fn ignores_a_ui_folder_beside_a_pnpr_binary_outside_an_npm_package() {
     write_package(&scope.join("pnpr-ui"), "not-the-ui");
     assert_eq!(ui_dir_beside(&scope.join("pnpr/bin/pnpr")), None);
     assert_eq!(ui_dir_beside(&scope.join("pnpr/pnpr")), None);
+}
+
+#[test]
+fn finds_the_ui_in_the_share_directory_of_the_install_prefix() {
+    let prefix = Path::new("/usr/local");
+    assert_eq!(ui_dir_in_share(&prefix.join("bin/pnpr")), Some(prefix.join("share/pnpr/ui")));
+    assert_eq!(ui_dir_in_share(&prefix.join("libexec/pnpr")), None);
 }

@@ -21,6 +21,10 @@ RUN set -eu; \
 # architecture as pnpr-<TARGETARCH> (pnpr-amd64, pnpr-arm64).
 COPY pnpr-${TARGETARCH} /usr/local/bin/pnpr
 
+# The build context stages the built web UI, the `dist` directory of
+# `@pnpm/pnpr-ui`, as ui/. pnpr serves it from <prefix>/share/pnpr/ui.
+COPY ui /usr/local/share/pnpr/ui
+
 # Verify the staged binary against the checksum pinned by the release job
 # before trusting it. `pnpr --version` only confirms reported metadata, so
 # it cannot stand in for an integrity check on the binary itself.
@@ -39,6 +43,7 @@ RUN set -eu; \
       echo "pnpr version mismatch: expected $PNPR_VERSION, got $installed" >&2; \
       exit 1; \
     }; \
+    test -f /usr/local/share/pnpr/ui/index.html; \
     mkdir -p /pnpr/storage /pnpr/cache; \
     chown -R pnpr:pnpr /pnpr
 
