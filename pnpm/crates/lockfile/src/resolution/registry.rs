@@ -108,7 +108,9 @@ pub fn registry_supports_time_field(
         .get(key.as_ref())
         .copied()
         .unwrap_or_default();
-    options.supports_time_field.unwrap_or(options.server_type == Some(RegistryServerType::Pnpr))
+    options.supports_time_field.unwrap_or_else(|| {
+        options.server_type == Some(RegistryServerType::Pnpr)
+    })
 }
 
 /// A declared server type wins; otherwise the built-in layout of a known

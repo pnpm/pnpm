@@ -344,7 +344,6 @@ impl PackageManagerBootstrap {
 /// Fold a source's explicitly-set settings into the running record, later
 /// sources overriding earlier ones. The `_auth` key is dropped: it carries
 /// credentials and never belongs in `pnpm config list` output.
-
 fn collect_explicit_trusted_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,
     settings: &TrustedSettings,
