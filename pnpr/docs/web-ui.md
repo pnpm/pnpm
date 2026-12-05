@@ -25,7 +25,8 @@ storage, so it survives a reload and ends when the tab closes.
 
 pnpr serves the UI only when the
 [registry surface](configuration.md#registry-resolver-and-artifact-surfaces) is
-enabled. The UI loads its font from Google Fonts.
+enabled. The UI makes no requests to other hosts, except for the images in
+package READMEs.
 
 ## Settings
 
