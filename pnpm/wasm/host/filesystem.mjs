@@ -15,6 +15,8 @@ const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
 const linuxOPath = 0o10000000
+// Node does not expose Darwin O_SEARCH through fs.constants.
+const darwinOSearch = 0x40000000 | fs.constants.O_DIRECTORY
 
 export function createWasiFilesystem (options, memory) {
   const locks = createFileLocks()
@@ -268,15 +270,6 @@ function secureDirectory (directory) {
   }
 }
 
-// The host cannot resolve an open relative to a directory descriptor, so
-// every step re-resolves a path and a concurrent rename can redirect it.
-// The target's identity is checked immediately before the mode change and
-// every walked component's after it. A replacement reverts the grant, but
-// only while the path still holds the directory the change landed on: its
-// exact prior mode when that is also the directory verified before the
-// change, otherwise just the granted bits, whose prior mode is unknowable.
-// Renames that land between the final checks stay unseen; the host offers
-// no way to pin an inode.
 function grantVerifiedDirectoryMode (template, components, extra) {
   const walked = []
   let current = template
@@ -296,35 +289,64 @@ function grantVerifiedDirectoryMode (template, components, extra) {
   const mode = Number(verified.mode) & 0o7777
   const merged = mode | extra
   if (merged === mode) return walkedPathChanged(walked) ? errno.ELOOP : 0
-  fs.chmodSync(target.path, merged)
-  let changed
+  let descriptor
   try {
-    changed = fs.lstatSync(target.path, { bigint: true })
-  } catch {
-    return errno.ELOOP
-  }
-  if (walkedPathChanged(walked)) {
-    let holder
+    descriptor = openDirectoryHandle(target.path)
+    const opened = fs.fstatSync(descriptor, { bigint: true })
+    if (!opened.isDirectory()) return errno.ENOTDIR
+    if (opened.dev !== verified.dev || opened.ino !== verified.ino) return errno.ELOOP
+    if (uid !== undefined && Number(opened.uid) !== uid) return errno.EACCES
+    if (walkedPathChanged(walked)) return errno.ELOOP
+    const openedMode = Number(opened.mode) & 0o7777
+    const openedMerged = openedMode | extra
+    if (openedMerged === openedMode) return 0
+    fs.fchmodSync(descriptor, openedMerged)
+    let changedMode
     try {
-      holder = fs.lstatSync(target.path, { bigint: true })
-    } catch {
+      changedMode = Number(fs.fstatSync(descriptor, { bigint: true }).mode) & 0o7777
+    } catch (error) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errorNumber(error)
+    }
+    if (changedMode !== openedMerged) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errno.ENOTSUP
+    }
+    if (walkedPathChanged(walked)) {
+      restoreDirectoryMode(descriptor, openedMode)
       return errno.ELOOP
     }
-    if (!holder.isSymbolicLink() && holder.dev === changed.dev && holder.ino === changed.ino) {
-      const restored = holder.dev === verified.dev && holder.ino === verified.ino
-        ? mode
-        : Number(holder.mode) & 0o7777 & ~extra
-      // The detected replacement is the failure to report; a rollback that
-      // fails on its own must not override it with a less meaningful errno.
-      try {
-        fs.chmodSync(target.path, restored)
-      } catch {
-        return errno.ELOOP
-      }
-    }
-    return errno.ELOOP
+    return 0
+  } catch (error) {
+    if (error.code === 'EACCES') return walkedPathChanged(walked) ? errno.ELOOP : errno.ENOTSUP
+    return errorNumber(error)
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor)
   }
-  return 0
+}
+
+// WebContainer's `O_PATH` needs no permission on the directory. `O_RDONLY`
+// needs read permission, so Darwin retries with `O_SEARCH`, which needs search.
+function openDirectoryHandle (directory) {
+  const flags = fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+  if (process.platform === 'linux' && 'webcontainer' in process.versions) {
+    return fs.openSync(directory, linuxOPath | flags)
+  }
+  try {
+    return fs.openSync(directory, fs.constants.O_RDONLY | flags)
+  } catch (error) {
+    if (error.code !== 'EACCES' || process.platform !== 'darwin') throw error
+    return fs.openSync(directory, darwinOSearch | flags)
+  }
+}
+
+function restoreDirectoryMode (descriptor, mode) {
+  try {
+    fs.fchmodSync(descriptor, mode)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function walkedPathChanged (walked) {

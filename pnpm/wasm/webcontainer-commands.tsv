@@ -168,7 +168,7 @@ mode:custom-network-controls	partial	host-blocked
 mode:lifecycle-scripts	partial	available
 mode:metadata-rollback	partial	host-blocked
 mode:native-dependency-builds	none	host-limited
-mode:permission-inheritance-race	none	host-blocked
+mode:permission-inheritance-race	partial	host-limited
 mode:pnpmfile-hooks	partial	available
 mode:provenance-signing	none	implementation-gap
 mode:publish-registry	partial	available
