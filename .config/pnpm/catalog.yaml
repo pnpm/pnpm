@@ -64,8 +64,6 @@ catalogPrune: true
 # TypeScript 7.0 API yet.
 # pnpm-v11 is the published pnpm v11 that the Rust tests compare against; bump
 # it to the newest v11 release by hand.
-# The rusqlite crate is held on 0.39: from 0.41 its bundled SQLite collides
-# with libsql-ffi's copy when both link into one binary.
 update:
   ignoreDeps:
     - '@types/node'
@@ -75,6 +73,5 @@ update:
     - node-gyp
     - npm-packlist
     - pnpm-v11
-    - rusqlite
     - typescript
     - undici

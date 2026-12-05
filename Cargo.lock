@@ -3550,7 +3550,7 @@ dependencies = [
 [[package]]
 name = "libsql"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -3588,7 +3588,7 @@ dependencies = [
 [[package]]
 name = "libsql-ffi"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "bindgen",
  "cc",
@@ -3599,7 +3599,7 @@ dependencies = [
 [[package]]
 name = "libsql-hrana"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "base64 0.21.7",
  "bytes",
@@ -3610,7 +3610,7 @@ dependencies = [
 [[package]]
 name = "libsql-rusqlite"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator 0.2.0",
@@ -3623,7 +3623,7 @@ dependencies = [
 [[package]]
 name = "libsql-sqlite3-parser"
 version = "0.13.0"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "bitflags 2.13.2",
  "cc",
@@ -3640,7 +3640,7 @@ dependencies = [
 [[package]]
 name = "libsql-sys"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "bytes",
  "libsql-ffi",
@@ -3653,7 +3653,7 @@ dependencies = [
 [[package]]
 name = "libsql_replication"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4#ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4"
+source = "git+https://github.com/pnpm/libsql?rev=f0988f6854a1f96acadb9597718fe4837fae1921#f0988f6854a1f96acadb9597718fe4837fae1921"
 dependencies = [
  "aes",
  "async-stream",
@@ -4987,7 +4987,6 @@ dependencies = [
  "insta",
  "jiff 1.1.0",
  "libc",
- "libsqlite3-sys",
  "miette 7.6.0",
  "mimalloc",
  "mockito",
@@ -5756,7 +5755,6 @@ dependencies = [
 name = "pnpm-ffi-sqlite"
 version = "0.0.1"
 dependencies = [
- "libsqlite3-sys",
  "rusqlite",
 ]
 
@@ -7166,7 +7164,6 @@ dependencies = [
  "derive_more",
  "dunce",
  "junction",
- "libsqlite3-sys",
  "miette 7.6.0",
  "node-semver",
  "pipe-trait",
@@ -7599,7 +7596,6 @@ dependencies = [
  "jiff 1.1.0",
  "libc",
  "libsql",
- "libsqlite3-sys",
  "miette 7.6.0",
  "mimalloc",
  "mockito",
@@ -7690,7 +7686,6 @@ dependencies = [
  "icu_normalizer",
  "jiff 1.1.0",
  "libsql",
- "libsqlite3-sys",
  "openidconnect",
  "p256 0.14.0",
  "pnpm-crypto-hash",
@@ -7771,7 +7766,6 @@ dependencies = [
  "bcrypt",
  "derive_more",
  "libsql",
- "libsqlite3-sys",
  "object_store",
  "reqwest",
  "rusqlite",
@@ -7987,7 +7981,6 @@ name = "pnpr-sql"
 version = "0.0.1"
 dependencies = [
  "libsql",
- "libsqlite3-sys",
  "pnpr-config",
  "pnpr-error",
  "pnpr-libsql",
@@ -8007,7 +8000,6 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "libc",
- "libsqlite3-sys",
  "node-semver",
  "object_store",
  "percent-encoding",
