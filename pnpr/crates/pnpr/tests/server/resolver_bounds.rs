@@ -93,10 +93,20 @@ async fn request_timeout_continues_to_bound_streaming_resolve_after_headers() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
 
-    stalled_rx.recv().await.expect("the resolve should reach the stalled upstream");
+    let drained = tokio::time::timeout(Duration::from_secs(5), drain_resolve_response(response));
+    let mut drained = std::pin::pin!(drained);
+    let mut clock_hold = clock_hold;
+    tokio::select! {
+        biased;
+        _ = stalled_rx.recv() => {}
+        early = &mut drained => {
+            let body = early.map(|(_, body)| String::from_utf8_lossy(&body).into_owned());
+            panic!("the resolve ended before it stalled on the upstream: {body:?}");
+        }
+        _ = &mut clock_hold => panic!("the resolve did not stall on the upstream within the clock hold"),
+    }
     drop(release_clock);
     clock_hold.await.unwrap();
-    let drained = tokio::time::timeout(Duration::from_secs(5), drain_resolve_response(response));
     let (_, body) = tokio::select! {
         drained = drained => drained
             .expect("requestTimeout must stop streaming resolve even after 200 headers are sent"),
@@ -109,12 +119,14 @@ async fn request_timeout_continues_to_bound_streaming_resolve_after_headers() {
     upstream.abort();
 }
 
-/// Keep tokio from auto-advancing paused time until the returned sender drops.
-/// A running blocking task inhibits auto-advance.
+/// Keep tokio from auto-advancing paused time until the returned sender drops,
+/// or for at most 30 seconds of wall-clock time. A running blocking task
+/// inhibits auto-advance, and the wall-clock limit bounds a wait that no
+/// paused timer can.
 fn hold_paused_clock() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
     let (release, released) = std::sync::mpsc::channel::<()>();
     let hold = tokio::task::spawn_blocking(move || {
-        let _ = released.recv();
+        let _ = released.recv_timeout(std::time::Duration::from_secs(30));
     });
     (release, hold)
 }
