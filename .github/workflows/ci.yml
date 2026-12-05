@@ -33,6 +33,7 @@ jobs:
       ts: ${{ steps.force.outputs.ts || steps.filter.outputs.ts }}
       changesets: ${{ steps.filter.outputs.changesets }}
       githooks: ${{ steps.force.outputs.ts || steps.filter.outputs.githooks }}
+      pnpr-ui: ${{ steps.filter.outputs.pnpr-ui }}
     steps:
       # In the merge queue the full suite must run: `TS CI / Compile & Lint`
       # is itself a required check, and a skipped job never reports its
@@ -84,6 +85,12 @@ jobs:
             # starting the TypeScript suite.
             githooks:
               - '.config/githooks/**'
+              - '.github/workflows/ci.yml'
+            # The web UI build installs from bit.cloud's registry, apart from
+            # the repository workspace, so only its own inputs start it. The
+            # merge queue skips it: no other change can break the build.
+            pnpr-ui:
+              - 'pnpr/ui/**'
               - '.github/workflows/ci.yml'
 
   compile-and-lint:
@@ -150,6 +157,27 @@ jobs:
     - name: Test git hook scripts
       run: node --test .config/githooks/*.test.mjs
 
+  build-pnpr-ui:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.pnpr-ui == 'true' }}
+    name: TS CI / Build the pnpr web UI
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    steps:
+    - name: Checkout Commit
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Install pnpm and Node
+      uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+      with:
+        runtime: node@22
+        install: false
+    - name: Build
+      # The same commands as the release workflow's build-pnpr-ui job.
+      run: |
+        pnpm --dir pnpr/ui install --frozen-lockfile
+        pnpm --dir pnpr/ui build
+
   # Single aggregate gate — the only TS CI context branch protection needs
   # to require. Listing the individual jobs as required checks does not
   # work: they skip on non-TypeScript PRs, and a matrix job skipped at the
@@ -165,6 +193,7 @@ jobs:
       - changes
       - compile-and-lint
       - test-git-hooks
+      - build-pnpr-ui
     runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Fail if any dependency failed or was cancelled

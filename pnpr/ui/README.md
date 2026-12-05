@@ -10,6 +10,7 @@ come from bit.cloud's registry.
 To ship a new UI version, update the `@pnpm/pnpr.apps.pnpr-web` pin in
 `package.json`, then run `pnpm install` here and commit the lockfile. The
 release workflow runs `pnpm install --frozen-lockfile` and `pnpm build` here.
+Pull request CI runs the same build when this directory changes.
 
 To try a build locally:
 
