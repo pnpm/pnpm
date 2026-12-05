@@ -213,7 +213,6 @@ indexmap = { version = "2.14.2", features = ["serde"] }
 insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
 itertools = { version = "0.15.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
-libsqlite3-sys = { version = "0.40.0", features = ["bundled"] }
 lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
@@ -266,12 +265,7 @@ regex = { version = "1.13.2" }
 regress = { version = "0.12.0" }
 rmp-serde = { version = "1.3.1" }
 rustc-demangle = { version = "0.1.28" }
-# Bundled through `libsqlite3-sys`, not rusqlite's `bundled` feature, which
-# turns on `modern_sqlite`. That feature calls `sqlite3_set_errmsg`, which
-# libsql's older SQLite lacks, and a binary that links both libraries then
-# pulls in the second SQLite and fails on duplicate symbols. Every crate that
-# depends on rusqlite also depends on `libsqlite3-sys`.
-rusqlite = { version = "0.43.0" }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 same-file = { version = "1.0.6" }
 security-framework = { version = "3.7.0" }
 security-framework-sys = { version = "2.17.0" }
@@ -361,7 +355,11 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # statements to a remote primary in one request and returns their rows. The
 # SQL metadata store sends each write transaction in two round trips with it;
 # no upstream release has an equivalent.
-libsql = { git = "https://github.com/pnpm/libsql", rev = "ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4" }
+# The fork also renames the symbols its bundled SQLite exports to
+# `libsql_sqlite3*`, so pnpr links it next to rusqlite's bundled SQLite and
+# each library runs its own copy, and backports SQLite's fix for
+# CVE-2026-119375 to its copy. Neither is upstream.
+libsql = { git = "https://github.com/pnpm/libsql", rev = "f0988f6854a1f96acadb9597718fe4837fae1921" }
 node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "3d74d6b7f4de1de2006cf2f7663aac09de65b1f6" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.
