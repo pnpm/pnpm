@@ -88,14 +88,12 @@ impl PreparedRegistryInfo {
         fs::write(PreparedRegistryInfo::path(), text).expect("write to anchor");
     }
 
-    fn delete() {
-        for path in [PreparedRegistryInfo::path(), PreparedRegistryInfo::legacy_path()] {
-            match fs::remove_file(path) {
-                Ok(()) => {}
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => {
-                    panic!("delete prepared registry info at {}: {error}", path.display())
-                }
+    fn delete(path: &Path) {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => {
+                panic!("delete prepared registry info at {}: {error}", path.display())
             }
         }
     }
@@ -119,14 +117,21 @@ impl PreparedRegistryInfo {
 
     #[must_use]
     pub fn end() -> Option<Self> {
-        let prepared = PreparedRegistryInfo::try_load()?;
-        let pid = prepared.info.pid;
+        let mut ended = None;
+        // Each record names a different server when both exist, so stop every
+        // recorded server before removing its record. Current comes last so the
+        // return value matches `try_load`'s preference.
+        for path in [PreparedRegistryInfo::legacy_path(), PreparedRegistryInfo::path()] {
+            let Some(prepared) = PreparedRegistryInfo::load_from(path) else { continue };
+            let pid = prepared.info.pid;
 
-        eprintln!("info: Terminating pnpr pid {pid}...");
-        let killed = kill_process_by_pid(Pid::from_u32(pid), Signal::Interrupt);
-        eprintln!("info: kill signal delivered: {killed}");
+            eprintln!("info: Terminating pnpr pid {pid}...");
+            let killed = kill_process_by_pid(Pid::from_u32(pid), Signal::Interrupt);
+            eprintln!("info: kill signal delivered: {killed}");
 
-        PreparedRegistryInfo::delete();
-        Some(prepared)
+            PreparedRegistryInfo::delete(path);
+            ended = Some(prepared);
+        }
+        ended
     }
 }
