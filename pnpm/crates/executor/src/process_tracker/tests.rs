@@ -254,7 +254,7 @@ fn a_child_registered_after_the_cancellation_is_asked_to_stop() {
     command
         .arg("-c")
         .arg(format!(
-            "trap ': > \"{terminated}\"; exit 0' TERM; : > \"{ready}\"; while :; do sleep 0.05; done",
+            r#"trap ': > "{terminated}"; exit 0' TERM; : > "{ready}"; while :; do sleep 0.05; done"#,
             terminated = terminated.display(),
             ready = ready.display(),
         ))
