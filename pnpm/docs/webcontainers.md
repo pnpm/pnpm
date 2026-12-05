@@ -123,12 +123,6 @@ Automatic restoration of changed installation metadata after an error is
 unavailable because WebContainers cannot securely pin the parent directory.
 pnpm reports this limitation instead of restoring through a replaced directory.
 
-WebContainers also lack descriptor-relative directory opens for permission
-inheritance. pnpm checks each path component before opening it, so a concurrent
-rename or symlink replacement can redirect a permission change between those
-operations. Do not run pnpm in a directory tree that an untrusted process can
-modify concurrently.
-
 Automatic provenance signing is unavailable in this distribution. Cargo
 workspace integration requires the Cargo executable, which is not installed in
 WebContainers. Cargo dependency commands fail when pnpm tries to run Cargo for
