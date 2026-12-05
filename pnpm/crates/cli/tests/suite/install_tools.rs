@@ -282,7 +282,7 @@ fn the_global_virtual_store_replaces_a_tool_whose_command_or_format_changed() {
     let root = tempfile::tempdir().unwrap();
     let workspace = root.path().join("workspace");
     fs::create_dir(&workspace).unwrap();
-    let settings = "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: true\n";
+    let settings = "storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: global\n";
     fs::write(workspace.join("pnpm-workspace.yaml"), settings).unwrap();
     let mut server = mockito::Server::new();
     server

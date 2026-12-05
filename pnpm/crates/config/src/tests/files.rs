@@ -46,7 +46,7 @@ pub fn yaml_global_virtual_store_dir_wins_over_derivation() {
     fs::write(
         tmp.path().join("pnpm-workspace.yaml"),
         format!(
-            "enableGlobalVirtualStore: true\nvirtualStoreDir: other-store\nglobalVirtualStoreDir: {}\n",
+            "virtualStoreType: global\nvirtualStoreDir: other-store\nglobalVirtualStoreDir: {}\n",
             yaml_gvs.display(),
         ),
     )

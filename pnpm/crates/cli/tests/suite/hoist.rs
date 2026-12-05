@@ -88,10 +88,7 @@ fn hoisting_skips_broken_symlink_for_skipped_optional() {
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    write_workspace_yaml(
-        &workspace,
-        "enableGlobalVirtualStore: false\npublicHoistPattern:\n  - '*'\n",
-    );
+    write_workspace_yaml(&workspace, "virtualStoreType: project\npublicHoistPattern:\n  - '*'\n");
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -738,7 +735,7 @@ fn should_hoist_correctly_peer_dependencies() {
 
     write_workspace_yaml(
         &workspace,
-        "enableGlobalVirtualStore: false\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
+        "virtualStoreType: project\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
     );
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/using-ajv": "1.0.0" }));
     generate_lockfile(&workspace);
@@ -782,7 +779,7 @@ fn should_uninstall_correctly_peer_dependencies() {
 
     write_workspace_yaml(
         &workspace,
-        "enableGlobalVirtualStore: false\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
+        "virtualStoreType: project\nhoistPattern:\n  - '*'\nautoInstallPeers: true\n",
     );
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/using-ajv": "1.0.0" }));
     generate_lockfile(&workspace);

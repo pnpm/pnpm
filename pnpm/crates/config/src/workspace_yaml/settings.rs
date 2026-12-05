@@ -1,7 +1,5 @@
 use super::{
     AllowBuild,
-    AuditConfig,
-    AuditLevel,
     AuditSettings,
     BTreeMap,
     BTreeSet,
@@ -45,7 +43,6 @@ use super::{
     SystemEnv,
     TaskSettings,
     TrustPolicy,
-    UpdateConfig,
     UpdateSettings,
     VerifyDepsBeforeRun,
     VirtualStoreType,
@@ -162,22 +159,14 @@ pub struct WorkspaceSettings {
     pub store_dir: Option<String>,
     pub modules_dir: Option<String>,
     pub node_linker: Option<NodeLinkerSetting>,
-    /// `nodePackageMap`. Wins over the deprecated
-    /// `nodeExperimentalPackageMap` and `nodePackageMapType` set in the same
-    /// source; see [`Self::apply_to`].
+    /// `nodePackageMap`.
     pub node_package_map: Option<NodePackageMapSettings>,
-    pub node_experimental_package_map: Option<bool>,
-    pub node_package_map_type: Option<NodePackageMapType>,
     pub symlink: Option<bool>,
     pub virtual_store_dir: Option<String>,
     /// `virtualStoreType` from `pnpm-workspace.yaml`. See
     /// [`crate::VirtualStoreType`], and
     /// [`Config::enable_global_virtual_store`](crate::settings::Config::enable_global_virtual_store) for the default.
     pub virtual_store_type: Option<VirtualStoreType>,
-    /// `enableGlobalVirtualStore`, the boolean spelling of
-    /// [`Self::virtual_store_type`]. A file may carry either or both; the
-    /// canonical key wins.
-    pub enable_global_virtual_store: Option<bool>,
     /// `virtualStoreOnly` from `pnpm-workspace.yaml`. See
     /// [`Config::virtual_store_only`](crate::settings::Config::virtual_store_only).
     pub virtual_store_only: Option<bool>,
@@ -313,8 +302,6 @@ pub struct WorkspaceSettings {
     /// `sideEffectsCache`: whether a build is restored, whether one is saved,
     /// and where from. A bare boolean sets reading and writing together.
     pub side_effects_cache: Option<SideEffectsCacheSetting>,
-    /// The boolean spelling of `sideEffectsCache: { read: true, write: false }`.
-    pub side_effects_cache_readonly: Option<bool>,
     pub fetch_retries: Option<u32>,
     pub fetch_retry_factor: Option<u32>,
     pub fetch_retry_mintimeout: Option<u64>,
@@ -695,18 +682,6 @@ pub struct WorkspaceSettings {
     /// happens in [`Self::apply_to`].
     pub audit: Option<AuditSettings>,
 
-    /// `auditLevel` from `pnpm-workspace.yaml`.
-    ///
-    /// Deprecated in favor of [`AuditSettings::level`], kept for backward
-    /// compatibility until the next major version.
-    pub audit_level: Option<AuditLevel>,
-
-    /// `auditConfig` from `pnpm-workspace.yaml`.
-    ///
-    /// Deprecated in favor of [`AuditSettings::ignore`], kept for backward
-    /// compatibility until the next major version.
-    pub audit_config: Option<AuditConfig>,
-
     /// `versioning` from `pnpm-workspace.yaml`: native workspace release
     /// management (fixed groups, ignore list, maxBump cap, per-package
     /// prerelease lines, changelog settings).
@@ -757,10 +732,6 @@ pub struct WorkspaceSettings {
     /// [`Config::catalog_prune`](crate::settings::Config::catalog_prune).
     pub catalog_prune: Option<bool>,
 
-    /// `catalogPrune`'s former name, still accepted. [`Self::catalog_prune`]
-    /// wins when a file carries both.
-    pub cleanup_unused_catalogs: Option<bool>,
-
     /// `saveCatalogName` from `pnpm-workspace.yaml`. See
     /// [`Config::save_catalog_name`].
     ///
@@ -793,29 +764,16 @@ pub struct WorkspaceSettings {
     /// Whether add also saves available `DefinitelyTyped` packages.
     pub save_types: Option<bool>,
 
-    /// `registrySupportsTimeField` from `pnpm-workspace.yaml`. See
-    /// [`Config::registry_supports_time_field`].
-    ///
-    /// [`Config::registry_supports_time_field`]: crate::Config::registry_supports_time_field
-    pub registry_supports_time_field: Option<bool>,
-
     /// `allowedDeprecatedVersions` from `pnpm-workspace.yaml`. See
     /// [`Config::allowed_deprecated_versions`].
     ///
     /// [`Config::allowed_deprecated_versions`]: crate::Config::allowed_deprecated_versions
     pub allowed_deprecated_versions: Option<BTreeMap<String, String>>,
 
-    /// `update` from `pnpm-workspace.yaml`. Supersedes `updateConfig`;
-    /// see [`UpdateSettings`]. When both are set, `update` wins (with a
-    /// warning), the mapping onto [`Config::update_config`](crate::settings::Config::update_config) happens in
-    /// [`Self::apply_to`].
+    /// `update` from `pnpm-workspace.yaml`; see [`UpdateSettings`]. The
+    /// mapping onto [`Config::update_config`](crate::settings::Config::update_config)
+    /// happens in [`Self::apply_to`].
     pub update: Option<UpdateSettings>,
-
-    /// `updateConfig` from `pnpm-workspace.yaml`. See [`UpdateConfig`].
-    ///
-    /// Deprecated in favor of [`Self::update`], kept for backward
-    /// compatibility until the next major version.
-    pub update_config: Option<UpdateConfig>,
 
     /// `peerDependencyRules` from `pnpm-workspace.yaml`. See
     /// [`PeerDependencyRules`].

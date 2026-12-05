@@ -505,7 +505,7 @@ fn install_rejects_a_traversal_version_under_global_virtual_store() {
 
     let config_text = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
         .unwrap_or_default()
-        .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+        .replace("virtualStoreType: project", "virtualStoreType: global");
     fs::write(workspace.join("pnpm-workspace.yaml"), config_text)
         .expect("write pnpm-workspace.yaml");
 

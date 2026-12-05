@@ -45,13 +45,29 @@ A project gets a missing optional peer only from its own dependencies, or from t
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.
 
+### Settings deprecated in pnpm 12 are removed
+
+pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-workspace.yaml`. pnpm 13 reports it as an unrecognized setting and names its replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. pnpm 13 also ignores these settings in the global `config.yaml`, in `.npmrc`, and in `pnpm_config_*` environment variables.
+
+| Setting | Replacement |
+| --- | --- |
+| `auditConfig` | [`audit.ignore`](./cli/audit.md#auditignore), holding the `ignoreGhsas` list |
+| `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel). `PNPM_CONFIG_AUDIT_LEVEL` sets it. |
+| `cleanupUnusedCatalogs` | [`catalog.unused`](./settings/other.md#catalogentries-and-catalogunused): `prune` for `true`, `ignore` for `false`, with the catalog's packages under `catalog.entries` |
+| `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
+| `nodeExperimentalPackageMap` | [`nodePackageMap.mode`](./settings/node-modules.md#nodepackagemapmode): `load` for `true`, `off` for `false`. The `--node-experimental-package-map` flag is removed too. |
+| `nodePackageMapType` | [`nodePackageMap.type`](./settings/node-modules.md#nodepackagemaptype) |
+| `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |
+| `sideEffectsCacheReadonly` | [`sideEffectsCache: { write: false }`](./settings/build.md#sideeffectscache) if it was `true`. The `--side-effects-cache-readonly` flag is removed too. |
+| `updateConfig` | [`update`](./settings/dependency-resolution.md#updateignoredeps), with `ignoreDependencies` renamed to `ignoreDeps` |
+
 ### Global commands ignore the `pnpm-workspace.yaml` in the pnpm home
 
 Commands that act on [global packages](./global-packages.md), such as `pnpm add -g`, no longer read settings from a `pnpm-workspace.yaml` in the pnpm home directory. pnpm prints a warning if the file exists. Move settings for global packages under [`globalPackagesConfig`](./configuring.md#settings-for-global-packages) in the global `config.yaml`. Move machine settings, such as `storeDir` and [`globalShims`](./settings/other.md#globalshims), to the top level of that file. Then delete the `pnpm-workspace.yaml` from the pnpm home.
 
 ### Projects use the global virtual store
 
-By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Existing `enableGlobalVirtualStore: false` or `virtualStoreType: project` settings remain effective, and you can set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project.
+By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project. pnpm 13 no longer reads `enableGlobalVirtualStore`, so replace `enableGlobalVirtualStore: false` with `virtualStoreType: project`.
 
 ### A filter that matches no project fails
 

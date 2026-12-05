@@ -248,20 +248,11 @@ If [`minimumReleaseAge`](./dependency-resolution.md#minimumreleaseage) is also s
 
 With this resolution mode installations with warm cache are faster. It also reduces the chance of subdependency hijacking as subdependencies will be updated only if direct dependencies are updated.
 
-This resolution mode works only with npm's [full metadata]. So it is slower in some scenarios. However, if you use [Verdaccio] v5.15.1 or newer, you may set the `registrySupportsTimeField` setting to `true`, and it will be really fast.
+This resolution mode works only with npm's [full metadata]. So it is slower in some scenarios. However, if you use [Verdaccio] v5.15.1 or newer, declare [`supportsTimeField: true`](../registries.md#supportstimefield) for it, and it will be really fast.
 
 When `resolutionMode` is set to `lowest-direct`, direct dependencies will be resolved to their lowest versions.
 
 Only the dependencies declared in `package.json` count as direct here. A peer dependency that [`autoInstallPeers`](./peer-dependencies.md#autoinstallpeers) adds is not something the project declared, so it is resolved like a subdependency: to the highest version satisfying the peer range, or under `time-based`, to the highest version within the publish-date cutoff.
-
-### registrySupportsTimeField
-
-* Default: **false**
-* Type: **Boolean**
-
-Set this to `true` if the registry that you are using returns the "time" field in the abbreviated metadata. [Verdaccio] supports this from v5.15.1, as do some registry proxies.
-
-This can also be declared per registry, through the `supportsTimeField` field of a [registry declaration](../registries.md#supportstimefield). A registry's own declaration wins; this setting is the answer for every registry the project does not describe.
 
 ### extendNodePath
 
@@ -292,7 +283,7 @@ To bridge this gap, pnpm includes two types of paths in `NODE_PATH`:
    set. Node.js cannot discover this directory through its standard resolution
    algorithm, so it must be provided via `NODE_PATH`.
 
-`NODE_PATH` is also essential when [`enableGlobalVirtualStore`] is enabled.
+`NODE_PATH` is also essential when [`virtualStoreType`] is `global`.
 With a global virtual store, packages are symlinked from a central location
 outside the project, so Node.js's standard upward `node_modules` traversal from
 the binary's real path won't reach the project's own `node_modules` or its hoisted
@@ -309,7 +300,7 @@ virtual store. Disabling it produces slightly simpler command shims.
 [isolated `node_modules` layout]: ../symlinked-node-modules-structure.md
 [`import-local`]: https://github.com/sindresorhus/import-local
 [`hoistPattern`]: ./node-modules.md#hoistpattern
-[`enableGlobalVirtualStore`]: ./node-modules.md#enableglobalvirtualstore
+[`virtualStoreType`]: ./node-modules.md#virtualstoretype
 
 [`@yarnpkg/extensions`]: https://github.com/yarnpkg/berry/blob/master/packages/yarnpkg-extensions/sources/index.ts
 [full metadata]: https://github.com/npm/registry/blob/master/docs/responses/package-metadata.md#full-metadata-format

@@ -90,14 +90,6 @@ An object in `PNPM_CONFIG_SIDE_EFFECTS_CACHE` or in the result of an
 `updateConfig` hook that leaves out `read` or `write` keeps its current value.
 In `pnpm-workspace.yaml`, an omitted `read` or `write` is `true`.
 
-### sideEffectsCacheReadonly
-
-* Default: **false**
-* Type: **Boolean**
-
-Only use the side effects cache if present, do not create it for new packages.
-The older spelling of `sideEffectsCache: { read: true, write: false }`.
-
 ### sideEffectsCache.remote
 
 Added in: v12.0.0

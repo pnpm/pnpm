@@ -23,7 +23,7 @@ fn write_project_config(root: &Path, workspace: &Path, registry: &str, credentia
         .expect("write .npmrc");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: false\nfetchRetries: 0\n",
+        "storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\nfetchRetries: 0\n",
     )
     .expect("write workspace config");
     fs::create_dir_all(root.join("xdg")).expect("create isolated config home");

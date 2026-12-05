@@ -394,7 +394,8 @@ fn clean_removes_custom_virtual_store_dir_inside_the_project() {
         fs::write(
             workspace.join("pnpm-workspace.yaml"),
             format!(
-                "enableGlobalVirtualStore: {global_virtual_store}\nvirtualStoreDir: {directory}\npackages:\n  - .\n",
+                "virtualStoreType: {}\nvirtualStoreDir: {directory}\npackages:\n  - .\n",
+                if global_virtual_store { "global" } else { "project" },
             ),
         )
         .expect("write pnpm-workspace.yaml");
@@ -438,7 +439,7 @@ fn clean_removes_the_configured_global_virtual_store_dir() {
         fs::write(
             workspace.join("pnpm-workspace.yaml"),
             format!(
-                "enableGlobalVirtualStore: true\n{virtual_store_dir}globalVirtualStoreDir: .shared-links\npackages:\n  - .\n",
+                "virtualStoreType: global\n{virtual_store_dir}globalVirtualStoreDir: .shared-links\npackages:\n  - .\n",
             ),
         )
         .expect("write pnpm-workspace.yaml");
@@ -474,7 +475,7 @@ fn clean_keeps_the_default_global_virtual_store_inside_the_project() {
 
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "enableGlobalVirtualStore: true\nstoreDir: .pnpm-store\npackages:\n  - .\n",
+        "virtualStoreType: global\nstoreDir: .pnpm-store\npackages:\n  - .\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(workspace.join("package.json"), "{}").expect("write root manifest");
@@ -498,7 +499,7 @@ fn clean_keeps_the_default_global_virtual_store_inside_the_project() {
 fn clean_keeps_the_project_when_a_virtual_store_setting_names_it() {
     for settings in [
         "virtualStoreDir: .\n",
-        "enableGlobalVirtualStore: true\nvirtualStoreDir: .pnpm-store\nglobalVirtualStoreDir: .\n",
+        "virtualStoreType: global\nvirtualStoreDir: .pnpm-store\nglobalVirtualStoreDir: .\n",
     ] {
         let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
 

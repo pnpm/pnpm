@@ -78,7 +78,7 @@ impl GlobalCli {
         fs::write(
             config_dir.join("config.yaml"),
             format!(
-                "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\n",
+                "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\n",
                 root.path().join("store").display(),
                 root.path().join("cache").display(),
             ),

@@ -262,23 +262,14 @@ impl WorkspaceSettings {
         settings.read_virtual_store_env(reader);
     }
 
-    /// `nodePackageMap.type` and the deprecated `nodePackageMapType` share
-    /// the `NODE_PACKAGE_MAP_TYPE` variable.
     fn read_node_package_map_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
-        json_field!(
-            settings,
-            reader,
-            node_experimental_package_map,
-            "NODE_EXPERIMENTAL_PACKAGE_MAP"
-        );
-        enum_field!(
-            settings,
-            reader,
-            node_package_map_type,
-            "NODE_PACKAGE_MAP_TYPE",
-            NodePackageMapType
-        );
+        if let Some(map_type) = reader
+            .value("NODE_PACKAGE_MAP_TYPE")
+            .and_then(|value| parse_json_or_string::<NodePackageMapType>(&value))
+        {
+            settings.node_package_map.get_or_insert_default().map_type = Some(map_type);
+        }
         if let Some(mode) = reader
             .value("NODE_PACKAGE_MAP_MODE")
             .and_then(|value| parse_json_or_string::<NodePackageMapMode>(&value))
@@ -291,7 +282,6 @@ impl WorkspaceSettings {
         let settings = self;
         string_field!(settings, reader, virtual_store_dir, "VIRTUAL_STORE_DIR");
         enum_field!(settings, reader, virtual_store_type, "VIRTUAL_STORE_TYPE", VirtualStoreType);
-        json_field!(settings, reader, enable_global_virtual_store, "ENABLE_GLOBAL_VIRTUAL_STORE");
         json_field!(settings, reader, virtual_store_only, "VIRTUAL_STORE_ONLY");
         json_field!(settings, reader, enable_modules_dir, "ENABLE_MODULES_DIR");
         string_field!(settings, reader, global_virtual_store_dir, "GLOBAL_VIRTUAL_STORE_DIR");
@@ -469,8 +459,11 @@ impl WorkspaceSettings {
 
     fn read_save_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
-        enum_field!(settings, reader, audit_level, "AUDIT_LEVEL", AuditLevel);
-        json_field!(settings, reader, audit_config, "AUDIT_CONFIG");
+        if let Some(level) =
+            reader.value("AUDIT_LEVEL").and_then(|value| parse_json_or_string::<AuditLevel>(&value))
+        {
+            settings.audit.get_or_insert_default().level = Some(level);
+        }
         json_field!(settings, reader, trust_policy_exclude, "TRUST_POLICY_EXCLUDE");
         json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);
@@ -490,9 +483,7 @@ impl WorkspaceSettings {
             "SAVE_WORKSPACE_PROTOCOL",
             SaveWorkspaceProtocol
         );
-        json_field!(settings, reader, registry_supports_time_field, "REGISTRY_SUPPORTS_TIME_FIELD");
         json_field!(settings, reader, allowed_deprecated_versions, "ALLOWED_DEPRECATED_VERSIONS");
-        json_field!(settings, reader, update_config, "UPDATE_CONFIG");
         json_field!(settings, reader, peer_dependency_rules, "PEER_DEPENDENCY_RULES");
     }
 }

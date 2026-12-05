@@ -197,7 +197,7 @@ fn prod_install_does_not_run_dev_dependency_postinstall() {
     .expect("write package.json");
 
     // Appended, not written: the harness already pinned `storeDir`,
-    // `cacheDir`, and `enableGlobalVirtualStore` in this file.
+    // `cacheDir`, and `virtualStoreType` in this file.
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
     yaml.push_str(
@@ -548,8 +548,8 @@ fn install_fails_on_env_var_in_project_npmrc_registry() {
 }
 
 /// Fresh-install GVS regression: `pacquet install` (no flag, no
-/// lockfile) on a clean project with `enableGlobalVirtualStore: true`
-/// must materialize packages under the shared
+/// lockfile) on a clean project with `virtualStoreType: global` must
+/// materialize packages under the shared
 /// `<store_dir>/v11/links/<scope>/<name>/<version>/<hash>` tree, not
 /// the project-local `node_modules/.pnpm/` legacy layout. Pins the
 /// fix for pnpm/pnpm#11814.
@@ -560,7 +560,7 @@ fn install_fails_on_env_var_in_project_npmrc_registry() {
 /// still reference the shared store.
 #[cfg(unix)]
 #[test]
-fn fresh_install_honors_enable_global_virtual_store() {
+fn fresh_install_honors_virtual_store_type_global() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -570,7 +570,11 @@ fn fresh_install_honors_enable_global_virtual_store() {
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { store_dir, mock_instance, .. } = npmrc_info;
 
-    enable_gvs_in_workspace_yaml(&workspace, "");
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
+    let global = yaml.replace("virtualStoreType: project", "virtualStoreType: global");
+    assert_ne!(global, yaml, "the harness no longer writes `virtualStoreType: project`");
+    fs::write(&workspace_yaml, global).expect("write pnpm-workspace.yaml");
 
     eprintln!("Creating package.json...");
     let manifest_path = workspace.join("package.json");

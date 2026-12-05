@@ -396,7 +396,7 @@ fn configure_fetcher_project(workspace: &Path, registry: &str, pnpmfile: Option<
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "registry: {registry}/\nstoreDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: false\n\
+            "registry: {registry}/\nstoreDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n\
              fetchRetries: 0\n{pnpmfile}",
         ),
     )

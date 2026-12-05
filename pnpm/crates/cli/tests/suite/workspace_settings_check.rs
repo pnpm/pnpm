@@ -94,6 +94,48 @@ fn scripts_prepend_node_path_is_rejected_under_a_satisfied_pin() {
     assert_contains(&stderr, r#""scriptsPrependNodePath""#);
 }
 
+/// A setting pnpm 13 removed is rejected under a satisfied pin, and the error
+/// names what to use instead.
+#[test]
+fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
+    for (yaml, reported) in [
+        ("auditLevel: high\n", r#""auditLevel" (a pnpm v12 setting, use "audit.level")"#),
+        (
+            "enableGlobalVirtualStore: false\n",
+            r#""enableGlobalVirtualStore" (a pnpm v12 setting, use "virtualStoreType")"#,
+        ),
+        (
+            "nodePackageMapType: loose\n",
+            r#""nodePackageMapType" (a pnpm v12 setting, use "nodePackageMap.type")"#,
+        ),
+        (
+            "registrySupportsTimeField: true\n",
+            r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
+        ),
+        (
+            "sideEffectsCacheReadonly: true\n",
+            r#""sideEffectsCacheReadonly" (a pnpm v12 setting, remove it, and set "sideEffectsCache.write: false" if it is true)"#,
+        ),
+    ] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info: _registry,
+            ..
+        } = init_with_running_pin();
+        write_workspace_yaml(&workspace, &format!("{yaml}packages:\n  - .\n"));
+
+        let output =
+            run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+
+        assert_failure(&output);
+        let stderr = stderr(&output);
+        assert_contains(&stderr, "ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS");
+        assert_contains(&stderr, reported);
+    }
+}
+
 #[test]
 fn an_unrecognized_task_setting_warns_without_a_pin() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -306,6 +348,23 @@ fn a_kebab_case_spelling_of_a_known_setting_warns() {
     assert_contains(
         &stderr(&output),
         r#"[WARN] The following settings in pnpm-workspace.yaml were ignored because they are not written in camelCase: "store-dir" (use "storeDir")."#,
+    );
+}
+
+/// A deprecated setting still applies, so it warns even when the running
+/// pnpm is the version the project pins, which makes an unrecognized key fail.
+#[test]
+fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = init_with_running_pin();
+    write_workspace_yaml(&workspace, "catalogPrune: true\npackages:\n  - .\n");
+
+    let output =
+        run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: "catalogPrune" (use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries")."#,
     );
 }
 

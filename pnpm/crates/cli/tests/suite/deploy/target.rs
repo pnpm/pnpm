@@ -745,7 +745,7 @@ fn deploy_preserves_links_into_external_global_virtual_store() {
             "{}globalVirtualStoreDir: {store_yaml}\ndeployAllFiles: {deploy_all_files}\n",
             fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
                 .unwrap()
-                .replace("enableGlobalVirtualStore: false\n", ""),
+                .replace("virtualStoreType: project\n", ""),
         );
         fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
 
@@ -818,7 +818,7 @@ fn deploy_preserves_links_into_external_global_virtual_store() {
         "{}globalVirtualStoreDir: {store_yaml}\ndeployAllFiles: true\n",
         fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
             .unwrap()
-            .replace("enableGlobalVirtualStore: false\n", ""),
+            .replace("virtualStoreType: project\n", ""),
     );
     fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml).unwrap();
     pacquet

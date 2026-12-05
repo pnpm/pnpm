@@ -479,14 +479,9 @@ fn scripts_run_entry_points_loaded_by_commonjs_require_hooks() {
 /// something has been materialized somewhere.
 #[test]
 fn virtual_store_type_selects_where_packages_are_materialized() {
-    for (yaml, expect_shared) in [
-        ("", true),
-        ("virtualStoreType: project\n", false),
-        ("virtualStoreType: global\n", true),
-        ("enableGlobalVirtualStore: false\n", false),
-        ("virtualStoreType: global\nenableGlobalVirtualStore: false\n", true),
-        ("virtualStoreType: project\nenableGlobalVirtualStore: true\n", false),
-    ] {
+    for (yaml, expect_shared) in
+        [("", true), ("virtualStoreType: project\n", false), ("virtualStoreType: global\n", true)]
+    {
         let CommandTempCwd { root, workspace, npmrc_info, .. } =
             CommandTempCwd::init().add_mocked_registry();
         let AddMockedRegistry { store_dir, mock_instance, .. } = npmrc_info;
@@ -541,7 +536,7 @@ fn an_isolated_install_clears_a_package_map_it_stops_maintaining() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     write_manifest(&workspace, &serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" }));
-    set_gvs_workspace_yaml(&workspace, "nodeExperimentalPackageMap: true\n");
+    set_gvs_workspace_yaml(&workspace, "nodePackageMap:\n  mode: load\n");
     pacquet(&workspace)
         .with_arg("install")
         .assert()

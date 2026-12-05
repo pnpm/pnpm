@@ -119,7 +119,7 @@ impl Config {
         let is_dlx = self.cli.command_target == crate::CommandTarget::Dlx;
         let (mut settings, release_mirror) =
             if is_dlx { settings.into_dlx_local_settings() } else { (settings, None) };
-        // Noted rather than assigned, so an `enableGlobalVirtualStore` /
+        // Noted rather than assigned, so a `virtualStoreType` /
         // `virtualStoreDir` set in the global `config.yaml` still counts as
         // "explicitly set" when the workspace yaml leaves it unset. Noted
         // after substitution, which may leave a setting out.

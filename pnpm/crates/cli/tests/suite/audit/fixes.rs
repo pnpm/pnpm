@@ -4,10 +4,10 @@ use super::{
     advisory_response,
     assert_failure,
     assert_success,
-    audit_config_ignore_ghsas,
     audit_mock,
     fs,
     pacquet_cmd,
+    saved_ignored_ghsas,
     set_minimum_release_age,
     stderr,
     stdout,
@@ -59,7 +59,7 @@ fn audit_fix_override_respects_ignore_ghsas() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-test-1111-2222\n",
+        "audit:\n  ignore:\n    - GHSA-test-1111-2222\n",
     );
 
     let output = pacquet
@@ -411,7 +411,7 @@ fn audit_fix_ignore_prune_removes_unused_ignored_ghsas() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - GHSA-test-1111-2222\n    - GHSA-test-9999-9999\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - GHSA-test-1111-2222\n    - GHSA-test-9999-9999\n",
     );
 
     let output = pacquet
@@ -447,7 +447,7 @@ fn audit_fix_ignore_prune_disabled_by_default_keeps_all_ignored_ghsas() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-test-1111-2222\n    - GHSA-test-9999-9999\n",
+        "audit:\n  ignore:\n    - GHSA-test-1111-2222\n    - GHSA-test-9999-9999\n",
     );
 
     let output = pacquet
@@ -479,7 +479,7 @@ fn audit_fix_ignore_prune_normalizes_ghsa_casing() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - ghsa-test-1111-2222\n    - GHSA-TEST-9999-9999\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - ghsa-test-1111-2222\n    - GHSA-TEST-9999-9999\n",
     );
 
     let output = pacquet
@@ -492,7 +492,7 @@ fn audit_fix_ignore_prune_normalizes_ghsa_casing() {
     // Retained entries are rewritten to their canonical spelling regardless
     // of the casing the user originally ignored them with, and deduplicated,
     // the exact list must be just the one canonical, still-relevant id.
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
 }
 
@@ -511,7 +511,7 @@ fn audit_fix_ignore_prune_persists_canonical_form_even_when_nothing_is_removed()
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - ghsa-test-1111-2222\n    - GHSA-TEST-1111-2222\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - ghsa-test-1111-2222\n    - GHSA-TEST-1111-2222\n",
     );
 
     let output = pacquet
@@ -522,7 +522,7 @@ fn audit_fix_ignore_prune_persists_canonical_form_even_when_nothing_is_removed()
 
     assert_success(&output);
     assert!(!stdout(&output).contains("unused ignored GHSA"));
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
 }
 
@@ -538,7 +538,7 @@ fn audit_fix_ignore_prune_removes_a_comment_attached_to_the_removed_entry() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - GHSA-test-1111-2222\n    # Expired GHSA, should not be ignored\n    - GHSA-test-9999-9999 # trailing comment, should also go\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - GHSA-test-1111-2222\n    # Expired GHSA, should not be ignored\n    - GHSA-test-9999-9999 # trailing comment, should also go\n",
     );
 
     let output = pacquet
@@ -571,7 +571,7 @@ fn audit_fix_ignore_prune_removes_all_when_none_are_relevant() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - GHSA-test-9999-0001\n    - GHSA-test-9999-0002\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - GHSA-test-9999-0001\n    - GHSA-test-9999-0002\n",
     );
 
     let output = pacquet
@@ -584,8 +584,8 @@ fn audit_fix_ignore_prune_removes_all_when_none_are_relevant() {
     let manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
-        !manifest.contains("ignoreGhsas:"),
-        "manifest should drop ignoreGhsas once every entry is pruned:\n{manifest}",
+        !manifest.contains("ignore:"),
+        "manifest should drop audit.ignore once every entry is pruned:\n{manifest}",
     );
     mock.assert();
 }
@@ -602,7 +602,7 @@ fn audit_fix_ignore_prune_edits_an_inline_audit_config_in_place() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig: { ignoreGhsas: [GHSA-test-1111-2222, GHSA-test-9999-9999] }\n",
+        "audit: { ignorePrune: true, ignore: [GHSA-test-1111-2222, GHSA-test-9999-9999] }\n",
     );
 
     let output = pacquet
@@ -614,7 +614,8 @@ fn audit_fix_ignore_prune_edits_an_inline_audit_config_in_place() {
     assert_success(&output);
     let actual_manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
-    let expected_manifest = "fetchRetries: 0\naudit:\n  ignorePrune: true\nauditConfig: { ignoreGhsas: [ GHSA-test-1111-2222 ] }\n";
+    let expected_manifest =
+        "fetchRetries: 0\naudit: { ignorePrune: true, ignore: [ GHSA-test-1111-2222 ] }\n";
     eprintln!("actual manifest:\n{actual_manifest}\nexpected manifest:\n{expected_manifest}");
     assert_eq!(actual_manifest, expected_manifest);
     mock.assert();
@@ -644,10 +645,6 @@ fn audit_fix_ignore_prune_updates_the_canonical_audit_ignore_list() {
     assert_success(&output);
     let actual_manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
-    // The retained list must land back on the canonical `audit.ignore` that
-    // supplied it, writing the deprecated `auditConfig.ignoreGhsas` instead
-    // would let the unchanged canonical list shadow the prune on the next
-    // read and restore the stale id.
     let expected_manifest =
         "fetchRetries: 0\naudit:\n  ignorePrune: true\n  ignore:\n    - GHSA-test-1111-2222\n";
     eprintln!("actual manifest:\n{actual_manifest}\nexpected manifest:\n{expected_manifest}");
@@ -669,7 +666,7 @@ fn audit_fix_ignore_prune_sanitizes_the_removed_ids_in_output() {
     write_audit_workspace(
         &workspace,
         &registry.url(),
-        "audit:\n  ignorePrune: true\nauditConfig:\n  ignoreGhsas:\n    - GHSA-test-1111-2222\n    - \"GHSA-test-9999-9999\\e[31m\"\n",
+        "audit:\n  ignorePrune: true\n  ignore:\n    - GHSA-test-1111-2222\n    - \"GHSA-test-9999-9999\\e[31m\"\n",
     );
 
     let output = pacquet
@@ -799,7 +796,7 @@ fn audit_fix_accepts_true_string() {
 }
 
 #[test]
-fn audit_ignore_writes_ghsa_to_audit_config() {
+fn audit_ignore_writes_ghsa_to_audit_ignore() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -821,7 +818,8 @@ fn audit_ignore_writes_ghsa_to_audit_config() {
     let manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
-        manifest.contains("auditConfig:") && manifest.contains("- GHSA-test-1111-2222"),
+        manifest.contains("audit:\n  ignore:\n    - GHSA-test-1111-2222")
+            && !manifest.contains("auditConfig"),
         "manifest should hold the ignored GHSA:\n{manifest}",
     );
     mock.assert();
@@ -883,7 +881,7 @@ fn audit_ignore_unfixable_ignores_advisories_whose_inferred_fix_was_never_publis
 
     assert_success(&output);
     assert_eq!(stdout(&output), "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n");
-    assert_eq!(audit_config_ignore_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
+    assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
     packument_mock.assert();
 }
@@ -912,7 +910,7 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
         .expect("run pacquet audit --ignore-unfixable");
 
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(audit_config_ignore_ghsas(&workspace), Vec::<String>::new());
+    assert_eq!(saved_ignored_ghsas(&workspace), Vec::<String>::new());
     mock.assert();
     packument_mock.assert();
 }
@@ -969,7 +967,7 @@ fn audit_ignore_succeeds_when_every_vulnerability_is_ignored() {
 #[test]
 fn audit_ignore_succeeds_when_the_remaining_vulnerabilities_were_ignored_before() {
     let code = audit_exit_code_with_mixed_advisories(
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-test-3333-4444\n",
+        "audit:\n  ignore:\n    - GHSA-test-3333-4444\n",
         &["--ignore", "GHSA-test-1111-2222"],
     );
     assert_eq!(code, Some(0));

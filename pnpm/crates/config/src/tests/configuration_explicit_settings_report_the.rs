@@ -25,50 +25,23 @@ use super::{
 };
 
 /// `pnpm config get` reads the explicit-settings record, which therefore has
-/// to answer both spellings with the value the install will use, whichever
-/// of the two the file was written in.
+/// to answer with the value the install will use.
 #[test]
-pub fn explicit_settings_report_the_spelling_that_won() {
-    for (yaml, expected) in [
-        ("virtualStoreType: project\nenableGlobalVirtualStore: true\n", false),
-        ("virtualStoreType: global\nenableGlobalVirtualStore: false\n", true),
-        ("virtualStoreType: project\n", false),
-        ("enableGlobalVirtualStore: true\n", true),
-    ] {
+pub fn explicit_settings_report_the_virtual_store_type() {
+    for (yaml, expected) in
+        [("virtualStoreType: project\n", false), ("virtualStoreType: global\n", true)]
+    {
         let tmp = tempdir().unwrap();
         fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml)
             .expect("write to pnpm-workspace.yaml");
         let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-        assert_eq!(
-            config.explicit_settings.get("enableGlobalVirtualStore"),
-            Some(&serde_json::Value::Bool(expected)),
-            "yaml: {yaml}",
-        );
+        assert_eq!(config.explicit_settings.get("enableGlobalVirtualStore"), None, "yaml: {yaml}");
         assert_eq!(
             config.explicit_settings.get("virtualStoreType").and_then(serde_json::Value::as_str),
             Some(if expected { "global" } else { "project" }),
             "yaml: {yaml}",
         );
         assert_eq!(config.enable_global_virtual_store, expected, "yaml: {yaml}");
-    }
-}
-
-/// `audit.level` supersedes the deprecated `auditLevel` spelling, and
-/// `pnpm config get audit-level` reads the explicit-settings record, so the
-/// record has to carry the level under the deprecated name too, whichever
-/// spelling the file was written in.
-#[test]
-pub fn explicit_settings_mirror_audit_level_from_the_audit_section() {
-    for yaml in ["audit:\n  level: high\n", "audit:\n  level: high\nauditLevel: low\n"] {
-        let tmp = tempdir().unwrap();
-        fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml)
-            .expect("write to pnpm-workspace.yaml");
-        let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-        assert_eq!(
-            config.explicit_settings.get("auditLevel").and_then(serde_json::Value::as_str),
-            Some("high"),
-            "yaml: {yaml}",
-        );
     }
 }
 
@@ -115,11 +88,11 @@ pub fn proxy_env_fallback_applies_through_current() {
 /// `<tempdir>/pnpm/config.yaml` rather than touching the
 /// developer's real config dir.
 #[test]
-pub fn global_config_yaml_enables_gvs() {
+pub fn global_config_yaml_sets_virtual_store_type() {
     let xdg = tempdir().unwrap();
     let config_dir = xdg.path().join("pnpm");
     fs::create_dir_all(&config_dir).unwrap();
-    fs::write(config_dir.join("config.yaml"), "enableGlobalVirtualStore: true\n")
+    fs::write(config_dir.join("config.yaml"), "virtualStoreType: project\n")
         .expect("write to global config.yaml");
 
     static XDG_CONFIG_HOME_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -161,18 +134,18 @@ pub fn global_config_yaml_enables_gvs() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostWithXdgConfigHome>(tmp.path()).expect("config loads");
     assert!(
-        config.enable_global_virtual_store,
-        "enableGlobalVirtualStore from global config.yaml must apply",
+        !config.enable_global_virtual_store,
+        "virtualStoreType from global config.yaml must apply",
     );
 }
 
 #[test]
-pub fn pnpm_config_env_var_enables_gvs() {
+pub fn pnpm_config_env_var_sets_virtual_store_type() {
     struct HostWithPnpmConfigEnv;
     impl EnvVar for HostWithPnpmConfigEnv {
         fn var(name: &str) -> Option<String> {
-            if name == "PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE" {
-                return Some("true".to_owned());
+            if name == "PNPM_CONFIG_VIRTUAL_STORE_TYPE" {
+                return Some("project".to_owned());
             }
             safe_host_var(name)
         }
@@ -192,7 +165,7 @@ pub fn pnpm_config_env_var_enables_gvs() {
 
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostWithPnpmConfigEnv>(tmp.path()).expect("loads");
-    assert!(config.enable_global_virtual_store);
+    assert!(!config.enable_global_virtual_store);
 }
 
 #[test]
@@ -200,8 +173,8 @@ pub fn pnpm_config_env_var_lowercase_works() {
     struct HostWithLowercaseEnv;
     impl EnvVar for HostWithLowercaseEnv {
         fn var(name: &str) -> Option<String> {
-            if name == "pnpm_config_enable_global_virtual_store" {
-                return Some("true".to_owned());
+            if name == "pnpm_config_virtual_store_type" {
+                return Some("project".to_owned());
             }
             safe_host_var(name)
         }
@@ -221,7 +194,7 @@ pub fn pnpm_config_env_var_lowercase_works() {
 
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostWithLowercaseEnv>(tmp.path()).expect("loads");
-    assert!(config.enable_global_virtual_store);
+    assert!(!config.enable_global_virtual_store);
 }
 
 #[test]
@@ -520,7 +493,7 @@ pub fn clearing_a_lockfile_pin_keeps_global_store_separate_from_project_state() 
     fs::create_dir_all(&project).expect("create project directory");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nenableGlobalVirtualStore: true\nlockfileDir: custom\nvirtualStoreDir: cache\n",
+        "packages:\n  - packages/*\nvirtualStoreType: global\nlockfileDir: custom\nvirtualStoreDir: cache\n",
     )
     .expect("write to pnpm-workspace.yaml");
 
@@ -622,7 +595,7 @@ pub fn package_map_settings_load_from_env() {
     impl EnvVar for HostWithPackageMapEnv {
         fn var(name: &str) -> Option<String> {
             match name {
-                "PNPM_CONFIG_NODE_EXPERIMENTAL_PACKAGE_MAP" => Some("true".to_owned()),
+                "PNPM_CONFIG_NODE_PACKAGE_MAP_MODE" => Some("load".to_owned()),
                 "PNPM_CONFIG_NODE_PACKAGE_MAP_TYPE" => Some("loose".to_owned()),
                 _ => safe_host_var(name),
             }

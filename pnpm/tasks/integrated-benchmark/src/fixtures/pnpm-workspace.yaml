@@ -4,9 +4,9 @@ storeDir: ./store-dir
 # (`<project>/node_modules/.pnpm`) so the benchmark continues to
 # compare apples-to-apples across pacquet revisions even though global
 # virtual stores (`<storeDir>/v11/links/<scope>/<name>/<version>/<hash>`)
-# are enabled by default. Flip this to `true` in a `--fixture-dir`
+# are enabled by default. Flip this to `global` in a `--fixture-dir`
 # override to benchmark the GVS path on its own terms.
-enableGlobalVirtualStore: false
+virtualStoreType: project
 
 # Pin to match `fixtures/pnpm-lock.yaml` (resolved with these settings off).
 addMissingPeerTypes: false

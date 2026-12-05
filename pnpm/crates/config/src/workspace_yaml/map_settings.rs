@@ -27,7 +27,6 @@ impl WorkspaceSettings {
             .and_then(|section| section.unused)
             .map(|mode| mode == CatalogCleanup::Prune)
             .or(self.catalog_prune)
-            .or(self.cleanup_unused_catalogs)
     }
 
     /// A config dependency's settings are compared key by key against the resolved

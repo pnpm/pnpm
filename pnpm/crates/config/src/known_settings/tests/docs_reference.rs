@@ -40,14 +40,10 @@ const UNDOCUMENTED_SETTINGS: &[&str] = &[
     "tagVersionPrefix",          // cli/version.md
     "testPattern",               // filtering.md
     // Aliases, mentioned only in the section of the setting they alias.
-    "auditConfig",            // audit.ignore
-    "auditLevel",             // audit.level
-    "cleanupUnusedCatalogs",  // catalogPrune
     "maxSockets",             // maxsockets
     "noproxy",                // noProxy
     "proxy",                  // httpProxy
     "remoteSideEffectsCache", // sideEffectsCache.remote
-    "updateConfig",           // update
     // Replaced by allowBuilds, listed only in its migration note in settings/build.md.
     "ignoredBuiltDependencies",
     "neverBuiltDependencies",

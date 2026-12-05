@@ -8,11 +8,11 @@ use serde_json::{
 };
 
 #[test]
-fn cli_catalog_policy_preserves_hook_entries_and_drops_both_policy_spellings() {
+fn cli_catalog_policy_preserves_hook_entries_and_drops_the_policy_spellings() {
     let config = Config { cli_settings: ["catalogPrune".to_owned()].into(), ..Config::default() };
     let mut changes = Map::from_iter([
         ("catalog".to_owned(), json!({"entries": {"example": "1"}, "unused": "prune"})),
-        ("cleanupUnusedCatalogs".to_owned(), json!(true)),
+        ("catalogPrune".to_owned(), json!(true)),
     ]);
     drop_cli_map_policies(&config, &mut changes);
     assert_eq!(Value::Object(changes), json!({"catalog":{"entries":{"example":"1"}}}));

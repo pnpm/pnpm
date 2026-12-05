@@ -117,19 +117,15 @@ define_workspace_only_groups! {
         external_dependencies,
         catalog_mode,
         catalog_prune,
-        cleanup_unused_catalogs,
         save_types,
         allowed_deprecated_versions,
         update,
-        update_config,
         peer_dependency_rules,
         minimum_release_age_exclude_prune,
         // A fixed check time describes one repository's lockfile.
         reference_time,
         trust_policy_exclude_prune,
         audit,
-        audit_level,
-        audit_config,
     }
     clear_workspace_hooks_fields {
         patched_dependencies,

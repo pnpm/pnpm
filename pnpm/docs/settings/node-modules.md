@@ -121,16 +121,6 @@ nodePackageMap:
   type: loose
 ```
 
-### nodeExperimentalPackageMap
-
-Deprecated since v12.13.0: use [`nodePackageMap.mode`](#nodepackagemapmode) instead. `nodeExperimentalPackageMap: true` is the same as `mode: load`, and `false` is the same as `mode: off`. When both are set in the same place, `nodePackageMap` takes precedence.
-
-CLI and environment configuration use the kebab-case name `node-experimental-package-map`.
-
-### nodePackageMapType
-
-Deprecated since v12.13.0: use [`nodePackageMap.type`](#nodepackagemaptype-1) instead. When both are set in the same place, `nodePackageMap` takes precedence.
-
 ### symlink
 
 * Default: **true**
@@ -345,20 +335,9 @@ virtualStoreType: project
 
 `global` is the default layout: a single [global virtual store](../global-virtual-store.md) shared by every project on the machine, with each project's `node_modules` holding only symlinks into it. `project` gives every project its own virtual store inside `node_modules/.pnpm`.
 
-This is the canonical spelling of [`enableGlobalVirtualStore`](#enableglobalvirtualstore), which keeps working; when a project sets both, `virtualStoreType` wins. It can also be set through the `PNPM_CONFIG_VIRTUAL_STORE_TYPE` env variable and read back with `pnpm config get virtualStoreType`.
+It can also be set through the `PNPM_CONFIG_VIRTUAL_STORE_TYPE` env variable and read back with `pnpm config get virtualStoreType`.
 
 The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` both work with either store type, and `hoisted` writes no virtual store at all, so it is unaffected.
-
-### enableGlobalVirtualStore
-
-* Default: **true**
-* Type: **Boolean**
-
-:::note
-
-[`virtualStoreType`](#virtualstoretype) is the canonical spelling of this setting: `enableGlobalVirtualStore: true` is `virtualStoreType: global`. Both work, and `virtualStoreType` wins when a project sets both.
-
-:::
 
 :::note
 
@@ -366,7 +345,7 @@ The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` 
 
 :::
 
-When enabled with `nodeLinker: isolated`, `node_modules` contains only symlinks to a central virtual store, rather than to `node_modules/.pnpm`. By default, this central store is located at `<store-path>/links` (use `pnpm store path` to find `<store-path>`). Set [`globalVirtualStoreDir`](#globalvirtualstoredir) or [`virtualStoreDir`](#virtualstoredir) to place it elsewhere.
+With `virtualStoreType: global` and `nodeLinker: isolated`, `node_modules` contains only symlinks to a central virtual store, rather than to `node_modules/.pnpm`. By default, this central store is located at `<store-path>/links` (use `pnpm store path` to find `<store-path>`). Set [`globalVirtualStoreDir`](#globalvirtualstoredir) or [`virtualStoreDir`](#virtualstoredir) to place it elsewhere.
 
 In the central virtual store, each package is hard linked into a directory whose name is the hash of its dependency graph. As a result, all projects on the system can symlink their dependencies from this shared location on disk. This approach is conceptually similar to how [NixOS manages packages], using dependency graph hashes to create isolated and shareable package directories in the Nix store.
 
@@ -392,7 +371,7 @@ When you start `node` outside pnpm, or set [`extendNodePath`](./other.md#extendn
 * Default: `<store-path>/links`
 * Type: **path**
 
-The location of the [global virtual store](#enableglobalvirtualstore). It takes precedence over [`virtualStoreDir`](#virtualstoredir). When it is unset and the global virtual store is on, an explicitly set `virtualStoreDir` places the global virtual store.
+The location of the [global virtual store](#virtualstoretype). It takes precedence over [`virtualStoreDir`](#virtualstoredir). When it is unset and the global virtual store is on, an explicitly set `virtualStoreDir` places the global virtual store.
 
 ## Dependency hoisting settings
 

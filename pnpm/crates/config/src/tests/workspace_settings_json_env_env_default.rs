@@ -422,7 +422,7 @@ pub fn workspace_subdir_reads_workspace_root_npmrc() {
 #[test]
 pub fn gvs_enabled_exposes_hoisted_dependencies_through_node_path_and_the_esm_loader() {
     let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: true\n")
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "virtualStoreType: global\n")
         .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     let path_delimiter = if cfg!(windows) { ";" } else { ":" };
@@ -697,11 +697,11 @@ pub fn pnpm_workspace_yaml_overrides_global_config_yaml() {
     let xdg = tempdir().unwrap();
     let config_dir = xdg.path().join("pnpm");
     fs::create_dir_all(&config_dir).unwrap();
-    fs::write(config_dir.join("config.yaml"), "enableGlobalVirtualStore: true\n")
+    fs::write(config_dir.join("config.yaml"), "virtualStoreType: global\n")
         .expect("write to global config.yaml");
 
     let project = tempdir().unwrap();
-    fs::write(project.path().join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: false\n")
+    fs::write(project.path().join("pnpm-workspace.yaml"), "virtualStoreType: project\n")
         .expect("write to pnpm-workspace.yaml");
 
     static XDG_CONFIG_HOME_PATH: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -757,7 +757,7 @@ pub fn global_virtual_store_dir_survives_workspace_yaml_anchor() {
     let global_path = xdg.path().join("shared-virtual-store");
     fs::write(
         config_dir.join("config.yaml"),
-        format!("enableGlobalVirtualStore: true\nvirtualStoreDir: {}\n", global_path.display()),
+        format!("virtualStoreType: global\nvirtualStoreDir: {}\n", global_path.display()),
     )
     .expect("write global config.yaml");
 
@@ -872,14 +872,14 @@ pub fn global_config_yaml_workspace_only_keys_are_ignored() {
 #[test]
 pub fn pnpm_config_env_var_overrides_workspace_yaml() {
     let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: false\n")
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "virtualStoreType: global\n")
         .expect("write to pnpm-workspace.yaml");
 
     struct HostWithPnpmConfigEnv;
     impl EnvVar for HostWithPnpmConfigEnv {
         fn var(name: &str) -> Option<String> {
-            if name == "PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE" {
-                return Some("true".to_owned());
+            if name == "PNPM_CONFIG_VIRTUAL_STORE_TYPE" {
+                return Some("project".to_owned());
             }
             safe_host_var(name)
         }
@@ -899,7 +899,7 @@ pub fn pnpm_config_env_var_overrides_workspace_yaml() {
 
     let config = Config::new().current::<HostWithPnpmConfigEnv>(tmp.path()).expect("loads");
     assert!(
-        config.enable_global_virtual_store,
+        !config.enable_global_virtual_store,
         "PNPM_CONFIG_* env var must win over pnpm-workspace.yaml",
     );
 }

@@ -14,7 +14,6 @@ use super::{
     setting_value,
     verify_deps_env_is_set,
 };
-use pnpm_config::NodePackageMapMode;
 
 pub(crate) fn apply_store_dir_override<Sys>(
     config: &mut Config,
@@ -206,7 +205,6 @@ impl ConfigOverrides {
         record_overrides!(
             self,
             config,
-            side_effects_cache_readonly => "sideEffectsCacheReadonly",
             optimistic_repeat_install => "optimisticRepeatInstall",
             trust_lockfile => "trustLockfile",
         );
@@ -240,15 +238,6 @@ impl ConfigOverrides {
             prefer_offline => "preferOffline",
             prune_direct_dependencies => "pruneDirectDependencies",
         );
-        // `--config.node-package-map-mode` reaches the config through
-        // `Config::current` before these overrides run, so the deprecated
-        // flag must not overwrite it.
-        if let Some(value) = self.node_experimental_package_map
-            && !self.unported.contains_key("node-package-map-mode")
-        {
-            config.node_package_map_mode = NodePackageMapMode::from_experimental_flag(value);
-            config.explicit_settings.insert("nodeExperimentalPackageMap".to_string(), value.into());
-        }
         record_enum_overrides!(self, config, save_workspace_protocol => "saveWorkspaceProtocol");
         record_overrides!(self, config, verify_store_integrity => "verifyStoreIntegrity");
     }

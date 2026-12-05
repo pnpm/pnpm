@@ -43,10 +43,8 @@ fn package_lock_is_the_lockfile_fallback() {
 
 #[test]
 pub fn gvs_disabled_or_extend_node_path_off_injects_no_resolution_env() {
-    for yaml in [
-        "enableGlobalVirtualStore: false\n",
-        "enableGlobalVirtualStore: true\nextendNodePath: false\n",
-    ] {
+    for yaml in ["virtualStoreType: project\n", "virtualStoreType: global\nextendNodePath: false\n"]
+    {
         let tmp = tempdir().unwrap();
         fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml)
             .expect("write to pnpm-workspace.yaml");

@@ -1134,7 +1134,7 @@ fn hoist_patterns_are_inert_under_the_hoisted_linker() {
 #[test]
 fn peer_variants_of_one_version_share_the_root_slot() {
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("nodeLinker: hoisted\nnodeExperimentalPackageMap: true\n");
+    fixture.append_workspace_yaml("nodeLinker: hoisted\nnodePackageMap:\n  mode: load\n");
     let deps_with_peer_a_1_0_0 = [
         ("@pnpm.e2e/abc", "1.0.0"),
         ("@pnpm.e2e/peer-a", "1.0.0"),

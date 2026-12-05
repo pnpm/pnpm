@@ -1072,7 +1072,7 @@ fn global_add_installs_standalone_package_files_without_scripts() {
     fs::write(
         config_yaml,
         format!(
-            "storeDir: {}\ncacheDir: {}\nenableGlobalVirtualStore: false\nignoreScripts: false\n",
+            "storeDir: {}\ncacheDir: {}\nvirtualStoreType: project\nignoreScripts: false\n",
             store_dir.display(),
             cache_dir.display(),
         ),
@@ -1694,7 +1694,7 @@ fn global_commands_read_group_lockfiles_when_the_lockfile_setting_is_off() {
 
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    append_global_config(&pnpm_home, "enableGlobalVirtualStore: false\nlockfile: false\n");
+    append_global_config(&pnpm_home, "virtualStoreType: project\nlockfile: false\n");
 
     global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", "@pnpm.e2e/pkg-with-1-dep@100.0.0"])

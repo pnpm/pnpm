@@ -45,19 +45,6 @@ fn trust_policy_yaml_values_round_trip() {
     assert_eq!(config.trust_policy, TrustPolicy::Off, "default stays off when key is absent");
 }
 
-/// `registrySupportsTimeField` is a camelCase boolean; default `false`.
-#[test]
-fn parses_registry_supports_time_field_from_yaml_and_applies() {
-    let yaml = "registrySupportsTimeField: true\n";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.registry_supports_time_field, Some(true));
-
-    let mut config = Config::new();
-    assert!(!config.registry_supports_time_field, "the default is `false`");
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert!(config.registry_supports_time_field, "yaml override wins");
-}
-
 #[test]
 fn parses_update_section_from_yaml_and_applies() {
     let yaml = r#"

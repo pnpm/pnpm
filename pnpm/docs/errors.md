@@ -103,10 +103,7 @@ To fix this error, run `pnpm install` and commit the changes to the lockfile.
 
 With [`strictPeerDependencies`](./settings/peer-dependencies.md#strictpeerdependencies) enabled, `pnpm install` fails if the project has unresolved peer dependencies or the peer dependencies are not matching the wanted ranges. To fix this, install the missing peer dependencies.
 
-You may also selectively ignore these errors using the [peerDependencyRules.ignoreMissing] and [peerDependencyRules.allowedVersions] settings.
-
-[peerDependencyRules.ignoreMissing]: settings/peer-dependencies.md#peerdependencyrulesignoremissing
-[peerDependencyRules.allowedVersions]: settings/peer-dependencies.md#peerdependencyrulesallowedversions
+You can also [override a peer dependency](./settings/dependency-resolution.md#overriding-peer-dependencies) to widen its range or remove it.
 
 ## ERR_PNPM_PUBLIC_HOIST_PATTERN_DIFF
 

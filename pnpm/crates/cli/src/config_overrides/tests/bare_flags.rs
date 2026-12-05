@@ -1,7 +1,6 @@
 use super::{
     Config,
     ConfigOverrides,
-    NodePackageMapMode,
     OsString,
     PackageImportMethod,
     Path,
@@ -60,7 +59,6 @@ fn extract_accepts_the_install_settings_as_bare_flags() {
         "--child-concurrency=3",
         "--strict-peer-dependencies",
         "--side-effects-cache",
-        "--side-effects-cache-readonly",
         "--optimistic-repeat-install",
         "--trust-policy=no-downgrade",
         "--trust-policy-exclude=lodash",
@@ -80,7 +78,6 @@ fn extract_accepts_the_install_settings_as_bare_flags() {
     assert_eq!(config.child_concurrency, 3);
     assert!(config.strict_peer_dependencies);
     assert!(config.side_effects_cache);
-    assert!(config.side_effects_cache_readonly);
     assert!(config.optimistic_repeat_install);
     assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
     assert_eq!(config.trust_policy_exclude, Some(vec!["lodash".to_string()]));
@@ -169,7 +166,6 @@ fn the_boolean_settings_are_bare_flags_where_no_command_declares_them() {
         "--frozen-store",
         "--lockfile-include-tarball-url",
         "--merge-git-branch-lockfiles",
-        "--node-experimental-package-map",
         "--offline",
         "--prefer-frozen-lockfile",
         "--prefer-offline",
@@ -186,7 +182,6 @@ fn the_boolean_settings_are_bare_flags_where_no_command_declares_them() {
     assert!(config.frozen_store);
     assert!(config.lockfile_include_tarball_url);
     assert!(config.merge_git_branch_lockfiles);
-    assert_eq!(config.node_package_map_mode, NodePackageMapMode::Load);
     assert!(config.offline);
     assert!(config.prefer_frozen_lockfile);
     assert!(config.prefer_offline);
@@ -444,20 +439,4 @@ fn a_numeric_setting_claims_a_negative_value() {
             "{tokens:?}",
         );
     }
-}
-
-/// The deprecated `--node-experimental-package-map` flag yields to the mode
-/// the same command line sets, which config loading has already applied.
-#[test]
-fn the_node_package_map_mode_wins_over_the_deprecated_flag() {
-    let (overrides, _) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "install",
-        "--node-experimental-package-map",
-        "--config.node-package-map-mode=write-only",
-    ]));
-    let mut config =
-        Config { node_package_map_mode: NodePackageMapMode::WriteOnly, ..Config::default() };
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.node_package_map_mode, NodePackageMapMode::WriteOnly);
 }

@@ -34,7 +34,7 @@ fn package_map_resolves_declared_hoisted_dependencies_at_runtime() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" }));
-    write_workspace_yaml(&workspace, "nodeLinker: hoisted\nnodeExperimentalPackageMap: true\n");
+    write_workspace_yaml(&workspace, "nodeLinker: hoisted\nnodePackageMap:\n  mode: load\n");
 
     pacquet
         .with_args(["install"])
@@ -78,7 +78,7 @@ fn standard_package_map_blocks_undeclared_hoisted_dependencies_at_runtime() {
             "@pnpm.e2e/pkg-with-1-dep": "100.0.0",
         }),
     );
-    write_workspace_yaml(&workspace, "nodeLinker: hoisted\nnodeExperimentalPackageMap: true\n");
+    write_workspace_yaml(&workspace, "nodeLinker: hoisted\nnodePackageMap:\n  mode: load\n");
 
     pacquet
         .with_args(["install"])
@@ -121,7 +121,7 @@ fn loose_package_map_allows_undeclared_hoisted_dependencies_at_runtime() {
     );
     write_workspace_yaml(
         &workspace,
-        "nodeLinker: hoisted\nnodeExperimentalPackageMap: true\nnodePackageMapType: loose\n",
+        "nodeLinker: hoisted\nnodePackageMap:\n  mode: load\n  type: loose\n",
     );
 
     pacquet

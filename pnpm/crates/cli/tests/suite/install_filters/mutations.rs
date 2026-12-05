@@ -473,7 +473,7 @@ fn filtered_install_after_full_install_preserves_unselected_materialization() {
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml("autoDedupe: false\n");
     fixture.append_workspace_yaml(
-        "nodeExperimentalPackageMap: true\nhoistPattern:\n  - '*'\nmodulesCacheMaxAge: 0\n",
+        "nodePackageMap:\n  mode: load\nhoistPattern:\n  - '*'\nmodulesCacheMaxAge: 0\n",
     );
     let selected = fixture.project(
         "selected",

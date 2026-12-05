@@ -104,15 +104,10 @@ impl WorkspaceSettings {
         let mut settings = identically_named_settings!(read);
 
         settings.node_linker = Some(crate::NodeLinkerSetting::from_resolved(config));
-        // The deprecated spellings are reported too, so a hook written
-        // against them reads the resolved value. Hooks apply only the keys
-        // they change, so either spelling can be changed.
         settings.node_package_map = Some(NodePackageMapSettings {
             mode: Some(config.node_package_map_mode),
             map_type: Some(config.node_package_map_type),
         });
-        settings.node_experimental_package_map = Some(config.node_package_map_mode.loads());
-        settings.node_package_map_type = Some(config.node_package_map_type);
         settings = settings.with_resolved_paths(config);
         settings = settings.with_resolved_presence(config);
         settings = settings.with_resolved_scripts(config);
@@ -335,12 +330,8 @@ impl WorkspaceSettings {
             strict_ssl: config.tls.strict_ssl,
             local_address: config.tls.local_address.map(|address| address.to_string()),
 
-            // `audit` and `update` are the canonical spellings, so the
-            // deprecated `auditLevel`, `auditConfig`, and `updateConfig`
-            // stay unset rather than restating them.
             audit: config.resolved_audit_settings(),
             update: config.resolved_update_settings(),
-            update_config: None,
             ..self
         }
     }

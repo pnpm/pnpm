@@ -174,7 +174,7 @@ fn aliases_share_an_owner() {
     let dir = workspace(&[
         (
             "pnpm-workspace.yaml",
-            "include:\n  ./store.yaml: [virtualStoreType]\nenableGlobalVirtualStore: true\n",
+            "include:\n  ./store.yaml: [allowBuilds]\npermissions:\n  foo:\n    build: true\n",
         ),
         ("store.yaml", ""),
     ]);

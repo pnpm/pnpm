@@ -24,11 +24,11 @@ fn bool_env_var_only_accepts_lowercase_true_false() {
     struct EnvBadBool;
     impl EnvVar for EnvBadBool {
         fn var(name: &str) -> Option<String> {
-            (name == "PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE").then(|| "yes".to_owned())
+            (name == "PNPM_CONFIG_VIRTUAL_STORE_ONLY").then(|| "yes".to_owned())
         }
     }
     let settings = TrustedSettings::from_pnpm_config_env::<EnvBadBool>().settings;
-    assert_eq!(settings.enable_global_virtual_store, None);
+    assert_eq!(settings.virtual_store_only, None);
 }
 
 #[test]
@@ -572,7 +572,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "catalog",
     "catalogPrune",
     "catalogs",
-    "cleanupUnusedCatalogs",
     "configDependencies",
     "ignoredBuiltDependencies",
     "minimumReleaseAgeExcludePrune",

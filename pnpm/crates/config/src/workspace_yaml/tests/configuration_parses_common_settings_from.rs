@@ -36,8 +36,6 @@ dedupePeers: true
 autoDedupe: true
 preferWorkspacePackages: true
 nodeLinker: hoisted
-nodeExperimentalPackageMap: true
-nodePackageMapType: loose
 nodePackageMap:
   mode: write-only
   type: loose
@@ -53,7 +51,6 @@ packages:
     assert_eq!(settings.auto_dedupe, Some(true));
     assert_eq!(settings.prefer_workspace_packages, Some(true));
     assert_eq!(settings.node_linker, Some(NodeLinker::Hoisted.into()));
-    assert_eq!(settings.node_experimental_package_map, Some(true));
     assert_eq!(
         settings.node_package_map,
         Some(NodePackageMapSettings {
@@ -61,7 +58,6 @@ packages:
             map_type: Some(NodePackageMapType::Loose),
         }),
     );
-    assert_eq!(settings.node_package_map_type, Some(NodePackageMapType::Loose));
 }
 
 #[test]
@@ -614,15 +610,16 @@ trustPolicyIgnoreAfter: 525600
     assert_eq!(config.trust_policy_ignore_after, Some(525_600));
 }
 
-/// The deprecated `updateConfig.ignoreDependencies` parses from the nested
-/// camelCase shape and lands on `Config.update_config`.
 #[test]
-fn parses_update_config_from_yaml_and_applies() {
+fn parses_update_and_audit_sections_and_applies() {
     let yaml = r#"
-updateConfig:
-  ignoreDependencies:
+update:
+  ignoreDeps:
     - "@pnpm.e2e/foo"
-    - "@pnpm.e2e/bar"
+audit:
+  level: critical
+  ignore:
+    - GHSA-new
 "#;
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
 
@@ -631,47 +628,8 @@ updateConfig:
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(
         config.update_config.ignore_dependencies.as_deref(),
-        Some(&["@pnpm.e2e/foo".to_string(), "@pnpm.e2e/bar".to_string()][..]),
-    );
-}
-
-#[test]
-fn update_section_takes_precedence_over_update_config() {
-    let yaml = r#"
-update:
-  ignoreDeps:
-    - "@pnpm.e2e/foo"
-updateConfig:
-  ignoreDependencies:
-    - "@pnpm.e2e/bar"
-"#;
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.update_config.ignore_dependencies.as_deref(),
         Some(&["@pnpm.e2e/foo".to_string()][..]),
-        "the update section should override updateConfig",
     );
-}
-
-#[test]
-fn audit_section_takes_precedence_over_audit_level_and_config() {
-    let yaml = r"
-audit:
-  level: critical
-  ignore:
-    - GHSA-new
-auditLevel: low
-auditConfig:
-  ignoreGhsas:
-    - GHSA-old
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.audit_level, Some(AuditLevel::Critical));
     assert_eq!(config.audit_config.ignore_ghsas, vec!["GHSA-new".to_string()]);
 }
@@ -749,34 +707,34 @@ fn a_configured_jsr_route_beats_the_builtin_one() {
     );
 }
 
-/// The setting is the answer for every registry that does not describe itself.
+/// A registry that does not describe itself is assumed to omit the `time`
+/// field.
 #[test]
-fn the_time_field_setting_answers_for_an_undeclared_registry() {
+fn an_undeclared_registry_needs_full_metadata_for_time_based_resolution() {
     let yaml = r"
 resolutionMode: time-based
-registrySupportsTimeField: true
 registries:
-  https://old.example.com/: {supportsTimeField: false}
+  https://new.example.com/: {supportsTimeField: true}
 ";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));
 
-    assert!(!config.requires_full_metadata_for_registry("https://registry.npmjs.org/"));
+    assert!(!config.requires_full_metadata_for_registry("https://new.example.com/"));
     assert!(config.requires_full_metadata_for_registry("https://old.example.com/"));
 }
 
 /// The filtered mirror is chosen once for the whole resolver, so it has to
-/// cover the registry that asks for the most: one the setting exempts but a
-/// declaration does not.
+/// cover the registry that asks for the most: one without the `time` field,
+/// even when the default registry has it.
 #[test]
-fn the_filtered_mirror_covers_a_registry_the_setting_exempts() {
-    let yaml = r"
+fn the_filtered_mirror_covers_a_registry_without_the_time_field() {
+    let yaml = r#"
 resolutionMode: time-based
-registrySupportsTimeField: true
 registries:
+  https://registry.npmjs.org/: {scopes: ["@"], supportsTimeField: true}
   https://old.example.com/: {supportsTimeField: false}
-";
+"#;
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));

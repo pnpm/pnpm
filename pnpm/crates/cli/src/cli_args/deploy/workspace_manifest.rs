@@ -53,7 +53,9 @@ impl DeployPeerSettings {
             "dedupePeerDependents".to_string(),
             Value::Bool(self.dedupe_peer_dependents),
         );
-        manifest.insert("dedupePeers".to_string(), Value::Bool(self.dedupe_peers));
+        if self.dedupe_peers {
+            manifest.insert("dedupePeers".to_string(), Value::Bool(true));
+        }
         manifest.insert(
             "peersSuffixMaxLength".to_string(),
             Value::Number(Number::from(self.peers_suffix_max_length)),
@@ -248,7 +250,11 @@ impl DeployWorkspaceSettings {
         config.workspace_dir = Some(deploy_dir);
         config.allow_builds.clone_from(&self.allow_builds);
         config.ignore_pnpmfile = self.ignore_pnpmfile;
-        config.ignored_optional_dependencies = Some(self.ignored_optional_dependencies.clone());
+        // Matches the written manifest, which leaves out an empty list.
+        config.ignored_optional_dependencies = (!self
+            .ignored_optional_dependencies
+            .is_empty())
+        .then(|| self.ignored_optional_dependencies.clone());
         config.patched_dependencies.clone_from(&self.patched_dependencies);
         self.peers.apply_to_config(config);
         self.lockfile.apply_to_config(config);
@@ -263,16 +269,18 @@ impl DeployWorkspaceSettings {
     pub(super) fn to_workspace_manifest(&self) -> miette::Result<Map<String, Value>> {
         let mut manifest = Map::new();
         manifest.insert("ignorePnpmfile".to_string(), Value::Bool(self.ignore_pnpmfile));
-        manifest.insert(
-            "ignoredOptionalDependencies".to_string(),
-            Value::Array(
-                self.ignored_optional_dependencies
-                    .iter()
-                    .cloned()
-                    .map(Value::String)
-                    .collect(),
-            ),
-        );
+        if !self.ignored_optional_dependencies.is_empty() {
+            manifest.insert(
+                "ignoredOptionalDependencies".to_string(),
+                Value::Array(
+                    self.ignored_optional_dependencies
+                        .iter()
+                        .cloned()
+                        .map(Value::String)
+                        .collect(),
+                ),
+            );
+        }
         self.peers.insert_into_manifest(&mut manifest);
         self.lockfile.insert_into_manifest(&mut manifest);
         self.store.insert_into_manifest(&mut manifest);

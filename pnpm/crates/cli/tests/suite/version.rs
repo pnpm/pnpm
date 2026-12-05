@@ -1049,7 +1049,7 @@ fn assert_version_switch_case(
     fs::create_dir_all(&workspace).expect("create case workspace");
     fs::write(workspace.join("package.json"), case.manifest).expect("write package.json");
     let mut ws_yaml =
-        String::from("storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: false\n");
+        String::from("storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n");
     if let Some(extra) = case.workspace_yaml {
         ws_yaml.push_str(extra);
     }
@@ -1185,7 +1185,7 @@ fn v11_switches_up_to_head_binary_from_local_registry() {
     .expect("write package.json");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "storeDir: ../store\ncacheDir: ../cache\nenableGlobalVirtualStore: false\n",
+        "storeDir: ../store\ncacheDir: ../cache\nvirtualStoreType: project\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(
