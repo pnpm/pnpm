@@ -99,7 +99,7 @@ impl PreparedRegistryInfo {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             Err(error) => Err(format!(
                 "Failed to delete prepared registry info at {}: {error}",
-                path.display()
+                path.display(),
             )),
         }
     }
