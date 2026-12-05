@@ -1,8 +1,6 @@
 export interface Target {
   /** Major version of the pnpm release being installed. */
   major: number
-  /** Exact version of that release, for the install hints in errors. */
-  version?: string
   /** `process.platform` of the host. */
   platform: string
   /** `process.arch` of the host. */
@@ -34,7 +32,7 @@ const V12_ONLY_TARGETS = new Set([
  * built for at all, because the binary arrived in v12 and an older major was
  * asked for, or because of the Intel macOS and arm64 musl Linux gaps.
  */
-export function platformPackageName ({ major, version, platform, arch, musl }: Target): string {
+export function platformPackageName ({ major, platform, arch, musl }: Target): string {
   const target = `${platform}-${arch}`
   if (V12_ONLY_TARGETS.has(target)) {
     if (major >= 12) return `@pnpm/exe.${target}`
@@ -42,7 +40,7 @@ export function platformPackageName ({ major, version, platform, arch, musl }: T
 
   npx get-pnpm 12`)
   }
-  assertBinaryIsPublished({ major, version, platform, arch, musl })
+  assertBinaryIsPublished({ major, platform, arch, musl })
   const linuxMusl = platform === 'linux' && musl
   if (major >= 12) {
     return `@pnpm/exe.${platform}-${arch}${linuxMusl ? '-musl' : ''}`
@@ -51,7 +49,7 @@ export function platformPackageName ({ major, version, platform, arch, musl }: T
 }
 
 /** Throws for the hosts outside v12's own targets that a release leaves out. */
-function assertBinaryIsPublished ({ major, version, platform, arch, musl }: Target): void {
+function assertBinaryIsPublished ({ major, platform, arch, musl }: Target): void {
   const target = `${platform}-${arch}`
   if ((arch !== 'x64' && arch !== 'arm64') ||
     (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32')) {
@@ -71,11 +69,9 @@ More context: https://github.com/pnpm/pnpm/issues/11423`)
     const problem = major === 11
       ? 'does not provide a working binary for arm64 musl Linux (linux-arm64-musl)'
       : 'does not publish a binary for arm64 musl Linux (linux-arm64-musl) to npm'
-    throw new Error(`pnpm v${major} ${problem}.
+    throw new Error(`pnpm v${major} ${problem}. pnpm 12 does:
 
-Install pnpm a different way instead:
-  npm install -g pnpm@${version ?? major}   # uses your system Node.js
-  npx get-pnpm 12   # pnpm v12 ships an arm64 musl Linux binary
+  npx get-pnpm 12
 
 More context: https://github.com/pnpm/pnpm/issues/10443`)
   }
