@@ -20,9 +20,12 @@ async fn add_saves_an_npm_selector_as_the_plain_registry_range() {
 fn saves_only_a_path_under_a_local_protocol() {
     let manifest = pnpm_package_manifest::PackageManifest::from_value(
         "/project/package.json".into(),
-        serde_json::json!({ "name": "project" }),
+        serde_json::json!({
+            "name": "project",
+            "dependenciesMeta": { "injected-lib": { "injected": true } },
+        }),
     );
-    let saved = |spec| path_save_specifier(spec, &manifest);
+    let saved = |spec| path_save_specifier("lib", spec, &manifest);
     assert_eq!(saved("../lib").as_deref(), Some("link:../lib"));
     assert_eq!(saved("./lib/").as_deref(), Some("link:lib"));
     assert_eq!(saved("missing dir/x").as_deref(), Some("link:missing dir/x"));
@@ -31,6 +34,12 @@ fn saves_only_a_path_under_a_local_protocol() {
     assert_eq!(saved("https://example.test/pkg.tgz"), None);
     assert_eq!(saved("^1.2.3"), None);
     assert_eq!(saved("link:../lib"), None);
+    assert_eq!(saved("release.tgz"), None, "a dist-tag");
+    assert_eq!(saved("x:1.0.0"), None, "a named registry");
+    assert_eq!(
+        path_save_specifier("injected-lib", "../lib", &manifest).as_deref(),
+        Some("file:../lib"),
+    );
 }
 #[test]
 fn normalizes_hosted_git_specifiers_to_shortcut_form() {

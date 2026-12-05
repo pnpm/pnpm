@@ -134,7 +134,7 @@ pub(super) async fn matched_direct_rewrite<Reporter: self::Reporter>(
             requested.as_deref(),
         ));
     }
-    if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx.manifest, requested.as_deref()) {
+    if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx.manifest, name, requested.as_deref()) {
         return Ok(rewrite);
     }
     saved_direct_rewrite::<Reporter>(scope, plan, inputs, declared, requested).await
@@ -187,8 +187,12 @@ async fn saved_direct_rewrite<Reporter: self::Reporter>(
     Ok(requested_direct_rewrite(scope, plan, declared, requested))
 }
 /// A `<name>@<path>` selector writes the path under its local protocol.
-fn path_rewrite(manifest: &PackageManifest, requested: Option<&str>) -> Option<MatchedRewrite> {
-    let specifier = crate::add::path_save_specifier(requested?, manifest)?;
+fn path_rewrite(
+    manifest: &PackageManifest,
+    name: &str,
+    requested: Option<&str>,
+) -> Option<MatchedRewrite> {
+    let specifier = crate::add::path_save_specifier(name, requested?, manifest)?;
     Some(MatchedRewrite::Target(Some(specifier)))
 }
 fn no_save_direct_rewrite<Reporter: self::Reporter>(

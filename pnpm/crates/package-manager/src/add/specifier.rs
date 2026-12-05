@@ -27,17 +27,20 @@ use crate::{
     },
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_local_spec::is_filespec;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
 use pnpm_reporter::LogEvent;
+use pnpm_resolving_deps_resolver::dependency_is_injected;
 use pnpm_resolving_git_resolver::{
     HostedGit,
     HostedOpts,
 };
-use pnpm_resolving_local_resolver::local_path_save_specifier;
+use pnpm_resolving_local_resolver::{
+    WantedLocalDependency,
+    local_path_save_specifier,
+};
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
 use pnpm_tool_protocol::RegistryToolRequest;
@@ -268,7 +271,7 @@ async fn registry_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     match (explicit_spec, prev_specifier) {
         (Some(spec), prev) => {
-            if let Some(specifier) = path_save_specifier(spec, manifest) {
+            if let Some(specifier) = path_save_specifier(package_name, spec, manifest) {
                 return Ok(specifier.into());
             }
             explicit_registry_save_specifier(package_name, spec, prev, manifest, inputs).await
@@ -441,21 +444,35 @@ pub(super) fn normalized_save_specifier(spec: &str) -> String {
     }
 }
 
-/// The specifier `<name>@<spec>` saves in `manifest` when `<spec>` is a
+/// The specifier `<alias>@<spec>` saves in `manifest` when `<spec>` is a
 /// path, such as `../lib`: its `link:` or `file:` form, relative to the
-/// manifest's directory. `None` for any other specifier. A hosted-git
-/// shorthand such as `owner/repo` is no path, because the install's resolver
-/// chain tries git first. A specifier with a protocol belongs to that
-/// protocol's resolver.
-pub(crate) fn path_save_specifier(spec: &str, manifest: &PackageManifest) -> Option<String> {
-    if (spec.contains(':') && !is_filespec(spec)) || HostedGit::from_url(spec).is_some() {
+/// manifest's directory. A directory the manifest's `dependenciesMeta` injects
+/// takes `file:`. `None` for any other specifier.
+///
+/// Only a spec with a path separator and no `:` counts as a path. The
+/// install's resolver chain tries the other resolvers first, and they claim
+/// the rest:
+/// - git: a hosted-git shorthand such as `owner/repo`;
+/// - npm: a dist-tag such as `release.tgz`;
+/// - a protocol or named registry: any spec with a `:`.
+pub(crate) fn path_save_specifier(
+    alias: &str,
+    spec: &str,
+    manifest: &PackageManifest,
+) -> Option<String> {
+    let is_path = spec.contains(['/', std::path::MAIN_SEPARATOR]) && !spec.contains(':');
+    if !is_path || HostedGit::from_url(spec).is_some() {
         return None;
     }
+    let wanted = WantedLocalDependency {
+        bare_specifier: spec.to_string(),
+        injected: dependency_is_injected(manifest.value(), alias),
+    };
     let project_dir = manifest
         .path()
         .parent()
         .expect("manifest path always has a parent dir");
-    local_path_save_specifier(spec.to_string(), project_dir)
+    local_path_save_specifier(&wanted, project_dir)
 }
 
 #[cfg(test)]

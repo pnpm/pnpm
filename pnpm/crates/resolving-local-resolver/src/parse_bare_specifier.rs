@@ -204,14 +204,17 @@ fn fetched_and_normalized(spec: &str, project_dir: &Path, protocol: &str) -> (Pa
     (fetched, format!("{protocol}{relative}"))
 }
 
-/// The specifier the manifest records for `bare` when the local resolver
+/// The specifier the manifest records for `wanted` when the local resolver
 /// claims it by its path shape alone, such as `../lib`: the path relative to
 /// `project_dir`, under the `link:` protocol for a directory or `file:` for a
-/// tarball. `None` when the path shape does not claim it.
+/// tarball or an injected directory. `None` when the path shape does not
+/// claim it.
 #[must_use]
-pub fn local_path_save_specifier(bare: String, project_dir: &Path) -> Option<String> {
-    let wanted = WantedLocalDependency { bare_specifier: bare, injected: false };
-    parse_local_path(&wanted, project_dir, project_dir, ParseOptions::default())
+pub fn local_path_save_specifier(
+    wanted: &WantedLocalDependency,
+    project_dir: &Path,
+) -> Option<String> {
+    parse_local_path(wanted, project_dir, project_dir, ParseOptions::default())
         .map(|spec| spec.normalized_bare_specifier)
 }
 
