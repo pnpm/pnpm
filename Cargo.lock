@@ -835,9 +835,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.12.0"
+version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95e45cf2980b2d467be49a9ed942c9179b701063a7ca3d037de7ee9bd67f8d66"
+checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -1088,14 +1088,14 @@ checksum = "2ebdda89edc534bf8d5dd2857562633b6495557e5846552ade994b99ed13c36a"
 
 [[package]]
 name = "console"
-version = "0.16.6"
+version = "0.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e96a4956774c13c126a8b5af4daa79384f4d826534c95a02d76afb39e2ab64e3"
+checksum = "c6d7d7104419e9f286686dbf55e39bcd6671b36c3e3d65eab354be7941b0d03e"
 dependencies = [
  "encode_unicode",
  "libc",
  "unicode-width 0.2.3",
- "windows-sys 0.61.2",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -1653,7 +1653,7 @@ dependencies = [
  "sys_traits",
  "thiserror 2.0.21",
  "tokio",
- "which 8.0.6",
+ "which 8.0.7",
  "windows-sys 0.59.0",
 ]
 
@@ -2198,9 +2198,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.16"
+version = "0.1.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "flagset"
@@ -3429,19 +3429,9 @@ dependencies = [
 
 [[package]]
 name = "jsonc-parser"
-version = "0.34.0"
+version = "0.34.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ecded084f9b9a718d39668a42657c32253663d1f6afb3fbb9134f0305f73f48"
-
-[[package]]
-name = "junction"
-version = "1.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cfc352a66ba903c23239ef51e809508b6fc2b0f90e3476ac7a9ff47e863ae95"
-dependencies = [
- "scopeguard",
- "windows-sys 0.61.2",
-]
+checksum = "37d02357f104f0cb7ef2b2d8c18b814af0350311618e8741ffb201d834fcc3f7"
 
 [[package]]
 name = "junction"
@@ -3972,7 +3962,7 @@ dependencies = [
  "napi-build",
  "napi-sys",
  "nohash-hasher",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_json",
  "tokio",
@@ -4670,7 +4660,7 @@ dependencies = [
  "once_cell",
  "pep440_rs",
  "regex",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "serde",
  "smallvec",
  "thiserror 1.0.69",
@@ -4927,7 +4917,7 @@ dependencies = [
  "cargo-lock",
  "clap",
  "command-extra",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -5108,7 +5098,7 @@ dependencies = [
  "reqwest",
  "rmp-serde",
  "rusqlite",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "same-file",
  "semver",
  "serde",
@@ -5129,7 +5119,7 @@ dependencies = [
  "url",
  "walkdir",
  "wax",
- "which 8.0.6",
+ "which 8.0.7",
  "windows-sys 0.101.0",
  "zip",
 ]
@@ -5374,7 +5364,7 @@ dependencies = [
  "futures-util",
  "indexmap 2.14.2",
  "insta",
- "junction 2.1.0",
+ "junction",
  "libc",
  "miette 7.6.0",
  "mockito",
@@ -5423,7 +5413,7 @@ dependencies = [
  "pretty_assertions",
  "rayon",
  "reflink-copy",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "same-file",
  "serde",
  "serde-saphyr",
@@ -5463,7 +5453,7 @@ name = "pnpm-directory-fetcher"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "junction 2.1.0",
+ "junction",
  "miette 7.6.0",
  "pnpm-diagnostics",
  "pnpm-fs",
@@ -5483,7 +5473,7 @@ dependencies = [
  "clap",
  "command-extra",
  "serde_json",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -5685,7 +5675,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "which 8.0.6",
+ "which 8.0.7",
  "windows-sys 0.101.0",
 ]
 
@@ -5798,7 +5788,7 @@ dependencies = [
  "derive_more",
  "dunce",
  "getrandom 0.4.3",
- "junction 2.1.0",
+ "junction",
  "libc",
  "miette 7.6.0",
  "pathdiff",
@@ -5863,7 +5853,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -5923,7 +5913,7 @@ name = "pnpm-global"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "junction 2.1.0",
+ "junction",
  "miette 7.6.0",
  "owo-colors",
  "pnpm-cmd-shim",
@@ -6048,7 +6038,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -6497,7 +6487,7 @@ dependencies = [
  "proptest",
  "rayon",
  "reflink-copy",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "serde",
  "serde-saphyr",
  "serde_json",
@@ -6731,7 +6721,7 @@ dependencies = [
  "tracing",
  "url",
  "wax",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -6770,7 +6760,7 @@ dependencies = [
  "pnpm-local-spec",
  "pnpm-lockfile",
  "pretty_assertions",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
 ]
 
 [[package]]
@@ -6931,7 +6921,7 @@ dependencies = [
  "pnpm-tool-protocol",
  "pnpm-workspace-spec",
  "pretty_assertions",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "serde_json",
  "smart-default",
  "tempfile",
@@ -7175,7 +7165,7 @@ dependencies = [
  "dashmap",
  "derive_more",
  "dunce",
- "junction 2.1.0",
+ "junction",
  "libsqlite3-sys",
  "miette 7.6.0",
  "node-semver",
@@ -7430,7 +7420,7 @@ name = "pnpm-which"
 version = "0.0.1"
 dependencies = [
  "pnpm-fs",
- "which 8.0.6",
+ "which 8.0.7",
 ]
 
 [[package]]
@@ -7570,7 +7560,7 @@ dependencies = [
  "pnpm-strongly-connected-components",
  "pretty_assertions",
  "regex",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "serde",
  "serde_json",
  "tokio",
@@ -8311,7 +8301,7 @@ dependencies = [
  "indexmap 2.14.2",
  "log",
  "priority-queue",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "thiserror 2.0.21",
  "version-ranges",
 ]
@@ -8343,7 +8333,7 @@ dependencies = [
  "pin-project-lite",
  "quinn-proto",
  "quinn-udp",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "rustls",
  "socket2 0.6.5",
  "thiserror 2.0.21",
@@ -8365,7 +8355,7 @@ dependencies = [
  "rand 0.10.4",
  "rand_pcg",
  "ring",
- "rustc-hash 2.1.3",
+ "rustc-hash 2.1.4",
  "rustls",
  "rustls-pki-types",
  "slab",
@@ -8571,14 +8561,14 @@ dependencies = [
 
 [[package]]
 name = "reflink-copy"
-version = "0.1.33"
+version = "0.1.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20d23b61573e4e96a48e3196327eedc4d50e30ba1ea1eae3f08187b44542e642"
+checksum = "667833429ba2d8b9127d5055883ca41a217bf65e23defcd552e33919919f3af6"
 dependencies = [
  "cfg-if",
  "libc",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8787,9 +8777,9 @@ checksum = "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
 
 [[package]]
 name = "rustc-hash"
-version = "2.1.3"
+version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
+checksum = "ca420ddf5554e546a707e0ecb8bd311d505ee00b40982a7064b8bdc48aa59336"
 
 [[package]]
 name = "rustc_version"
@@ -10089,11 +10079,11 @@ dependencies = [
 
 [[package]]
 name = "sys_traits"
-version = "0.1.29"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7a35f11f9773f11930a7d1e6276766f1577400ee2530b7f0cf3844c2dcbf12b"
+checksum = "f59db1be6a6859fdefae8eff155514647ed5a9880d5895153a4aeb2b4da83a32"
 dependencies = [
- "junction 1.4.2",
+ "junction",
  "libc",
  "sys_traits_macros",
  "windows-sys 0.59.0",
@@ -11175,9 +11165,9 @@ dependencies = [
 
 [[package]]
 name = "which"
-version = "8.0.6"
+version = "8.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bae2f2b2b816647a1cab1acc91f5bd20812d53cb344382635ec2181940c8034f"
+checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
 dependencies = [
  "libc",
 ]
