@@ -7453,7 +7453,9 @@ dependencies = [
 name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
+ "creusot-std",
  "jiff 1.1.1",
+ "pnpm-creusot-models",
  "pnpm-iso-timestamp",
  "pnpm-time-arithmetic",
 ]
