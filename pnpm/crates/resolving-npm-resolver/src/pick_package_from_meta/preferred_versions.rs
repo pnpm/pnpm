@@ -131,6 +131,13 @@ impl<'meta> PreferredPick<'meta> {
     }
 }
 
+/// A version the packument lists that satisfies the requested range.
+struct ListedCandidate<'meta> {
+    index: VersionIndex,
+    semver: &'meta Version,
+    weight: PreferenceWeight,
+}
+
 /// A dist-tag target that satisfies the requested range but that the
 /// packument does not list. A pick can still land on it.
 struct UnlistedCandidate<'meta> {
@@ -148,15 +155,12 @@ struct UnlistedCandidate<'meta> {
 /// The pick then takes the heaviest weight and chooses among the versions
 /// that carry it.
 ///
-/// The listed candidates are kept as parallel columns ordered from the
-/// highest version to the lowest, as [`pnpm_registry::SemverOrder`] ranks
-/// them, so a `range` selector updates every weight in one pass over the
-/// parsed versions.
+/// The listed candidates keep the order [`pnpm_registry::SemverOrder`]
+/// ranks them in, from the highest version to the lowest, so a `range`
+/// selector updates every weight in one pass over the parsed versions.
 pub(super) struct PreferenceTable<'meta> {
     versions: &'meta PackageVersions,
-    indices: Vec<VersionIndex>,
-    semvers: Vec<&'meta Version>,
-    weights: Vec<PreferenceWeight>,
+    listed: Vec<ListedCandidate<'meta>>,
     unlisted: Vec<UnlistedCandidate<'meta>>,
 }
 
@@ -181,18 +185,17 @@ impl<'meta> PreferenceTable<'meta> {
 
     /// Every listed version that satisfies `range`, at weight zero.
     fn unweighted(versions: &'meta PackageVersions, range: &Range) -> Self {
-        let (indices, semvers): (Vec<_>, Vec<_>) = versions
+        let listed = versions
             .semver_order()
             .descending()
             .filter(|(_, semver)| semver.satisfies(range))
-            .unzip();
-        PreferenceTable {
-            versions,
-            weights: vec![PreferenceWeight::default(); indices.len()],
-            indices,
-            semvers,
-            unlisted: Vec::new(),
-        }
+            .map(|(index, semver)| ListedCandidate {
+                index,
+                semver,
+                weight: PreferenceWeight::default(),
+            })
+            .collect();
+        PreferenceTable { versions, listed, unlisted: Vec::new() }
     }
 
     /// Add the weight of one preferred selector to every candidate it
@@ -228,7 +231,10 @@ impl<'meta> PreferenceTable<'meta> {
     /// The heaviest weight any candidate carries, or `None` when no
     /// version satisfies the range.
     pub(super) fn heaviest(&self) -> Option<PreferenceWeight> {
-        let listed = self.weights.iter().copied().max();
+        let listed = self.listed
+            .iter()
+            .map(|candidate| candidate.weight)
+            .max();
         let unlisted = self.unlisted
             .iter()
             .map(|candidate| candidate.weight)
@@ -243,7 +249,7 @@ impl<'meta> PreferenceTable<'meta> {
             Some(index) => {
                 let semver = Version::parse(version).ok()?;
                 self.position_of(index, &semver)
-                    .map(|position| self.weights[position])
+                    .map(|position| self.listed[position].weight)
             }
             None => self.unlisted
                 .iter()
@@ -260,9 +266,10 @@ impl<'meta> PreferenceTable<'meta> {
         weight: PreferenceWeight,
         mut accept: impl FnMut(VersionIndex) -> bool,
     ) -> Option<PreferredPick<'meta>> {
-        let listed = (0..self.indices.len()).find(|&position| {
-            self.weights[position] == weight && accept(self.indices[position])
-        });
+        let listed = self.listed
+            .iter()
+            .filter(|candidate| candidate.weight == weight)
+            .find(|candidate| accept(candidate.index));
         let unlisted = self.unlisted
             .iter()
             .filter(|candidate| candidate.weight == weight)
@@ -277,18 +284,20 @@ impl<'meta> PreferenceTable<'meta> {
     /// The lowest candidate of `weight`, or among equal versions the
     /// lexically first.
     pub(super) fn lowest(&self, weight: PreferenceWeight) -> Option<PreferredPick<'meta>> {
-        let listed = (0..self.indices.len())
-            .rev()
-            .find(|&position| self.weights[position] == weight)
-            .map(|lowest| {
+        let listed = self.listed
+            .iter()
+            .rposition(|candidate| candidate.weight == weight)
+            .map(|position| {
+                let lowest = &self.listed[position];
                 // Equal versions sit together, lexically first at the
                 // lowest position.
-                let mut tie_start = lowest;
-                while tie_start > 0 && self.semvers[tie_start - 1] == self.semvers[lowest] {
-                    tie_start -= 1;
-                }
-                (tie_start..lowest)
-                    .find(|&position| self.weights[position] == weight)
+                let tie_start = self.listed[..position]
+                    .iter()
+                    .rposition(|higher| higher.semver != lowest.semver)
+                    .map_or(0, |different| different + 1);
+                self.listed[tie_start..position]
+                    .iter()
+                    .find(|tied| tied.weight == weight)
                     .unwrap_or(lowest)
             });
         let unlisted = self.unlisted
@@ -307,18 +316,18 @@ impl<'meta> PreferenceTable<'meta> {
     /// first of equal versions.
     fn prefer(
         &self,
-        listed: Option<usize>,
+        listed: Option<&ListedCandidate<'meta>>,
         unlisted: Option<&UnlistedCandidate<'meta>>,
         wanted: Ordering,
     ) -> Option<PreferredPick<'meta>> {
-        let listed_pick = listed.map(|position| PreferredPick::Listed(self.indices[position]));
-        let (Some(position), Some(unlisted)) = (listed, unlisted) else {
+        let listed_pick = listed.map(|candidate| PreferredPick::Listed(candidate.index));
+        let (Some(listed), Some(unlisted)) = (listed, unlisted) else {
             return listed_pick.or_else(|| {
                 unlisted.map(|candidate| PreferredPick::Unlisted(candidate.version))
             });
         };
-        let unlisted_wins = match unlisted.semver.cmp(self.semvers[position]) {
-            Ordering::Equal => unlisted.version < self.versions.key(self.indices[position]),
+        let unlisted_wins = match unlisted.semver.cmp(listed.semver) {
+            Ordering::Equal => unlisted.version < self.versions.key(listed.index),
             ordering => ordering == wanted,
         };
         if unlisted_wins {
@@ -328,9 +337,9 @@ impl<'meta> PreferenceTable<'meta> {
     }
 
     fn add_to_range(&mut self, selector_range: &Range, weight: PreferenceWeight) {
-        for (semver, candidate_weight) in self.semvers.iter().zip(&mut self.weights) {
-            if semver.satisfies(selector_range) {
-                *candidate_weight += weight;
+        for candidate in &mut self.listed {
+            if candidate.semver.satisfies(selector_range) {
+                candidate.weight += weight;
             }
         }
     }
@@ -349,7 +358,7 @@ impl<'meta> PreferenceTable<'meta> {
     fn add_to_listed(&mut self, index: VersionIndex, version: &str, weight: PreferenceWeight) {
         let Ok(semver) = Version::parse(version) else { return };
         if let Some(position) = self.position_of(index, &semver) {
-            self.weights[position] += weight;
+            self.listed[position].weight += weight;
         }
     }
 
@@ -370,9 +379,11 @@ impl<'meta> PreferenceTable<'meta> {
     /// Where the listed version at `index`, parsed as `semver`, sits among
     /// the candidates, or `None` when it does not satisfy the range.
     fn position_of(&self, index: VersionIndex, semver: &Version) -> Option<usize> {
-        let tie_start = self.semvers.partition_point(|candidate| *candidate > semver);
-        (tie_start..self.semvers.len())
-            .take_while(|&position| self.semvers[position] == semver)
-            .find(|&position| self.indices[position] == index)
+        let tie_start = self.listed.partition_point(|candidate| candidate.semver > semver);
+        self.listed[tie_start..]
+            .iter()
+            .take_while(|candidate| candidate.semver == semver)
+            .position(|candidate| candidate.index == index)
+            .map(|offset| tie_start + offset)
     }
 }
