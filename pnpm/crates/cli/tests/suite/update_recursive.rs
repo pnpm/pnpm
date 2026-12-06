@@ -713,8 +713,8 @@ fn recursive_update_setting_enables_recursive_update_without_flag() {
 
     pacquet(&workspace, ["update", "--latest"]).assert().success();
 
-    assert_eq!(installed_version(&workspace.join("project-1"), FOO).as_deref(), Some("100.1.0"),);
-    assert_eq!(installed_version(&workspace.join("project-2"), FOO).as_deref(), Some("100.1.0"),);
+    assert_eq!(installed_version(&workspace.join("project-1"), FOO).as_deref(), Some("100.1.0"));
+    assert_eq!(installed_version(&workspace.join("project-2"), FOO).as_deref(), Some("100.1.0"));
 
     drop((root, anchor));
 }
