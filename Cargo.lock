@@ -5254,6 +5254,7 @@ version = "0.0.1"
 dependencies = [
  "creusot-std",
  "jiff 1.1.0",
+ "node-semver",
  "num_cpus",
  "pipe-trait",
  "pnpm-time",

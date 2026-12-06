@@ -10,6 +10,7 @@ use proptest::{
 use split_first_char::SplitFirstChar;
 
 mod jiff_model;
+mod node_semver_model;
 
 fn config() -> ProptestConfig {
     let from_env = ProptestConfig::default();

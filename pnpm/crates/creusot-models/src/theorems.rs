@@ -9,6 +9,10 @@ use crate::{
         timestamp_nanos,
         timestamp_range,
     },
+    node_semver_model::{
+        admits,
+        precedence,
+    },
     str_model::occurs_at,
 };
 use creusot_std::{
@@ -26,6 +30,10 @@ use jiff::{
     SignedDuration,
     Timestamp,
     civil::Date,
+};
+use node_semver::{
+    Range,
+    Version,
 };
 use pipe_trait::Pipe;
 use split_first_char::SplitFirstChar;
@@ -234,4 +242,48 @@ pub fn has_leap_day(year: i16) -> bool {
 pub fn month_of(date: Date) -> i8 {
     proof_assert! { date_exists(date); true };
     date.month()
+}
+
+/// The version `text` names, and the first release of the next major
+/// version, such as the exclusive upper bound of a caret range. The
+/// increment cannot overflow, because [`Version::parse`] bounds the major
+/// number.
+#[ensures(match result {
+    None => true,
+    Some((version, next)) => next.major@ == version.major@ + 1
+        && precedence(version) < precedence(next),
+})]
+pub fn next_major(text: &str) -> Option<(Version, Version)> {
+    match Version::parse(text) {
+        Ok(version) => {
+            let next = Version::new(version.major + 1, 0, 0);
+            Some((version, next))
+        }
+        Err(_) => None,
+    }
+}
+
+/// Whether [`Range::any`] admits `version`, which it does for a release
+/// alone.
+#[ensures(result == (version.pre_release@.len() == 0))]
+pub fn admitted_by_any(version: &Version) -> bool {
+    version.satisfies(&Range::any())
+}
+
+/// Whether `left` and `right` both admit the release `version`, read off
+/// their intersection.
+#[requires(version.pre_release@.len() == 0)]
+#[ensures(result == (admits(*left, *version) && admits(*right, *version)))]
+pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool {
+    match left.intersect(right) {
+        Some(both) => both.satisfies(version),
+        None => false,
+    }
+}
+
+/// Whether `left` and `right` have no intersection, which shows that no
+/// version satisfies both, prereleases included.
+#[ensures(result ==> forall<version: Version> !(admits(*left, version) && admits(*right, version)))]
+pub fn disjoint(left: &Range, right: &Range) -> bool {
+    left.intersect(right).is_none()
 }
