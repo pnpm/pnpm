@@ -237,6 +237,22 @@ proptest! {
         let found_at_an_index = (0..items.len()).any(|index| items[index] == item);
         prop_assert_eq!(items.contains(&item), found_at_an_index);
     }
+
+    #[test]
+    fn slice_sort_matches_model(items in vec((0_u8..4, "[ab]?"), 0..24)) {
+        let mut sorted = items.clone();
+        sorted.sort();
+        for later in 0..sorted.len() {
+            for earlier in 0..=later {
+                prop_assert!(sorted[earlier] <= sorted[later]);
+            }
+        }
+        for item in &items {
+            let count_in = |list: &[(u8, String)]| list.iter().filter(|listed| *listed == item).count();
+            prop_assert_eq!(count_in(&sorted), count_in(&items));
+        }
+        prop_assert_eq!(sorted.len(), items.len());
+    }
 }
 
 #[test]
@@ -257,6 +273,13 @@ fn is_ascii_alphabetic_matches_model_for_every_char() {
         let code = u32::from(character);
         let letter = (65..=90).contains(&code) || (97..=122).contains(&code);
         assert_eq!(character.is_ascii_alphabetic(), letter, "{character:?}");
+    }
+}
+
+#[test]
+fn is_ascii_digit_matches_model_for_every_byte() {
+    for byte in 0..=u8::MAX {
+        assert_eq!(byte.is_ascii_digit(), (48..=57).contains(&byte), "{byte}");
     }
 }
 
