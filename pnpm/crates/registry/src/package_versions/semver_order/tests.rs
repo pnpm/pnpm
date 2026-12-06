@@ -60,6 +60,92 @@ fn highest_and_lowest_take_the_lexically_first_admitted_tie() {
     assert_eq!(key(order.lowest(|_, version| version.major > 2)), None);
 }
 
+/// `highest` and `lowest` checked against a scan of every listed version,
+/// on random listings dense with versions of equal precedence and with a
+/// random `accept`, so the walk and its tie rule are exercised beyond the
+/// hand-picked cases.
+#[test]
+fn highest_and_lowest_agree_with_a_scan_of_every_version() {
+    const SPELLINGS: [&str; 10] = [
+        "0.9.0",
+        "1.0.0",
+        "1.0.0+a",
+        "1.0.0+b",
+        "v1.0.0",
+        "1.0.1",
+        "2.0.0-rc.1",
+        "2.0.0",
+        "2.0.0+z",
+        "not-a-version",
+    ];
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..5_000 {
+        let spelling_mask = (1 << SPELLINGS.len()) - 1;
+        let listed_mask = next() & spelling_mask;
+        let rejected_mask = next() & spelling_mask;
+        let listed = SPELLINGS
+            .iter()
+            .enumerate()
+            .filter(|(bit, _)| listed_mask & (1 << bit) != 0)
+            .map(|(_, spelling)| *spelling)
+            .collect::<Vec<_>>();
+        let versions = versions_listing(&listed);
+        let is_accepted = |key: &str| {
+            let bit = SPELLINGS
+                .iter()
+                .position(|spelling| *spelling == key)
+                .expect("every key is one of the spellings");
+            rejected_mask & (1 << bit) == 0
+        };
+        let accepted = listed
+            .iter()
+            .filter(|key| is_accepted(key))
+            .filter_map(|key| {
+                key.pipe(node_semver::Version::parse)
+                    .ok()
+                    .map(|version| (version, *key))
+            })
+            .collect::<Vec<_>>();
+        let expected_highest = accepted
+            .iter()
+            .max_by(|(left, left_key), (right, right_key)| {
+                left.cmp(right)
+                    .then_with(|| right_key.cmp(left_key))
+            })
+            .map(|(_, key)| *key);
+        let expected_lowest = accepted
+            .iter()
+            .min_by(|(left, left_key), (right, right_key)| {
+                left.cmp(right)
+                    .then_with(|| left_key.cmp(right_key))
+            })
+            .map(|(_, key)| *key);
+        let order = versions.semver_order();
+        let accept = |index, _: &node_semver::Version| is_accepted(versions.key(index));
+        let context = format!("{listed:?} rejecting {rejected_mask:#012b}");
+        assert_eq!(
+            order
+                .highest(accept)
+                .map(|index| versions.key(index)),
+            expected_highest,
+            "{context}",
+        );
+        assert_eq!(
+            order
+                .lowest(accept)
+                .map(|index| versions.key(index)),
+            expected_lowest,
+            "{context}",
+        );
+    }
+}
+
 #[test]
 fn a_filtered_view_ranks_only_its_own_versions() {
     let versions = versions_listing(&["1.0.0", "2.0.0", "3.0.0"]);
