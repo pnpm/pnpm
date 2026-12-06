@@ -68,9 +68,9 @@ fn range_scans_keep_the_lexically_first_version_when_precedence_ties() {
     for versions in [["v1.2.3", "1.2.3"], ["1.2.3", "v1.2.3"]] {
         let listing = versions_listing(&versions);
         let picked = |index: Option<_>| index.map(|index| listing.key(index));
-        assert_eq!(picked(max_satisfying(&listing, "^1")), Some("1.2.3"));
-        assert_eq!(picked(min_satisfying(&listing, "^1")), Some("1.2.3"));
-        assert_eq!(picked(min_version(&listing)), Some("1.2.3"));
+        assert_eq!(max_satisfying(&listing, "^1").pipe(picked), Some("1.2.3"));
+        assert_eq!(min_satisfying(&listing, "^1").pipe(picked), Some("1.2.3"));
+        assert_eq!(min_version(&listing).pipe(picked), Some("1.2.3"));
     }
 }
 
@@ -84,12 +84,18 @@ fn range_scans_keep_prerelease_and_build_spelling() {
 
     let listing = versions_listing(&["invalid", "1.2.3-beta.1+build.7", "1.2.3-beta.2+build.9"]);
     let picked = |index: Option<_>| index.map(|index| listing.key(index));
-    assert_eq!(picked(max_satisfying(&listing, ">=1.2.3-beta.1")), Some("1.2.3-beta.2+build.9"));
-    assert_eq!(picked(min_satisfying(&listing, ">=1.2.3-beta.1")), Some("1.2.3-beta.1+build.7"));
-    assert_eq!(picked(min_version(&listing)), Some("1.2.3-beta.1+build.7"));
+    assert_eq!(
+        max_satisfying(&listing, ">=1.2.3-beta.1").pipe(picked),
+        Some("1.2.3-beta.2+build.9"),
+    );
+    assert_eq!(
+        min_satisfying(&listing, ">=1.2.3-beta.1").pipe(picked),
+        Some("1.2.3-beta.1+build.7"),
+    );
+    assert_eq!(min_version(&listing).pipe(picked), Some("1.2.3-beta.1+build.7"));
     assert_eq!(max_satisfying(&listing, "*"), None);
     assert_eq!(min_satisfying(&listing, "*"), None);
-    assert_eq!(min_version(&versions_listing(&["invalid"])), None);
+    assert_eq!(versions_listing(&["invalid"]).pipe_ref(min_version), None);
 }
 
 fn make_pkg_version(name: &str, version: &str, deprecated: Option<&str>) -> PackageVersion {

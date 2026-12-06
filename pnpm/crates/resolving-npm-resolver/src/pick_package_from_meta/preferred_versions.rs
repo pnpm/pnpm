@@ -12,6 +12,7 @@ use derive_more::{
     Add,
     AddAssign,
 };
+use pipe_trait::Pipe;
 use pnpm_registry::{
     PackageVersions,
     VersionIndex,
@@ -108,7 +109,7 @@ pub(super) struct PreferenceWeight(u64);
 
 impl From<u32> for PreferenceWeight {
     fn from(selector_weight: u32) -> Self {
-        PreferenceWeight(u64::from(selector_weight))
+        selector_weight.pipe(u64::from).pipe(PreferenceWeight)
     }
 }
 
@@ -321,7 +322,7 @@ impl<'meta> PreferenceTable<'meta> {
             ordering => ordering == wanted,
         };
         if unlisted_wins {
-            return Some(PreferredPick::Unlisted(unlisted.version));
+            return unlisted.version.pipe(PreferredPick::Unlisted).pipe(Some);
         }
         listed_pick
     }

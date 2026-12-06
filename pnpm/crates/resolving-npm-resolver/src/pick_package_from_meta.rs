@@ -407,7 +407,7 @@ pub fn pick_version_by_version_range(
         if !versions.is_deprecated(latest) {
             return Some(latest.to_string());
         }
-        return Some(non_deprecated_pick(opts, latest).unwrap_or_else(|| latest.to_string()));
+        return non_deprecated_pick(opts, latest).unwrap_or_else(|| latest.to_string()).pipe(Some);
     }
 
     let max_pick = versions.key(max_satisfying(versions, opts.version_range)?);

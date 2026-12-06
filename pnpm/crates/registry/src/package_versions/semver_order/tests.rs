@@ -6,11 +6,13 @@ use crate::PackageVersions;
 /// `PackageVersions` built from bare version strings, each with an empty
 /// manifest fragment, so a version that does not parse can be listed.
 fn versions_listing(versions: &[&str]) -> PackageVersions {
-    let fragments = versions
+    versions
         .iter()
         .map(|version| (version.to_string(), serde_json::json!({})))
-        .collect::<serde_json::Map<_, _>>();
-    serde_json::from_value(serde_json::Value::Object(fragments)).expect("fragments deserialize")
+        .collect::<serde_json::Map<_, _>>()
+        .pipe(serde_json::Value::Object)
+        .pipe(serde_json::from_value)
+        .expect("fragments deserialize")
 }
 
 fn descending_keys(versions: &PackageVersions) -> Vec<&str> {

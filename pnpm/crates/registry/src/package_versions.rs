@@ -47,6 +47,7 @@ use std::{
     },
 };
 
+use pipe_trait::Pipe;
 use serde::{
     Deserialize,
     Deserializer,
@@ -396,7 +397,7 @@ impl PackageVersions {
     /// parsed on the first call and kept. Never hydrates.
     #[must_use]
     pub fn semver_order(&self) -> &SemverOrder {
-        self.semver_order.get_or_init(|| Arc::new(SemverOrder::new(self)))
+        self.semver_order.get_or_init(|| SemverOrder::new(self).pipe(Arc::new))
     }
 
     /// Where `version` sits in this packument, or `None` when it is not
