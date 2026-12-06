@@ -141,7 +141,7 @@ fn parse_version_agrees_with_the_general_parser() {
         .copied()
         .chain([over_long.as_str()])
     {
-        assert!(super::canonical_version(key).is_none(), "{key:?} goes to the general parser");
+        assert_eq!(super::canonical_version(key), None, "{key:?} goes to the general parser");
     }
 }
 
