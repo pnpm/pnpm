@@ -222,6 +222,73 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     drop((root, mock_instance));
 }
 
+/// A strict install that fails over peers does not save the lockfile it
+/// resolved. Saving it would let every later install, frozen or not, pass
+/// on a lockfile that already holds the rejected graph.
+#[test]
+fn strict_peer_dependencies_keeps_the_rejected_graph_out_of_the_lockfile() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(workspace.join("pnpm-workspace.yaml"), "strictPeerDependencies: true\n")
+        .expect("write workspace manifest");
+    let write_manifest = |foo_version: &str| {
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::json!({
+                "name": "peer-conflict",
+                "version": "1.0.0",
+                "dependencies": {
+                    "@pnpm.e2e/has-foo100-peer": "1.0.0",
+                    "@pnpm.e2e/foo": foo_version,
+                },
+            })
+            .to_string(),
+        )
+        .expect("write package.json");
+    };
+    let install = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(args)
+            .output()
+            .expect("run pnpm install")
+    };
+
+    write_manifest("100.0.0");
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(output.status.success(), "a satisfied install must succeed: {output:?}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let satisfied_lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
+
+    write_manifest("2.0.0");
+    for args in [&["install"][..], &["install"], &["install", "--lockfile-only"]] {
+        let output = install(args);
+        assert!(!output.status.success(), "`pnpm {args:?}` must fail: {output:?}");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert!(stderr.contains("[ERR_PNPM_PEER_DEP_ISSUES]"), "stderr:\n{stderr}");
+        assert_eq!(
+            fs::read_to_string(&lockfile_path).expect("read the lockfile"),
+            satisfied_lockfile,
+            "`pnpm {args:?}` must leave the lockfile as it was",
+        );
+    }
+    let output = install(&["install", "--frozen-lockfile"]);
+    assert!(!output.status.success(), "a frozen install must fail: {output:?}");
+
+    drop((root, mock_instance));
+}
+
 /// The gap tracked as pnpm/pnpm#14098, kept deliberately: peer issues
 /// are a byproduct of resolution, so an install that skips resolution
 /// reports nothing and `pnpm peers check` is what answers for the tree.

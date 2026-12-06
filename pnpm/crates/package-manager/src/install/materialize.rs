@@ -147,6 +147,8 @@ pub(super) struct MaterializationResolution<'a> {
     pub(super) manifest_spec_bumps: Option<&'a crate::ManifestSpecBumps>,
     pub(super) known_requires_build: Option<pnpm_deps_restorer::RequiresBuildBySnapshot>,
     pub(super) lockfile_check_sink: Option<crate::LockfileCheckSink>,
+    /// `None` unless `strictPeerDependencies` can fail this run.
+    pub(super) strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
     pub(super) inputs: crate::install::run::ResolutionInputs,
 }
 
@@ -454,6 +456,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 &prior_unbuilt,
                 &prior_skipped,
             ),
+            strict_peers: self.resolution.strict_peers,
             importer_manifests: self.importer_manifests(&missing_projects),
             owned: self.into_owned_inputs(lockfile_verification_gate, exotic_subdeps.clone()),
         }

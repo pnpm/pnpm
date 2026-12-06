@@ -168,6 +168,8 @@ pub struct InstallWithFreshLockfile<'a> {
     /// non-workspace install this carries a single `"."` entry
     /// pointing at the only project.
     pub(crate) importer_manifests: BTreeMap<String, &'a PackageManifest>,
+    /// `None` unless `strictPeerDependencies` can fail this run.
+    pub(crate) strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
 }
 
 /// The install's borrowed inputs, as one `Copy` value the phases read.
@@ -568,7 +570,8 @@ impl InstallWithFreshLockfile<'_> {
         let mut setup = set_up_resolvers::<Reporter>(install, &mut owned).await?;
         let resolved =
             resolve_graph::<Reporter>(install, &mut owned, &mut setup, &mut manifests).await?;
-        finish_resolved_install::<Reporter>(install, owned, setup, resolved).await
+        finish_resolved_install::<Reporter>(install, owned, (setup, self.strict_peers), resolved)
+            .await
     }
 }
 

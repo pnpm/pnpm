@@ -18,25 +18,61 @@ use super::{
     Verification,
 };
 
-/// The install's borrowed and `Copy` inputs, as one value every phase reads.
-pub(super) fn materialization_lockfiles<'r, 'install>(
-    loaded: &'r mut Loaded<'_>,
-    lockfiles: &'r Lockfiles<'_>,
-    dispatched: &mut Dispatched<'install>,
-    verification: Verification,
-) -> super::super::materialize::MaterializationLockfiles<'r, 'install> {
-    super::super::materialize::MaterializationLockfiles {
-        wanted: lockfiles.wanted.get(),
-        wanted_shared: lockfiles.wanted.loader_handle(loaded.wanted.shared.take()),
-        merge_wanted: loaded.wanted.merge,
-        current: loaded.current.as_ref(),
-        locked_registries: None,
-        verification,
-        verification_override: dispatched.modules.lockfile_verification_override.take(),
-    }
-}
-
 impl super::InstallWorkspace<'_> {
+    /// The install's borrowed and `Copy` inputs, as one value every phase reads.
+    pub(super) fn materialization_lockfiles<'r, 'install>(
+        &'r self,
+        loaded: &'r mut Loaded<'_>,
+        lockfiles: &'r Lockfiles<'_>,
+        (dispatched, verification): (&mut Dispatched<'install>, Verification),
+    ) -> super::super::materialize::MaterializationLockfiles<'r, 'install> {
+        super::super::materialize::MaterializationLockfiles {
+            wanted: lockfiles.wanted.get(),
+            wanted_shared: lockfiles.wanted.loader_handle(loaded.wanted.shared.take()),
+            merge_wanted: loaded.wanted.merge,
+            current: loaded.current.as_ref(),
+            locked_registries: self.loaded_workspace.locked_registry_routes.as_ref(),
+            verification,
+            verification_override: dispatched.modules
+                .lockfile_verification_override
+                .take(),
+        }
+    }
+
+    /// Sets [`MaterializationResolution::strict_peers`] when
+    /// `strictPeerDependencies` can fail the run. A dry run writes nothing,
+    /// and a programmatic peer-issue query must not fail over the issues it
+    /// asked for. A resolve-only run reads each linked sibling's wanted
+    /// lockfile.
+    ///
+    /// [`MaterializationResolution::strict_peers`]: crate::install::materialize::MaterializationResolution::strict_peers
+    pub(super) fn strict_peers<'r>(
+        &'r self,
+        mut resolution: crate::install::materialize::MaterializationResolution<'r>,
+        scope: &'r InstallScope<'_>,
+        (install, resolve_only): (super::InstallView<'_>, bool),
+    ) -> crate::install::materialize::MaterializationResolution<'r> {
+        let strict = install.context.config.strict_peer_dependencies
+            && !install.execution.dry_run
+            && resolution.inputs.peer_issues_sink.is_none();
+        resolution.strict_peers = strict.then(|| crate::peer_dependency_issues::StrictPeerCheck {
+            installed_importer_ids: scope.importers.requested_importer_ids
+                .as_ref()
+                .unwrap_or(&scope.importers.real_importer_ids),
+            workspace: crate::peer_dependency_issues::PeerReportWorkspace {
+                lockfile_dir: &self.dirs.workspace_root,
+                catalogs: self.catalog_context_present.then_some(&self.catalogs),
+                project_manifests: scope.declared_manifests().as_slice(),
+                sibling_lockfile: if resolve_only {
+                    crate::peer_dependency_issues::SiblingLockfile::Wanted
+                } else {
+                    crate::peer_dependency_issues::SiblingLockfile::Installed
+                },
+            },
+        });
+        resolution
+    }
+
     pub(super) fn materialization_workspace<'r>(
         &'r self,
         (dependency_groups, lockfile_specifier_project_manifests): (

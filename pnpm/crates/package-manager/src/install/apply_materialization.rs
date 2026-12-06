@@ -336,6 +336,21 @@ fn finish_apply<Reporter: self::Reporter>(
         inputs.prior.lockfile.take(),
     ));
 
+    // Ahead of the workspace state: a strict failure must not record the
+    // install as current, or the next one would skip resolution and pass.
+    crate::peer_dependency_issues::report_peer_dependency_issues::<Reporter>(
+        inputs.materialized.fresh_lockfile.as_ref(),
+        &inputs.materialized.peer_issue_importer_ids,
+        installed_importer_ids,
+        crate::peer_dependency_issues::PeerReportWorkspace {
+            lockfile_dir: &inputs.projects.workspace_root,
+            catalogs: peer_catalogs,
+            project_manifests: inputs.projects.importers.declared_manifests.as_slice(),
+            sibling_lockfile: crate::peer_dependency_issues::SiblingLockfile::Installed,
+        },
+        inputs.completion.config,
+    )?;
+
     // Refreshing the root here would hide stale bins in unselected projects
     // from the next install.
     if inputs.completion.save_workspace_state
@@ -347,18 +362,13 @@ fn finish_apply<Reporter: self::Reporter>(
     let completion = report_install_completion::<Reporter>(ReportInstallCompletionInputs {
         workspace: crate::install::state_options::CompletionWorkspace {
             config: inputs.completion.config,
-            catalogs: peer_catalogs,
             workspace_root: &inputs.projects.workspace_root,
             workspace_manifest_dir: &inputs.completion.workspace_manifest_dir,
-            project_manifests: inputs.projects.importers.declared_manifests.as_slice(),
         },
 
         summary,
         ignored_builds: inputs.materialized.ignored_builds,
         verified_file_integrity_baseline: inputs.completion.verified_file_integrity_baseline,
-        resolved_lockfile: inputs.materialized.fresh_lockfile.as_ref(),
-        peer_issue_importer_ids: &inputs.materialized.peer_issue_importer_ids,
-        installed_importer_ids,
         can_prompt: inputs.completion.can_prompt,
     });
     pnpm_fs::background_drop(inputs.materialized.fresh_lockfile);

@@ -84,13 +84,17 @@ pub(super) struct FreshMaterialization<'a, Reporter> {
     stores: MaterializationStores,
     custom_fetcher_session: Option<Arc<pnpm_deps_restorer::CustomFetcherSession>>,
     resolved: Resolved<'a, Reporter>,
+    strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
 }
 /// Release resolution caches before materializing. Boxing this phase bounds the
 /// caller's future size and keeps the nested install future's `Send` proof local.
 pub(super) fn finish_resolved_install<'a, Reporter: self::Reporter + 'static>(
     install: FreshInputs<'a>,
     owned: OwnedInputs,
-    setup: ResolverSetup,
+    (setup, strict_peers): (
+        ResolverSetup,
+        Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
+    ),
     resolved: Resolved<'a, Reporter>,
 ) -> futures_util::future::BoxFuture<
     'a,
@@ -132,6 +136,7 @@ pub(super) fn finish_resolved_install<'a, Reporter: self::Reporter + 'static>(
                 stores: setup.stores.into(),
                 custom_fetcher_session: setup.chain.custom_fetcher_session,
                 resolved,
+                strict_peers,
             }
             .run(),
         )
@@ -184,6 +189,20 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.shape.verify_filtered_repair,
         )
         .await?;
+        // A rejected graph is still materialized, and the end-of-install
+        // report fails the run.
+        if let Some(strict_peers) = self.strict_peers
+            && strict_peers
+                .rejects(
+                    &built_lockfile,
+                    &mut self.resolved.graph.peer_issue_importer_ids,
+                    self.install.drivers.config,
+                )
+                .map_err(Box::new)
+                .map_err(InstallWithFreshLockfileError::PeerReport)?
+        {
+            self.install.execution.save_lockfile = false;
+        }
         match allow_build_policy {
             Some(policy) => self.materialize(built_lockfile, policy).await,
             None => self.finish_lockfile_only(built_lockfile).await,

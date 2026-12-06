@@ -144,10 +144,8 @@ pub(crate) struct ProjectScriptSelection<'a, 'selection> {
 #[derive(Clone, Copy)]
 pub(crate) struct CompletionWorkspace<'a> {
     pub(crate) config: &'a Config,
-    pub(crate) catalogs: Option<&'a Catalogs>,
     pub(crate) workspace_root: &'a Path,
     pub(crate) workspace_manifest_dir: &'a Path,
-    pub(crate) project_manifests: &'a [(PathBuf, &'a PackageManifest)],
 }
 
 #[derive(Clone, Copy)]
