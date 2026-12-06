@@ -89,6 +89,8 @@ overrides:
     cross-spawn@<7.0.5: ^7.0.5
     diff@<8.0.3: '^8.0.3'
     glob@>=10.3.7 <=11.0.3: '^11.1.0'
+    # GHSA-c6wh-w8c3-cv3g: glob <=14.0.5 absolute ignore pattern bypass.
+    glob@<14.0.6: '>=14.0.6'
     handlebars@>=4.0.0 <4.7.9: '>=4.7.9'
     js-yaml@<3.14.2: '^3.14.2'
     js-yaml@^4.0.0: '^4.3.2'
