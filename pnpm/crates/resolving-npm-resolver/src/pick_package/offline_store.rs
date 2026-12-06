@@ -31,7 +31,7 @@ use crate::{
     npm_resolver::dist_integrity,
     pick_package_from_meta::{
         filter_pkg_metadata_versions,
-        semver_range::semver_satisfies_loose,
+        semver_range::satisfying_versions,
     },
 };
 
@@ -137,15 +137,14 @@ impl OfflineStoreView {
 
     /// One trip to the store index for every version of `meta` within
     /// `scan_range` that has a [`tarball_key`]. Building a key hydrates the
-    /// version's manifest, so the range is checked on the version string
-    /// first, the same way the re-pick applies it.
+    /// version's manifest, so the range is checked first, against the
+    /// packument's parsed versions, the same way the re-pick applies it.
     async fn compute(&self, meta: &Package, scan_range: &str) -> Option<Arc<Package>> {
-        let keys_by_version: HashMap<String, String> = meta.versions
-            .keys()
-            .filter(|version| scan_range == "*" || semver_satisfies_loose(version, scan_range))
+        let keys_by_version: HashMap<String, String> = versions_in_scan_range(meta, scan_range)
+            .into_iter()
             .filter_map(|version| {
                 let pkg_version = meta.versions.get(version)?;
-                Some((version.clone(), tarball_key(&meta.name, version, &pkg_version.dist)?))
+                Some((version.to_owned(), tarball_key(&meta.name, version, &pkg_version.dist)?))
             })
             .collect();
         if keys_by_version.is_empty() {
@@ -173,6 +172,20 @@ impl OfflineStoreView {
                 .is_some_and(|key| held.contains(key))
         })))
     }
+}
+
+/// The versions of `meta` within `scan_range`: every listed version for `*`,
+/// otherwise those [`satisfying_versions`] admits.
+fn versions_in_scan_range<'meta>(meta: &'meta Package, scan_range: &str) -> Vec<&'meta str> {
+    if scan_range == "*" {
+        return meta.versions
+            .keys()
+            .map(String::as_str)
+            .collect();
+    }
+    satisfying_versions(&meta.versions, scan_range)
+        .map(|index| meta.versions.key(index))
+        .collect()
 }
 
 /// The store-index key a version's tarball is written under, from the same

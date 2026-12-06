@@ -98,6 +98,25 @@ pub(crate) fn semver_satisfies_loose(version: &str, range: &str) -> bool {
     parsed_version.satisfies(&parsed_range)
 }
 
+/// Every version of `versions` that satisfies `range` under node-semver's
+/// loose grammar, from the highest to the lowest. Nothing when the range
+/// does not parse. Each version is parsed once per packument rather than
+/// once per check, as [`semver_satisfies_loose`] parses it.
+pub(crate) fn satisfying_versions<'versions>(
+    versions: &'versions PackageVersions,
+    range: &str,
+) -> impl Iterator<Item = VersionIndex> + 'versions {
+    cached_range(range)
+        .into_iter()
+        .flat_map(move |range| {
+            versions
+                .semver_order()
+                .descending()
+                .filter(move |(_, version)| version.satisfies(&range))
+                .map(|(index, _)| index)
+        })
+}
+
 /// The highest version of `versions` that satisfies `range`, or among
 /// equal versions the lexically first. `None` when none does or the range
 /// does not parse.
