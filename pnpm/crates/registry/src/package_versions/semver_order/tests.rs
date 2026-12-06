@@ -72,3 +72,104 @@ fn index_of_finds_listed_versions_only() {
     assert_eq!(versions.key(index), "2.0.0");
     assert_eq!(versions.index_of("3.0.0"), None);
 }
+
+/// The canonical spellings must parse to what `Version::parse` produces,
+/// build metadata included, and every other spelling must reach it.
+#[test]
+fn parse_version_agrees_with_the_general_parser() {
+    let canonical = [
+        "0.0.0",
+        "1.2.3",
+        "01.002.0003",
+        "900719925474099.0.0",
+        "0.0.900719925474099",
+        "1.2.3-beta",
+        "1.2.3-beta.1",
+        "1.2.3--beta",
+        "1.2.3-beta-1.007",
+        "1.2.3-18446744073709551616",
+        "1.2.3+build",
+        "1.2.3+build.5",
+        "1.2.3-0+build.5-x",
+        "1.2.3-rc.1+exp.sha.5114f85",
+    ];
+    let other = [
+        "",
+        "1",
+        "1.2",
+        "1.2.3.4",
+        "1..3",
+        ".1.2",
+        "1.2.",
+        "v1.2.3",
+        "V1.2.3",
+        "=1.2.3",
+        " 1.2.3",
+        "1.2.3 ",
+        "+1.2.3",
+        "1.+2.3",
+        "1.2.3beta",
+        "1.2.3-",
+        "1.2.3+",
+        "1.2.3-beta.",
+        "1.2.3-.beta",
+        "1.2.3-beta..1",
+        "1.2.3+build+again",
+        "1.2.3-be_ta",
+        "1.2.3-ı",
+        "900719925474100.0.0",
+        "0.0.900719925474100",
+        "18446744073709551616.0.0",
+        "1.2.x",
+        "١.2.3",
+    ];
+    let over_long = format!("1.2.3-{}", "a".repeat(node_semver::MAX_LENGTH));
+    for key in canonical
+        .iter()
+        .chain(&other)
+        .copied()
+        .chain([over_long.as_str()])
+    {
+        assert_parses_like_the_general_parser(key);
+    }
+    for key in canonical {
+        assert!(super::canonical_version(key).is_some(), "{key:?} skips the general parser");
+    }
+    for key in other
+        .iter()
+        .copied()
+        .chain([over_long.as_str()])
+    {
+        assert!(super::canonical_version(key).is_none(), "{key:?} goes to the general parser");
+    }
+}
+
+/// Random strings over the characters a version is spelled with, so that
+/// the boundaries between the canonical spellings and the rest are
+/// exercised beyond the hand-picked cases.
+#[test]
+fn parse_version_agrees_with_the_general_parser_on_random_spellings() {
+    const ALPHABET: &[char] = &['0', '1', '9', '.', '.', '-', '+', 'a', 'Z', 'v', ' ', '_', 'ı'];
+    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..50_000 {
+        let length = next() % 16;
+        let key: String = (0..length)
+            .map(|_| ALPHABET[(next() % ALPHABET.len() as u64) as usize])
+            .collect();
+        assert_parses_like_the_general_parser(&key);
+    }
+}
+
+fn assert_parses_like_the_general_parser(key: &str) {
+    let expected = node_semver::Version::parse(key)
+        .ok()
+        .map(|version| format!("{version:?}"));
+    let actual = super::parse_version(key).map(|version| format!("{version:?}"));
+    assert_eq!(actual, expected, "{key:?}");
+}

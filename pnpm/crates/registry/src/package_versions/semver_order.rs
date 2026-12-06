@@ -8,7 +8,10 @@
 //! only to reach its slot.
 
 use super::PackageVersions;
-use node_semver::Version;
+use node_semver::{
+    Identifier,
+    Version,
+};
 
 /// The position of a version in its [`PackageVersions`], which lists
 /// versions in lexical order of their strings. An index names a version
@@ -66,7 +69,7 @@ impl SemverOrder {
             .keys()
             .enumerate()
             .filter_map(|(position, key)| {
-                Some((Version::parse(key).ok()?, VersionIndex::from_position(position)))
+                Some((parse_version(key)?, VersionIndex::from_position(position)))
             })
             .collect::<Vec<_>>();
         // A stable sort, so equal versions stay in lexical order.
@@ -140,6 +143,68 @@ impl SemverOrder {
     fn index_at(&self, rank: SemverRank) -> VersionIndex {
         self.indices[rank.position()]
     }
+}
+
+/// `key` parsed as [`Version::parse`] parses it, or `None` where that
+/// fails. A version in the spelling [`canonical_version`] reads skips the
+/// general parser.
+fn parse_version(key: &str) -> Option<Version> {
+    canonical_version(key).or_else(|| Version::parse(key).ok())
+}
+
+/// `key` read as ASCII `major.minor.patch`, then optionally `-` and the
+/// prerelease identifiers, then optionally `+` and the build identifiers.
+/// `major`, `minor` and `patch` are runs of digits within
+/// [`node_semver::MAX_SAFE_INTEGER`], and identifiers are dot-separated
+/// runs of ASCII letters, digits and `-`. `None` for any other spelling,
+/// including one longer than [`node_semver::MAX_LENGTH`], which
+/// [`parse_version`] leaves to [`Version::parse`].
+fn canonical_version(key: &str) -> Option<Version> {
+    if key.len() > node_semver::MAX_LENGTH {
+        return None;
+    }
+    let (release, build) = match key.split_once('+') {
+        Some((release, build)) => (release, identifiers(build)?),
+        None => (key, Vec::new()),
+    };
+    let (core, pre_release) = match release.split_once('-') {
+        Some((core, pre_release)) => (core, identifiers(pre_release)?),
+        None => (release, Vec::new()),
+    };
+    let mut components = core.split('.').map(core_component);
+    let (Some(major), Some(minor), Some(patch), None) =
+        (components.next()?, components.next()?, components.next()?, components.next())
+    else {
+        return None;
+    };
+    Some(Version { major, minor, patch, build, pre_release })
+}
+
+fn core_component(digits: &str) -> Option<u64> {
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits
+        .parse()
+        .ok()
+        .filter(|&value| value <= node_semver::MAX_SAFE_INTEGER)
+}
+
+/// Dot-separated identifiers, each numeric when it parses as a `u64`,
+/// as [`Version::parse`] classifies them.
+fn identifiers(list: &str) -> Option<Vec<Identifier>> {
+    list.split('.')
+        .map(|identifier| {
+            let valid = !identifier.is_empty()
+                && identifier
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+            valid.then(|| match identifier.parse() {
+                Ok(number) => Identifier::Numeric(number),
+                Err(_) => Identifier::AlphaNumeric(identifier.to_owned()),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
