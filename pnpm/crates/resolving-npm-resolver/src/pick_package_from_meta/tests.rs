@@ -5,11 +5,13 @@ use std::{
 
 use jiff::Timestamp;
 use node_semver::Version;
+use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
     Package,
     PackageDistribution,
     PackageVersion,
+    PackageVersions,
 };
 use pnpm_resolving_resolver_base::{
     DIRECT_DEP_SELECTOR_WEIGHT,
@@ -43,19 +45,32 @@ fn parse_iso(input: &str) -> Timestamp {
     pnpm_time::parse_rfc3339(input).expect("rfc3339")
 }
 
+/// `PackageVersions` built from bare version strings, each with an empty
+/// manifest fragment, so a version that does not parse can be listed.
+fn versions_listing(versions: &[&str]) -> PackageVersions {
+    versions
+        .iter()
+        .map(|version| (version.to_string(), serde_json::json!({})))
+        .collect::<serde_json::Map<_, _>>()
+        .pipe(serde_json::Value::Object)
+        .pipe(serde_json::from_value)
+        .expect("version fragments deserialize")
+}
+
 #[test]
-fn range_scans_keep_the_first_raw_version_when_precedence_ties() {
+fn range_scans_keep_the_lexically_first_version_when_precedence_ties() {
     use super::semver_range::{
         max_satisfying,
-        max_version,
         min_satisfying,
+        min_version,
     };
 
     for versions in [["v1.2.3", "1.2.3"], ["1.2.3", "v1.2.3"]] {
-        let expected = Some(versions[0].to_string());
-        assert_eq!(max_version(&versions), expected);
-        assert_eq!(max_satisfying(versions.iter().copied(), "^1"), expected);
-        assert_eq!(min_satisfying(versions.iter().copied(), "^1"), expected);
+        let listing = versions_listing(&versions);
+        let picked = |index: Option<_>| index.map(|index| listing.key(index));
+        assert_eq!(picked(max_satisfying(&listing, "^1")), Some("1.2.3"));
+        assert_eq!(picked(min_satisfying(&listing, "^1")), Some("1.2.3"));
+        assert_eq!(picked(min_version(&listing)), Some("1.2.3"));
     }
 }
 
@@ -63,23 +78,18 @@ fn range_scans_keep_the_first_raw_version_when_precedence_ties() {
 fn range_scans_keep_prerelease_and_build_spelling() {
     use super::semver_range::{
         max_satisfying,
-        max_version,
         min_satisfying,
+        min_version,
     };
 
-    let versions = ["invalid", "1.2.3-beta.1+build.7", "1.2.3-beta.2+build.9"];
-    assert_eq!(max_version(&versions).as_deref(), Some("1.2.3-beta.2+build.9"));
-    assert_eq!(
-        max_satisfying(versions.iter().copied(), ">=1.2.3-beta.1").as_deref(),
-        Some("1.2.3-beta.2+build.9"),
-    );
-    assert_eq!(
-        min_satisfying(versions.iter().copied(), ">=1.2.3-beta.1").as_deref(),
-        Some("1.2.3-beta.1+build.7"),
-    );
-    assert_eq!(max_satisfying(versions.iter().copied(), "*"), None);
-    assert_eq!(min_satisfying(versions.iter().copied(), "*"), None);
-    assert_eq!(max_version(&["invalid"]), None);
+    let listing = versions_listing(&["invalid", "1.2.3-beta.1+build.7", "1.2.3-beta.2+build.9"]);
+    let picked = |index: Option<_>| index.map(|index| listing.key(index));
+    assert_eq!(picked(max_satisfying(&listing, ">=1.2.3-beta.1")), Some("1.2.3-beta.2+build.9"));
+    assert_eq!(picked(min_satisfying(&listing, ">=1.2.3-beta.1")), Some("1.2.3-beta.1+build.7"));
+    assert_eq!(picked(min_version(&listing)), Some("1.2.3-beta.1+build.7"));
+    assert_eq!(max_satisfying(&listing, "*"), None);
+    assert_eq!(min_satisfying(&listing, "*"), None);
+    assert_eq!(min_version(&versions_listing(&["invalid"])), None);
 }
 
 fn make_pkg_version(name: &str, version: &str, deprecated: Option<&str>) -> PackageVersion {
@@ -489,6 +499,32 @@ fn preferred_versions_higher_weight_wins() {
         published_by: None,
     };
     assert_eq!(pick_version_by_version_range(&opts).as_deref(), Some("1.0.0"));
+}
+
+/// A dist-tag can name a version the packument does not list. Where it
+/// ties a listed version on precedence and weight, both pickers take the
+/// lexically first spelling, as they do between two listed versions.
+#[test]
+fn preferred_pick_breaks_a_tie_with_an_unlisted_tag_target_lexically() {
+    let pkg = make_package(
+        "acme",
+        &[("1.0.0", None), ("1.2.3+b", None)],
+        &[("latest", "1.0.0"), ("next", "1.2.3+a")],
+    );
+    let mut selectors = VersionSelectors::new();
+    selectors.insert("next".to_string(), VersionSelectorEntry::Plain(VersionSelectorType::Tag));
+    selectors.insert(
+        "1.2.3+b".to_string(),
+        VersionSelectorEntry::Plain(VersionSelectorType::Version),
+    );
+    let opts = PickVersionByVersionRangeOptions {
+        meta: &pkg,
+        version_range: "^1.0.0",
+        preferred_version_selectors: Some(&selectors),
+        published_by: None,
+    };
+    assert_eq!(pick_version_by_version_range(&opts).as_deref(), Some("1.2.3+a"));
+    assert_eq!(pick_lowest_version_by_version_range(&opts).as_deref(), Some("1.2.3+a"));
 }
 
 #[test]

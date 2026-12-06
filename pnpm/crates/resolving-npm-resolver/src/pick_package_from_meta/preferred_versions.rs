@@ -1,12 +1,23 @@
 use super::{
-    BTreeMap,
     Package,
+    Range,
+    Version,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectors,
+    semver_range::cached_range,
     semver_satisfies_loose,
 };
+use derive_more::{
+    Add,
+    AddAssign,
+};
+use pnpm_registry::{
+    PackageVersions,
+    VersionIndex,
+};
 use pnpm_resolving_resolver_base::RESOLVED_VERSION_SELECTOR_WEIGHT;
+use std::cmp::Ordering;
 
 /// An exact preferred version that satisfies the range but is absent from
 /// `meta` can only be learned from the registry.
@@ -88,101 +99,279 @@ pub(super) fn selector_info(entry: &VersionSelectorEntry) -> (VersionSelectorTyp
     }
 }
 
-/// Group versions by weight (highest weight first); each group is
-/// the input to a single max/min-satisfying call.
-pub(super) fn prioritize_preferred_versions(
-    meta: &Package,
-    version_range: &str,
-    preferred_version_selectors: Option<&VersionSelectors>,
-) -> Vec<Vec<String>> {
-    let mut prioritizer = PreferredVersionsPrioritizer::default();
+/// How strongly a preference table favors a version: the sum of the
+/// weights of the preferred selectors that name it. The sum is a `u64`
+/// because thousands of manifest ranges matching one version add up past
+/// `u32::MAX`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Add, AddAssign)]
+pub(super) struct PreferenceWeight(u64);
 
-    // Seed every range-satisfying version at weight 0. JS treats 0
-    // as falsy, so a later positive-weight `add` overwrites this
-    // sentinel rather than summing with it, preserved below in
-    // [`PreferredVersionsPrioritizer::add`].
-    for version in meta.versions.keys() {
-        if semver_satisfies_loose(version, version_range) {
-            prioritizer.add(version.clone(), 0);
+impl From<u32> for PreferenceWeight {
+    fn from(selector_weight: u32) -> Self {
+        PreferenceWeight(u64::from(selector_weight))
+    }
+}
+
+/// The version a preferred pick lands on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PreferredPick<'meta> {
+    /// A version the packument lists.
+    Listed(VersionIndex),
+    /// A dist-tag target the packument does not list.
+    Unlisted(&'meta str),
+}
+
+impl<'meta> PreferredPick<'meta> {
+    pub(super) fn version(self, versions: &'meta PackageVersions) -> &'meta str {
+        match self {
+            PreferredPick::Listed(index) => versions.key(index),
+            PreferredPick::Unlisted(version) => version,
+        }
+    }
+}
+
+/// A dist-tag target that satisfies the requested range but that the
+/// packument does not list. A pick can still land on it.
+struct UnlistedCandidate<'meta> {
+    version: &'meta str,
+    semver: Version,
+    weight: PreferenceWeight,
+}
+
+/// The versions a preferred pick chooses among, weighted by the
+/// preferred selectors that name them.
+///
+/// A pick only ever lands on a version that satisfies the requested
+/// range, so the table holds only those. Every satisfying version starts
+/// at weight zero and gains the weight of each selector that names it.
+/// The pick then takes the heaviest weight and chooses among the versions
+/// that carry it.
+///
+/// The listed candidates are kept as parallel columns ordered from the
+/// highest version to the lowest, as [`pnpm_registry::SemverOrder`] ranks
+/// them, so a `range` selector updates every weight in one pass over the
+/// parsed versions.
+pub(super) struct PreferenceTable<'meta> {
+    versions: &'meta PackageVersions,
+    indices: Vec<VersionIndex>,
+    semvers: Vec<&'meta Version>,
+    weights: Vec<PreferenceWeight>,
+    unlisted: Vec<UnlistedCandidate<'meta>>,
+}
+
+impl<'meta> PreferenceTable<'meta> {
+    /// Weigh the versions of `meta` that satisfy `version_range` by every
+    /// selector in `preferred_version_selectors` except the range itself.
+    /// `None` when the range does not parse, since nothing satisfies it.
+    pub(super) fn new(
+        meta: &'meta Package,
+        version_range: &str,
+        preferred_version_selectors: &'meta VersionSelectors,
+    ) -> Option<Self> {
+        let range = cached_range(version_range)?;
+        let mut table = PreferenceTable::unweighted(&meta.versions, &range);
+        for (selector, entry) in preferred_version_selectors {
+            if selector != version_range {
+                table.add_selector(meta, selector, entry, &range);
+            }
+        }
+        Some(table)
+    }
+
+    /// Every listed version that satisfies `range`, at weight zero.
+    fn unweighted(versions: &'meta PackageVersions, range: &Range) -> Self {
+        let (indices, semvers): (Vec<_>, Vec<_>) = versions
+            .semver_order()
+            .descending()
+            .filter(|(_, semver)| semver.satisfies(range))
+            .unzip();
+        PreferenceTable {
+            versions,
+            weights: vec![PreferenceWeight::default(); indices.len()],
+            indices,
+            semvers,
+            unlisted: Vec::new(),
         }
     }
 
-    for (preferred_selector, entry) in preferred_version_selectors.into_iter().flatten() {
-        if preferred_selector == version_range {
-            continue;
-        }
-        let (selector_type, weight) = selector_info(entry);
-        prioritizer.add_selector(meta, preferred_selector, selector_type, weight);
-    }
-
-    prioritizer.versions_by_priority()
-}
-
-/// Group-by-weight accumulator, including the quirk that weight `0`
-/// acts as a sentinel a later non-zero `add` overwrites rather than
-/// sums with. The sums are `u64`: thousands of manifest ranges matching
-/// one version add up past `u32::MAX`.
-#[derive(Default)]
-pub(super) struct PreferredVersionsPrioritizer {
-    pub(super) preferred_versions: BTreeMap<String, u64>,
-}
-
-impl PreferredVersionsPrioritizer {
-    /// Weight every version one preferred selector names.
-    pub(super) fn add_selector(
+    /// Add the weight of one preferred selector to every candidate it
+    /// names.
+    fn add_selector(
         &mut self,
-        meta: &Package,
+        meta: &'meta Package,
         selector: &str,
-        selector_type: VersionSelectorType,
-        weight: u32,
+        entry: &VersionSelectorEntry,
+        range: &Range,
     ) {
+        let (selector_type, weight) = selector_info(entry);
+        let weight = PreferenceWeight::from(weight);
         match selector_type {
             VersionSelectorType::Tag => {
-                if let Some(version) = meta.dist_tag(selector) {
-                    self.add(version.to_string(), weight);
+                if let Some(target) = meta.dist_tag(selector) {
+                    self.add_to_tag_target(target, range, weight);
                 }
             }
             VersionSelectorType::Range => {
-                for version in meta.versions.keys() {
-                    if semver_satisfies_loose(version, selector) {
-                        self.add(version.clone(), weight);
-                    }
+                if let Some(selector_range) = cached_range(selector) {
+                    self.add_to_range(&selector_range, weight);
                 }
             }
             VersionSelectorType::Version => {
-                if meta.versions.contains_key(selector) {
-                    self.add(selector.to_string(), weight);
+                if let Some(index) = self.versions.index_of(selector) {
+                    self.add_to_listed(index, selector, weight);
                 }
             }
         }
     }
 
-    pub(super) fn add(&mut self, version: String, weight: u32) {
-        let entry = self.preferred_versions.entry(version).or_insert(0);
-        if *entry == 0 {
-            // JS truthiness: `0` is falsy, so a later positive
-            // weight replaces the seed. Once non-zero, further
-            // adds sum normally.
-            *entry = u64::from(weight);
-        } else {
-            *entry += u64::from(weight);
+    /// The heaviest weight any candidate carries, or `None` when no
+    /// version satisfies the range.
+    pub(super) fn heaviest(&self) -> Option<PreferenceWeight> {
+        let listed = self.weights.iter().copied().max();
+        let unlisted = self.unlisted
+            .iter()
+            .map(|candidate| candidate.weight)
+            .max();
+        listed.max(unlisted)
+    }
+
+    /// The weight of the candidate spelled `version`, or `None` when
+    /// `version` is not a candidate.
+    pub(super) fn weight_of(&self, version: &str) -> Option<PreferenceWeight> {
+        match self.versions.index_of(version) {
+            Some(index) => {
+                let semver = Version::parse(version).ok()?;
+                self.position_of(index, &semver)
+                    .map(|position| self.weights[position])
+            }
+            None => self.unlisted
+                .iter()
+                .find(|candidate| candidate.version == version)
+                .map(|candidate| candidate.weight),
         }
     }
 
-    pub(super) fn versions_by_priority(&self) -> Vec<Vec<String>> {
-        let mut by_weight: BTreeMap<u64, Vec<String>> = BTreeMap::new();
-        for (version, weight) in &self.preferred_versions {
-            by_weight
-                .entry(*weight)
-                .or_default()
-                .push(version.clone());
-        }
-        // Highest weight first. BTreeMap iterates lowest→highest, so
-        // reverse explicitly.
-        by_weight
-            .into_iter()
+    /// The highest candidate of `weight` that `accept` admits, or among
+    /// equal versions the lexically first. A candidate the packument does
+    /// not list is always admitted.
+    pub(super) fn highest(
+        &self,
+        weight: PreferenceWeight,
+        mut accept: impl FnMut(VersionIndex) -> bool,
+    ) -> Option<PreferredPick<'meta>> {
+        let listed = (0..self.indices.len()).find(|&position| {
+            self.weights[position] == weight && accept(self.indices[position])
+        });
+        let unlisted = self.unlisted
+            .iter()
+            .filter(|candidate| candidate.weight == weight)
+            .min_by(|left, right| {
+                right.semver
+                    .cmp(&left.semver)
+                    .then_with(|| left.version.cmp(right.version))
+            });
+        self.prefer(listed, unlisted, Ordering::Greater)
+    }
+
+    /// The lowest candidate of `weight`, or among equal versions the
+    /// lexically first.
+    pub(super) fn lowest(&self, weight: PreferenceWeight) -> Option<PreferredPick<'meta>> {
+        let listed = (0..self.indices.len())
             .rev()
-            .map(|(_, group)| group)
-            .collect()
+            .find(|&position| self.weights[position] == weight)
+            .map(|lowest| {
+                // Equal versions sit together, lexically first at the
+                // lowest position.
+                let mut tie_start = lowest;
+                while tie_start > 0 && self.semvers[tie_start - 1] == self.semvers[lowest] {
+                    tie_start -= 1;
+                }
+                (tie_start..lowest)
+                    .find(|&position| self.weights[position] == weight)
+                    .unwrap_or(lowest)
+            });
+        let unlisted = self.unlisted
+            .iter()
+            .filter(|candidate| candidate.weight == weight)
+            .min_by(|left, right| {
+                left.semver
+                    .cmp(&right.semver)
+                    .then_with(|| left.version.cmp(right.version))
+            });
+        self.prefer(listed, unlisted, Ordering::Less)
+    }
+
+    /// The better of a listed and an unlisted candidate: the one whose
+    /// version compares as `wanted` against the other's, or the lexically
+    /// first of equal versions.
+    fn prefer(
+        &self,
+        listed: Option<usize>,
+        unlisted: Option<&UnlistedCandidate<'meta>>,
+        wanted: Ordering,
+    ) -> Option<PreferredPick<'meta>> {
+        let listed_pick = listed.map(|position| PreferredPick::Listed(self.indices[position]));
+        let (Some(position), Some(unlisted)) = (listed, unlisted) else {
+            return listed_pick.or_else(|| {
+                unlisted.map(|candidate| PreferredPick::Unlisted(candidate.version))
+            });
+        };
+        let unlisted_wins = match unlisted.semver.cmp(self.semvers[position]) {
+            Ordering::Equal => unlisted.version < self.versions.key(self.indices[position]),
+            ordering => ordering == wanted,
+        };
+        if unlisted_wins {
+            return Some(PreferredPick::Unlisted(unlisted.version));
+        }
+        listed_pick
+    }
+
+    fn add_to_range(&mut self, selector_range: &Range, weight: PreferenceWeight) {
+        for (semver, candidate_weight) in self.semvers.iter().zip(&mut self.weights) {
+            if semver.satisfies(selector_range) {
+                *candidate_weight += weight;
+            }
+        }
+    }
+
+    /// Add `weight` to the dist-tag target `version`, which may be a
+    /// version the packument does not list.
+    fn add_to_tag_target(&mut self, version: &'meta str, range: &Range, weight: PreferenceWeight) {
+        match self.versions.index_of(version) {
+            Some(index) => self.add_to_listed(index, version, weight),
+            None => self.add_to_unlisted(version, range, weight),
+        }
+    }
+
+    /// Add `weight` to the listed version at `index`, spelled `version`,
+    /// when it is a candidate.
+    fn add_to_listed(&mut self, index: VersionIndex, version: &str, weight: PreferenceWeight) {
+        let Ok(semver) = Version::parse(version) else { return };
+        if let Some(position) = self.position_of(index, &semver) {
+            self.weights[position] += weight;
+        }
+    }
+
+    fn add_to_unlisted(&mut self, version: &'meta str, range: &Range, weight: PreferenceWeight) {
+        if let Some(candidate) = self.unlisted
+            .iter_mut()
+            .find(|candidate| candidate.version == version)
+        {
+            candidate.weight += weight;
+            return;
+        }
+        let Ok(semver) = Version::parse(version) else { return };
+        if semver.satisfies(range) {
+            self.unlisted.push(UnlistedCandidate { version, semver, weight });
+        }
+    }
+
+    /// Where the listed version at `index`, parsed as `semver`, sits among
+    /// the candidates, or `None` when it does not satisfy the range.
+    fn position_of(&self, index: VersionIndex, semver: &Version) -> Option<usize> {
+        let tie_start = self.semvers.partition_point(|candidate| *candidate > semver);
+        (tie_start..self.semvers.len())
+            .take_while(|&position| self.semvers[position] == semver)
+            .find(|&position| self.indices[position] == index)
     }
 }

@@ -33,6 +33,8 @@ pub use package_version::{
 pub use package_versions::{
     MirrorFile,
     PackageVersions,
+    SemverOrder,
+    VersionIndex,
     read_exact_at,
 };
 pub use range_spec_style::{

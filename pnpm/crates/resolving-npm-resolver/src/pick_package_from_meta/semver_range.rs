@@ -2,8 +2,10 @@ use super::{
     Arc,
     DashMap,
     LazyLock,
+    PackageVersions,
     Range,
     Version,
+    VersionIndex,
 };
 
 /// Process-global cache of parsed [`Range`]s keyed by their source
@@ -96,68 +98,28 @@ pub(crate) fn semver_satisfies_loose(version: &str, range: &str) -> bool {
     parsed_version.satisfies(&parsed_range)
 }
 
-/// The highest version in `versions` by semver order, without a range
-/// check. The `*` pick admits a prerelease `latest` that a plain `*`
-/// range would reject, so its deprecation retry ranks candidates
-/// directly instead of re-running the range.
-pub(super) fn max_version<Raw: AsRef<str>>(versions: &[Raw]) -> Option<String> {
-    let mut best: Option<(Version, &str)> = None;
-    for version in versions {
-        let Ok(parsed) = Version::parse(version.as_ref()) else { continue };
-        match &best {
-            Some((current, _)) if current >= &parsed => {}
-            _ => best = Some((parsed, version.as_ref())),
-        }
-    }
-    best.map(|(_, raw)| raw.to_string())
+/// The highest version of `versions` that satisfies `range`, or among
+/// equal versions the lexically first. `None` when none does or the range
+/// does not parse.
+pub(super) fn max_satisfying(versions: &PackageVersions, range: &str) -> Option<VersionIndex> {
+    let range = cached_range(range)?;
+    versions
+        .semver_order()
+        .highest(|_, version| version.satisfies(&range))
 }
 
-pub(super) fn min_version<'a>(versions: impl IntoIterator<Item = &'a str>) -> Option<String> {
-    let mut best: Option<(Version, &'a str)> = None;
-    for version in versions {
-        let Ok(parsed) = Version::parse(version) else { continue };
-        match &best {
-            Some((current, _)) if current <= &parsed => {}
-            _ => best = Some((parsed, version)),
-        }
-    }
-    best.map(|(_, raw)| raw.to_string())
+/// The lowest version of `versions` that satisfies `range`, or among
+/// equal versions the lexically first. `None` when none does or the range
+/// does not parse.
+pub(super) fn min_satisfying(versions: &PackageVersions, range: &str) -> Option<VersionIndex> {
+    let range = cached_range(range)?;
+    versions
+        .semver_order()
+        .lowest(|_, version| version.satisfies(&range))
 }
 
-pub(super) fn max_satisfying<'a>(
-    versions: impl IntoIterator<Item = &'a str>,
-    range: &str,
-) -> Option<String> {
-    let parsed_range = cached_range(range)?;
-    let mut best: Option<(Version, &'a str)> = None;
-    for version in versions {
-        let Ok(parsed) = Version::parse(version) else { continue };
-        if !parsed.satisfies(&parsed_range) {
-            continue;
-        }
-        match &best {
-            Some((current, _)) if current >= &parsed => {}
-            _ => best = Some((parsed, version)),
-        }
-    }
-    best.map(|(_, raw)| raw.to_string())
-}
-
-pub(super) fn min_satisfying<'a>(
-    versions: impl IntoIterator<Item = &'a str>,
-    range: &str,
-) -> Option<String> {
-    let parsed_range = cached_range(range)?;
-    let mut best: Option<(Version, &'a str)> = None;
-    for version in versions {
-        let Ok(parsed) = Version::parse(version) else { continue };
-        if !parsed.satisfies(&parsed_range) {
-            continue;
-        }
-        match &best {
-            Some((current, _)) if current <= &parsed => {}
-            _ => best = Some((parsed, version)),
-        }
-    }
-    best.map(|(_, raw)| raw.to_string())
+/// The lowest version of `versions`, without a range check, or among
+/// equal versions the lexically first.
+pub(super) fn min_version(versions: &PackageVersions) -> Option<VersionIndex> {
+    versions.semver_order().lowest(|_, _| true)
 }
