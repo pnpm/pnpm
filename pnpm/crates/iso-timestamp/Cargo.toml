@@ -1,0 +1,22 @@
+[package]
+name = "pnpm-iso-timestamp"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+description = "A reader for the UTC timestamps JavaScript's Date#toISOString writes"
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std = { workspace = true }
+pnpm-creusot-models = { workspace = true }
+
+[dev-dependencies]
+jiff = { workspace = true }
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

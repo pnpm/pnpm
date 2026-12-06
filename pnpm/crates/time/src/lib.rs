@@ -69,69 +69,11 @@ fn any_rfc3339_nanos(input: &str) -> Result<i128, &'static str> {
     Ok(nanos + i128::from(input.get(17..19) == Some("60")) * 1_000_000_000)
 }
 
-/// Unix nanoseconds of `input` when it is spelled
-/// `YYYY-MM-DDTHH:MM:SS.sssZ`, read without the general parser. That is the
-/// spelling JavaScript's `Date#toISOString` writes, in which the npm registry
-/// records publish times. `None` for any other spelling, and
-/// for a second of `60` or a date or time that does not exist, all of which
-/// [`any_rfc3339_nanos`] handles.
+/// Unix nanoseconds of `input` when [`pnpm_iso_timestamp::unix_millis`]
+/// reads it, which covers the spelling the npm registry records publish
+/// times in. `None` leaves `input` to [`any_rfc3339_nanos`].
 fn utc_millis_nanos(input: &str) -> Option<i128> {
-    let bytes = input.as_bytes();
-    if !has_utc_millis_layout(bytes) {
-        return None;
-    }
-    let field = |range: std::ops::Range<usize>| decimal(&bytes[range]);
-    let date = Date::new(
-        i16::try_from(field(0..4)?).ok()?,
-        i8::try_from(field(5..7)?).ok()?,
-        i8::try_from(field(8..10)?).ok()?,
-    )
-    .ok()?;
-    let time_of_day = second_of_day(field(11..13)?, field(14..16)?, field(17..19)?)?;
-    let seconds = i128::from(days_since_unix_epoch(date)) * 86_400 + i128::from(time_of_day);
-    Some(seconds * 1_000_000_000 + i128::from(field(20..23)?) * 1_000_000)
-}
-
-/// Whether `bytes` has the length and the separators of
-/// `YYYY-MM-DDTHH:MM:SS.sssZ`. The digits are checked as they are read.
-fn has_utc_millis_layout(bytes: &[u8]) -> bool {
-    const SEPARATORS: [(usize, u8); 7] =
-        [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':'), (19, b'.'), (23, b'Z')];
-    bytes.len() == 24
-        && SEPARATORS
-            .iter()
-            .all(|&(position, separator)| bytes[position] == separator)
-}
-
-/// Seconds since midnight, or `None` past `23:59:59`, which leaves a leap
-/// second to the general parser.
-fn second_of_day(hour: u32, minute: u32, second: u32) -> Option<u32> {
-    (hour <= 23 && minute <= 59 && second <= 59).then(|| hour * 3_600 + minute * 60 + second)
-}
-
-/// The value of a run of ASCII digits, or `None` when one is not a digit
-/// or the value does not fit in a `u32`.
-fn decimal(digits: &[u8]) -> Option<u32> {
-    digits
-        .iter()
-        .try_fold(0_u32, |value, &digit| {
-            let digit_value = digit
-                .is_ascii_digit()
-                .then(|| u32::from(digit - b'0'))?;
-            value.checked_mul(10)?.checked_add(digit_value)
-        })
-}
-
-/// Days from 1970-01-01 to `date` in the proleptic Gregorian calendar,
-/// counting the years from March so that a leap day ends its year.
-fn days_since_unix_epoch(date: Date) -> i64 {
-    let month = i64::from(date.month());
-    let year = i64::from(date.year()) - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + i64::from(date.day()) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
+    pnpm_iso_timestamp::unix_millis(input.as_bytes()).map(|millis| i128::from(millis) * 1_000_000)
 }
 
 fn is_rfc3339_offset(offset: &str) -> bool {
