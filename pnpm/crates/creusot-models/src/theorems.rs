@@ -1,6 +1,16 @@
 //! Verified callers of the contracts.
 
-use crate::str_model::occurs_at;
+use crate::{
+    jiff_model::{
+        date_exists,
+        duration_nanos,
+        is_leap_year,
+        is_timestamp_nanos,
+        timestamp_nanos,
+        timestamp_range,
+    },
+    str_model::occurs_at,
+};
 use creusot_std::{
     logic::{
         Int,
@@ -11,6 +21,11 @@ use creusot_std::{
         proof_assert,
         requires,
     },
+};
+use jiff::{
+    SignedDuration,
+    Timestamp,
+    civil::Date,
 };
 use pipe_trait::Pipe;
 use split_first_char::SplitFirstChar;
@@ -151,4 +166,70 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
         }
         None => None,
     }
+}
+
+/// `pnpm_time::unix_millis`: its `expect` never fails, because every
+/// timestamp's milliseconds fit in an `i64`.
+#[ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000))]
+pub fn unix_millis(timestamp: Timestamp) -> i64 {
+    proof_assert! { timestamp_range(timestamp); true };
+    i64::try_from(timestamp.as_nanosecond().div_euclid(1_000_000))
+        .expect("timestamp milliseconds fit in i64")
+}
+
+/// `pnpm_time::duration_minutes`: `None` exactly when the milliseconds
+/// overflow an `i64`.
+#[ensures(match result {
+    None => minutes@ * 60_000 < i64::MIN@ || i64::MAX@ < minutes@ * 60_000,
+    Some(duration) => i64::MIN@ <= minutes@ * 60_000 && minutes@ * 60_000 <= i64::MAX@
+        && duration_nanos(duration) == minutes@ * 60_000_000_000,
+})]
+pub fn duration_minutes(minutes: i64) -> Option<SignedDuration> {
+    minutes.checked_mul(60_000).map(SignedDuration::from_millis)
+}
+
+/// Five minutes as a [`SignedDuration`], which `from_mins` makes with no
+/// overflow to panic on.
+#[ensures(duration_nanos(result) == 300_000_000_000)]
+pub fn five_minutes() -> SignedDuration {
+    SignedDuration::from_mins(5)
+}
+
+/// Reading a timestamp's milliseconds returns the count that made it.
+#[ensures(match result {
+    None => !is_timestamp_nanos(millis@ * 1_000_000),
+    Some(read_back) => read_back == millis,
+})]
+pub fn millisecond_round_trip(millis: i64) -> Option<i64> {
+    match Timestamp::from_millisecond(millis) {
+        Ok(timestamp) => Some(timestamp.as_millisecond()),
+        Err(_) => None,
+    }
+}
+
+/// The time `age` before `now`, and the duration from it to `now`, which is
+/// `age`.
+#[ensures(match result {
+    None => !is_timestamp_nanos(timestamp_nanos(now) - duration_nanos(age)),
+    Some((cutoff, elapsed)) => timestamp_nanos(cutoff) == timestamp_nanos(now) - duration_nanos(age)
+        && duration_nanos(elapsed) == duration_nanos(age),
+})]
+pub fn release_cutoff(now: Timestamp, age: SignedDuration) -> Option<(Timestamp, SignedDuration)> {
+    match now.checked_sub(age) {
+        Ok(cutoff) => Some((cutoff, now.duration_since(cutoff))),
+        Err(_) => None,
+    }
+}
+
+/// Whether `year` has a 29 February that jiff accepts.
+#[ensures(result == (-9999 <= year@ && year@ <= 9999 && is_leap_year(year@)))]
+pub fn has_leap_day(year: i16) -> bool {
+    Date::new(year, 2, 29).is_ok()
+}
+
+/// The month of a date, which `date_exists` bounds.
+#[ensures(1 <= result@ && result@ <= 12)]
+pub fn month_of(date: Date) -> i8 {
+    proof_assert! { date_exists(date); true };
+    date.month()
 }

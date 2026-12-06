@@ -5253,6 +5253,7 @@ name = "pnpm-creusot-models"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
+ "jiff 1.1.0",
  "num_cpus",
  "pipe-trait",
  "proptest",

@@ -12,11 +12,13 @@ repository.workspace = true
 
 [target.'cfg(creusot)'.dependencies]
 creusot-std = { workspace = true }
+jiff = { workspace = true }
 num_cpus = { workspace = true }
 pipe-trait = { workspace = true }
 split-first-char = { workspace = true }
 
 [dev-dependencies]
+jiff = { workspace = true }
 num_cpus = { workspace = true }
 pipe-trait = { workspace = true }
 proptest = { workspace = true }
