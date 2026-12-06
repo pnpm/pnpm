@@ -1216,6 +1216,63 @@ fn filter_tag_rewrite_prefers_non_deprecated_candidate() {
     );
 }
 
+/// Deprecation outranks the tier: a non-deprecated version of a lower major
+/// beats a deprecated prerelease of the target's own major, which would
+/// otherwise rank above it.
+#[test]
+fn filter_tag_rewrite_prefers_a_lower_tier_over_a_deprecated_candidate() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0", None), ("2.0.0-rc.1", Some("use 1.x")), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0-rc.1", "2024-06-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("1.5.0"));
+}
+
+/// With every candidate deprecated, the tier and then the version decide.
+#[test]
+fn filter_tag_rewrite_falls_back_to_the_best_deprecated_candidate() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0", Some("use 2.x")), ("2.0.0-rc.1", Some("use 2.x")), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0-rc.1", "2024-06-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("2.0.0-rc.1"));
+}
+
+/// Versions that differ only in build metadata rank equal, and the tag
+/// moves to the lexically first of them.
+#[test]
+fn filter_tag_rewrite_breaks_a_tie_lexically() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0+b", None), ("1.5.0+a", None), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0+a", "2024-01-01T00:00:00.000Z"),
+        ("1.5.0+b", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("1.5.0+a"));
+}
+
 /// The repopulation tie-break must read deprecation from the raw
 /// fragments without full-manifest hydration. The fragments here are
 /// valid JSON but not decodable as complete version manifests, so a

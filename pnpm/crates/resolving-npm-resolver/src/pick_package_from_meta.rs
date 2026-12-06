@@ -55,12 +55,9 @@ use preferred_versions::PreferenceTable;
 
 mod release_age;
 
-use std::{
-    cell::OnceCell,
-    sync::{
-        Arc,
-        LazyLock,
-    },
+use std::sync::{
+    Arc,
+    LazyLock,
 };
 
 use dashmap::DashMap;
