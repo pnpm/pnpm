@@ -47,7 +47,7 @@ fn parse_iso(input: &str) -> Timestamp {
 
 /// `PackageVersions` built from bare version strings, each with an empty
 /// manifest fragment, so a version that does not parse can be listed.
-fn versions_listing(versions: &[&str]) -> PackageVersions {
+pub(super) fn versions_listing(versions: &[&str]) -> PackageVersions {
     versions
         .iter()
         .map(|version| (version.to_string(), serde_json::json!({})))

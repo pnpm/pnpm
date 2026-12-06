@@ -387,3 +387,6 @@ impl<'meta> PreferenceTable<'meta> {
             .map(|offset| tie_start + offset)
     }
 }
+
+#[cfg(test)]
+mod tests;
