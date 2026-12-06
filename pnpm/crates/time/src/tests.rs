@@ -168,3 +168,12 @@ fn utc_millis_spelling_agrees_with_the_general_parser_on_random_dates() {
         }
     }
 }
+
+/// The bound on `decimal` is the value, not the number of digits, so a
+/// run of digits too large for a `u32` is refused.
+#[test]
+fn decimal_reads_every_u32_and_refuses_larger_values() {
+    assert_eq!(super::decimal(b"4294967295"), Some(u32::MAX));
+    assert_eq!(super::decimal(b"00000000000000000001"), Some(1));
+    assert_eq!(super::decimal(b"4294967296"), None);
+}

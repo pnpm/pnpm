@@ -109,14 +109,16 @@ fn second_of_day(hour: u32, minute: u32, second: u32) -> Option<u32> {
     (hour <= 23 && minute <= 59 && second <= 59).then(|| hour * 3_600 + minute * 60 + second)
 }
 
-/// The value of a run of ASCII digits, or `None` when one is not a digit.
+/// The value of a run of ASCII digits, or `None` when one is not a digit
+/// or the value does not fit in a `u32`.
 fn decimal(digits: &[u8]) -> Option<u32> {
     digits
         .iter()
-        .try_fold(0, |value, &digit| {
-            digit
+        .try_fold(0_u32, |value, &digit| {
+            let digit_value = digit
                 .is_ascii_digit()
-                .then(|| value * 10 + u32::from(digit - b'0'))
+                .then(|| u32::from(digit - b'0'))?;
+            value.checked_mul(10)?.checked_add(digit_value)
         })
 }
 
