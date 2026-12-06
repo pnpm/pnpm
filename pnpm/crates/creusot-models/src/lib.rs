@@ -53,6 +53,8 @@ mod num_cpus_model;
 #[cfg(creusot)]
 mod pipe_model;
 #[cfg(creusot)]
+mod result_model;
+#[cfg(creusot)]
 mod slice_model;
 
 #[cfg(test)]

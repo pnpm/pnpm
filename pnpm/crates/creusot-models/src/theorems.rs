@@ -242,3 +242,16 @@ pub fn sorted(mut values: Vec<u32>) -> Vec<u32> {
     values.sort();
     values
 }
+
+/// `map_err` passes an `Ok` through, and replaces an `Err` with what the
+/// function returns for it.
+#[ensures(match input {
+    Ok(value) => result == Ok(value),
+    Err(error) => match result {
+        Ok(_) => false,
+        Err(widened) => widened@ == error@,
+    },
+})]
+pub fn widened_error(input: Result<u32, u32>) -> Result<u32, u64> {
+    input.map_err(u64::from)
+}

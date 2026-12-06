@@ -113,6 +113,15 @@ proptest! {
     }
 
     #[test]
+    fn result_map_err_matches_model(result in any::<Result<u32, u32>>()) {
+        let expected: Result<u32, u64> = match result {
+            Ok(value) => Ok(value),
+            Err(error) => Err(u64::from(error)),
+        };
+        prop_assert_eq!(result.map_err(u64::from), expected);
+    }
+
+    #[test]
     fn split_once_matches_model(text in "[a@/é]{0,12}", delimiter in prop::sample::select(vec!['@', '/', 'é'])) {
         match text.split_once(delimiter) {
             None => prop_assert!(!text.chars().any(|character| character == delimiter)),
