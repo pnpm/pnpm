@@ -81,6 +81,7 @@ impl ConfigOverrides {
             "pending" => self.pending = parse_bool(value),
             "progress" => self.progress = parse_bool(value),
             "recursive-install" => self.recursive_install = parse_bool(value),
+            "recursive-update" => self.recursive_update = parse_bool(value),
             "reverse" => self.reverse = parse_bool(value),
             "shell-emulator" => self.shell_emulator = parse_bool(value),
             "skip-manifest-obfuscation" => {

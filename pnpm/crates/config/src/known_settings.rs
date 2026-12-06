@@ -93,6 +93,7 @@ const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
     "pnpmExecPath",
     "pnpmHomeDir",
     "recursive",
+    "recursiveUpdate",
     "registriesByPrefix",
     "registriesByScope",
     "registryOptionsByUrl",

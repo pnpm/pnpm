@@ -235,6 +235,7 @@ impl WorkspaceSettings {
         json_field!(settings, reader, package_lock, "PACKAGE_LOCK");
         json_field!(settings, reader, pending, "PENDING");
         json_field!(settings, reader, recursive_install, "RECURSIVE_INSTALL");
+        json_field!(settings, reader, recursive_update, "RECURSIVE_UPDATE");
         json_field!(settings, reader, reverse, "REVERSE");
         json_field!(settings, reader, stream, "STREAM");
         json_field!(settings, reader, aggregate_output, "AGGREGATE_OUTPUT");

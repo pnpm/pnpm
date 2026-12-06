@@ -295,6 +295,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [reporter](./settings/cli.md#reporter)
 * [useBetaCli](./settings/cli.md#usebetacli)
 * [recursiveInstall](./settings/cli.md#recursiveinstall)
+* [recursiveUpdate](./settings/cli.md#recursiveupdate)
 * [engineStrict](./settings/cli.md#enginestrict)
 * [npmPath](./settings/cli.md#npmpath)
 * [pmOnFail](./settings/cli.md#pmonfail)

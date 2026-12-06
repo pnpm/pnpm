@@ -116,6 +116,7 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ("optional", Bool(cfg.optional)),
         ("pending", Bool(cfg.pending)),
         ("recursive-install", Bool(cfg.recursive_install)),
+        ("recursive-update", Bool(cfg.recursive_update)),
         ("reverse", Bool(cfg.reverse)),
         ("shell-emulator", Bool(cfg.shell_emulator)),
         ("skip-manifest-obfuscation", Bool(cfg.skip_manifest_obfuscation)),

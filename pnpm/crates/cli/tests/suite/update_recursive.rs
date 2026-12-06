@@ -685,3 +685,47 @@ fn recursive_update_latest_reports_the_spec_ban_first() {
 
     drop((root, anchor));
 }
+
+/// `recursiveUpdate: true` in `pnpm-workspace.yaml` makes `pnpm update`
+/// operate recursively without the `-r` flag.
+#[test]
+fn recursive_update_setting_enables_recursive_update_without_flag() {
+    let (root, workspace, anchor) = setup_with_own_registry();
+    anchor.set_dist_tag(FOO, "100.0.0", "latest");
+
+    write_workspace(
+        &workspace,
+        &[
+            (
+                "project-1",
+                json!({ "name": "project-1", "version": "1.0.0",
+                "dependencies": { FOO: "^100.0.0" } }),
+            ),
+            (
+                "project-2",
+                json!({ "name": "project-2", "version": "1.0.0",
+                "dependencies": { FOO: "^100.0.0" } }),
+            ),
+        ],
+    );
+    append_workspace_yaml_key(&workspace, "recursiveUpdate", true);
+    pacquet(&workspace, ["install"]).assert().success();
+
+    anchor.set_dist_tag(FOO, "100.1.0", "latest");
+
+    // No `-r` flag: recursiveUpdate makes the update recursive.
+    pacquet(&workspace, ["update", "--latest"]).assert().success();
+
+    assert_eq!(
+        installed_version(&workspace.join("project-1"), FOO).as_deref(),
+        Some("100.1.0"),
+        "project-1 should have been updated",
+    );
+    assert_eq!(
+        installed_version(&workspace.join("project-2"), FOO).as_deref(),
+        Some("100.1.0"),
+        "project-2 should have been updated",
+    );
+
+    drop((root, anchor));
+}

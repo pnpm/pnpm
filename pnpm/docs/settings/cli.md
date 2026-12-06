@@ -63,6 +63,14 @@ subdirectory packages.
 Else, `pnpm install` will exclusively build the package in the current
 directory.
 
+### recursiveUpdate
+
+* Default: **false**
+* Type: **Boolean**
+
+If this is enabled, `pnpm update` operates on all workspace projects without
+needing the `-r` / `--recursive` flag.
+
 ### engineStrict
 
 * Default: **false**

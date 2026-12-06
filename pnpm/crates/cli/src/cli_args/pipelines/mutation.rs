@@ -306,6 +306,9 @@ impl UpdatePipeline {
         self.args.update_config_dependencies::<Reporter>(self.cfg, &self.config_root).await?;
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
         prepare_root_config::<Reporter>(root_config, (false, RuntimePolicy::Config(false))).await?;
+        if self.cfg.recursive_update {
+            self.cfg.recursive = true;
+        }
         let mut family = select_install_family::<Reporter>(
             self.cfg,
             &self.prefix,

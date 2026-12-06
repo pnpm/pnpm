@@ -163,6 +163,10 @@ pub struct Config {
     #[default = true]
     pub recursive_install: bool,
 
+    /// Make an unfiltered workspace update operate recursively.
+    #[default = false]
+    pub recursive_update: bool,
+
     /// Reverse the project order of recursive commands.
     pub reverse: bool,
 

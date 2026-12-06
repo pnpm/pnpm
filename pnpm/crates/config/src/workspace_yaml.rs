@@ -315,7 +315,7 @@ macro_rules! identically_named_settings {
     ($mac:ident) => {
         $mac! {
             bail, progress, update_notifier, color, embed_readme, editor, ignore_workspace_root_check,
-            optional, package_lock, pending, recursive_install, reverse,
+            optional, package_lock, pending, recursive_install, recursive_update, reverse,
             stream, aggregate_output, use_stderr, ignore_workspace, shell_emulator,
             skip_manifest_obfuscation, sort, use_beta_cli,
             hoist, shamefully_hoist,

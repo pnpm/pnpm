@@ -259,6 +259,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("raw_auth_config", NotAnInput(AUTH)),
     ("recursive", Through("the selection the fast path is scoped to")),
     ("recursive_install", Through("the selection the fast path is scoped to")),
+    ("recursive_update", Through("the selection the fast path is scoped to")),
     ("registries_by_prefix", Recorded { key: "registryPrefixes", change: |config| { config.registries_by_prefix.insert("foo".into(), "https://example.test/".into()); } }),
     ("registries_by_scope", Recorded { key: "registryRoutes", change: |config| { config.registries_by_scope.insert("@foo".into(), "https://example.test/".into()); } }),
     ("registry", NotAnInput("switching the default registry is a switch between mirrors of one registry")),

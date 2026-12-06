@@ -172,6 +172,7 @@ impl ConfigOverrides {
             pending => "pending",
             progress => "progress",
             recursive_install => "recursiveInstall",
+            recursive_update => "recursiveUpdate",
             reverse => "reverse",
         );
     }
