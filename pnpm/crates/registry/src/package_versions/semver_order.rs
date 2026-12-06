@@ -2,10 +2,10 @@
 //!
 //! Range picks compare versions by semver, but [`PackageVersions`] keeps
 //! them in lexical order of their strings. [`SemverOrder`] parses each
-//! version once and keeps each result beside its [`VersionIndex`], from the
-//! highest version to the lowest: a pick walks the parsed versions and
-//! stops at the first one it accepts, reading the index only to reach that
-//! version's slot.
+//! version once and ranks the results with [`pnpm_ranking`], beside each
+//! version's [`VersionIndex`], from the highest version to the lowest: a pick
+//! walks the parsed versions and stops at the first one it accepts, reading
+//! the index only to reach that version's slot.
 
 use super::PackageVersions;
 use node_semver::{
@@ -13,6 +13,10 @@ use node_semver::{
     Version,
 };
 use pipe_trait::Pipe;
+use pnpm_ranking::{
+    Ranking,
+    Row,
+};
 
 /// The position of a version in its [`PackageVersions`], which lists
 /// versions in lexical order of their strings. An index names a version
@@ -30,50 +34,48 @@ impl VersionIndex {
     }
 }
 
-/// A version that parses as semver, beside the index of its slot.
-#[derive(Debug)]
-struct RankedVersion {
-    index: VersionIndex,
-    version: Version,
-}
-
 /// Every version of a [`PackageVersions`] that parses as semver, from the
 /// highest to the lowest. Versions of equal precedence, which differ only
-/// in build metadata or in spelling, keep the lexical order of their
+/// in build metadata or in spelling, rank in the lexical order of their
 /// strings, so the first of them a walk meets is the lexically first.
 /// Versions that do not parse are left out.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SemverOrder {
-    /// The parsed versions by rank: rank `0` holds the highest version.
-    ranked: Box<[RankedVersion]>,
+    ranking: Ranking<VersionIndex, Version>,
 }
 
 impl SemverOrder {
     pub(super) fn new(versions: &PackageVersions) -> Self {
-        let mut ranked = versions
+        let rows = versions
             .keys()
             .enumerate()
             .filter_map(|(position, key)| {
-                Some(RankedVersion {
+                Some(Row {
                     index: VersionIndex::from_position(position),
-                    version: parse_version(key)?,
+                    value: parse_version(key)?,
+                    payload: (),
                 })
             })
-            .collect::<Vec<_>>();
-        // A stable sort, so equal versions stay in lexical order.
-        ranked.sort_by(|left, right| right.version.cmp(&left.version));
-        SemverOrder { ranked: ranked.into_boxed_slice() }
+            .collect();
+        SemverOrder { ranking: Ranking::new(rows) }
     }
 
     /// How many versions parse as semver.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.ranked.len()
+        self.ranking.rows().len()
     }
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.ranked.is_empty()
+        self.ranking.rows().is_empty()
+    }
+
+    /// The parsed versions in rank order, for a pick that keeps its own
+    /// subset of them.
+    #[must_use]
+    pub fn ranking(&self) -> &Ranking<VersionIndex, Version> {
+        &self.ranking
     }
 
     /// Every ranked version with its index, from the highest to the
@@ -81,42 +83,23 @@ impl SemverOrder {
     pub fn descending(
         &self,
     ) -> impl DoubleEndedIterator<Item = (VersionIndex, &Version)> + ExactSizeIterator {
-        self.ranked
+        self.ranking
+            .rows()
             .iter()
-            .map(|ranked| (ranked.index, &ranked.version))
+            .map(|row| (row.index, &row.value))
     }
 
     /// The highest version `accept` admits, or among equal versions the
     /// lexically first it admits.
-    pub fn highest(
-        &self,
-        mut accept: impl FnMut(VersionIndex, &Version) -> bool,
-    ) -> Option<VersionIndex> {
-        self.descending()
-            .find(|(index, version)| accept(*index, version))
-            .map(|(index, _)| index)
+    pub fn highest(&self, accept: impl Fn(VersionIndex, &Version) -> bool) -> Option<VersionIndex> {
+        self.ranking.highest(|row| accept(row.index, &row.value)).map(|row| row.index)
     }
 
     /// The lowest version `accept` admits, or among equal versions the
     /// lexically first it admits. `accept` may be asked twice about one
     /// version, so it must answer the same both times.
-    pub fn lowest(
-        &self,
-        mut accept: impl FnMut(VersionIndex, &Version) -> bool,
-    ) -> Option<VersionIndex> {
-        let lowest_rank =
-            self.ranked.iter().rposition(|ranked| accept(ranked.index, &ranked.version))?;
-        let lowest = &self.ranked[lowest_rank];
-        // Equal versions sit together, the lexically first nearest rank `0`.
-        let tie_start = self.ranked[..lowest_rank]
-            .iter()
-            .rposition(|higher| higher.version != lowest.version)
-            .map_or(0, |different| different + 1);
-        let lexically_first = self.ranked[tie_start..lowest_rank]
-            .iter()
-            .find(|tied| accept(tied.index, &tied.version))
-            .unwrap_or(lowest);
-        Some(lexically_first.index)
+    pub fn lowest(&self, accept: impl Fn(VersionIndex, &Version) -> bool) -> Option<VersionIndex> {
+        self.ranking.lowest(|row| accept(row.index, &row.value)).map(|row| row.index)
     }
 }
 

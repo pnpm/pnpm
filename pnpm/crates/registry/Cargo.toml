@@ -14,6 +14,7 @@ repository.workspace = true
 pnpm-diagnostics = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-package-manifest = { workspace = true }
+pnpm-ranking = { workspace = true }
 
 derive_more = { workspace = true }
 node-semver = { workspace = true }

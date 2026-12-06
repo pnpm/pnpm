@@ -6847,6 +6847,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-ranking"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "pnpm-reachability"
 version = "0.0.1"
 dependencies = [
@@ -6881,6 +6890,7 @@ dependencies = [
  "pnpm-http",
  "pnpm-network",
  "pnpm-package-manifest",
+ "pnpm-ranking",
  "pretty_assertions",
  "reqwest",
  "serde",
@@ -7118,6 +7128,7 @@ dependencies = [
  "pnpm-network",
  "pnpm-package-manifest",
  "pnpm-package-name",
+ "pnpm-ranking",
  "pnpm-registry",
  "pnpm-resolving-default-resolver",
  "pnpm-resolving-jsr-specifier-parser",

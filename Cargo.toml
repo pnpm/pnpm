@@ -120,6 +120,7 @@ pnpm-reachability = { path = "pnpm/crates/reachability" }
 pnpm-store-dir = { path = "pnpm/crates/store-dir" }
 pnpm-reporter = { path = "pnpm/crates/reporter" }
 pnpm-patching = { path = "pnpm/crates/patching" }
+pnpm-ranking = { path = "pnpm/crates/ranking" }
 pnpm-real-hoist = { path = "pnpm/crates/real-hoist" }
 pnpm-resolving-default-resolver = { path = "pnpm/crates/resolving-default-resolver", default-features = false }
 pnpm-resolving-deps-resolver = { path = "pnpm/crates/resolving-deps-resolver" }

@@ -13,6 +13,10 @@ use derive_more::{
     AddAssign,
 };
 use pipe_trait::Pipe;
+use pnpm_ranking::{
+    Ranking,
+    Row,
+};
 use pnpm_registry::{
     PackageVersions,
     VersionIndex,
@@ -131,12 +135,9 @@ impl<'meta> PreferredPick<'meta> {
     }
 }
 
-/// A version the packument lists that satisfies the requested range.
-struct ListedCandidate<'meta> {
-    index: VersionIndex,
-    semver: &'meta Version,
-    weight: PreferenceWeight,
-}
+/// A version the packument lists that satisfies the requested range, with
+/// its weight as the payload.
+type ListedCandidate<'meta> = Row<VersionIndex, &'meta Version, PreferenceWeight>;
 
 /// A dist-tag target that satisfies the requested range but that the
 /// packument does not list. A pick can still land on it.
@@ -160,7 +161,7 @@ struct UnlistedCandidate<'meta> {
 /// selector updates every weight in one pass over the parsed versions.
 pub(super) struct PreferenceTable<'meta> {
     versions: &'meta PackageVersions,
-    listed: Vec<ListedCandidate<'meta>>,
+    listed: Ranking<VersionIndex, &'meta Version, PreferenceWeight>,
     unlisted: Vec<UnlistedCandidate<'meta>>,
 }
 
@@ -187,14 +188,8 @@ impl<'meta> PreferenceTable<'meta> {
     fn unweighted(versions: &'meta PackageVersions, range: &Range) -> Self {
         let listed = versions
             .semver_order()
-            .descending()
-            .filter(|(_, semver)| semver.satisfies(range))
-            .map(|(index, semver)| ListedCandidate {
-                index,
-                semver,
-                weight: PreferenceWeight::default(),
-            })
-            .collect();
+            .ranking()
+            .select(|row| row.value.satisfies(range).then(PreferenceWeight::default));
         PreferenceTable { versions, listed, unlisted: Vec::new() }
     }
 
@@ -232,8 +227,9 @@ impl<'meta> PreferenceTable<'meta> {
     /// version satisfies the range.
     pub(super) fn heaviest(&self) -> Option<PreferenceWeight> {
         let listed = self.listed
+            .rows()
             .iter()
-            .map(|candidate| candidate.weight)
+            .map(|candidate| candidate.payload)
             .max();
         let unlisted = self.unlisted
             .iter()
@@ -248,8 +244,7 @@ impl<'meta> PreferenceTable<'meta> {
         match self.versions.index_of(version) {
             Some(index) => {
                 let semver = Version::parse(version).ok()?;
-                self.position_of(index, &semver)
-                    .map(|position| self.listed[position].weight)
+                self.listed.find(&index, &semver).map(|candidate| candidate.payload)
             }
             None => self.unlisted
                 .iter()
@@ -264,12 +259,10 @@ impl<'meta> PreferenceTable<'meta> {
     pub(super) fn highest(
         &self,
         weight: PreferenceWeight,
-        mut accept: impl FnMut(VersionIndex) -> bool,
+        accept: impl Fn(VersionIndex) -> bool,
     ) -> Option<PreferredPick<'meta>> {
-        let listed = self.listed
-            .iter()
-            .filter(|candidate| candidate.weight == weight)
-            .find(|candidate| accept(candidate.index));
+        let listed =
+            self.listed.highest(|candidate| candidate.payload == weight && accept(candidate.index));
         let unlisted = self.unlisted
             .iter()
             .filter(|candidate| candidate.weight == weight)
@@ -284,22 +277,7 @@ impl<'meta> PreferenceTable<'meta> {
     /// The lowest candidate of `weight`, or among equal versions the
     /// lexically first.
     pub(super) fn lowest(&self, weight: PreferenceWeight) -> Option<PreferredPick<'meta>> {
-        let listed = self.listed
-            .iter()
-            .rposition(|candidate| candidate.weight == weight)
-            .map(|position| {
-                let lowest = &self.listed[position];
-                // Equal versions sit together, lexically first at the
-                // lowest position.
-                let tie_start = self.listed[..position]
-                    .iter()
-                    .rposition(|higher| higher.semver != lowest.semver)
-                    .map_or(0, |different| different + 1);
-                self.listed[tie_start..position]
-                    .iter()
-                    .find(|tied| tied.weight == weight)
-                    .unwrap_or(lowest)
-            });
+        let listed = self.listed.lowest(|candidate| candidate.payload == weight);
         let unlisted = self.unlisted
             .iter()
             .filter(|candidate| candidate.weight == weight)
@@ -326,7 +304,7 @@ impl<'meta> PreferenceTable<'meta> {
                 unlisted.map(|candidate| PreferredPick::Unlisted(candidate.version))
             });
         };
-        let unlisted_wins = match unlisted.semver.cmp(listed.semver) {
+        let unlisted_wins = match unlisted.semver.cmp(listed.value) {
             Ordering::Equal => unlisted.version < self.versions.key(listed.index),
             ordering => ordering == wanted,
         };
@@ -337,11 +315,11 @@ impl<'meta> PreferenceTable<'meta> {
     }
 
     fn add_to_range(&mut self, selector_range: &Range, weight: PreferenceWeight) {
-        for candidate in &mut self.listed {
-            if candidate.semver.satisfies(selector_range) {
-                candidate.weight += weight;
+        self.listed.update_payloads(|semver, candidate_weight| {
+            if semver.satisfies(selector_range) {
+                *candidate_weight += weight;
             }
-        }
+        });
     }
 
     /// Add `weight` to the dist-tag target `version`, which may be a
@@ -357,8 +335,8 @@ impl<'meta> PreferenceTable<'meta> {
     /// when it is a candidate.
     fn add_to_listed(&mut self, index: VersionIndex, version: &str, weight: PreferenceWeight) {
         let Ok(semver) = Version::parse(version) else { return };
-        if let Some(position) = self.position_of(index, &semver) {
-            self.listed[position].weight += weight;
+        if let Some(candidate_weight) = self.listed.find_mut(&index, &semver) {
+            *candidate_weight += weight;
         }
     }
 
@@ -374,17 +352,6 @@ impl<'meta> PreferenceTable<'meta> {
         if semver.satisfies(range) {
             self.unlisted.push(UnlistedCandidate { version, semver, weight });
         }
-    }
-
-    /// Where the listed version at `index`, parsed as `semver`, sits among
-    /// the candidates, or `None` when it does not satisfy the range.
-    fn position_of(&self, index: VersionIndex, semver: &Version) -> Option<usize> {
-        let tie_start = self.listed.partition_point(|candidate| candidate.semver > semver);
-        self.listed[tie_start..]
-            .iter()
-            .take_while(|candidate| candidate.semver == semver)
-            .position(|candidate| candidate.index == index)
-            .map(|offset| tie_start + offset)
     }
 }
 
