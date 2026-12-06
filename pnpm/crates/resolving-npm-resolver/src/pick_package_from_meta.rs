@@ -70,6 +70,7 @@ use node_semver::{
     Range,
     Version,
 };
+use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
     Package,
@@ -459,7 +460,8 @@ fn non_deprecated_pick(
     let fallback =
         if opts.version_range == "*" && !semver_satisfies_loose(picked, opts.version_range) {
             // A prerelease `latest` stays on its own release line when it can.
-            let same_release = Version::parse(picked)
+            let same_release = picked
+                .pipe(Version::parse)
                 .ok()
                 .and_then(|picked| {
                     order.highest(|index, version| {

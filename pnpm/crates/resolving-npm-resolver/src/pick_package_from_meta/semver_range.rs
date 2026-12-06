@@ -7,6 +7,7 @@ use super::{
     Version,
     VersionIndex,
 };
+use pipe_trait::Pipe;
 
 /// Process-global cache of parsed [`Range`]s keyed by their source
 /// string. Most installs hit the same handful of ranges thousands of times
@@ -106,7 +107,8 @@ pub(crate) fn satisfying_versions<'versions>(
     versions: &'versions PackageVersions,
     range: &str,
 ) -> impl Iterator<Item = VersionIndex> + 'versions {
-    cached_range(range)
+    range
+        .pipe(cached_range)
         .into_iter()
         .flat_map(move |range| {
             versions

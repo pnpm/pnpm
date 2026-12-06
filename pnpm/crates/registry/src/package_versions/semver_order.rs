@@ -12,6 +12,7 @@ use node_semver::{
     Identifier,
     Version,
 };
+use pipe_trait::Pipe;
 
 /// The position of a version in its [`PackageVersions`], which lists
 /// versions in lexical order of their strings. An index names a version
@@ -21,7 +22,10 @@ pub struct VersionIndex(u32);
 
 impl VersionIndex {
     pub(super) fn from_position(position: usize) -> Self {
-        VersionIndex(u32::try_from(position).expect("a packument lists fewer than 2^32 versions"))
+        position
+            .pipe(u32::try_from)
+            .expect("a packument lists fewer than 2^32 versions")
+            .pipe(VersionIndex)
     }
 
     pub(super) fn position(self) -> usize {
@@ -36,7 +40,10 @@ struct SemverRank(u32);
 
 impl SemverRank {
     fn from_position(position: usize) -> Self {
-        SemverRank(u32::try_from(position).expect("a packument lists fewer than 2^32 versions"))
+        position
+            .pipe(u32::try_from)
+            .expect("a packument lists fewer than 2^32 versions")
+            .pipe(SemverRank)
     }
 
     fn position(self) -> usize {
@@ -149,7 +156,8 @@ impl SemverOrder {
 /// fails. A version in the spelling [`canonical_version`] reads skips the
 /// general parser.
 fn parse_version(key: &str) -> Option<Version> {
-    canonical_version(key).or_else(|| Version::parse(key).ok())
+    key.pipe(canonical_version)
+        .or_else(|| Version::parse(key).ok())
 }
 
 /// `key` read as ASCII `major.minor.patch`, then optionally `-` and the

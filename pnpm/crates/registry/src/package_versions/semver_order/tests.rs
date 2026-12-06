@@ -1,3 +1,4 @@
+use pipe_trait::Pipe;
 use pretty_assertions::assert_eq;
 
 use crate::PackageVersions;
@@ -167,9 +168,12 @@ fn parse_version_agrees_with_the_general_parser_on_random_spellings() {
 }
 
 fn assert_parses_like_the_general_parser(key: &str) {
-    let expected = node_semver::Version::parse(key)
+    let expected = key
+        .pipe(node_semver::Version::parse)
         .ok()
         .map(|version| format!("{version:?}"));
-    let actual = super::parse_version(key).map(|version| format!("{version:?}"));
+    let actual = key
+        .pipe(super::parse_version)
+        .map(|version| format!("{version:?}"));
     assert_eq!(actual, expected, "{key:?}");
 }
