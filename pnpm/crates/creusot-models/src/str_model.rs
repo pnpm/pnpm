@@ -234,7 +234,8 @@ extern_spec! {
 }
 
 /// A string holds at most `isize::MAX` bytes, as the Rust Reference bounds
-/// the size of every value.
+/// the size of every value. No test can reach that size, so nothing checks
+/// this axiom.
 #[trusted]
 #[logic]
 #[ensures(text@.to_bytes().len() <= isize::MAX@)]
