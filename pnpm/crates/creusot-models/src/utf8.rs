@@ -50,7 +50,7 @@ pub fn to_bytes_singleton(character: char) {
 
 /// Every byte of a non-ASCII character's encoding is at least `0x80`, so an
 /// ASCII byte in a string is always a whole character. UTF-8 is defined that
-/// way, and `tests.rs` checks it for every `char`.
+/// way.
 #[trusted]
 #[logic]
 #[ensures(character@ > 127 ==> forall<index> 0 <= index && index < character.to_utf8().len()

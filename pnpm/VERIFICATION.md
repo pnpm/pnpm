@@ -41,7 +41,7 @@ Before pushing a new or changed proof, prove the Coma files it changed as CI doe
 
   `pnpm-creusot-models` proves no code of its own, so its modules follow what each one describes, and its `theorems` holds the verified callers that check its contracts.
 - **Only rustc's lints read a module that exists only under `cfg(creusot)`.** Clippy and Dylint build without that cfg, and `just creusot` fails on rustc's warnings. Apply the repository's other lints to proof code by hand. Import a `creusot_std` item from the module that defines it, such as `creusot_std::logic::Seq`, not through `creusot_std::prelude`, which perfectionist flags in ordinary code. The prelude glob would also replace the `Clone`, `PartialEq` and `Default` derives and `vec!` with Creusot's own.
-- **Calls into the standard library or a third-party crate** need a contract. `creusot-std` covers much of `std`. The rest goes in `pnpm-creusot-models`, whose crate documentation says how each contract is checked against the function it describes.
+- **Calls into the standard library or a third-party crate** need a contract. `creusot-std` covers much of `std`. The rest goes in `pnpm-creusot-models`, whose crate documentation says when to check each contract against the function it describes.
 
 ## Passing a fact between functions
 
