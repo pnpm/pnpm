@@ -235,6 +235,25 @@ fn add_bounded_range_locks_a_version_inside_it() {
     drop((root, anchor)); // cleanup
 }
 
+/// A wildcard after an operator saves and locks what the bare wildcard `*`
+/// does. `node-semver` 2.2.0 panicked on `=*`, `~*` and `~>*`, which made
+/// `pnpm add` exit with status 101, and rejected `^*`.
+#[test]
+fn add_wildcard_after_an_operator_matches_the_bare_wildcard() {
+    let name = "@pnpm.e2e/dep-of-pkg-with-1-dep";
+    let add = |selector: &str| {
+        let (root, dir, anchor) =
+            exec_pnpm_in_temp_cwd(["add", &format!("{name}@{selector}"), "--lockfile-only"]);
+        let saved_and_locked = (prod_spec(&dir, name), locked_version(&dir, name));
+        drop((root, anchor)); // cleanup
+        saved_and_locked
+    };
+    let bare_wildcard = add("*");
+    for selector in ["=*", "~*", "~>*", "^*"] {
+        assert_eq!(add(selector), bare_wildcard, "for {selector:?}");
+    }
+}
+
 /// The specifier the add saves is the one already declared, so only the
 /// picked version can move the lockfile off `100.1.0`.
 #[test]

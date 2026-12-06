@@ -4049,7 +4049,7 @@ dependencies = [
 [[package]]
 name = "node-semver"
 version = "2.2.0"
-source = "git+https://github.com/pnpm/node-semver-rs?rev=3d74d6b7f4de1de2006cf2f7663aac09de65b1f6#3d74d6b7f4de1de2006cf2f7663aac09de65b1f6"
+source = "git+https://github.com/pnpm/node-semver-rs?rev=c0c386fbf906dc85d09afdaae711a6d5bb7bca8b#c0c386fbf906dc85d09afdaae711a6d5bb7bca8b"
 dependencies = [
  "bytecount",
  "miette 7.6.0",
