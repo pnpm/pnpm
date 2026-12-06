@@ -177,3 +177,20 @@ fn decimal_reads_every_u32_and_refuses_larger_values() {
     assert_eq!(super::decimal(b"00000000000000000001"), Some(1));
     assert_eq!(super::decimal(b"4294967296"), None);
 }
+
+/// On every date jiff can hold, the count is one more than on the date
+/// before it, and 1970-01-01 counts zero, so the count agrees with jiff's
+/// calendar on its whole domain.
+#[test]
+fn days_since_unix_epoch_counts_every_date() {
+    assert_eq!(super::days_since_unix_epoch(jiff::civil::date(1970, 1, 1)), 0);
+    let mut date = jiff::civil::Date::MIN;
+    let mut days = super::days_since_unix_epoch(date);
+    while let Ok(next_date) = date.tomorrow() {
+        let next_days = super::days_since_unix_epoch(next_date);
+        assert_eq!(next_days, days + 1, "{next_date}");
+        date = next_date;
+        days = next_days;
+    }
+    assert_eq!(date, jiff::civil::Date::MAX);
+}
