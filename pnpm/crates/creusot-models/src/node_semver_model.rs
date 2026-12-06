@@ -12,6 +12,11 @@
 //!
 //! The contracts of the parsers state the bound on the numbers they accept
 //! and leave out the grammar.
+//!
+//! No test runs these methods. Each contract was checked against
+//! node-semver's source and the running method when it was written. Check
+//! it again when changing it, and when moving node-semver to another
+//! revision.
 
 use creusot_std::{
     logic::{

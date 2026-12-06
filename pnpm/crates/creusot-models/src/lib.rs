@@ -5,9 +5,11 @@
 //! Creusot trusts a contract here: it assumes the postcondition and proves
 //! nothing about the body. These stand in for that proof:
 //!
-//! - `tests.rs` runs each real function on generated inputs and checks the
-//!   postcondition, so a contract that claims more than the function does
-//!   fails a test, and one that no result satisfies cannot pass.
+//! - `tests.rs` runs the real function behind a contract on generated
+//!   inputs and checks the postcondition, so a contract that claims more
+//!   than the function does fails a test, and one that no result satisfies
+//!   cannot pass. A module whose contracts no test runs says so, and says
+//!   what its contracts rest on.
 //! - `theorems.rs` holds verified callers, so a contract too weak to be
 //!   used fails to prove.
 //!

@@ -7,6 +7,10 @@
 //! each type has an opaque logic function instead, such as
 //! [`timestamp_nanos`], and the contracts relate the methods through it.
 //!
+//! No test runs these methods. Each contract was checked against the
+//! running method when it was written. Check it again when changing it, and
+//! when upgrading jiff.
+//!
 //! These contracts leave out the jiff functions that read the system, such
 //! as [`Timestamp::now`] and [`TimeZone::system`](jiff::tz::TimeZone::system),
 //! and the ones that parse or print text. A contract for a parser would
