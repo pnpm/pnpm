@@ -30,7 +30,11 @@ use std::{
 
 /// A pattern that matches a set of characters: the patterns the [`str`]
 /// contracts here are specified for.
-pub trait CharPattern {
+///
+/// The trait is sealed. An impl outside this crate could match other
+/// characters than it reports, and the trusted contracts would then state
+/// what [`str`] does not do.
+pub trait CharPattern: sealed::Sealed {
     #[logic]
     fn matches(self, character: char) -> bool;
 }
@@ -58,8 +62,9 @@ pub fn free_of<Pattern: CharPattern>(text: Seq<char>, pattern: Pattern) -> bool 
 }
 
 /// A pattern that matches one run of characters: the `&str` patterns the
-/// [`str`] contracts here are specified for.
-pub trait TextPattern {
+/// [`str`] contracts here are specified for. The trait is sealed, for the
+/// reason [`CharPattern`] gives.
+pub trait TextPattern: sealed::Sealed {
     /// The characters the pattern matches.
     #[logic]
     fn text(self) -> Seq<char>;
@@ -70,6 +75,18 @@ impl TextPattern for &str {
     fn text(self) -> Seq<char> {
         pearlite! { self@ }
     }
+}
+
+mod sealed {
+    /// The types [`super::CharPattern`] and [`super::TextPattern`] are
+    /// implemented for.
+    pub trait Sealed {}
+
+    impl Sealed for char {}
+
+    impl Sealed for [char; 2] {}
+
+    impl Sealed for &str {}
 }
 
 /// Whether `part` occurs in `text` starting `at` characters in.

@@ -85,6 +85,17 @@ fn nanos_in_duration_range() -> impl Strategy<Value = i128> {
     prop_oneof![anywhere, start, end, zero, between_timestamps]
 }
 
+/// Minutes, dense where their milliseconds overflow an `i64` and around
+/// zero.
+fn minutes_near_overflow() -> impl Strategy<Value = i64> {
+    let (min, max) = (i64::MIN / 60_000, i64::MAX / 60_000);
+    let anywhere = any::<i64>();
+    let start = min - 2..=min + 2;
+    let end = max - 2..=max + 2;
+    let zero = -2_i64..=2;
+    prop_oneof![anywhere, start, end, zero]
+}
+
 fn timestamp_at(nanos: i128) -> Timestamp {
     Timestamp::from_nanosecond(nanos).expect("the strategy yields a timestamp")
 }
@@ -100,7 +111,10 @@ proptest! {
     fn timestamp_from_second_matches_model(second in units_near_timestamp_range(NANOS_PER_SECOND)) {
         let nanos = i128::from(second) * NANOS_PER_SECOND;
         match Timestamp::from_second(second) {
-            Ok(timestamp) => prop_assert_eq!(timestamp.as_nanosecond(), nanos),
+            Ok(timestamp) => {
+                prop_assert!(is_timestamp_nanos(nanos));
+                prop_assert_eq!(timestamp.as_nanosecond(), nanos);
+            }
             Err(_) => prop_assert!(!is_timestamp_nanos(nanos)),
         }
     }
@@ -111,7 +125,10 @@ proptest! {
     ) {
         let nanos = i128::from(millisecond) * NANOS_PER_MILLISECOND;
         match Timestamp::from_millisecond(millisecond) {
-            Ok(timestamp) => prop_assert_eq!(timestamp.as_nanosecond(), nanos),
+            Ok(timestamp) => {
+                prop_assert!(is_timestamp_nanos(nanos));
+                prop_assert_eq!(timestamp.as_nanosecond(), nanos);
+            }
             Err(_) => prop_assert!(!is_timestamp_nanos(nanos)),
         }
     }
@@ -119,7 +136,10 @@ proptest! {
     #[test]
     fn timestamp_from_nanosecond_matches_model(nanos in nanos_near_timestamp_range()) {
         match Timestamp::from_nanosecond(nanos) {
-            Ok(timestamp) => prop_assert_eq!(timestamp.as_nanosecond(), nanos),
+            Ok(timestamp) => {
+                prop_assert!(is_timestamp_nanos(nanos));
+                prop_assert_eq!(timestamp.as_nanosecond(), nanos);
+            }
             Err(_) => prop_assert!(!is_timestamp_nanos(nanos)),
         }
     }
@@ -137,11 +157,17 @@ proptest! {
     fn timestamp_arithmetic_matches_model(nanos in nanos_in_timestamp_range(), offset in nanos_in_duration_range()) {
         let (timestamp, offset_duration) = (timestamp_at(nanos), duration_of(offset));
         match timestamp.checked_add(offset_duration) {
-            Ok(sum) => prop_assert_eq!(sum.as_nanosecond(), nanos + offset),
+            Ok(sum) => {
+                prop_assert!(is_timestamp_nanos(nanos + offset));
+                prop_assert_eq!(sum.as_nanosecond(), nanos + offset);
+            }
             Err(_) => prop_assert!(!is_timestamp_nanos(nanos + offset)),
         }
         match timestamp.checked_sub(offset_duration) {
-            Ok(difference) => prop_assert_eq!(difference.as_nanosecond(), nanos - offset),
+            Ok(difference) => {
+                prop_assert!(is_timestamp_nanos(nanos - offset));
+                prop_assert_eq!(difference.as_nanosecond(), nanos - offset);
+            }
             Err(_) => prop_assert!(!is_timestamp_nanos(nanos - offset)),
         }
     }
@@ -182,6 +208,31 @@ proptest! {
             prop_assert_eq!(duration.abs().as_nanos(), nanos.abs());
         }
     }
+
+    /// [`pnpm_time::unix_millis`] returns what the postcondition of its
+    /// copy in `theorems.rs` states, so a change to the function that the
+    /// copy does not follow fails here.
+    #[test]
+    fn pnpm_time_unix_millis_matches_its_proved_copy(nanos in nanos_in_timestamp_range()) {
+        let millis = pnpm_time::unix_millis(timestamp_at(nanos));
+        prop_assert_eq!(i128::from(millis), nanos.div_euclid(NANOS_PER_MILLISECOND));
+    }
+
+    /// [`pnpm_time::duration_minutes`] returns what the postcondition of its
+    /// copy in `theorems.rs` states, so a change to the function that the
+    /// copy does not follow fails here.
+    #[test]
+    fn pnpm_time_duration_minutes_matches_its_proved_copy(minutes in minutes_near_overflow()) {
+        let millis = i128::from(minutes) * 60_000;
+        let fits = (i128::from(i64::MIN)..=i128::from(i64::MAX)).contains(&millis);
+        match pnpm_time::duration_minutes(minutes) {
+            None => prop_assert!(!fits),
+            Some(duration) => {
+                prop_assert!(fits);
+                prop_assert_eq!(duration.as_nanos(), i128::from(minutes) * 60 * NANOS_PER_SECOND);
+            }
+        }
+    }
 }
 
 /// The ends of the range [`Timestamp`] holds are `jiff_model`'s.
@@ -209,7 +260,7 @@ fn signed_duration_from_mins_and_hours_hold_at_the_edges() {
     }
 }
 
-/// `Date::new` accepts `year`, `month` and `day` exactly when
+/// [`Date::new`] accepts `year`, `month` and `day` exactly when
 /// [`is_date`] holds of them, and the accessors of the date it makes return
 /// them, so the accessors' results satisfy [`is_date`] as `date_exists`
 /// states.
@@ -225,7 +276,7 @@ fn assert_date_new_matches_model(year: i16, month: i8, day: i8) {
     }
 }
 
-/// `Date::new` matches `jiff_model` on every year from -10000 to 10000,
+/// [`Date::new`] matches `jiff_model` on every year from -10000 to 10000,
 /// every month from -1 to 13 and every day from -1 to 32.
 #[test]
 fn date_new_matches_model_on_every_year_month_and_day() {

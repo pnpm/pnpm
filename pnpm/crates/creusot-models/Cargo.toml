@@ -21,6 +21,7 @@ split-first-char = { workspace = true }
 jiff = { workspace = true }
 num_cpus = { workspace = true }
 pipe-trait = { workspace = true }
+pnpm-time = { workspace = true }
 proptest = { workspace = true }
 split-first-char = { workspace = true }
 

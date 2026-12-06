@@ -8,11 +8,12 @@
 //! [`timestamp_nanos`], and the contracts relate the methods through it.
 //! The tests run each method and compare its result with the one the
 //! contract states, computed with the integer methods that read the same
-//! value, such as `Timestamp::as_nanosecond`.
+//! value, such as [`Timestamp::as_nanosecond`].
 //!
 //! These contracts leave out the jiff functions that read the system, such
-//! as `Timestamp::now` and `TimeZone::system`, and the ones that parse or
-//! print text. A contract for a parser would have to state its grammar.
+//! as [`Timestamp::now`] and [`TimeZone::system`](jiff::tz::TimeZone::system),
+//! and the ones that parse or print text. A contract for a parser would
+//! have to state its grammar.
 
 use creusot_std::{
     logic::Int,
@@ -40,14 +41,14 @@ pub fn timestamp_nanos(timestamp: Timestamp) -> Int {
     dead
 }
 
-/// The nanoseconds from the Unix epoch to `Timestamp::MIN`,
+/// The nanoseconds from the Unix epoch to [`Timestamp::MIN`],
 /// -009999-01-02T01:59:59Z.
 #[logic(open)]
 pub fn min_timestamp_nanos() -> Int {
     pearlite! { -377_705_023_201_000_000_000 }
 }
 
-/// The nanoseconds from the Unix epoch to `Timestamp::MAX`,
+/// The nanoseconds from the Unix epoch to [`Timestamp::MAX`],
 /// 9999-12-30T22:00:00.999999999Z.
 #[logic(open)]
 pub fn max_timestamp_nanos() -> Int {
@@ -61,8 +62,8 @@ pub fn is_timestamp_nanos(nanos: Int) -> bool {
     pearlite! { min_timestamp_nanos() <= nanos && nanos <= max_timestamp_nanos() }
 }
 
-/// Every [`Timestamp`] lies from `Timestamp::MIN` to `Timestamp::MAX`. The
-/// tests check it with `Timestamp::as_nanosecond` on both ends and on
+/// Every [`Timestamp`] lies from [`Timestamp::MIN`] to [`Timestamp::MAX`].
+/// The tests check it with [`Timestamp::as_nanosecond`] on both ends and on
 /// generated timestamps.
 #[trusted]
 #[logic]
@@ -79,10 +80,23 @@ pub fn duration_nanos(duration: SignedDuration) -> Int {
 
 /// A duration that jiff adds to a [`Timestamp`]: the arguments the
 /// [`Timestamp`] arithmetic contracts here are specified for.
-pub trait TimestampOffset {
+///
+/// The trait is sealed. An impl outside this crate could convert to one
+/// [`TimestampArithmetic`] and report another length, and the trusted
+/// contracts would then state what jiff does not do.
+pub trait TimestampOffset: sealed::Sealed {
     /// The length of the duration in nanoseconds.
     #[logic]
     fn offset_nanos(self) -> Int;
+}
+
+mod sealed {
+    use jiff::SignedDuration;
+
+    /// The types [`super::TimestampOffset`] is implemented for.
+    pub trait Sealed {}
+
+    impl Sealed for SignedDuration {}
 }
 
 impl TimestampOffset for SignedDuration {
@@ -147,7 +161,7 @@ pub fn is_date(year: Int, month: Int, day: Int) -> bool {
 }
 
 /// Every [`Date`] holds a date that [`is_date`] accepts. The tests check it
-/// with the accessors on every date that `Date::new` accepts.
+/// with the accessors on every date that [`Date::new`] accepts.
 #[trusted]
 #[logic]
 #[ensures(is_date(date_year(date), date_month(date), date_day(date)))]
