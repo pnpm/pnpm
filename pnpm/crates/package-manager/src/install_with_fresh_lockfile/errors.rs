@@ -33,10 +33,10 @@ pub enum InstallWithFreshLockfileError {
     #[diagnostic(transparent)]
     LockfileVerification(#[error(source)] pnpm_lockfile_verification::VerifyError),
 
-    /// The `strictPeerDependencies` check of the resolved graph could not
-    /// run. The orchestrator unwraps it back to the inner error.
+    /// The `strictPeerDependencies` check rejected the resolved graph, or
+    /// could not run. The orchestrator unwraps it back to the inner error.
     #[diagnostic(transparent)]
-    PeerReport(#[error(source)] Box<crate::InstallError>),
+    StrictPeerDependencies(#[error(source)] Box<crate::InstallError>),
 
     #[diagnostic(transparent)]
     InstallPackageFromRegistry(#[error(source)] InstallPackageFromRegistryError),

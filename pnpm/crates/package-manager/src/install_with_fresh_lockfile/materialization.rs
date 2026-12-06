@@ -189,19 +189,15 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.shape.verify_filtered_repair,
         )
         .await?;
-        // A rejected graph is still materialized, and the end-of-install
-        // report fails the run.
-        if let Some(strict_peers) = self.strict_peers
-            && strict_peers
-                .rejects(
+        if let Some(strict_peers) = self.strict_peers {
+            strict_peers
+                .verify::<Reporter>(
                     &built_lockfile,
-                    &mut self.resolved.graph.peer_issue_importer_ids,
+                    &self.resolved.graph.peer_issue_importer_ids,
                     self.install.drivers.config,
                 )
                 .map_err(Box::new)
-                .map_err(InstallWithFreshLockfileError::PeerReport)?
-        {
-            self.install.execution.save_lockfile = false;
+                .map_err(InstallWithFreshLockfileError::StrictPeerDependencies)?;
         }
         match allow_build_policy {
             Some(policy) => self.materialize(built_lockfile, policy).await,

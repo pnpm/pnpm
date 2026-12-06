@@ -187,9 +187,9 @@ fn a_lockfile_only_install_warns_about_peer_dependency_issues() {
 }
 
 /// `strictPeerDependencies` turns the same verdict into
-/// `ERR_PNPM_PEER_DEP_ISSUES`. pnpm fails after the artifacts are
-/// written, so `node_modules` is still there for the user to inspect
-/// while they decide how to answer the hints.
+/// `ERR_PNPM_PEER_DEP_ISSUES`, before the install writes anything. With
+/// no lockfile and no `node_modules` left behind, a retry resolves and
+/// fails again.
 #[test]
 fn strict_peer_dependencies_fails_a_resolving_install() {
     let CommandTempCwd {
@@ -217,14 +217,28 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     assert!(stderr.contains("unmet peer @pnpm.e2e/foo"), "stderr:\n{stderr}");
     assert!(stderr.contains("strictPeerDependencies: false"), "stderr:\n{stderr}");
     assert!(!stderr.contains("autoInstallPeers: true"), "stderr:\n{stderr}");
-    assert!(workspace.join("node_modules").exists(), "the install must still have materialized");
+    assert!(!workspace.join("pnpm-lock.yaml").exists(), "the rejected graph must not be saved");
+    assert!(
+        !workspace.join("node_modules/@pnpm.e2e/foo").exists(),
+        "the rejected graph must not be materialized",
+    );
+
+    let retry = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .without_ambient_pnpm_config()
+        .with_arg("install")
+        .output()
+        .expect("re-run pnpm install");
+    assert!(!retry.status.success(), "the retry must fail too: {retry:?}");
+    assert!(!workspace.join("pnpm-lock.yaml").exists(), "the retry must not save it either");
 
     drop((root, mock_instance));
 }
 
-/// A strict install that fails over peers does not save the lockfile it
-/// resolved. Saving it would let every later install, frozen or not, pass
-/// on a lockfile that already holds the rejected graph.
+/// A strict install that fails over peers leaves the lockfile and the
+/// installed tree as they were. Saving the rejected graph would let every
+/// later install, frozen or not, pass on it.
 #[test]
 fn strict_peer_dependencies_keeps_the_rejected_graph_out_of_the_lockfile() {
     let CommandTempCwd {
@@ -281,6 +295,13 @@ fn strict_peer_dependencies_keeps_the_rejected_graph_out_of_the_lockfile() {
             fs::read_to_string(&lockfile_path).expect("read the lockfile"),
             satisfied_lockfile,
             "`pnpm {args:?}` must leave the lockfile as it was",
+        );
+        let installed_foo =
+            fs::read_to_string(workspace.join("node_modules/@pnpm.e2e/foo/package.json"))
+                .expect("read the installed foo manifest");
+        assert!(
+            installed_foo.contains(r#""100.0.0""#),
+            "`pnpm {args:?}` must leave node_modules as it was: {installed_foo}",
         );
     }
     let output = install(&["install", "--frozen-lockfile"]);

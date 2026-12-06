@@ -920,6 +920,11 @@ fn remote_tarball_peer_of_a_linked_package_uses_the_manifest_version() {
             .with_arg("install")
             .output()
             .expect("run install");
+        // A strict install that fails writes no lockfile for the check to read.
+        pnpm_at(&workspace)
+            .with_args(["install", "--lockfile-only", "--config.strict-peer-dependencies=false"])
+            .assert()
+            .success();
         let check = pnpm_at(&workspace)
             .with_args(["peers", "check"])
             .output()

@@ -4,8 +4,8 @@
 //! resolved ends by applying `peerDependencyRules` to the issues its
 //! resolution left behind, then either failing the install
 //! (`strictPeerDependencies`) or logging them for the reporter. A
-//! strict install that fails this way does not save the wanted
-//! lockfile, so the next resolving install fails the same way. An
+//! [`StrictPeerCheck`] fails a strict install before it writes anything.
+//! An
 //! install that did not resolve (a frozen or up-to-date-lockfile run)
 //! reports nothing, so `pnpm peers check` is what answers for a tree
 //! nobody re-resolved.
@@ -43,6 +43,17 @@ use crate::InstallError;
 /// Report the peer-dependency issues of the lockfile an install just
 /// resolved. `None` (every install that skipped resolution) reports
 /// nothing.
+///
+/// `peer_issue_importer_ids` is the resolution's own verdict: the
+/// importers it left an issue under. Only those are walked, so a
+/// workspace the resolution found clean costs nothing here. The
+/// lockfile stays the report's source; it carries the resolved
+/// versions the resolver's parent chains leave out.
+///
+/// `installed_importer_ids` scopes the verdict to the projects this run
+/// acted on. A `--filter`ed install leaves every unselected importer in
+/// the lockfile untouched, and pnpm reports only on the projects that
+/// took part in the resolution.
 pub(crate) fn report_peer_dependency_issues<Reporter: pnpm_reporter::Reporter>(
     resolved_lockfile: Option<&Lockfile>,
     peer_issue_importer_ids: &HashSet<String>,
@@ -51,14 +62,29 @@ pub(crate) fn report_peer_dependency_issues<Reporter: pnpm_reporter::Reporter>(
     config: &Config,
 ) -> Result<(), InstallError> {
     let Some(lockfile) = resolved_lockfile else { return Ok(()) };
-    let Some(report) = installed_peer_issues(
+    let mut importer_ids: Vec<String> = peer_issue_importer_ids
+        .iter()
+        .filter(|importer_id| {
+            installed_importer_ids.contains(*importer_id)
+                && lockfile.importers.contains_key(*importer_id)
+        })
+        .cloned()
+        .collect();
+    if importer_ids.is_empty() {
+        return Ok(());
+    }
+    importer_ids.sort();
+    let project_manifests = workspace.manifests();
+    let check = ImporterPeerCheck {
         lockfile,
-        peer_issue_importer_ids,
-        installed_importer_ids,
-        workspace,
-        config,
-    )?
-    else {
+        lockfile_dir: workspace.lockfile_dir,
+        workspace_dir: config.workspace_dir.as_deref(),
+        importer_ids: &importer_ids,
+        catalogs: workspace.catalogs,
+        resolve_peers_from_workspace_root: config.resolve_peers_from_workspace_root,
+        project_manifests: &project_manifests,
+    };
+    let Some(report) = peer_issues(check, workspace.sibling_lockfile, config)? else {
         return Ok(());
     };
     if config.strict_peer_dependencies {
@@ -74,8 +100,9 @@ pub(crate) fn report_peer_dependency_issues<Reporter: pnpm_reporter::Reporter>(
 }
 
 /// The `strictPeerDependencies` verdict on a freshly built lockfile,
-/// taken before the install saves it, so a rejected graph never reaches
-/// `pnpm-lock.yaml`.
+/// taken before the install writes anything. A rejected graph then
+/// leaves the lockfile, `node_modules`, and the install state as they
+/// were, so the next resolving install fails the same way.
 #[derive(Clone, Copy)]
 pub(crate) struct StrictPeerCheck<'a> {
     pub(crate) installed_importer_ids: &'a HashSet<String>,
@@ -83,71 +110,22 @@ pub(crate) struct StrictPeerCheck<'a> {
 }
 
 impl StrictPeerCheck<'_> {
-    /// Whether the graph fails the check. A graph that passes leaves the
-    /// end-of-install report nothing to walk, so its importers are cleared.
-    pub(crate) fn rejects(
+    /// [`report_peer_dependency_issues`] under `strictPeerDependencies`:
+    /// fails over any issue and reports nothing otherwise.
+    pub(crate) fn verify<Reporter: pnpm_reporter::Reporter>(
         self,
         lockfile: &Lockfile,
-        peer_issue_importer_ids: &mut HashSet<String>,
+        peer_issue_importer_ids: &HashSet<String>,
         config: &Config,
-    ) -> Result<bool, InstallError> {
-        let issues = installed_peer_issues(
-            lockfile,
+    ) -> Result<(), InstallError> {
+        report_peer_dependency_issues::<Reporter>(
+            Some(lockfile),
             peer_issue_importer_ids,
             self.installed_importer_ids,
             self.workspace,
             config,
-        )?;
-        if issues.is_none() {
-            peer_issue_importer_ids.clear();
-        }
-        Ok(issues.is_some())
+        )
     }
-}
-
-/// The peer-dependency issues of a resolved lockfile that survive
-/// `peerDependencyRules`, without reporting them.
-///
-/// `peer_issue_importer_ids` is the resolution's own verdict: the
-/// importers it left an issue under. Only those are walked, so a
-/// workspace the resolution found clean costs nothing here. The
-/// lockfile stays the report's source; it carries the resolved
-/// versions the resolver's parent chains leave out.
-///
-/// `installed_importer_ids` scopes the verdict to the projects this run
-/// acted on. A `--filter`ed install leaves every unselected importer in
-/// the lockfile untouched, and pnpm reports only on the projects that
-/// took part in the resolution.
-pub(crate) fn installed_peer_issues(
-    lockfile: &Lockfile,
-    peer_issue_importer_ids: &HashSet<String>,
-    installed_importer_ids: &HashSet<String>,
-    workspace: PeerReportWorkspace<'_>,
-    config: &Config,
-) -> Result<Option<PeerIssuesReport>, InstallError> {
-    let mut importer_ids: Vec<String> = peer_issue_importer_ids
-        .iter()
-        .filter(|importer_id| {
-            installed_importer_ids.contains(*importer_id)
-                && lockfile.importers.contains_key(*importer_id)
-        })
-        .cloned()
-        .collect();
-    if importer_ids.is_empty() {
-        return Ok(None);
-    }
-    importer_ids.sort();
-    let project_manifests = workspace.manifests();
-    let check = ImporterPeerCheck {
-        lockfile,
-        lockfile_dir: workspace.lockfile_dir,
-        workspace_dir: config.workspace_dir.as_deref(),
-        importer_ids: &importer_ids,
-        catalogs: workspace.catalogs,
-        resolve_peers_from_workspace_root: config.resolve_peers_from_workspace_root,
-        project_manifests: &project_manifests,
-    };
-    peer_issues(check, workspace.sibling_lockfile, config)
 }
 
 /// [`peer_issues_for_lockfile`], with a linked sibling's own lockfile

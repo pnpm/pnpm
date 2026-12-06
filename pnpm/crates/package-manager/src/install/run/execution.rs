@@ -262,7 +262,7 @@ impl<'a> RunExecution<'a> {
     ) -> MaterializationInputs<'r, 'a> {
         let resolution = self.materialization_resolution(loaded);
         let resolution =
-            self.workspace.strict_peers(resolution, scope, (self.install, self.mode.resolve_only));
+            self.workspace.strict_peers(resolution, scope, self.strict_peer_siblings());
         let early_host_detection = loaded.early_host_detection.take();
         let lockfiles =
             self.workspace.materialization_lockfiles(loaded, lockfiles, (dispatched, verification));

@@ -147,11 +147,32 @@ pub(super) struct ReportInstallCompletionInputs<'a> {
     pub(super) summary: SummaryLog,
     pub(super) ignored_builds: Vec<String>,
     pub(super) verified_file_integrity_baseline: VerifiedFileIntegrity,
+    /// The lockfile this install resolved, or `None` when it skipped
+    /// resolution, which is what decides whether peer-dependency
+    /// issues are reported at all.
+    pub(super) resolved_lockfile: Option<&'a Lockfile>,
+    pub(super) peer_issue_importer_ids: &'a HashSet<String>,
+    pub(super) installed_importer_ids: &'a HashSet<String>,
     pub(super) can_prompt: bool,
 }
 pub(super) fn report_install_completion<Reporter: self::Reporter>(
     inputs: ReportInstallCompletionInputs<'_>,
 ) -> Result<(), InstallError> {
+    // Reported before the summary and before the ignored-builds
+    // failure below, matching where pnpm places the verdict: last in
+    // the install, first among the ways it can still fail.
+    report_peer_dependency_issues::<Reporter>(
+        inputs.resolved_lockfile,
+        inputs.peer_issue_importer_ids,
+        inputs.installed_importer_ids,
+        PeerReportWorkspace {
+            lockfile_dir: inputs.workspace.workspace_root,
+            catalogs: inputs.workspace.catalogs,
+            project_manifests: inputs.workspace.project_manifests,
+            sibling_lockfile: crate::peer_dependency_issues::SiblingLockfile::Installed,
+        },
+        inputs.workspace.config,
+    )?;
     // `pnpm:summary` closes the install and lets the reporter render
     // the accumulated `pnpm:root` events as a "+N -M" block. Must
     // come after `importing_done`.

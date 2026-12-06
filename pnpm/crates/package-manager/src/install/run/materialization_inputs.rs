@@ -39,40 +39,31 @@ impl super::InstallWorkspace<'_> {
         }
     }
 
-    /// Sets [`MaterializationResolution::strict_peers`] when
-    /// `strictPeerDependencies` can fail the run. A dry run writes nothing,
-    /// and a programmatic peer-issue query must not fail over the issues it
-    /// asked for. A resolve-only run reads each linked sibling's wanted
-    /// lockfile.
+    /// Sets [`MaterializationResolution::strict_peers`] for a run that
+    /// [`super::RunExecution::strict_peer_siblings`] lets fail early.
     ///
     /// [`MaterializationResolution::strict_peers`]: crate::install::materialize::MaterializationResolution::strict_peers
     pub(super) fn strict_peers<'r>(
         &'r self,
         mut resolution: crate::install::materialize::MaterializationResolution<'r>,
         scope: &'r InstallScope<'_>,
-        (install, resolve_only): (super::InstallView<'_>, bool),
+        sibling_lockfile: Option<crate::peer_dependency_issues::SiblingLockfile>,
     ) -> crate::install::materialize::MaterializationResolution<'r> {
-        let strict = install.context.config.strict_peer_dependencies
-            && !install.execution.dry_run
-            && resolution.inputs.peer_issues_sink.is_none();
-        resolution.strict_peers = strict.then(|| crate::peer_dependency_issues::StrictPeerCheck {
-            installed_importer_ids: scope.importers.requested_importer_ids
-                .as_ref()
-                .unwrap_or(&scope.importers.real_importer_ids),
-            workspace: crate::peer_dependency_issues::PeerReportWorkspace {
-                lockfile_dir: &self.dirs.workspace_root,
-                catalogs: self.catalog_context_present.then_some(&self.catalogs),
-                project_manifests: scope.declared_manifests().as_slice(),
-                sibling_lockfile: if resolve_only {
-                    crate::peer_dependency_issues::SiblingLockfile::Wanted
-                } else {
-                    crate::peer_dependency_issues::SiblingLockfile::Installed
+        resolution.strict_peers = sibling_lockfile.map(|sibling_lockfile| {
+            crate::peer_dependency_issues::StrictPeerCheck {
+                installed_importer_ids: scope.importers.requested_importer_ids
+                    .as_ref()
+                    .unwrap_or(&scope.importers.real_importer_ids),
+                workspace: crate::peer_dependency_issues::PeerReportWorkspace {
+                    lockfile_dir: &self.dirs.workspace_root,
+                    catalogs: self.catalog_context_present.then_some(&self.catalogs),
+                    project_manifests: scope.declared_manifests().as_slice(),
+                    sibling_lockfile,
                 },
-            },
+            }
         });
         resolution
     }
-
     pub(super) fn materialization_workspace<'r>(
         &'r self,
         (dependency_groups, lockfile_specifier_project_manifests): (
@@ -173,6 +164,29 @@ impl Lockfiles<'_> {
 }
 
 impl super::RunExecution<'_> {
+    /// The sibling lockfiles a strict install checks its peers against
+    /// before it writes anything, or `None` when it must not fail early.
+    /// A dry run writes nothing, and a programmatic peer-issue query must not
+    /// fail over the issues it asked for. A dedicated-lockfile install that
+    /// waits on linked siblings checks them only once they settle, at the end
+    /// of the install.
+    pub(super) fn strict_peer_siblings(
+        &self,
+    ) -> Option<crate::peer_dependency_issues::SiblingLockfile> {
+        let waits_on_siblings = self.owned.projects.dedicated
+            .as_ref()
+            .is_some_and(|dedicated| dedicated.dependencies_installed.is_some());
+        let fails_early = self.install.context.config.strict_peer_dependencies
+            && !self.install.execution.dry_run
+            && self.mode.peer_issues_sink_is_none
+            && !waits_on_siblings;
+        fails_early.then_some(if self.mode.resolve_only {
+            crate::peer_dependency_issues::SiblingLockfile::Wanted
+        } else {
+            crate::peer_dependency_issues::SiblingLockfile::Installed
+        })
+    }
+
     const fn prune_direct_dependencies(&self) -> bool {
         self.options.manifests.prune_direct_dependencies
             || self.install.context.config.prune_direct_dependencies

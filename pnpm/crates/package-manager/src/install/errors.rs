@@ -41,7 +41,7 @@ pub(super) fn map_fresh_lockfile_error(error: InstallWithFreshLockfileError) -> 
         InstallWithFreshLockfileError::LockfileVerification(verify_error) => {
             InstallError::LockfileVerification(verify_error)
         }
-        InstallWithFreshLockfileError::PeerReport(error) => *error,
+        InstallWithFreshLockfileError::StrictPeerDependencies(error) => *error,
         other => InstallError::WithFreshLockfile(other),
     }
 }
@@ -202,11 +202,11 @@ pub enum InstallError {
 
     /// pnpm's `ERR_PNPM_PEER_DEP_ISSUES`: with `strictPeerDependencies`
     /// on, an install whose resolution left unmet peers behind fails
-    /// once the artifacts are written, the same way `IgnoredBuilds`
-    /// does, the tree is installed, and the run reports the verdict on
-    /// it. The wanted lockfile is not saved. `rendered` carries the
-    /// block deferred to the CLI; `None` means the selected reporter has
-    /// already handled it.
+    /// before it writes the lockfile or `node_modules`. A dedicated-lockfile
+    /// install that waits on linked siblings fails once its artifacts are
+    /// written instead, since the siblings it checks against settle only
+    /// then. `rendered` carries the block deferred to the CLI; `None` means
+    /// the selected reporter has already handled it.
     #[display("Unmet peer dependencies")]
     #[diagnostic(code(ERR_PNPM_PEER_DEP_ISSUES))]
     PeerDependencyIssues {
