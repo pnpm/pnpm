@@ -284,6 +284,6 @@ pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool 
 /// Whether `left` and `right` have no intersection, which shows that no
 /// version satisfies both, prereleases included.
 #[ensures(result ==> forall<version: Version> !(admits(*left, version) && admits(*right, version)))]
-pub fn disjoint(left: &Range, right: &Range) -> bool {
+pub fn no_intersection(left: &Range, right: &Range) -> bool {
     left.intersect(right).is_none()
 }
