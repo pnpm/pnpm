@@ -6,9 +6,6 @@
 //! The orphan rule forbids a `View` impl for a jiff type in this crate, so
 //! each type has an opaque logic function instead, such as
 //! [`timestamp_nanos`], and the contracts relate the methods through it.
-//! The tests run each method and compare its result with the one the
-//! contract states, computed with the integer methods that read the same
-//! value, such as [`Timestamp::as_nanosecond`].
 //!
 //! These contracts leave out the jiff functions that read the system, such
 //! as [`Timestamp::now`] and [`TimeZone::system`](jiff::tz::TimeZone::system),
@@ -62,9 +59,9 @@ pub fn is_timestamp_nanos(nanos: Int) -> bool {
     pearlite! { min_timestamp_nanos() <= nanos && nanos <= max_timestamp_nanos() }
 }
 
-/// Every [`Timestamp`] lies from [`Timestamp::MIN`] to [`Timestamp::MAX`].
-/// The tests check it with [`Timestamp::as_nanosecond`] on both ends and on
-/// generated timestamps.
+/// Every [`Timestamp`] lies from [`Timestamp::MIN`] to [`Timestamp::MAX`],
+/// which jiff documents as the minimum and the maximum representable
+/// timestamps.
 #[trusted]
 #[logic]
 #[ensures(is_timestamp_nanos(timestamp_nanos(timestamp)))]
@@ -160,8 +157,9 @@ pub fn is_date(year: Int, month: Int, day: Int) -> bool {
     }
 }
 
-/// Every [`Date`] holds a date that [`is_date`] accepts. The tests check it
-/// with the accessors on every date that [`Date::new`] accepts.
+/// Every [`Date`] holds a date that [`is_date`] accepts, as jiff documents:
+/// each [`Date`] is a valid Gregorian date, and [`Date::year`] returns a
+/// year from -9999 to 9999.
 #[trusted]
 #[logic]
 #[ensures(is_date(date_year(date), date_month(date), date_day(date)))]

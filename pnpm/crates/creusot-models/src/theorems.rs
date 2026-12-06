@@ -177,8 +177,7 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
 }
 
 /// `pnpm_time::unix_millis`: its `expect` never fails, because every
-/// timestamp's milliseconds fit in an `i64`. The tests check
-/// `pnpm_time::unix_millis` against this postcondition.
+/// timestamp's milliseconds fit in an `i64`.
 #[ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000))]
 pub fn unix_millis(timestamp: Timestamp) -> i64 {
     proof_assert! { timestamp_range(timestamp); true };
@@ -187,8 +186,7 @@ pub fn unix_millis(timestamp: Timestamp) -> i64 {
 }
 
 /// `pnpm_time::duration_minutes`: `None` exactly when the milliseconds
-/// overflow an `i64`. The tests check `pnpm_time::duration_minutes` against
-/// this postcondition.
+/// overflow an `i64`.
 #[ensures(match result {
     None => minutes@ * 60_000 < i64::MIN@ || i64::MAX@ < minutes@ * 60_000,
     Some(duration) => i64::MIN@ <= minutes@ * 60_000 && minutes@ * 60_000 <= i64::MAX@

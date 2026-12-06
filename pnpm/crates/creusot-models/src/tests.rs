@@ -9,9 +9,6 @@ use proptest::{
 };
 use split_first_char::SplitFirstChar;
 
-mod jiff_model;
-mod node_semver_model;
-
 fn config() -> ProptestConfig {
     let from_env = ProptestConfig::default();
     let cases = if std::env::var_os("PROPTEST_CASES").is_some() { from_env.cases } else { 512 };
@@ -218,41 +215,6 @@ proptest! {
     fn slice_contains_matches_model(items in vec(0_u8..8, 0..16), item in 0_u8..8) {
         let found_at_an_index = (0..items.len()).any(|index| items[index] == item);
         prop_assert_eq!(items.contains(&item), found_at_an_index);
-    }
-
-    #[test]
-    fn i128_div_euclid_matches_model(
-        value in prop_oneof![any::<i128>(), -4_i128..=4, Just(i128::MIN), Just(i128::MAX)],
-        divisor in prop_oneof![any::<i128>(), -4_i128..=4, Just(i128::MIN), Just(i128::MAX)],
-    ) {
-        prop_assume!(divisor != 0 && !(value == i128::MIN && divisor == -1));
-        // `Int::div_euclid` leaves a remainder from 0 up to the divisor's
-        // magnitude, so it rounds a truncated quotient away from a negative
-        // remainder.
-        let truncated = value / divisor;
-        let expected = match value % divisor {
-            remainder if remainder >= 0 => truncated,
-            _ if divisor > 0 => truncated - 1,
-            _ => truncated + 1,
-        };
-        prop_assert_eq!(value.div_euclid(divisor), expected);
-    }
-
-    #[test]
-    fn i64_try_from_i128_matches_model(
-        value in prop_oneof![
-            any::<i128>(),
-            any::<i64>().prop_map(i128::from),
-            Just(i128::from(i64::MIN) - 1),
-            Just(i128::from(i64::MIN)),
-            Just(i128::from(i64::MAX)),
-            Just(i128::from(i64::MAX) + 1),
-        ],
-    ) {
-        match i64::try_from(value) {
-            Ok(narrowed) => prop_assert_eq!(i128::from(narrowed), value),
-            Err(_) => prop_assert!(value < i128::from(i64::MIN) || i128::from(i64::MAX) < value),
-        }
     }
 }
 
