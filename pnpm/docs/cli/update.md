@@ -34,7 +34,7 @@ Besides moving `pnpm-lock.yaml` to the newly resolved versions, `pnpm update` wr
 * Since v12.25.0, when [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, `--latest` also moves the Rust release that a [toolchain file](../cargo.md#rust-toolchain) pins. Pass `rust` to update only the toolchain, or `!rust` to leave it out. The toolchain counts as a dev dependency, and [`update.ignoreDeps`](../settings/dependency-resolution.md#updateignoredeps) can hold it back.
 * When [`python.enabled`](../python.md#pythonenabled) is `true`, Python dependencies in `pyproject.toml` and `pylock.toml` are updated too. Pass `pypi:<name>` (or `pypi:<requirement>`) to target specific Python distributions.
 
-Recursive and filtered updates include standalone Python and Cargo workspace members. Python name patterns ignore case and treat runs of dots, underscores, and hyphens as one hyphen. Cargo selectors match both the dependency alias and the crate name. So do the patterns in [`update.ignoreDeps`](../settings/dependency-resolution.md#updateignoredeps).
+Recursive and filtered updates include standalone Python and Cargo workspace members. Python name patterns ignore case and treat runs of dots, underscores, and hyphens as one hyphen. Cargo selectors match both the dependency alias and the crate name.
 
 * Since v12.6.0, a dependency whose specifier comes from a [`packageExtensions`](../settings/dependency-resolution.md#packageextensions) entry, a [`readPackage`](../pnpmfile.md#hooks) hook, or an [`override`](../settings/dependency-resolution.md#overrides) is not written to `package.json`. The lockfile keeps that specifier. `pnpm update` and `pnpm audit --fix=update` still move it inside the range.
 

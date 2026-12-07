@@ -305,6 +305,8 @@ Patterns are also supported, so you may ignore any packages from a scope: `@babe
 
 The ignored packages still update when you name them, as in `pnpm update load-json-file`. They stay unchanged when every selector is negated, as in `pnpm update '!webpack'`.
 
+When [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, a pattern also matches Cargo dependencies, by alias or by crate name. An ignored crate and an ignored Rust toolchain (`rust`) stay unchanged even when you name them, as in `pnpm update crate:serde`. Remove them from `ignoreDeps` to update them.
+
 #### update.changeset
 
 * Default: **false**
