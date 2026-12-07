@@ -144,7 +144,8 @@ fn first_control_char_override<'a>(entries: &[(&'a str, &'a str)]) -> Option<&'a
 /// Set `dir`'s `pnpm-workspace.yaml` `audit.ignore` list to `ghsas` (the
 /// complete desired list), creating the file when absent. A legacy
 /// `auditConfig.ignoreGhsas` list is removed. When it was the only list,
-/// its ids move to `audit.ignore` ahead of `ghsas`. Preserves the rest of the
+/// its ids move to `audit.ignore` ahead of `ghsas`. An empty `ghsas` clears
+/// both lists. Preserves the rest of the
 /// document's formatting and writes the file back only when something
 /// changed. Returns the list now saved, which includes any moved legacy ids.
 pub fn set_audit_ignore_ghsas(
