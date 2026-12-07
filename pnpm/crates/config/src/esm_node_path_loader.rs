@@ -15,7 +15,10 @@
 //! entry point with the `commonjs` format, which hands it back to the CJS
 //! loader, as Node.js does without `--import`. Entry points ending in `.js`
 //! or without an extension are left alone, because Node.js may detect
-//! module syntax in them. A `require()` from a module without a filename
+//! module syntax in them. So are entry points in a package whose nearest
+//! `package.json` has `"type": "module"`, because Node.js runs those through
+//! the ESM loader without `--import` too, where an ESM loader such as
+//! `ts-node/esm` handles them. A `require()` from a module without a filename
 //! also has no parent URL. Unless the user adds `--conditions=import`, only
 //! the entry point resolves with the `import` condition, so the hook leaves
 //! such a `require()` to `require.extensions`. Some Node.js versions pass
@@ -33,7 +36,17 @@ use std::{
 
 const RESOLVE_HELPERS: &str = r"const nodePaths = (process.env.NODE_PATH ?? '').split(delimiter).filter(Boolean)
 const isBareSpecifier = (specifier) => !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('#') && !specifier.includes(':')
-const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname))
+const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname)) && !isInModulePackage(fileURLToPath(resolved.url))
+const isInModulePackage = (path) => {
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    try {
+      return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).type === 'module'
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error
+    }
+    if (dirname(dir) === dir) return false
+  }
+}
 const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnknownToEsm(resolved, context) ? { ...resolved, format: 'commonjs' } : resolved";
 
 /// Fallback for Node.js versions that have `module.register()` but not
@@ -48,8 +61,9 @@ const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnkno
 /// `nextResolve` into the object every hook in the chain shares, so the
 /// hook puts the importer's `parentURL` back after the retry for the hooks
 /// that run before it.
-const ASYNC_LOADER_TEMPLATE: &str = r"import { delimiter, extname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+const ASYNC_LOADER_TEMPLATE: &str = r"import { readFileSync } from 'node:fs'
+import { delimiter, dirname, extname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 @HELPERS@
 
 export async function resolve (specifier, context, nextResolve) {
@@ -76,8 +90,9 @@ export async function resolve (specifier, context, nextResolve) {
 
 const REGISTRATION_TEMPLATE: &str = r#"const { register, registerHooks } = await import('node:module')
 if (registerHooks) {
-  const { delimiter, extname } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
+  const { readFileSync } = await import('node:fs')
+  const { delimiter, dirname, extname, join } = await import('node:path')
+  const { fileURLToPath, pathToFileURL } = await import('node:url')
   @HELPERS@
   registerHooks({
     resolve (specifier, context, nextResolve) {

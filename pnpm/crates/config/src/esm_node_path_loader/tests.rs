@@ -181,3 +181,46 @@ export async function resolve (specifier, context, nextResolve) {
     );
     assert_eq!(lines.next(), Some("resolved 1"));
 }
+
+/// An ESM loader such as `ts-node/esm` resolves a `.ts` entry point without
+/// a format and loads it as ESM when the nearest `package.json` has
+/// `"type": "module"`. The hook leaves the format of such an entry point
+/// alone (pnpm/pnpm#18736).
+#[test]
+fn an_entry_point_in_a_module_package_stays_with_the_esm_loader_that_resolved_it() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let root = dir.path();
+    fs::create_dir_all(root.join("src")).expect("create src");
+    fs::write(root.join("package.json"), r#"{ "type": "module" }"#).expect("write package.json");
+    fs::write(
+        root.join("src/index.ts"),
+        "import { greet } from './greet.ts'\nconsole.log(greet())\n",
+    )
+    .expect("write index.ts");
+    fs::write(root.join("src/greet.ts"), "export const greet = () => 'hello'\n")
+        .expect("write greet.ts");
+    fs::write(
+        root.join("ts-loader.mjs"),
+        r"import { readFileSync } from 'node:fs'
+export async function resolve (specifier, context, nextResolve) {
+  if (!specifier.endsWith('.ts')) return nextResolve(specifier, context)
+  return { url: new URL(specifier, context.parentURL ?? import.meta.url).href, shortCircuit: true }
+}
+export async function load (url, context, nextLoad) {
+  if (!url.endsWith('.ts') || context.format != null) return nextLoad(url, context)
+  return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true }
+}
+",
+    )
+    .expect("write ts-loader.mjs");
+
+    let output = Command::new("node")
+        .with_args(["--no-warnings", "--experimental-loader=./ts-loader.mjs", "./src/index.ts"])
+        .with_current_dir(root)
+        .with_env("NODE_OPTIONS", esm_node_path_loader_import_flag())
+        .output()
+        .expect("run node");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+}
