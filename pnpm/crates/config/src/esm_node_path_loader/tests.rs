@@ -28,6 +28,15 @@ fn flag_never_contains_characters_the_node_options_tokenizer_splits_or_unquotes(
     assert!(!flag.contains(|char: char| char.is_whitespace() || r#""'\"#.contains(char)));
 }
 
+/// `cmd.exe` accepts at most 8191 characters in a command line or an
+/// expanded variable. The flag leaves room for the user's own options.
+#[test]
+fn flag_leaves_room_for_user_options_under_the_cmd_exe_limit() {
+    const CMD_EXE_LIMIT: usize = 8191;
+    const ROOM_FOR_USER_OPTIONS: usize = 1024;
+    assert!(esm_node_path_loader_import_flag().len() <= CMD_EXE_LIMIT - ROOM_FOR_USER_OPTIONS);
+}
+
 #[test]
 fn add_returns_just_the_flag_when_node_options_is_empty() {
     let flag = esm_node_path_loader_import_flag();

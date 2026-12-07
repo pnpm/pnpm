@@ -30,6 +30,10 @@
 //! embeds ([`pnpm11/exec/esm-node-path-loader/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/exec/esm-node-path-loader/src/index.ts)), the two must
 //! stay in sync so both CLIs inject the same `NODE_OPTIONS` value.
 
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
 use std::{
     fmt::Write,
     sync::LazyLock,
@@ -43,10 +47,8 @@ const isInModulePackage = (path) => {
     try {
       return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\uFEFF/, '')).type === 'module'
     } catch (error) {
-      // A manifest the hook cannot read or parse leaves the entry point to the commonjs rule.
-      if (error?.code !== 'ENOENT') return false
+      if (error?.code !== 'ENOENT' || dirname(dir) === dir) return false
     }
-    if (dirname(dir) === dir) return false
   }
   return false
 }
@@ -120,7 +122,7 @@ if (registerHooks) {
     },
   })
 } else if (register) {
-  register("data:text/javascript,@ASYNC_LOADER@")
+  register("data:text/javascript;base64,@ASYNC_LOADER@")
 }
 "#;
 
@@ -129,14 +131,16 @@ if (registerHooks) {
 /// Node.js process to load it, and it stays valid no matter which project or
 /// pnpm version spawned the child. The hook is installed even when
 /// `NODE_PATH` is empty, because the flag alone already sends the entry
-/// point through the ESM loader.
+/// point through the ESM loader. The nested hooks module is base64-encoded:
+/// percent-encoding it a second time would push the flag past the 8191
+/// characters `cmd.exe` accepts in a command line or an expanded variable.
 #[must_use]
 pub fn esm_node_path_loader_import_flag() -> &'static str {
     static FLAG: LazyLock<String> = LazyLock::new(|| {
         let async_loader = ASYNC_LOADER_TEMPLATE.replace("@HELPERS@", RESOLVE_HELPERS);
         let registration = REGISTRATION_TEMPLATE
             .replace("@HELPERS@", &RESOLVE_HELPERS.replace('\n', "\n  "))
-            .replace("@ASYNC_LOADER@", &strict_uri_encode(&async_loader));
+            .replace("@ASYNC_LOADER@", &BASE64.encode(async_loader));
         format!("--import=data:text/javascript,{}", strict_uri_encode(&registration))
     });
     &FLAG
