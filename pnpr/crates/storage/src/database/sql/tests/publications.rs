@@ -14,6 +14,7 @@ use crate::{
         ArtifactMember,
         BatchDocument,
         PublicationCommit,
+        PublicationEvidence,
         PublicationRequest,
         PublishNotes,
         ReleaseRecords,
@@ -59,6 +60,7 @@ fn request(digest: &str, name: Option<&str>) -> PublicationRequest {
         idempotency_key: format!("request:{digest}"),
         request_digest: digest.to_string(),
         name: name.map(str::to_string),
+        evidence: None,
     }
 }
 
@@ -606,6 +608,56 @@ async fn a_publication_without_a_request_records_its_publisher(db: Db) {
     assert_eq!(publication.publisher.as_deref(), Some("carol"));
 }
 
+async fn publication_evidence_is_recorded_with_the_publication(db: Db) {
+    let storage = storage(&db);
+    let database = storage.sql_database();
+    let mut request = request("one", Some("v1"));
+    request.evidence = Some(PublicationEvidence {
+        principal_kind: "oidc-workload".to_string(),
+        workload: Some(
+            json!({
+                "issuer": "https://ci.example",
+                "subject": "repo:acme/widget:ref:refs/heads/main",
+                "claims": { "repository": "acme/widget" },
+            })
+            .to_string(),
+        ),
+        staged: true,
+        approver: Some("alice".to_string()),
+    });
+    commit(database, vec![document("core", &packument("core", &["1.0.0"]))], request)
+        .await
+        .unwrap();
+    let publication = database
+        .initial_publication(&npm("core"), "acme", "1.0.0")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(publication.principal_kind.as_deref(), Some("oidc-workload"));
+    let workload: Value = serde_json::from_str(publication.workload.as_deref().unwrap()).unwrap();
+    assert_eq!(workload["issuer"], "https://ci.example");
+    assert_eq!(workload["claims"]["repository"], "acme/widget");
+    assert!(publication.staged);
+    assert_eq!(publication.approver.as_deref(), Some("alice"));
+
+    // A publication committed without a request records no evidence.
+    let mut plain = document("plain", &packument("plain", &["1.0.0"]));
+    plain.principal = Some("carol".to_string());
+    database
+        .commit_publication("acme", vec![plain], Vec::new(), PublishNotes::default(), None)
+        .await
+        .unwrap();
+    let publication = database
+        .initial_publication(&npm("plain"), "acme", "1.0.0")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(publication.principal_kind, None);
+    assert_eq!(publication.workload, None);
+    assert!(!publication.staged);
+    assert_eq!(publication.approver, None);
+}
+
 async fn a_publication_cannot_bring_back_a_removed_version(db: Db) {
     let storage = storage(&db);
     let database = storage.sql_database();
@@ -752,6 +804,7 @@ conformance! {
     publications_are_found_by_id_name_and_member,
     a_version_written_outside_a_publish_request_gets_a_publication,
     a_publication_without_a_request_records_its_publisher,
+    publication_evidence_is_recorded_with_the_publication,
     a_publication_cannot_bring_back_a_removed_version,
     competing_publications_of_one_version_commit_once,
 }

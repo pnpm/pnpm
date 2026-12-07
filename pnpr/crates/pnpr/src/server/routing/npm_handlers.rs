@@ -1,5 +1,7 @@
 use pnpr_policy::Identity;
 
+use crate::server::Credential;
+
 use super::{
     Action,
     AppState,
@@ -227,6 +229,7 @@ async fn collect_publish_body(
 pub(super) async fn put_package(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
+    credential: Option<axum::Extension<Credential>>,
     TargetRegistry(registry): TargetRegistry,
     Path(path): Path<NamePath>,
     body: axum::body::Body,
@@ -240,7 +243,15 @@ pub(super) async fn put_package(
         Ok(bytes) => bytes,
         Err(response) => return response,
     };
-    publish_package(&state, &identity, registry.as_deref(), &path.name, body_bytes).await
+    publish_package(
+        &state,
+        &identity,
+        credential.as_deref(),
+        registry.as_deref(),
+        &path.name,
+        body_bytes,
+    )
+    .await
 }
 
 /// `PUT {base}/@{scope}/{pkg}`: publish a scoped package. A first segment
@@ -248,6 +259,7 @@ pub(super) async fn put_package(
 pub(super) async fn put_scoped_package(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
+    credential: Option<axum::Extension<Credential>>,
     TargetRegistry(registry): TargetRegistry,
     Path(path): Path<TwoSegments>,
     body: axum::body::Body,
@@ -266,7 +278,15 @@ pub(super) async fn put_scoped_package(
         Ok(bytes) => bytes,
         Err(response) => return response,
     };
-    publish_package(&state, &identity, registry.as_deref(), &full, body_bytes).await
+    publish_package(
+        &state,
+        &identity,
+        credential.as_deref(),
+        registry.as_deref(),
+        &full,
+        body_bytes,
+    )
+    .await
 }
 
 /// `PUT {base}/{pkg}/-rev/{rev}`: the full mutated packument, which is how

@@ -283,6 +283,7 @@ use self::{
         Action,
         AuthedCaller,
         AuthorizationDecision,
+        Credential,
         Ownership,
         allows_with_ownership,
         authenticate,

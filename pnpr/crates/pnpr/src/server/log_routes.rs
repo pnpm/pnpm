@@ -48,8 +48,11 @@ use pnpm_release_record::{
     AcceptancePredicate,
     Envelope,
     PredicateType,
+    PrincipalKind,
+    PublicationPredicate,
     Statement,
     StoredRecord,
+    Workload,
 };
 use pnpm_transparency_log::TilePath;
 use pnpr_package_name::CanonicalPackageName;
@@ -220,10 +223,11 @@ async fn record_evidence(
 }
 
 /// The statements the registry signs about a logged record: that it
-/// accepted the record under its profile. Each is signed when it is read,
-/// from the record the metadata store accepted, with the current statement
-/// key. Ed25519 signatures are deterministic, so the same key signs the same
-/// envelope every time, and a new key re-signs every statement.
+/// accepted the record under its profile, and how the version was published.
+/// Each is signed when it is read, from the record the metadata store
+/// accepted and the publication that introduced it, with the current
+/// statement key. Ed25519 signatures are deterministic, so the same key signs
+/// the same envelope every time, and a new key re-signs every statement.
 /// `None` when the record cannot be read although its log entry was: its
 /// version was removed meanwhile, or the read came from a replica behind
 /// the one the entry came from.
@@ -247,9 +251,77 @@ async fn registry_statements(
     }
     let predicate = AcceptancePredicate { interpretation: record.key().profile.clone() };
     let predicate = serde_json::to_value(predicate)?;
-    let statement = Statement::about(&record, PredicateType::Acceptance, predicate)
+    let acceptance = Statement::about(&record, PredicateType::Acceptance, predicate)
         .map_err(|err| invalid(&err))?;
-    Ok(Some(vec![statement.sign(&[key])]))
+    let mut statements = vec![acceptance.sign(&[key])];
+    if let Some(publication) = publication_statement(state, logged, &record, key).await? {
+        statements.push(publication);
+    }
+    Ok(Some(statements))
+}
+
+/// The publication statement the registry signs about a logged record: the
+/// record's introducing publication and how its principal authenticated. A
+/// publication recorded before that evidence existed gets no statement, so
+/// its evidence carries the acceptance alone. `Ok(None)` for the same reason
+/// when the version has no introducing publication.
+async fn publication_statement(
+    state: &AppState,
+    logged: &LoggedRecord,
+    record: &StoredRecord,
+    key: &pnpm_transparency_log::NoteSigner,
+) -> pnpr_error::Result<Option<Envelope>> {
+    let database = state.inner.storage.sql_database();
+    let Some(publication) =
+        database.initial_publication(&logged.name, &logged.namespace, &logged.version).await?
+    else {
+        return Ok(None);
+    };
+    let invalid = |err: &dyn std::fmt::Display| pnpr_error::RegistryError::Internal {
+        reason: format!("the record's publication cannot be stated: {err}"),
+    };
+    let Some(principal_kind) =
+        publication.principal_kind.as_deref().and_then(PrincipalKind::from_spelling)
+    else {
+        return Ok(None);
+    };
+    let workload: Option<Workload> = publication.workload
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?;
+    let mut fields = serde_json::Map::new();
+    fields.insert("id".into(), serde_json::json!(publication.id));
+    fields.insert("namespace".into(), serde_json::json!(publication.namespace));
+    if let Some(name) = &publication.name {
+        fields.insert("name".into(), serde_json::json!(name));
+    }
+    if let Some(publisher) = &publication.publisher {
+        fields.insert("publisher".into(), serde_json::json!(publisher));
+    }
+    fields.insert("committedAt".into(), serde_json::json!(publication.committed_at));
+    let members: Vec<serde_json::Value> = publication.members
+        .iter()
+        .map(|member| {
+            serde_json::json!({
+                "ecosystem": member.ecosystem.as_str(),
+                "name": member.name,
+                "version": member.version,
+                "artifact": member.artifact,
+            })
+        })
+        .collect();
+    fields.insert("members".into(), serde_json::Value::Array(members));
+    let predicate = PublicationPredicate {
+        principal_kind,
+        workload,
+        staged: publication.staged,
+        approver: publication.approver,
+        publication: fields,
+    };
+    let predicate = serde_json::to_value(predicate)?;
+    let statement = Statement::about(record, PredicateType::Publication, predicate)
+        .map_err(|err| invalid(&err))?;
+    Ok(Some(statement.sign(&[key])))
 }
 
 /// A logged release record of a hosted version.

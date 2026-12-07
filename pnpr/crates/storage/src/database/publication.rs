@@ -44,7 +44,25 @@ pub struct ArtifactMember {
     pub artifact: String,
 }
 
-/// Who sent a publication request, and what identifies it for a retry.
+/// How a publication's principal authenticated, recorded with the
+/// publication and reported by its publication statement. A publication
+/// recorded before this evidence existed has none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicationEvidence {
+    /// The principal kind, as `PrincipalKind` spells it in kebab-case:
+    /// `user-token`, `interactive-session`, or `oidc-workload`.
+    pub principal_kind: String,
+    /// The OIDC workload's issuer, subject, and matched claims as JSON, for
+    /// an `oidc-workload` publication.
+    pub workload: Option<String>,
+    /// Whether the version was staged before it was released.
+    pub staged: bool,
+    /// The principal that approved a staged version.
+    pub approver: Option<String>,
+}
+
+/// Who sent a publication request, what identifies it for a retry, and how
+/// the principal authenticated.
 #[derive(Debug, Clone)]
 pub struct PublicationRequest {
     /// The stable principal that sent it.
@@ -56,6 +74,8 @@ pub struct PublicationRequest {
     pub request_digest: String,
     /// The name the publisher gave the publication.
     pub name: Option<String>,
+    /// How the principal authenticated, when the request records it.
+    pub evidence: Option<PublicationEvidence>,
 }
 
 /// What a committed request produced, as recorded for its retries.
@@ -87,4 +107,13 @@ pub struct Publication {
     pub publisher: Option<String>,
     pub committed_at: String,
     pub members: Vec<ArtifactMember>,
+    /// How the publisher authenticated; `None` for a publication recorded
+    /// before this evidence existed.
+    pub principal_kind: Option<String>,
+    /// The OIDC workload that published, as JSON, when it did.
+    pub workload: Option<String>,
+    /// Whether the version was staged before it was released.
+    pub staged: bool,
+    /// The principal that approved a staged version.
+    pub approver: Option<String>,
 }

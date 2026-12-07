@@ -201,3 +201,61 @@ mod fence;
 mod names;
 
 mod owners;
+
+#[test]
+fn a_publish_request_records_the_callers_credential() {
+    use super::atomic::{
+        publication_request,
+        staged_approval_request,
+    };
+    use crate::server::Credential;
+    use pnpm_release_record::Workload;
+
+    let identity = Identity::user("alice");
+    let name = CanonicalPackageName::parse("pkg", Ecosystem::Npm).unwrap();
+    let body = json!({ "name": "pkg" });
+
+    let request =
+        publication_request(&identity, Some(&Credential::Token), &body, None, None, Some(&name))
+            .unwrap();
+    let evidence = request.evidence.unwrap();
+    assert_eq!(evidence.principal_kind, "user-token");
+    assert_eq!(evidence.workload, None);
+    assert!(!evidence.staged);
+    assert_eq!(evidence.approver, None);
+
+    let workload = Workload {
+        issuer: "https://ci.example".to_string(),
+        subject: "repo:acme/pkg:ref:refs/heads/main".to_string(),
+        claims: serde_json::Map::from_iter([("repository".to_string(), json!("acme/pkg"))]),
+    };
+    let request = publication_request(
+        &identity,
+        Some(&Credential::Workload(workload.clone())),
+        &body,
+        Some("key"),
+        Some("v1"),
+        Some(&name),
+    )
+    .unwrap();
+    let evidence = request.evidence.unwrap();
+    assert_eq!(evidence.principal_kind, "oidc-workload");
+    let stored: Workload = serde_json::from_str(evidence.workload.as_deref().unwrap()).unwrap();
+    assert_eq!(stored.issuer, "https://ci.example");
+    assert_eq!(stored.claims["repository"], "acme/pkg");
+
+    // An approval of a staged publish records the approver and the staging.
+    let request =
+        staged_approval_request(&identity, Some(&Credential::Session), &body, "stage-1", &name)
+            .unwrap();
+    assert_eq!(request.idempotency_key, "stage:stage-1");
+    let evidence = request.evidence.unwrap();
+    assert_eq!(evidence.principal_kind, "interactive-session");
+    assert!(evidence.staged);
+    assert_eq!(evidence.approver.as_deref(), Some("alice"));
+
+    // No credential, no stable principal: no request at all.
+    assert!(
+        publication_request(&Identity::Anonymous, None, &body, None, None, Some(&name)).is_none()
+    );
+}

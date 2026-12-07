@@ -18,6 +18,7 @@
 use super::{
     AppState,
     AuthedCaller,
+    Credential,
     Identity,
     cargo::{
         CratePublication,
@@ -98,10 +99,16 @@ pub(super) async fn serve_ecosystem_publish(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
     workload: Option<Extension<WorkloadScope>>,
+    credential: Option<Extension<Credential>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let caller = BatchCaller { identity: &identity, workload: workload.as_deref(), registry: None };
+    let caller = BatchCaller {
+        identity: &identity,
+        workload: workload.as_deref(),
+        credential: credential.as_deref(),
+        registry: None,
+    };
     serve(&state, caller, &headers, body).await
 }
 
@@ -112,6 +119,7 @@ pub(super) async fn serve_registry_publish(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
     workload: Option<Extension<WorkloadScope>>,
+    credential: Option<Extension<Credential>>,
     Path(registry): Path<String>,
     headers: HeaderMap,
     body: Bytes,
@@ -119,6 +127,7 @@ pub(super) async fn serve_registry_publish(
     let caller = BatchCaller {
         identity: &identity,
         workload: workload.as_deref(),
+        credential: credential.as_deref(),
         registry: Some(&registry),
     };
     serve(&state, caller, &headers, body).await
@@ -149,6 +158,8 @@ struct BatchCaller<'a> {
     /// Set for workload credentials, which publish only the workload's
     /// packages.
     workload: Option<&'a WorkloadScope>,
+    /// How the caller authenticated, recorded with its publication.
+    credential: Option<&'a Credential>,
     /// The named npm registry the request addresses; `None` routes each
     /// npm entry through the default target.
     registry: Option<&'a str>,
@@ -252,7 +263,7 @@ async fn publish_batch(
     let mut incoming: Value = serde_json::from_slice(&body).map_err(|err| malformed_body(&err))?;
     drop(body);
     let name = publication_name(&incoming)?;
-    let request = publication_request(identity, &incoming, key, name, None);
+    let request = publication_request(identity, caller.credential, &incoming, key, name, None);
     let mut packages = take_packages(&mut incoming)?;
     let notes = batch_notes(&mut incoming, &mut packages)?;
     let validated = validate_batch_entries(state, caller, packages).await?;

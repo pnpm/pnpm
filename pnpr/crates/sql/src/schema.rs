@@ -46,7 +46,7 @@ pub(crate) fn retry_delay(attempt: u32) -> Duration {
 }
 
 /// The latest schema version this pnpr creates and reads (`STEPS.len()`).
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// The table recording each applied migration step (`1..=SCHEMA_VERSION`).
 pub const MARKER: &str = "schema_migrations";
@@ -101,10 +101,21 @@ const MAVEN: DialectSql = DialectSql {
     mysql: include_str!("schema/maven.mysql.sql"),
 };
 
+const PUBLICATIONS_EVIDENCE: DialectSql = DialectSql {
+    sqlite: include_str!("schema/publications_evidence.sqlite.sql"),
+    postgres: include_str!("schema/publications_evidence.postgres.sql"),
+    mysql: include_str!("schema/publications_evidence.mysql.sql"),
+};
+
 /// The `SQLite` statements of every step, so a cache of databases can tell a
 /// layout that changed under one version apart.
-pub const SQLITE_STATEMENTS: &[&str] =
-    &[TABLES.sqlite, STARS.sqlite, SESSIONS.sqlite, MAVEN.sqlite];
+pub const SQLITE_STATEMENTS: &[&str] = &[
+    TABLES.sqlite,
+    STARS.sqlite,
+    SESSIONS.sqlite,
+    MAVEN.sqlite,
+    PUBLICATIONS_EVIDENCE.sqlite,
+];
 
 /// One forward-only migration step.
 ///
@@ -115,7 +126,7 @@ pub const SQLITE_STATEMENTS: &[&str] =
 pub type Step = fn(&dyn Connection) -> Result<()>;
 
 /// Every numbered migration step in order (`1..=SCHEMA_VERSION`).
-pub const STEPS: &[Step] = &[step_1, step_2, step_3, step_4];
+pub const STEPS: &[Step] = &[step_1, step_2, step_3, step_4, step_5];
 
 const _: () = assert!(
     SCHEMA_VERSION > 0 && STEPS.len() == SCHEMA_VERSION.cast_unsigned() as usize,
@@ -137,6 +148,13 @@ fn step_3(connection: &dyn Connection) -> Result<()> {
 
 fn step_4(connection: &dyn Connection) -> Result<()> {
     execute_schema(connection, &MAVEN)
+}
+
+/// Step 5: the publication evidence a publication statement reports — how its
+/// principal authenticated, the workload if it was one, and whether the
+/// version was staged and who approved it.
+fn step_5(connection: &dyn Connection) -> Result<()> {
+    execute_schema(connection, &PUBLICATIONS_EVIDENCE)
 }
 
 fn execute_schema(connection: &dyn Connection, script: &DialectSql) -> Result<()> {

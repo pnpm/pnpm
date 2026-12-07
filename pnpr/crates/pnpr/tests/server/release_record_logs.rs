@@ -203,18 +203,33 @@ async fn a_record_is_proven_by_its_evidence() {
         let index = evidence["inclusion"]["index"].as_u64().unwrap();
         verify_inclusion(&proof, &tree_head, index, &entry).unwrap();
         let statements = evidence["statements"].as_array().unwrap();
-        assert_eq!(statements.len(), 1);
-        let envelope: Envelope = serde_json::from_value(statements[0].clone()).unwrap();
+        assert_eq!(statements.len(), 2);
         let keys = KeySet::new(vec![statement_signer().verifier_key().clone()], 1).unwrap();
         let stored = StoredRecord::parse(record.clone()).unwrap();
+        let acceptance: Envelope = serde_json::from_value(statements[0].clone()).unwrap();
         let statement =
-            verify_statement(&envelope, &keys, &stored, PredicateType::Acceptance).unwrap();
+            verify_statement(&acceptance, &keys, &stored, PredicateType::Acceptance).unwrap();
         assert_eq!(statement.predicate["interpretation"], "npm-install-manifest/1");
-        signed.push(envelope);
+        // The publish went through with a user token, so the publication
+        // statement says so, beside the introducing publication's fields.
+        let publication: Envelope = serde_json::from_value(statements[1].clone()).unwrap();
+        let statement =
+            verify_statement(&publication, &keys, &stored, PredicateType::Publication).unwrap();
+        assert_eq!(statement.predicate["principalKind"], "user-token");
+        assert_eq!(statement.predicate["staged"], false);
+        assert!(statement.predicate.get("workload").is_none());
+        assert!(statement.predicate.get("approver").is_none());
+        // The introducing publication's fields are flattened into the predicate.
+        assert!(statement.predicate["publisher"].is_string());
+        assert!(statement.predicate["id"].is_u64());
+        assert!(statement.predicate["committedAt"].is_string());
+        assert!(statement.predicate["members"].is_array());
+        signed.push((acceptance, publication));
     }
     // A statement is signed again on every read, and the same key signs the
     // same envelope.
-    assert_eq!(signed[0], signed[1]);
+    assert_eq!(signed[0].0, signed[1].0);
+    assert_eq!(signed[0].1, signed[1].1);
     for missing in [
         "/npm/@acme%2Fwidget/1.0.0+r1/evidence",
         "/npm/@acme%2Fwidget/2.0.0+r0/evidence",

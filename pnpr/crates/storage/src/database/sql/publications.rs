@@ -253,12 +253,25 @@ fn insert_publication(
             reason: format!("a publication named {name} already exists"),
         });
     }
+    let evidence = request.and_then(|request| request.evidence.as_ref());
+    let staged = evidence.is_some_and(|evidence| evidence.staged);
     batch
         .transaction()
         .execute(
-            "INSERT INTO publications (namespace, id, name, principal, committed_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![batch.namespace(), id, name, principal, now_millis()],
+            "INSERT INTO publications (namespace, id, name, principal, committed_at,
+                                       principal_kind, workload, staged, approver)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                batch.namespace(),
+                id,
+                name,
+                principal,
+                now_millis(),
+                evidence.map(|evidence| evidence.principal_kind.as_str()),
+                evidence.and_then(|evidence| evidence.workload.as_deref()),
+                i64::from(staged),
+                evidence.and_then(|evidence| evidence.approver.as_deref()),
+            ],
         )?;
     for member in members {
         batch
@@ -295,7 +308,8 @@ pub(super) fn publication(
     let (by_id, by_name) =
         if decimal { (id_or_name.parse::<i64>().ok(), None) } else { (None, Some(id_or_name)) };
     let row = connection.query_optional(
-        "SELECT id, name, principal, committed_at FROM publications
+        "SELECT id, name, principal, committed_at, principal_kind, workload, staged, approver
+         FROM publications
          WHERE namespace = ?1 AND (id = ?2 OR name = ?3)",
         params![namespace, by_id, by_name],
     )?;
@@ -307,6 +321,10 @@ pub(super) fn publication(
         publisher: row.get(2)?,
         committed_at: iso_from_unix_millis(row.get(3)?),
         members: Vec::new(),
+        principal_kind: row.get(4)?,
+        workload: row.get(5)?,
+        staged: row.get::<i64>(6)? != 0,
+        approver: row.get(7)?,
     };
     with_members(connection, publication).map(Some)
 }

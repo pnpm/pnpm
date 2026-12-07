@@ -9,6 +9,7 @@ pub(super) use atomic::{
     publish_committed_response,
     replayed_outcome,
     single_namespace,
+    staged_approval_request,
 };
 pub(super) use attachments::{
     AttachmentKind,
@@ -74,6 +75,7 @@ use pnpr_storage::{
 use super::{
     Action,
     AppState,
+    Credential,
     HostedGate,
     Ownership,
     RegistrySource,
@@ -245,12 +247,13 @@ pub(super) fn registry_visible_to_caller(
 pub(super) async fn publish_package(
     state: &AppState,
     identity: &Identity,
+    credential: Option<&Credential>,
     registry: Option<&str>,
     raw_name: &str,
     body: axum::body::Bytes,
 ) -> Response {
     retry::retry_reclaimed(&state.inner.locks.publish_replays, body, |body| {
-        publish_attempt(state, identity, registry, raw_name, body)
+        publish_attempt(state, identity, credential, registry, raw_name, body)
     })
     .await
     .unwrap_or_else(IntoResponse::into_response)
@@ -259,6 +262,7 @@ pub(super) async fn publish_package(
 async fn publish_attempt(
     state: &AppState,
     identity: &Identity,
+    credential: Option<&Credential>,
     registry: Option<&str>,
     raw_name: &str,
     body: axum::body::Bytes,
@@ -267,7 +271,7 @@ async fn publish_attempt(
     let mut incoming: Value = parse_json_body(&body)?;
     drop(body);
     check_body_name(&name, &incoming)?;
-    let request = publication_request(identity, &incoming, None, None, Some(&name));
+    let request = publication_request(identity, credential, &incoming, None, None, Some(&name));
     let notes = single_publish_notes(&mut incoming)?;
     let (validated, target) =
         validate_publish_doc(state, identity, registry, name, incoming).await?;
