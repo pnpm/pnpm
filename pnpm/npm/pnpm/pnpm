@@ -13,7 +13,7 @@
 # Something has to retry this file under a shell, because the kernel answers
 # ENOEXEC for it. A bin shim and a shell both do, and so does glibc's `execvp`.
 # Apple's libc does not, so on macOS a program that spawns this path itself gets
-# ENOEXEC; Windows has neither and cannot reach it at all.
+# ENOEXEC. Windows has neither, so its bin shims reach ./pnpm.cmd instead.
 if ! command -v node > /dev/null 2>&1; then
   echo "pnpm's native binary was not installed, and there is no Node.js to run pnpm without it." >&2
   echo "Reinstall pnpm with build scripts enabled (allow-list pnpm's build under pnpm or Bun, or drop --ignore-scripts)." >&2

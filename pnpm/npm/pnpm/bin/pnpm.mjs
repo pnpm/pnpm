@@ -3,10 +3,10 @@
 // `./bin/pnpx.mjs` for every pnpm >=11 (see its `config.json`) and loads them
 // into its own Node.js process, which a native executable cannot be loaded into.
 //
-// The `pnpm` placeholder bin runs it too, on Unix, when the install script that
-// replaces it with the native binary did not (build scripts blocked). An
-// ordinary `npm install -g pnpm` never pays for a Node.js startup:
-// `package.json#bin` points at the native binary.
+// The `pnpm` placeholder bin, and `pnpm.cmd` on Windows, run it too when the
+// install script that replaces the placeholder with the native binary did not
+// (build scripts blocked). An ordinary `npm install -g pnpm` never pays for a
+// Node.js startup: `package.json#bin` points at the native binary.
 //
 // Corepack installs no dependencies and runs no lifecycle scripts, so the
 // `@pnpm/exe.<target>` package that carries the binary is absent and
