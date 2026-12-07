@@ -230,7 +230,9 @@ where
     Sys: FsReadHead + FsEnsureExecutableBits,
 {
     cache.ensure_target_executable_once::<Sys>(spec.probe_path, spec.installed_modules_dir())?;
-    Ok(!target_requires_shim::<Sys>(spec.probe_path))
+    // The node runtime is always a direct link on Unix, including a warm relink.
+    Ok((cfg!(any(unix, target_os = "wasi")) && is_node_bin_name(spec.shim_path))
+        || !target_requires_shim::<Sys>(spec.probe_path))
 }
 
 /// What occupies the shim path.

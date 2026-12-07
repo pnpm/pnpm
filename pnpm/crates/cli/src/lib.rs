@@ -88,6 +88,10 @@ use std::{
 };
 
 pub fn main() -> ExitCode {
+    // Some Unix targets must briefly replace the mask to read it. Cache it
+    // before the CLI starts any worker threads that can create files.
+    #[cfg(unix)]
+    let _ = pnpm_fs::file_mode::current_umask();
     #[cfg(target_family = "wasm")]
     if let Err(error) = initialize_wasm_paths() {
         pnpm_diagnostics::eprintln!("Failed to initialize pnpm host paths: {error}");

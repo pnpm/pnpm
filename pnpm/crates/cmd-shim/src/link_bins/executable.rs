@@ -47,11 +47,18 @@ pub(super) fn target_requires_shim<Sys: FsReadHead>(target_path: &Path) -> bool 
     let Ok(read) = read_head_filled::<Sys>(target_path, &mut head) else {
         return false;
     };
-    head.starts_with(b"#!")
-        && head[..read]
-            .split(|&byte| byte == b'\n')
-            .next()
-            .is_some_and(|line| line.ends_with(b"\r"))
+    let head = &head[..read];
+    if !head.starts_with(b"#!") {
+        return !head.contains(&0)
+            && target_path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .and_then(pnpm_package_manifest::extension_program)
+                .is_some();
+    }
+    head.split(|&byte| byte == b'\n')
+        .next()
+        .is_some_and(|line| line.ends_with(b"\r"))
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]
