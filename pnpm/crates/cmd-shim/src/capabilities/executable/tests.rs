@@ -107,7 +107,7 @@ fn target_missing_executable_bits_has_bits_added() {
             .mode();
         assert_eq!(
             mode & 0o777,
-            initial_mode | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100
+            initial_mode | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100,
         );
     }
 }
@@ -133,7 +133,7 @@ fn target_in_the_installed_modules_dir_has_bits_added() {
     };
     assert_eq!(
         mode(&installed),
-        0o644 | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100
+        0o644 | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100,
     );
     assert_eq!(mode(&elsewhere), 0o644);
 }

@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-Linking a package binary respects the install umask for group and other execute permissions. Repeated installs with a private umask can share the executable in the store.
+pnpm no longer adds group and other execute permissions to a package binary when the umask excludes them. Repeated installs under a private umask, such as `077`, now reuse the binary from the store and no longer copy it.
