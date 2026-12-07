@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -395,8 +395,9 @@ function assertPnpmNativeAliases (projectDir) {
 /**
  * Run the `pnpm` and `pn` cmd shims in `binDirectory` through cmd.exe. The
  * host's platform package is a copy of Node.js, so `--version` prints its
- * version once the placeholder has handed over to it. `pnpx` and `pnx` add
- * `dlx`, which that stand-in cannot run.
+ * version once the placeholder has handed over to it, and a missing script
+ * makes it exit with 1. `pnpx` and `pnx` add `dlx`, which that stand-in cannot
+ * run.
  *
  * @param {string} binDirectory The directory the package manager wrote the shims to.
  */
@@ -405,6 +406,7 @@ function assertCmdShimsRunPlaceholder (binDirectory) {
     const cmdShim = path.join(binDirectory, `${name}.cmd`)
     assert.doesNotMatch(fs.readFileSync(cmdShim, 'utf8'), /\.exe/)
     assert.match(execFileSync('cmd.exe', ['/d', '/s', '/c', 'call', cmdShim, '--version'], { encoding: 'utf8' }), /^v\d+/)
+    assert.equal(spawnSync('cmd.exe', ['/d', '/s', '/c', 'call', cmdShim, 'missing-script.js'], { stdio: 'pipe' }).status, 1)
   }
 }
 
