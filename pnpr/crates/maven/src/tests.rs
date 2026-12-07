@@ -370,6 +370,7 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
         "1-ga",
         "1.0-alpha",
         "1.0.alpha",
+        "1.0.alpha.1",
         "1.0",
         "1-alpha-1",
         "1.0-rc1",
@@ -378,10 +379,16 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
         "1-1",
         "1.0.1",
         "1.0-sp",
+        "1-sp",
+        "1..1",
     ];
     for left in &samples {
         assert_strict_transitivity_from(left, &samples);
     }
+    assert_eq!(compare_maven_versions("1.0.alpha.1", "1-sp"), Ordering::Less);
+    assert_eq!(compare_maven_versions("1..1", "1.0.2"), Ordering::Less);
+    let huge = format!("1{}", "0".repeat(39));
+    assert_eq!(compare_maven_versions("2", &huge), Ordering::Less);
     assert!(
         crate::parse_artifact_metadata_fallback("com/example/foo-SNAPSHOT/maven-metadata.xml")
             .is_some(),

@@ -10,7 +10,8 @@ pub fn compare_maven_versions(left: &str, right: &str) -> Ordering {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum VersionItem {
-    Int(u128),
+    /// Leading zeros are stripped so empty strings represent zero across arbitrary digit lengths.
+    Int(String),
     Qualifier(QualifierRank),
     List(Vec<Self>),
 }
@@ -95,28 +96,25 @@ fn parse_version_items(version: &str) -> Vec<VersionItem> {
     for (idx, &byte) in version.as_bytes().iter().enumerate() {
         parser.feed(version, idx, byte);
     }
-    parser.flush(
-        &version[parser.start..],
-        TokenKind::plain(parser.is_digit),
-        SegmentBoundary::SameList,
-    );
+    if parser.start < version.len() {
+        parser.flush(
+            &version[parser.start..],
+            TokenKind::plain(parser.is_digit),
+            SegmentBoundary::SameList,
+        );
+    }
     unwind_version_stack(parser.stack)
 }
 
 fn push_token(stack: &mut [Vec<VersionItem>], token: &str, kind: TokenKind) {
     let list = stack.last_mut().expect("version stack is never empty");
     if token.is_empty() {
+        list.push(VersionItem::Int(String::new()));
         return;
     }
     match kind {
         TokenKind::Integer => {
-            if let Ok(num) = token.parse::<u128>() {
-                list.push(VersionItem::Int(num));
-            } else {
-                list.push(VersionItem::Qualifier(
-                    QualifierRank::Custom(token.to_ascii_lowercase()),
-                ));
-            }
+            list.push(VersionItem::Int(token.trim_start_matches('0').to_owned()));
         }
         TokenKind::QualifierBeforeDigit | TokenKind::Qualifier => {
             let lowered = token.to_ascii_lowercase();
@@ -164,9 +162,10 @@ fn normalize_items(items: &mut Vec<VersionItem>) {
     while idx > 0 {
         idx -= 1;
         let is_null = match &items[idx] {
-            VersionItem::Int(0) | VersionItem::Qualifier(QualifierRank::Release) => true,
+            VersionItem::Int(digits) => digits.is_empty(),
+            VersionItem::Qualifier(QualifierRank::Release) => true,
+            VersionItem::Qualifier(_) => false,
             VersionItem::List(children) => children.is_empty(),
-            _ => false,
         };
         if is_null {
             items.remove(idx);
@@ -176,17 +175,23 @@ fn normalize_items(items: &mut Vec<VersionItem>) {
     }
 }
 
+// Leading zeros not followed by a positive integer compare neutrally against qualifiers
+// and sublists so `1.0.alpha.1 < 1.0 < 1-sp` remains a strict total order.
 fn compare_item_lists(left: &[VersionItem], right: &[VersionItem]) -> Ordering {
     for idx in 0..left.len().max(right.len()) {
         let ord = match (left.get(idx), right.get(idx)) {
             (
-                Some(VersionItem::Int(0)),
+                Some(VersionItem::Int(digits)),
                 Some(rhs @ (VersionItem::Qualifier(_) | VersionItem::List(_))),
-            ) if !starts_with_positive_int(&left[idx..]) => compare_item_to_null(rhs).reverse(),
+            ) if digits.is_empty() && !starts_with_positive_int(&left[idx..]) => {
+                compare_item_to_null(rhs).reverse()
+            }
             (
                 Some(lhs @ (VersionItem::Qualifier(_) | VersionItem::List(_))),
-                Some(VersionItem::Int(0)),
-            ) if !starts_with_positive_int(&right[idx..]) => compare_item_to_null(lhs),
+                Some(VersionItem::Int(digits)),
+            ) if digits.is_empty() && !starts_with_positive_int(&right[idx..]) => {
+                compare_item_to_null(lhs)
+            }
             (Some(lhs), Some(rhs)) => compare_version_items(lhs, rhs),
             (Some(lhs), None) => compare_item_to_null(lhs),
             (None, Some(rhs)) => compare_item_to_null(rhs).reverse(),
@@ -202,7 +207,7 @@ fn compare_item_lists(left: &[VersionItem], right: &[VersionItem]) -> Ordering {
 fn starts_with_positive_int(items: &[VersionItem]) -> bool {
     for item in items {
         match item {
-            VersionItem::Int(0) => {}
+            VersionItem::Int(digits) if digits.is_empty() => {}
             VersionItem::Int(_) => return true,
             VersionItem::Qualifier(_) | VersionItem::List(_) => return false,
         }
@@ -212,7 +217,7 @@ fn starts_with_positive_int(items: &[VersionItem]) -> bool {
 
 fn compare_item_to_null(item: &VersionItem) -> Ordering {
     match item {
-        VersionItem::Int(num) => num.cmp(&0),
+        VersionItem::Int(digits) => digits.len().cmp(&0),
         VersionItem::Qualifier(rank) => rank.cmp(&QualifierRank::Release),
         VersionItem::List(children) => compare_item_lists(children, &[]),
     }
@@ -220,7 +225,10 @@ fn compare_item_to_null(item: &VersionItem) -> Ordering {
 
 fn compare_version_items(left: &VersionItem, right: &VersionItem) -> Ordering {
     match (left, right) {
-        (VersionItem::Int(lhs), VersionItem::Int(rhs)) => lhs.cmp(rhs),
+        (VersionItem::Int(lhs), VersionItem::Int(rhs)) => lhs
+            .len()
+            .cmp(&rhs.len())
+            .then_with(|| lhs.cmp(rhs)),
         (VersionItem::Int(_), _) => Ordering::Greater,
         (_, VersionItem::Int(_)) => Ordering::Less,
         (VersionItem::Qualifier(lhs), VersionItem::Qualifier(rhs)) => lhs.cmp(rhs),
