@@ -186,7 +186,8 @@ jiff = { version = "1.1.0" }
 console = { version = "0.16.7" }
 core-foundation = { version = "0.10.1" }
 # Declared only under `[target.'cfg(creusot)'.dependencies]`. See `pnpm/VERIFICATION.md`.
-creusot-std = { version = "0.15.0" }
+# Exact pin: must match the Creusot release `pnpm/scripts/install-creusot.mjs` installs.
+creusot-std = { version = "=0.15.0" }
 crossterm = { version = "0.29.0" }
 dashmap = { version = "7.0.0-rc2" }
 deno_task_shell = { version = "0.33.3" }
