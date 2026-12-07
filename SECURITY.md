@@ -62,12 +62,12 @@ In particular:
   untrusted repository can influence what pnpm executes — in that starting
   position, code execution is already available to the attacker by design.
 
-  `--ignore-scripts` is not a trust boundary either. It stops lifecycle
-  scripts from running on the machine that runs pnpm. It does not make an
-  untrusted repository safe to install or publish. Whatever the repository
-  puts in a published package, including install scripts, reaches every
-  machine that installs it. Those scripts run there unless the consumer's
-  settings block them.
+  `--ignore-scripts` is not a trust boundary either. It stops the lifecycle
+  scripts that install and publish run on the machine that runs pnpm. It does
+  not make an untrusted repository safe to install or publish. Whatever the
+  repository puts in a published package, including install scripts, reaches
+  every machine that installs it. Those scripts run there unless the
+  consumer's settings block them.
 
 - **The workspace's extent is defined by `pnpm-workspace.yaml` and may reach
   outside the repository checkout.** `packages:` patterns may be
@@ -84,11 +84,11 @@ In particular:
 
 - **Some restrictions are hardening, not boundaries.** Environment variable
   expansion in repository-controlled configuration is suppressed for request
-  destinations (`registry`, `proxy`, `pnprServer`) and for auth values. That
-  narrows silent credential exfiltration — the case that survives
+  destinations (`registry`, `proxy`, `pnprServer`), `userAgent`, and auth
+  values. That narrows silent credential exfiltration — the case that survives
   `--ignore-scripts`, and the case where a one-line config diff draws less
-  review than a new `postinstall` script would. It covers only those
-  settings. It does not make everything that survives `--ignore-scripts` a
+  review than a new `postinstall` script would. It covers only those settings.
+  It does not make everything that survives `--ignore-scripts` a
   vulnerability. It is deliberately not a general-purpose sandbox, and a
   setting outside its coverage is not a vulnerability on that basis alone.
   What matters is what the gap grants an attacker beyond what the repository
