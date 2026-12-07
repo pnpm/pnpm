@@ -628,8 +628,11 @@ test('a standard stream on a terminal keeps the runtime terminal type', { skip: 
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
   context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const probe = writeStandardStreamProbe(directory)
-  const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(probe)}`
-  const child = spawnSync('script', ['-qec', command, '/dev/null'], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  const child = spawnSync('script', ['-qec', '"$PROBE_NODE" "$PROBE_SCRIPT"', '/dev/null'], {
+    env: { ...process.env, SHELL: '/bin/sh', PROBE_NODE: process.execPath, PROBE_SCRIPT: probe },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
   assert.equal(child.status, 0, child.stderr)
   const report = child.stdout.slice(child.stdout.indexOf('fdstat:') + 7, child.stdout.indexOf(':fdstat'))
   assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
@@ -643,4 +646,27 @@ test('a standard stream that cannot be inspected keeps the runtime result', cont
   assert.equal(child.status, 0, child.stderr)
   const report = child.stderr.slice(child.stderr.indexOf('fdstat:') + 7, child.stderr.indexOf(':fdstat'))
   assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
+})
+
+test('a standard descriptor reopened after close keeps its runtime file type', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = path.join(directory, 'probe.mjs')
+  fs.writeFileSync(probe, `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    wasi.wasiImport.fd_close(0)
+    const bytes = new TextEncoder().encode('dev/null')
+    new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+    const opened = wasi.wasiImport.path_open(3, 1, 256, bytes.length, 0, 0n, 0n, 0, 16)
+    const descriptor = view.getUint32(16, true)
+    wasi.wasiImport.fd_fdstat_get(descriptor, 64)
+    process.stdout.write(JSON.stringify({ opened, descriptor, type: view.getUint8(64) }))
+  `)
+  const child = spawnSync(process.execPath, [probe], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  assert.equal(child.status, 0, child.stderr)
+  assert.deepEqual(JSON.parse(child.stdout), { opened: 0, descriptor: 0, type: 2 })
 })

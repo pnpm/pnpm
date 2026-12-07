@@ -26,16 +26,17 @@ export function createWasiFilesystem (options, memory) {
   const sqliteFiles = new Map()
   const randomDevices = new Set()
   const descriptors = new Map([[0, 0], [1, 1], [2, 2]])
+  const inheritedStreams = new Map(descriptors)
   const rootDescriptor = Object.keys(options.preopens ?? {}).indexOf('/') + 3
   const state = { leases, sqliteFiles, randomDevices, descriptors, constructing: true, nextPreopen: 3 }
   const wasi = new WASI({ ...options, fs: createFilesystemAdapter(state) })
   const polling = createPoll(memory)
   wasi.wasiImport.poll_oneoff = polling.poll
-  reportStandardStreamTypes(wasi, { memory, descriptors })
+  reportStandardStreamTypes(wasi, { memory, inheritedStreams })
   state.constructing = false
   const open = trackPathOpens(wasi, state, memory)
   trackAbsoluteSymlinks(wasi, state, { options, memory })
-  trackDescriptorChanges(wasi, descriptors)
+  trackDescriptorChanges(wasi, { descriptors, inheritedStreams })
   function resolveDescriptor (descriptor) {
     const native = descriptors.get(descriptor)
     if (native == null) throw Object.assign(new Error('Unknown WASI file descriptor'), { code: 'EBADF' })
@@ -52,17 +53,19 @@ export function createWasiFilesystem (options, memory) {
   } }
 }
 
-// The WASI table registers descriptors 0 to 2 as terminals, so the guest's
-// `isatty` would be true for a pipe or a file. Report what the host stream is
-// while the guest descriptor still holds its original host stream.
-function reportStandardStreamTypes (wasi, { memory, descriptors }) {
+// The WASI table registers the inherited standard streams as terminals, so
+// the guest's `isatty` would be true for a pipe or a file. Report what the host
+// stream is. `inheritedStreams` maps a guest descriptor that still holds an
+// inherited stream to its host descriptor.
+function reportStandardStreamTypes (wasi, { memory, inheritedStreams }) {
   const fdstatGet = wasi.wasiImport.fd_fdstat_get
   wasi.wasiImport.fd_fdstat_get = (descriptor, output) => {
     const result = fdstatGet(descriptor, output)
-    if (result !== 0 || descriptor < 0 || descriptor > 2 || descriptors.get(descriptor) !== descriptor || isatty(descriptor)) return result
+    const stream = inheritedStreams.get(descriptor)
+    if (result !== 0 || stream === undefined || isatty(stream)) return result
     let metadata
     try {
-      metadata = fs.fstatSync(descriptor)
+      metadata = fs.fstatSync(stream)
     } catch {
       return result
     }
@@ -186,13 +189,14 @@ function createDescriptorLeases (locks) {
   } }
 }
 
-function trackDescriptorChanges (wasi, descriptors) {
+function trackDescriptorChanges (wasi, { descriptors, inheritedStreams }) {
   const close = wasi.wasiImport.fd_close
   wasi.wasiImport.fd_close = descriptor => {
     if (!descriptors.has(descriptor)) return errno.EBADF
     const result = close(descriptor)
     if (result === 0) {
       descriptors.delete(descriptor)
+      inheritedStreams.delete(descriptor)
     }
     return result
   }
@@ -203,9 +207,19 @@ function trackDescriptorChanges (wasi, descriptors) {
     if (result === 0 && source !== destination) {
       descriptors.set(destination, descriptors.get(source))
       descriptors.delete(source)
+      moveInheritedStream(inheritedStreams, source, destination)
     }
     return result
   }
+}
+
+function moveInheritedStream (inheritedStreams, source, destination) {
+  if (inheritedStreams.has(source)) {
+    inheritedStreams.set(destination, inheritedStreams.get(source))
+  } else {
+    inheritedStreams.delete(destination)
+  }
+  inheritedStreams.delete(source)
 }
 
 function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescriptor, options, locks, sqliteFiles }) {
