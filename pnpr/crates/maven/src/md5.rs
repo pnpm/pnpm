@@ -109,24 +109,24 @@ fn compress_block(state: &mut [u32; 4], block: &[u8; 64]) {
         *word = u32::from_le_bytes(*chunk);
     }
 
-    let [mut a, mut b, mut c, mut d] = *state;
-    for i in 0..64 {
-        let (f, g) = round_step(i, b, c, d);
-        let temp = d;
-        d = c;
-        c = b;
-        let sum = a
-            .wrapping_add(f)
-            .wrapping_add(TABLE[i])
-            .wrapping_add(words[g]);
-        b = b.wrapping_add(sum.rotate_left(SHIFTS[i]));
-        a = temp;
+    let [mut word_a, mut word_b, mut word_c, mut word_d] = *state;
+    for round in 0..64 {
+        let (mixed, word_index) = round_step(round, word_b, word_c, word_d);
+        let temp = word_d;
+        word_d = word_c;
+        word_c = word_b;
+        let sum = word_a
+            .wrapping_add(mixed)
+            .wrapping_add(TABLE[round])
+            .wrapping_add(words[word_index]);
+        word_b = word_b.wrapping_add(sum.rotate_left(SHIFTS[round]));
+        word_a = temp;
     }
 
-    state[0] = state[0].wrapping_add(a);
-    state[1] = state[1].wrapping_add(b);
-    state[2] = state[2].wrapping_add(c);
-    state[3] = state[3].wrapping_add(d);
+    state[0] = state[0].wrapping_add(word_a);
+    state[1] = state[1].wrapping_add(word_b);
+    state[2] = state[2].wrapping_add(word_c);
+    state[3] = state[3].wrapping_add(word_d);
 }
 
 const fn round_step(idx: usize, word_b: u32, word_c: u32, word_d: u32) -> (u32, usize) {

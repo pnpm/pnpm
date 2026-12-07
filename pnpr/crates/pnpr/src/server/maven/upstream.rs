@@ -47,7 +47,7 @@ use pnpr_upstream::{
 };
 use ssri::Integrity;
 
-const METADATA_LIMIT: usize = 16 * 1024 * 1024;
+pub(super) const METADATA_LIMIT: usize = 16 * 1024 * 1024;
 const CHECKSUM_LIMIT: usize = 4096;
 
 /// Order SHA verification sidecars from strongest digest to legacy SHA-1.

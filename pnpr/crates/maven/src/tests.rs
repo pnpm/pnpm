@@ -212,7 +212,6 @@ fn merges_documents_preserving_releases_and_updating_snapshots() {
         },
         None,
     )));
-    // Merging a different digest for an immutable release file is ignored.
     assert!(!doc.merge(MavenDocument::single_file_addition(
         "com.example",
         "lib",
@@ -224,7 +223,6 @@ fn merges_documents_preserving_releases_and_updating_snapshots() {
         },
         None,
     )));
-    // Merging a different digest for a -SNAPSHOT file updates it.
     assert!(doc.merge(MavenDocument::single_file_addition(
         "com.example",
         "lib",

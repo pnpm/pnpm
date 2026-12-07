@@ -8,11 +8,23 @@ pub(super) use batch::{
     MavenPublication,
     parse_batch_maven_entry,
 };
+pub(in crate::server::maven) use responses::{
+    apply_artifact_download_headers,
+    apply_head,
+    maven_timestamp_now,
+    xml_or_checksum_response,
+};
 
 mod batch;
 mod management;
 mod publication;
+mod responses;
 mod upstream;
+
+use responses::{
+    etag_text_response,
+    not_modified_with_etag,
+};
 
 use super::{
     AppState,
@@ -23,7 +35,6 @@ use super::{
     ecosystem::{
         addressed_registry,
         caller_scoped,
-        sha256_hex,
     },
     hosted_read_namespace,
     not_found,
@@ -64,7 +75,6 @@ use axum::{
     routing::any,
 };
 use pnpr_maven::{
-    ArtifactDigests,
     ChecksumAlgorithm,
     MavenDocument,
     MavenPath,
@@ -74,10 +84,8 @@ use pnpr_maven::{
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
-use pnpr_storage::publish::now_iso;
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
-const XML_SANDBOX_CSP: &str = "default-src 'none'; sandbox";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReadMethod {
@@ -199,26 +207,129 @@ async fn resolve_disambiguated_get(
     (primary, fallback): (&MavenPath, &MavenPath),
     opts: ReadOptions<'_>,
 ) -> Response {
-    let primary_resp = try_resolve_get(state, registry_scope, primary, opts).await;
-    let try_fallback = match &primary_resp {
-        None => true,
-        Some(resp) => matches!(
-            resp.status(),
-            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT,
-        ),
-    };
-    if !try_fallback {
-        return primary_resp.unwrap_or_else(not_found);
+    if let (
+        MavenPath::SnapshotMetadata { checksum: Some(alg), .. },
+        MavenPath::ArtifactMetadata { checksum: Some(_), .. },
+    ) = (primary, fallback)
+    {
+        return resolve_disambiguated_checksum(
+            state,
+            registry_scope,
+            (primary, fallback),
+            *alg,
+            opts,
+        )
+        .await;
     }
+    resolve_disambiguated_document(state, registry_scope, (primary, fallback), opts).await
+}
+
+async fn resolve_disambiguated_checksum(
+    state: &AppState,
+    registry_scope: (&Identity, &str, Option<&str>),
+    (primary, fallback): (&MavenPath, &MavenPath),
+    alg: ChecksumAlgorithm,
+    opts: ReadOptions<'_>,
+) -> Response {
+    let xml_primary = without_checksum(primary);
+    let xml_fallback = without_checksum(fallback);
+    let empty_headers = HeaderMap::new();
+    let xml_opts = ReadOptions { headers: &empty_headers, method: ReadMethod::Get };
+    let xml_resp = resolve_disambiguated_document(
+        state,
+        registry_scope,
+        (&xml_primary, &xml_fallback),
+        xml_opts,
+    )
+    .await;
+    if !xml_resp.status().is_success() {
+        return apply_head(xml_resp, opts.method == ReadMethod::Head);
+    }
+    let cache_control = xml_resp
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .cloned();
+    let Ok(xml_bytes) = to_bytes(xml_resp.into_body(), upstream::METADATA_LIMIT).await else {
+        return StatusCode::BAD_GATEWAY.into_response();
+    };
+    let mut sidecar = xml_or_checksum_response(&xml_bytes, Some(alg), opts.headers);
+    if let Some(value) = cache_control {
+        sidecar.headers_mut().insert(header::CACHE_CONTROL, value);
+    }
+    apply_head(sidecar, opts.method == ReadMethod::Head)
+}
+
+async fn resolve_disambiguated_document(
+    state: &AppState,
+    registry_scope: (&Identity, &str, Option<&str>),
+    (primary, fallback): (&MavenPath, &MavenPath),
+    opts: ReadOptions<'_>,
+) -> Response {
+    let primary_resp = try_resolve_get(state, registry_scope, primary, opts).await;
+    if let Some(resp) = &primary_resp
+        && is_success_or_not_modified(resp.status())
+    {
+        return primary_resp.expect("checked Some");
+    }
+    let primary_denied = primary_resp
+        .as_ref()
+        .is_some_and(|resp| {
+            matches!(resp.status(), StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+        });
     let fallback_resp = try_resolve_get(state, registry_scope, fallback, opts).await;
+    pick_disambiguated_response(primary_resp, fallback_resp, primary_denied)
+}
+
+fn pick_disambiguated_response(
+    primary_resp: Option<Response>,
+    fallback_resp: Option<Response>,
+    primary_denied: bool,
+) -> Response {
     match (primary_resp, fallback_resp) {
         (None, fb) => fb.unwrap_or_else(not_found),
-        (Some(_), Some(fb))
-            if fb.status().is_success() || fb.status() == StatusCode::NOT_MODIFIED =>
-        {
-            fb
+        (Some(_), Some(fb)) if is_success_or_not_modified(fb.status()) => {
+            if primary_denied {
+                private_no_cache(fb)
+            } else {
+                fb
+            }
         }
         (Some(prim), _) => prim,
+    }
+}
+
+fn is_success_or_not_modified(status: StatusCode) -> bool {
+    status.is_success() || status == StatusCode::NOT_MODIFIED
+}
+
+fn without_checksum(path: &MavenPath) -> MavenPath {
+    match path {
+        MavenPath::ArtifactMetadata { group_id, artifact_id, .. } => MavenPath::ArtifactMetadata {
+            group_id: group_id.clone(),
+            artifact_id: artifact_id.clone(),
+            checksum: None,
+        },
+        MavenPath::SnapshotMetadata { group_id, artifact_id, version, .. } => {
+            MavenPath::SnapshotMetadata {
+                group_id: group_id.clone(),
+                artifact_id: artifact_id.clone(),
+                version: version.clone(),
+                checksum: None,
+            }
+        }
+        MavenPath::ArtifactFile {
+            group_id,
+            artifact_id,
+            version,
+            filename,
+            ..
+        } => MavenPath::ArtifactFile {
+            group_id: group_id.clone(),
+            artifact_id: artifact_id.clone(),
+            version: version.clone(),
+            filename: filename.clone(),
+            checksum: None,
+        },
     }
 }
 
@@ -334,106 +445,4 @@ async fn serve_hosted_blob_ref(
     };
     apply_artifact_download_headers(&mut response, filename, &etag);
     Some(response)
-}
-
-fn not_modified_with_etag(etag: &str) -> Response {
-    Response::builder()
-        .status(StatusCode::NOT_MODIFIED)
-        .header(header::ETAG, etag)
-        .body(Body::empty())
-        .expect("static-shape response always builds")
-}
-
-pub(super) fn apply_artifact_download_headers(response: &mut Response, filename: &str, etag: &str) {
-    if !response.status().is_success() {
-        return;
-    }
-    let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_static(content_type_for_filename(filename)),
-    );
-    headers.insert(header::CONTENT_DISPOSITION, header::HeaderValue::from_static("attachment"));
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        header::HeaderValue::from_static(XML_SANDBOX_CSP),
-    );
-    headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
-    if let Ok(value) = header::HeaderValue::from_str(etag) {
-        headers.insert(header::ETAG, value);
-    }
-}
-
-pub(super) fn xml_or_checksum_response(
-    xml_bytes: &[u8],
-    checksum: Option<ChecksumAlgorithm>,
-    headers: &HeaderMap,
-) -> Response {
-    if let Some(alg) = checksum {
-        let digests = ArtifactDigests::compute_all(xml_bytes);
-        let Some(hex) = digests.get(alg) else {
-            return not_found();
-        };
-        return etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", headers);
-    }
-    let mut response = etag_text_response(xml_bytes, "application/xml; charset=utf-8", headers);
-    if response.status().is_success() {
-        response
-            .headers_mut()
-            .insert(
-                header::CONTENT_SECURITY_POLICY,
-                header::HeaderValue::from_static(XML_SANDBOX_CSP),
-            );
-        response
-            .headers_mut()
-            .insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
-    }
-    response
-}
-
-fn etag_text_response(bytes: &[u8], content_type: &'static str, headers: &HeaderMap) -> Response {
-    let etag = format!(r#""{}""#, sha256_hex(bytes));
-    if is_not_modified(headers, &etag, None) {
-        return Response::builder()
-            .status(StatusCode::NOT_MODIFIED)
-            .header(header::ETAG, etag)
-            .body(Body::empty())
-            .expect("static-shape response always builds");
-    }
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type)
-        .header(header::ETAG, etag)
-        .body(Body::from(bytes.to_vec()))
-        .expect("static-shape response always builds")
-}
-
-pub(super) fn apply_head(mut response: Response, is_head: bool) -> Response {
-    if is_head {
-        *response.body_mut() = Body::empty();
-    }
-    response
-}
-
-pub(super) fn content_type_for_filename(filename: &str) -> &'static str {
-    if filename.ends_with(".pom") || filename.ends_with(".xml") {
-        "application/xml; charset=utf-8"
-    } else if filename.ends_with(".module") || filename.ends_with(".json") {
-        "application/json; charset=utf-8"
-    } else if filename.ends_with(".asc") {
-        "text/plain; charset=utf-8"
-    } else if filename.ends_with(".jar") || filename.ends_with(".war") || filename.ends_with(".ear")
-    {
-        "application/java-archive"
-    } else {
-        "application/octet-stream"
-    }
-}
-
-pub(super) fn maven_timestamp_now() -> String {
-    now_iso()
-        .chars()
-        .filter(char::is_ascii_digit)
-        .take(14)
-        .collect()
 }
