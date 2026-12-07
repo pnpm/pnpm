@@ -115,8 +115,6 @@ A tool can only be a development dependency:
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
 
-When a tool publishes no build for Apple Silicon Macs and the registry marks its Intel build as one that runs under Rosetta, pnpm locks the Intel build for both. On an Apple Silicon Mac without Rosetta, the install then fails with `ERR_PNPM_ROSETTA_REQUIRED`. Install Rosetta with `softwareupdate --install-rosetta --agree-to-license`.
-
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
 
 ### Tools from GitHub releases

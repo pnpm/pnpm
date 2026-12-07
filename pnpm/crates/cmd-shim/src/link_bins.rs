@@ -131,13 +131,6 @@ pub enum LinkBinsError {
         error: io::Error,
     },
 
-    #[display("{path:?} is an Intel macOS executable, and Rosetta is not installed")]
-    #[diagnostic(
-        code(ERR_PNPM_ROSETTA_REQUIRED),
-        help("Install Rosetta with `softwareupdate --install-rosetta --agree-to-license`")
-    )]
-    RosettaRequired { path: PathBuf },
-
     #[display("Failed to write shim file at {path:?}: {error}")]
     #[diagnostic(code(ERR_PNPM_CMD_SHIM_WRITE_SHIM))]
     WriteShim {
@@ -227,9 +220,8 @@ impl ShimTargetCache {
         Ok(runtime)
     }
 
-    /// [`ensure_target_executable`] at most once per `probe_path`, after
-    /// checking that the host can run it. See [`rosetta`].
-    fn ensure_target_executable_once<Sys: FsReadHead + FsEnsureExecutableBits>(
+    /// [`ensure_target_executable`] at most once per `probe_path`.
+    fn ensure_target_executable_once<Sys: FsEnsureExecutableBits>(
         &self,
         probe_path: &Path,
         installed_modules_dir: Option<&Path>,
@@ -240,9 +232,6 @@ impl ShimTargetCache {
             .contains(probe_path)
         {
             return Ok(());
-        }
-        if rosetta::host_lacks_rosetta() {
-            rosetta::reject_intel_mac_executable::<Sys>(probe_path)?;
         }
         ensure_target_executable::<Sys>(probe_path, installed_modules_dir)?;
         self.0.executable_ensured
@@ -533,7 +522,6 @@ use linking_paths::{
 };
 
 mod relocatable;
-mod rosetta;
 mod source;
 
 mod windows_shim_policy;
