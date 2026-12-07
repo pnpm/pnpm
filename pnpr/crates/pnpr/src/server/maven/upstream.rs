@@ -62,9 +62,20 @@ struct UpstreamContext {
     base_url: String,
 }
 
+#[derive(Clone, Copy)]
 enum MetadataLevel {
     Artifact,
     Snapshot,
+}
+
+#[derive(Clone, Copy)]
+enum CacheMode {
+    Cached,
+    NetworkOnly,
+}
+
+fn artifact_cache_mode(ctx: &UpstreamContext) -> CacheMode {
+    if ctx.upstream.caches() { CacheMode::Cached } else { CacheMode::NetworkOnly }
 }
 
 pub(super) async fn handle_upstream_get(
@@ -120,7 +131,14 @@ async fn dispatch_upstream(
             .await
         }
         MavenPath::ArtifactFile { checksum: Some(alg), .. } => {
-            serve_upstream_checksum(state, ctx, key, (path, *alg), opts.headers).await
+            serve_upstream_checksum(
+                state,
+                ctx,
+                key,
+                (path, *alg, artifact_cache_mode(ctx)),
+                opts.headers,
+            )
+            .await
         }
         MavenPath::ArtifactFile {
             version, filename, checksum: None, ..
@@ -136,22 +154,29 @@ async fn serve_upstream_metadata(
     headers: &HeaderMap,
 ) -> Option<Response> {
     if let Some(alg) = checksum {
-        return serve_upstream_checksum(state, ctx, key, (path, alg), headers).await;
+        return serve_upstream_checksum(state, ctx, key, (path, alg, CacheMode::Cached), headers)
+            .await;
     }
     let rel_path = path.upstream_relative_path();
     let rel_for_err = rel_path.clone();
-    let fetched = load_cached_document(state, ctx, key, &rel_path, METADATA_LIMIT, move |bytes| {
-        let parsed = match level {
-            MetadataLevel::Snapshot => parse_snapshot_metadata(&bytes).map(|_| ()),
-            MetadataLevel::Artifact => parse_artifact_metadata(&bytes).map(|_| ()),
-        };
-        parsed
-            .map(|()| bytes)
-            .map_err(|err| RegistryError::UpstreamResponse {
-                url: rel_for_err,
-                reason: err.to_string(),
-            })
-    })
+    let fetched = load_document(
+        state,
+        ctx,
+        key,
+        (&rel_path, METADATA_LIMIT, CacheMode::Cached),
+        move |bytes| {
+            let parsed = match level {
+                MetadataLevel::Snapshot => parse_snapshot_metadata(&bytes).map(|_| ()),
+                MetadataLevel::Artifact => parse_artifact_metadata(&bytes).map(|_| ()),
+            };
+            parsed
+                .map(|()| bytes)
+                .map_err(|err| RegistryError::UpstreamResponse {
+                    url: rel_for_err,
+                    reason: err.to_string(),
+                })
+        },
+    )
     .await;
     match fetched {
         Ok(Some(bytes)) => Some(xml_or_checksum_response(&bytes, None, headers)),
@@ -164,12 +189,12 @@ async fn serve_upstream_checksum(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    (path, alg): (&MavenPath, ChecksumAlgorithm),
+    (path, alg, mode): (&MavenPath, ChecksumAlgorithm, CacheMode),
     headers: &HeaderMap,
 ) -> Option<Response> {
     let rel_path = path.upstream_relative_path();
     let rel_for_err = rel_path.clone();
-    let fetched = load_cached_document(state, ctx, key, &rel_path, CHECKSUM_LIMIT, move |bytes| {
+    let fetched = load_document(state, ctx, key, (&rel_path, CHECKSUM_LIMIT, mode), move |bytes| {
         let text = String::from_utf8_lossy(&bytes);
         if parse_checksum_text(&text, alg).is_some() {
             Ok(bytes)
@@ -266,19 +291,15 @@ async fn resolve_upstream_sha(
     key: &CanonicalPackageName,
     artifact_rel_path: &str,
 ) -> Result<Option<Integrity>, RegistryError> {
-    if ctx.upstream.caches()
+    let mode = artifact_cache_mode(ctx);
+    if matches!(mode, CacheMode::Cached)
         && let Some(cached) = read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await?
     {
         return Ok(Some(cached));
     }
     let mut last_err = None;
     for alg in SHA_ALGORITHMS {
-        let fetched = if ctx.upstream.caches() {
-            fetch_verified_sha(state, ctx, key, (artifact_rel_path, alg)).await
-        } else {
-            fetch_direct_sha(ctx, artifact_rel_path, alg).await
-        };
-        match fetched {
+        match fetch_verified_sha(state, ctx, key, (artifact_rel_path, alg, mode)).await {
             Ok(Some(integrity)) => return Ok(Some(integrity)),
             Ok(None) => {}
             Err(err) => last_err = Some(err),
@@ -290,35 +311,16 @@ async fn resolve_upstream_sha(
     Ok(None)
 }
 
-async fn fetch_direct_sha(
-    ctx: &UpstreamContext,
-    artifact_rel_path: &str,
-    alg: ChecksumAlgorithm,
-) -> Result<Option<Integrity>, RegistryError> {
-    let sidecar_path = format!("{artifact_rel_path}.{}", alg.extension());
-    let outcome = ctx.upstream.fetch_document(&sidecar_path, None, CHECKSUM_LIMIT).await?;
-    let FetchOutcome::Ok(document) = outcome else {
-        return Ok(None);
-    };
-    let text = String::from_utf8_lossy(&document.bytes);
-    parse_upstream_integrity(&text, alg)
-        .map(Some)
-        .ok_or_else(|| RegistryError::UpstreamResponse {
-            url: sidecar_path,
-            reason: format!("malformed {} checksum from upstream", alg.extension()),
-        })
-}
-
 async fn fetch_verified_sha(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    (artifact_rel_path, alg): (&str, ChecksumAlgorithm),
+    (artifact_rel_path, alg, mode): (&str, ChecksumAlgorithm, CacheMode),
 ) -> Result<Option<Integrity>, RegistryError> {
     let sidecar_path = format!("{artifact_rel_path}.{}", alg.extension());
     let sidecar_for_err = sidecar_path.clone();
     let Some(bytes) =
-        load_cached_document(state, ctx, key, &sidecar_path, CHECKSUM_LIMIT, move |bytes| {
+        load_document(state, ctx, key, (&sidecar_path, CHECKSUM_LIMIT, mode), move |bytes| {
             let text = String::from_utf8_lossy(&bytes);
             parse_upstream_integrity(&text, alg)
                 .map(|_| bytes)
@@ -375,21 +377,29 @@ async fn handle_missing_sha(
     }
 }
 
-async fn load_cached_document(
+async fn load_document(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    rel_path: &str,
-    limit: usize,
+    (rel_path, limit, mode): (&str, usize, CacheMode),
     validate: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, RegistryError>,
 ) -> Result<Option<Vec<u8>>, RegistryError> {
-    let cache_namespace =
-        UpstreamCacheSubtree::Metadata(rel_path.as_bytes()).within(&ctx.namespace);
-    let request = UpstreamDocument { name: key, relative_path: rel_path, accept: None, limit };
-    load_upstream_document(state, &ctx.upstream, &cache_namespace, request, |document| {
-        validate(document.bytes)
-    })
-    .await
+    match mode {
+        CacheMode::Cached => {
+            let cache_namespace =
+                UpstreamCacheSubtree::Metadata(rel_path.as_bytes()).within(&ctx.namespace);
+            let request =
+                UpstreamDocument { name: key, relative_path: rel_path, accept: None, limit };
+            load_upstream_document(state, &ctx.upstream, &cache_namespace, request, |document| {
+                validate(document.bytes)
+            })
+            .await
+        }
+        CacheMode::NetworkOnly => match ctx.upstream.fetch_document(rel_path, None, limit).await? {
+            FetchOutcome::Ok(document) => validate(document.bytes).map(Some),
+            FetchOutcome::NotFound => Ok(None),
+        },
+    }
 }
 
 fn text_bytes_response(

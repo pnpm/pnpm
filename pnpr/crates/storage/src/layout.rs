@@ -166,28 +166,37 @@ fn npm_package_segments(name: &str) -> Vec<String> {
 fn slash_pair_segments(name: &str) -> Vec<String> {
     match name.split_once('/') {
         Some((prefix, leaf)) if !prefix.is_empty() && !leaf.is_empty() => {
-            let mut segments = push_bounded_encoded(Vec::new(), &encode_segment(prefix), true);
+            let mut segments =
+                push_bounded_encoded(Vec::new(), &encode_segment(prefix), SegmentTail::Marked);
             segments.push(MARKER.to_string());
-            segments = push_bounded_encoded(segments, &encode_segment(leaf), false);
-            segments
+            push_bounded_encoded(segments, &encode_segment(leaf), SegmentTail::Plain)
         }
         _ => vec![MARKER.to_string(), encode_segment(name)],
     }
 }
 
-fn push_bounded_encoded(mut segments: Vec<String>, encoded: &str, all_marked: bool) -> Vec<String> {
+#[derive(Clone, Copy)]
+enum SegmentTail {
+    Marked,
+    Plain,
+}
+
+fn push_bounded_encoded(
+    mut segments: Vec<String>,
+    encoded: &str,
+    tail: SegmentTail,
+) -> Vec<String> {
     const MAX_ENCODED_CHUNK: usize = 200;
     let mut rest = encoded;
     while rest.len() > MAX_ENCODED_CHUNK {
         let split_at = safe_escape_split(rest, MAX_ENCODED_CHUNK);
-        let (head, tail) = rest.split_at(split_at);
+        let (head, tail_rest) = rest.split_at(split_at);
         segments.push(format!("{MARKER}{head}"));
-        rest = tail;
+        rest = tail_rest;
     }
-    if all_marked {
-        segments.push(format!("{MARKER}{rest}"));
-    } else {
-        segments.push(rest.to_owned());
+    match tail {
+        SegmentTail::Marked => segments.push(format!("{MARKER}{rest}")),
+        SegmentTail::Plain => segments.push(rest.to_owned()),
     }
     segments
 }

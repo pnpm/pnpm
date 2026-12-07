@@ -282,3 +282,77 @@ async fn upstream_rejects_mismatched_checksum_across_repeats_and_falls_back_past
     assert_eq!(ok_resp.headers()[header::CONTENT_DISPOSITION], "attachment");
     assert_eq!(body_bytes(ok_resp.into_body()).await, good_jar);
 }
+
+#[tokio::test]
+async fn uncached_upstream_serves_fresh_snapshot_artifact_and_checksum_sidecar() {
+    let mut upstream = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let v1_jar = b"snapshot-jar-v1";
+    let v1_sha256 = ArtifactDigests::compute_all(v1_jar)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let mut cached_config =
+        maven_config(tmp.path().join("storage"), &format!("{}/", upstream.url()));
+    let cached_app = router_with_auth(cached_config.clone(), AuthState::in_memory());
+
+    let m1_sha = upstream
+        .mock("GET", "/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar.sha256")
+        .with_body(v1_sha256)
+        .create_async()
+        .await;
+    let resp_sum1 = cached_app
+        .oneshot(
+            Request::get("/maven/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar.sha256")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_sum1.status(), StatusCode::OK);
+    m1_sha.remove_async().await;
+
+    let v2_jar = b"snapshot-jar-v2-updated";
+    let v2_sha256 = ArtifactDigests::compute_all(v2_jar)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let _m2_sha = upstream
+        .mock("GET", "/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar.sha256")
+        .with_body(v2_sha256.clone())
+        .create_async()
+        .await;
+    let _m2_jar = upstream
+        .mock("GET", "/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar")
+        .with_body(v2_jar.as_slice())
+        .create_async()
+        .await;
+
+    cached_config.routing.upstreams
+        .values_mut()
+        .for_each(|cfg| cfg.cache = false);
+    let uncached_app = router_with_auth(cached_config, AuthState::in_memory());
+
+    let resp_sum2 = uncached_app
+        .clone()
+        .oneshot(
+            Request::get("/maven/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar.sha256")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_sum2.status(), StatusCode::OK);
+    assert_eq!(body_bytes(resp_sum2.into_body()).await, v2_sha256.as_bytes());
+
+    let resp_jar2 = uncached_app
+        .oneshot(
+            Request::get("/maven/org/example/snap/1.0-SNAPSHOT/snap-1.0-1.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_jar2.status(), StatusCode::OK);
+    assert_eq!(body_bytes(resp_jar2.into_body()).await, v2_jar);
+}
