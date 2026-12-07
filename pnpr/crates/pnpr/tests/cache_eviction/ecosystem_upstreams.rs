@@ -75,6 +75,11 @@ fn write_ecosystem_config(
     ecosystem: cargo
     url: {url}/
     public: true
+  maven-up:
+    type: upstream
+    ecosystem: maven
+    url: {url}/
+    public: true
   pypi-up:
     type: upstream
     ecosystem: pypi
@@ -88,6 +93,7 @@ fn write_ecosystem_config(
 defaultRegistry:
   npm: npmjs
   cargo: crates-up
+  maven: maven-up
   pypi: pypi-up
   oci: oci-up
 ",
@@ -147,6 +153,12 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     let oci_layer = b"fake-oci-layer-bytes";
     let oci_layer_digest = format!("sha256:{}", sha256_hex(oci_layer));
     let oci_manifest = oci_manifest_bytes(b"{}", oci_layer);
+    let maven_jar = b"fake-maven-jar-bytes";
+    let maven_sha1 = pnpr_maven::ArtifactDigests::compute_all(maven_jar)
+        .get(pnpr_maven::ChecksumAlgorithm::Sha1)
+        .unwrap()
+        .to_owned();
+    let maven_meta = b"<metadata><groupId>com.example</groupId><artifactId>demo</artifactId><versioning><release>1.0.0</release><versions><version>1.0.0</version></versions></versioning></metadata>";
 
     let cargo_config = upstream
         .mock("GET", "/config.json")
@@ -227,6 +239,24 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
         .expect(1)
         .create_async()
         .await;
+    let maven_meta_mock = upstream
+        .mock("GET", "/com/example/demo/maven-metadata.xml")
+        .with_body(maven_meta.as_slice())
+        .expect(1)
+        .create_async()
+        .await;
+    let maven_sha1_mock = upstream
+        .mock("GET", "/com/example/demo/1.0.0/demo-1.0.0.jar.sha1")
+        .with_body(maven_sha1)
+        .expect(1)
+        .create_async()
+        .await;
+    let maven_jar_mock = upstream
+        .mock("GET", "/com/example/demo/1.0.0/demo-1.0.0.jar")
+        .with_body(maven_jar.as_slice())
+        .expect(1)
+        .create_async()
+        .await;
 
     let tmp = TempDir::new().unwrap();
     let (config, cli_config) = write_ecosystem_config(&tmp, "pnpr.yaml", Some(&upstream.url()));
@@ -237,12 +267,16 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     let metadata_url = format!("/pypi/~pypi-up/files/requests/{wheel_filename}.metadata");
     let manifest_url = "/v2/library/alpine/manifests/1.0";
     let blob_url = format!("/v2/library/alpine/blobs/{oci_layer_digest}");
+    let maven_meta_url = "/maven/~maven-up/com/example/demo/maven-metadata.xml";
+    let maven_jar_url = "/maven/~maven-up/com/example/demo/1.0.0/demo-1.0.0.jar";
 
     assert_eq!(get_ok_bytes(&app, cargo_url).await, crate_bytes);
     assert_eq!(get_ok_bytes(&app, &wheel_url).await, wheel_bytes);
     assert_eq!(get_ok_bytes(&app, &metadata_url).await, metadata_bytes);
     assert_eq!(get_ok_bytes(&app, manifest_url).await, oci_manifest);
     assert_eq!(get_ok_bytes(&app, &blob_url).await, oci_layer);
+    assert_eq!(get_ok_bytes(&app, maven_meta_url).await, maven_meta);
+    assert_eq!(get_ok_bytes(&app, maven_jar_url).await, maven_jar);
 
     cargo_index.assert_async().await;
     cargo_download.assert_async().await;
@@ -251,6 +285,9 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     pypi_metadata.assert_async().await;
     oci_manifest_mock.assert_async().await;
     oci_blob_mock.assert_async().await;
+    maven_meta_mock.assert_async().await;
+    maven_sha1_mock.assert_async().await;
+    maven_jar_mock.assert_async().await;
 
     for mock in [
         cargo_config,
@@ -261,6 +298,9 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
         pypi_metadata,
         oci_manifest_mock,
         oci_blob_mock,
+        maven_meta_mock,
+        maven_sha1_mock,
+        maven_jar_mock,
     ] {
         mock.remove_async().await;
     }
@@ -268,7 +308,7 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
 
     let public_dirs_count = count_subdirs(&config.storage.cache_dir.join("~public"));
     assert_eq!(
-        public_dirs_count, 3,
+        public_dirs_count, 4,
         "each populated public upstream owns one directory under ~public",
     );
 
@@ -302,6 +342,8 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     assert_eq!(get_ok_bytes(&app, &metadata_url).await, metadata_bytes);
     assert_eq!(get_ok_bytes(&app, manifest_url).await, oci_manifest);
     assert_eq!(get_ok_bytes(&app, &blob_url).await, oci_layer);
+    assert_eq!(get_ok_bytes(&app, maven_meta_url).await, maven_meta);
+    assert_eq!(get_ok_bytes(&app, maven_jar_url).await, maven_jar);
 
     let (reduced_config, reduced_cli_config) = write_ecosystem_config(&tmp, "reduced.yaml", None);
     let dry_prune = collect_cache(
@@ -315,8 +357,8 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     )
     .await
     .unwrap();
-    assert_eq!(dry_prune.namespaces_removed, 3);
-    assert_eq!(dry_prune.files_evicted, 8);
+    assert_eq!(dry_prune.namespaces_removed, 4);
+    assert_eq!(dry_prune.files_evicted, 11);
 
     run_command(
         &reduced_cli_config,

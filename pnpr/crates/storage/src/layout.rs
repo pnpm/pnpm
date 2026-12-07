@@ -144,34 +144,50 @@ pub fn local_archive_path(
 #[must_use]
 pub fn package_segments(ecosystem: Ecosystem, name: &str) -> Vec<String> {
     match ecosystem {
-        Ecosystem::Npm => match name
-            .strip_prefix(MARKER)
-            .and_then(|rest| rest.split_once('/'))
-        {
-            Some((scope, rest)) if !scope.is_empty() && !rest.is_empty() => {
-                vec![format!("{MARKER}{}", encode_segment(scope)), encode_segment(rest)]
-            }
-            _ => vec![MARKER.to_string(), encode_segment(name)],
-        },
+        Ecosystem::Npm => npm_package_segments(name),
         Ecosystem::Cargo | Ecosystem::Pypi => vec![MARKER.to_string(), encode_segment(name)],
-        Ecosystem::Oci => {
-            if name.contains('/')
-                && name
-                    .split('/')
-                    .all(|part| !part.is_empty() && part != "." && part != "..")
-            {
-                let mut parts: Vec<&str> = name.split('/').collect();
-                let leaf = parts.pop().unwrap_or_default();
-                let mut segments: Vec<String> = parts
-                    .into_iter()
-                    .map(|part| format!("{MARKER}{}", encode_segment(part)))
-                    .collect();
-                segments.push(encode_segment(leaf));
-                segments
-            } else {
-                vec![MARKER.to_string(), encode_segment(name)]
-            }
+        Ecosystem::Maven => slash_pair_segments(name),
+        Ecosystem::Oci => oci_package_segments(name),
+    }
+}
+
+fn npm_package_segments(name: &str) -> Vec<String> {
+    match name
+        .strip_prefix(MARKER)
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((scope, rest)) if !scope.is_empty() && !rest.is_empty() => {
+            vec![format!("{MARKER}{}", encode_segment(scope)), encode_segment(rest)]
         }
+        _ => vec![MARKER.to_string(), encode_segment(name)],
+    }
+}
+
+fn slash_pair_segments(name: &str) -> Vec<String> {
+    match name.split_once('/') {
+        Some((prefix, leaf)) if !prefix.is_empty() && !leaf.is_empty() => {
+            vec![format!("{MARKER}{}", encode_segment(prefix)), encode_segment(leaf)]
+        }
+        _ => vec![MARKER.to_string(), encode_segment(name)],
+    }
+}
+
+fn oci_package_segments(name: &str) -> Vec<String> {
+    if name.contains('/')
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+    {
+        let mut parts: Vec<&str> = name.split('/').collect();
+        let leaf = parts.pop().unwrap_or_default();
+        let mut segments: Vec<String> = parts
+            .into_iter()
+            .map(|part| format!("{MARKER}{}", encode_segment(part)))
+            .collect();
+        segments.push(encode_segment(leaf));
+        segments
+    } else {
+        vec![MARKER.to_string(), encode_segment(name)]
     }
 }
 

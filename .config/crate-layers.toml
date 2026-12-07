@@ -135,6 +135,7 @@ crates = [
   "pnpm-workspace-projects-filter",
   "pnpm-workspace-task-scheduler",
   "pnpr-cargo",
+  "pnpr-maven",
   "pnpr-oci",
   "pnpr-pypi",
 ]
@@ -398,12 +399,13 @@ pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 41
+pnpr = 42
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 9
 pnpr-fixtures = 5
 pnpr-libsql = 3
+pnpr-maven = 1
 pnpr-osv = 3
 pnpr-package-name = 2
 pnpr-pipeline-runs = 2

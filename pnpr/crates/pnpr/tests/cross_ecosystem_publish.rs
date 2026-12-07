@@ -64,7 +64,7 @@ fn tri_ecosystem_config(storage: PathBuf) -> Config {
     let mut config = Config::static_serve(listen, storage);
     config.http.public_url = Some("http://pnpr.test".to_string());
     config.identity.auth.users.max_users = MaxUsers::Unlimited;
-    for (name, namespace) in [("crates", ""), ("python", "")] {
+    for (name, namespace) in [("crates", ""), ("maven", ""), ("python", "")] {
         config.routing.hosted.insert(
             name.to_string(),
             HostedConfig::new(
@@ -91,6 +91,12 @@ fn tri_ecosystem_config(storage: PathBuf) -> Config {
         Registry::Hosted { patterns: vec![PackagePattern::parse("demo", Ecosystem::Npm).unwrap()] },
     );
     graph.insert(
+        "maven".to_string(),
+        Registry::Hosted {
+            patterns: vec![PackagePattern::parse("com.example/*", Ecosystem::Maven).unwrap()],
+        },
+    );
+    graph.insert(
         "python".to_string(),
         Registry::Hosted {
             patterns: vec![PackagePattern::parse("demo-pkg", Ecosystem::Npm).unwrap()],
@@ -98,10 +104,13 @@ fn tri_ecosystem_config(storage: PathBuf) -> Config {
     );
     graph.insert(
         "main".to_string(),
-        Registry::Router { sources: ["local", "crates", "python"].map(str::to_string).to_vec() },
+        Registry::Router {
+            sources: ["local", "crates", "maven", "python"].map(str::to_string).to_vec(),
+        },
     );
     let registries = Registries::new(graph, Some("main".to_string()))
         .with_ecosystem("crates".to_owned(), Ecosystem::Cargo)
+        .with_ecosystem("maven".to_owned(), Ecosystem::Maven)
         .with_ecosystem("python".to_owned(), Ecosystem::Pypi);
     registries.validate().expect("the three-ecosystem graph is valid");
     config.routing.registries = registries;
@@ -795,4 +804,49 @@ async fn an_unsynced_libsql_replica_serves_cargo_and_pypi_archives_from_the_prim
 
     drop(primary);
     server.abort();
+}
+
+#[tokio::test]
+async fn publishes_maven_with_npm_and_cargo_in_one_atomic_batch() {
+    let tmp = TempDir::new().unwrap();
+    let app =
+        router_with_auth(tri_ecosystem_config(tmp.path().to_path_buf()), AuthState::in_memory());
+    let token = token_for(&app, "alice").await;
+    let tarball = &npm_tgz("mixed-mvn", "1.0.0", b"npm-bytes");
+    let jar = b"PK\x03\x04maven-batch-jar";
+    let pom = b"<?xml version=\"1.0\"?><project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId><artifactId>batch-lib</artifactId><version>1.0.0</version></project>";
+    let batch = json!({
+        "packages": [
+            npm_entry("mixed-mvn", "1.0.0", tarball),
+            {
+                "ecosystem": "maven",
+                "groupId": "com.example",
+                "artifactId": "batch-lib",
+                "version": "1.0.0",
+                "notes": "Initial Maven release",
+                "files": [
+                    { "filename": "batch-lib-1.0.0.jar", "sha256Digest": sha256_hex(jar), "content": BASE64.encode(jar) },
+                    { "filename": "batch-lib-1.0.0.pom", "sha256Digest": sha256_hex(pom), "content": BASE64.encode(pom) },
+                ],
+            },
+        ],
+    });
+    let resp = app
+        .clone()
+        .oneshot(publish_request("/-/pnpr/v0/publish", &batch, Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let got_jar = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/batch-lib/1.0.0/batch-lib-1.0.0.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got_jar.status(), StatusCode::OK);
+    assert_eq!(body_bytes(got_jar.into_body()).await, jar);
 }

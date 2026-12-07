@@ -13,6 +13,15 @@ fn local_package_uses_the_serving_path() {
         ("cargo/~internal/index/1/a", "a"),
         ("pypi/simple/Some_Project/", "some-project"),
         ("pypi/~internal/files/some-project/archive.whl.metadata", "some-project"),
+        (
+            "maven/org/apache/commons/commons-lang3/maven-metadata.xml",
+            "org.apache.commons/commons-lang3",
+        ),
+        (
+            "maven/~internal/com/example/my-lib/1.0.0-SNAPSHOT/maven-metadata.xml.sha1",
+            "com.example/my-lib",
+        ),
+        ("maven/com/example/my-lib/1.0.0/my-lib-1.0.0.jar", "com.example/my-lib"),
         ("npm/widget", "widget"),
         ("npm/~internal/widget/-/widget-1.0.0.tgz?download=1", "widget"),
         ("npm/@scope/widget", "@scope/widget"),

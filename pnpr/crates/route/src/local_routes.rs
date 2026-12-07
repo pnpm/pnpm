@@ -112,7 +112,11 @@ impl RouteContext {
 
 fn index_package(ecosystem: &str, path: &str) -> Option<String> {
     let path = if path.starts_with('~') { path.split_once('/')?.1 } else { path };
-    let (endpoint, rest) = path.trim_end_matches('/').split_once('/')?;
+    let trimmed = path.trim_end_matches('/');
+    if ecosystem == "maven" {
+        return maven_package(trimmed);
+    }
+    let (endpoint, rest) = trimmed.split_once('/')?;
     let (ecosystem, raw_name) = match (ecosystem, endpoint) {
         ("cargo", "index") => (Ecosystem::Cargo, rest.rsplit('/').next()?),
         ("pypi", "simple" | "files") => (Ecosystem::Pypi, rest.split('/').next()?),
@@ -120,6 +124,37 @@ fn index_package(ecosystem: &str, path: &str) -> Option<String> {
     };
     let name = pnpm_network::percent_decode_str(raw_name);
     pnpr_package_name::CanonicalPackageName::parse(&name, ecosystem)
+        .ok()
+        .map(|package| package.as_str().to_owned())
+}
+
+fn maven_package(path: &str) -> Option<String> {
+    let segments: Vec<String> = path
+        .split('/')
+        .map(pnpm_network::percent_decode_str)
+        .collect();
+    let last = segments.last()?.as_str();
+    let is_metadata = last == "maven-metadata.xml"
+        || last
+            .strip_prefix("maven-metadata.xml.")
+            .is_some_and(|ext| matches!(ext, "md5" | "sha1" | "sha256" | "sha512"));
+    let artifact_index = if is_metadata {
+        let parent = segments.get(segments.len().checked_sub(2)?)?;
+        if parent.ends_with("-SNAPSHOT") {
+            segments.len().checked_sub(3)?
+        } else {
+            segments.len().checked_sub(2)?
+        }
+    } else {
+        segments.len().checked_sub(3)?
+    };
+    if artifact_index == 0 {
+        return None;
+    }
+    let group_id = segments[..artifact_index].join(".");
+    let artifact_id = &segments[artifact_index];
+    let coordinate = format!("{group_id}/{artifact_id}");
+    pnpr_package_name::CanonicalPackageName::parse(&coordinate, Ecosystem::Maven)
         .ok()
         .map(|package| package.as_str().to_owned())
 }

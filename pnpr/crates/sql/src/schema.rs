@@ -2,7 +2,7 @@
 //!
 //! A package is keyed by `(namespace, ecosystem, name)`: the hosted storage
 //! namespace, its ecosystem, and its canonical name. A table named after an
-//! ecosystem (`npm_`, `cargo_`, `pypi_`, `oci_`) holds only that ecosystem's
+//! ecosystem (`npm_`, `cargo_`, `pypi_`, `oci_`, `maven_`) holds only that ecosystem's
 //! rows and has no `ecosystem` column. Every key
 //! column is `NOT NULL`, so no nullable column can weaken a uniqueness
 //! constraint.
@@ -46,7 +46,7 @@ pub(crate) fn retry_delay(attempt: u32) -> Duration {
 }
 
 /// The latest schema version this pnpr creates and reads (`STEPS.len()`).
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 /// The table recording each applied migration step (`1..=SCHEMA_VERSION`).
 pub const MARKER: &str = "schema_migrations";
@@ -95,9 +95,16 @@ const SESSIONS: DialectSql = DialectSql {
     mysql: include_str!("schema/sessions.mysql.sql"),
 };
 
+const MAVEN: DialectSql = DialectSql {
+    sqlite: include_str!("schema/maven.sqlite.sql"),
+    postgres: include_str!("schema/maven.postgres.sql"),
+    mysql: include_str!("schema/maven.mysql.sql"),
+};
+
 /// The `SQLite` statements of every step, so a cache of databases can tell a
 /// layout that changed under one version apart.
-pub const SQLITE_STATEMENTS: &[&str] = &[TABLES.sqlite, STARS.sqlite, SESSIONS.sqlite];
+pub const SQLITE_STATEMENTS: &[&str] =
+    &[TABLES.sqlite, STARS.sqlite, SESSIONS.sqlite, MAVEN.sqlite];
 
 /// One forward-only migration step.
 ///
@@ -108,7 +115,7 @@ pub const SQLITE_STATEMENTS: &[&str] = &[TABLES.sqlite, STARS.sqlite, SESSIONS.s
 pub type Step = fn(&dyn Connection) -> Result<()>;
 
 /// Every numbered migration step in order (`1..=SCHEMA_VERSION`).
-pub const STEPS: &[Step] = &[step_1, step_2, step_3];
+pub const STEPS: &[Step] = &[step_1, step_2, step_3, step_4];
 
 const _: () = assert!(
     SCHEMA_VERSION > 0 && STEPS.len() == SCHEMA_VERSION.cast_unsigned() as usize,
@@ -126,6 +133,10 @@ fn step_2(connection: &dyn Connection) -> Result<()> {
 
 fn step_3(connection: &dyn Connection) -> Result<()> {
     execute_schema(connection, &SESSIONS)
+}
+
+fn step_4(connection: &dyn Connection) -> Result<()> {
+    execute_schema(connection, &MAVEN)
 }
 
 fn execute_schema(connection: &dyn Connection, script: &DialectSql) -> Result<()> {

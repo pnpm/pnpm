@@ -29,6 +29,10 @@ use pnpr_cargo::{
     CrateDocument,
 };
 use pnpr_error::RegistryError;
+use pnpr_maven::{
+    MAVEN_FORMAT_VERSION,
+    MavenDocument,
+};
 use pnpr_oci::{
     IMAGE_DOCUMENT_FORMAT_VERSION,
     ImageDocument,
@@ -228,6 +232,43 @@ impl HostedDocument for ImageDocument {
 
     fn merge(&mut self, addition: Self) -> bool {
         ImageDocument::merge(self, addition)
+    }
+}
+
+impl HostedDocument for MavenDocument {
+    const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
+    const FORMAT_VERSION: u32 = MAVEN_FORMAT_VERSION;
+
+    fn format_version(&self) -> u32 {
+        self.format_version
+    }
+
+    fn empty(name: &str) -> Self {
+        MavenDocument::empty(name)
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        MavenDocument::parse(bytes)
+    }
+
+    fn to_bytes(&self) -> Vec<u8> {
+        MavenDocument::to_bytes(self)
+    }
+
+    fn releases(&self) -> Vec<String> {
+        self.release_versions()
+    }
+
+    fn owners(&self) -> &[String] {
+        &self.owners
+    }
+
+    fn owners_mut(&mut self) -> &mut Vec<String> {
+        &mut self.owners
+    }
+
+    fn merge(&mut self, addition: Self) -> bool {
+        self.merge(addition)
     }
 }
 

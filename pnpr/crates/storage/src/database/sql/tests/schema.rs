@@ -32,7 +32,7 @@ use std::{
     time::Duration,
 };
 
-pub(super) const PAYLOAD_TABLES: [&str; 11] = [
+pub(super) const PAYLOAD_TABLES: [&str; 13] = [
     "packages",
     "npm_accepted_manifests",
     "npm_release_records",
@@ -40,6 +40,8 @@ pub(super) const PAYLOAD_TABLES: [&str; 11] = [
     "npm_readmes",
     "scim_users",
     "cargo_versions",
+    "maven_versions",
+    "maven_files",
     "pypi_files",
     "oci_manifests",
     "version_notes",

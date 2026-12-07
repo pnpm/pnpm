@@ -11,9 +11,8 @@ it. It hosts your own packages and proxies upstream registries such as
 the role [verdaccio](https://verdaccio.org/) plays in the JavaScript ecosystem.
 
 One instance can serve more than npm. It also speaks the
-Cargo and Python protocols and the [OCI distribution
-API](container-images.md), so a workspace that ships a package, a crate, a
-Python distribution, and an image can [publish all four in one
+Cargo, Python, Maven, and [OCI distribution
+API](container-images.md) protocols, so a workspace that ships packages across ecosystems can [publish them together in one
 transaction](ecosystems.md#one-publish-for-a-workspace-that-spans-ecosystems).
 Users can sign in through [OpenID Connect](oidc.md).
 

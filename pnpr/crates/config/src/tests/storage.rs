@@ -297,7 +297,7 @@ fn explicit_ecosystems_scope_defaults_and_hosted_storage() {
             "  {ecosystem}-internal:\n    type: hosted\n    ecosystem: {ecosystem}\n    namespace: internal\n  {ecosystem}-main:\n    type: router\n    sources: [{ecosystem}-internal]\n",
         ).unwrap();
     }
-    yaml.push_str("defaultRegistry:\n  npm: npm-main\n  cargo: cargo-main\n  pypi: pypi-main\n  oci: oci-main\n");
+    yaml.push_str("defaultRegistry:\n  npm: npm-main\n  cargo: cargo-main\n  pypi: pypi-main\n  oci: oci-main\n  maven: maven-main\n");
     let mut config = load_with_graph(&yaml, Path::new("/x"), listen(), None).unwrap();
     config.routing.ensure_valid_registry_graph(config.features.registry.enabled).unwrap();
     for ecosystem in Ecosystem::all() {

@@ -80,6 +80,7 @@ mod fence;
 mod grants;
 mod log;
 mod mappings;
+mod maven_rows;
 mod notes;
 mod oci_rows;
 mod owners;

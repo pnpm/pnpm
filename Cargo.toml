@@ -148,6 +148,7 @@ pnpr-config = { path = "pnpr/crates/config" }
 pnpr-error = { path = "pnpr/crates/error" }
 pnpr-sql = { path = "pnpr/crates/sql" }
 pnpr-libsql = { path = "pnpr/crates/libsql" }
+pnpr-maven = { path = "pnpr/crates/maven" }
 pnpr-oci = { path = "pnpr/crates/oci" }
 pnpr-osv = { path = "pnpr/crates/osv" }
 pnpr-package-name = { path = "pnpr/crates/package-name" }

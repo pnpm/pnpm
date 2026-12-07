@@ -16,6 +16,8 @@
 //! page requested under a non-normalized spelling redirects to the normalized
 //! URL, as pypi.org does.
 
+pub(super) mod upload_errors;
+
 pub(super) use publication::{
     PypiPublication,
     authorize_upload,
@@ -25,7 +27,6 @@ pub(super) use publication::{
 mod management;
 mod metadata;
 mod publication;
-mod upload_errors;
 use publication::post_upload;
 
 use super::{
