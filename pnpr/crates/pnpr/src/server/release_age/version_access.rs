@@ -151,8 +151,49 @@ pub(in crate::server) fn published_in(packument: &[u8], version: &str) -> Option
 /// An entry that is not a valid RFC 3339 string has none. Only the parsed
 /// instant is kept, whatever the size of the upstream's string.
 pub(in crate::server) fn time_entry(time: &RawValue, version: &str) -> Option<Timestamp> {
-    // Owned strings decode JSON escapes, which a borrowed `&str` rejects.
-    let time: std::collections::HashMap<String, &RawValue> = serde_json::from_str(time.get()).ok()?;
-    let entry: String = serde_json::from_str(time.get(version)?.get()).ok()?;
+    let mut reader = serde_json::Deserializer::from_str(time.get());
+    let entry = serde::de::DeserializeSeed::deserialize(EntryOf(version), &mut reader).ok()??;
     pnpm_time::parse_rfc3339(&entry).ok()
+}
+
+/// Reads the string entry `.0` of a JSON object, skipping the others without
+/// keeping them. Keys and the entry are decoded, so JSON escapes are honored.
+struct EntryOf<'version>(&'version str);
+
+/// An object key, borrowed from the input unless it holds an escape.
+#[derive(serde::Deserialize)]
+struct EntryKey<'key>(#[serde(borrow)] std::borrow::Cow<'key, str>);
+
+impl<'de> serde::de::DeserializeSeed<'de> for EntryOf<'_> {
+    type Value = Option<String>;
+
+    fn deserialize<De: serde::Deserializer<'de>>(
+        self,
+        reader: De,
+    ) -> Result<Self::Value, De::Error> {
+        reader.deserialize_map(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for EntryOf<'_> {
+    type Value = Option<String>;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a packument `time` object")
+    }
+
+    fn visit_map<Entries: serde::de::MapAccess<'de>>(
+        self,
+        mut entries: Entries,
+    ) -> Result<Self::Value, Entries::Error> {
+        let mut found = None;
+        while let Some(EntryKey(key)) = entries.next_key()? {
+            if found.is_none() && key == self.0 {
+                found = entries.next_value::<Option<String>>()?;
+            } else {
+                entries.next_value::<serde::de::IgnoredAny>()?;
+            }
+        }
+        Ok(found)
+    }
 }

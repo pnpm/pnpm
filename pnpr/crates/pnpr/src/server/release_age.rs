@@ -308,12 +308,14 @@ pub(super) async fn filter_source_packument(
 
 /// The `minimumReleaseAge` of `upstream`.
 pub(super) fn upstream_policy(state: &AppState, upstream: &str) -> Option<Arc<ReleaseAgePolicy>> {
-    state
+    let policy = state
         .routing()
         .upstreams
         .get(upstream)?
         .release_age
-        .clone()
+        .clone()?;
+    // A zero age holds nothing back, however the policy was built.
+    (!policy.minimum_age.is_zero()).then_some(policy)
 }
 
 /// The versions of one package the age does not apply to: the ones the
