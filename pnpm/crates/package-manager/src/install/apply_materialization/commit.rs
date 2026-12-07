@@ -54,7 +54,7 @@ pub(super) fn commit_modules_state(
     // A skills failure fails the install only once the rest of the state is
     // written, so the next install starts from what this one materialized.
     let pending_skills = record_agent_skills(&inputs, &mut next_modules);
-    next_modules.rejected_by_strict_peers = rejected_by_strict_peers(&inputs).then_some(true);
+    next_modules.rejected_by_strict_peers = inputs.lockfiles.rejected.then_some(true);
     let phase_start = std::time::Instant::now();
     write_modules_manifest::<Host>(&inputs.tree.config.modules_dir, next_modules)
         .map_err(InstallError::WriteModules)?;
@@ -85,20 +85,10 @@ pub(super) fn committed_lockfiles<'a>(
         materialized: state.current_lockfile.as_ref(),
         selected: state.selected_current_lockfile.as_ref(),
         wanted: inputs.resolution.loaded,
-        rejected: inputs.materialized.peer_issues.strict_failure.is_some(),
+        rejected: inputs.holds_rejected_tree(),
     }
 }
 
-/// Whether the committed tree holds a graph `strictPeerDependencies`
-/// rejected. A filtered install keeps the projects it left alone, so it keeps
-/// an earlier rejection too. Only a full install that passes clears it.
-fn rejected_by_strict_peers(inputs: &CommitModulesStateInputs<'_>) -> bool {
-    inputs.lockfiles.rejected
-        || (inputs.prior.filtered_install
-            && inputs.prior.metadata.is_some_and(|modules| {
-                modules.rejected_by_strict_peers.unwrap_or(false)
-            }))
-}
 /// Link the approved agent skills of the installed direct dependencies and
 /// record the result in `next_modules`. Returns the approval keys of the
 /// packages whose skills await approval.

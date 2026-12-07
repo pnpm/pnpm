@@ -206,6 +206,19 @@ fn commit_apply_state<Reporter: self::Reporter>(
 }
 
 impl ApplyMaterializationInputs<'_, '_> {
+    /// Whether the tree this install leaves holds a graph
+    /// `strictPeerDependencies` rejected: this install's own, or an earlier
+    /// one a filtered install kept in the projects it left alone. Only a full
+    /// install that passes clears it. Such a tree gets no workspace state and
+    /// never stands in for a missing `pnpm-lock.yaml`.
+    pub(super) fn holds_rejected_tree(&self) -> bool {
+        self.materialized.peer_issues.strict_failure.is_some()
+            || (self.projects.filtered_install
+                && self.prior.metadata
+                    .as_ref()
+                    .is_some_and(|modules| modules.rejected_by_strict_peers.unwrap_or(false)))
+    }
+
     const fn force_prune(&self) -> bool {
         matches!(self.scripts.mutation, crate::ProjectMutation::UninstallSome)
             || self.prior.prune_direct_dependencies
@@ -333,8 +346,9 @@ fn finish_apply<Reporter: self::Reporter>(
         inputs.prior.lockfile.take(),
     ));
 
+    let holds_rejected_tree = inputs.holds_rejected_tree();
     let peer_issues = std::mem::take(&mut inputs.materialized.peer_issues);
-    if peer_issues.strict_failure.is_none()
+    if !holds_rejected_tree
         && inputs.completion.save_workspace_state
         // Refreshing the root here would hide stale bins in unselected
         // projects from the next install.

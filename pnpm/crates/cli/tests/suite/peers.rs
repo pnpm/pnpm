@@ -719,6 +719,10 @@ fn strict_peer_dependencies_keeps_the_rejection_through_a_filtered_install() {
     assert!(!output.status.success(), "the full install must fail: {output:?}");
     let output = install(&["install", "--filter", "other"]);
     assert!(output.status.success(), "the filtered install must succeed: {output:?}");
+    assert!(
+        !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+        "the filtered install must not vouch for the rejected tree",
+    );
     let output = install(&["install"]);
     assert!(!output.status.success(), "the next full install must fail too: {output:?}");
 
