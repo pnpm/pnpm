@@ -105,6 +105,7 @@ pnpm-diagnostics = { path = "pnpm/crates/diagnostics" }
 pnpm-graph-hasher = { path = "pnpm/crates/graph-hasher" }
 pnpm-hooks = { path = "pnpm/crates/hooks" }
 pnpm-http = { path = "pnpm/crates/http" }
+pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-which = { path = "pnpm/crates/which" }
 pnpm-injected-deps-syncer = { path = "pnpm/crates/injected-deps-syncer" }
 pnpm-install-coordinator = { path = "pnpm/crates/install-coordinator" }

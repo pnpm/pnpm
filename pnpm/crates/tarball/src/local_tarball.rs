@@ -22,14 +22,12 @@ use super::{
     verify_tarball_integrity,
 };
 use crate::extraction_task::spawn_extraction;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::{
     normalize_bundled_manifest,
     parse_manifest_bytes,
 };
-use ssri::{
-    Integrity,
-    IntegrityChecker,
-};
+use ssri::Integrity;
 use tar::Archive;
 
 #[cfg(not(target_os = "wasi"))]
@@ -388,7 +386,7 @@ fn finish_bundled_manifest(
 /// names the hash `kind` says.
 pub fn verify_local_file_integrity(
     path: &Path,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
     kind: crate::IntegrityKind,
 ) -> Result<(), TarballError> {
     let check_tar = || {
@@ -449,9 +447,9 @@ fn open_local_file_sync(path: &Path) -> Result<std::fs::File, TarballError> {
 pub(crate) fn stream_check_integrity(
     path: &Path,
     file: &mut std::fs::File,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
 ) -> Result<(), TarballError> {
-    let mut checker = IntegrityChecker::new(integrity.clone());
+    let mut checker = integrity.checker();
     let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
     loop {
         match file.read(&mut buffer) {

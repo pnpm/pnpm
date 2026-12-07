@@ -14,6 +14,7 @@ use crate::install_package_by_snapshot::{
     fetch_binary_resolution_to_cas,
     running_pnpm_execpath,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_git_fetcher::{
     GitFetcher,
     GitHostedTarballFetcher,
@@ -122,7 +123,9 @@ pub(super) async fn fetch_binary<Reporter: pnpm_reporter::Reporter>(
 ) -> Result<Value, FetchErrorDetails> {
     let resolution: pnpm_lockfile::BinaryResolution = deserialize_resolution(&callback.resolution)?;
     if let Some(locked) = native.download.package.integrity
-        && locked.matches(&resolution.integrity).is_none()
+        && CheckableIntegrity::new(&resolution.integrity)
+            .map(|integrity| integrity.matched_by(locked.integrity()))
+            .is_none_or(|matched| matched.is_none())
     {
         return Err(callback_error(
             "The binary archive integrity does not match the locked archive integrity.",

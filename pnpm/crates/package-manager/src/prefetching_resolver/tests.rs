@@ -440,6 +440,41 @@ async fn populates_integrity_with_prefetching_off() {
 }
 
 #[tokio::test]
+async fn learns_the_integrity_of_a_tarball_whose_integrity_holds_no_hash() {
+    let dir = tempdir().unwrap();
+    let mut server = mockito::Server::new_async().await;
+    let tarball_path = "/emptily-pinned-1.0.0.tgz";
+    let get_mock = server
+        .mock("GET", tarball_path)
+        .with_status(200)
+        .with_body(minimal_tarball("emptily-pinned", "1.0.0"))
+        .expect(1)
+        .create_async()
+        .await;
+    let mut result = result_with_manifest("emptily-pinned", json!({}));
+    result.resolution = LockfileResolution::Tarball(TarballResolution {
+        integrity: Some("".parse().unwrap()),
+        tarball: format!("{}{tarball_path}", server.url()),
+        revision: None,
+        git_hosted: None,
+        path: None,
+    });
+    let resolver = resolver_with_prefetch(dir.path(), Box::new(FixedResolver { result }), false);
+
+    let resolved = resolver
+        .resolve(&WantedDependency::default(), &ResolveOptions::default())
+        .await
+        .expect("resolve succeeds")
+        .expect("resolver returns a result");
+
+    assert!(
+        resolved.resolution.checkable_integrity().is_some(),
+        "a tarball whose integrity holds no hash still needs its integrity",
+    );
+    get_mock.assert_async().await;
+}
+
+#[tokio::test]
 async fn skips_the_background_download_with_prefetching_off() {
     let dir = tempdir().unwrap();
     let tarball_url = "https://registry.example/pinned-1.0.0.tgz";

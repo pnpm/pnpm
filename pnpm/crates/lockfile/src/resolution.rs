@@ -38,6 +38,7 @@ use derive_more::{
     TryInto,
 };
 use pipe_trait::Pipe;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_diagnostics::miette::Diagnostic;
 use serde::{
     Deserialize,
@@ -408,14 +409,11 @@ impl LockfileResolution {
         custom.extra.get("integrity")
     }
 
-    /// [`Self::integrity`] narrowed to an integrity that can actually
-    /// check downloaded bytes. An `integrity: ''` entry parses into zero
-    /// hashes, which pins nothing, pnpm treats that as no integrity at
-    /// all, and [`Integrity::check`] would panic on it.
+    /// [`Self::integrity`], or `None` when it holds no hash, as an
+    /// `integrity: ''` entry does.
     #[must_use]
-    pub fn checkable_integrity(&self) -> Option<&'_ Integrity> {
-        self.integrity()
-            .filter(|integrity| !integrity.hashes.is_empty())
+    pub fn checkable_integrity(&self) -> Option<CheckableIntegrity<'_>> {
+        self.integrity().and_then(CheckableIntegrity::new)
     }
 
     /// Which hash this resolution's `integrity` names when the lockfile's

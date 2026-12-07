@@ -30,6 +30,7 @@ use crate::{
         fetch_and_extract_zip_with_retry,
     },
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
 use pnpm_store_dir::PackageFilesIndex;
@@ -43,7 +44,7 @@ use std::{
 #[derive(Clone, Copy)]
 pub(crate) enum ArchiveFormat<'a> {
     TarGz { unpacked_size: Option<usize>, file_count: Option<usize>, revision_addressed: bool },
-    Zip { integrity: &'a Integrity, layout: BufferedLayout<'a>, max_bytes: Option<usize> },
+    Zip { integrity: CheckableIntegrity<'a>, layout: BufferedLayout<'a>, max_bytes: Option<usize> },
 }
 
 impl ArchiveFormat<'_> {
@@ -169,7 +170,7 @@ impl ArchiveIngestion<'_> {
         crate::zip_archive::check_zip_size(buffer.len() as u64, max_bytes, self.package.url)?;
         let (mut paths, mut index) = crate::zip_archive::ZipExtraction {
             buffer,
-            package_integrity: integrity.clone(),
+            package_integrity: integrity.into_owned(),
             package_url: self.package.url.to_string(),
             layout: layout.into(),
             ignore_file_pattern: self.ignore_file_pattern.clone(),
@@ -217,7 +218,11 @@ impl ArchiveIngestion<'_> {
     }
 
     fn cache_key(&self) -> Option<String> {
-        store_index_cache_key(self.package.integrity, self.package.id, self.store_projection)
+        store_index_cache_key(
+            self.package.integrity.map(CheckableIntegrity::integrity),
+            self.package.id,
+            self.store_projection,
+        )
     }
 
     pub(crate) async fn fetch<Reporter: self::Reporter>(
@@ -361,7 +366,7 @@ impl ArchiveIngestion<'_> {
 
     async fn fetch_zip<Reporter: self::Reporter>(
         &self,
-        integrity: &Integrity,
+        integrity: CheckableIntegrity<'_>,
         layout: BufferedLayout<'_>,
         max_bytes: Option<usize>,
     ) -> Result<(Integrity, pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
@@ -380,7 +385,7 @@ impl ArchiveIngestion<'_> {
             self.fetching.tar_limits,
         )
         .await?;
-        Ok((integrity.clone(), paths, index))
+        Ok((integrity.integrity().clone(), paths, index))
     }
 
     fn project_files(

@@ -20,6 +20,7 @@ use super::{
     ThrottledClient,
     UNREACHABLE_URL,
     assert_eq,
+    checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     integrity,
@@ -49,7 +50,7 @@ async fn retries_other_4xx_codes() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -85,7 +86,7 @@ async fn does_not_retry_an_untrusted_certificate() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&integrity(FASTIFY_ERROR_INTEGRITY)),
+            Some(checkable(&integrity(FASTIFY_ERROR_INTEGRITY))),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -126,7 +127,7 @@ async fn retry_exhaustion_returns_last_error() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -265,7 +266,7 @@ fn run_with_mem_cache_does_not_deadlock_on_dashmap_shard_contention() {
                     },
                     package: crate::TarballPackage {
                         integrity_kind: crate::IntegrityKind::Resource,
-                        integrity: Some(pkg_integrity),
+                        integrity: Some(checkable(pkg_integrity)),
                         unpacked_size: None,
                         file_count: None,
                         url,
@@ -355,7 +356,7 @@ async fn zero_retries_makes_a_single_attempt() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -428,7 +429,7 @@ async fn run_with_mem_cache_recovers_from_owning_fetch_error() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(pkg_integrity),
+            integrity: Some(checkable(pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url,
@@ -532,7 +533,7 @@ async fn started_fires_for_connection_level_failures() {
         &client,
         UNREACHABLE_URL,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -636,7 +637,7 @@ async fn found_in_store_event_fires_on_cache_hit() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -689,7 +690,7 @@ async fn found_in_store_event_fires_on_cache_hit() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -797,7 +798,7 @@ async fn request_retry_event_fires_per_retried_attempt() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -924,7 +925,7 @@ async fn offline_mode_skips_network_on_cache_miss() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -1016,7 +1017,7 @@ async fn offline_mode_still_uses_prefetched_cache() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,

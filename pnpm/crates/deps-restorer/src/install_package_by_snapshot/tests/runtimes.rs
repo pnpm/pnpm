@@ -571,6 +571,77 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     drop((store_tmp, archive_tmp));
 }
 
+/// An empty binary `integrity` is refused even when the memory cache holds
+/// the bytes.
+#[tokio::test]
+async fn fetch_binary_resolution_to_cas_refuses_an_integrity_that_holds_no_hash() {
+    let store_tmp = tempfile::tempdir().unwrap();
+    let config = leaked_offline_config("https://registry.test", store_tmp.path());
+    let (writer, writer_task) = pnpm_store_dir::StoreIndexWriter::spawn(&config.store_dir);
+    let http_client = pnpm_network::ThrottledClient::default();
+    let verified_files_cache = pnpm_store_dir::SharedVerifiedFilesCache::default();
+    let download = pnpm_tarball::IngestTarballToStore {
+        fetching: pnpm_tarball::ArchiveFetchOptions {
+            http_client: &http_client,
+            retry_opts: config.retry_opts(),
+            offline: true,
+            tar_limits: pnpm_tarball::TarLimits::default(),
+            auth_headers: &config.auth_headers,
+        },
+        package: pnpm_tarball::TarballPackage {
+            integrity_kind: pnpm_tarball::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: "",
+            id: "tool@aqua:acme/tool@1.0.0",
+        },
+        store: pnpm_tarball::ArchiveStoreContext {
+            dir: std::borrow::Cow::Borrowed(&config.store_dir),
+            index: None,
+            index_writer: Some(std::sync::Arc::clone(&writer)),
+            prefetched_cas_paths: None,
+            verify_integrity: true,
+            strict_pkg_content_check: false,
+            verified_files_cache,
+        },
+        requester: "/project",
+        ignore_file_pattern: None,
+        progress_reported: None,
+        store_projection: pnpm_tarball::ArchiveStoreProjection::RawArchive,
+    };
+
+    let mem_cache = pnpm_tarball::MemCache::new();
+    let package_key: PackageKey = "tool@aqua:acme/tool@1.0.0".parse().unwrap();
+    let empty_integrity: ssri::Integrity = "".parse().unwrap();
+    let url = "https://example.invalid/tool";
+    mem_cache.insert_binary_download(url, &empty_integrity, b"#!/bin/sh\necho ok\n".to_vec());
+    let binary = BinaryResolution {
+        archive: BinaryArchive::File,
+        url: url.to_string(),
+        integrity: empty_integrity,
+        bin: BinarySpec::Single("bin/tool".to_string()),
+        prefix: None,
+    };
+    let err = crate::install_package_by_snapshot::runtime::fetch_binary_resolution_to_cas::<
+        pnpm_reporter::SilentReporter,
+    >(&binary, &download, &package_key, None, Some(&mem_cache))
+    .await
+    .expect_err("an integrity that holds no hash is refused");
+    assert!(
+        matches!(
+            &err,
+            crate::InstallPackageBySnapshotError::MissingTarballIntegrity { package_key }
+                if package_key == "tool@aqua:acme/tool@1.0.0"
+        ),
+        "expected MissingTarballIntegrity, got {err:?}",
+    );
+
+    drop(download);
+    drop(writer);
+    writer_task.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn fetch_binary_resolution_to_cas_reuses_mem_cache_and_rejects_mismatch() {
     let store_tmp = tempfile::tempdir().unwrap();

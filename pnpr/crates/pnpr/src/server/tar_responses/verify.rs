@@ -5,10 +5,8 @@ use super::{
 };
 use axum::body::Body;
 use futures_util::StreamExt;
-use ssri::{
-    Integrity,
-    IntegrityChecker,
-};
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use ssri::IntegrityChecker;
 use std::io::{
     self,
     Read,
@@ -42,9 +40,13 @@ impl StaleTgz {
 
 /// `body`, checked against `expected` as it streams. A body that does not
 /// match ends with an error and has `stale` evicted.
-pub(super) fn verified_body(body: Body, expected: Option<Integrity>, stale: StaleTgz) -> Body {
+pub(super) fn verified_body(
+    body: Body,
+    expected: Option<OwnedCheckableIntegrity>,
+    stale: StaleTgz,
+) -> Body {
     let Some(expected) = expected else { return body };
-    let state = (body.into_data_stream(), Some((IntegrityChecker::new(expected), stale)));
+    let state = (body.into_data_stream(), Some((expected.as_checkable().checker(), stale)));
     let chunks = futures_util::stream::unfold(state, |(mut chunks, mut check)| async move {
         match chunks.next().await {
             Some(Ok(chunk)) => {

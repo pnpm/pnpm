@@ -6,6 +6,7 @@ use super::{
     TarballError,
     ThrottledClient,
     assert_eq,
+    checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     gzip_bytes,
@@ -33,7 +34,7 @@ async fn fetch(
     fetch_and_extract_with_retry::<SilentReporter>(
         &ThrottledClient::default(),
         url,
-        &ArchiveVerification::new(integrity, kind),
+        &ArchiveVerification::new(integrity.map(checkable), kind),
         None,
         crate::TarLimits::default(),
         0,

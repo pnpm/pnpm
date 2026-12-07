@@ -30,6 +30,10 @@ use super::{
     checked_now,
     post_download_semaphore,
 };
+use pnpm_checkable_integrity::{
+    CheckableIntegrity,
+    OwnedCheckableIntegrity,
+};
 use pnpm_fs::file_mode;
 use pnpm_network::{
     AuthHeaders,
@@ -44,7 +48,6 @@ use pnpm_store_dir::{
     WriteCasFileFromReaderError,
     WrittenFile,
 };
-use ssri::Integrity;
 
 /// Walk a zip archive, writing each regular-file entry into the CAFS
 /// and returning the `{relative-path → CAFS path}` map plus the
@@ -327,7 +330,7 @@ pub(crate) fn write_zip_entry_to_cas(
 pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
     http_client: &ThrottledClient,
     package_url: &str,
-    package_integrity: &Integrity,
+    package_integrity: CheckableIntegrity<'_>,
     package_id: &str,
     attempt: u32,
     store_dir: &StoreDir,
@@ -360,7 +363,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
 
     let result = ZipExtraction {
         buffer,
-        package_integrity: package_integrity.clone(),
+        package_integrity: package_integrity.into_owned(),
         package_url: package_url.to_string(),
         layout: layout.into(),
         ignore_file_pattern,
@@ -377,7 +380,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
 /// A downloaded archive with what its extraction task owns.
 pub(crate) struct ZipExtraction {
     pub(crate) buffer: Vec<u8>,
-    pub(crate) package_integrity: Integrity,
+    pub(crate) package_integrity: OwnedCheckableIntegrity,
     pub(crate) package_url: String,
     pub(crate) layout: OwnedBufferedLayout,
     pub(crate) ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
@@ -403,7 +406,7 @@ impl ZipExtraction {
     ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
         crate::download::verify_tarball_integrity(
             &self.buffer,
-            Some(self.package_integrity),
+            Some(self.package_integrity.as_checkable()),
             self.package_url.clone(),
         )?;
         // The buffer + ZipArchive are released on return, large runtime
@@ -449,7 +452,7 @@ impl ZipExtraction {
 pub(crate) async fn fetch_and_extract_zip_with_retry<Reporter: self::Reporter>(
     http_client: &ThrottledClient,
     package_url: &str,
-    package_integrity: &Integrity,
+    package_integrity: CheckableIntegrity<'_>,
     package_id: &str,
     requester: &str,
     store_dir: &StoreDir,

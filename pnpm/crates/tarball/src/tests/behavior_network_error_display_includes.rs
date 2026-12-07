@@ -23,6 +23,7 @@ use super::{
     UNREACHABLE_URL,
     VerifyChecksumError,
     assert_eq,
+    checkable,
     fast_fail_client,
     fast_fail_client_with_connect_timeout,
     fast_retry_opts,
@@ -104,7 +105,7 @@ async fn packages_under_orgs_should_work() {
     let (store_dir, store_path) = tempdir_with_leaked_path();
     let cas_files = IngestTarballToStore {
 fetching: crate::ArchiveFetchOptions {http_client: &ThrottledClient::default(),auth_headers: &AuthHeaders::default(),retry_opts: test_retry_opts(),offline: false, tar_limits: crate::TarLimits::default()},
-package: crate::TarballPackage {integrity_kind: crate::IntegrityKind::Resource,integrity: Some(&integrity("sha512-dj7vjIn1Ar8sVXj2yAXiMNCJDmS9MQ9XMlIecX2dIzzhjSHCyKo4DdXjXMs7wKW2kj6yvVRSpuQjOZ3YLrh56w==")),unpacked_size: Some(16697),file_count: None,url: "https://registry.npmjs.org/@fastify/error/-/error-3.3.0.tgz",id: "@fastify/error@3.3.0"},
+package: crate::TarballPackage {integrity_kind: crate::IntegrityKind::Resource,integrity: Some(checkable(&integrity("sha512-dj7vjIn1Ar8sVXj2yAXiMNCJDmS9MQ9XMlIecX2dIzzhjSHCyKo4DdXjXMs7wKW2kj6yvVRSpuQjOZ3YLrh56w=="))),unpacked_size: Some(16697),file_count: None,url: "https://registry.npmjs.org/@fastify/error/-/error-3.3.0.tgz",id: "@fastify/error@3.3.0"},
 store: crate::ArchiveStoreContext {dir: std::borrow::Cow::Borrowed(store_path),index: None,index_writer: None,verify_integrity: true,strict_pkg_content_check: true,verified_files_cache: SharedVerifiedFilesCache::default(),prefetched_cas_paths: None},
 
 
@@ -182,7 +183,7 @@ async fn store_row_holding_another_package_fails_the_read() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -259,7 +260,7 @@ fn retry_classification_matches_pnpm_policy() {
     // sample.
     let bad_integrity: Integrity =
         "sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa==".parse().unwrap();
-    let ssri_err = bad_integrity.check(b"unrelated body").unwrap_err();
+    let ssri_err = checkable(&bad_integrity).check(b"unrelated body").unwrap_err();
     let checksum =
         TarballError::Checksum(VerifyChecksumError { url: url.clone(), error: ssri_err });
     assert!(is_transient_error(&checksum), "integrity mismatch should retry");
@@ -470,7 +471,7 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&package_integrity),
+            integrity: Some(checkable(&package_integrity)),
             unpacked_size: None,
             file_count: None,
             url: "https://example.test/runtime.tgz",
@@ -575,7 +576,7 @@ async fn raw_archive_projection_skips_npm_identity_checks_on_store_hits() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&integrity),
+            integrity: Some(checkable(&integrity)),
             unpacked_size: None,
             file_count: None,
             url: "https://example.test/artifact.tgz",
@@ -695,7 +696,7 @@ async fn retries_then_succeeds_on_transient_5xx() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -748,7 +749,7 @@ async fn revision_addressed_mem_cache_does_not_retry_a_failed_prefetch() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&expected),
+            integrity: Some(checkable(&expected)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -825,7 +826,7 @@ async fn mem_cache_spends_one_retry_budget_on_a_failing_archive() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&expected),
+            integrity: Some(checkable(&expected)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -901,7 +902,7 @@ async fn revision_addressed_mem_cache_does_not_reuse_a_redirect_permitting_fetch
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&expected),
+            integrity: Some(checkable(&expected)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -962,7 +963,7 @@ async fn fails_fast_on_404() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,

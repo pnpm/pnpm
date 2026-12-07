@@ -118,7 +118,7 @@ pub enum InstallPackageBySnapshotError {
     #[diagnostic(transparent)]
     CreateVirtualDir(#[error(source)] CreateVirtualDirError),
 
-    /// A plain remote tarball the lockfile pins no `integrity` for.
+    /// A remote archive the lockfile pins no `integrity` for.
     /// Message and code mirror the TypeScript
     /// `assertFetchableResolution` in
     /// [`pnpm11/installing/package-requester/src/packageRequester.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/installing/package-requester/src/packageRequester.ts).

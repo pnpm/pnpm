@@ -325,8 +325,10 @@ impl SharedSideEffectsPublisher {
         if !self.packages.contains(&package_name) {
             return None;
         }
-        let source_integrity =
-            metadata.resolution.checkable_integrity().map(ToString::to_string)?;
+        let source_integrity = metadata.resolution
+            .checkable_integrity()?
+            .integrity()
+            .to_string();
         Some(ArtifactSubject::dependency_side_effects(
             PackageIdentity {
                 name: package_name,

@@ -39,6 +39,7 @@ tokio = { workspace = true }
 which = { workspace = true }
 
 [dev-dependencies]
+pnpm-checkable-integrity = { workspace = true }
 tempfile = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

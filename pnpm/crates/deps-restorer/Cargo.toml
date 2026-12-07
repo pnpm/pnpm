@@ -21,6 +21,7 @@ pnpm-catalogs-protocol-parser = { workspace = true }
 pnpm-matcher = { workspace = true }
 pnpm-process = { path = "../process" }
 rustc-hash = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-deps-path = { workspace = true }

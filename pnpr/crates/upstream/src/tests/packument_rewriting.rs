@@ -217,7 +217,7 @@ fn extract_upstream_revision_integrity_requires_matching_version_and_valid_revis
     )
     .unwrap();
     assert_eq!(
-        extracted.map(|integrity| integrity.to_string()),
+        extracted.map(|integrity| integrity.integrity().to_string()),
         Some(format!("sha512-{original_digest}==")),
     );
 

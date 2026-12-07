@@ -558,6 +558,85 @@ fn audit_signatures_ties_tar_integrity_for_named_registry_packages() {
     tarball_mock.assert();
 }
 
+/// A tar pin is tied to the integrity the registry signs.
+#[test]
+fn audit_signatures_reports_a_published_integrity_that_pins_no_archive() {
+    let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut work_registry = mockito::Server::new();
+    let work_key = signing_key();
+    let tgz =
+        gzipped_tarball(&[("package/package.json", r#"{"name":"tar-work","version":"1.0.0"}"#)]);
+    let mut digest = ssri::IntegrityOpts::new().algorithm(ssri::Algorithm::Sha512);
+    digest.input(&tgz);
+    let tgz_integrity = digest.result().to_string();
+    let work_sig = sign_b64(&work_key, &format!("tar-work@1.0.0:{tgz_integrity}"));
+    let tarball_url = format!("{}/tar-work/-/tar-work-1.0.0.tgz", work_registry.url());
+    let packument = format!(
+        r#"{{"name":"tar-work","dist-tags":{{"latest":"1.0.0"}},"versions":{{"1.0.0":{{"name":"tar-work","version":"1.0.0","dist":{{"integrity":"{tgz_integrity}","tarball":"{tarball_url}","signatures":{}}}}}}},"time":{{"1.0.0":"2020-01-01T00:00:00.000Z"}}}}"#,
+        signatures_json(&work_sig),
+    );
+    let packument_mock = work_registry
+        .mock("GET", "/tar-work")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(packument)
+        .create();
+    let tarball_mock = work_registry
+        .mock("GET", "/tar-work/-/tar-work-1.0.0.tgz")
+        .with_status(200)
+        .with_header("content-type", "application/octet-stream")
+        .with_body(tgz)
+        .expect(1)
+        .create();
+
+    let store_dir = workspace.join("custom-store");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        format!(
+            "fetchRetries: 0\nstoreDir: {}\nlockfile:\n  integrityTarget: tar\nnamedRegistries:\n  work: {}/\n",
+            store_dir.display(),
+            work_registry.url(),
+        ),
+    )
+    .expect("write pnpm-workspace.yaml");
+    fs::write(
+        workspace.join("package.json"),
+        r#"{"name":"tar-tie-app","version":"1.0.0","dependencies":{"tar-work":"work:1.0.0"}}"#,
+    )
+    .expect("write package.json");
+
+    pnpm_cmd(&workspace, ["install", "--lockfile-only"]).assert().success();
+    fs::remove_dir_all(&store_dir).expect("clear store dir so the tie downloads the archive");
+    packument_mock.remove();
+
+    let empty_sig = sign_b64(&work_key, "tar-work@1.0.0:");
+    let empty_packument = format!(
+        r#"{{"name":"tar-work","dist-tags":{{"latest":"1.0.0"}},"versions":{{"1.0.0":{{"name":"tar-work","version":"1.0.0","dist":{{"integrity":"","tarball":"{tarball_url}","signatures":{}}}}}}},"time":{{"1.0.0":"2020-01-01T00:00:00.000Z"}}}}"#,
+        signatures_json(&empty_sig),
+    );
+    let keys = keys_mock(&mut work_registry, &public_key_b64(&work_key)).create();
+    let empty_packument_mock = work_registry
+        .mock("GET", "/tar-work")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(empty_packument)
+        .create();
+
+    let output = pnpm_cmd(&workspace, ["audit", "signatures", "--json"])
+        .output()
+        .expect("run audit signatures");
+    assert_failure(&output);
+    let result: serde_json::Value =
+        serde_json::from_str(&stdout(&output)).expect("parse signatures JSON");
+    assert_eq!(result["verified"], 0);
+    let reason = result["invalid"][0]["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains("has a published integrity that pins no archive"), "{result}");
+
+    keys.assert();
+    empty_packument_mock.assert();
+    tarball_mock.assert();
+}
+
 #[test]
 fn audit_signatures_ignores_untrusted_workspace_state_registry_routes() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();

@@ -11,6 +11,7 @@ use super::{
     ThrottledClient,
     UNREACHABLE_URL,
     assert_eq,
+    checkable,
     fast_fail_client,
     integrity,
     seed_row_holding_another_package,
@@ -47,7 +48,7 @@ async fn network_fetch_records_progress_key() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: Some(16697),
             file_count: None,
             url: "https://registry.npmjs.org/@fastify/error/-/error-3.3.0.tgz",
@@ -123,7 +124,7 @@ async fn store_row_holding_another_package_only_warns_when_not_strict() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -234,7 +235,7 @@ async fn mem_cache_hit_emits_found_in_store_against_callers_reporter() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -276,7 +277,7 @@ async fn mem_cache_hit_emits_found_in_store_against_callers_reporter() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -393,7 +394,7 @@ async fn mem_cache_hit_skips_package_status_when_progress_already_reported() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,
@@ -446,7 +447,7 @@ async fn mem_cache_hit_skips_package_status_when_progress_already_reported() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: &url,

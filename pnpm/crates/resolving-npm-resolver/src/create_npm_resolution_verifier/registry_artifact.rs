@@ -100,7 +100,10 @@ impl NpmResolutionVerifier {
             );
         };
         let current_revision = current_revision.expect("checked when requested is Some");
-        let integrity = resolution.checkable_integrity().expect("checked before artifact binding");
+        let integrity = resolution
+            .checkable_integrity()
+            .expect("checked before artifact binding")
+            .integrity();
         if let Some(violation) = pnpr_revision_url_violation(
             registry,
             (&pkg_name, version, requested),
@@ -323,7 +326,10 @@ fn verify_selected_revision(
     registry: &str,
     mapper: Option<&PublishedTarballUrlMapper>,
 ) -> Option<ResolutionVerification> {
-    let integrity = resolution.checkable_integrity().expect("checked before artifact binding");
+    let integrity = resolution
+        .checkable_integrity()
+        .expect("checked before artifact binding")
+        .integrity();
     let selected = match select_revision(artifact, requested, current_revision, integrity) {
         Ok(selected) => selected,
         Err(violation) => return Some(violation),

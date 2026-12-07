@@ -262,7 +262,10 @@ pub(super) fn artifact_candidate(
 ) -> Option<ArtifactCandidate> {
     let metadata_key = snapshot_key.without_peer();
     let metadata = plan.packages.get(&metadata_key)?;
-    let source_integrity = metadata.resolution.checkable_integrity().map(ToString::to_string)?;
+    let source_integrity = metadata.resolution
+        .checkable_integrity()?
+        .integrity()
+        .to_string();
     Some(ArtifactCandidate {
         key: input_key.to_owned(),
         subject: ArtifactSubject::dependency_side_effects(

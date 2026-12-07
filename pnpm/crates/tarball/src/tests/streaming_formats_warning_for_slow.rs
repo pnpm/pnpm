@@ -18,6 +18,7 @@ use super::{
     allocate_tarball_buffer,
     assert_eq,
     bounded_gzip_size_hint,
+    checkable,
     decompress_gzip,
     extract_gzipped_tarball,
     extract_tarball_entries,
@@ -652,7 +653,7 @@ async fn download_pipeline_extracts_via_streaming_path_for_large_unpacked_hint()
             &client,
             &url,
             &crate::archive_integrity::ArchiveVerification::new(
-                Some(&pkg_integrity),
+                Some(checkable(&pkg_integrity)),
                 crate::IntegrityKind::Resource,
             ),
             Some(MAX_UNTRUSTED_PREALLOC_BYTES),
@@ -789,7 +790,7 @@ async fn revision_addressed_tarball_does_not_retry_a_transient_failure() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&expected),
+            Some(checkable(&expected)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -839,7 +840,7 @@ async fn revision_addressed_tarball_does_not_follow_a_redirect() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&expected),
+            Some(checkable(&expected)),
             crate::IntegrityKind::Resource,
         ),
         None,

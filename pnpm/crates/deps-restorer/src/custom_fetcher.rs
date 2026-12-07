@@ -17,6 +17,7 @@ use outcomes::{
     decode_fetch_outcome,
     decode_resolution,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_config::Config;
 use pnpm_directory_fetcher::CopyFiles;
 use pnpm_hooks::{
@@ -138,7 +139,8 @@ impl CustomFetcherSession {
             package: pnpm_tarball::TarballPackage { integrity: locked, ..download.package },
             ..download
         };
-        if let Some(completed) = self.completed_fetch(package_id, original, locked) {
+        let locked_integrity = locked.map(CheckableIntegrity::integrity);
+        if let Some(completed) = self.completed_fetch(package_id, original, locked_integrity) {
             return Ok(match completed {
                 CompletedFetch::Tarball(tarball) => {
                     CustomFetchOutcome::Fetched { resolution: original.clone(), tarball }
@@ -148,7 +150,8 @@ impl CustomFetcherSession {
                 }
             });
         }
-        self.fetch_uncached::<Reporter>(&download, original, locked, package_id, opts).await
+        self.fetch_uncached::<Reporter>(&download, original, locked_integrity, package_id, opts)
+            .await
     }
 
     async fn fetch_uncached<Reporter: self::Reporter>(
@@ -219,7 +222,8 @@ impl CustomFetcherSession {
         resolution: &LockfileResolution,
         package: &NativeFetcherResult,
     ) {
-        let Some(identity) = fetch_identity(resolution, resolution.checkable_integrity()) else {
+        let integrity = resolution.checkable_integrity().map(CheckableIntegrity::integrity);
+        let Some(identity) = fetch_identity(resolution, integrity) else {
             return;
         };
         self.completed
@@ -276,7 +280,13 @@ async fn fetch_custom_tarball<Reporter: self::Reporter>(
             integrity: resolution.integrity.clone(),
         },
         LockfileResolution::Registry(resolution) if !download.package.url.is_empty() => {
-            return load_or_fetch_registry_tarball::<Reporter>(download, &resolution.integrity)
+            let Some(integrity) = CheckableIntegrity::new(&resolution.integrity) else {
+                return Err(failure(
+                    download.package.id,
+                    "the registry resolution pins no integrity",
+                ));
+            };
+            return load_or_fetch_registry_tarball::<Reporter>(download, integrity)
                 .await
                 .map_err(InstallPackageBySnapshotError::DownloadTarball)
                 .map(Some);
@@ -294,7 +304,7 @@ async fn fetch_custom_tarball<Reporter: self::Reporter>(
 /// offline one read the manifest.
 async fn load_or_fetch_registry_tarball<Reporter: self::Reporter>(
     download: IngestTarballToStore<'_>,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
 ) -> Result<Arc<FetchedTarball>, TarballError> {
     let files_map = IngestTarballToStore {
         package: pnpm_tarball::TarballPackage { integrity: Some(integrity), ..download.package },
@@ -303,7 +313,7 @@ async fn load_or_fetch_registry_tarball<Reporter: self::Reporter>(
     .run_without_mem_cache::<Reporter>()
     .await?;
     Ok(Arc::new(FetchedTarball {
-        integrity: integrity.clone(),
+        integrity: integrity.integrity().clone(),
         tar_integrity: None,
         manifest: pnpm_tarball::read_cas_package_json(&files_map, "package.json").await?,
         requires_build: crate::requires_build_from_cas_paths(&files_map),
@@ -321,9 +331,7 @@ async fn fetch_location<Reporter: self::Reporter>(
     IngestTarballToStore {
         package: pnpm_tarball::TarballPackage {
             integrity: download.package.integrity.or_else(|| {
-                location.integrity
-                    .as_ref()
-                    .filter(|value| !value.hashes.is_empty())
+                location.integrity.as_ref().and_then(CheckableIntegrity::new)
             }),
             url: &url,
             ..download.clone().package

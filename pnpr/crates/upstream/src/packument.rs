@@ -17,6 +17,7 @@ use super::{
     is_revision_registry_tarball_url,
     revision_registry_tarball_url,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use routes::is_addressable_version;
 
 /// Rewrite every `dist.tarball` in `value` to a URL served by *this*
@@ -323,7 +324,7 @@ struct VersionRevisionDist {
     dist: Option<Value>,
 }
 
-/// Extract the verified `sha512` [`Integrity`] of `revision` for `version` from
+/// Extract the verified `sha512` integrity of `revision` for `version` from
 /// an upstream packument. Returns `Ok(None)` when the version is absent, is not
 /// a valid revision-aware version, or does not advertise `revision` uniquely.
 ///
@@ -336,7 +337,7 @@ pub fn extract_upstream_revision_integrity(
     version: &str,
     revision: TarballRevision,
     source_registry: &str,
-) -> Result<Option<Integrity>, serde_json::Error> {
+) -> Result<Option<OwnedCheckableIntegrity>, serde_json::Error> {
     let mut parsed: PackumentRevisionDists = serde_json::from_slice(packument)?;
     Ok(extract_version_revision_integrity(
         parsed.versions.remove(version),
@@ -353,7 +354,7 @@ fn extract_version_revision_integrity(
     version: &str,
     revision: TarballRevision,
     source_registry: &str,
-) -> Option<Integrity> {
+) -> Option<OwnedCheckableIntegrity> {
     let manifest = manifest?;
     if manifest.version.as_ref().and_then(Value::as_str) != Some(version) {
         return None;
@@ -380,7 +381,8 @@ fn extract_version_revision_integrity(
     matched
         .get("integrity")?
         .as_str()?
-        .parse()
+        .parse::<Integrity>()
         .ok()
         .filter(has_complete_sha512_digest)
+        .and_then(OwnedCheckableIntegrity::new)
 }

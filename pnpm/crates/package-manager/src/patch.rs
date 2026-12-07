@@ -288,7 +288,7 @@ impl WritePackageForPatch<'_> {
         &self,
         resolution: &LockfileResolution,
         tarball_url: &str,
-        integrity: Option<&ssri::Integrity>,
+        integrity: Option<pnpm_checkable_integrity::CheckableIntegrity<'_>>,
         package_id: &str,
         store_index: Option<pnpm_store_dir::SharedReadonlyStoreIndex>,
         store_index_writer: &Arc<StoreIndexWriter>,

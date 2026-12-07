@@ -284,7 +284,7 @@ fn verify_and_unpack(
     body: &[u8],
     destination: &Path,
 ) -> Result<(), RustToolchainError> {
-    let mut checker = ssri::IntegrityChecker::new(archive.integrity.clone());
+    let mut checker = archive.integrity.as_checkable().checker();
     checker.input(body);
     if checker.result().is_err() {
         return Err(RustToolchainError::IntegrityMismatch { url: archive.url.clone() });
