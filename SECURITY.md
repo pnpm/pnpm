@@ -65,8 +65,9 @@ In particular:
   `--ignore-scripts` is not a trust boundary either. It stops lifecycle
   scripts from running on the machine that runs pnpm. It does not make an
   untrusted repository safe to install or publish. Whatever the repository
-  puts in a published package, including install scripts, runs on every
-  machine that installs it.
+  puts in a published package, including install scripts, reaches every
+  machine that installs it. Those scripts run there unless the consumer's
+  settings block them.
 
 - **The workspace's extent is defined by `pnpm-workspace.yaml` and may reach
   outside the repository checkout.** `packages:` patterns may be
@@ -89,8 +90,9 @@ In particular:
   review than a new `postinstall` script would. It covers only those
   settings. It does not make everything that survives `--ignore-scripts` a
   vulnerability. It is deliberately not a general-purpose sandbox, and a
-  setting outside its coverage is not a vulnerability on that basis alone. What matters is what the gap grants an
-  attacker beyond what the repository could already do without it.
+  setting outside its coverage is not a vulnerability on that basis alone.
+  What matters is what the gap grants an attacker beyond what the repository
+  could already do without it.
 
   In particular, static settings in repository `.npmrc` or `pnpm-workspace.yaml`
   that configure network transport or TLS verification (such as `strict-ssl=false`,
