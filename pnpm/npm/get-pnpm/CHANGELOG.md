@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- `get-pnpm` now stops with a clear error when asked to install a pnpm version below 12 on arm64 musl Linux, such as Alpine on ARM. Those versions have no working executable for that platform. The error suggests running `npx get-pnpm 12` [#10443](https://github.com/pnpm/pnpm/issues/10443).
+- `get-pnpm` now stops with a clear error when asked to install a pnpm version below 12 on arm64 musl Linux, such as Alpine on ARM. npm has no working executable of those versions for that platform. The error suggests running `npx get-pnpm 12` [#10443](https://github.com/pnpm/pnpm/issues/10443).
 
 - `npx get-pnpm` now warns when Command Prompt finds another `pnpm` in a quoted PATH directory ahead of the one it installed [#18643](https://github.com/pnpm/pnpm/issues/18643).
 
