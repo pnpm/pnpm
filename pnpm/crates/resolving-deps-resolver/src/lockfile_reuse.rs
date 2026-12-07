@@ -168,12 +168,13 @@ pub(crate) fn reusable_importer_dep(
 
 /// The `packages:` key of the version the lockfile's `catalogs:` snapshot
 /// records for `alias` in `catalog`. `None` unless the snapshot recorded
-/// `bare_specifier`, a plain semver range, and the lockfile holds that package.
+/// `bare_specifier`, a plain semver range the version satisfies, and the
+/// lockfile holds that package.
 pub(crate) fn locked_catalog_key(
     lockfile: &Lockfile,
-    catalog: &str,
-    alias: &str,
+    (catalog, alias): (&str, &str),
     bare_specifier: &str,
+    registries: &RegistryContext,
 ) -> Option<PkgNameVerPeer> {
     let entry = lockfile.catalogs
         .as_ref()?
@@ -184,6 +185,9 @@ pub(crate) fn locked_catalog_key(
     }
     let key: PkgNameVerPeer = format!("{alias}@{}", entry.version).parse().ok()?;
     key.suffix.version_semver()?;
+    if locked_child_admits(&key.name, &key, bare_specifier, registries) != Some(true) {
+        return None;
+    }
     lockfile.packages
         .as_ref()?
         .contains_key(&key)

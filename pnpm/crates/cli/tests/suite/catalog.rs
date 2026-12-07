@@ -1855,8 +1855,6 @@ fn new_project_resolves_catalog_entry_to_the_locked_catalog_version() {
     drop((root, anchor));
 }
 
-/// A lockfile whose importers record different versions for one catalog
-/// entry converges on the version the catalog snapshot records.
 #[test]
 fn install_reconciles_importers_that_disagree_on_a_catalog_version() {
     let (root, workspace, anchor) = setup();
@@ -1875,5 +1873,50 @@ fn install_reconciles_importers_that_disagree_on_a_catalog_version() {
     run_ok(&workspace, &["install", "--lockfile-only"]);
 
     assert_catalog_consumers_agree(&workspace);
+    drop((root, anchor));
+}
+
+/// A merged lockfile can pair a catalog snapshot's specifier with a version
+/// outside its range. That version must not reach a project.
+#[test]
+fn catalog_snapshot_version_outside_its_range_is_not_reused() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, "{}");
+    append_workspace_yaml(
+        &workspace,
+        &format!("packages:\n  - 'packages/*'\ncatalog:\n  '{FOO}': ^1.0.0\n"),
+    );
+    let write_project = |name: &str, dependencies: serde_json::Value| {
+        let project = workspace.join("packages").join(name);
+        fs::create_dir_all(&project).expect("create the package dir");
+        fs::write(
+            project.join("package.json"),
+            serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies })
+                .to_string(),
+        )
+        .expect("write the package manifest");
+    };
+    write_project(
+        "a",
+        serde_json::json!({ FOO: "catalog:", "@pnpm.e2e/has-foo-100.1.0-dep-1": "1.0.0" }),
+    );
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+    let (specifier, locked) = catalog_snapshot(&workspace, FOO);
+    assert_eq!(specifier, "^1.0.0");
+    let lockfile = read(&workspace, "pnpm-lock.yaml")
+        .replacen(
+            &format!("specifier: ^1.0.0\n      version: {locked}"),
+            "specifier: ^1.0.0\n      version: 100.1.0",
+            1,
+        );
+    fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write pnpm-lock.yaml");
+    assert_eq!(catalog_snapshot(&workspace, FOO).1, "100.1.0");
+
+    write_project("b", serde_json::json!({ FOO: "catalog:" }));
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+
+    assert_eq!(importer_dep_version(&workspace, "packages/a", FOO), locked);
+    assert_eq!(importer_dep_version(&workspace, "packages/b", FOO), locked);
+    assert_eq!(catalog_snapshot(&workspace, FOO), ("^1.0.0".to_string(), locked));
     drop((root, anchor));
 }

@@ -167,7 +167,7 @@ impl ReuseSource {
                 let catalog_key = ctx.importer.catalog_references
                     .get(alias)
                     .and_then(|catalog| {
-                        locked_catalog_key(lockfile, catalog, alias, bare_specifier)
+                        locked_catalog_key(lockfile, (catalog, alias), bare_specifier, registries)
                     });
                 match catalog_key {
                     Some(catalog_key)
