@@ -891,6 +891,130 @@ async fn owners_group_and_snapshot_artifact_id_and_denied_delete_stay_intact() {
 }
 
 #[tokio::test]
+async fn disambiguation_does_not_block_public_snapshots_or_long_group_uploads() {
+    let mut upstream = mockito::Server::new_async().await;
+    let snapshot_xml = b"<metadata><groupId>com.example</groupId><artifactId>lib</artifactId><version>1.0-SNAPSHOT</version><versioning><snapshot><timestamp>20260401.120000</timestamp><buildNumber>1</buildNumber></snapshot><lastUpdated>20260401120000</lastUpdated></versioning></metadata>";
+    let upstream_mock = upstream
+        .mock("GET", "/com/example/lib/1.0-SNAPSHOT/maven-metadata.xml")
+        .with_body(snapshot_xml.as_slice())
+        .expect(1)
+        .create_async()
+        .await;
+
+    let long_group_segments = ["a"; 120].join(".");
+    let long_group_path = ["a"; 120].join("/");
+    let long_group_pattern = format!("{long_group_segments}/*");
+
+    let tmp = TempDir::new().unwrap();
+    let mut config = mixed_router_config(
+        tmp.path().join("storage"),
+        Ecosystem::Maven,
+        HostedSource {
+            name: "internal",
+            namespace: "maven",
+            access: "$all",
+            packages: &["com.example.lib/*", long_group_pattern.as_str()],
+        },
+        ("central", &format!("{}/", upstream.url())),
+    );
+    let auth = AuthState::in_memory();
+    let bob_token = issue_token(&auth, "bob").await;
+    let bob_id = auth.users
+        .account_id("bob")
+        .await
+        .unwrap()
+        .unwrap();
+    config.routing.hosted.get_mut("internal").unwrap().rules = pnpr::PackageRules::new(
+        vec![pnpr_policy::PackageRule {
+            pattern: pnpr_registry::PackagePattern::parse("com.example.lib/*", Ecosystem::Maven)
+                .unwrap(),
+            access: Some(pnpr_policy::AccessList::from_tokens([bob_id.as_str()])),
+            publish: None,
+            unpublish: None,
+        }],
+        Some(pnpr::AccessList::from_tokens(["$all"])),
+    );
+    let app = router_with_auth(config, auth);
+
+    let bob_bearer = format!("Bearer {bob_token}");
+    let put_shadow_fallback = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/lib/1.0-SNAPSHOT/9.9.9/1.0-SNAPSHOT-9.9.9.jar",
+            b"hosted-fallback-jar".to_vec(),
+            Some(&bob_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_shadow_fallback.status(), StatusCode::CREATED);
+
+    let anon_snap = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/lib/1.0-SNAPSHOT/maven-metadata.xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(anon_snap.status(), StatusCode::OK);
+    assert_eq!(body_bytes(anon_snap.into_body()).await, snapshot_xml);
+    upstream_mock.assert_async().await;
+
+    let bob_snap = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/lib/1.0-SNAPSHOT/maven-metadata.xml")
+                .header(header::AUTHORIZATION, &bob_bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bob_snap.status(), StatusCode::OK);
+    assert_eq!(body_bytes(bob_snap.into_body()).await, snapshot_xml);
+
+    let put_long_jar = app
+        .clone()
+        .oneshot(put_req(
+            &format!("/maven/{long_group_path}/lib/1.0-SNAPSHOT/lib-1.0-SNAPSHOT.jar"),
+            b"long-group-jar".to_vec(),
+            Some(&bob_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_long_jar.status(), StatusCode::CREATED);
+
+    let long_snap_meta = format!(
+        "<metadata><groupId>{long_group_segments}</groupId><artifactId>lib</artifactId><version>1.0-SNAPSHOT</version><versioning><snapshot><timestamp>20260401.120001</timestamp><buildNumber>2</buildNumber></snapshot><lastUpdated>20260401120001</lastUpdated></versioning></metadata>",
+    );
+    let long_snap_sha256 = ArtifactDigests::compute_all(long_snap_meta.as_bytes())
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let put_long_meta = app
+        .clone()
+        .oneshot(put_req(
+            &format!("/maven/{long_group_path}/lib/1.0-SNAPSHOT/maven-metadata.xml"),
+            long_snap_meta.into_bytes(),
+            Some(&bob_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_long_meta.status(), StatusCode::CREATED);
+    let put_long_sha256 = app
+        .clone()
+        .oneshot(put_req(
+            &format!("/maven/{long_group_path}/lib/1.0-SNAPSHOT/maven-metadata.xml.sha256"),
+            long_snap_sha256.into_bytes(),
+            Some(&bob_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_long_sha256.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
 async fn resolver_refuses_maven_requests_as_unsupported_for_pnpm() {
     let tmp = TempDir::new().unwrap();
     let config = maven_config(tmp.path().join("storage"), "http://127.0.0.1:9/repo/");

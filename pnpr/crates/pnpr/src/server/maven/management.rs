@@ -135,16 +135,13 @@ async fn try_disambiguated_fallback(
 
 async fn authorize_either_target(
     state: &AppState,
-    (identity, registry): (&Identity, Option<&str>),
-    (snap_group, snap_artifact): (&str, &str),
-    (fb_group, fb_artifact): (&str, &str),
+    caller: (&Identity, Option<&str>),
+    snap: (&str, &str),
+    fallback: (&str, &str),
 ) -> Result<(Result<MavenTarget, RegistryError>, Result<MavenTarget, RegistryError>), RegistryError>
 {
-    let snap_key =
-        CanonicalPackageName::parse(&format!("{snap_group}/{snap_artifact}"), ECOSYSTEM)?;
-    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
-    let snap_auth = authorize_maven_publish(state, identity, registry, &snap_key).await;
-    let fb_auth = authorize_maven_publish(state, identity, registry, &fb_key).await;
+    let snap_auth = authorize_candidate_target(state, caller, snap).await;
+    let fb_auth = authorize_candidate_target(state, caller, fallback).await;
     match (snap_auth, fb_auth) {
         (Err(snap_err), Err(fb_err)) => {
             if matches!(snap_err, RegistryError::NotFound | RegistryError::BadRequest { .. })
@@ -157,6 +154,15 @@ async fn authorize_either_target(
         }
         other => Ok(other),
     }
+}
+
+async fn authorize_candidate_target(
+    state: &AppState,
+    (identity, registry): (&Identity, Option<&str>),
+    (group_id, artifact_id): (&str, &str),
+) -> Result<MavenTarget, RegistryError> {
+    let key = CanonicalPackageName::parse(&format!("{group_id}/{artifact_id}"), ECOSYSTEM)?;
+    authorize_maven_publish(state, identity, registry, &key).await
 }
 
 async fn try_fallback_metadata_xml(

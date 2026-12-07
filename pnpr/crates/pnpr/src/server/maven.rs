@@ -79,6 +79,18 @@ use pnpr_storage::publish::now_iso;
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
 const XML_SANDBOX_CSP: &str = "default-src 'none'; sandbox";
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadMethod {
+    Get,
+    Head,
+}
+
+#[derive(Clone, Copy)]
+struct ReadOptions<'req> {
+    headers: &'req HeaderMap,
+    method: ReadMethod,
+}
+
 pub(super) fn routes() -> Router<AppState> {
     let prefix = Ecosystem::Maven.base_path();
     Router::new()
@@ -98,9 +110,11 @@ async fn dispatch(
     }
     let headers = request.headers().clone();
     match *request.method() {
-        Method::GET | Method::HEAD => {
-            let is_head = *request.method() == Method::HEAD;
-            handle_get(&state, &identity, registry, inner_path, &headers, is_head).await
+        Method::GET => {
+            handle_get(&state, &identity, registry, inner_path, &headers, ReadMethod::Get).await
+        }
+        Method::HEAD => {
+            handle_get(&state, &identity, registry, inner_path, &headers, ReadMethod::Head).await
         }
         Method::PUT => {
             publication::handle_put(&state, &identity, registry, inner_path, request).await
@@ -156,7 +170,7 @@ async fn handle_get(
     registry: Option<&str>,
     path_str: &str,
     headers: &HeaderMap,
-    is_head: bool,
+    method: ReadMethod,
 ) -> Response {
     let Ok(maven_path) = parse_maven_path(path_str) else {
         return not_found();
@@ -164,69 +178,73 @@ async fn handle_get(
     let Some(target) = addressed_registry(state, registry, ECOSYSTEM) else {
         return not_found();
     };
+    let opts = ReadOptions { headers, method };
     let Some(fallback_path) = parse_artifact_metadata_fallback(path_str) else {
-        return try_resolve_get(
-            state,
-            (identity, &target, registry),
-            (&maven_path, true),
-            (headers, is_head),
-        )
-        .await
-        .unwrap_or_else(not_found);
+        return try_resolve_get(state, (identity, &target, registry), &maven_path, opts)
+            .await
+            .unwrap_or_else(not_found);
     };
     resolve_disambiguated_get(
         state,
         (identity, &target, registry),
         (&maven_path, &fallback_path),
-        (headers, is_head),
+        opts,
     )
     .await
 }
 
 async fn resolve_disambiguated_get(
     state: &AppState,
-    scope: (&Identity, &str, Option<&str>),
+    registry_scope: (&Identity, &str, Option<&str>),
     (primary, fallback): (&MavenPath, &MavenPath),
-    req: (&HeaderMap, bool),
+    opts: ReadOptions<'_>,
 ) -> Response {
-    if let Some(resp) = try_resolve_get(state, scope, (primary, false), req).await {
-        return resp;
+    let primary_resp = try_resolve_get(state, registry_scope, primary, opts).await;
+    let try_fallback = match &primary_resp {
+        None => true,
+        Some(resp) => matches!(
+            resp.status(),
+            StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE | StatusCode::GATEWAY_TIMEOUT,
+        ),
+    };
+    if !try_fallback {
+        return primary_resp.unwrap_or_else(not_found);
     }
-    if let Some(resp) = try_resolve_get(state, scope, (fallback, false), req).await {
-        return resp;
-    }
-    match try_resolve_get(state, scope, (primary, true), req).await {
-        Some(resp) if resp.status() != StatusCode::BAD_GATEWAY => resp,
-        other => try_resolve_get(state, scope, (fallback, true), req).await
-            .or(other)
-            .unwrap_or_else(not_found),
+    let fallback_resp = try_resolve_get(state, registry_scope, fallback, opts).await;
+    match (primary_resp, fallback_resp) {
+        (None, fb) => fb.unwrap_or_else(not_found),
+        (Some(_), Some(fb))
+            if fb.status().is_success() || fb.status() == StatusCode::NOT_MODIFIED =>
+        {
+            fb
+        }
+        (Some(prim), _) => prim,
     }
 }
 
 async fn try_resolve_get(
     state: &AppState,
     (identity, target, registry): (&Identity, &str, Option<&str>),
-    (maven_path, allow_upstream): (&MavenPath, bool),
-    (headers, is_head): (&HeaderMap, bool),
+    maven_path: &MavenPath,
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let key = CanonicalPackageName::parse(&maven_path.package_name(), ECOSYSTEM).ok()?;
+    let is_head = opts.method == ReadMethod::Head;
     let response = match resolve_ecosystem_source(state, target, ECOSYSTEM, key.as_str()) {
         RegistrySource::Hosted(source) => {
-            serve_hosted(state, (identity, &source, &key), maven_path, headers, is_head).await?
+            serve_hosted(state, (identity, &source, &key), maven_path, opts.headers, is_head).await?
         }
-        source @ RegistrySource::Upstream(_) if allow_upstream => {
+        source @ RegistrySource::Upstream(_) => {
             upstream::handle_upstream_get(
                 state,
                 (identity, &source, &key),
                 maven_path,
-                headers,
+                opts.headers,
                 is_head,
             )
             .await?
         }
-        RegistrySource::Upstream(_) | RegistrySource::Unclaimed | RegistrySource::NotFound => {
-            return None;
-        }
+        RegistrySource::Unclaimed | RegistrySource::NotFound => return None,
     };
     Some(caller_scoped(state, ECOSYSTEM, registry, Some(key.as_str()), response))
 }
