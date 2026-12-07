@@ -27,6 +27,7 @@ use pnpm_lockfile::{
 };
 
 use super::{
+    locked_catalog_key,
     reusable_importer_dep,
     synthesize_reused_result,
 };
@@ -1057,4 +1058,78 @@ fn directory_entry_seeds_children_only_for_an_unchanged_specifier() {
         Some("fixture@file:../fixture".parse().unwrap()),
     );
     assert_eq!(reusable_importer_dep(&lockfile, ".", "fixture", "workspace:^2", &registries), None);
+}
+
+fn catalog_lockfile(specifier: &str, version: &str) -> Lockfile {
+    let mut lockfile = single_dep_lockfile("react", "catalog:", "18.2.0");
+    lockfile.catalogs = Some(
+        [(
+            "default".to_string(),
+            [(
+                "react".to_string(),
+                pnpm_lockfile::ResolvedCatalogEntry {
+                    specifier: specifier.to_string(),
+                    version: version.to_string(),
+                },
+            )]
+            .into(),
+        )]
+        .into(),
+    );
+    lockfile
+}
+
+#[test]
+fn catalog_key_is_the_snapshot_version_of_an_unchanged_range() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("default", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key.map(|key| key.to_string()).as_deref(), Some("react@18.2.0"));
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_range_changed() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("default", "react"),
+        "^18.3.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_snapshot_version_is_outside_its_range() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^17.0.0", "18.2.0"),
+        ("default", "react"),
+        "^17.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_lockfile_lacks_the_package() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.3.0"),
+        ("default", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_for_another_catalog() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("legacy", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
 }

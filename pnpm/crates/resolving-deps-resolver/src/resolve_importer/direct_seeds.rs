@@ -48,7 +48,11 @@ impl DirectSeeds {
                 .map(|spec| spec.alias.clone())
                 .collect(),
             initial_wanted,
-            catalog_references: importer_catalog_references(manifest, &groups),
+            catalog_references: if opts.resolution.catalogs.is_empty() {
+                HashMap::default()
+            } else {
+                importer_catalog_references(manifest, &groups)
+            },
         })
     }
 }
