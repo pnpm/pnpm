@@ -17,6 +17,12 @@ use std::{
     },
 };
 
+#[cfg(windows)]
+use windows_sys::Win32::Storage::FileSystem::{
+    DELETE,
+    FILE_GENERIC_WRITE,
+};
+
 struct LinkGroup {
     total: u64,
     entries: Vec<PathBuf>,
@@ -102,7 +108,11 @@ fn detach_entry(root: &File, path: &Path) -> io::Result<()> {
     read.read(true)._cap_fs_ext_follow(FollowSymlinks::No);
     #[cfg(unix)]
     fs::OpenOptionsExt::custom_flags(&mut read, libc::O_NONBLOCK);
-    let mut source = fs::open(dir, name, &read)?;
+    let source = fs::open(dir, name, &read)?;
+    replace_with_private_copy(dir, name, source)
+}
+
+fn replace_with_private_copy(dir: &File, name: &Path, mut source: File) -> io::Result<()> {
     let metadata = source.metadata()?;
     if !metadata.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular package file"));
@@ -116,10 +126,6 @@ fn detach_entry(root: &File, path: &Path) -> io::Result<()> {
     let readonly = metadata.permissions().readonly();
     #[cfg(windows)]
     if readonly {
-        use windows_sys::Win32::Storage::FileSystem::{
-            DELETE,
-            FILE_GENERIC_WRITE,
-        };
         fs::OpenOptionsExt::access_mode(&mut create, FILE_GENERIC_WRITE | DELETE);
     }
     let mut target = fs::open(dir, &temp, &create)?;
@@ -136,19 +142,23 @@ fn detach_entry(root: &File, path: &Path) -> io::Result<()> {
     });
     #[cfg(windows)]
     if readonly && result.is_err() {
-        // Only clear the private copy's attribute so its temporary name can be removed.
-        let mut permissions = metadata.permissions();
-        #[expect(
-            clippy::permissions_set_readonly_false,
-            reason = "Windows only has the read-only attribute"
-        )]
-        permissions.set_readonly(false);
-        let _ = target.set_permissions(permissions);
+        clear_private_readonly(&target, metadata.permissions());
     }
     drop(target);
     result.inspect_err(|_| {
         let _ = fs::remove_file(dir, &temp);
     })
+}
+
+#[cfg(windows)]
+fn clear_private_readonly(target: &File, mut permissions: std::fs::Permissions) {
+    // Only clear the private copy's attribute so its temporary name can be removed.
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "Windows only has the read-only attribute"
+    )]
+    permissions.set_readonly(false);
+    let _ = target.set_permissions(permissions);
 }
 
 fn copy_contents(source: &mut File, target: &mut File) -> io::Result<()> {

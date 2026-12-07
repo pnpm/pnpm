@@ -34,13 +34,19 @@ fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)",
     fs::write(root.join("writer.tgz"), tarball).unwrap();
 }
 
-fn set_build_permission(project: &Path, allowed: bool) {
+enum BuildPermission {
+    Allowed,
+    Denied,
+}
+
+fn set_build_permission(project: &Path, permission: BuildPermission) {
+    let allowed = matches!(permission, BuildPermission::Allowed);
     fs::write(project.join("pnpm-workspace.yaml"), format!(
         "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\nallowBuilds:\n  'writer@file:../writer.tgz': {allowed}\n"
     )).unwrap();
 }
 
-fn install(root: &Path, name: &str, allowed: bool, group: &str) -> PathBuf {
+fn install(root: &Path, name: &str, permission: BuildPermission, group: &str) -> PathBuf {
     let project = root.join(name);
     fs::create_dir(&project).unwrap();
     fs::write(
@@ -48,7 +54,7 @@ fn install(root: &Path, name: &str, allowed: bool, group: &str) -> PathBuf {
         serde_json::json!({(group): {"writer":"file:../writer.tgz"}}).to_string(),
     )
     .unwrap();
-    set_build_permission(&project, allowed);
+    set_build_permission(&project, permission);
     pacquet(&project)
         .with_arg("install")
         .with_env("BUILD_STAMP", name)
@@ -61,19 +67,21 @@ fn install(root: &Path, name: &str, allowed: bool, group: &str) -> PathBuf {
 fn script_writes_are_private_on_install_and_after_a_denied_build_is_enabled() {
     let root = tempfile::tempdir().unwrap();
     write_fixture(root.path());
-    let sibling = install(root.path(), "denied", false, "dependencies").join(PAYLOAD);
-    let rebuilt = install(root.path(), "rebuilt", false, "dependencies");
+    let sibling =
+        install(root.path(), "denied", BuildPermission::Denied, "dependencies").join(PAYLOAD);
+    let rebuilt = install(root.path(), "rebuilt", BuildPermission::Denied, "dependencies");
     let store = pnpm_store_dir::StoreDir::new(root.path().join("store"))
         .cas_file_path(Sha512::digest(ORIGINAL), false);
     assert!(same_file::is_same_file(rebuilt.join(PAYLOAD), &store).unwrap());
     assert!(same_file::is_same_file(&sibling, &store).unwrap());
 
-    let fresh = install(root.path(), "fresh", true, "dependencies").join(PAYLOAD);
+    let fresh =
+        install(root.path(), "fresh", BuildPermission::Allowed, "dependencies").join(PAYLOAD);
     assert_eq!(fs::read_to_string(&fresh).unwrap(), "fresh");
     assert_eq!(fs::read_to_string(&sibling).unwrap(), ORIGINAL);
     assert_eq!(fs::read_to_string(&store).unwrap(), ORIGINAL);
 
-    set_build_permission(&rebuilt, true);
+    set_build_permission(&rebuilt, BuildPermission::Allowed);
     pacquet(&rebuilt)
         .with_args(["rebuild", "writer"])
         .with_env("BUILD_STAMP", "rebuilt")
@@ -92,7 +100,7 @@ fn script_writes_are_private_on_install_and_after_a_denied_build_is_enabled() {
 fn rebuild_keeps_hard_links_created_by_the_package() {
     let root = tempfile::tempdir().unwrap();
     write_fixture(root.path());
-    let project = install(root.path(), "first", true, "dependencies");
+    let project = install(root.path(), "first", BuildPermission::Allowed, "dependencies");
     pacquet(&project)
         .with_args(["rebuild", "writer"])
         .with_env("BUILD_STAMP", "second")
@@ -115,10 +123,10 @@ fn detachment_failure_skips_only_optional_packages() {
         .set_len(MAX_FILE_SIZE + 1)
         .unwrap();
     for group in ["optionalDependencies", "dependencies"] {
-        let project = install(root.path(), group, false, group);
+        let project = install(root.path(), group, BuildPermission::Denied, group);
         let package = project.join("node_modules/writer");
         fs::hard_link(&large_file, package.join("large-file")).unwrap();
-        set_build_permission(&project, true);
+        set_build_permission(&project, BuildPermission::Allowed);
         let output = std::process::Command::new("python3")
             .with_current_dir(&project)
             .with_arg("-c")

@@ -26,11 +26,13 @@ use windows_sys::Win32::{
         FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_READ_ATTRIBUTES,
+        FILE_RENAME_INFO,
         FILE_SHARE_DELETE,
         FILE_SHARE_READ,
         FILE_SHARE_WRITE,
         FileAttributeTagInfo,
         FileBasicInfo,
+        FileRenameInfoEx,
         GetFileAttributesW,
         GetFileInformationByHandle,
         GetFileInformationByHandleEx,
@@ -39,6 +41,7 @@ use windows_sys::Win32::{
         MOVEFILE_REPLACE_EXISTING,
         MOVEFILE_WRITE_THROUGH,
         MoveFileExW,
+        SetFileInformationByHandle,
     },
     System::{
         Com::CoTaskMemFree,
@@ -349,25 +352,12 @@ fn wide(path: &OsStr) -> io::Result<Vec<u16>> {
 /// Replace a single read-only directory entry without clearing the read-only
 /// attribute on its other hard links. The replacement must have DELETE access.
 pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) -> io::Result<()> {
-    use windows_sys::{
-        Wdk::Storage::FileSystem::{
-            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
-            FILE_RENAME_POSIX_SEMANTICS,
-            FILE_RENAME_REPLACE_IF_EXISTS,
-        },
-        Win32::Storage::FileSystem::{
-            FILE_RENAME_INFO,
-            FileRenameInfoEx,
-            SetFileInformationByHandle,
-        },
+    use windows_sys::Wdk::Storage::FileSystem::{
+        FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
+        FILE_RENAME_POSIX_SEMANTICS,
+        FILE_RENAME_REPLACE_IF_EXISTS,
     };
-    if name.file_name() != Some(name.as_os_str()) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let name: Vec<u16> = name.as_os_str().encode_wide().collect();
-    if name.len() > 255 || name.contains(&0) || name.contains(&u16::from(b':')) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
+    let name = child_name_units(name)?;
     let bytes = size_of_val(name.as_slice());
     let end_of_name = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + bytes;
     let length = end_of_name.max(size_of::<FILE_RENAME_INFO>());
@@ -399,4 +389,15 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+fn child_name_units(name: &Path) -> io::Result<Vec<u16>> {
+    if name.file_name() != Some(name.as_os_str()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let name: Vec<u16> = name.as_os_str().encode_wide().collect();
+    if name.len() > 255 || name.contains(&0) || name.contains(&u16::from(b':')) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(name)
 }
