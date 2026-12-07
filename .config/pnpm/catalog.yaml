@@ -66,15 +66,22 @@ catalogPrune: true
 # it to the newest v11 release by hand.
 # The rusqlite crate is held on 0.39: from 0.41 its bundled SQLite collides
 # with libsql-ffi's copy when both link into one binary.
+# The creusot-std crate moves only with the Creusot release
+# `pnpm/scripts/install-creusot.mjs` installs.
+# The serde-saphyr crate is held on 2.x: 3.0 rejects quoted numbers and
+# booleans in typed fields, so `fetchRetries: '3'` in pnpm-workspace.yaml
+# would stop loading.
 update:
   ignoreDeps:
     - '@types/node'
     - '@yarnpkg/core'
+    - creusot-std
     - cspell
     - eslint-plugin-regexp
     - node-gyp
     - npm-packlist
     - pnpm-v11
     - rusqlite
+    - serde-saphyr
     - typescript
     - undici
