@@ -393,7 +393,10 @@ impl LocalResolutionPolicy {
         map.get(&key).map(String::as_str)
     }
 
-    pub(super) fn resolve_catalog_spec<'a>(&'a self, alias: &str, spec: &'a str) -> &'a str {
+    /// `spec`, with a `catalog:` reference replaced by the catalog's entry for
+    /// `alias`.
+    #[must_use]
+    pub fn resolve_catalog_spec<'a>(&'a self, alias: &str, spec: &'a str) -> &'a str {
         let Some(rest) = spec.strip_prefix("catalog:") else {
             return spec;
         };

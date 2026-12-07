@@ -74,13 +74,13 @@ pub(super) fn seed_importer(
         .iter()
         .flatten()
         .chain(importer.dev_dependencies.iter().flatten())
-        .map(|dep| (dep, false));
+        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: false });
     let optional_deps = importer.optional_dependencies
         .iter()
         .flatten()
-        .map(|dep| (dep, true));
-    for ((alias, dep_spec), optional) in required_deps.chain(optional_deps) {
-        seed_single_importer_dep(ctx, (alias, optional), dep_spec, &mut bufs);
+        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: true });
+    for entry in required_deps.chain(optional_deps) {
+        seed_single_importer_dep(ctx, &entry, &mut bufs);
     }
     bufs
 }
@@ -106,12 +106,20 @@ pub(super) fn finish_importer_scope(
     }
 }
 
+/// One dependency an importer declares.
+struct ImporterDepEntry<'a> {
+    alias: &'a PkgName,
+    spec: &'a ResolvedDependencySpec,
+    /// Declared in `optionalDependencies`.
+    optional: bool,
+}
+
 fn seed_single_importer_dep(
     ctx: &ImporterSeedCtx<'_>,
-    (alias, optional): (&PkgName, bool),
-    dep_spec: &ResolvedDependencySpec,
+    entry: &ImporterDepEntry<'_>,
     bufs: &mut ImporterSeedBuffers,
 ) {
+    let ImporterDepEntry { alias, spec: dep_spec, optional } = *entry;
     let alias_str = alias.to_string();
     let local_dep = |target: String| ImporterLocalDep {
         importer_id: ctx.importer_id.to_string(),

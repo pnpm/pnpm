@@ -912,6 +912,46 @@ fn frozen_install_accepts_a_link_the_custom_resolver_returned() {
 }
 
 #[test]
+fn frozen_install_accepts_a_link_the_custom_resolver_returned_for_a_catalog_range() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_link_resolver(root.path(), &workspace);
+    fs::write(workspace.join("package.json"), r#"{"dependencies":{"a":"catalog:"}}"#)
+        .expect("write package.json");
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let mut workspace_yaml = fs::read_to_string(&yaml_path).expect("read workspace yaml");
+    workspace_yaml.push_str("\ncatalog:\n  a: ^1.0.0\n");
+    fs::write(&yaml_path, workspace_yaml).expect("write workspace yaml");
+    let pnpmfile_path = workspace.join(".pnpmfile.cjs");
+    let pnpmfile = fs::read_to_string(&pnpmfile_path).expect("read pnpmfile");
+    let range_only = pnpmfile.replace(
+        "wanted.alias === 'a'",
+        "wanted.alias === 'a' && wanted.bareSpecifier === '^1.0.0'",
+    );
+    fs::write(&pnpmfile_path, range_only).expect("write pnpmfile");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+
+    pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert!(workspace.join("node_modules/a/package.json").exists());
+
+    drop((root, mock_instance)); // cleanup
+}
+
+#[test]
 fn frozen_install_rejects_a_link_the_custom_resolver_did_not_return() {
     let CommandTempCwd {
         pacquet,

@@ -47,7 +47,8 @@ pub(super) async fn authorize_custom_resolver_links(
     }
     let mut authorized = Vec::new();
     for dep in unauthorized {
-        if resolver_names_locked_target(&resolvers, &dep, &lockfile_dir).await? {
+        let bare_specifier = policy.resolve_catalog_spec(&dep.alias, &dep.specifier);
+        if resolver_names_locked_target(&resolvers, (&dep, bare_specifier), &lockfile_dir).await? {
             authorized.push(dep);
         }
     }
@@ -56,17 +57,18 @@ pub(super) async fn authorize_custom_resolver_links(
 
 /// Whether the first resolver that claims `dep` resolves it to the path the
 /// lockfile records, as the resolver chain does during a fresh install.
+/// `bare_specifier` is the specifier with any `catalog:` reference resolved.
 async fn resolver_names_locked_target(
     resolvers: &[Arc<dyn CustomResolver>],
-    dep: &ImporterLocalDep,
+    (dep, bare_specifier): (&ImporterLocalDep, &str),
     lockfile_dir: &Path,
 ) -> Result<bool, HookError> {
     let project_dir = pnpm_fs::lexical_normalize(&lockfile_dir.join(&dep.importer_id));
     let wanted = json!({
         "alias": dep.alias,
-        "bareSpecifier": dep.specifier,
+        "bareSpecifier": bare_specifier,
         "optional": dep.optional,
-        "prevSpecifier": dep.specifier,
+        "prevSpecifier": bare_specifier,
     });
     let chain = resolvers
         .iter()
