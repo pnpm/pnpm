@@ -1,3 +1,5 @@
+pub use pnpm_resolving_resolver_base::WantedDependency;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -8,7 +10,6 @@ use std::{
 
 use serde_json::Value;
 
-pub use pnpm_resolving_resolver_base::WantedDependency;
 use pnpm_resolving_resolver_base::{
     LatestQuery,
     PkgResolutionId,
