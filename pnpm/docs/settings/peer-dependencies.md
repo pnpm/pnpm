@@ -46,7 +46,7 @@ Only semver ranges can be joined. Conflicting paths, aliases, or tags leave the 
 
 ### dedupePeerDependents
 
-Deprecated. pnpm 13 does not read this setting.
+Deprecated.
 
 * Default: **true**
 * Type: **Boolean**

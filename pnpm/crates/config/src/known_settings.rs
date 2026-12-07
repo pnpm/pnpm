@@ -122,8 +122,9 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
 /// Without `entries`, a `catalog` key named `unused` is a package.
 const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
 
-/// Settings pnpm 13 stops reading, each with what to do instead. When the
-/// reading code goes, the entry moves to [`REMOVED_SETTINGS`].
+/// Settings pnpm still reads but will stop reading, each with what to do
+/// instead. When the reading code goes, the entry moves to
+/// [`REMOVED_SETTINGS`].
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
@@ -198,8 +199,8 @@ pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
 }
 
-/// What to do instead of setting `key`, given in camelCase, if pnpm 13 no
-/// longer reads it.
+/// What to do instead of setting `key`, given in camelCase, if it is
+/// deprecated.
 #[must_use]
 pub fn deprecated_setting_advice(key: &str) -> Option<&'static str> {
     DEPRECATED_SETTINGS

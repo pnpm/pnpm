@@ -167,7 +167,7 @@ pub struct WorkspaceKeyIssues {
     /// `permissions` capabilities no supported pnpm reads, e.g.
     /// `permissions['esbuild'].mcp`.
     pub unrecognized_permissions: UnrecognizedSettings,
-    /// Settings pnpm 13 no longer reads. See
+    /// Deprecated settings. See
     /// [`crate::known_settings::deprecated_setting_advice`].
     pub deprecated: Vec<String>,
 }

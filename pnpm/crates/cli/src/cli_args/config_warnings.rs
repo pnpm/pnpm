@@ -312,9 +312,7 @@ fn deprecated_workspace_keys_warning(keys: &[String]) -> String {
         .filter_map(|key| Some(format!(r#""{key}" ({})"#, deprecated_setting_advice(key)?)))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
-        "The following settings in pnpm-workspace.yaml are deprecated and pnpm 13 will not read them: {keys}.",
-    )
+    format!("The following settings in pnpm-workspace.yaml are deprecated: {keys}.",)
 }
 
 pub(crate) fn warn_shared_workspace_lockfile_outside_workspace(
