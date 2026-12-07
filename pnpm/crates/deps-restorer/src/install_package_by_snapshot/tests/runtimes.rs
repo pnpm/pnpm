@@ -571,8 +571,6 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     drop((store_tmp, archive_tmp));
 }
 
-/// An empty binary `integrity` is refused even when the memory cache holds
-/// the bytes.
 #[tokio::test]
 async fn fetch_binary_resolution_to_cas_refuses_an_integrity_that_holds_no_hash() {
     let store_tmp = tempfile::tempdir().unwrap();

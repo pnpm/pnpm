@@ -41,7 +41,6 @@ fn alternate_manifests_supply_custom_fetcher_metadata_and_bins() {
     }
 }
 
-/// An empty binary `integrity` does not match the locked one.
 #[tokio::test]
 async fn binary_callback_refuses_an_integrity_that_holds_no_hash() {
     let store_tmp = tempfile::tempdir().unwrap();

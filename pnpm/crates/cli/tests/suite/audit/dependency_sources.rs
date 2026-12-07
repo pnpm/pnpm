@@ -558,7 +558,6 @@ fn audit_signatures_ties_tar_integrity_for_named_registry_packages() {
     tarball_mock.assert();
 }
 
-/// A tar pin is tied to the integrity the registry signs.
 #[test]
 fn audit_signatures_reports_a_published_integrity_that_pins_no_archive() {
     let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
