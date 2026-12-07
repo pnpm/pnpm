@@ -1,10 +1,7 @@
 //! The integer methods the verified crates call.
 //!
 //! No test runs these methods. Each contract restates the standard
-//! library's documentation of the method: `div_euclid` panics on a zero
-//! divisor and on an overflowing quotient, which the preconditions rule
-//! out, and the conversion fails exactly for a value outside the range of
-//! `i64`.
+//! library's documentation of the method.
 
 use creusot_std::macros::{
     ensures,

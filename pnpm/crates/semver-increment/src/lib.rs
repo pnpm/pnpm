@@ -12,9 +12,7 @@
 //! and that each release that [`ParsedVersion::next_major`],
 //! [`ParsedVersion::next_minor`] and [`ParsedVersion::next_patch`] return
 //! has the numbers its name says, no prerelease and no build metadata, and
-//! comes after the version in the order of [`Version`]'s [`Ord`]. The
-//! theorems state that the three releases come in that order: the next patch
-//! release, then the next minor, then the next major.
+//! comes after the version in the order of [`Version`]'s [`Ord`].
 
 #[cfg(creusot)]
 pub mod logic;

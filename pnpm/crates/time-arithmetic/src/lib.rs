@@ -10,13 +10,6 @@
 //!   `i64` as milliseconds.
 //! - [`release_cutoff`] returns `now` less the age, and `None` exactly when
 //!   that instant precedes the earliest timestamp jiff represents.
-//!
-//! A `minimumReleaseAge` admits a version when its publication time is no
-//! later than the cutoff. The theorems state, for every `now` and age, that a
-//! greater age gives a cutoff no later than a lesser age does, and that a
-//! later `now` gives a cutoff no earlier than an earlier `now` does. So raising
-//! `minimumReleaseAge` admits no version that the lesser age rejects, and a
-//! version that an age admits stays admitted as time goes on.
 
 #[cfg(creusot)]
 pub mod logic;
