@@ -432,6 +432,13 @@ fn published_in_reads_one_time_entry() {
         Some("2020-01-01T00:00:00Z".parse().unwrap()),
         "JSON escapes are decoded",
     );
+    let duplicated =
+        format!(r#"{{"time":{{"1.0.0":"{}","1.0.0":"{}"}}}}"#, days_ago(30), days_ago(1),);
+    assert_eq!(
+        published_in(duplicated.as_bytes(), "1.0.0"),
+        Some(instant(1)),
+        "the last entry for a version wins, as in the document filter",
+    );
     let invalid = format!(r#"{{"time":{{"1.0.0":"{}"}}}}"#, "9".repeat(4096));
     assert_eq!(published_in(invalid.as_bytes(), "1.0.0"), None, "an invalid entry has no time");
     assert_eq!(published_in(&doc, "9.9.9"), None);

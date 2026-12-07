@@ -188,7 +188,9 @@ impl<'de> serde::de::Visitor<'de> for EntryOf<'_> {
     ) -> Result<Self::Value, Entries::Error> {
         let mut found = None;
         while let Some(EntryKey(key)) = entries.next_key()? {
-            if found.is_none() && key == self.0 {
+            // The last entry for a key wins, as it does in the `Value` the
+            // document filter reads, so both see the same publish time.
+            if key == self.0 {
                 found = entries.next_value::<Option<String>>()?;
             } else {
                 entries.next_value::<serde::de::IgnoredAny>()?;
