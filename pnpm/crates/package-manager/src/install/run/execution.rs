@@ -23,7 +23,6 @@ use super::{
         dispatch,
     },
     load_lockfiles,
-    materialization_inputs::materialization_lockfiles,
     pre_resolution::apply_or_run_pre_resolution_hook,
     report_already_up_to_date,
     settle_wanted_lockfile,
@@ -262,11 +261,11 @@ impl<'a> RunExecution<'a> {
         (verification, logged_methods): (Verification, &'r AtomicU8),
     ) -> MaterializationInputs<'r, 'a> {
         let resolution = self.materialization_resolution(loaded);
+        let resolution =
+            self.workspace.strict_peers(resolution, scope, self.strict_peer_siblings());
         let early_host_detection = loaded.early_host_detection.take();
-        let mut lockfiles = materialization_lockfiles(loaded, lockfiles, dispatched, verification);
-        lockfiles.locked_registries = self.workspace.loaded_workspace
-            .locked_registry_routes
-            .as_ref();
+        let lockfiles =
+            self.workspace.materialization_lockfiles(loaded, lockfiles, (dispatched, verification));
         MaterializationInputs {
             install: self.install,
             overrides_root_dir: self.options.manifests.overrides_root_dir,
@@ -321,6 +320,7 @@ impl<'a> RunExecution<'a> {
             known_requires_build: self.options.manifests.known_requires_build.take(),
             lockfile_check_sink: self.options.save.lockfile_check.take(),
             inputs: std::mem::take(&mut self.owned.resolution),
+            strict_peers: None,
         }
     }
 

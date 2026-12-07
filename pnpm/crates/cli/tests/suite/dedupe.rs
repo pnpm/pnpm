@@ -832,7 +832,7 @@ fn dedupe_fails_on_peer_dependency_issues_when_strict() {
     assert!(!stderr.contains("autoInstallPeers: true"), "stderr:\n{stderr}");
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    assert!(lockfile_path.exists(), "dedupe still writes the lockfile before failing");
+    assert!(!lockfile_path.exists(), "dedupe must not save the graph it rejected");
 
     drop((root, mock_instance));
 }

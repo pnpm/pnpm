@@ -4,6 +4,7 @@ pub(in crate::install) mod completion;
 use commit::{
     CommitModulesStateInputs,
     commit_modules_state,
+    committed_lockfiles,
 };
 use completion::{
     MaterializedProjectScriptsInputs,
@@ -184,11 +185,7 @@ fn commit_apply_state<Reporter: self::Reporter>(
             locations: metadata.hoisted_locations,
             injected_deps: metadata.injected_deps,
         },
-        lockfiles: crate::install::state_options::CommittedLockfiles {
-            materialized: state.current_lockfile.as_ref(),
-            selected: state.selected_current_lockfile.as_ref(),
-            wanted: inputs.resolution.loaded,
-        },
+        lockfiles: committed_lockfiles(inputs, state),
         materialized: crate::install::state_options::CommittedProjects {
             manifests: &state.project_manifests,
             skipped: &inputs.materialized.install_skipped,
@@ -209,6 +206,19 @@ fn commit_apply_state<Reporter: self::Reporter>(
 }
 
 impl ApplyMaterializationInputs<'_, '_> {
+    /// Whether the tree this install leaves holds a graph
+    /// `strictPeerDependencies` rejected: this install's own, or an earlier
+    /// one a filtered install kept in the projects it left alone. Only a full
+    /// install that passes clears it. Such a tree gets no workspace state and
+    /// never stands in for a missing `pnpm-lock.yaml`.
+    pub(super) fn holds_rejected_tree(&self) -> bool {
+        self.materialized.peer_issues.strict_failure.is_some()
+            || (self.projects.filtered_install
+                && self.prior.metadata
+                    .as_ref()
+                    .is_some_and(|modules| modules.rejected_by_strict_peers.unwrap_or(false)))
+    }
+
     const fn force_prune(&self) -> bool {
         matches!(self.scripts.mutation, crate::ProjectMutation::UninstallSome)
             || self.prior.prune_direct_dependencies
@@ -260,7 +270,7 @@ async fn apply<Reporter: self::Reporter + 'static>(
         peers: crate::install::state_options::PeerIssueLockfiles {
             wanted: inputs.resolution.existing_wanted,
             fresh: inputs.materialized.fresh_lockfile.as_ref(),
-            importer_ids: &inputs.materialized.peer_issue_importer_ids,
+            importer_ids: &inputs.materialized.peer_issues.importer_ids,
         },
 
         prefix: &inputs.completion.prefix,
@@ -336,9 +346,12 @@ fn finish_apply<Reporter: self::Reporter>(
         inputs.prior.lockfile.take(),
     ));
 
-    // Refreshing the root here would hide stale bins in unselected projects
-    // from the next install.
-    if inputs.completion.save_workspace_state
+    let holds_rejected_tree = inputs.holds_rejected_tree();
+    let peer_issues = std::mem::take(&mut inputs.materialized.peer_issues);
+    if !holds_rejected_tree
+        && inputs.completion.save_workspace_state
+        // Refreshing the root here would hide stale bins in unselected
+        // projects from the next install.
         && !(inputs.prior.tree_moved && inputs.projects.filtered_install)
     {
         write_applied_workspace_state::<Reporter>(&inputs, materialized_dirs);
@@ -357,7 +370,7 @@ fn finish_apply<Reporter: self::Reporter>(
         ignored_builds: inputs.materialized.ignored_builds,
         verified_file_integrity_baseline: inputs.completion.verified_file_integrity_baseline,
         resolved_lockfile: inputs.materialized.fresh_lockfile.as_ref(),
-        peer_issue_importer_ids: &inputs.materialized.peer_issue_importer_ids,
+        peer_issues,
         installed_importer_ids,
         can_prompt: inputs.completion.can_prompt,
     });

@@ -3,8 +3,9 @@
 //! Mirrors pnpm's `reportPeerDependencyIssues`: an install that
 //! resolved ends by applying `peerDependencyRules` to the issues its
 //! resolution left behind, then either failing the install
-//! (`strictPeerDependencies`) or logging them for the reporter. An
-//! install that did not resolve (a frozen or up-to-date-lockfile run)
+//! (`strictPeerDependencies`) or logging them for the reporter. A
+//! [`StrictPeerCheck`] takes the strict verdict before the lockfile is
+//! saved. An install that did not resolve (a frozen or up-to-date-lockfile run)
 //! reports nothing, so `pnpm peers check` is what answers for a tree
 //! nobody re-resolved.
 
@@ -95,6 +96,43 @@ pub(crate) fn report_peer_dependency_issues<Reporter: pnpm_reporter::Reporter>(
         issues_by_projects: serde_json::to_value(report.issues()).unwrap_or_default(),
     }));
     Ok(())
+}
+
+/// The `strictPeerDependencies` verdict on a resolved lockfile, taken
+/// before `pnpm-lock.yaml` is saved. A rejected install saves no lockfile,
+/// so the next resolving install fails the same way.
+#[derive(Clone)]
+pub(crate) struct StrictPeerCheck<'a> {
+    pub(crate) installed_importer_ids: &'a HashSet<String>,
+    pub(crate) workspace: PeerReportWorkspace<'a>,
+    /// The installs of the linked siblings, whose lockfiles the check reads.
+    pub(crate) dependencies_installed: Option<crate::WorkspaceDependenciesInstalled>,
+}
+
+impl StrictPeerCheck<'_> {
+    /// The error [`report_peer_dependency_issues`] fails with, or `None`
+    /// when the graph passes. A failed sibling install leaves the graph
+    /// unchecked, which fails as [`InstallError::WorkspaceDependencyFailed`].
+    pub(crate) async fn failure<Reporter: pnpm_reporter::Reporter>(
+        self,
+        lockfile: &Lockfile,
+        peer_issue_importer_ids: &HashSet<String>,
+        config: &Config,
+    ) -> Option<InstallError> {
+        if let Some(dependencies_installed) = self.dependencies_installed
+            && !dependencies_installed.await
+        {
+            return Some(InstallError::WorkspaceDependencyFailed);
+        }
+        report_peer_dependency_issues::<Reporter>(
+            Some(lockfile),
+            peer_issue_importer_ids,
+            self.installed_importer_ids,
+            self.workspace,
+            config,
+        )
+        .err()
+    }
 }
 
 /// [`peer_issues_for_lockfile`], with a linked sibling's own lockfile

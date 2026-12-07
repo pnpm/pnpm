@@ -110,6 +110,9 @@ pub(crate) struct CommittedLockfiles<'a> {
     pub(crate) materialized: Option<&'a Lockfile>,
     pub(crate) selected: Option<&'a Lockfile>,
     pub(crate) wanted: Option<&'a Lockfile>,
+    /// `materialized` holds a graph `strictPeerDependencies` rejected; see
+    /// [`pnpm_modules_yaml::Modules::rejected_by_strict_peers`].
+    pub(crate) rejected: bool,
 }
 
 pub(crate) struct CommittedBuildState<'a> {

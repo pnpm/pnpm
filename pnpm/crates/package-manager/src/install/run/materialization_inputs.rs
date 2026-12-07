@@ -18,25 +18,52 @@ use super::{
     Verification,
 };
 
-/// The install's borrowed and `Copy` inputs, as one value every phase reads.
-pub(super) fn materialization_lockfiles<'r, 'install>(
-    loaded: &'r mut Loaded<'_>,
-    lockfiles: &'r Lockfiles<'_>,
-    dispatched: &mut Dispatched<'install>,
-    verification: Verification,
-) -> super::super::materialize::MaterializationLockfiles<'r, 'install> {
-    super::super::materialize::MaterializationLockfiles {
-        wanted: lockfiles.wanted.get(),
-        wanted_shared: lockfiles.wanted.loader_handle(loaded.wanted.shared.take()),
-        merge_wanted: loaded.wanted.merge,
-        current: loaded.current.as_ref(),
-        locked_registries: None,
-        verification,
-        verification_override: dispatched.modules.lockfile_verification_override.take(),
-    }
-}
-
 impl super::InstallWorkspace<'_> {
+    /// The install's borrowed and `Copy` inputs, as one value every phase reads.
+    pub(super) fn materialization_lockfiles<'r, 'install>(
+        &'r self,
+        loaded: &'r mut Loaded<'_>,
+        lockfiles: &'r Lockfiles<'_>,
+        (dispatched, verification): (&mut Dispatched<'install>, Verification),
+    ) -> super::super::materialize::MaterializationLockfiles<'r, 'install> {
+        super::super::materialize::MaterializationLockfiles {
+            wanted: lockfiles.wanted.get(),
+            wanted_shared: lockfiles.wanted.loader_handle(loaded.wanted.shared.take()),
+            merge_wanted: loaded.wanted.merge,
+            current: loaded.current.as_ref(),
+            locked_registries: self.loaded_workspace.locked_registry_routes.as_ref(),
+            verification,
+            verification_override: dispatched.modules
+                .lockfile_verification_override
+                .take(),
+        }
+    }
+
+    /// Sets [`MaterializationResolution::strict_peers`] for a run that
+    /// [`super::RunExecution::strict_peer_siblings`] lets fail early.
+    ///
+    /// [`MaterializationResolution::strict_peers`]: crate::install::materialize::MaterializationResolution::strict_peers
+    pub(super) fn strict_peers<'r>(
+        &'r self,
+        mut resolution: crate::install::materialize::MaterializationResolution<'r>,
+        scope: &'r InstallScope<'_>,
+        siblings: Option<StrictPeerSiblings>,
+    ) -> crate::install::materialize::MaterializationResolution<'r> {
+        resolution.strict_peers =
+            siblings.map(|siblings| crate::peer_dependency_issues::StrictPeerCheck {
+                installed_importer_ids: scope.importers.requested_importer_ids
+                    .as_ref()
+                    .unwrap_or(&scope.importers.real_importer_ids),
+                workspace: crate::peer_dependency_issues::PeerReportWorkspace {
+                    lockfile_dir: &self.dirs.workspace_root,
+                    catalogs: self.catalog_context_present.then_some(&self.catalogs),
+                    project_manifests: scope.declared_manifests().as_slice(),
+                    sibling_lockfile: siblings.lockfile,
+                },
+                dependencies_installed: siblings.installed,
+            });
+        resolution
+    }
     pub(super) fn materialization_workspace<'r>(
         &'r self,
         (dependency_groups, lockfile_specifier_project_manifests): (
@@ -136,7 +163,34 @@ impl Lockfiles<'_> {
     }
 }
 
+/// See [`super::RunExecution::strict_peer_siblings`].
+pub(super) struct StrictPeerSiblings {
+    lockfile: crate::peer_dependency_issues::SiblingLockfile,
+    installed: Option<crate::WorkspaceDependenciesInstalled>,
+}
+
 impl super::RunExecution<'_> {
+    /// The sibling lockfiles a strict install checks its peers against
+    /// before it saves the lockfile, and the sibling installs it waits for
+    /// first. `None` when the check must not run there: a dry run saves
+    /// nothing, and a programmatic peer-issue query must not fail over the
+    /// issues it asked for.
+    pub(super) fn strict_peer_siblings(&self) -> Option<StrictPeerSiblings> {
+        let checks = self.install.context.config.strict_peer_dependencies
+            && !self.install.execution.dry_run
+            && self.mode.peer_issues_sink_is_none;
+        checks.then(|| StrictPeerSiblings {
+            lockfile: if self.mode.resolve_only {
+                crate::peer_dependency_issues::SiblingLockfile::Wanted
+            } else {
+                crate::peer_dependency_issues::SiblingLockfile::Installed
+            },
+            installed: self.owned.projects.dedicated
+                .as_ref()
+                .and_then(|dedicated| dedicated.dependencies_installed.clone()),
+        })
+    }
+
     const fn prune_direct_dependencies(&self) -> bool {
         self.options.manifests.prune_direct_dependencies
             || self.install.context.config.prune_direct_dependencies

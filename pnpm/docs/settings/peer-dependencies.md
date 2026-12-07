@@ -161,6 +161,12 @@ Changing this setting changes the lockfile.
 If this is enabled, commands will fail if there is a missing or invalid peer
 dependency in the tree.
 
+The check runs when pnpm resolves dependencies. An install that fails it still
+links `node_modules`, but it does not update `pnpm-lock.yaml`, so the next
+install resolves and fails again.
+An install from an up-to-date lockfile does not resolve, so it does not run
+the check. Run `pnpm peers check` to check such a tree.
+
 ### resolvePeersFromWorkspaceRoot
 
 * Default: **true**

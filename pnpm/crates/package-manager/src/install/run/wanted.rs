@@ -224,6 +224,7 @@ pub(super) async fn synthesize_wanted(
             lockfile_is_absent: loaded.wanted.lockfile.is_none(),
             frozen_lockfile: install.lockfile_policy.frozen,
             prefer_frozen_lockfile: mode.prefer_frozen_lockfile,
+            modules_dir: &install.context.config.modules_dir,
             freshness: freshness_inputs(
                 install,
                 (workspace, scope),
@@ -240,21 +241,37 @@ pub(super) struct SynthesizeScope<'a> {
     lockfile_is_absent: bool,
     frozen_lockfile: bool,
     prefer_frozen_lockfile: bool,
+    modules_dir: &'a Path,
     freshness: LockfileFreshnessInputs<'a, 'a>,
 }
 /// Synthesize the wanted lockfile from `<install_state_dir>/lock.yaml` when
 /// `pnpm-lock.yaml` is absent and the materialized snapshot still satisfies
 /// the manifest. The install then skips resolution and regenerates
-/// `pnpm-lock.yaml` from the synthesized object.
+/// `pnpm-lock.yaml` from the synthesized object. Only a snapshot
+/// `.modules.yaml` vouches for stands in.
 pub(super) async fn synthesize_lockfile_from_current(
     current_lockfile: Option<&Lockfile>,
     scope: SynthesizeScope<'_>,
 ) -> Option<Lockfile> {
     let current = current_lockfile?;
-    if !scope.lockfile_is_absent || scope.frozen_lockfile || !scope.prefer_frozen_lockfile {
+    if !scope.lockfile_is_absent
+        || scope.frozen_lockfile
+        || !scope.prefer_frozen_lockfile
+        || !modules_vouch_for_current(scope.modules_dir)
+    {
         return None;
     }
     check_lockfile_freshness(current, &scope.freshness).await.ok().map(|_| current.clone())
+}
+
+/// Whether `.modules.yaml` vouches for the current lockfile: present,
+/// readable, and not marked rejected by `strictPeerDependencies`. Without
+/// it, nothing says the snapshot passed a peer check.
+fn modules_vouch_for_current(modules_dir: &Path) -> bool {
+    pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(modules_dir)
+        .ok()
+        .flatten()
+        .is_some_and(|modules| !modules.rejected_by_strict_peers.unwrap_or(false))
 }
 
 /// Whether the fast update may run for this install. It cannot preserve

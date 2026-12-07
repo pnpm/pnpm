@@ -146,6 +146,34 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
     }
 }
 
+/// Remove the current lockfile and `.pnpm-workspace-state-v1.json`, which
+/// vouch for a tree an install has replaced without recording it. The next
+/// install then relinks. A lost removal warns, as
+/// [`update_workspace_state_or_warn`] does for a lost write, and names the
+/// file to delete.
+pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
+    workspace_root: &Path,
+    config: &Config,
+) {
+    let paths = [
+        config.install_state_dir.join(pnpm_lockfile::Lockfile::CURRENT_FILE_NAME),
+        config
+            .workspace_state_modules_dir(workspace_root)
+            .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME),
+    ];
+    for path in paths {
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                pnpm_reporter::emit_global_warning::<Reporter>(&format!(
+                    "Failed to remove {}, delete it before the next install: {error}",
+                    path.display(),
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The directory `pnpm-lock.yaml` lives in, which is what importer ids,
 /// reporter prefixes and the workspace-state file are all named relative
 /// to. A pinned `lockfileDir` wins outright; otherwise dedicated

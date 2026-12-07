@@ -207,6 +207,11 @@ pub struct Modules {
     /// Whether approved skills await a target directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_unlinked_skills: Option<bool>,
+    /// Whether `strictPeerDependencies` rejected the tree this install
+    /// linked. The current lockfile records that tree, but must not stand
+    /// in for a missing `pnpm-lock.yaml`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected_by_strict_peers: Option<bool>,
 }
 
 /// A lightweight version of [`Modules`] that skips deserializing the potentially
@@ -269,6 +274,9 @@ pub struct ModulesLayout {
     /// Whether approved skills await a target directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_unlinked_skills: Option<bool>,
+    /// See [`Modules::rejected_by_strict_peers`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rejected_by_strict_peers: Option<bool>,
 }
 
 /// Which dependency groups the install pipeline included.

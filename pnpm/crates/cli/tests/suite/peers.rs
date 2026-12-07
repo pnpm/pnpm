@@ -186,10 +186,20 @@ fn a_lockfile_only_install_warns_about_peer_dependency_issues() {
     drop((root, mock_instance));
 }
 
+fn installed_foo_version(workspace: &std::path::Path) -> String {
+    let manifest = fs::read_to_string(workspace.join("node_modules/@pnpm.e2e/foo/package.json"))
+        .expect("read the installed foo manifest");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).expect("parse it");
+    manifest["version"]
+        .as_str()
+        .expect("foo has a version")
+        .to_string()
+}
+
 /// `strictPeerDependencies` turns the same verdict into
-/// `ERR_PNPM_PEER_DEP_ISSUES`. pnpm fails after the artifacts are
-/// written, so `node_modules` is still there for the user to inspect
-/// while they decide how to answer the hints.
+/// `ERR_PNPM_PEER_DEP_ISSUES`. pnpm fails after `node_modules` is linked,
+/// so the user can inspect it, but records nothing. A retry resolves and
+/// fails again.
 #[test]
 fn strict_peer_dependencies_fails_a_resolving_install() {
     let CommandTempCwd {
@@ -218,6 +228,122 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     assert!(stderr.contains("strictPeerDependencies: false"), "stderr:\n{stderr}");
     assert!(!stderr.contains("autoInstallPeers: true"), "stderr:\n{stderr}");
     assert!(workspace.join("node_modules").exists(), "the install must still have materialized");
+    assert!(!workspace.join("pnpm-lock.yaml").exists(), "the rejected graph must not be saved");
+    let modules_yaml = fs::read_to_string(workspace.join("node_modules/.modules.yaml"))
+        .expect("read .modules.yaml");
+    let modules: Value = serde_json::from_str(&modules_yaml).expect("parse .modules.yaml");
+    assert_eq!(
+        modules["rejectedByStrictPeers"],
+        Value::Bool(true),
+        "the linked tree must be marked as rejected:\n{modules_yaml}",
+    );
+
+    let retry = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .without_ambient_pnpm_config()
+        .with_arg("install")
+        .output()
+        .expect("re-run pnpm install");
+    assert!(!retry.status.success(), "the retry must fail too: {retry:?}");
+    assert!(!workspace.join("pnpm-lock.yaml").exists(), "the retry must not save it either");
+
+    drop((root, mock_instance));
+}
+
+/// A strict install that fails over peers links `node_modules` but leaves
+/// the lockfile as it was. Saving the rejected graph would let every later
+/// install, frozen or not, pass on it. The current lockfile records the
+/// linked tree, and the workspace state that vouched for the previous tree
+/// is dropped, so a later install relinks.
+#[test]
+fn strict_peer_dependencies_saves_no_lockfile_for_a_rejected_graph() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(workspace.join("pnpm-workspace.yaml"), "strictPeerDependencies: true\n")
+        .expect("write workspace manifest");
+    let write_manifest = |foo_version: &str| {
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::json!({
+                "name": "peer-conflict",
+                "version": "1.0.0",
+                "dependencies": {
+                    "@pnpm.e2e/has-foo100-peer": "1.0.0",
+                    "@pnpm.e2e/foo": foo_version,
+                },
+            })
+            .to_string(),
+        )
+        .expect("write package.json");
+    };
+    let install = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(args)
+            .output()
+            .expect("run pnpm install")
+    };
+
+    write_manifest("100.0.0");
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(output.status.success(), "a satisfied install must succeed: {output:?}");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let satisfied_lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
+
+    write_manifest("2.0.0");
+    for args in [&["install"][..], &["install"], &["install", "--lockfile-only"]] {
+        let output = install(args);
+        assert!(!output.status.success(), "`pnpm {args:?}` must fail: {output:?}");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert!(stderr.contains("[ERR_PNPM_PEER_DEP_ISSUES]"), "stderr:\n{stderr}");
+        assert_eq!(
+            fs::read_to_string(&lockfile_path).expect("read the lockfile"),
+            satisfied_lockfile,
+            "`pnpm {args:?}` must leave the lockfile as it was",
+        );
+        assert!(
+            !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+            "`pnpm {args:?}` must drop the workspace state",
+        );
+    }
+    assert_eq!(installed_foo_version(&workspace), "2.0.0", "the rejected graph is still linked");
+    let current_lockfile = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml"))
+        .expect("the current lockfile records the linked tree");
+    assert!(current_lockfile.contains("foo@2.0.0"), "current lockfile:\n{current_lockfile}");
+    let output = install(&["install", "--frozen-lockfile"]);
+    assert!(!output.status.success(), "a frozen install must fail: {output:?}");
+
+    // Without `pnpm-lock.yaml`, the rejected tree must not stand in for it,
+    // even once `.modules.yaml`, which marks it rejected, is gone too.
+    fs::remove_file(&lockfile_path).expect("delete the lockfile");
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "an install without a lockfile must fail: {output:?}");
+    assert!(!lockfile_path.exists(), "it must not save the rejected graph either");
+    fs::remove_file(workspace.join("node_modules/.modules.yaml")).expect("delete .modules.yaml");
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "an install without `.modules.yaml` must fail: {output:?}");
+    assert!(!lockfile_path.exists(), "it must not save the rejected graph either");
+
+    write_manifest("100.0.0");
+    let output = install(&["install"]);
+    assert!(output.status.success(), "the satisfied manifest must install again: {output:?}");
+    assert_eq!(
+        installed_foo_version(&workspace),
+        "100.0.0",
+        "the next install must relink what the rejected one left",
+    );
 
     drop((root, mock_instance));
 }
@@ -406,6 +532,199 @@ fn strict_peer_dependencies_fails_on_a_linked_workspace_packages_unmet_peer() {
         "stderr:\n{stderr}",
     );
     assert!(stderr.contains("unmet peer @pnpm.e2e/foo"), "stderr:\n{stderr}");
+
+    drop((root, mock_instance));
+}
+
+/// A project with its own lockfile checks its peers against the linked
+/// project's install, so it waits for that install before saving anything.
+#[test]
+fn strict_peer_dependencies_saves_no_dedicated_lockfile_for_a_rejected_graph() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_linked_peer_workspace(&workspace);
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nstrictPeerDependencies: true\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("rewrite workspace manifest");
+
+    for attempt in ["install", "retry"] {
+        let output = Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(["install", "--recursive"])
+            .output()
+            .expect("run pnpm install");
+        assert!(!output.status.success(), "the {attempt} must fail: {output:?}");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert!(stderr.contains("[ERR_PNPM_PEER_DEP_ISSUES]"), "stderr:\n{stderr}");
+        assert!(
+            !workspace.join("packages/app/pnpm-lock.yaml").exists(),
+            "the {attempt} must not save the rejected graph",
+        );
+    }
+
+    drop((root, mock_instance));
+}
+
+/// A project script that fails after a rejected install has linked must
+/// not leave the workspace state that vouches for the previous tree.
+#[test]
+fn strict_peer_dependencies_drops_the_workspace_state_when_a_script_fails() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(workspace.join("pnpm-workspace.yaml"), "strictPeerDependencies: true\n")
+        .expect("write workspace manifest");
+    let write_manifest = |foo_version: &str, scripts: serde_json::Value| {
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::json!({
+                "name": "peer-conflict",
+                "version": "1.0.0",
+                "scripts": scripts,
+                "dependencies": {
+                    "@pnpm.e2e/has-foo100-peer": "1.0.0",
+                    "@pnpm.e2e/foo": foo_version,
+                },
+            })
+            .to_string(),
+        )
+        .expect("write package.json");
+    };
+    write_manifest("100.0.0", serde_json::json!({}));
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(output.status.success(), "a satisfied install must succeed: {output:?}");
+    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    assert!(state_path.exists(), "the satisfied install records the workspace state");
+
+    write_manifest("2.0.0", serde_json::json!({ "postinstall": "exit 1" }));
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .without_ambient_pnpm_config()
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(!output.status.success(), "the install must fail: {output:?}");
+    assert!(!state_path.exists(), "the failing script must not keep the old workspace state");
+
+    write_manifest("100.0.0", serde_json::json!({}));
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .without_ambient_pnpm_config()
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(output.status.success(), "the satisfied manifest must install again: {output:?}");
+    assert_eq!(installed_foo_version(&workspace), "100.0.0", "the retry must relink foo");
+
+    drop((root, mock_instance));
+}
+
+/// A linked project whose install fails leaves the dependent project's
+/// peers unchecked, so the dependent saves no lockfile either.
+#[test]
+fn strict_peer_dependencies_saves_no_unchecked_dedicated_lockfile() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_linked_peer_workspace(&workspace);
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nstrictPeerDependencies: true\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("rewrite workspace manifest");
+    fs::write(
+        workspace.join("packages/lib/package.json"),
+        serde_json::json!({
+            "name": "lib",
+            "version": "1.0.0",
+            "scripts": { "postinstall": "exit 1" },
+            "peerDependencies": { "@pnpm.e2e/foo": "100.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("give the linked project a failing script");
+
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .without_ambient_pnpm_config()
+        .with_args(["install", "--recursive"])
+        .output()
+        .expect("run pnpm install");
+    assert!(!output.status.success(), "the install must fail: {output:?}");
+    assert!(
+        !workspace.join("packages/app/pnpm-lock.yaml").exists(),
+        "the unchecked graph must not be saved",
+    );
+
+    drop((root, mock_instance));
+}
+
+/// A filtered install that leaves a rejected project alone keeps it marked
+/// as rejected, so a later full install still checks its peers.
+#[test]
+fn strict_peer_dependencies_keeps_the_rejection_through_a_filtered_install() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nstrictPeerDependencies: true\nlockfile: false\n",
+    )
+    .expect("write workspace manifest");
+    fs::write(workspace.join("package.json"), r#"{ "name": "root", "version": "1.0.0" }"#)
+        .expect("write root manifest");
+    for (name, dependencies) in [
+        (
+            "app",
+            serde_json::json!({ "@pnpm.e2e/has-foo100-peer": "1.0.0", "@pnpm.e2e/foo": "2.0.0" }),
+        ),
+        ("other", serde_json::json!({ "@pnpm.e2e/foo": "100.0.0" })),
+    ] {
+        let dir = workspace.join("packages").join(name);
+        fs::create_dir_all(&dir).expect("create project");
+        fs::write(
+            dir.join("package.json"),
+            serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies })
+                .to_string(),
+        )
+        .expect("write project manifest");
+    }
+    let install = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(args)
+            .output()
+            .expect("run pnpm install")
+    };
+
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "the full install must fail: {output:?}");
+    let output = install(&["install", "--filter", "other"]);
+    assert!(output.status.success(), "the filtered install must succeed: {output:?}");
+    assert!(
+        !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+        "the filtered install must not vouch for the rejected tree",
+    );
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "the next full install must fail too: {output:?}");
 
     drop((root, mock_instance));
 }

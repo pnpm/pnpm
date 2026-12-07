@@ -69,6 +69,7 @@ pub(crate) use workspace_state::{
     StateProjects,
     StateWrite,
     build_project_manifests_list,
+    forget_installed_state,
     lockfile_root_dir,
     lockfile_root_for,
     recorded_workspace_state,

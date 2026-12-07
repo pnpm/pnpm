@@ -168,6 +168,8 @@ pub struct InstallWithFreshLockfile<'a> {
     /// non-workspace install this carries a single `"."` entry
     /// pointing at the only project.
     pub(crate) importer_manifests: BTreeMap<String, &'a PackageManifest>,
+    /// `None` unless `strictPeerDependencies` can fail this run.
+    pub(crate) strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
 }
 
 /// The install's borrowed inputs, as one `Copy` value the phases read.
@@ -505,6 +507,21 @@ pub(crate) struct FreshProjectInputs {
     pub(crate) workspace_packages: Option<Arc<pnpm_resolving_resolver_base::WorkspacePackages>>,
 }
 
+/// What the resolution left behind about unmet peers.
+#[derive(Default)]
+pub struct ResolvedPeerIssues {
+    /// Importers the resolution left a peer-dependency issue under.
+    /// Install completion renders its report from
+    /// [`InstallWithFreshLockfileResult::wanted_lockfile`] (which carries
+    /// the resolved versions the resolver's parent chains leave out) but
+    /// walks only these importers.
+    pub importer_ids: HashSet<String>,
+    /// The `strictPeerDependencies` failure, taken after `node_modules` was
+    /// linked and before `pnpm-lock.yaml` was saved. The install saves no
+    /// lockfile and fails with this at its end.
+    pub strict_failure: Option<Box<crate::InstallError>>,
+}
+
 /// Output of [`InstallWithFreshLockfile::run`].
 ///
 /// Returns the hoist-graph slot the dispatch already consumed plus the
@@ -513,12 +530,7 @@ pub(crate) struct FreshProjectInputs {
 #[must_use]
 pub struct InstallWithFreshLockfileResult {
     pub hoisted: pnpm_deps_restorer::InstalledHoistedState,
-    /// Importers the resolution left a peer-dependency issue under.
-    /// Install completion renders its report from
-    /// [`Self::wanted_lockfile`] (which carries the resolved versions
-    /// the resolver's parent chains leave out) but walks only these
-    /// importers.
-    pub peer_issue_importer_ids: HashSet<String>,
+    pub peer_issues: ResolvedPeerIssues,
     /// The resolved [`Lockfile`] for the install. Retained in-memory to
     /// materialize the dependency graph and write `<install_state_dir>/lock.yaml`
     /// even when disk persistence of the wanted `pnpm-lock.yaml` is skipped
@@ -568,7 +580,8 @@ impl InstallWithFreshLockfile<'_> {
         let mut setup = set_up_resolvers::<Reporter>(install, &mut owned).await?;
         let resolved =
             resolve_graph::<Reporter>(install, &mut owned, &mut setup, &mut manifests).await?;
-        finish_resolved_install::<Reporter>(install, owned, setup, resolved).await
+        finish_resolved_install::<Reporter>(install, owned, (setup, self.strict_peers), resolved)
+            .await
     }
 }
 
