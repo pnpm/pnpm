@@ -104,7 +104,7 @@ entry=${self%/*}/bin/pnpm.mjs
 os=
 { read -r os < /proc/version; } 2> /dev/null || :
 case $os in
-  *CYGWIN*|*MINGW*|*MSYS*)
+  CYGWIN*|MINGW*|MSYS*)
     if converted=$(PATH=${helper_path:-/}; run_helper cygpath -w "$entry" 2> /dev/null) && [ -n "$converted" ]; then
       entry=$converted
     fi
