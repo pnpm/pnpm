@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -545,4 +546,34 @@ test('WASI preserves relative symlink targets with parent segments', context => 
   assert.equal(fs.readFileSync(path.join(nested, 'link'), 'utf8'), 'linked bytes')
   assert.equal(wasi.path_open(3, 1, ...guestPath(link), 0, 2n | 2097152n, 0n, 0, 16), 0)
   assert.equal(wasi.fd_close(new DataView(memory.buffer).getUint32(16, true)), 0)
+})
+
+test('standard streams that are not terminals are not reported as terminals', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const errorFile = fs.openSync(path.join(directory, 'stderr'), 'w')
+  context.after(() => fs.closeSync(errorFile))
+  const script = `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1' }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    const streams = [0, 1, 2].map(descriptor => {
+      const result = wasi.wasiImport.fd_fdstat_get(descriptor, 64)
+      return { result, type: view.getUint8(64), seekAndTell: Number(view.getBigUint64(72, true) & 36n) }
+    })
+    process.stdout.write(JSON.stringify(streams))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', errorFile],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, fs.readFileSync(path.join(directory, 'stderr'), 'utf8'))
+  const [stdin, stdout, stderr] = JSON.parse(child.stdout)
+  // /dev/null: a character device with seek and tell rights, which `isatty` rejects.
+  assert.deepEqual(stdin, { result: 0, type: 2, seekAndTell: 36 })
+  assert.equal(stdout.result, 0)
+  assert.notEqual(stdout.type, 2)
+  assert.deepEqual(stderr, { result: 0, type: 4, seekAndTell: 0 })
 })
