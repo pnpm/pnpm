@@ -184,7 +184,7 @@ pub(crate) fn locked_catalog_key(
         return None;
     }
     let key: PkgNameVerPeer = format!("{alias}@{}", entry.version).parse().ok()?;
-    key.suffix.version_semver()?;
+    key.suffix.registry_version()?;
     if !locked_child_admits(&key.name, &key, bare_specifier, registries).unwrap_or(false) {
         return None;
     }

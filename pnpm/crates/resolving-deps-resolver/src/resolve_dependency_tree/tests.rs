@@ -254,3 +254,39 @@ fn override_reframe_omits_help_for_a_convergence_selector() {
     assert!(matches!(reframed, ResolveDependencyTreeError::OverrideNoMatchingVersion(_)));
     assert!(miette::Diagnostic::help(&reframed).is_none());
 }
+
+#[test]
+fn catalog_references_follow_the_selected_dependency_groups() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let manifest_path = temp.path().join("package.json");
+    std::fs::write(
+        &manifest_path,
+        serde_json::to_string(&serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "foo": "catalog:prod", "bar": "^1.0.0" },
+            "devDependencies": { "foo": "catalog:dev" },
+            "optionalDependencies": { "bar": "catalog:" },
+        }))
+        .expect("serialize manifest"),
+    )
+    .expect("write manifest");
+    let manifest = PackageManifest::from_path(manifest_path).expect("parse manifest");
+    let references = |groups: &[DependencyGroup]| {
+        let groups = super::importer_direct_groups(groups.iter().copied(), false);
+        let mut references: Vec<(String, String)> =
+            super::importer_catalog_references(&manifest, &groups).into_iter().collect();
+        references.sort();
+        references
+    };
+
+    assert_eq!(references(&[DependencyGroup::Dev]), [("foo".to_string(), "dev".to_string())]);
+    assert_eq!(
+        references(&[DependencyGroup::Dev, DependencyGroup::Prod]),
+        [("foo".to_string(), "prod".to_string())]
+    );
+    assert_eq!(
+        references(&[DependencyGroup::Prod, DependencyGroup::Optional]),
+        [("bar".to_string(), "default".to_string()), ("foo".to_string(), "prod".to_string())],
+    );
+}

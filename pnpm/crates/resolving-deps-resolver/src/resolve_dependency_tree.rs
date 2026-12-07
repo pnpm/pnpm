@@ -40,7 +40,11 @@ pub use workspace_ctx::WorkspaceTreeCtx;
 
 pub(crate) use catalogs::resolve_catalog_specifiers;
 
-pub(crate) use importer::importer_direct_wanted_specs;
+pub(crate) use importer::{
+    importer_catalog_references,
+    importer_direct_groups,
+    importer_direct_wanted_specs,
+};
 pub(crate) use walk::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
