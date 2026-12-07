@@ -570,7 +570,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "bootConfig",
     "cargo",
     "catalog",
-    "catalogPrune",
     "catalogs",
     "configDependencies",
     "ignoredBuiltDependencies",

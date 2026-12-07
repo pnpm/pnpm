@@ -681,6 +681,22 @@ fn removes_unused_entries_from_the_workspace_catalog() {
     drop((root, anchor));
 }
 
+/// A default catalog with an unreferenced `@pnpm.e2e/bar` entry and the
+/// `unused` policy `policy`.
+fn catalog_with_policy(policy: &str) -> String {
+    format!(
+        "catalog:\n  unused: {policy}\n  entries:\n    '{FOO}': 1.0.0\n    '@pnpm.e2e/bar': 100.0.0\n",
+    )
+}
+
+fn set_catalog_policy(workspace: &Path, policy: &str) {
+    let path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&path).expect("read pnpm-workspace.yaml");
+    let updated = yaml.replace("unused: ignore", &format!("unused: {policy}"));
+    assert_ne!(updated, yaml, "the catalog sets unused: ignore");
+    fs::write(&path, updated).expect("write pnpm-workspace.yaml");
+}
+
 #[test]
 fn install_removes_unused_entries_from_the_workspace_catalog() {
     let (root, workspace, anchor) = setup();
@@ -691,14 +707,17 @@ fn install_removes_unused_entries_from_the_workspace_catalog() {
     append_workspace_yaml(
         &workspace,
         &format!(
-            "catalogPrune: true\n\
-             catalog:\n  \
-               '{FOO}': 1.0.0\n  \
-               '@pnpm.e2e/bar': 100.0.0\n\
+            "catalog:\n  \
+               unused: prune\n  \
+               entries:\n    \
+                 '{FOO}': 1.0.0\n    \
+                 '@pnpm.e2e/bar': 100.0.0\n\
              catalogs:\n  \
                named:\n    \
-                 '@pnpm.e2e/peer-a': 1.0.0\n    \
-                 '@pnpm.e2e/baz': 100.0.0\n",
+                 unused: prune\n    \
+                 entries:\n      \
+                   '@pnpm.e2e/peer-a': 1.0.0\n      \
+                   '@pnpm.e2e/baz': 100.0.0\n",
         ),
     );
 
@@ -731,13 +750,69 @@ fn install_removes_unused_entries_from_the_workspace_catalog() {
 }
 
 #[test]
+fn install_prunes_only_the_catalogs_set_to_prune() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(
+        &workspace,
+        &format!(r#"{{ "{FOO}": "catalog:", "@pnpm.e2e/peer-a": "catalog:named" }}"#),
+    );
+    append_workspace_yaml(
+        &workspace,
+        &format!(
+            "catalog:\n  \
+               '{FOO}': 1.0.0\n  \
+               '@pnpm.e2e/bar': 100.0.0\n\
+             catalogs:\n  \
+               named:\n    \
+                 unused: prune\n    \
+                 entries:\n      \
+                   '@pnpm.e2e/peer-a': 1.0.0\n      \
+                   '@pnpm.e2e/baz': 100.0.0\n",
+        ),
+    );
+
+    run_ok(&workspace, &["install"]);
+
+    let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
+    assert!(
+        workspace_yaml.contains("@pnpm.e2e/bar"),
+        "a catalog without the policy keeps its unused entries:\n{workspace_yaml}",
+    );
+    assert!(
+        !workspace_yaml.contains("@pnpm.e2e/baz"),
+        "the catalog set to prune drops its unused entries:\n{workspace_yaml}",
+    );
+
+    drop((root, anchor));
+}
+
+#[test]
+fn an_update_config_hook_that_changes_catalogs_keeps_pruning_on() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        "module.exports = { hooks: { updateConfig (config) {\n  config.catalogs = { ...config.catalogs, extra: { '@pnpm.e2e/baz': '100.0.0' } };\n  return config;\n} } }",
+    )
+    .expect("write .pnpmfile.cjs");
+
+    run_ok(&workspace, &["install"]);
+
+    let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
+    assert!(
+        !workspace_yaml.contains("@pnpm.e2e/bar"),
+        "the catalog set to prune drops its unused entry:\n{workspace_yaml}",
+    );
+
+    drop((root, anchor));
+}
+
+#[test]
 fn install_dry_run_does_not_prune_workspace_catalogs() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalogPrune: true\ncatalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
 
     run_ok(&workspace, &["install", "--dry-run"]);
 
@@ -754,10 +829,7 @@ fn install_dry_run_does_not_prune_workspace_catalogs() {
 fn install_does_not_prune_workspace_catalogs_when_validation_fails() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalogPrune: true\ncatalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
 
     let output = pacquet(&workspace, ["install", "--lockfile-only", "--no-lockfile"])
         .output()
@@ -774,29 +846,26 @@ fn install_does_not_prune_workspace_catalogs_when_validation_fails() {
 }
 
 #[test]
-fn warm_install_prunes_unused_catalog_entries_when_catalog_prune_is_enabled() {
+fn warm_install_prunes_unused_catalog_entries_once_the_catalog_prunes() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("ignore"));
 
     run_ok(&workspace, &["install"]);
 
     let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
     assert!(
         workspace_yaml.contains("@pnpm.e2e/bar"),
-        "initial install without catalogPrune must preserve unused entries:\n{workspace_yaml}",
+        "initial install with unused: ignore must preserve unused entries:\n{workspace_yaml}",
     );
 
-    append_workspace_yaml(&workspace, "catalogPrune: true\n");
+    set_catalog_policy(&workspace, "prune");
     run_ok(&workspace, &["install"]);
 
     let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
     assert!(
         !workspace_yaml.contains("@pnpm.e2e/bar"),
-        "warm install with catalogPrune must prune unused entries:\n{workspace_yaml}",
+        "warm install with unused: prune must prune unused entries:\n{workspace_yaml}",
     );
 
     let output = pacquet(&workspace, ["install"]).output().expect("run install");
@@ -811,10 +880,7 @@ fn warm_install_prunes_unused_catalog_entries_when_catalog_prune_is_enabled() {
 fn install_frozen_lockfile_with_missing_lockfile_does_not_prune_catalogs() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalogPrune: true\ncatalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
 
     let output =
         pacquet(&workspace, ["install", "--frozen-lockfile"]).output().expect("run install");
@@ -833,14 +899,11 @@ fn install_frozen_lockfile_with_missing_lockfile_does_not_prune_catalogs() {
 fn install_frozen_lockfile_prunes_unused_catalogs_when_lockfile_is_up_to_date() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("ignore"));
 
     run_ok(&workspace, &["install"]);
 
-    append_workspace_yaml(&workspace, "catalogPrune: true\n");
+    set_catalog_policy(&workspace, "prune");
 
     let output =
         pacquet(&workspace, ["install", "--frozen-lockfile"]).output().expect("run install");
@@ -867,8 +930,7 @@ fn filtered_frozen_install_keeps_catalog_entries_the_lockfile_records() {
         &workspace,
         &format!(
             "packages:\n  - 'packages/*'\n\
-             catalogPrune: true\n\
-             catalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n",
+             catalog:\n  unused: prune\n  entries:\n    '{FOO}': 1.0.0\n    '@pnpm.e2e/bar': 100.0.0\n",
         ),
     );
     for (name, dependency) in [("a", FOO), ("b", "@pnpm.e2e/bar")] {
@@ -886,7 +948,7 @@ fn filtered_frozen_install_keeps_catalog_entries_the_lockfile_records() {
         .expect("write the package manifest");
     }
     run_ok(&workspace, &["install", "--lockfile-only"]);
-    append_workspace_yaml(&workspace, &format!("  '{FOOBAR}': 100.0.0\n"));
+    append_workspace_yaml(&workspace, &format!("    '{FOOBAR}': 100.0.0\n"));
     fs::remove_dir_all(workspace.join("packages/b")).expect("remove project b");
 
     run_ok(&workspace, &["--filter", "a", "install", "--frozen-lockfile", "--lockfile-only"]);
@@ -913,8 +975,7 @@ fn lock_partial_catalog_workspace(workspace: &Path) {
         workspace,
         &format!(
             "packages:\n  - 'packages/*'\n\
-             catalogPrune: true\n\
-             catalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n",
+             catalog:\n  unused: prune\n  entries:\n    '{FOO}': 1.0.0\n    '@pnpm.e2e/bar': 100.0.0\n",
         ),
     );
     let dependencies = [
@@ -932,7 +993,7 @@ fn lock_partial_catalog_workspace(workspace: &Path) {
         .expect("write the package manifest");
     }
     run_ok(workspace, &["install", "--lockfile-only"]);
-    append_workspace_yaml(workspace, &format!("  '{FOOBAR}': 100.0.0\n"));
+    append_workspace_yaml(workspace, &format!("    '{FOOBAR}': 100.0.0\n"));
     fs::remove_dir_all(workspace.join("packages/b")).expect("remove project b");
 }
 
@@ -996,7 +1057,10 @@ fn remove_without_a_lockfile_ignores_the_stale_lockfile_catalogs() {
         &workspace,
         &format!(r#"{{ "{FOO}": "catalog:", "@pnpm.e2e/peer-a": "1.0.0" }}"#),
     );
-    append_workspace_yaml(&workspace, &format!("catalogPrune: true\ncatalog:\n  '{FOO}': 1.0.0\n"));
+    append_workspace_yaml(
+        &workspace,
+        &format!("catalog:\n  unused: prune\n  entries:\n    '{FOO}': 1.0.0\n"),
+    );
     run_ok(&workspace, &["install"]);
     append_workspace_yaml(&workspace, "lockfile: false\n");
 
@@ -1018,10 +1082,7 @@ fn failed_resolution_rolls_back_pruned_workspace_catalogs() {
         &workspace,
         &format!(r#"{{ "{FOO}": "catalog:", "nonexistent-pkg-xyz-12345": "1.0.0" }}"#),
     );
-    append_workspace_yaml(
-        &workspace,
-        &format!("catalogPrune: true\ncatalog:\n  '{FOO}': 1.0.0\n  '@pnpm.e2e/bar': 100.0.0\n"),
-    );
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
 
     let output = pacquet(&workspace, ["install"]).output().expect("run install");
     assert!(!output.status.success());

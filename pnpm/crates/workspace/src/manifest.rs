@@ -63,7 +63,7 @@ pub struct WorkspaceManifest {
 
     /// Named catalogs. Includes a `default` key when the user opted for
     /// the explicit form over the top-level [`Self::catalog`] field.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::map_settings::named_catalog_entries")]
     pub catalogs: Option<Catalogs>,
 }
 

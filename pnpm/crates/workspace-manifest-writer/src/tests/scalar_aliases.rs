@@ -7,13 +7,16 @@ use super::{
 
 #[test]
 fn pruning_an_anchor_promotes_the_first_surviving_alias() {
-    let original = "catalog:\n  react: &react '^1.0.0' # definition\n  react-dom: *react # consumer\n  react-is: *react\n";
+    let original = "catalog:\n  unused: prune\n  entries:\n    react: &react '^1.0.0' # definition\n    react-dom: *react # consumer\n    react-is: *react\n";
     let manifest = project(serde_json::json!({
         "dependencies": { "react-dom": "catalog:", "react-is": "catalog:" },
     }));
     let output = run_cleanup(Some(original), None, &[&manifest]).unwrap();
     eprintln!("{output}");
-    assert_eq!(output, "catalog:\n  react-dom: &react '^1.0.0' # consumer\n  react-is: *react\n");
+    assert_eq!(
+        output,
+        "catalog:\n  unused: prune\n  entries:\n    react-dom: &react '^1.0.0' # consumer\n    react-is: *react\n",
+    );
 }
 
 #[test]
@@ -54,11 +57,14 @@ fn aliases_can_cross_named_catalogs() {
 
 #[test]
 fn pruning_catalog_preserves_aliases_in_other_settings() {
-    let original = "catalog:\n  unused: &version ^1.0.0\noverrides:\n  react: *version\n";
+    let original = "catalog:\n  unused: prune\n  entries:\n    unused: &version ^1.0.0\noverrides:\n  react: *version\n";
     let manifest = project(serde_json::json!({ "dependencies": { "other": "1.0.0" } }));
     let output = run_cleanup(Some(original), None, &[&manifest]).unwrap();
     eprintln!("{output}");
-    assert_eq!(output, "overrides:\n  react: &version ^1.0.0\n");
+    assert_eq!(
+        output,
+        "catalog:\n  unused: prune\n  entries: {}\noverrides:\n  react: &version ^1.0.0\n",
+    );
 }
 
 #[test]

@@ -101,6 +101,10 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
     for (yaml, reported) in [
         ("auditLevel: high\n", r#""auditLevel" (a pnpm v12 setting, use "audit.level")"#),
         (
+            "catalogPrune: true\n",
+            r#""catalogPrune" (a pnpm v12 setting, set "unused: prune" in each catalog to prune, with the catalog's packages under "entries")"#,
+        ),
+        (
             "enableGlobalVirtualStore: false\n",
             r#""enableGlobalVirtualStore" (a pnpm v12 setting, use "virtualStoreType")"#,
         ),
@@ -115,6 +119,10 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
         (
             "sideEffectsCacheReadonly: true\n",
             r#""sideEffectsCacheReadonly" (a pnpm v12 setting, remove it, and set "sideEffectsCache.write: false" if it is true)"#,
+        ),
+        (
+            "warnUnusedOverrides: false\n",
+            r#""warnUnusedOverrides" (a pnpm v12 setting, use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules")"#,
         ),
     ] {
         let CommandTempCwd {
@@ -356,7 +364,7 @@ fn a_kebab_case_spelling_of_a_known_setting_warns() {
 #[test]
 fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
     let CommandTempCwd { pacquet, root, workspace, .. } = init_with_running_pin();
-    write_workspace_yaml(&workspace, "catalogPrune: true\npackages:\n  - .\n");
+    write_workspace_yaml(&workspace, "dedupePeerDependents: true\npackages:\n  - .\n");
 
     let output =
         run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
@@ -364,7 +372,7 @@ fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
     assert_success(&output);
     assert_contains(
         &stderr(&output),
-        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated: "catalogPrune" (use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries")."#,
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated: "dedupePeerDependents" (remove it)."#,
     );
 }
 

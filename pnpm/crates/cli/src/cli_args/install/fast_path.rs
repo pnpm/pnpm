@@ -290,7 +290,7 @@ impl InstallArgs {
                 "a flag overrides trustLockfile",
             ),
             (config.cargo.enabled || config.python.enabled, "another ecosystem installs too"),
-            (config.catalog_prune, "catalog.unused is prune"),
+            (config.catalog_prune, "a catalog prunes unused entries"),
             // The merge flags reach `config` only in the dispatch, after this
             // check; and merging is work no up-to-date verdict can skip.
             (

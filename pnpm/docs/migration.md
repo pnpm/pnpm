@@ -53,7 +53,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | --- | --- |
 | `auditConfig` | [`audit.ignore`](./cli/audit.md#auditignore), holding the `ignoreGhsas` list |
 | `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel) |
-| `cleanupUnusedCatalogs` | [`catalog.unused`](./settings/other.md#catalogentries-and-catalogunused): `prune` for `true`, `ignore` for `false`, with the catalog's packages under `catalog.entries` |
+| `catalogPrune`, `cleanupUnusedCatalogs` | [`unused: prune`](./settings/other.md#catalogentries-and-catalogunused) in each catalog to prune, with the catalog's packages under `entries`. If the setting was `false`, or the file also sets `catalog.unused`, remove it. |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
 | `namedRegistries` | [`prefix`](./registries.md#prefix) in the registry's `registries` entry, as a list if several prefixes name one registry |
 | `nodeExperimentalPackageMap` | [`nodePackageMap.mode`](./settings/node-modules.md#nodepackagemapmode): `load` for `true`, `off` for `false`. The `--node-experimental-package-map` flag is removed too. |
@@ -61,6 +61,13 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |
 | `sideEffectsCacheReadonly` | [`sideEffectsCache: { write: false }`](./settings/build.md#sideeffectscache) if it was `true`. The `--side-effects-cache-readonly` flag is removed too. |
 | `updateConfig` | [`update`](./settings/dependency-resolution.md#updateignoredeps), with `ignoreDependencies` renamed to `ignoreDeps` |
+| `warnUnusedOverrides` | [`overrides.unused`](./settings/dependency-resolution.md#overridesrules-and-overridesunused): `warn` for `true`, `ignore` for `false`, with the selectors under `overrides.rules` |
+
+### Each catalog sets its own `unused` policy
+
+`catalog.unused: prune` now prunes only the default catalog. To prune a named catalog, put its packages under `entries` and set `unused: prune` next to them, as shown in [`catalog.entries and catalog.unused`](./settings/other.md#catalogentries-and-catalogunused).
+
+An `include` list no longer accepts the `catalog.unused`, `overrides.unused`, and `permissions.unused` selectors. Delegating a catalog, `overrides`, or `permissions` delegates its `unused` policy too. Remove these selectors, and move each policy into the file that owns its package map.
 
 ### Global commands ignore the `pnpm-workspace.yaml` in the pnpm home
 

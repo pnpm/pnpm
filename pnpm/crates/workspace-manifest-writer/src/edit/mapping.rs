@@ -25,16 +25,29 @@ use super::{
 enum Target {
     /// The top-level `catalog:` shorthand for the default catalog.
     Shorthand(&'static [&'static str]),
-    /// A named catalog `catalogs.<name>` (including an explicit `default`).
-    Named(String),
+    /// A named catalog `catalogs.<name>` (including an explicit `default`),
+    /// with the key path of the mapping holding its entries.
+    Named { name: String, path: Vec<String> },
 }
 
 impl Target {
+    fn named(catalogs: &CatalogEntries, name: &str) -> Self {
+        let path = catalogs
+            .named_path(name)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        Target::Named { name: name.to_string(), path }
+    }
+
     /// The key path of the mapping holding this catalog's entries.
     fn path(&self) -> Vec<&str> {
         match self {
             Target::Shorthand(path) => path.to_vec(),
-            Target::Named(name) => vec!["catalogs", name],
+            Target::Named { path, .. } => path
+                .iter()
+                .map(String::as_str)
+                .collect(),
         }
     }
 }
@@ -56,7 +69,7 @@ pub(super) fn upsert(
             .as_ref()
             .is_some_and(|c| c.contains_key(DEFAULT_CATALOG_NAME))
         {
-            Some(Target::Named(DEFAULT_CATALOG_NAME.to_string()))
+            Some(Target::named(&manifest.catalogs, DEFAULT_CATALOG_NAME))
         } else {
             None
         }
@@ -64,7 +77,7 @@ pub(super) fn upsert(
         .as_ref()
         .is_some_and(|c| c.contains_key(catalog_name))
     {
-        Some(Target::Named(catalog_name.to_string()))
+        Some(Target::named(&manifest.catalogs, catalog_name))
     } else {
         None
     };
@@ -154,7 +167,7 @@ fn create_target(
 fn target_map<'a>(catalogs: &'a CatalogEntries, target: &Target) -> &'a IndexMap<String, String> {
     match target {
         Target::Shorthand(_) => catalogs.default.as_ref().expect("catalog shorthand present"),
-        Target::Named(name) => catalogs.named
+        Target::Named { name, .. } => catalogs.named
             .as_ref()
             .expect("catalogs present")
             .get(name)
@@ -168,7 +181,7 @@ fn target_map_mut<'a>(
 ) -> &'a mut IndexMap<String, String> {
     match target {
         Target::Shorthand(_) => catalogs.default.as_mut().expect("catalog shorthand present"),
-        Target::Named(name) => catalogs.named
+        Target::Named { name, .. } => catalogs.named
             .as_mut()
             .expect("catalogs present")
             .get_mut(name)

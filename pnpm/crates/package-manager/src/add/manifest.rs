@@ -94,7 +94,7 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     // Write the new catalog entry to `pnpm-workspace.yaml` before the
     // install so the resolver reads it back and the lockfile's
     // `catalogs:` snapshot records the resolved version. The same
-    // write runs the `catalog.unused: prune` pass when configured.
+    // write runs the `unused: prune` pass when configured.
     write_workspace_catalogs(
         add.config,
         Some(&catalog_ctx.workspace_dir),

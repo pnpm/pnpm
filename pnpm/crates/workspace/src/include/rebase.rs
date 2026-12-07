@@ -55,7 +55,9 @@ pub fn rebase_setting(name: &str, value: &mut Value, from_dir: &Path, to_dir: &P
         "patchedDependencies" => each_value(value, &|entry| rewrite(entry, &path)),
         "catalog" => each_package_entry(value, "entries", &specifier),
         "overrides" => each_package_entry(value, "rules", &override_specifier),
-        "catalogs" => each_value(value, &|catalog| each_value(catalog, &specifier)),
+        "catalogs" => {
+            each_value(value, &|catalog| each_package_entry(catalog, "entries", &specifier));
+        }
         name if PATH_SETTINGS.contains(&name) => rewrite(value, &path),
         _ => {}
     }

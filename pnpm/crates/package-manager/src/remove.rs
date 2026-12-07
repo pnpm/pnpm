@@ -97,7 +97,7 @@ pub enum RemoveError {
     #[display("Failed to save the manifest file: {_0}")]
     SaveManifest(#[error(source)] PackageManifestError),
 
-    /// The `catalog.unused: prune` pass on `pnpm-workspace.yaml` failed.
+    /// The `unused: prune` pass on `pnpm-workspace.yaml` failed.
     #[diagnostic(transparent)]
     WriteWorkspaceManifest(#[error(source)] WriteWorkspaceCatalogsError),
 

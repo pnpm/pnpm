@@ -57,7 +57,9 @@ pub enum IncludeError {
     #[display(r#""{selector}" in the settings delegated to "{spec}" is not a setting name"#)]
     #[diagnostic(
         code(ERR_PNPM_INVALID_WORKSPACE_INCLUDE),
-        help(r#"Nested selectors are supported only as "catalogs.<name>"."#)
+        help(
+            r#"The nested selectors are "catalogs.<name>", "catalog.mode", and "catalog.defaultSaveTarget". A catalog, "overrides", or "permissions" includes its "unused" policy."#
+        )
     )]
     InvalidSelector { spec: String, selector: String },
 

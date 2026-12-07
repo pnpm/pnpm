@@ -415,8 +415,11 @@ pub fn catalog_prune_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("loads");
     assert!(!config.catalog_prune);
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "catalogPrune: true\n")
-        .expect("write to pnpm-workspace.yaml");
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "catalogs:\n  legacy:\n    unused: prune\n    entries: {}\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     assert!(config.catalog_prune);
 }

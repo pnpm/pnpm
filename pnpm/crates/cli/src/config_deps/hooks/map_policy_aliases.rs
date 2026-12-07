@@ -8,8 +8,8 @@ pub(super) fn drop_cli_map_policies(config: &Config, delta: &mut Map<String, Val
     for (name, marker, option, aliases) in [
         ("catalog", "entries", "mode", &["catalogMode"][..]),
         ("catalog", "entries", "defaultSaveTarget", &["saveCatalogName"][..]),
-        ("catalog", "entries", "unused", &["catalogPrune"][..]),
-        ("overrides", "rules", "unused", &["warnUnusedOverrides"][..]),
+        ("catalog", "entries", "unused", &[][..]),
+        ("overrides", "rules", "unused", &[][..]),
     ] {
         let cli_nested = config.cli_settings.contains(name)
             && config.explicit_settings

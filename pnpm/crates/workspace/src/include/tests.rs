@@ -744,11 +744,9 @@ fn duplicate_placeholder_keys_in_fragment_are_rejected() {
 
 #[test]
 fn nested_catalog_options_need_their_own_delegations() {
-    for (field, alias, value) in [
-        ("unused", "catalogPrune", "prune"),
-        ("mode", "catalogMode", "strict"),
-        ("defaultSaveTarget", "saveCatalogName", "tools"),
-    ] {
+    for (field, alias, value) in
+        [("mode", "catalogMode", "strict"), ("defaultSaveTarget", "saveCatalogName", "tools")]
+    {
         let fragment = format!("catalog: {{entries: {{example: '1'}}, {field}: {value}}}\n");
         let dir = workspace(&[
             ("pnpm-workspace.yaml", "include:\n  ./catalog.yaml: [catalog]\n"),
@@ -767,41 +765,58 @@ fn nested_catalog_options_need_their_own_delegations() {
 }
 
 #[test]
-fn the_override_policy_is_named_by_its_nested_selector() {
-    let dir = workspace(&[
-        ("pnpm-workspace.yaml", "include:\n  ./policy.yaml: [overrides]\n"),
-        ("policy.yaml", "overrides: {rules: {example: '1'}, unused: ignore}\n"),
-    ]);
-    assert!(
-        matches!(load(dir.path()), Err(IncludeError::SettingNotDelegated {setting, ..}) if setting == "overrides.unused"),
-    );
-    for selector in ["overrides.unused", "warnUnusedOverrides"] {
-        fs::write(
-            dir.path().join("pnpm-workspace.yaml"),
-            format!("include:\n  ./policy.yaml: [overrides, {selector}]\n"),
-        )
-        .unwrap();
-        assert_eq!(
-            merged(dir.path())["overrides"]["unused"].as_str(),
-            Some("ignore"),
-            "{selector}",
-        );
+fn delegating_a_package_map_delegates_its_unused_policy() {
+    for (selector, fragment, pointer, value) in [
+        (
+            "catalog",
+            "catalog: {entries: {example: '1'}, unused: prune}\n",
+            "/catalog/unused",
+            "prune",
+        ),
+        (
+            "catalogs.legacy",
+            "catalogs: {legacy: {entries: {example: '1'}, unused: prune}}\n",
+            "/catalogs/legacy/unused",
+            "prune",
+        ),
+        (
+            "overrides",
+            "overrides: {rules: {example: '1'}, unused: ignore}\n",
+            "/overrides/unused",
+            "ignore",
+        ),
+        (
+            "permissions",
+            "permissions: {rules: {}, unused: ignore}\n",
+            "/permissions/unused",
+            "ignore",
+        ),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: [{selector}]\n")),
+            ("policy.yaml", fragment),
+        ]);
+        let settings = merged(dir.path());
+        let policy = pointer
+            .split('/')
+            .skip(1)
+            .fold(&settings, |node, key| &node[key]);
+        assert_eq!(policy.as_str(), Some(value), "{selector}");
     }
 }
 
 #[test]
-fn the_legacy_override_policy_spelling_shares_its_owner() {
-    let error = load_error(&[
-        (
-            "pnpm-workspace.yaml",
-            "include:\n  ./policy.yaml: [overrides.unused]\nwarnUnusedOverrides: false\n",
-        ),
-        ("policy.yaml", ""),
-    ]);
-    assert!(
-        matches!(&error, IncludeError::DuplicateSetting {setting, ..} if setting == "overrides.unused"),
-        "{error:?}",
-    );
+fn an_unused_policy_is_not_a_selector_of_its_own() {
+    for selector in ["catalog.unused", "overrides.unused", "permissions.unused"] {
+        let error = load_error(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: [{selector}]\n")),
+            ("policy.yaml", ""),
+        ]);
+        assert!(
+            matches!(&error, IncludeError::InvalidSelector { selector: listed, .. } if listed == selector),
+            "{selector}: {error:?}",
+        );
+    }
 }
 
 #[test]
@@ -810,10 +825,15 @@ fn relative_specifiers_in_nested_maps_are_relative_to_their_source() {
         ("pnpm-workspace.yaml", "include:\n  ./config/policy.yaml: '*'\n"),
         (
             "config/policy.yaml",
-            "catalog: {entries: {example: 'file:./pkg'}}\noverrides: {rules: {example: 'link:./pkg'}}\n",
+            "catalog: {entries: {example: 'file:./pkg'}}\ncatalogs: {legacy: {entries: {example: 'file:./pkg'}, unused: prune}}\noverrides: {rules: {example: 'link:./pkg'}}\n",
         ),
     ]);
     let settings = merged(dir.path());
     assert_eq!(settings["catalog"]["entries"]["example"].as_str(), Some("file:config/pkg"));
+    assert_eq!(
+        settings["catalogs"]["legacy"]["entries"]["example"].as_str(),
+        Some("file:config/pkg"),
+    );
+    assert_eq!(settings["catalogs"]["legacy"]["unused"].as_str(), Some("prune"));
     assert_eq!(settings["overrides"]["rules"]["example"].as_str(), Some("link:config/pkg"));
 }

@@ -70,7 +70,7 @@ fn load_at_buckets_deprecated_settings() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join(WORKSPACE_MANIFEST_FILENAME),
-        "dedupePeers: true\ncatalogPrune: true\ndedupe-peer-dependents: false\npackages:\n  - apps/*\n",
+        "dedupePeers: true\nignoredOptionalDependencies: []\ndedupe-peer-dependents: false\npackages:\n  - apps/*\n",
     )
     .unwrap();
 
@@ -78,7 +78,7 @@ fn load_at_buckets_deprecated_settings() {
         .expect("load pnpm-workspace.yaml")
         .expect("pnpm-workspace.yaml is present");
 
-    assert_eq!(settings.key_issues.deprecated, ["dedupePeers", "catalogPrune"]);
+    assert_eq!(settings.key_issues.deprecated, ["dedupePeers", "ignoredOptionalDependencies"]);
     assert_eq!(settings.key_issues.non_camel_case, ["dedupe-peer-dependents"]);
 }
 

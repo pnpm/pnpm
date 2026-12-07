@@ -4,6 +4,8 @@
 use super::{
     CatalogSettings,
     DefaultCatalog,
+    NamedCatalog,
+    NamedCatalogSettings,
     RuleSettings,
     Rules,
 };
@@ -63,6 +65,19 @@ impl Section for DefaultCatalog<Specifiers> {
             entries,
             mode: policy(options.shift_remove("mode").as_deref())?,
             default_save_target: options.shift_remove("defaultSaveTarget"),
+            unused: policy(options.shift_remove("unused").as_deref())?,
+        }))
+    }
+    fn flat(map: Specifiers) -> Self {
+        Self::Flat(map)
+    }
+}
+
+impl Section for NamedCatalog<Specifiers> {
+    const KEY: &'static str = "entries";
+    fn section<Err: Error>(entries: Specifiers, options: &mut Specifiers) -> Result<Self, Err> {
+        Ok(Self::Section(NamedCatalogSettings {
+            entries,
             unused: policy(options.shift_remove("unused").as_deref())?,
         }))
     }
@@ -165,4 +180,16 @@ pub fn overrides<'de, Deser: Deserializer<'de>>(
     deserializer: Deser,
 ) -> Result<Option<Rules<Specifiers>>, Deser::Error> {
     Ok(Option::<Parsed<Rules<Specifiers>>>::deserialize(deserializer)?.map(|parsed| parsed.0))
+}
+
+pub fn catalogs<'de, Deser: Deserializer<'de>>(
+    deserializer: Deser,
+) -> Result<Option<IndexMap<String, NamedCatalog<Specifiers>>>, Deser::Error> {
+    Ok(Option::<IndexMap<String, Parsed<NamedCatalog<Specifiers>>>>::deserialize(deserializer)?
+        .map(|catalogs| {
+            catalogs
+                .into_iter()
+                .map(|(name, parsed)| (name, parsed.0))
+                .collect()
+        }))
 }

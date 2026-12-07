@@ -147,7 +147,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
   * [Convergence overrides](./settings/dependency-resolution.md#convergence-overrides)
   * [Overriding peer dependencies](./settings/dependency-resolution.md#overriding-peer-dependencies)
 * [overrides.unused](./settings/dependency-resolution.md#overridesrules-and-overridesunused)
-* [warnUnusedOverrides](./settings/dependency-resolution.md#warnunusedoverrides)
 * [packageExtensions](./settings/dependency-resolution.md#packageextensions)
 * [ghReleaseTools](./settings/dependency-resolution.md#ghreleasetools)
 * [allowedDeprecatedVersions](./settings/dependency-resolution.md#alloweddeprecatedversions)
@@ -377,7 +376,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [catalogMode](./settings/other.md#catalogmode)
 * [ci](./settings/other.md#ci)
 * [catalog.unused](./settings/other.md#catalogentries-and-catalogunused)
-* [catalogPrune](./settings/other.md#catalogprune)
 * [macosBackup.excludeModulesDir](./settings/other.md#macosbackupexcludemodulesdir)
 * [macosBackup.excludeStoreDir](./settings/other.md#macosbackupexcludestoredir)
 
