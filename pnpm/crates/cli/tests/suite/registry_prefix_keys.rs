@@ -120,46 +120,6 @@ fn assert_single_child_copy(workspace: &Path, expected_key: &str) {
     assert_eq!(virtual_store_copies(workspace, CHILD).len(), 1);
 }
 
-/// `namedRegistries` prefix plus a `registries` scope route to one URL.
-/// The prefix is spelled without the trailing slash the scope route and
-/// `.npmrc` carry, which must not make it a different registry.
-#[test]
-fn plain_scoped_range_and_prefixed_range_share_one_key_with_named_registries() {
-    let (root, workspace, anchor) = setup();
-    let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(
-        &workspace,
-        "namedRegistries",
-        format!("{{ work: '{}' }}", registry.trim_end_matches('/')),
-    );
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
-    write_manifest(
-        &workspace,
-        r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
-    );
-
-    pacquet_in(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-
-    assert_single_child_copy(&workspace, "@pnpm.e2e/foo@work:100.1.0");
-    let lockfile = lockfile(&workspace);
-    assert_eq!(package_keys(&lockfile, PARENT), ["@pnpm.e2e/foobar@work:100.0.0"]);
-    assert_eq!(
-        importer_entry(&lockfile, CHILD),
-        ("work:^100.0.0".to_string(), "work:100.1.0".to_string()),
-    );
-
-    pacquet_in(&workspace)
-        .with_args(["install", "--frozen-lockfile"])
-        .assert()
-        .success();
-    assert_single_child_copy(&workspace, "@pnpm.e2e/foo@work:100.1.0");
-
-    drop((root, anchor));
-}
-
 /// The URL-keyed `registries` entry declaring both `scopes` and `prefix`.
 #[test]
 fn plain_scoped_range_and_prefixed_range_share_one_key_with_registry_declaration() {
@@ -202,13 +162,12 @@ fn same_version_from_two_registries_keeps_separate_keys() {
     let other = TestRegistry::start_with_own_storage(root.path());
     append_workspace_yaml_key(
         &workspace,
-        "namedRegistries",
-        format!("{{ work: '{}' }}", anchor.mock_instance.url()),
-    );
-    append_workspace_yaml_key(
-        &workspace,
         "registries",
-        format!("{{ '@pnpm.e2e': '{}' }}", other.url()),
+        format!(
+            "{{ '{}': {{ prefix: work }}, '{}': {{ scopes: ['@pnpm.e2e'] }} }}",
+            anchor.mock_instance.url(),
+            other.url(),
+        ),
     );
     write_manifest(
         &workspace,
@@ -237,8 +196,11 @@ fn entries_keyed_by_another_prefix_of_the_registry_are_re_keyed() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ zeta: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: zeta }} }}"),
+    );
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foobar": "zeta:100.0.0" }"#);
     pacquet_in(&workspace)
         .with_arg("install")
@@ -249,10 +211,7 @@ fn entries_keyed_by_another_prefix_of_the_registry_are_re_keyed() {
 
     let declared = fs::read_to_string(&workspace_yaml)
         .expect("read pnpm-workspace.yaml")
-        .replace(
-            &format!("zeta: '{registry}'"),
-            &format!("zeta: '{registry}', work: '{registry}'"),
-        );
+        .replace("prefix: zeta", "prefix: [zeta, work]");
     fs::write(&workspace_yaml, declared).expect("write pnpm-workspace.yaml");
     pacquet_in(&workspace)
         .with_arg("install")
@@ -280,10 +239,9 @@ fn several_prefixes_for_one_registry_key_by_the_smallest() {
     let registry = anchor.mock_instance.url();
     append_workspace_yaml_key(
         &workspace,
-        "namedRegistries",
-        format!("{{ zeta: '{registry}', work: '{registry}' }}"),
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: [zeta, work] }} }}"),
     );
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "zeta:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
@@ -361,8 +319,11 @@ fn duplicate_child_under_plain_key(workspace: &Path, version: &str) {
 fn frozen_install_keeps_an_older_duplicate_and_a_resolving_install_merges_it() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
@@ -416,8 +377,11 @@ fn frozen_install_keeps_an_older_duplicate_and_a_resolving_install_merges_it() {
 fn inspection_commands_read_the_merged_keys() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
@@ -520,8 +484,11 @@ fn widen_root_child_to_a_plain_pin(workspace: &Path, version: &str) {
 fn a_resolving_install_re_keys_without_bumping_the_pinned_version() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foo": "work:100.0.0" }"#);
     pacquet_in(&workspace)
         .with_arg("install")
@@ -551,8 +518,11 @@ fn a_resolving_install_re_keys_without_bumping_the_pinned_version() {
 fn a_resolving_install_re_keys_a_transitive_pin_without_bumping_it() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "work:100.0.0", "@pnpm.e2e/foo": "work:100.0.0" }"#,
@@ -584,7 +554,11 @@ fn jsr_specifiers_share_the_key_of_the_registry_prefix() {
     let npmrc = fs::read_to_string(&anchor.npmrc_path).expect("read .npmrc");
     fs::write(&anchor.npmrc_path, format!("{npmrc}@jsr:registry={registry}\n"))
         .expect("write .npmrc");
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm-e2e/bar": "jsr:@pnpm-e2e/bar@2.0.0", "bar-work": "work:@jsr/pnpm-e2e__bar@2.0.0" }"#,
@@ -608,8 +582,11 @@ fn jsr_specifiers_share_the_key_of_the_registry_prefix() {
 fn frozen_reinstall_accepts_a_registry_qualified_child_of_a_local_directory_dependency() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     fs::create_dir(workspace.join("local")).expect("create local");
     fs::write(
         workspace.join("local/package.json"),
@@ -667,7 +644,11 @@ fn a_prefix_of_the_default_registry_keeps_plain_keys() {
 fn a_prefixed_specifier_of_the_default_registry_shares_the_plain_key() {
     let (root, workspace, anchor) = setup();
     let default = default_registry(&anchor);
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{default}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{default}': {{ prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
@@ -701,7 +682,11 @@ fn a_prefixed_specifier_of_the_default_registry_shares_the_plain_key() {
 fn keys_qualified_by_a_prefix_of_the_default_registry_are_re_keyed() {
     let (root, workspace, anchor) = setup();
     let default = default_registry(&anchor);
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{default}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{default}': {{ prefix: work }} }}"),
+    );
     write_manifest(
         &workspace,
         r#"{ "@pnpm.e2e/foobar": "100.0.0", "@pnpm.e2e/foo": "work:^100.0.0" }"#,
@@ -740,8 +725,11 @@ fn moving_the_default_registry_onto_a_prefix_re_keys_its_packages() {
     let (root, workspace, anchor) = setup();
     let registry = anchor.mock_instance.url();
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
-    append_workspace_yaml_key(&workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ scopes: ['@pnpm.e2e'], prefix: work }} }}"),
+    );
     write_manifest(&workspace, r#"{ "@pnpm.e2e/foobar": "work:100.0.0" }"#);
     pacquet_in(&workspace)
         .with_arg("install")

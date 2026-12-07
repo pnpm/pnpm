@@ -575,7 +575,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "configDependencies",
     "ignoredBuiltDependencies",
     "minimumReleaseAgeExcludePrune",
-    "namedRegistries",
     "neverBuiltDependencies",
     "onlyBuiltDependencies",
     "packageConfigs",

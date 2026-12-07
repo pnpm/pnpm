@@ -55,6 +55,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel) |
 | `cleanupUnusedCatalogs` | [`catalog.unused`](./settings/other.md#catalogentries-and-catalogunused): `prune` for `true`, `ignore` for `false`, with the catalog's packages under `catalog.entries` |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
+| `namedRegistries` | [`prefix`](./registries.md#prefix) in the registry's `registries` entry, as a list if several prefixes name one registry |
 | `nodeExperimentalPackageMap` | [`nodePackageMap.mode`](./settings/node-modules.md#nodepackagemapmode): `load` for `true`, `off` for `false`. The `--node-experimental-package-map` flag is removed too. |
 | `nodePackageMapType` | [`nodePackageMap.type`](./settings/node-modules.md#nodepackagemaptype) |
 | `registrySupportsTimeField` | [`supportsTimeField`](./registries.md#supportstimefield) in the registry's `registries` entry |

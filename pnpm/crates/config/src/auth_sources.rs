@@ -181,10 +181,6 @@ fn extend_trusted_http_registries<'a>(
     urls: &mut Vec<String>,
     settings: impl Iterator<Item = &'a WorkspaceSettings> + Clone,
 ) {
-    if settings.clone().any(|layer| layer.named_registries.is_some()) {
-        let prefixes = WorkspaceSettings::trusted_registry_prefixes(settings.clone());
-        urls.extend(prefixes.into_values().filter(|url| is_http_registry(url)));
-    }
     urls.extend(
         settings
             .flat_map(npm_registry_urls)

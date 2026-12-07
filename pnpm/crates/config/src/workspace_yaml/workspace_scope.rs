@@ -216,7 +216,6 @@ impl WorkspaceSettings {
         let retained = Self {
             registry: self.registry,
             registries: self.registries,
-            named_registries: self.named_registries,
             minimum_release_age: self.minimum_release_age,
             minimum_release_age_exclude: self.minimum_release_age_exclude,
             minimum_release_age_ignore_missing_time: self.minimum_release_age_ignore_missing_time,

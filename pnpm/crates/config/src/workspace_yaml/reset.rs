@@ -321,7 +321,6 @@ impl WorkspaceSettings {
             // Shapes only a file has, whose resolved form lives under the
             // keys above, or one nothing resolves from: nothing to restore.
             "registries"
-            | "namedRegistries"
             | "catalog"
             | "onlyBuiltDependencies"
             | "neverBuiltDependencies"

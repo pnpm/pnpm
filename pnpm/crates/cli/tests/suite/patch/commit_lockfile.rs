@@ -229,7 +229,11 @@ fn setup_named_registry_install(
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let registry = npmrc_info.mock_instance.url();
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{registry}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{registry}': {{ prefix: work }} }}"),
+    );
     append_workspace_yaml_key(&workspace, "registry", registry.replace("127.0.0.1", "localhost"));
     fs::write(
         workspace.join("package.json"),

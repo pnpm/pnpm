@@ -8,12 +8,10 @@ use super::{
     WorkspaceSettings,
     has_env_placeholder,
     join_fragment,
-    redact_registry_url,
     registries,
     substitute_json_string,
     substitute_optional_inner_string,
     substitute_optional_string,
-    substitute_optional_string_map,
     substitute_registry_entries,
 };
 
@@ -44,12 +42,11 @@ impl WorkspaceSettings {
         substitute_json_string::<Sys>(&mut self.no_proxy, unresolved);
         substitute_json_string::<Sys>(&mut self.noproxy, unresolved);
         substitute_registry_entries::<Sys>(&mut self.registries, unresolved);
-        substitute_optional_string_map::<Sys>(&mut self.named_registries, unresolved);
     }
 
     /// Expand `${VAR}` in ordinary string settings, but not inside
     /// workspace-controlled request settings: `registry`, `registries`,
-    /// `namedRegistries`, `pnprServer`, the proxies, and `userAgent`. The
+    /// `pnprServer`, the proxies, and `userAgent`. The
     /// destinations would let the file choose the host, and `userAgent` would
     /// send that host the variable's value as a request header.
     ///
@@ -103,9 +100,6 @@ impl WorkspaceSettings {
         if let Some(registries) = self.registries.as_mut() {
             registries::retain_without_env_placeholders(registries, has_env_placeholder);
         }
-        if let Some(named_registries) = self.named_registries.as_mut() {
-            named_registries.retain(|_, url| !has_env_placeholder(url));
-        }
     }
 
     pub(super) fn refuse_unexpanded_registries(&self) -> Result<(), LoadWorkspaceYamlError> {
@@ -117,13 +111,6 @@ impl WorkspaceSettings {
         };
         if self.registry.as_deref().is_some_and(has_env_placeholder) {
             return refuse("registry".to_string());
-        }
-        if let Some((name, _)) = self.named_registries
-            .iter()
-            .flatten()
-            .find(|(_, url)| has_env_placeholder(url))
-        {
-            return refuse(format!("namedRegistries['{}']", redact_registry_url(name)));
         }
         self.registries
             .as_ref()

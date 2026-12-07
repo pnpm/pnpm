@@ -262,7 +262,7 @@ A peer dependency may also be declared with a specifier that carries a scheme:
 }
 ```
 
-Accepted forms are a [named-registry](./settings/dependency-resolution.md#namedregistries) spec (`<registry>:<version>`), an `npm:` alias, and a `file:`, git, or URL spec.
+Accepted forms are a [named-registry](./registries.md#prefix) spec (`<registry>:<version>`), an `npm:` alias, and a `file:`, git, or URL spec.
 
 Such a specifier is matched against the semver range it carries: `work:5.x.x` is checked as `5.x.x` and `npm:other-lib@^5` as `^5`. A specifier that carries no version, such as `file:../lib-c`, is matched against `*`, so any version satisfies it. Meanwhile the original specifier is what selects the package when [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers) installs a missing peer, so the peer is fetched from the aliased name, registry, or source you named.
 

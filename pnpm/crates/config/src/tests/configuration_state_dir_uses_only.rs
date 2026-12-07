@@ -160,8 +160,8 @@ pub fn global_config_yaml_request_destination_values_expand_env() {
         r"
 registry: https://${REGISTRY_HOST}/npm/
 pnprServer: https://${REGISTRY_HOST}/pnpr/
-namedRegistries:
-  work: https://${REGISTRY_HOST}/work/
+registries:
+  https://${REGISTRY_HOST}/work/: { prefix: work }
 ",
     )
     .expect("write global config.yaml");

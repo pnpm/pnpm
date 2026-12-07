@@ -235,27 +235,6 @@ fn http_tarball_auth_requires_a_user_declared_registry() {
 }
 
 #[test]
-fn http_tarball_auth_uses_only_effective_trusted_registry_aliases() {
-    let alias = "namedRegistries:\n  custom: http://private.example/npm/\n";
-    let first = "http://private.example/npm/pkg.tgz";
-    let accepted = load_with_auth_file(&format!("{STORED_LOGIN}{alias}"), None);
-    assert_eq!(
-        accepted.auth_headers.tarball_authorization(first, "pkg")(first).as_deref(),
-        Some("Bearer stored-token"),
-    );
-
-    for declarations in [
-        "registries:\n  http://private.example/npm/: { ecosystem: pypi }\n",
-        "registries:\n  https://canonical.example/: { prefix: custom }\n",
-    ] {
-        let config = load_with_auth_file(&format!("{STORED_LOGIN}{declarations}{alias}"), None);
-        assert_eq!(config.auth_headers.tarball_authorization(first, "pkg")(first), None);
-    }
-    let project = load_with_auth_file(STORED_LOGIN, Some(alias));
-    assert_eq!(project.auth_headers.tarball_authorization(first, "pkg")(first), None);
-}
-
-#[test]
 fn both_user_auth_files_can_declare_http_registries() {
     fake_env!(load_with_fake_env);
     let root = tempdir().unwrap();

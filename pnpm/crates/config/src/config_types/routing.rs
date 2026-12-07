@@ -90,7 +90,6 @@ pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
     "concurrency-groups",
     "global-packages-config",
     "macos-backup",
-    "named-registries",
     "node-download-mirrors",
     "node-package-map",
     "registries",

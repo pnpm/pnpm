@@ -226,7 +226,6 @@ pub struct WorkspaceSettings {
     /// Deprecated in favor of the `prefix` field of a
     /// [`crate::RegistryDeclaration`],
     /// and only read for the prefixes `registries` does not declare.
-    pub named_registries: Option<BTreeMap<String, String>>,
 
     /// Structured registry auth (`_auth`). Honored **only** from the global
     /// pnpm `config.yaml` (read via `NpmrcAuth::from_json_sources`, not

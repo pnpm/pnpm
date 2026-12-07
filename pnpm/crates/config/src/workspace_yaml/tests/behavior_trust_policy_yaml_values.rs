@@ -257,28 +257,6 @@ fn rejects_one_prefix_declared_by_two_registries() {
 
 /// The deprecated spelling of the same thing, so a declared prefix wins.
 #[test]
-fn a_declared_prefix_wins_over_named_registries() {
-    let yaml = r"
-namedRegistries:
-  work: https://stale.example/
-  other: https://other.example/
-registries:
-  https://npm.corp.example/: {prefix: work}
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.registries_by_prefix.get("work").map(String::as_str),
-        Some("https://npm.corp.example/"),
-    );
-    assert_eq!(
-        config.registries_by_prefix.get("other").map(String::as_str),
-        Some("https://other.example/"),
-    );
-}
-
-#[test]
 fn rejects_a_registries_map_that_mixes_both_shapes() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(

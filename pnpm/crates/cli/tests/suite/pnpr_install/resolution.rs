@@ -878,7 +878,7 @@ fn delegated_install_resolves_a_secondary_registry_alias() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "registry: {default}\nnamedRegistries:\n  zeta: {registry}\n  work: {registry}\n",
+            "registry: {default}\nregistries:\n  {registry}: {{ prefix: [zeta, work] }}\n",
             default = other_host(mock_instance.url()),
             registry = mock_instance.url(),
         ),
@@ -934,7 +934,7 @@ fn delegated_install_keeps_plain_keys_for_a_prefix_of_the_default_registry() {
     .unwrap();
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!("namedRegistries:\n  zeta: {}\n", mock_instance.url()),
+        format!("registries:\n  {}: {{ prefix: zeta }}\n", mock_instance.url()),
     )
     .unwrap();
     pacquet
@@ -974,7 +974,7 @@ fn delegated_install_rekeys_an_existing_secondary_registry_alias() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "registry: {}\nnamedRegistries:\n  zeta: {}\n",
+            "registry: {}\nregistries:\n  {}: {{ prefix: zeta }}\n",
             other_host(mock_instance.url()),
             mock_instance.url(),
         ),
@@ -992,7 +992,7 @@ fn delegated_install_rekeys_an_existing_secondary_registry_alias() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "registry: {default}\nnamedRegistries:\n  zeta: {registry}\n  work: {registry}\n",
+            "registry: {default}\nregistries:\n  {registry}: {{ prefix: [zeta, work] }}\n",
             default = other_host(mock_instance.url()),
             registry = mock_instance.url(),
         ),

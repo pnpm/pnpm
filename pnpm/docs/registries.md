@@ -72,9 +72,9 @@ registries:
     prefix: [work, zeta]
 ```
 
-Two entries cannot declare the same prefix. A package resolved from a registry with several prefixes is keyed in the lockfile by the alphabetically first one (`foo@work:1.0.0`), whichever prefix the dependency spells.
+Two entries cannot declare the same prefix.
 
-Prefixes declared here follow the same rules as the deprecated [`namedRegistries`](./settings/dependency-resolution.md#namedregistries) setting they replace: the built-in `gh:` and `npmjs:` aliases can be overridden by declaring their prefix on your own URL, [reserved names](./settings/dependency-resolution.md#reserved-alias-names) are rejected, and packages resolved from a registry that declares a prefix get [registry-qualified lockfile keys](./settings/dependency-resolution.md#named-registries-in-the-lockfile), whether a dependency names the prefix or a `scopes` entry routes it there.
+The built-in `gh:` and `npmjs:` aliases can be overridden by declaring their prefix on your own URL, [reserved names](./settings/dependency-resolution.md#reserved-alias-names) are rejected, and packages resolved from a registry that declares a prefix get [registry-qualified lockfile keys](./settings/dependency-resolution.md#named-registries-in-the-lockfile), whether a dependency names the prefix or a `scopes` entry routes it there.
 
 ## Describing the server
 
@@ -246,5 +246,3 @@ registries:
 ```
 
 This shape is still accepted and behaves as before. The two shapes cannot be mixed in one map. An entry whose value is a string is a scope route, and a scope route keyed by a URL is an error.
-
-The [`namedRegistries`](./settings/dependency-resolution.md#namedregistries) setting is deprecated in favor of `prefix`. It is still read, but only for prefixes that `registries` does not declare; when both declare prefixes, pnpm warns.

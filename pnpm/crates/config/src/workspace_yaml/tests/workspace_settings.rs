@@ -91,10 +91,9 @@ proxy: http://${WORK_HOST}:8082/
 noproxy: ${WORK_HOST}
 userAgent: agent/${WORK_HOST}
 registries:
-  '@safe': https://safe.example.com/npm/
-namedRegistries:
-  literal: 'https://registry.example.com/${/npm/'
-  stable: https://registry.example.com/npm/
+  https://safe.example.com/npm/: { scopes: ['@safe'] }
+  'https://registry.example.com/${/npm/': { prefix: literal }
+  https://registry.example.com/npm/: { prefix: stable }
 ";
     let mut settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let warnings = settings.substitute_env_untrusted::<EnvWithWorkHost>().unwrap();
@@ -144,7 +143,6 @@ fn refuses_env_vars_inside_workspace_registry_routes() {
             "registries['https://${WORK_HOST}/']",
         ),
         ("registries:\n  '@work': https://${WORK_HOST}/scope/\n", "registries['@work']"),
-        ("namedRegistries:\n  work: https://${WORK_HOST}/npm/\n", "namedRegistries['work']"),
         (
             "registries:\n  https://${WORK_HOST}/:\n    scopes: ['@work']\n",
             "registries['https://${WORK_HOST}/']",

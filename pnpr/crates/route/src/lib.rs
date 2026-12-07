@@ -366,7 +366,7 @@ impl RouteContext {
     /// allowlist is the union of every configured route: the built-in public
     /// hosts, operator-declared public routes, configured upstream origins, and
     /// pnpr's own origin (which serves its hosted packages and `/~<name>/`
-    /// endpoints). A client `registry`/`namedRegistries` matching none of
+    /// endpoints). A client `registry`/`registries` URL matching none of
     /// these is rejected before any server-side fetch (the resolver's SSRF
     /// boundary) so there is no "unknown registry" to resolve anonymously.
     ///

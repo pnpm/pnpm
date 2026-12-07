@@ -151,7 +151,7 @@ Added in: v12.27.0
 
 ### Named registries
 
-A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:
+A [named registry](./registries.md#prefix) alias resolves a package against a specific registry, regardless of the default one:
 
 ```sh
 pnpm add work:@corp/lib@^2.0.0
@@ -159,7 +159,7 @@ pnpm add gh:@my-org/private-pkg
 pnpm add npmjs:left-pad
 ```
 
-`gh:` (GitHub Packages) and `npmjs:` (the public npm registry) work without configuration. Any other alias must be mapped under [`namedRegistries`](./settings/dependency-resolution.md#namedregistries) in `pnpm-workspace.yaml` or in the [global configuration file](./cli/config.md) (`config.yaml`).
+`gh:` (GitHub Packages) and `npmjs:` (the public npm registry) work without configuration. Any other alias must be declared as the [`prefix`](./registries.md#prefix) of a `registries` entry in `pnpm-workspace.yaml` or in the [global configuration file](./cli/config.md) (`config.yaml`).
 
 ### Workspace
 

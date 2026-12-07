@@ -40,7 +40,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "httpsProxy",
     "ignoredOptionalDependencies",
     "localAddress",
-    "namedRegistries",
     "nodeDownloadMirrors",
     "noProxy",
     "npmrcAuthFile",
@@ -130,7 +129,6 @@ const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
     ("dedupePeerDependents", "remove it"),
     ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
-    ("namedRegistries", r#"use "prefix" in "registries""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
     (
         "warnUnusedOverrides",
@@ -144,6 +142,7 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("auditLevel", r#"use "audit.level""#),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("namedRegistries", r#"use "prefix" in "registries""#),
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),

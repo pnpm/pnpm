@@ -613,8 +613,8 @@ fn assert_downloaded_tarballs_warm_the_store_for_an_offline_install(
         let registry = npmrc_info.mock_instance.url();
         _utils::append_workspace_yaml_key(
             &workspace,
-            "namedRegistries",
-            format!("{{ {prefix}: '{registry}' }}"),
+            "registries",
+            format!("{{ '{registry}': {{ prefix: {prefix} }} }}"),
         );
     }
     let version = format!("{spec_prefix}100.0.0");

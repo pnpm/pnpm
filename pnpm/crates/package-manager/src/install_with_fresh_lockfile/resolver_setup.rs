@@ -120,7 +120,7 @@ pub(super) async fn open_store_index_handles(
 pub(super) struct Registries {
     /// Scope → registry URL, as `.npmrc` resolves them.
     pub by_scope: HashMap<String, String>,
-    /// `pnpm-workspace.yaml#namedRegistries` folded together with
+    /// The prefixes `registries` declares, folded together with
     /// pacquet's built-in aliases, today `gh:` → GitHub Packages.
     pub named: HashMap<String, String>,
     /// See [`DeclaredRegistryPrefixes`].

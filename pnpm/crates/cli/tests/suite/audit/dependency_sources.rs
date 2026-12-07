@@ -58,7 +58,11 @@ fn audit_reports_vulnerabilities_after_installing_tarball_file_git_and_named_reg
     let git_spec = git_repo.git_url_at(&commit);
 
     append_workspace_yaml_key(&workspace, "fetchRetries", "0");
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{pnpr_url}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{pnpr_url}': {{ prefix: work }} }}"),
+    );
     append_workspace_yaml_key(&workspace, "registry", format!("{}/", http_server.url()));
 
     let manifest = serde_json::json!({
@@ -148,7 +152,11 @@ fn audit_fix_update_re_resolves_vulnerable_named_registry_dependency() {
     let mut audit_registry = mockito::Server::new();
 
     append_workspace_yaml_key(&workspace, "fetchRetries", "0");
-    append_workspace_yaml_key(&workspace, "namedRegistries", format!("{{ work: '{pnpr_url}' }}"));
+    append_workspace_yaml_key(
+        &workspace,
+        "registries",
+        format!("{{ '{pnpr_url}': {{ prefix: work }} }}"),
+    );
     append_workspace_yaml_key(&workspace, "registry", format!("{}/", audit_registry.url()));
 
     let write_pkg = |spec: &str| {
@@ -277,7 +285,7 @@ fn audit_signatures_verifies_named_registry_packages_and_skips_non_registry_deps
         .expect("write .npmrc");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!("fetchRetries: 0\nnamedRegistries:\n  work: {}/\n", work_registry.url()),
+        format!("fetchRetries: 0\nregistries:\n  {}/: {{ prefix: work }}\n", work_registry.url()),
     )
     .expect("write pnpm-workspace.yaml");
     write_minimal_manifest(&workspace);
@@ -418,7 +426,7 @@ snapshots:
 }
 
 #[test]
-fn audit_signatures_redacts_credentials_from_named_registry_urls_in_issues() {
+fn audit_signatures_redacts_credentials_from_tarball_urls_in_issues() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut work_registry = mockito::Server::new();
     let work_key = signing_key();
@@ -436,9 +444,7 @@ fn audit_signatures_redacts_credentials_from_named_registry_urls_in_issues() {
 
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!(
-            "fetchRetries: 0\nnamedRegistries:\n  secret: http://build-user:build-token@{host_port}/\n",
-        ),
+        format!("fetchRetries: 0\nregistries:\n  http://{host_port}/: {{ prefix: secret }}\n",),
     )
     .expect("write pnpm-workspace.yaml");
     write_minimal_manifest(&workspace);
@@ -471,7 +477,7 @@ snapshots:
     let out = stdout(&output);
     let err = stderr(&output);
     assert_eq!(output.status.code(), Some(1), "stdout:\n{out}\nstderr:\n{err}");
-    for secret in ["build-user", "build-token", "tarball-user", "tarball-token"] {
+    for secret in ["tarball-user", "tarball-token"] {
         assert!(!out.contains(secret), "{secret} leaked into stdout:\n{out}");
         assert!(!err.contains(secret), "{secret} leaked into stderr:\n{err}");
     }
@@ -523,7 +529,7 @@ fn audit_signatures_ties_tar_integrity_for_named_registry_packages() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "fetchRetries: 0\nstoreDir: {}\nlockfile:\n  integrityTarget: tar\nnamedRegistries:\n  work: {}/\n",
+            "fetchRetries: 0\nstoreDir: {}\nlockfile:\n  integrityTarget: tar\nregistries:\n  {}/: {{ prefix: work }}\n",
             store_dir.display(),
             work_registry.url(),
         ),

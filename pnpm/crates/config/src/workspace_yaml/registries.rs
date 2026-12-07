@@ -16,10 +16,7 @@ pub use python::{
     PythonRegistryRoute,
 };
 
-pub use ecosystems::{
-    serves_another_ecosystem,
-    take_roles_from_earlier_layers,
-};
+pub use ecosystems::take_roles_from_earlier_layers;
 
 pub use env_placeholders::{
     refuse_env_placeholder_entries,

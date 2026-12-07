@@ -294,7 +294,7 @@ impl RegistryContext {
 /// dependency was spelled: a plain range the scope map or the default
 /// registry routes and a `<prefix>:` specifier that reach one registry
 /// produce one key. Only a prefix the project declares, through
-/// `registries.<url>.prefix` or `namedRegistries`, qualifies keys: a project
+/// `registries.<url>.prefix`, qualifies keys: a project
 /// that declares none keeps plain `<name>@<version>` keys, and a built-in
 /// alias qualifies only the specifiers that spell it. Several declared
 /// prefixes for one registry qualify its keys with the lexicographically

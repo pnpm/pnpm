@@ -143,28 +143,10 @@ impl WorkspaceSettings {
         }
     }
 
-    pub(crate) fn trusted_registry_prefixes<'a>(
-        layers: impl Iterator<Item = &'a Self>,
-    ) -> std::collections::BTreeMap<String, String> {
-        let mut config = Config::default();
-        for layer in layers {
-            let mut routes = Self {
-                registries: layer.registries.clone(),
-                named_registries: layer.named_registries.clone(),
-                ..Self::default()
-            };
-            routes.apply_registry_declarations(&mut config);
-            if let Some(named) = routes.named_registries {
-                apply_registry_aliases(&mut config, named, |_| {});
-            }
-        }
-        config.registries_by_prefix
-    }
-
     /// Registry endpoints, their credentials, and the caches keyed by them.
     pub(super) fn apply_registry_settings(&mut self, config: &mut Config) {
         self.apply_tls_to(&mut config.tls);
-        let declared_prefixes = self.apply_registry_declarations(config);
+        self.apply_registry_declarations(config);
         if let Some(v) = self.registry.take() {
             config.registry = normalize_registry_url(&v).into_owned();
         }
@@ -178,14 +160,11 @@ impl WorkspaceSettings {
             config.remote_cache.get_or_insert_default().overlay(remote);
         }
         self.apply_side_effects_cache(config);
-        self.apply_named_registries(config, declared_prefixes);
     }
 
-    /// The `registries` declarations, reporting whether any of them declared
-    /// a prefix.
-    pub(super) fn apply_registry_declarations(&mut self, config: &mut Config) -> bool {
+    pub(super) fn apply_registry_declarations(&mut self, config: &mut Config) {
         let Some(entries) = self.registries.take() else {
-            return false;
+            return;
         };
         let lookups = registries::into_lookups(entries);
         registries::take_roles_from_earlier_layers(
@@ -198,13 +177,11 @@ impl WorkspaceSettings {
         if let Some(registry) = lookups.default_registry {
             config.registry = registry;
         }
-        let declared_prefixes = !lookups.registries_by_prefix.is_empty();
         config.registries_by_scope.extend(lookups.registries_by_scope);
         config.registries_by_prefix.extend(lookups.registries_by_prefix);
         config.registry_options_by_url.extend(lookups.registry_options_by_url);
         config.indexes_by_ecosystem.extend(lookups.indexes_by_ecosystem);
         config.network_concurrency_by_registry.extend(lookups.network_concurrency_by_registry);
-        declared_prefixes
     }
 
     /// The canonical declaration is applied after the alias so that it wins
@@ -238,27 +215,6 @@ impl WorkspaceSettings {
             }
             None => {}
         }
-    }
-
-    /// A prefix a `registries` entry declares wins: `namedRegistries` is the
-    /// deprecated spelling of the same thing.
-    pub(super) fn apply_named_registries(&mut self, config: &mut Config, declared_prefixes: bool) {
-        let Some(named) = self.named_registries.take() else {
-            return;
-        };
-        if declared_prefixes {
-            tracing::warn!(
-                target: "pacquet::config",
-                r#"Both the "registries" and "namedRegistries" settings declare registry prefixes. The deprecated "namedRegistries" setting is only read for prefixes "registries" does not declare."#,
-            );
-        }
-        apply_registry_aliases(config, named, |name| {
-            tracing::warn!(
-                target: "pacquet::config",
-                prefix = name,
-                r#"The deprecated "namedRegistries" setting addresses a registry that "registries" declares an index of another ecosystem. The prefix is not declared."#,
-            );
-        });
     }
 
     /// Settings describing the projects themselves: hooks, patches, build
@@ -441,19 +397,5 @@ impl WorkspaceSettings {
             }
         }
         *proxy_config = keys.resolve();
-    }
-}
-
-fn apply_registry_aliases(
-    config: &mut Config,
-    named: std::collections::BTreeMap<String, String>,
-    on_ecosystem_conflict: impl Fn(&str),
-) {
-    for (name, registry) in named {
-        if registries::serves_another_ecosystem(&config.indexes_by_ecosystem, &registry) {
-            on_ecosystem_conflict(&name);
-        } else {
-            config.registries_by_prefix.entry(name).or_insert(registry);
-        }
     }
 }

@@ -84,7 +84,6 @@ pub fn canonical_setting_name(key: &str) -> &str {
         // A package's `build` permission outranks its `allowBuilds` entry.
         "permissions" => "allowBuilds",
         "maxsockets" => "maxSockets",
-        "namedRegistries" => "registries",
         "warnUnusedOverrides" => "overrides.unused",
         _ => key,
     }

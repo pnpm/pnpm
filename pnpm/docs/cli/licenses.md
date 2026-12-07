@@ -37,7 +37,7 @@ With [`recursiveInstall: false`](../settings/cli.md#recursiveinstall), it report
 Inside a member directory it lists only that project's dependencies. Use [`--recursive`](#--recursive--r) or [`--filter`](#--filter-package_selector)
 to include other workspace projects.
 
-A package resolved from a [named registry](../settings/dependency-resolution.md#namedregistries) is reported separately from a package of the same name and version that came from another registry. The registry alias is shown next to the package name in the table output and is exposed as the `registryName` field with `--json`.
+A package resolved from a [named registry](../registries.md#prefix) is reported separately from a package of the same name and version that came from another registry. The registry alias is shown next to the package name in the table output and is exposed as the `registryName` field with `--json`.
 
 ## Options
 

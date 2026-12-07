@@ -190,7 +190,7 @@ fn set_pnpm_key_global_writes_config_yaml_as_number() {
 }
 
 #[test]
-fn set_registries_and_named_registries_global_writes_config_yaml() {
+fn set_registries_global_writes_config_yaml() {
     let tmp = TempDir::new().unwrap();
     let config_dir = tmp.path().join("global-config");
     std::fs::create_dir_all(&config_dir).unwrap();
@@ -209,19 +209,9 @@ fn set_registries_and_named_registries_global_writes_config_yaml() {
     )
     .unwrap();
 
-    let registries_by_prefix = json!({ "work": "https://work.example.com/" });
-    config_set(
-        &config,
-        tmp.path(),
-        flags(true, None, true),
-        "named-registries".to_owned(),
-        Some(registries_by_prefix.to_string()),
-    )
-    .unwrap();
-
     assert_eq!(
         read_yaml(&config_dir.join("config.yaml")).unwrap(),
-        json!({ "registries": registries, "namedRegistries": registries_by_prefix }),
+        json!({ "registries": registries }),
     );
 }
 
@@ -1158,14 +1148,11 @@ fn get_registries_returns_resolved_declarations() {
 }
 
 /// The record shows the resolved registries view in place of the raw
-/// `registries` / `namedRegistries` values a source set.
+/// `registries` value a source set.
 #[test]
 fn list_rejoins_registry_lookups_under_registries() {
     let mut config = config_for_get(
-        &[
-            ("registries", json!({ "default": "https://registry.example.com/" })),
-            ("namedRegistries", json!({ "work": "https://work.example.com/" })),
-        ],
+        &[("registries", json!({ "default": "https://registry.example.com/" }))],
         &[],
     );
     config.registry = "https://registry.example.com/".to_string();
@@ -1181,7 +1168,6 @@ fn list_rejoins_registry_lookups_under_registries() {
             "https://work.example.com/": { "prefix": "work" },
         }),
     );
-    assert_eq!(listed.get("namedRegistries"), None);
 }
 
 #[test]

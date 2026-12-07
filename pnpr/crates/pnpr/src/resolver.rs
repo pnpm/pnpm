@@ -27,7 +27,7 @@
 //! private proxied route is rewritten to the upstream's `/~<name>/`
 //! registry endpoint so upstream URLs and credentials stay server-side.
 //!
-//! The client's `registry`, `namedRegistries`, `overrides`, and the
+//! The client's `registry`, `registries`, `overrides`, and the
 //! verification policy (`minimumReleaseAge`, `trustPolicy`, ...) drive
 //! resolution and verification. When the client sends its on-disk
 //! lockfile, the server verifies it under the client's policy before
