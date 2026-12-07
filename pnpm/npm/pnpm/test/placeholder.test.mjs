@@ -2,7 +2,7 @@
 // the install script never replaced it with the native binary, so it is what
 // runs — as an `sh` script, since it carries no shebang for the kernel to read.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -24,11 +24,6 @@ const IS_UNIX = process.platform !== 'win32'
 // reaches the placeholder wherever `sh` exists, while a bare `spawn` of it
 // reaches it with glibc alone.
 const NO_SH = !IS_UNIX && 'Windows has no sh'
-// CI provides Git Bash on Windows, so there a missing `sh` fails the tests
-// rather than skipping them.
-const NO_GIT_BASH = IS_UNIX
-  ? 'Git Bash runs on Windows only'
-  : !process.env.CI && spawnSync('sh', ['-c', ':']).error != null && 'no Git Bash sh on PATH'
 const SPAWNS_A_SHEBANGLESS_FILE = !process.report?.getReport().header.glibcVersionRuntime &&
   `${process.platform} without glibc does not retry a shebang-less file under a shell`
 
@@ -136,7 +131,7 @@ describe('placeholder bin', () => {
       ['with MSYS_NO_PATHCONV=1', { MSYS_NO_PATHCONV: '1' }],
       ['with MSYS2_ARG_CONV_EXCL=*', { MSYS2_ARG_CONV_EXCL: '*' }],
     ]) {
-      it(`runs ${mode}`, { skip: NO_GIT_BASH }, async () => {
+      it(`runs ${mode}`, { skip: IS_UNIX && 'Git Bash runs on Windows only' }, async () => {
         const fixture = createFixture()
 
         const result = await run('sh', ['-c', 'placeholder=$(cygpath -u "$1") && shift && exec sh "$placeholder" "$@"', 'sh', fixture.placeholder, '--version'], {
