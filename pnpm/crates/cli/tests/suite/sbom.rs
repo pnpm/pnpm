@@ -902,7 +902,7 @@ fn sbom_reads_local_store_metadata_despite_an_invalid_build_rule() {
     let cyclonedx = run_sbom_json_from_store(tmp.path(), "cyclonedx");
     assert_eq!(
         cyclonedx_component(&cyclonedx, "is-positive")["description"],
-        "sbom author fixture"
+        "sbom author fixture",
     );
 }
 
