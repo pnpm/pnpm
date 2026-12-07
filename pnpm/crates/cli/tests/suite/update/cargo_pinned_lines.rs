@@ -344,9 +344,8 @@ fn update_prod_moves_a_crate_also_declared_as_a_dev_dependency() {
 
 fn ignore_deps(workspace: &Path, pattern: &str) {
     let settings = workspace.join("pnpm-workspace.yaml");
-    let mut yaml = fs::read_to_string(&settings).unwrap();
-    yaml.push_str(&format!("update:\n  ignoreDeps:\n    - {pattern}\n"));
-    fs::write(settings, yaml).unwrap();
+    let yaml = fs::read_to_string(&settings).unwrap();
+    fs::write(settings, format!("{yaml}update:\n  ignoreDeps:\n    - {pattern}\n")).unwrap();
 }
 
 #[test]
