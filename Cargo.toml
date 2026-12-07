@@ -15,6 +15,7 @@ repository = "https://github.com/pnpm/pnpm"
 [workspace.dependencies]
 # Crates
 pnpm-time = { path = "pnpm/crates/time" }
+pnpm-time-arithmetic = { path = "pnpm/crates/time-arithmetic" }
 pnpm-github-actions = { path = "pnpm/crates/github-actions" }
 pnpm-github-releases = { path = "pnpm/crates/github-releases" }
 pnpm-matcher = { path = "pnpm/crates/matcher" }

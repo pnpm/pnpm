@@ -330,11 +330,7 @@ fn resolve_minimum_release_age_excludes(
 ) -> miette::Result<Vec<String>> {
     // On overflow leave the cutoff uncomputable, as `PickPolicy::from_config`
     // does; with no effective gate no bypass entries are needed.
-    let Some(cutoff) = i64::try_from(minimum_release_age)
-        .ok()
-        .and_then(pnpm_time::duration_minutes)
-        .and_then(|age| now.checked_sub(age).ok())
-    else {
+    let Some(cutoff) = pnpm_time::release_cutoff(now, minimum_release_age) else {
         return Ok(Vec::new());
     };
     minimum_release_age_excludes(advisories, publish_infos, cutoff)

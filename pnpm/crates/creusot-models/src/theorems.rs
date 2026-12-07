@@ -7,7 +7,6 @@ use crate::{
         is_leap_year,
         is_timestamp_nanos,
         timestamp_nanos,
-        timestamp_range,
     },
     node_semver_model::{
         admits,
@@ -176,26 +175,6 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
     }
 }
 
-/// `pnpm_time::unix_millis`: its `expect` never fails, because every
-/// timestamp's milliseconds fit in an `i64`.
-#[ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000))]
-pub fn unix_millis(timestamp: Timestamp) -> i64 {
-    proof_assert! { timestamp_range(timestamp); true };
-    i64::try_from(timestamp.as_nanosecond().div_euclid(1_000_000))
-        .expect("timestamp milliseconds fit in i64")
-}
-
-/// `pnpm_time::duration_minutes`: `None` exactly when the milliseconds
-/// overflow an `i64`.
-#[ensures(match result {
-    None => minutes@ * 60_000 < i64::MIN@ || i64::MAX@ < minutes@ * 60_000,
-    Some(duration) => i64::MIN@ <= minutes@ * 60_000 && minutes@ * 60_000 <= i64::MAX@
-        && duration_nanos(duration) == minutes@ * 60_000_000_000,
-})]
-pub fn duration_minutes(minutes: i64) -> Option<SignedDuration> {
-    minutes.checked_mul(60_000).map(SignedDuration::from_millis)
-}
-
 /// Five minutes as a [`SignedDuration`], which `from_mins` makes with no
 /// overflow to panic on.
 #[ensures(duration_nanos(result) == 300_000_000_000)]
@@ -219,12 +198,12 @@ pub fn millisecond_round_trip(millis: i64) -> Option<i64> {
 /// `age`.
 #[ensures(match result {
     None => !is_timestamp_nanos(timestamp_nanos(now) - duration_nanos(age)),
-    Some((cutoff, elapsed)) => timestamp_nanos(cutoff) == timestamp_nanos(now) - duration_nanos(age)
+    Some((earlier, elapsed)) => timestamp_nanos(earlier) == timestamp_nanos(now) - duration_nanos(age)
         && duration_nanos(elapsed) == duration_nanos(age),
 })]
-pub fn release_cutoff(now: Timestamp, age: SignedDuration) -> Option<(Timestamp, SignedDuration)> {
+pub fn age_round_trip(now: Timestamp, age: SignedDuration) -> Option<(Timestamp, SignedDuration)> {
     match now.checked_sub(age) {
-        Ok(cutoff) => Some((cutoff, now.duration_since(cutoff))),
+        Ok(earlier) => Some((earlier, now.duration_since(earlier))),
         Err(_) => None,
     }
 }

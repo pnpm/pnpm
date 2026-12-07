@@ -127,10 +127,7 @@ impl PickPolicy {
         // than silently producing a cutoff in the wrong direction.
         let published_by = config
             .resolved_minimum_release_age()
-            .and_then(|minutes| {
-                let duration = pnpm_time::duration_minutes(i64::try_from(minutes).ok()?)?;
-                now.checked_sub(duration).ok()
-            });
+            .and_then(|minutes| pnpm_time::release_cutoff(now, minutes));
         let published_by_exclude = config.minimum_release_age_exclude
             .as_deref()
             .filter(|patterns| !patterns.is_empty())

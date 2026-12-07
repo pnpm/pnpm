@@ -174,12 +174,7 @@ pub(super) fn minimum_release_age_cutoff(
     if age_check_active {
         let minutes = opts.minimum_minutes.unwrap_or(0);
         let now = now.unwrap_or_else(Timestamp::now);
-        i64::try_from(minutes)
-            .ok()
-            .and_then(pnpm_time::duration_minutes)
-            .and_then(|duration| now.checked_sub(duration).ok())
-            .unwrap_or(Timestamp::MIN)
-            .pipe(Some)
+        pnpm_time::release_cutoff(now, minutes).unwrap_or(Timestamp::MIN).pipe(Some)
     } else {
         None
     }

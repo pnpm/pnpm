@@ -7336,6 +7336,16 @@ name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
  "jiff 1.1.0",
+ "pnpm-time-arithmetic",
+]
+
+[[package]]
+name = "pnpm-time-arithmetic"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "jiff 1.1.0",
+ "pnpm-creusot-models",
 ]
 
 [[package]]

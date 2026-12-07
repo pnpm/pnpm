@@ -125,6 +125,7 @@ jobs:
               - 'pnpm/crates/shell-quote/**'
               - 'pnpm/crates/star-glob/**'
               - 'pnpm/crates/strongly-connected-components/**'
+              - 'pnpm/crates/time-arithmetic/**'
               - 'pnpm/scripts/creusot.mjs'
               - 'pnpm/scripts/install-creusot.mjs'
               - 'pnpr/crates/package-pattern/**'

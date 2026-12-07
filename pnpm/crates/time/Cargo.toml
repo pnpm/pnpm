@@ -12,6 +12,7 @@ repository.workspace = true
 
 [dependencies]
 jiff = { workspace = true }
+pnpm-time-arithmetic = { workspace = true }
 
 [lints]
 workspace = true

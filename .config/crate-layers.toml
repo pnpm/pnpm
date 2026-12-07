@@ -50,6 +50,7 @@ crates = [
   "pnpm-text-sanitize",
   "pnpm-text-section",
   "pnpm-time",
+  "pnpm-time-arithmetic",
   "pnpm-transparency-log",
   "pnpm-wasm-host",
   "pnpm-webcontainer-sys",
@@ -389,6 +390,7 @@ pnpm-rust-toolchain = 10
 pnpm-store-dir = 9
 pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
+pnpm-time = 1
 pnpm-tool-registry-resolver = 9
 pnpm-version-policy = 2
 pnpm-versioning = 4
