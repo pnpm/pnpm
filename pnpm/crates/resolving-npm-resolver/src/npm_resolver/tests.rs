@@ -438,6 +438,18 @@ fn shasum_only_package_body(shasum: &str) -> String {
     .to_string()
 }
 
+fn dist_package_body(dist: &serde_json::Value) -> String {
+    json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "modified": "2025-01-15T12:00:00.000Z",
+        "versions": {
+            "1.0.0": { "name": "acme", "version": "1.0.0", "dist": dist },
+        },
+    })
+    .to_string()
+}
+
 /// A revision-aware `acme@1.0.0` whose selected artifact is `revision` at
 /// `tarball`. The history also holds a distinct revision 0 unless the
 /// selected revision is 0.

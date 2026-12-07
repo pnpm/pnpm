@@ -22,6 +22,7 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
+    fixtures::minimal_tarball,
     fs::{
         get_all_folders,
         get_filenames_in_folder,
@@ -29,6 +30,10 @@ use pnpm_testing_utils_registry::{
     registry::TestRegistry,
 };
 use pretty_assertions::assert_eq;
+use ssri::{
+    Algorithm,
+    IntegrityOpts,
+};
 #[cfg(unix)]
 use std::fs;
 use std::{
@@ -1251,4 +1256,58 @@ fn add_to_a_project_with_no_previous_install_lists_a_dependency_requested_again(
         "{stdout}",
     );
     drop((root, npmrc_info));
+}
+
+/// An empty `dist.integrity` pins nothing, so the legacy `dist.shasum` pins
+/// the tarball, and the lockfile records it in its `sha1-` form.
+#[test]
+fn add_pins_the_shasum_when_the_registry_integrity_is_empty() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let tarball = minimal_tarball("foo", "1.0.0");
+    let integrity = IntegrityOpts::new()
+        .algorithm(Algorithm::Sha1)
+        .chain(&tarball)
+        .result();
+    let packument = serde_json::json!({
+        "name": "foo",
+        "dist-tags": { "latest": "1.0.0" },
+        "versions": {
+            "1.0.0": {
+                "name": "foo",
+                "version": "1.0.0",
+                "dist": {
+                    "tarball": format!("{}/foo/-/foo-1.0.0.tgz", registry.url()),
+                    "integrity": "",
+                    "shasum": integrity.to_hex().1,
+                },
+            },
+        },
+    });
+    registry
+        .mock("GET", "/foo")
+        .with_body(packument.to_string())
+        .create();
+    registry
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(tarball)
+        .create();
+    std::fs::write(workspace.join(".npmrc"), format!("registry={}/\n", registry.url()))
+        .expect("write .npmrc");
+    std::fs::write(workspace.join("pnpm-workspace.yaml"), HERMETIC_STORE_YAML)
+        .expect("write pnpm-workspace.yaml");
+    std::fs::write(workspace.join("package.json"), "{}").expect("write package.json");
+
+    pacquet
+        .with_args(["add", "foo@1.0.0"])
+        .assert()
+        .success();
+
+    let lockfile =
+        std::fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(
+        lockfile.contains(&format!("resolution: {{integrity: {integrity}}}")),
+        "the lockfile must record the shasum's integrity:\n{lockfile}",
+    );
+    drop(root);
 }
