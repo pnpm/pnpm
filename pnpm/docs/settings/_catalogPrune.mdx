@@ -17,4 +17,4 @@ catalogs:
       example-tool: ^1.0.0
 ```
 
-`unused` accepts `ignore` (the default) or `prune`. With `prune`, `pnpm install`, `pnpm add`, `pnpm update`, and `pnpm remove` drop the catalog's unused entries. An entry is unused when no project and no workspace `overrides` entry references its package through that catalog. A named catalog also keeps an entry whose package is referenced through the default catalog. A catalog emptied this way keeps its `unused` policy, with `entries: {}`.
+`unused` accepts `ignore` (the default) or `prune`. With `prune`, `pnpm install`, `pnpm add`, `pnpm update`, and `pnpm remove` drop the catalog's unused entries. An entry is unused when no project and no workspace `overrides` entry references its package through that catalog. A named catalog also keeps an entry whose package is referenced through the default catalog. A frozen install and `pnpm remove` also keep the entries the lockfile records. A catalog emptied this way keeps its `unused` policy, with `entries: {}`.
