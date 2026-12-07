@@ -43,6 +43,17 @@ pub(super) fn run_scripts_in_every_copy<Reporter: self::Reporter>(
     if !run.should_run_scripts {
         return Ok(Some(false));
     }
+    // A project-local slot may still share store files from an earlier install
+    // that explicitly denied this script. Rebuilds can reuse that same slot.
+    if context.directories.pkg_roots_by_key.is_none()
+        && !context.directories.layout.enable_global_virtual_store()
+    {
+        pnpm_fs::de_hardlink_dir(pkg_dir)
+            .map_err(|source| BuildModulesError::PrepareBuildFiles {
+                path: pkg_dir.to_path_buf(),
+                source,
+            })?;
+    }
     dependency_bins::refresh(context, snapshot_key)?;
     dependency_bins::record_mutation(context, snapshot_key)?;
     let other_copies = context

@@ -163,6 +163,7 @@ pub(super) fn link_cold_chunk<Reporter: self::Reporter>(
 }
 #[derive(Clone, Copy)]
 pub(super) struct LinkSlotsParallel<'a> {
+    pub(super) allow_build_policy: &'a crate::AllowBuildPolicy,
     pub import: crate::PackageImportOptions<'a>,
     pub link: crate::VirtualStoreLinkOptions<'a>,
     pub(super) batch: &'static str,
@@ -202,6 +203,17 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
     let package_id = slot.snapshot_key.pkg_id();
     emit_group_warm_progress::<Reporter>(group, opts.import.requester, opts.progress_reported);
 
+    let mut source = slot.source;
+    if source.needs_build
+        && !source.is_mutable
+        && !opts.link.layout.enable_global_virtual_store()
+        && !crate::snapshot_has_patch(slot.snapshot_key)
+        && opts.allow_build_policy.check(&slot.snapshot_key.without_peer().to_string())
+            == Some(false)
+    {
+        source.needs_build = false;
+    }
+
     crate::CreateVirtualDirBySnapshot {
         dependencies: crate::SnapshotDependencyLinks {
             package_key: slot.snapshot_key,
@@ -212,7 +224,7 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
             symlink: opts.link.symlink,
         },
         import: opts.import,
-        source: slot.source,
+        source,
         layout: opts.link.layout,
         cas_paths: slot.cas_paths,
 

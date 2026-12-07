@@ -342,6 +342,42 @@ fn install_with_ignored_build() -> (CommandTempCwd<AddMockedRegistry>, std::path
     (harness, workspace)
 }
 
+#[test]
+fn explicitly_denied_install_shares_files_until_rebuild_is_allowed() {
+    let (harness, first) = workspace_with_unapproved_build();
+    let second = harness.root.path().join("second");
+    fs::create_dir(&second).unwrap();
+    let settings = first.join("pnpm-workspace.yaml");
+    let base = fs::read_to_string(&settings).unwrap();
+    let config = |allowed| {
+        format!(
+            "{base}\npackageImportMethod: hardlink\nallowBuilds:\n  '@pnpm.e2e/install-script-example': {allowed}\n"
+        )
+    };
+    fs::write(&settings, config(false)).unwrap();
+    for name in ["pnpm-workspace.yaml", "package.json", ".npmrc"] {
+        fs::copy(first.join(name), second.join(name)).unwrap();
+    }
+    let manifest = Path::new("node_modules/@pnpm.e2e/install-script-example/package.json");
+    for project in [&first, &second] {
+        pacquet(project)
+            .with_arg("install")
+            .assert()
+            .success();
+        assert!(!project.join(INSTALL_MARKER).exists());
+    }
+    assert!(same_file::is_same_file(first.join(manifest), second.join(manifest)).unwrap());
+
+    fs::write(&settings, config(true)).unwrap();
+    pacquet(&first)
+        .with_args(["rebuild", "@pnpm.e2e/install-script-example"])
+        .assert()
+        .success();
+    assert!(first.join(INSTALL_MARKER).is_file());
+    assert!(!second.join(INSTALL_MARKER).exists());
+    assert!(!same_file::is_same_file(first.join(manifest), second.join(manifest)).unwrap());
+}
+
 fn stdout_of(command: assert_cmd::assert::Assert) -> String {
     String::from_utf8(
         command

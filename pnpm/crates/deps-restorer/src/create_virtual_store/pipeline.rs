@@ -359,6 +359,7 @@ impl<'a> CreateVirtualStore<'a> {
                         .collect()
                 }),
             template: LinkSlotsParallel {
+                allow_build_policy: self.ctx.allow_build_policy,
                 import: crate::PackageImportOptions::from_config(
                     config,
                     self.ctx.caches.logged_methods,
