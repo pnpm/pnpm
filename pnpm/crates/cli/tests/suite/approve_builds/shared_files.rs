@@ -24,9 +24,12 @@ fn write_fixture(root: &Path) {
         ),
         (
             "package/build.cjs",
-            "require('node:fs').writeFileSync('payload.txt', process.env.BUILD_STAMP)",
+            r#"const fs = require('node:fs')
+if (!fs.existsSync('alias.txt')) fs.linkSync('payload.txt', 'alias.txt')
+fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)"#,
         ),
         ("package/payload.txt", ORIGINAL),
+        ("package/duplicate.txt", ORIGINAL),
     ]);
     fs::write(root.join("writer.tgz"), tarball).unwrap();
 }
@@ -79,27 +82,55 @@ fn script_writes_are_private_on_install_and_after_a_denied_build_is_enabled() {
     assert_eq!(fs::read_to_string(rebuilt.join(PAYLOAD)).unwrap(), "rebuilt");
     assert_eq!(fs::read_to_string(&fresh).unwrap(), "fresh");
     assert_eq!(fs::read_to_string(&sibling).unwrap(), ORIGINAL);
+    let duplicate = rebuilt.join("node_modules/writer/duplicate.txt");
+    assert_eq!(fs::read_to_string(&duplicate).unwrap(), ORIGINAL);
+    assert!(!same_file::is_same_file(duplicate, &store).unwrap());
     assert_eq!(fs::read_to_string(store).unwrap(), ORIGINAL);
+}
+
+#[test]
+fn rebuild_keeps_hard_links_created_by_the_package() {
+    let root = tempfile::tempdir().unwrap();
+    write_fixture(root.path());
+    let project = install(root.path(), "first", true, "dependencies");
+    pacquet(&project)
+        .with_args(["rebuild", "writer"])
+        .with_env("BUILD_STAMP", "second")
+        .assert()
+        .success();
+    let package = project.join("node_modules/writer");
+    assert_eq!(fs::read_to_string(package.join("alias.txt")).unwrap(), "second");
+    assert_eq!(fs::read_to_string(package.join("duplicate.txt")).unwrap(), ORIGINAL);
 }
 
 #[cfg(unix)]
 #[test]
 fn detachment_failure_skips_only_optional_packages() {
-    use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     write_fixture(root.path());
-    let unreadable = root.path().join("unreadable");
-    fs::write(&unreadable, "unreadable shared file").unwrap();
-    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
-    if fs::File::open(&unreadable).is_ok() {
-        return; // Privileged processes can read mode-000 files.
-    }
+    let large_file = root.path().join("large-file");
+    const MAX_FILE_SIZE: u64 = 8 * 1024 * 1024;
+    fs::File::create(&large_file)
+        .unwrap()
+        .set_len(MAX_FILE_SIZE + 1)
+        .unwrap();
     for group in ["optionalDependencies", "dependencies"] {
         let project = install(root.path(), group, false, group);
         let package = project.join("node_modules/writer");
-        fs::hard_link(&unreadable, package.join("unreadable")).unwrap();
+        fs::hard_link(&large_file, package.join("large-file")).unwrap();
         set_build_permission(&project, true);
-        let output = pacquet(&project)
+        let output = std::process::Command::new("python3")
+            .with_current_dir(&project)
+            .with_arg("-c")
+            .with_arg(
+                r#"import os, resource, signal, sys
+limit = int(sys.argv[1])
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+os.execv(sys.argv[2], sys.argv[2:])"#,
+            )
+            .with_arg(MAX_FILE_SIZE.to_string())
+            .with_arg(pacquet(&project).get_program())
             .with_args(["rebuild", "writer", "--reporter=ndjson"])
             .with_env("BUILD_STAMP", "must not run")
             .output()

@@ -62,6 +62,7 @@ pub use mapped_drive_path::canonicalize_preserving_mapped_drive;
 pub use open_dir::{
     ChildFileStat,
     OpenDir,
+    detach_external_hardlinks,
 };
 #[cfg(unix)]
 pub use pending_temp::die_from_signal;

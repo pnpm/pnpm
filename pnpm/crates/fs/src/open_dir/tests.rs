@@ -608,3 +608,15 @@ fn windows_retargeted_ancestor_junction_stays_bound_to_opened_root() {
             .exists(),
     );
 }
+
+#[test]
+fn detachment_requires_a_real_package_directory_beneath_the_store() {
+    let store = tempdir().unwrap();
+    let package = store.path().join("package");
+    fs::create_dir(&package).unwrap();
+    super::detach_external_hardlinks(store.path(), &package).unwrap();
+
+    let alias = store.path().join("alias");
+    symlink_dir(&package, &alias).unwrap();
+    assert!(super::detach_external_hardlinks(store.path(), &alias).is_err());
+}

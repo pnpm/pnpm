@@ -5794,6 +5794,7 @@ dependencies = [
 name = "pnpm-fs"
 version = "0.0.1"
 dependencies = [
+ "cap-primitives",
  "command-extra",
  "dashmap",
  "derive_more",

@@ -73,36 +73,24 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
     extra_bin_paths: &[PathBuf],
     run: &ScriptRun<'_>,
 ) -> Result<Option<bool>, BuildModulesError> {
-    // A project-local slot may still share store files from an earlier install
-    // that explicitly denied this script. Rebuilds can reuse that same slot.
-    let prepared = if context.directories.pkg_roots_by_key.is_none()
-        && !context.directories.layout.enable_global_virtual_store()
-    {
-        pnpm_fs::de_hardlink_dir(pkg_dir)
-            .map_err(|source| BuildModulesError::PrepareBuildFiles {
-                path: pkg_dir.to_path_buf(),
-                source,
-            })
-    } else {
-        Ok(())
-    };
-    let result = prepared.and_then(|()| {
-        run_candidate_hooks::<Reporter>(
-            context,
-            snapshot_key,
-            pkg_dir,
-            extra_bin_paths,
-            run.optional,
-        )
-        .map_err(BuildModulesError::LifecycleScript)
-    });
+    let result = prepare_build_files(context, pkg_dir)
+        .and_then(|()| {
+            run_candidate_hooks::<Reporter>(
+                context,
+                snapshot_key,
+                pkg_dir,
+                extra_bin_paths,
+                run.optional,
+            )
+            .map_err(BuildModulesError::LifecycleScript)
+        });
     match result {
         Ok(ran) => Ok(Some(ran)),
         Err(err) => {
             if !run.optional || context.rebuild.is_some_and(RebuildOptions::rebuilds_edited_files) {
                 return Err(err);
             }
-            linked_copies::discard_failed_optional(context, snapshot_key)?;
+            linked_copies::discard_after_build_failure(context, snapshot_key, &err)?;
             Reporter::emit(&LogEvent::SkippedOptionalDependency(SkippedOptionalDependencyLog {
                 level: LogLevel::Debug,
                 details: Some(err.to_string()),
@@ -118,6 +106,23 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
             Ok(None)
         }
     }
+}
+
+fn prepare_build_files(
+    context: &BuildOneSnapshot<'_>,
+    pkg_dir: &Path,
+) -> Result<(), BuildModulesError> {
+    // A rebuild can reuse a slot whose earlier build was explicitly denied.
+    if context.directories.pkg_roots_by_key.is_none()
+        && !context.directories.layout.enable_global_virtual_store()
+    {
+        pnpm_fs::detach_external_hardlinks(context.directories.layout.package_store_dir(), pkg_dir)
+            .map_err(|source| BuildModulesError::PrepareBuildFiles {
+                path: pkg_dir.to_path_buf(),
+                source,
+            })?;
+    }
+    Ok(())
 }
 
 pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(

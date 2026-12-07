@@ -25,6 +25,8 @@ use std::os::unix::fs::{
 };
 
 mod child_ops;
+mod detach;
+pub use detach::detach_external_hardlinks;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
