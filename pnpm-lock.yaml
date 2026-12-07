@@ -4683,7 +4683,7 @@ snapshots:
 			"engines": {"node": ">=10.13.0"},
 			"dependencies": {
 				"graceful-fs": "4.2.12",
-				"tapable": "2.3.5",
+				"tapable": "2.3.6",
 			},
 		},
 
@@ -7335,8 +7335,8 @@ snapshots:
 			},
 		},
 
-		"tapable@2.3.5": {
-			"integrity": "sha512-d3v8XoKcB6f2Ez2phHYI8ywkzkSoApnmrgnEkd9JWSZAaWpUI9xWYJFpe1Qorw+iUCnPGAXSZzCQXxmsMib8IA==",
+		"tapable@2.3.6": {
+			"integrity": "sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==",
 			"engines": {"node": ">=6"},
 		},
 
