@@ -870,8 +870,8 @@ fn write_link_resolver(root: &Path, workspace: &Path) {
         r"
 const path = require('node:path');
 module.exports = { resolvers: [{
-  canResolve: wanted => wanted.alias === 'a' && wanted.injected == null,
-  resolve: () => ({
+  canResolve: wanted => wanted.alias === 'a' && wanted.injected === null && wanted.prevSpecifier === null,
+  resolve: (wanted, opts) => opts.currentPkg !== null ? {} : ({
     id: 'link:../a',
     resolution: { type: 'directory', directory: path.resolve(__dirname, '../a') },
   }),

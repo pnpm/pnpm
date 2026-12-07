@@ -90,6 +90,7 @@ async fn resolver_names_locked_target(
             "lockfileDir": lockfile_dir.to_string_lossy(),
             "projectDir": project_dir.to_string_lossy(),
             "preferredVersions": {},
+            "currentPkg": null,
         });
         let result = resolver.resolve(wanted.clone(), opts).await?;
         let target_base = match dep.source {
