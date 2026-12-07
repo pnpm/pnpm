@@ -33,8 +33,9 @@ where
 
 #[cfg(any(unix, target_os = "wasi"))]
 pub(super) fn target_requires_shim<Sys: FsReadHead>(target_path: &Path) -> bool {
+    let execute_bits = crate::capabilities::target_execute_bits();
     let needs_executable_bits = pnpm_fs::copy_permissions(target_path)
-        .is_ok_and(|permissions| permissions.mode() & 0o111 != 0o111);
+        .is_ok_and(|permissions| permissions.mode() & execute_bits != execute_bits);
     if needs_executable_bits {
         return true;
     }
