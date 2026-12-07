@@ -50,6 +50,8 @@ fn a_changed_sibling_peer_range_can_upgrade_but_cannot_downgrade_a_direct_depend
             json!({"name": "consumer", "version": "1.2.0", "peerDependencies": {"provider": "~1.0.0"}}),
         ],
     );
+    // The unrelated project must keep its own resolution of `provider`.
+    fixture.append_workspace_yaml("autoDedupe: false\n");
     for (provider, consumer) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
         fixture.project(
             "unrelated",
