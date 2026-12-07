@@ -1197,6 +1197,16 @@ fn any_catalog_with_the_prune_policy_turns_pruning_on() {
 }
 
 #[test]
+fn the_resolved_unused_policies_survive_a_round_trip() {
+    let resolved =
+        Config { catalog_prune: true, warn_unused_overrides: false, ..Config::default() };
+    let mut config = Config::default();
+    WorkspaceSettings::from_resolved(&resolved).apply_to(&mut config, Path::new("."));
+    assert!(config.catalog_prune);
+    assert!(!config.warn_unused_overrides);
+}
+
+#[test]
 fn catalogs_without_a_policy_keep_the_pruning_an_earlier_source_set() {
     let mut config = Config::default();
     let pruning: WorkspaceSettings =

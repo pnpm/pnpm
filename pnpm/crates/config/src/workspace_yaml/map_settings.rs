@@ -46,8 +46,9 @@ impl WorkspaceSettings {
     /// Move the `unused` policies to [`Self::warn_unused_overrides`] and
     /// [`Self::catalog_prune`], and leave each package map flat.
     pub(super) fn flatten_package_maps(&mut self) {
-        self.warn_unused_overrides = warn_unused(self.overrides.as_ref());
-        self.catalog_prune = self.prunes_a_catalog();
+        self.warn_unused_overrides =
+            warn_unused(self.overrides.as_ref()).or(self.warn_unused_overrides);
+        self.catalog_prune = self.prunes_a_catalog().or(self.catalog_prune);
         self.overrides = self.overrides
             .take()
             .map(Rules::into_rules)
