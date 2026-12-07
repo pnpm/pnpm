@@ -433,3 +433,11 @@ fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'stati
         &[],
     )
 }
+
+#[test]
+fn an_absent_and_an_empty_ignored_optional_list_match() {
+    let recorded = Config { ignored_optional_dependencies: None, ..Config::default() };
+    let state = recorded_state(&recorded);
+    let live = Config { ignored_optional_dependencies: Some(Vec::new()), ..Config::default() };
+    assert_eq!(install_gate_drift(&state, &live), None);
+}

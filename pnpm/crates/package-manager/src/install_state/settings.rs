@@ -264,7 +264,8 @@ impl SettingsComparison<'_> {
         return_drift_if!(
             self,
             "ignoredOptionalDependencies",
-            recorded.ignored_optional_dependencies != live.ignored_optional_dependencies,
+            recorded.ignored_optional_dependencies.as_deref().unwrap_or_default()
+                != live.ignored_optional_dependencies.as_deref().unwrap_or_default(),
         );
         return_drift_if!(
             self,
