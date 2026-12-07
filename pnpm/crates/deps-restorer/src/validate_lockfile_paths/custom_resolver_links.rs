@@ -19,6 +19,7 @@ use pnpm_hooks::{
     CustomResolver,
     HookError,
     PnpmfileHooks,
+    custom_resolver_adapter::CustomResolverAdapter,
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_verification::{
@@ -27,6 +28,7 @@ use pnpm_lockfile_verification::{
     LocalResolutionPolicy,
     unauthorized_importer_local_deps,
 };
+use pnpm_resolving_resolver_base::WantedDependency;
 use serde_json::{
     Value,
     json,
@@ -67,11 +69,12 @@ async fn resolver_names_locked_target(
     lockfile_dir: &Path,
 ) -> Result<bool, HookError> {
     let project_dir = pnpm_fs::lexical_normalize(&lockfile_dir.join(&dep.importer_id));
-    let wanted = json!({
-        "alias": dep.alias,
-        "bareSpecifier": bare_specifier,
-        "optional": dep.optional,
-        "injected": dep.injected,
+    let wanted = CustomResolverAdapter::wanted_to_value(&WantedDependency {
+        alias: Some(dep.alias.clone()),
+        bare_specifier: Some(bare_specifier.to_string()),
+        optional: Some(dep.optional),
+        injected: dep.injected.then_some(true),
+        ..WantedDependency::default()
     });
     let chain = resolvers
         .iter()
