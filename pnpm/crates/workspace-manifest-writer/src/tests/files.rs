@@ -27,19 +27,22 @@ fn scaffold_allow_builds_no_op_when_already_scaffolded_keeps_file() {
 }
 
 #[test]
-fn ignore_ghsas_replaces_an_existing_list() {
+fn ignore_ghsas_move_a_legacy_only_list_to_audit_ignore() {
     let original = "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n";
-    let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"])
-        .expect("written");
-    assert_eq!(
-        out,
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n",
-    );
+    let out = run_ignore_ghsas(Some(original), &["GHSA-dddd-eeee-ffff"]).expect("written");
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n");
+}
+
+#[test]
+fn ignore_ghsas_keep_one_copy_of_an_id_the_legacy_list_already_has() {
+    let original = "auditConfig:\n  ignoreGhsas:\n    - ghsa-aaaa-bbbb-cccc\n";
+    let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc"]).expect("written");
+    assert_eq!(out, "audit:\n  ignore:\n    - ghsa-aaaa-bbbb-cccc\n");
 }
 
 #[test]
 fn ignore_ghsas_noop_when_already_present() {
-    let original = "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n";
+    let original = "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n";
     let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc"]).expect("written");
     assert_eq!(out, original);
 }

@@ -140,9 +140,9 @@ fn cli_proxy_reaches_the_package_manager_bootstrap() {
 }
 
 #[test]
-fn cli_node_package_map_mode_wins_over_the_deprecated_yaml_setting() {
+fn cli_node_package_map_mode_wins_over_the_yaml_setting() {
     let project = tempdir().expect("project tempdir");
-    fs::write(project.path().join("pnpm-workspace.yaml"), "nodeExperimentalPackageMap: true\n")
+    fs::write(project.path().join("pnpm-workspace.yaml"), "nodePackageMap:\n  mode: load\n")
         .expect("write pnpm-workspace.yaml");
 
     let config = config_with_cli_settings(&[("node-package-map-mode", "write-only")])
@@ -150,7 +150,6 @@ fn cli_node_package_map_mode_wins_over_the_deprecated_yaml_setting() {
         .expect("loads");
 
     assert_eq!(config.node_package_map_mode, crate::NodePackageMapMode::WriteOnly);
-    assert_eq!(config.explicit_settings.get("nodeExperimentalPackageMap"), Some(&false.into()));
 }
 
 #[test]

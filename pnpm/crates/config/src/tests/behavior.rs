@@ -264,16 +264,12 @@ pub fn test_current_folder_fallback_to_default() {
     assert!(!config.symlink);
 }
 
-/// Both spellings reach one field, so which of them applies last decides.
 #[test]
-pub fn virtual_store_type_supersedes_the_boolean_spelling() {
+pub fn virtual_store_type_selects_the_global_virtual_store() {
     for (yaml, expected) in [
         ("virtualStoreType: project\n", false),
         ("virtualStoreType: global\n", true),
-        ("enableGlobalVirtualStore: false\n", false),
-        ("enableGlobalVirtualStore: true\n", true),
-        ("virtualStoreType: project\nenableGlobalVirtualStore: true\n", false),
-        ("virtualStoreType: global\nenableGlobalVirtualStore: false\n", true),
+        ("enableGlobalVirtualStore: false\n", true),
     ] {
         let tmp = tempdir().unwrap();
         fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml)
@@ -286,7 +282,7 @@ pub fn virtual_store_type_supersedes_the_boolean_spelling() {
 #[test]
 pub fn gvs_disabled_keeps_project_local_virtual_store() {
     let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: false\n")
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "virtualStoreType: project\n")
         .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     assert!(!config.enable_global_virtual_store);
@@ -300,7 +296,7 @@ pub fn gvs_user_pinned_virtual_store_routes_into_global_virtual_store_dir() {
     let user_path = tmp.path().join("custom-links");
     fs::write(
         tmp.path().join("pnpm-workspace.yaml"),
-        format!("enableGlobalVirtualStore: true\nvirtualStoreDir: {}\n", user_path.display()),
+        format!("virtualStoreType: global\nvirtualStoreDir: {}\n", user_path.display()),
     )
     .expect("write to pnpm-workspace.yaml");
     let mut config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");

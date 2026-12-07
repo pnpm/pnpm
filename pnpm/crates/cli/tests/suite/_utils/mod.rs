@@ -207,18 +207,18 @@ pub fn flatten_report(report: &str) -> String {
         .collect()
 }
 
-/// Flip the `enableGlobalVirtualStore` key in the `pnpm-workspace.yaml`
+/// Flip the `virtualStoreType` key in the `pnpm-workspace.yaml`
 /// that [`pnpm_testing_utils_registry::bin::CommandTempCwd::add_mocked_registry`]
-/// populated with `storeDir` / `cacheDir` / `enableGlobalVirtualStore: false`.
+/// populated with `storeDir` / `cacheDir` / `virtualStoreType: project`.
 /// The replacement is in-place rather than appended so the file stays
 /// valid YAML (pnpm rejects duplicate top-level mapping keys).
 pub fn enable_gvs_in_workspace_yaml(workspace: &Path, extra_yaml: &str) {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
-    let flipped = yaml.replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+    let flipped = yaml.replace("virtualStoreType: project", "virtualStoreType: global");
     assert_ne!(
         flipped, yaml,
-        "expected the default `enableGlobalVirtualStore: false` line written by \
+        "expected the default `virtualStoreType: project` line written by \
          `CommandTempCwd::add_mocked_registry`: has the helper changed?",
     );
     let mut yaml = flipped;
@@ -292,21 +292,23 @@ pub fn lockfile_package_keys(dir: &Path) -> Vec<String> {
     keys
 }
 
-/// Append an `updateConfig.ignoreDependencies` block to the
-/// `pnpm-workspace.yaml` the harness already wrote.
+/// Append an `update.ignoreDeps` block to the `pnpm-workspace.yaml` the
+/// harness already wrote.
 pub fn set_ignore_dependencies(workspace: &Path, names: &[&str]) {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
-    // Fail loudly if the harness ever starts writing `updateConfig`,
+    // Fail loudly if the harness ever starts writing `update`,
     // appending a second top-level mapping key produces invalid YAML.
     assert!(
-        !yaml.contains("updateConfig:"),
-        "pnpm-workspace.yaml already has an `updateConfig:` key, update this helper",
+        !yaml
+            .lines()
+            .any(|line| line == "update:"),
+        "pnpm-workspace.yaml already has an `update:` key, update this helper",
     );
     if !yaml.ends_with('\n') {
         yaml.push('\n');
     }
-    yaml.push_str("updateConfig:\n  ignoreDependencies:\n");
+    yaml.push_str("update:\n  ignoreDeps:\n");
     for name in names {
         writeln!(yaml, r#"    - "{name}""#).unwrap();
     }

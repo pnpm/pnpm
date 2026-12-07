@@ -421,30 +421,6 @@ pub fn catalog_prune_from_workspace_yaml() {
     assert!(config.catalog_prune);
 }
 
-/// `catalogPrune` was released as `cleanupUnusedCatalogs`, which every
-/// `pnpm-workspace.yaml` written since pnpm 10.15 may still carry.
-#[test]
-pub fn catalog_prune_from_its_former_name_in_workspace_yaml() {
-    let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "cleanupUnusedCatalogs: true\n")
-        .expect("write to pnpm-workspace.yaml");
-    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert!(config.catalog_prune);
-}
-
-/// The canonical name wins, whichever order the two appear in.
-#[test]
-pub fn catalog_prune_overrides_its_former_name() {
-    let tmp = tempdir().unwrap();
-    fs::write(
-        tmp.path().join("pnpm-workspace.yaml"),
-        "cleanupUnusedCatalogs: true\ncatalogPrune: false\n",
-    )
-    .expect("write to pnpm-workspace.yaml");
-    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert!(!config.catalog_prune);
-}
-
 #[test]
 pub fn minimum_release_age_exclude_prune_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
@@ -559,19 +535,6 @@ pub fn lockfile_dir_from_workspace_yaml_moves_the_paths_anchored_on_it() {
 }
 
 #[test]
-pub fn package_map_settings_load_from_workspace_yaml() {
-    let tmp = tempdir().unwrap();
-    fs::write(
-        tmp.path().join("pnpm-workspace.yaml"),
-        "nodeExperimentalPackageMap: true\nnodePackageMapType: loose\n",
-    )
-    .expect("write to pnpm-workspace.yaml");
-    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert_eq!(config.node_package_map_mode, NodePackageMapMode::Load);
-    assert_eq!(config.node_package_map_type, NodePackageMapType::Loose);
-}
-
-#[test]
 pub fn node_package_map_section_loads_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
     fs::write(
@@ -582,19 +545,6 @@ pub fn node_package_map_section_loads_from_workspace_yaml() {
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
     assert_eq!(config.node_package_map_mode, NodePackageMapMode::WriteOnly);
     assert_eq!(config.node_package_map_type, NodePackageMapType::Loose);
-}
-
-#[test]
-pub fn node_package_map_section_wins_over_its_deprecated_spellings() {
-    let tmp = tempdir().unwrap();
-    fs::write(
-        tmp.path().join("pnpm-workspace.yaml"),
-        "nodeExperimentalPackageMap: true\nnodePackageMapType: loose\nnodePackageMap:\n  mode: write-only\n  type: standard\n",
-    )
-    .expect("write to pnpm-workspace.yaml");
-    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert_eq!(config.node_package_map_mode, NodePackageMapMode::WriteOnly);
-    assert_eq!(config.node_package_map_type, NodePackageMapType::Standard);
 }
 
 #[test]

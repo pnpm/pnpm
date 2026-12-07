@@ -215,7 +215,7 @@ fn fetch_populates_the_global_virtual_store_without_importer_links() {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path)
         .expect("read pnpm-workspace.yaml")
-        .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+        .replace("virtualStoreType: project", "virtualStoreType: global");
     fs::write(&yaml_path, yaml).expect("enable the global virtual store");
 
     pacquet_at(&workspace)
@@ -405,7 +405,7 @@ fn fetch_under_hoisted_defers_patches_and_builds_until_offline_install() {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path)
         .expect("read pnpm-workspace.yaml")
-        .replace("enableGlobalVirtualStore: false", "enableGlobalVirtualStore: true");
+        .replace("virtualStoreType: project", "virtualStoreType: global");
     fs::write(
         &yaml_path,
         format!(

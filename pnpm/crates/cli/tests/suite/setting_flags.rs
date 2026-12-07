@@ -15,7 +15,7 @@ use std::{
 
 /// Every setting flag, the value it is given, and what `pnpm config get`
 /// reports back for it.
-const SETTING_FLAGS: [(&[&str], &str, &str); 20] = [
+const SETTING_FLAGS: [(&[&str], &str, &str); 19] = [
     (&["--cache-dir", "/custom/cache"], "cache-dir", "/custom/cache"),
     (&["--package-import-method", "hardlink"], "package-import-method", "hardlink"),
     (&["--hoist-pattern=eslint"], "hoist-pattern", "[\n  \"eslint\"\n]"),
@@ -28,7 +28,6 @@ const SETTING_FLAGS: [(&[&str], &str, &str); 20] = [
     (&["--no-lockfile"], "lockfile", "false"),
     (&["--strict-peer-dependencies"], "strict-peer-dependencies", "true"),
     (&["--side-effects-cache"], "side-effects-cache", "true"),
-    (&["--side-effects-cache-readonly"], "side-effects-cache-readonly", "true"),
     (&["--trust-policy", "no-downgrade"], "trust-policy", "no-downgrade"),
     (&["--trust-policy-exclude=lodash"], "trust-policy-exclude", "[\n  \"lodash\"\n]"),
     (&["--trust-policy-ignore-after=5"], "trust-policy-ignore-after", "5"),

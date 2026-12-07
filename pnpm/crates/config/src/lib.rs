@@ -344,26 +344,6 @@ impl PackageManagerBootstrap {
 /// Fold a source's explicitly-set settings into the running record, later
 /// sources overriding earlier ones. The `_auth` key is dropped: it carries
 /// credentials and never belongs in `pnpm config list` output.
-///
-/// `virtualStoreType` and `enableGlobalVirtualStore` are two spellings of one
-/// setting, so a source that sets either one decides both, or `pnpm config
-/// get` would answer one of the two with the value the install did not use.
-/// `nodePackageMap` supersedes the deprecated spellings; mirror it there so
-/// `config get` answers for them as well.
-fn mirror_node_package_map(
-    target: &mut serde_json::Map<String, serde_json::Value>,
-    section: NodePackageMapSettings,
-) {
-    if let Some(mode) = section.mode {
-        target.insert("nodeExperimentalPackageMap".to_string(), mode.loads().into());
-    }
-    if let Some(map_type) = section.map_type
-        && let Ok(map_type) = serde_json::to_value(map_type)
-    {
-        target.insert("nodePackageMapType".to_string(), map_type);
-    }
-}
-
 fn collect_explicit_trusted_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,
     settings: &TrustedSettings,
@@ -383,9 +363,39 @@ fn insert_set_fields(
         if key == "_auth" || value.is_null() {
             continue;
         }
-        target.insert(key, value);
+        match value {
+            serde_json::Value::Object(members)
+                if SECTIONS_SET_BY_MEMBER.contains(&key.as_str()) =>
+            {
+                record_section_members(target, key, members);
+            }
+            value => {
+                target.insert(key, value);
+            }
+        }
     }
 }
+
+fn record_section_members(
+    target: &mut serde_json::Map<String, serde_json::Value>,
+    key: String,
+    members: serde_json::Map<String, serde_json::Value>,
+) {
+    let set_members = members
+        .into_iter()
+        .filter(|(_, member)| !member.is_null());
+    match target.get_mut(&key) {
+        Some(serde_json::Value::Object(recorded)) => recorded.extend(set_members),
+        _ => {
+            target.insert(key, serde_json::Value::Object(set_members.collect()));
+        }
+    }
+}
+
+/// Sections a settings source sets one member of at a time, such as
+/// `PNPM_CONFIG_AUDIT_LEVEL` for `audit.level`. The record keeps the members
+/// an earlier source set.
+pub const SECTIONS_SET_BY_MEMBER: &[&str] = &["audit", "macosBackup", "nodePackageMap"];
 
 fn collect_explicit_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,
@@ -393,28 +403,8 @@ fn collect_explicit_settings(
 ) {
     insert_set_fields(target, settings);
     settings.mirror_map_policies(target);
-    let virtual_store_type = settings.virtual_store_type.or_else(|| {
-        settings.enable_global_virtual_store.map(VirtualStoreType::from_enable_global)
-    });
-    if let Some(virtual_store_type) = virtual_store_type {
-        let Ok(named) = serde_json::to_value(virtual_store_type) else { return };
-        target.insert("virtualStoreType".to_string(), named);
-        target.insert(
-            "enableGlobalVirtualStore".to_string(),
-            serde_json::Value::Bool(virtual_store_type.is_global()),
-        );
-    }
-    if let Some(section) = settings.node_package_map {
-        mirror_node_package_map(target, section);
-    }
     if let Some(node_linker) = &settings.node_linker {
         node_linker.mirror_flat_aliases(target);
-    }
-    // `audit.level` supersedes the deprecated `auditLevel` spelling; mirror it
-    // there so `config get audit-level` answers the way pnpm does.
-    if let Some(level) = settings.audit.as_ref().and_then(|audit| audit.level) {
-        let Ok(level) = serde_json::to_value(level) else { return };
-        target.insert("auditLevel".to_string(), level);
     }
     if let Some(max_sockets) = settings.max_sockets.or(settings.maxsockets) {
         target.insert("maxSockets".to_string(), max_sockets.into());

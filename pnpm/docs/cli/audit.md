@@ -130,7 +130,7 @@ Their GHSA IDs are saved in `pnpm-workspace.yaml` the same way as with [`--ignor
 
 Ignore a vulnerability by its GitHub advisory ID (GHSA).
 
-The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and no audit report is printed. It is added to [`audit.ignore`](#auditignore) if that list is already set, otherwise to the deprecated `auditConfig.ignoreGhsas`, which pnpm still reads. To have a new project write to `audit.ignore`, create the list first (`audit: { ignore: [] }`).
+The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and no audit report is printed. It is added to [`audit.ignore`](#auditignore). pnpm also removes an `auditConfig.ignoreGhsas` list. If the file has no `audit.ignore` list yet, the old list's IDs move to `audit.ignore`. If the running pnpm satisfies the project's pin, `auditConfig` fails the command before anything is saved. Move the list to `audit.ignore` by hand first.
 
 ## Configuration
 
@@ -185,8 +185,6 @@ audit:
 
 :::info
 
-`auditLevel` and `auditConfig.ignoreGhsas` are deprecated names for `audit.level` and `audit.ignore`, and pnpm still reads them. When both spellings are set, the `audit` section takes precedence and a warning is printed.
-
-`auditConfig.ignoreCves` is not recognized. Replace each CVE with the matching `GHSA-xxxx-xxxx-xxxx` ID, shown in the `More info` column of `pnpm audit` output, under [`audit.ignore`](#auditignore).
+pnpm 13 does not read `auditLevel` or `auditConfig`. Use `audit.level` and `audit.ignore`. To move an `auditConfig.ignoreCves` list, replace each CVE with the matching `GHSA-xxxx-xxxx-xxxx` ID, shown in the `More info` column of `pnpm audit` output.
 
 :::

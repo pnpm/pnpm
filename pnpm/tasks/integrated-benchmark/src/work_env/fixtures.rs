@@ -166,7 +166,7 @@ fn apply_scenario_settings(manifest: &mut MinimalWorkspaceManifest, scenario: Be
         manifest.packages = Some(vec![".".to_string(), "packages/*".to_string()]);
     }
     if scenario.enables_gvs() {
-        manifest.enable_global_virtual_store = Some(true);
+        manifest.virtual_store_type = Some("global".to_string());
     }
     if scenario.store_only() {
         manifest.enable_modules_dir = Some(false);
@@ -214,4 +214,9 @@ pub(super) fn create_npmrc(dir: &Path, registry: &str, scenario: BenchmarkScenar
     writeln!(file, "auto-install-peers=true").unwrap();
     writeln!(file, "ignore-scripts=true").unwrap();
     writeln!(file, "{}", scenario.npmrc_lockfile_setting()).unwrap();
+    if scenario.enables_gvs() {
+        // pnpm 10 targets read only this spelling, and only from `.npmrc`.
+        // Newer targets read `virtualStoreType` from the workspace file.
+        writeln!(file, "enable-global-virtual-store=true").unwrap();
+    }
 }

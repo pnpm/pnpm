@@ -39,7 +39,7 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
     }
     std::fs::write(workspace.join("package.json"), r#"{"name":"project","private":true}"#)
         .expect("write nearest project manifest");
-    std::fs::write(workspace.join("pnpm-workspace.yaml"), "enableGlobalVirtualStore: false\n")
+    std::fs::write(workspace.join("pnpm-workspace.yaml"), "virtualStoreType: project\n")
         .expect("write workspace config");
     std::fs::write(
         fixture.join("package.json"),
@@ -715,7 +715,7 @@ fn pacquet_in(
         .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
         .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
         .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
-        .with_env("PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE", "false")
+        .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "project")
 }
 
 /// Regression test for `zkochan/pnpm-tasks#107`:

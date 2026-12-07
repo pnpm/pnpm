@@ -107,7 +107,6 @@ fn apply_bootstrap_network_settings(cfg: &mut Config, source: &Config) {
     cfg.tls_by_uri.clone_from(&bootstrap.tls_by_uri);
     cfg.auth_headers = Arc::clone(&bootstrap.auth_headers);
     cfg.registry_options_by_url.clone_from(&source.registry_options_by_url);
-    cfg.registry_supports_time_field = source.registry_supports_time_field;
     cfg.offline = source.offline;
     cfg.prefer_offline = source.prefer_offline;
     cfg.fetch_retries = source.fetch_retries;

@@ -42,7 +42,7 @@ fn approve_builds_requires_an_exact_file_selector() {
     )
     .expect("write project manifest");
     let settings = harness.workspace.join("pnpm-workspace.yaml");
-    fs::write(&settings, "enableGlobalVirtualStore: false\n").expect("write settings");
+    fs::write(&settings, "virtualStoreType: project\n").expect("write settings");
     pacquet(&harness.workspace)
         .with_arg("install")
         .assert()
@@ -82,7 +82,7 @@ fn approve_builds_requires_an_exact_git_selector() {
     )
     .expect("write project manifest");
     let settings = harness.workspace.join("pnpm-workspace.yaml");
-    fs::write(&settings, "enableGlobalVirtualStore: false\n").expect("write settings");
+    fs::write(&settings, "virtualStoreType: project\n").expect("write settings");
     pacquet(&harness.workspace)
         .with_arg("install")
         .assert()
@@ -147,7 +147,7 @@ fn install_and_rebuild_refresh_privately_hoisted_bins_for_transitive_dependents(
     .expect("write project manifest");
     fs::write(
         harness.workspace.join("pnpm-workspace.yaml"),
-        "nodeLinker: isolated\nenableGlobalVirtualStore: false\nextendNodePath: false\npreferSymlinkedExecutables: false\nallowBuilds:\n  'replaced-bin@file:../package': true\n  'parent@file:../parent': true\n",
+        "nodeLinker: isolated\nvirtualStoreType: project\nextendNodePath: false\npreferSymlinkedExecutables: false\nallowBuilds:\n  'replaced-bin@file:../package': true\n  'parent@file:../parent': true\n",
     )
     .expect("write build policy");
 
@@ -230,7 +230,7 @@ fn assert_rebuild_refreshes_replaced_bin(linker: &str, nested: bool) {
     .expect("write project manifest");
     fs::write(
         harness.workspace.join("pnpm-workspace.yaml"),
-        format!("nodeLinker: {linker}\n{}enableGlobalVirtualStore: false\nextendNodePath: false\npreferSymlinkedExecutables: false\nallowBuilds:\n  'replaced-bin@file:../package': true\n  'parent@file:../parent': true\n", if nested { "hoistingLimits: dependencies\n" } else { "" }),
+        format!("nodeLinker: {linker}\n{}virtualStoreType: project\nextendNodePath: false\npreferSymlinkedExecutables: false\nallowBuilds:\n  'replaced-bin@file:../package': true\n  'parent@file:../parent': true\n", if nested { "hoistingLimits: dependencies\n" } else { "" }),
     )
     .expect("write build policy");
     pacquet(&harness.workspace)

@@ -208,7 +208,7 @@ fn link_and_aliased_file_directory_dependencies_approve_link_and_prune() {
 
 #[test]
 fn workspace_skills_link_across_hoisted_gvs_and_per_project_lockfiles() {
-    for extra_yaml in ["nodeLinker: hoisted\n", "enableGlobalVirtualStore: true\n"] {
+    for extra_yaml in ["nodeLinker: hoisted\n", "virtualStoreType: global\n"] {
         let harness = CommandTempCwd::init().add_mocked_registry();
         let workspace = harness.workspace.clone();
         fs::write(

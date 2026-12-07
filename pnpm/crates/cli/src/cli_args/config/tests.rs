@@ -974,15 +974,12 @@ fn get_scalar_string_and_camel() {
     assert_eq!(config_get(&config, flags(true, None, false), "storeDir").unwrap(), "~/store");
 }
 
-/// Both spellings of the virtual store's type are `types` keys, so `get`
-/// answers either from the explicit-settings record instead of falling
-/// through to the config record, which carries neither name.
+/// `virtualStoreType` is a `types` key, so `get` answers it from the
+/// explicit-settings record instead of falling through to the config record,
+/// which does not carry the name.
 #[test]
-fn get_virtual_store_type_and_its_boolean_spelling() {
-    let config = config_for_get(
-        &[("virtualStoreType", json!("global")), ("enableGlobalVirtualStore", json!(true))],
-        &[],
-    );
+fn get_virtual_store_type() {
+    let config = config_for_get(&[("virtualStoreType", json!("global"))], &[]);
     assert_eq!(
         config_get(&config, flags(true, None, false), "virtual-store-type").unwrap(),
         "global",
@@ -990,10 +987,6 @@ fn get_virtual_store_type_and_its_boolean_spelling() {
     assert_eq!(
         config_get(&config, flags(true, None, false), "virtualStoreType").unwrap(),
         "global",
-    );
-    assert_eq!(
-        config_get(&config, flags(true, None, false), "enable-global-virtual-store").unwrap(),
-        "true",
     );
 }
 
@@ -1196,9 +1189,7 @@ fn get_update_and_audit_return_resolved_settings() {
     let mut config = config_for_get(
         &[
             ("update", json!({ "ignoreDeps": ["webpack"], "changeset": true })),
-            ("updateConfig", json!({ "ignoreDependencies": ["webpack"] })),
-            ("auditConfig", json!({ "ignoreGhsas": ["GHSA-xxxx-yyyy-zzzz"] })),
-            ("auditLevel", json!("high")),
+            ("audit", json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] })),
         ],
         &[],
     );
@@ -1221,19 +1212,6 @@ fn get_update_and_audit_return_resolved_settings() {
         .unwrap(),
         json!({ "level": "high", "ignore": ["GHSA-xxxx-yyyy-zzzz"] }),
     );
-
-    // The deprecated internal spellings are no longer part of the record;
-    // `audit-level` still answers because it is a `types` key.
-    for deprecated_key in ["updateConfig", "auditConfig"] {
-        assert_eq!(
-            config_get(&config, flags(false, None, false), deprecated_key).unwrap(),
-            "undefined",
-            "{deprecated_key}",
-        );
-    }
-    assert_eq!(config_get(&config, flags(false, None, false), "audit-level").unwrap(), "high");
-    let listed: Value = serde_json::from_str(&config_list(&config)).unwrap();
-    assert_eq!(listed.get("auditLevel"), None);
 }
 
 #[test]

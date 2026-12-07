@@ -65,7 +65,6 @@ pub use structured_validation::{
 };
 
 use crate::{
-    AuditConfig,
     AuditLevel,
     CatalogMode,
     Config,
@@ -93,6 +92,7 @@ use crate::{
     known_settings::{
         SCHEMA_DIRECTIVE_KEY,
         annotate_unknown_setting,
+        deprecated_setting_advice,
         is_known_setting_key,
     },
     naming_cases::{
@@ -153,11 +153,11 @@ use std::{
     },
 };
 
-/// The keys of a project's `pnpm-workspace.yaml` that set nothing, bucketed
+/// The keys of a project's `pnpm-workspace.yaml` worth reporting, bucketed
 /// by why: refused values a project may not contribute, keys naming no
 /// setting any supported pnpm reads, kebab-case spellings of keys pnpm only
-/// reads in camelCase, and the `tasks` entries' fields no supported pnpm
-/// reads.
+/// reads in camelCase, the `tasks` entries' fields no supported pnpm reads,
+/// and deprecated settings, which still apply.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct WorkspaceKeyIssues {
     pub refused: Vec<String>,
@@ -167,6 +167,9 @@ pub struct WorkspaceKeyIssues {
     /// `permissions` capabilities no supported pnpm reads, e.g.
     /// `permissions['esbuild'].mcp`.
     pub unrecognized_permissions: UnrecognizedSettings,
+    /// Deprecated settings. See
+    /// [`crate::known_settings::deprecated_setting_advice`].
+    pub deprecated: Vec<String>,
 }
 
 impl WorkspaceKeyIssues {
@@ -177,6 +180,7 @@ impl WorkspaceKeyIssues {
             && self.non_camel_case.is_empty()
             && self.unrecognized_task_settings.total == 0
             && self.unrecognized_permissions.total == 0
+            && self.deprecated.is_empty()
     }
 }
 
@@ -356,22 +360,19 @@ macro_rules! identically_named_settings {
             save_workspace_protocol,
             inject_workspace_packages,
             prefer_workspace_packages,
-            side_effects_cache_readonly,
             fetch_retries, fetch_retry_factor,
             fetch_retry_mintimeout, fetch_retry_maxtimeout,
             network_concurrency, fetch_timeout,
             fetch_warn_timeout_ms, fetch_min_speed_ki_bps, max_tarball_unpacked_size, user_agent,
             tag_version_prefix,
             publish_wait_timeout,
-            enable_global_virtual_store,
             virtual_store_only, enable_modules_dir,
             git_shallow_hosts,
             test_pattern, changed_files_ignore_pattern, legacy_dir_filtering,
             sync_injected_deps_after_scripts, required_scripts,
             resolution_mode, catalog_mode, catalog_prune,
             minimum_release_age_exclude_prune, save_peer, save_exact,
-            registry_supports_time_field,
-            allowed_deprecated_versions, update_config, peer_dependency_rules,
+            allowed_deprecated_versions, peer_dependency_rules,
             enable_pre_post_scripts, dlx_cache_max_age,
             allow_unused_patches, tasks, pipelines,
         }
@@ -444,18 +445,6 @@ fn explicit_pattern(config: &Config, key: &str) -> Option<Vec<String>> {
         .cloned()
         .map(serde_json::from_value)
         .and_then(Result::ok)
-}
-
-/// Warn that a file sets both the `audit` section and the deprecated
-/// setting `deprecated` it supersedes.
-fn warn_deprecated_pairing(also_set: bool, deprecated: &str) {
-    if !also_set {
-        return;
-    }
-    tracing::warn!(
-        target: "pacquet::config",
-        r#"Both the "audit" and "{deprecated}" settings are set. The deprecated "{deprecated}" setting is ignored in favor of "audit"."#,
-    );
 }
 
 /// Join `fragment` onto `base` the way pnpm's `path.join` does: concatenate

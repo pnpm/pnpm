@@ -2,6 +2,8 @@ mod docs_reference;
 
 use super::{
     CONFIG_ONLY_SETTING_KEYS,
+    DEPRECATED_SETTINGS,
+    REMOVED_SETTINGS,
     SETTINGS_OF_OTHER_PNPM_VERSIONS,
     TYPED_WORKSPACE_MANIFEST_KEYS,
     UNTYPED_WORKSPACE_SETTING_KEYS,
@@ -12,6 +14,30 @@ use super::{
 use crate::naming_cases::to_camel_case;
 use pretty_assertions::assert_eq;
 use std::collections::BTreeSet;
+
+/// A deprecated setting is one this pnpm still reads: an unknown key is
+/// reported as unrecognized before it can be reported as deprecated.
+#[test]
+fn every_deprecated_setting_is_a_known_setting() {
+    for (key, _) in DEPRECATED_SETTINGS {
+        assert!(is_known_setting_key(key), "{key} is deprecated but not a known setting");
+    }
+}
+
+#[test]
+fn no_removed_setting_is_a_known_setting() {
+    for (key, _) in REMOVED_SETTINGS {
+        assert!(!is_known_setting_key(key), "{key} is removed but still a known setting");
+    }
+}
+
+#[test]
+fn annotates_a_removed_setting_with_its_replacement() {
+    assert_eq!(
+        annotate_unknown_setting("registrySupportsTimeField"),
+        r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
+    );
+}
 
 #[test]
 fn recognizes_type_keys_in_both_spellings() {
@@ -122,6 +148,14 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
     let types_ts = read_reader_source("types.ts");
     let npm_config_types_ts = read_reader_source("npmConfigTypes.ts");
 
+    let removed_after_v12: Vec<&str> = SETTINGS_OF_OTHER_PNPM_VERSIONS
+        .iter()
+        .filter(|(_, version)| *version == "pnpm v12")
+        .chain(REMOVED_SETTINGS)
+        .map(|(key, _)| *key)
+        .collect();
+    let still_read = |key: &&str| !removed_after_v12.contains(key);
+
     let ts_typed =
         quoted_array_items(&unknown_settings_ts, "const TYPED_WORKSPACE_MANIFEST_KEYS = [");
     let ts_config_only =
@@ -129,8 +163,18 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
     let ts_untyped =
         quoted_array_items(&unknown_settings_ts, "const UNTYPED_WORKSPACE_SETTING_KEYS = [");
 
-    assert_eq!(TYPED_WORKSPACE_MANIFEST_KEYS, ts_typed.as_slice());
-    assert_eq!(CONFIG_ONLY_SETTING_KEYS, ts_config_only.as_slice());
+    let ts_typed_still_read: Vec<&str> = ts_typed
+        .iter()
+        .copied()
+        .filter(still_read)
+        .collect();
+    let ts_config_only_still_read: Vec<&str> = ts_config_only
+        .iter()
+        .copied()
+        .filter(still_read)
+        .collect();
+    assert_eq!(TYPED_WORKSPACE_MANIFEST_KEYS, ts_typed_still_read.as_slice());
+    assert_eq!(CONFIG_ONLY_SETTING_KEYS, ts_config_only_still_read.as_slice());
 
     let mut rust_untyped_and_v11: Vec<&str> = UNTYPED_WORKSPACE_SETTING_KEYS
         .iter()
@@ -173,11 +217,6 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
         "keys in both KNOWN_SETTING_KEYS and SETTINGS_OF_OTHER_PNPM_VERSIONS",
     );
 
-    let removed_after_v12: Vec<&str> = SETTINGS_OF_OTHER_PNPM_VERSIONS
-        .iter()
-        .filter(|(_, version)| *version == "pnpm v12")
-        .map(|(key, _)| *key)
-        .collect();
     for key in v11_other_versions
         .iter()
         .filter(|key| !removed_after_v12.contains(&key.as_str()))

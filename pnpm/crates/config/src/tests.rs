@@ -227,7 +227,7 @@ fn display_store_dir(store_dir: &StoreDir) -> String {
 ///   dev box would point the global-config loader at a real
 ///   `config.yaml` on disk.
 /// - `PNPM_CONFIG_*` / `pnpm_config_*`, the env-var overlay reads
-///   the entire schema, so a stray `PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE`
+///   the entire schema, so a stray `PNPM_CONFIG_VIRTUAL_STORE_TYPE`
 ///   in the developer's shell would flip GVS in every test that
 ///   otherwise expects defaults.
 ///

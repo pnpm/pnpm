@@ -371,7 +371,7 @@ pub struct Config {
     /// Package names excluded from loaded linking; their complete trees use the global virtual store.
     pub node_linker_excluded: Vec<String>,
 
-    /// `nodePackageMap.mode`, or the deprecated `nodeExperimentalPackageMap`.
+    /// `nodePackageMap.mode`.
     pub node_package_map_mode: NodePackageMapMode,
 
     /// Selects the package-map dependency surface.
@@ -406,7 +406,7 @@ pub struct Config {
     #[default(_code = "default_enable_global_virtual_store()")]
     pub enable_global_virtual_store: bool,
 
-    /// The `enableGlobalVirtualStore` value restored when a hook switches
+    /// The [`Self::enable_global_virtual_store`] value restored when a hook switches
     /// away from the loaded linker, which forces it on.
     pub global_virtual_store_before_loaded: Option<bool>,
 
@@ -1035,25 +1035,11 @@ pub struct Config {
     /// Read from `pnpm-workspace.yaml`'s `sideEffectsCache` field
     /// (camelCase, optional, defaults `true`).
     ///
-    /// The READ gate combines this with [`side_effects_cache_readonly`]
-    /// via [`Config::side_effects_cache_read`]; the WRITE gate via
-    /// [`Config::side_effects_cache_write`]. Consume those helpers
-    /// rather than reading this field directly so the precedence
-    /// stays single-sourced.
-    ///
-    /// [`side_effects_cache_readonly`]: Self::side_effects_cache_readonly
+    /// Consume [`Config::side_effects_cache_read`] and
+    /// [`Config::side_effects_cache_write`] rather than reading this
+    /// field directly, so `sideEffectsCache.read` and `.write` apply.
     #[default = true]
     pub side_effects_cache: bool,
-
-    /// Treat the side-effects cache as read-only, pacquet still
-    /// honors cache hits on the READ side but does not populate
-    /// the cache after a successful postinstall. The
-    /// `side-effects-cache-readonly` setting; default `false`. Read
-    /// from `pnpm-workspace.yaml`'s `sideEffectsCacheReadonly` field.
-    ///
-    /// Consume via [`Config::side_effects_cache_read`] and
-    /// [`Config::side_effects_cache_write`].
-    pub side_effects_cache_readonly: bool,
 
     /// `name[@version]` patterns of packages whose builds bypass the
     /// side-effects cache: pnpm neither restores them from it nor saves
@@ -1171,12 +1157,8 @@ pub struct Config {
 
     /// `sideEffectsCache.read` and `.write` as declared, which
     /// [`Config::side_effects_cache_read`] and
-    /// [`Config::side_effects_cache_write`] prefer over the boolean pair.
-    ///
-    /// The pair cannot express every combination the declaration can: reading
-    /// without writing is `sideEffectsCacheReadonly`, but writing without
-    /// reading (populate a cache this run never consumes, which is what a
-    /// warming CI job wants) has no spelling in it at all.
+    /// [`Config::side_effects_cache_write`] prefer over the boolean
+    /// `sideEffectsCache`.
     pub side_effects_cache_read_setting: Option<bool>,
     pub side_effects_cache_write_setting: Option<bool>,
 
@@ -1801,10 +1783,10 @@ pub struct Config {
     #[default(VerifyDepsBeforeRun::Install)]
     pub verify_deps_before_run: VerifyDepsBeforeRun,
 
-    /// `audit-level` / `auditLevel` config for `pnpm audit`.
+    /// `audit.level` config for `pnpm audit`.
     pub audit_level: Option<AuditLevel>,
 
-    /// `auditConfig` config for `pnpm audit`.
+    /// `audit.ignore` config for `pnpm audit`.
     pub audit_config: AuditConfig,
 
     /// `audit.ignorePrune` from `pnpm-workspace.yaml`. See
@@ -1851,8 +1833,7 @@ pub struct Config {
     /// When `true`, commands that persist the workspace manifest
     /// (`add`, `remove`, `update`) also drop entries of the `catalog:`
     /// and `catalogs:` blocks that no workspace project references. The
-    /// `catalogPrune` setting (formerly `cleanupUnusedCatalogs`, still
-    /// accepted); default `false`, matching pnpm.
+    /// `catalogPrune` setting; default `false`, matching pnpm.
     pub catalog_prune: bool,
 
     /// Catalogs injected by an `updateConfig` pnpmfile hook, seeded from
@@ -1905,16 +1886,6 @@ pub struct Config {
     /// `tsconfig.json`.
     pub save_types: Option<bool>,
 
-    /// Whether the configured registry returns the per-version `time`
-    /// field in its *abbreviated* metadata. When `false` (the default),
-    /// [`ResolutionMode::TimeBased`] resolution (and the
-    /// [`TrustPolicy::NoDowngrade`] check) must fetch full metadata to
-    /// obtain publication dates. Setting this to `true` for a registry
-    /// that includes `time` in abbreviated metadata (Verdaccio 5.15.1+)
-    /// avoids the slower full-metadata fetch. The
-    /// `registrySupportsTimeField` setting (default `false`).
-    pub registry_supports_time_field: bool,
-
     /// `name → semver-range` map of deprecated package versions whose
     /// deprecation warning should be suppressed. A deprecated package
     /// is reported unless its name has an entry here whose range the
@@ -1922,7 +1893,7 @@ pub struct Config {
     /// setting.
     pub allowed_deprecated_versions: BTreeMap<String, String>,
 
-    /// `updateConfig` from `pnpm-workspace.yaml`: defaults specific to
+    /// `update` from `pnpm-workspace.yaml`: defaults specific to
     /// `pnpm update`, including changeset generation, dependency-name
     /// patterns the command skips, and whether GitHub Actions should be
     /// updated.

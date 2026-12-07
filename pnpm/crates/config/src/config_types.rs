@@ -41,7 +41,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("disallow-workspace-cycles", false),
     ("enable-modules-dir", false),
     ("enable-pre-post-scripts", false),
-    ("enable-global-virtual-store", false),
     ("exclude-links-from-lockfile", false),
     ("extend-node-path", false),
     ("fetch-timeout", true),
@@ -94,8 +93,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("minimum-release-age-strict", false),
     ("modules-dir", false),
     ("network-concurrency", true),
-    ("node-experimental-package-map", false),
-    ("node-package-map-type", false),
     ("node-linker", false),
     ("noproxy", false),
     ("npm-path", false),
@@ -136,7 +133,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("shared-workspace-lockfile", false),
     ("shell-emulator", false),
     ("side-effects-cache", false),
-    ("side-effects-cache-readonly", false),
     ("symlink", false),
     ("symlinked-lockfile-target-dirs", false),
     ("sort", false),
@@ -172,13 +168,11 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("skip-manifest-obfuscation", false),
     ("update-notifier", false),
     ("pnpr-server", false),
-    ("registry-supports-time-field", false),
     ("fail-if-no-match", false),
     ("sync-injected-deps-after-scripts", false),
     ("cpu", false),
     ("libc", false),
     ("os", false),
-    ("audit-level", false),
 ];
 
 /// `(kebab-key, type-includes-Number)` for the npm-compatible settings

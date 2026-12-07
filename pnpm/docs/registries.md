@@ -151,7 +151,7 @@ registries:
     supportsTimeField: true
 ```
 
-This is the per-registry form of the [`registrySupportsTimeField`](./settings/other.md#registrysupportstimefield) setting. The fallback is decided per registry: one registry that needs full metadata no longer costs it at the others, and `registrySupportsTimeField` remains the answer for every registry the project does not describe.
+The fallback is decided per registry: one registry that needs full metadata does not cost it at the others. A registry the project does not describe is assumed to omit the `time` field.
 
 ### networkConcurrency
 

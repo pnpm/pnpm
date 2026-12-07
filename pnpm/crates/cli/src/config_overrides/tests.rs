@@ -12,7 +12,6 @@ use pnpm_config::{
     LinkProbe,
     LinkWorkspacePackages,
     NodeLinker,
-    NodePackageMapMode,
     PackageImportMethod,
     PmOnFail,
     RemoteSideEffectsCacheSettings,

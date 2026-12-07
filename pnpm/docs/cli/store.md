@@ -138,7 +138,7 @@ When the [global virtual store] is enabled, `pnpm store prune` also performs mar
 
 Pruning stops if a dependency link cannot be read.
 
-[global virtual store]: ../settings/node-modules.md#enableglobalvirtualstore
+[global virtual store]: ../settings/node-modules.md#virtualstoretype
 
 ### path
 

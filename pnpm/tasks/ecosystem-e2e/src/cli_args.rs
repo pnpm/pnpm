@@ -94,10 +94,13 @@ impl Layout {
         }
     }
 
-    /// Value written for `enableGlobalVirtualStore` in the cell's
+    /// Value written for `virtualStoreType` in the cell's
     /// `pnpm-workspace.yaml`.
-    pub fn enable_global_virtual_store(self) -> bool {
-        matches!(self, Layout::GlobalVirtualStore)
+    pub fn virtual_store_type(self) -> &'static str {
+        match self {
+            Layout::Isolated => "project",
+            Layout::GlobalVirtualStore => "global",
+        }
     }
 }
 

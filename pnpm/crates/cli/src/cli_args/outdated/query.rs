@@ -366,7 +366,7 @@ pub struct OutdatedQuery<'a> {
     /// accepts (pnpm's `outdated <pattern>` arguments).
     pub match_names: Option<&'a Matcher>,
     /// When present, drops the dependency keys the matcher accepts,
-    /// `updateConfig.ignoreDependencies`, which takes a dependency out of
+    /// `update.ignoreDeps`, which takes a dependency out of
     /// both the report and the interactive update list.
     pub ignore_names: Option<&'a Matcher>,
     /// Also report a dependency whose `target` is deprecated even when it
@@ -396,7 +396,7 @@ impl OutdatedQuery<'_> {
     }
 }
 
-/// The matcher for `updateConfig.ignoreDependencies`, or [`None`] when
+/// The matcher for `update.ignoreDeps`, or [`None`] when
 /// nothing is ignored.
 pub(crate) fn ignored_dependencies_matcher(config: &Config) -> Option<Matcher> {
     config.update_config.ignore_dependencies

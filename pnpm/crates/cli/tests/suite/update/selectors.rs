@@ -246,7 +246,7 @@ fn update_depth_zero_leaves_transitive_dependencies_locked() {
     drop((root, anchor));
 }
 
-/// `updateConfig.ignoreDependencies` excludes the listed packages from a
+/// `update.ignoreDeps` excludes the listed packages from a
 /// no-selector update, ports pnpm's "ignore packages in
 /// updateConfig.ignoreDependencies" test (adapted to static fixtures).
 #[test]

@@ -117,11 +117,10 @@ pub(crate) struct CatalogEntries {
 
 #[derive(Default)]
 pub(crate) struct SecurityExceptions {
-    /// `auditConfig.ignoreGhsas:` list. Consulted to detect a no-op write
-    /// of an already-present list.
+    /// `auditConfig.ignoreGhsas:` list, which pnpm no longer reads. A write
+    /// moves it to `audit.ignore`.
     pub(crate) legacy_audit_ghsas: Option<Vec<String>>,
-    /// `audit.ignore:` list, the canonical spelling, which wins over
-    /// `auditConfig.ignoreGhsas` when both are present.
+    /// `audit.ignore:` list.
     pub(crate) audit: Option<Vec<String>>,
     /// `minimumReleaseAgeExclude:` list. Consulted to detect a no-op write
     /// of an already-present list.

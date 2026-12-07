@@ -55,7 +55,7 @@ A path is relative to the include path as written in `pnpm-workspace.yaml`, even
 
 A source is delegated either a list of settings or `'*'`.
 
-A list can delegate the unused-entry policy separately from the package map. For example, `[catalog, catalog.unused]` lets a file define default catalog entries and choose whether pnpm prunes unused entries across catalogs. A file delegated only the catalog or override policy can use `catalogPrune` or `warnUnusedOverrides`. Delegate both `permissions` and `permissions.unused` to a file that sets the permission policy. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`. The nested form also declares the package map, even when that map is empty. The corresponding policy selectors for rules are `permissions.unused` and `overrides.unused`.
+A list can delegate the unused-entry policy separately from the package map. For example, `[catalog, catalog.unused]` lets a file define default catalog entries and choose whether pnpm prunes unused entries across catalogs. A file delegated only the catalog or override policy uses the deprecated `catalogPrune` or `warnUnusedOverrides`, because the nested form also defines the package map. Delegate both `permissions` and `permissions.unused` to a file that sets the permission policy. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`. The nested form also declares the package map, even when that map is empty. The corresponding policy selectors for rules are `permissions.unused` and `overrides.unused`.
 
 A list both permits and reserves its settings. The file may define only the listed settings, and no other source may define them, even when the file omits them:
 
@@ -69,7 +69,7 @@ Here `catalog.yaml` may define only the default catalog. Defining `minimumReleas
 
 A local file delegated `'*'` may define any setting no other source owns, and owns the settings it defines. Use `'*'` only for a file that is as protected as `pnpm-workspace.yaml`.
 
-Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`. The order of `include` never decides between them. Different spellings of one setting, such as `virtualStoreType` and `enableGlobalVirtualStore`, share one owner.
+Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`. The order of `include` never decides between them. Different spellings of one setting, such as `noProxy` and `noproxy`, share one owner.
 
 A delegated setting that its owner omits is not set by the project. The global `config.yaml`, environment variables, and the built-in default still apply.
 

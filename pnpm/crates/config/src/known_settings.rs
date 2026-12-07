@@ -31,12 +31,10 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "allowUnusedPatches",
     "allowedDeprecatedVersions",
     "audit",
-    "auditConfig",
     "autoInstallPeersFromHighestMatch",
     "catalog",
     "catalogs",
     "configDependencies",
-    "enableGlobalVirtualStore",
     "externalDependencies",
     "httpProxy",
     "httpsProxy",
@@ -60,7 +58,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "supportedArchitectures",
     "tasks",
     "update",
-    "updateConfig",
     "versioning",
     "virtualStoreType",
 ];
@@ -75,7 +72,6 @@ const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
     "autoConfirmAllPrompts",
     "bin",
     "catalogPrune",
-    "cleanupUnusedCatalogs",
     "configByUri",
     "enablePnp",
     "extraBinPaths",
@@ -123,6 +119,41 @@ const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &[
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
     &[("confirmModulesPurge", "pnpm v11"), ("projectScopedOptionalPeers", "pnpm v12")];
 
+/// Without `entries`, a `catalog` key named `unused` is a package.
+const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
+
+/// Settings pnpm still reads but will stop reading, each with what to do
+/// instead. When the reading code goes, the entry moves to
+/// [`REMOVED_SETTINGS`].
+const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
+    ("catalogPrune", CATALOG_PRUNE_ADVICE),
+    ("dedupePeerDependents", "remove it"),
+    ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
+    ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
+    ("namedRegistries", r#"use "prefix" in "registries""#),
+    ("peerDependencyRules", r#"use "overrides" with ":peer""#),
+    (
+        "warnUnusedOverrides",
+        r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
+    ),
+];
+
+/// pnpm 12 settings this pnpm does not read, each with what to do instead.
+const REMOVED_SETTINGS: &[(&str, &str)] = &[
+    ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
+    ("auditLevel", r#"use "audit.level""#),
+    ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
+    ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
+    ("nodePackageMapType", r#"use "nodePackageMap.type""#),
+    ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
+    (
+        "sideEffectsCacheReadonly",
+        r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
+    ),
+    ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
+];
+
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde
 /// serialization so the set cannot drift from the struct.
 fn settings_field_keys() -> &'static HashSet<String> {
@@ -168,6 +199,16 @@ pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
 }
 
+/// What to do instead of setting `key`, given in camelCase, if it is
+/// deprecated.
+#[must_use]
+pub fn deprecated_setting_advice(key: &str) -> Option<&'static str> {
+    DEPRECATED_SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == key)
+        .map(|(_, advice)| *advice)
+}
+
 /// Render an unrecognized key for a warning or error, appending the closest
 /// known setting name when one is close enough to look like a typo.
 ///
@@ -181,6 +222,12 @@ pub fn annotate_unknown_setting(key: &str) -> String {
         .find(|(setting, _)| *setting == camel)
     {
         return format!(r#""{key}" (a {version} setting)"#);
+    }
+    if let Some((_, advice)) = REMOVED_SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == camel)
+    {
+        return format!(r#""{key}" (a pnpm v12 setting, {advice})"#);
     }
     match did_you_mean(&camel, known_setting_keys_sorted().iter().map(String::as_str)) {
         Some(suggestion) => format!(r#""{key}" (did you mean "{suggestion}"?)"#),

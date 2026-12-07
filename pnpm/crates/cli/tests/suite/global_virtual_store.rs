@@ -90,15 +90,15 @@ fn pkg_in_slot(hash_dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Rewrite `pnpm-workspace.yaml` as the harness's `storeDir` / `cacheDir`
-/// plus `enableGlobalVirtualStore: true` and `extra_yaml`.
+/// plus `virtualStoreType: global` and `extra_yaml`.
 ///
 /// [`enable_gvs_in_workspace_yaml`] asserts it is flipping the harness's
-/// `enableGlobalVirtualStore: false` line, so it can only be called once.
+/// `virtualStoreType: project` line, so it can only be called once.
 /// These tests re-set `allowBuilds` between installs, so they need a form
 /// that is idempotent.
 fn set_gvs_workspace_yaml(workspace: &Path, extra_yaml: &str) {
     let mut yaml = harness_store_and_cache_yaml(workspace);
-    yaml.push_str("enableGlobalVirtualStore: true\n");
+    yaml.push_str("virtualStoreType: global\n");
     yaml.push_str(extra_yaml);
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write pnpm-workspace.yaml");
 }

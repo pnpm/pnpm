@@ -162,7 +162,7 @@ impl UpdateDepSpecs {
 
 impl UpdateSaveArgs {
     /// `--changeset` or `--no-changeset`, falling back to
-    /// `updateConfig.changeset`.
+    /// `update.changeset`.
     pub(super) fn generates_changeset(&self, config: &Config) -> bool {
         if self.changeset {
             true

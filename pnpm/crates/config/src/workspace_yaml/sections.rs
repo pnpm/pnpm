@@ -366,18 +366,15 @@ impl<'de, Value: serde::de::DeserializeOwned> Deserialize<'de> for ForEveryPacka
     }
 }
 
-/// `audit` entry: settings that tune `pnpm audit`. Supersedes the
-/// deprecated top-level `auditLevel` and the `auditConfig` entry.
+/// `audit` entry: settings that tune `pnpm audit`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AuditSettings {
     /// Minimum vulnerability severity `pnpm audit` reports on.
-    /// Supersedes the deprecated top-level `auditLevel`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level: Option<AuditLevel>,
 
-    /// GHSA IDs `pnpm audit` ignores. Supersedes the deprecated
-    /// [`AuditConfig::ignore_ghsas`](crate::setting_types::AuditConfig::ignore_ghsas).
+    /// GHSA IDs `pnpm audit` ignores.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore: Option<Vec<String>>,
 
@@ -390,14 +387,12 @@ pub struct AuditSettings {
 }
 
 /// `update` entry: settings that tune `pnpm update` (and `pnpm
-/// outdated`, which previews it). Supersedes the deprecated
-/// `updateConfig`.
+/// outdated`, which previews it).
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateSettings {
     /// `ignoreDeps`: dependency-name patterns `pnpm update` and `pnpm
-    /// outdated` skip. Glob/negation patterns. Equivalent to the
-    /// deprecated [`UpdateConfig::ignore_dependencies`].
+    /// outdated` skip. Glob/negation patterns.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore_deps: Option<Vec<String>>,
 
@@ -566,10 +561,8 @@ fn json_i32(value: &serde_json::Value) -> Option<i32> {
         .and_then(Result::ok)
 }
 
-/// `updateConfig` entry: settings that tune `pnpm update`.
-///
-/// Deprecated in favor of [`UpdateSettings`], kept for backward
-/// compatibility until the next major version.
+/// The resolved [`UpdateSettings`], as [`Config::update_config`](crate::Config::update_config)
+/// holds them.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateConfig {

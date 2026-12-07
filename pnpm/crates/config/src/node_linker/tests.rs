@@ -304,7 +304,7 @@ fn switching_loaded_linker_restores_global_virtual_store_and_keeps_modules_dir()
         };
         if explicit {
             config.explicit_settings.insert("modulesDir".into(), json!("custom-modules"));
-            config.explicit_settings.insert("enableGlobalVirtualStore".into(), json!(true));
+            config.explicit_settings.insert("virtualStoreType".into(), json!("global"));
         }
         config.node_linker = NodeLinker::Loaded;
         config.apply_global_virtual_store_derivation(false, false);

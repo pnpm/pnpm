@@ -151,7 +151,7 @@ fn assert_workspace_links_above_root_resolve(workspace_depth: &str, node_linker:
         workspace.join("pnpm-workspace.yaml"),
         format!(
             "packages: ['{pattern}']\nnodeLinker: {node_linker}\noffline: true\n\
-             enableGlobalVirtualStore: false\n",
+             virtualStoreType: project\n",
         ),
     )
     .unwrap();

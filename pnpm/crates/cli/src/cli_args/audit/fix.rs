@@ -61,7 +61,7 @@ use update::advisory_choices;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and
-/// not suppressed by `auditConfig.ignoreGhsas`. Mirrors pnpm's
+/// not suppressed by `audit.ignore`. Mirrors pnpm's
 /// `filterAdvisoriesForFix`.
 pub(crate) fn filter_advisories_for_fix(
     report: &AuditReport,
@@ -86,7 +86,7 @@ pub(crate) fn filter_advisories_for_fix(
         .collect()
 }
 
-/// `auditConfig.ignoreGhsas` entries split by whether their GHSA id still
+/// `audit.ignore` entries split by whether their GHSA id still
 /// appears in the audit report.
 pub(crate) struct PruneIgnoredGhsasResult {
     pub(crate) pruned: Vec<String>,
@@ -407,11 +407,11 @@ pub(crate) fn write_age_excludes(
 pub(crate) struct IgnoredVulnerabilities {
     /// The user-facing summary of the newly ignored GHSA ids.
     pub summary: String,
-    /// The merged `auditConfig.ignoreGhsas` list that was written.
+    /// The `audit.ignore` list now saved.
     pub ignore_ghsas: Vec<String>,
 }
 
-/// Merge the requested ignores into `auditConfig.ignoreGhsas` and persist
+/// Merge the requested ignores into `audit.ignore` and persist
 /// them. Mirrors pnpm's `ignore()`:
 /// `--ignore-unfixable` adds every advisory with no inferable fix (erroring
 /// when one lacks a GHSA id); otherwise the `--ignore` GHSA ids are added.
@@ -446,13 +446,12 @@ pub(crate) fn ignore_vulnerabilities(
         }
     }
 
-    pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &ordered)
+    let saved = pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &ordered)
         .map_err(|err| {
-            miette::Report::new(err)
-                .wrap_err("write auditConfig.ignoreGhsas to pnpm-workspace.yaml")
+            miette::Report::new(err).wrap_err("write audit.ignore to pnpm-workspace.yaml")
         })?;
 
-    Ok(IgnoredVulnerabilities { summary: ignored_summary(&new_ignores), ignore_ghsas: ordered })
+    Ok(IgnoredVulnerabilities { summary: ignored_summary(&new_ignores), ignore_ghsas: saved })
 }
 
 fn ignored_summary(new_ignores: &[String]) -> String {

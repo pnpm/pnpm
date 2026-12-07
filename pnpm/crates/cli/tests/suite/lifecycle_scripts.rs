@@ -3,7 +3,7 @@ use crate::_utils;
 /// Helpers for editing the `pnpm-workspace.yaml` that
 /// [`CommandTempCwd::add_mocked_registry`] wrote. Both edit in place
 /// rather than replacing the file: the harness's `storeDir`, `cacheDir`,
-/// and `enableGlobalVirtualStore: false` keys have to survive, or the
+/// and `virtualStoreType: project` keys have to survive, or the
 /// test installs into the real store and the global virtual store moves
 /// every package out of `node_modules/.pnpm`.
 mod workspace_yaml;

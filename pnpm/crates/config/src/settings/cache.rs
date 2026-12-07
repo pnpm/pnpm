@@ -155,31 +155,17 @@ impl Config {
         self.side_effects_cache_write_setting = None;
     }
 
-    /// Whether the install should consult the side-effects cache
-    /// (`sideEffectsCacheRead = sideEffectsCache ?? sideEffectsCacheReadonly`).
-    ///
-    /// Pacquet collapses pnpm's tri-state (`undefined`/`true`/`false`)
-    /// into two booleans: the cache is read when either flag is on, so
-    /// users who only want the READ side can set
-    /// `sideEffectsCacheReadonly: true` with `sideEffectsCache: false`
-    /// and get a read-only view.
+    /// Whether the install should consult the side-effects cache:
+    /// `sideEffectsCache.read`, or the boolean `sideEffectsCache`.
     pub fn side_effects_cache_read(&self) -> bool {
-        self.side_effects_cache_read_setting.unwrap_or(
-            self.side_effects_cache || self.side_effects_cache_readonly,
-        )
+        self.side_effects_cache_read_setting.unwrap_or(self.side_effects_cache)
     }
 
-    /// Whether the install is allowed to populate the side-effects
-    /// cache after a successful postinstall
-    /// (`sideEffectsCacheWrite = sideEffectsCache`), with the additional
-    /// constraint that the explicit `sideEffectsCacheReadonly: true`
-    /// always wins, a `??` would let `readonly` slip through when both
-    /// flags are explicitly set, but `readonly` as a flag name only makes
-    /// sense if it really does block writes.
+    /// Whether the install may populate the side-effects cache after a
+    /// successful postinstall: `sideEffectsCache.write`, or the boolean
+    /// `sideEffectsCache`.
     pub fn side_effects_cache_write(&self) -> bool {
-        self.side_effects_cache_write_setting.unwrap_or(
-            self.side_effects_cache && !self.side_effects_cache_readonly,
-        )
+        self.side_effects_cache_write_setting.unwrap_or(self.side_effects_cache)
     }
 }
 

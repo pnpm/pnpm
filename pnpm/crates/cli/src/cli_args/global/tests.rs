@@ -853,3 +853,28 @@ fn has_pnpm_cli_dependency_detects_exact_npm_spec_and_malformed_union() {
     };
     assert!(has_pnpm_cli_dependency(&aliased_malformed_union));
 }
+
+#[test]
+fn a_loaded_group_config_uses_the_global_virtual_store_under_an_explicit_project_store() {
+    let dir = TempDir::new().expect("temp dir");
+    let mut base = Config::new();
+    base.node_linker = pnpm_config::NodeLinker::Loaded;
+    base.explicit_settings.insert("virtualStoreType".to_string(), serde_json::json!("project"));
+
+    let config =
+        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+
+    assert!(config.enable_global_virtual_store);
+}
+
+#[test]
+fn an_explicit_project_store_keeps_a_group_off_the_global_virtual_store() {
+    let dir = TempDir::new().expect("temp dir");
+    let mut base = Config::new();
+    base.explicit_settings.insert("virtualStoreType".to_string(), serde_json::json!("project"));
+
+    let config =
+        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+
+    assert!(!config.enable_global_virtual_store);
+}

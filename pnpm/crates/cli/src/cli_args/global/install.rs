@@ -37,6 +37,7 @@ use crate::cli_args::permissions::prompt_approve_install_permissions;
 use pnpm_config::{
     GetHomeDir,
     Host,
+    NodeLinker,
 };
 
 /// The pnpm home a global group installs into.
@@ -420,13 +421,11 @@ pub(crate) fn global_group_config(
     Ok(cfg)
 }
 
-/// Global groups use the global virtual store unless `virtualStoreType` (or
-/// `enableGlobalVirtualStore`) is set explicitly.
+/// Global groups use the global virtual store unless `virtualStoreType` is set
+/// explicitly. `nodeLinker: loaded` always uses it, as a project install does.
 fn use_global_virtual_store_by_default(cfg: &mut Config) {
-    cfg.enable_global_virtual_store = cfg.explicit_settings
-        .get("enableGlobalVirtualStore")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(true);
+    cfg.enable_global_virtual_store = cfg.node_linker == NodeLinker::Loaded
+        || cfg.explicit_global_virtual_store().unwrap_or(true);
     if cfg.enable_global_virtual_store {
         let virtual_store_dir_explicit = cfg.explicit_settings.contains_key("virtualStoreDir");
         let global_virtual_store_dir_explicit =

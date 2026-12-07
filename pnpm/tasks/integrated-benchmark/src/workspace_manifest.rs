@@ -64,12 +64,13 @@ pub struct MinimalWorkspaceManifest {
     pub packages: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dedupe_injected_deps: Option<bool>,
-    /// The `enableGlobalVirtualStore` setting. Effective default is
-    /// `true`, so the benchmark fixture pins this to `false` to preserve
-    /// the project-local `<project>/node_modules/.pnpm` baseline layout
-    /// rather than writing slots under `<storeDir>/links/<scope>/<name>/<version>/<hash>`.
+    /// The `virtualStoreType` setting, `project` or `global`. Effective
+    /// default is `global`, so the benchmark fixture pins this to
+    /// `project` to preserve the project-local
+    /// `<project>/node_modules/.pnpm` baseline layout rather than writing
+    /// slots under `<storeDir>/links/<scope>/<name>/<version>/<hash>`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub enable_global_virtual_store: Option<bool>,
+    pub virtual_store_type: Option<String>,
     /// The `enableModulesDir` setting. `false` makes an install resolve,
     /// write the lockfile and fetch into the store without creating
     /// `node_modules`; the store-only scenario measures that path.

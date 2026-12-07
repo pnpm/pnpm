@@ -186,8 +186,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [nodeLinker.excluded](./settings/node-modules.md#nodelinkerexcluded)
 * [nodePackageMap.mode](./settings/node-modules.md#nodepackagemapmode)
 * [nodePackageMap.type](./settings/node-modules.md#nodepackagemaptype)
-* [nodeExperimentalPackageMap](./settings/node-modules.md#nodeexperimentalpackagemap)
-* [nodePackageMapType](./settings/node-modules.md#nodepackagemaptype-1)
 * [symlink](./settings/node-modules.md#symlink)
 * [enableModulesDir](./settings/node-modules.md#enablemodulesdir)
 * [virtualStoreDir](./settings/node-modules.md#virtualstoredir)
@@ -197,7 +195,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [modulesCacheMaxAge](./settings/node-modules.md#modulescachemaxage)
 * [dlxCacheMaxAge](./settings/node-modules.md#dlxcachemaxage)
 * [virtualStoreType](./settings/node-modules.md#virtualstoretype)
-* [enableGlobalVirtualStore](./settings/node-modules.md#enableglobalvirtualstore)
 * [globalVirtualStoreDir](./settings/node-modules.md#globalvirtualstoredir)
 
 ### Dependency hoisting settings
@@ -317,7 +314,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [ignoreScripts](./settings/build.md#ignorescripts)
 * [childConcurrency](./settings/build.md#childconcurrency)
 * [sideEffectsCache](./settings/build.md#sideeffectscache)
-* [sideEffectsCacheReadonly](./settings/build.md#sideeffectscachereadonly)
 * [sideEffectsCache.remote](./settings/build.md#sideeffectscacheremote)
 * [sideEffectsCache.exclude](./settings/build.md#sideeffectscacheexclude)
 * [sideEffectsCache.key](./settings/build.md#sideeffectscachekey)
@@ -365,7 +361,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [preferSymlinkedExecutables](./settings/other.md#prefersymlinkedexecutables)
 * [ignoreCompatibilityDb](./settings/other.md#ignorecompatibilitydb)
 * [resolutionMode](./settings/other.md#resolutionmode)
-* [registrySupportsTimeField](./settings/other.md#registrysupportstimefield)
 * [extendNodePath](./settings/other.md#extendnodepath)
   * [Why this is needed](./settings/other.md#why-this-is-needed)
   * [When to disable](./settings/other.md#when-to-disable)

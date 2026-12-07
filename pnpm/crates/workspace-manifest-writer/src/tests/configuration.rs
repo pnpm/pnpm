@@ -86,27 +86,25 @@ fn patched_dependency_removes_manifest_when_last_setting_is_removed() {
     assert!(!path.exists(), "empty pnpm-workspace.yaml should be removed");
 }
 
+/// pnpm 13 does not read `auditConfig`, so a new list is the canonical one.
 #[test]
-fn audit_config_block_is_created() {
+fn audit_block_is_created() {
     let out = run_ignore_ghsas(None, &["GHSA-aaaa-bbbb-cccc"]).expect("written");
-    assert_eq!(out, "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n");
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n");
 }
 
 #[test]
-fn audit_config_block_with_multiple_ghsas() {
+fn audit_block_with_multiple_ghsas() {
     let out =
         run_ignore_ghsas(None, &["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"]).expect("written");
-    assert_eq!(
-        out,
-        "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n",
-    );
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\n");
 }
 
 #[test]
-fn ignore_ghsas_adds_key_to_existing_audit_config() {
-    let original = "auditConfig:\n  other: keep\n";
+fn ignore_ghsas_adds_key_to_existing_audit_block() {
+    let original = "audit:\n  level: high\n";
     let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc"]).expect("written");
-    assert_eq!(out, "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n  other: keep\n");
+    assert_eq!(out, "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n  level: high\n");
 }
 
 #[test]
@@ -117,17 +115,21 @@ fn ignore_ghsas_empty_preserves_sibling_audit_config_keys() {
 }
 
 #[test]
-fn ignore_ghsas_edits_an_inline_flow_audit_config() {
+fn ignore_ghsas_move_out_of_an_inline_flow_audit_config() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
     fs::write(&path, "auditConfig: { other: keep, ignoreGhsas: [GHSA-aaaa-bbbb-cccc] }\n")
         .expect("seed");
 
-    crate::set_audit_ignore_ghsas(dir.path(), &["GHSA-dddd-eeee-ffff".to_string()])
+    let saved = crate::set_audit_ignore_ghsas(dir.path(), &["GHSA-dddd-eeee-ffff".to_string()])
         .expect("set_audit_ignore_ghsas succeeds");
+    assert_eq!(saved, ["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"]);
 
     let after = fs::read_to_string(&path).expect("read manifest");
-    assert_eq!(after, "auditConfig: { other: keep, ignoreGhsas: [ GHSA-dddd-eeee-ffff ] }\n");
+    assert_eq!(
+        after,
+        "audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n    - GHSA-dddd-eeee-ffff\nauditConfig: { other: keep }\n",
+    );
 }
 
 #[test]

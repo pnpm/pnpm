@@ -267,7 +267,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("registry", NotAnInput("switching the default registry is a switch between mirrors of one registry")),
     ("registry_creds_by_uri", NotAnInput(AUTH)),
     ("registry_options_by_url", NotAnInput(NETWORK)),
-    ("registry_supports_time_field", NotAnInput(RESOLUTION_ONLY)),
     ("remote_cache", NotAnInput(STORE_INTERNALS)),
     ("remote_side_effects_cache", NotAnInput(STORE_INTERNALS)),
     ("reporter", NotAnInput(CLI_ONLY)),
@@ -293,7 +292,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("side_effects_cache_exclude", Recorded { key: "sideEffectsCache.exclude", change: |config| config.side_effects_cache_exclude = Some(vec!["foo".into()]) }),
     ("side_effects_cache_key", Recorded { key: "sideEffectsCache.key.excludeNodeVersion", change: |config| config.side_effects_cache_key = Some(pnpm_config::SideEffectsCacheKeySettings { env: None, exclude_node_version: Some(pnpm_config::ForEveryPackage(true)) }) }),
     ("side_effects_cache_read_setting", NotAnInput(STORE_INTERNALS)),
-    ("side_effects_cache_readonly", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_write_setting", NotAnInput(STORE_INTERNALS)),
     ("skills_dirs", Recorded { key: "skills.dirs", change: |config| config.skills_dirs = Some(vec!["foo".into()]) }),
     ("skip_manifest_obfuscation", NotAnInput(OTHER_COMMAND)),
@@ -434,4 +432,12 @@ fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'stati
         },
         &[],
     )
+}
+
+#[test]
+fn an_absent_and_an_empty_ignored_optional_list_match() {
+    let recorded = Config { ignored_optional_dependencies: None, ..Config::default() };
+    let state = recorded_state(&recorded);
+    let live = Config { ignored_optional_dependencies: Some(Vec::new()), ..Config::default() };
+    assert_eq!(install_gate_drift(&state, &live), None);
 }

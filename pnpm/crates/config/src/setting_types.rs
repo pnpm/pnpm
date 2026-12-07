@@ -104,16 +104,9 @@ pub enum VirtualStoreType {
 }
 
 impl VirtualStoreType {
-    /// The `enableGlobalVirtualStore` spelling of this setting.
     #[must_use]
     pub fn is_global(self) -> bool {
         matches!(self, VirtualStoreType::Global)
-    }
-
-    /// The type a given `enableGlobalVirtualStore` value selects.
-    #[must_use]
-    pub fn from_enable_global(enable_global: bool) -> Self {
-        if enable_global { VirtualStoreType::Global } else { VirtualStoreType::Project }
     }
 }
 
@@ -151,12 +144,6 @@ pub enum NodePackageMapMode {
 }
 
 impl NodePackageMapMode {
-    /// The mode the deprecated boolean `nodeExperimentalPackageMap` selects.
-    #[must_use]
-    pub fn from_experimental_flag(enabled: bool) -> Self {
-        if enabled { Self::Load } else { Self::Off }
-    }
-
     #[must_use]
     pub fn writes(self) -> bool {
         !matches!(self, Self::Off)
@@ -351,7 +338,7 @@ pub enum AuditLevel {
     Critical,
 }
 
-/// `auditConfig` from `pnpm-workspace.yaml`.
+/// The GHSA IDs `pnpm audit` ignores, from `audit.ignore`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AuditConfig {

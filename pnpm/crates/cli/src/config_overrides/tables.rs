@@ -34,9 +34,6 @@ impl ConfigOverrides {
             }
             "shamefully-hoist" => self.shamefully_hoist = parse_bool(value),
             "side-effects-cache" => self.side_effects_cache = parse_bool(value),
-            "side-effects-cache-readonly" => {
-                self.side_effects_cache_readonly = parse_bool(value);
-            }
             "strict-peer-dependencies" => self.strict_peer_dependencies = parse_bool(value),
             "verify-store-integrity" => self.verify_store_integrity = parse_bool(value),
             "virtual-store-only" => self.virtual_store_only = parse_bool(value),
@@ -74,9 +71,6 @@ impl ConfigOverrides {
             "embed-readme" => self.embed_readme = parse_bool(value),
             "ignore-workspace-root-check" => {
                 self.ignore_workspace_root_check = parse_bool(value);
-            }
-            "node-experimental-package-map" => {
-                self.node_experimental_package_map = parse_bool(value);
             }
             "pending" => self.pending = parse_bool(value),
             "progress" => self.progress = parse_bool(value),

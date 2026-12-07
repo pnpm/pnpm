@@ -206,7 +206,7 @@ fn prepare_cell(
 }
 
 /// Pin the store and cache inside the cell so pnpm and pacquet never share a
-/// store, and so every cell starts cold. `enableGlobalVirtualStore` is
+/// store, and so every cell starts cold. `virtualStoreType` is
 /// written explicitly so the layout axis means the same thing for both
 /// binaries no matter what either one defaults it to.
 ///
@@ -219,8 +219,8 @@ fn write_workspace_yaml(cell_dir: &Path, project_dir: &Path, layout: Layout) -> 
     let store_dir = cell_dir.join("store");
     let cache_dir = cell_dir.join("cache");
     let contents = format!(
-        "enableGlobalVirtualStore: {}\ndangerouslyAllowAllBuilds: true\nstoreDir: {}\ncacheDir: {}\n",
-        layout.enable_global_virtual_store(),
+        "virtualStoreType: {}\ndangerouslyAllowAllBuilds: true\nstoreDir: {}\ncacheDir: {}\n",
+        layout.virtual_store_type(),
         store_dir.display(),
         cache_dir.display(),
     );
