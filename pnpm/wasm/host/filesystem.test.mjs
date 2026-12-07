@@ -607,3 +607,40 @@ test('a descriptor renumbered onto a standard stream keeps its runtime file type
   assert.equal(child.status, 0, child.stderr)
   assert.equal(child.stdout, '3')
 })
+
+function writeStandardStreamProbe (directory, prelude = '') {
+  const probe = path.join(directory, 'probe.mjs')
+  fs.writeFileSync(probe, `
+    import fs from 'node:fs'
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1' }, memory)
+    wasi.initialize({ exports: { memory } })
+    ${prelude}
+    const view = new DataView(memory.buffer)
+    const result = wasi.wasiImport.fd_fdstat_get(1, 64)
+    fs.writeSync(2, 'fdstat:' + JSON.stringify({ result, type: view.getUint8(64) }) + ':fdstat')
+  `)
+  return probe
+}
+
+test('a standard stream on a terminal keeps the runtime terminal type', { skip: process.platform !== 'linux' || spawnSync('script', ['--version']).status !== 0 }, context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = writeStandardStreamProbe(directory)
+  const command = `${JSON.stringify(process.execPath)} ${JSON.stringify(probe)}`
+  const child = spawnSync('script', ['-qec', command, '/dev/null'], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  assert.equal(child.status, 0, child.stderr)
+  const report = child.stdout.slice(child.stdout.indexOf('fdstat:') + 7, child.stdout.indexOf(':fdstat'))
+  assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
+})
+
+test('a standard stream that cannot be inspected keeps the runtime result', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = writeStandardStreamProbe(directory, 'fs.closeSync(1)')
+  const child = spawnSync(process.execPath, [probe], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  assert.equal(child.status, 0, child.stderr)
+  const report = child.stderr.slice(child.stderr.indexOf('fdstat:') + 7, child.stderr.indexOf(':fdstat'))
+  assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
+})
