@@ -283,7 +283,7 @@ fn catalog_references_follow_the_selected_dependency_groups() {
     assert_eq!(references(&[DependencyGroup::Dev]), [("foo".to_string(), "dev".to_string())]);
     assert_eq!(
         references(&[DependencyGroup::Dev, DependencyGroup::Prod]),
-        [("foo".to_string(), "prod".to_string())]
+        [("foo".to_string(), "prod".to_string())],
     );
     assert_eq!(
         references(&[DependencyGroup::Prod, DependencyGroup::Optional]),

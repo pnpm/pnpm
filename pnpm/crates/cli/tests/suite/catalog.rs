@@ -1799,7 +1799,7 @@ fn add_saves_in_the_catalog_selected_by_the_nested_setting() {
     assert_eq!(yaml["catalogs"]["tools"][FOO], "1.0.0");
 }
 
-fn write_project(workspace: &Path, name: &str, dependencies: serde_json::Value) {
+fn write_project(workspace: &Path, name: &str, dependencies: &serde_json::Value) {
     let project = workspace.join("packages").join(name);
     fs::create_dir_all(&project).expect("create the package dir");
     fs::write(
@@ -1822,7 +1822,7 @@ fn lock_catalog_range_below_a_newer_locked_version(workspace: &Path, registry_ya
     write_project(
         workspace,
         "a",
-        serde_json::json!({ FOO: "catalog:", "@pnpm.e2e/has-foo-100.1.0-dep-1": "1.0.0" }),
+        &serde_json::json!({ FOO: "catalog:", "@pnpm.e2e/has-foo-100.1.0-dep-1": "1.0.0" }),
     );
     run_ok(workspace, &["install", "--lockfile-only"]);
 
@@ -1835,7 +1835,7 @@ fn lock_catalog_range_below_a_newer_locked_version(workspace: &Path, registry_ya
     assert_eq!(specifier, "^100.0.0");
     assert!(version.ends_with("100.0.0"), "the catalog snapshot locks {version}");
 
-    write_project(workspace, "b", serde_json::json!({ FOO: "catalog:" }));
+    write_project(workspace, "b", &serde_json::json!({ FOO: "catalog:" }));
 }
 
 fn assert_catalog_consumers_agree(workspace: &Path, version: &str) {
@@ -1907,7 +1907,7 @@ fn catalog_snapshot_version_outside_its_range_is_not_reused() {
     write_project(
         &workspace,
         "a",
-        serde_json::json!({ FOO: "catalog:", "@pnpm.e2e/has-foo-100.1.0-dep-1": "1.0.0" }),
+        &serde_json::json!({ FOO: "catalog:", "@pnpm.e2e/has-foo-100.1.0-dep-1": "1.0.0" }),
     );
     run_ok(&workspace, &["install", "--lockfile-only"]);
     let (specifier, locked) = catalog_snapshot(&workspace, FOO);
@@ -1921,7 +1921,7 @@ fn catalog_snapshot_version_outside_its_range_is_not_reused() {
     fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write pnpm-lock.yaml");
     assert_eq!(catalog_snapshot(&workspace, FOO).1, "100.1.0");
 
-    write_project(&workspace, "b", serde_json::json!({ FOO: "catalog:" }));
+    write_project(&workspace, "b", &serde_json::json!({ FOO: "catalog:" }));
     run_ok(&workspace, &["install", "--lockfile-only"]);
 
     assert_eq!(importer_dep_version(&workspace, "packages/a", FOO), locked);
