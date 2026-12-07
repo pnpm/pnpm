@@ -162,16 +162,9 @@ overrides:
     example-tool: ^2.0.0
 ```
 
-`overrides.unused` accepts `warn` (the default) or `ignore`. The warning follows the same rules as `warnUnusedOverrides`. When a file sets both, `overrides.unused` wins.
+<a id="warnunusedoverrides"></a>
 
-### warnUnusedOverrides
-
-Deprecated: use [`overrides.unused`](#overridesrules-and-overridesunused) instead, with the selectors under `overrides.rules`. `warnUnusedOverrides: true` is `overrides.unused: warn`, and `false` is `overrides.unused: ignore`.
-
-* Default: **true**
-* Type: **Boolean**
-
-When `true`, an install that resolves the whole dependency graph warns about every entry in [`overrides`](#overrides) that matched no dependency, in one line such as `2 overrides matched no dependency: foo, parent>child`.
+`overrides.unused` accepts `warn` (the default) or `ignore`. With `warn`, an install that resolves the whole dependency graph warns about every entry in [`overrides`](#overrides) that matched no dependency, in one line such as `2 overrides matched no dependency: foo, parent>child`.
 
 Only the entries that `pnpm-workspace.yaml` or a local file it includes declares are reported. Entries a config dependency or an `updateConfig` hook adds are not. Convergence overrides are not reported either, since pnpm warns about them when they go stale, and neither are removal overrides (`"-"`), which leave nothing to match against.
 

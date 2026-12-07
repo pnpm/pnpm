@@ -5,9 +5,12 @@
 //! and restored when the document is written.
 
 use indexmap::IndexMap;
+use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
 use pnpm_workspace::map_settings::{
+    CatalogPolicy,
     DefaultCatalog,
     MapSetting,
+    NamedCatalog,
     Rules,
 };
 use serde::Deserialize;
@@ -16,7 +19,10 @@ use serde_saphyr::granit_parser::{
     StrInput,
     TokenType,
 };
-use std::collections::HashSet;
+use std::collections::{
+    BTreeSet,
+    HashSet,
+};
 
 /// The `catalog:` / `catalogs:` slice of a `pnpm-workspace.yaml`, decoded
 /// twice over the same source: once for the ordered top-level key list, once
@@ -113,6 +119,50 @@ pub(crate) struct CatalogEntries {
     pub(crate) default: Option<IndexMap<String, String>>,
     /// `catalogs:` map of named catalogs (may include `default`).
     pub(crate) named: Option<IndexMap<String, IndexMap<String, String>>>,
+    /// The named catalogs written with their packages under `entries`.
+    pub(crate) structured: HashSet<String>,
+    /// The catalogs whose `unused` policy is `prune`, by catalog name.
+    pub(crate) pruned: BTreeSet<String>,
+}
+
+impl CatalogEntries {
+    fn from_data(
+        default: Option<DefaultCatalog<IndexMap<String, String>>>,
+        named: Option<IndexMap<String, NamedCatalog<IndexMap<String, String>>>>,
+    ) -> Self {
+        let mut entries = Self::default();
+        if let Some(default) = default {
+            if default.prunes_unused() {
+                entries.pruned.insert(DEFAULT_CATALOG_NAME.to_string());
+            }
+            entries.default = Some(default.into_entries());
+        }
+        entries.named = named.map(|named| {
+            named
+                .into_iter()
+                .map(|(name, catalog)| {
+                    if catalog.prunes_unused() {
+                        entries.pruned.insert(name.clone());
+                    }
+                    if catalog.section().is_some() {
+                        entries.structured.insert(name.clone());
+                    }
+                    (name, catalog.into_entries())
+                })
+                .collect()
+        });
+        entries
+    }
+
+    /// The key path of the mapping holding the packages of the named catalog
+    /// `name`.
+    pub(crate) fn named_path<'a>(&self, name: &'a str) -> Vec<&'a str> {
+        if self.structured.contains(name) {
+            vec!["catalogs", name, "entries"]
+        } else {
+            vec!["catalogs", name]
+        }
+    }
 }
 
 #[derive(Default)]
@@ -145,8 +195,8 @@ struct CatalogData {
     permissions: Option<Rules<IndexMap<String, pnpm_config::PackagePermissions>>>,
     #[serde(default, rename = "globalPackagesConfig")]
     global_packages_config: Option<GlobalPackageSettings>,
-    #[serde(default)]
-    catalogs: Option<IndexMap<String, IndexMap<String, String>>>,
+    #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalogs")]
+    catalogs: Option<IndexMap<String, NamedCatalog<IndexMap<String, String>>>>,
     #[serde(default, rename = "configDependencies")]
     config_dependencies: Option<IndexMap<String, ConfigDepValue>>,
     #[serde(default, rename = "allowBuilds")]
@@ -250,10 +300,7 @@ impl Manifest {
             overrides,
             non_scalar_overrides,
             document: ManifestDocument::from_source(text, sections, has_bom)?,
-            catalogs: crate::model::CatalogEntries {
-                default: data.catalog.map(DefaultCatalog::into_entries),
-                named: data.catalogs,
-            },
+            catalogs: CatalogEntries::from_data(data.catalog, data.catalogs),
             exceptions: crate::model::SecurityExceptions {
                 legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
                 audit: data.audit.and_then(|audit| audit.ignore),

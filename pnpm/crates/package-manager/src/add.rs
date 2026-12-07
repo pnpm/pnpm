@@ -129,7 +129,7 @@ pub enum AddError {
     CatalogVersionMismatch(#[error(source)] CatalogVersionMismatchError),
 
     /// Writing the auto-cataloged entry back to `pnpm-workspace.yaml`
-    /// (or the `catalog.unused: prune` pass it runs) failed.
+    /// (or the `unused: prune` pass it runs) failed.
     #[diagnostic(transparent)]
     WriteWorkspaceManifest(#[error(source)] WriteWorkspaceCatalogsError),
 

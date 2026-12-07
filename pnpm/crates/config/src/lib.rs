@@ -401,7 +401,7 @@ fn collect_explicit_settings(
     settings: &WorkspaceSettings,
 ) {
     insert_set_fields(target, settings);
-    settings.mirror_map_policies(target);
+    settings.mirror_catalog_options(target);
     if let Some(node_linker) = &settings.node_linker {
         node_linker.mirror_flat_aliases(target);
     }

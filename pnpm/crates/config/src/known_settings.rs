@@ -70,7 +70,6 @@ const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
     "authConfig",
     "autoConfirmAllPrompts",
     "bin",
-    "catalogPrune",
     "configByUri",
     "enablePnp",
     "extraBinPaths",
@@ -118,28 +117,25 @@ const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &[
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
     &[("confirmModulesPurge", "pnpm v11"), ("projectScopedOptionalPeers", "pnpm v12")];
 
-/// Without `entries`, a `catalog` key named `unused` is a package.
-const CATALOG_PRUNE_ADVICE: &str = r#"use "catalog.unused" ("prune" for true, "ignore" for false) and move the catalog's packages under "catalog.entries""#;
+/// Without `entries`, a catalog key named `unused` is a package.
+const CATALOG_PRUNE_ADVICE: &str =
+    r#"set "unused: prune" in each catalog to prune, with the catalog's packages under "entries""#;
 
 /// Settings pnpm still reads but will stop reading, each with what to do
 /// instead. When the reading code goes, the entry moves to
 /// [`REMOVED_SETTINGS`].
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
-    ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("dedupePeerDependents", "remove it"),
     ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
-    (
-        "warnUnusedOverrides",
-        r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
-    ),
 ];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
+    ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
@@ -151,6 +147,10 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
         r#"remove it, and set "sideEffectsCache.write: false" if it is true"#,
     ),
     ("updateConfig", r#"use "update" and rename "ignoreDependencies" to "ignoreDeps""#),
+    (
+        "warnUnusedOverrides",
+        r#"use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules""#,
+    ),
 ];
 
 /// The camelCase field names of [`WorkspaceSettings`], read off its serde

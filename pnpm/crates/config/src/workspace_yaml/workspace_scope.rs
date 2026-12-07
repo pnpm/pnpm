@@ -116,7 +116,6 @@ define_workspace_only_groups! {
         hoisting_limits,
         external_dependencies,
         catalog_mode,
-        catalog_prune,
         save_types,
         allowed_deprecated_versions,
         update,

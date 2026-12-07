@@ -273,6 +273,9 @@ pub struct WorkspaceSettings {
     pub add_missing_peer_types: Option<bool>,
     pub resolve_peers_from_workspace_root: Option<bool>,
     pub block_exotic_subdeps: Option<bool>,
+    /// Derived from `overrides.unused` when the package maps are flattened.
+    /// No setting of its own.
+    #[serde(skip)]
     pub warn_unused_overrides: Option<bool>,
     pub verify_store_integrity: Option<bool>,
     pub strict_store_pkg_content_check: Option<bool>,
@@ -386,7 +389,10 @@ pub struct WorkspaceSettings {
     #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalog")]
     pub catalog: Option<pnpm_workspace::map_settings::DefaultCatalog<IndexMap<String, String>>>,
     /// See [`Self::packages`].
-    pub catalogs: Option<IndexMap<String, IndexMap<String, String>>>,
+    #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalogs")]
+    pub catalogs: Option<
+        IndexMap<String, pnpm_workspace::map_settings::NamedCatalog<IndexMap<String, String>>>,
+    >,
     /// See [`Self::packages`].
     pub only_built_dependencies: Option<Vec<String>>,
     /// See [`Self::packages`].
@@ -716,8 +722,10 @@ pub struct WorkspaceSettings {
     /// `catalogMode` from `pnpm-workspace.yaml`. See [`CatalogMode`].
     pub catalog_mode: Option<CatalogMode>,
 
-    /// `catalogPrune` from `pnpm-workspace.yaml`. See
+    /// Derived from the catalogs' `unused` policies when the package maps are
+    /// flattened. No setting of its own. See
     /// [`Config::catalog_prune`](crate::settings::Config::catalog_prune).
+    #[serde(skip)]
     pub catalog_prune: Option<bool>,
 
     /// `saveCatalogName` from `pnpm-workspace.yaml`. See

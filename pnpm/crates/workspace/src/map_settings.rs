@@ -61,6 +61,15 @@ pub struct CatalogSettings<Map> {
     pub unused: Option<CatalogCleanup>,
 }
 
+/// A named catalog's entries with the policy for the ones nothing references.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedCatalogSettings<Map> {
+    pub entries: Map,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused: Option<CatalogCleanup>,
+}
+
 /// A package map in its shorthand or structured form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -71,6 +80,7 @@ pub enum MapSetting<Section, Map> {
 
 pub type Rules<Map> = MapSetting<RuleSettings<Map>, Map>;
 pub type DefaultCatalog<Map> = MapSetting<CatalogSettings<Map>, Map>;
+pub type NamedCatalog<Map> = MapSetting<NamedCatalogSettings<Map>, Map>;
 
 impl<Section, Map> MapSetting<Section, Map> {
     pub fn section(&self) -> Option<&Section> {
@@ -120,6 +130,42 @@ impl<Map> DefaultCatalog<Map> {
     }
 }
 
+impl<Map> NamedCatalog<Map> {
+    pub fn entries(&self) -> &Map {
+        match self {
+            Self::Section(section) => &section.entries,
+            Self::Flat(map) => map,
+        }
+    }
+
+    pub fn into_entries(self) -> Map {
+        match self {
+            Self::Section(section) => section.entries,
+            Self::Flat(map) => map,
+        }
+    }
+}
+
+/// Whether a catalog in either form drops the entries nothing references.
+/// A catalog without the policy keeps them.
+pub trait CatalogPolicy {
+    fn prunes_unused(&self) -> bool;
+}
+
+impl<Map> CatalogPolicy for DefaultCatalog<Map> {
+    fn prunes_unused(&self) -> bool {
+        self.section()
+            .is_some_and(|section| section.unused == Some(CatalogCleanup::Prune))
+    }
+}
+
+impl<Map> CatalogPolicy for NamedCatalog<Map> {
+    fn prunes_unused(&self) -> bool {
+        self.section()
+            .is_some_and(|section| section.unused == Some(CatalogCleanup::Prune))
+    }
+}
+
 pub fn catalog_entries<'de, Deser: serde::Deserializer<'de>>(
     deserializer: Deser,
 ) -> Result<Option<pnpm_catalogs_types::Catalog>, Deser::Error> {
@@ -128,6 +174,26 @@ pub fn catalog_entries<'de, Deser: serde::Deserializer<'de>>(
             section
                 .into_entries()
                 .into_iter()
+                .collect()
+        }))
+}
+
+pub fn named_catalog_entries<'de, Deser: serde::Deserializer<'de>>(
+    deserializer: Deser,
+) -> Result<Option<pnpm_catalogs_types::Catalogs>, Deser::Error> {
+    Ok(specifiers::catalogs(deserializer)?
+        .map(|catalogs| {
+            catalogs
+                .into_iter()
+                .map(|(name, catalog)| {
+                    (
+                        name,
+                        catalog
+                            .into_entries()
+                            .into_iter()
+                            .collect(),
+                    )
+                })
                 .collect()
         }))
 }

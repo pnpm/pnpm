@@ -65,6 +65,7 @@ ignoredBuiltDependencies: [core-js]
         settings.catalogs
             .as_ref()
             .and_then(|c| c.get("react17"))
+            .map(pnpm_workspace::map_settings::NamedCatalog::entries)
             .and_then(|c| c.get("react"))
             .map(String::as_str),
         Some("^17.0.0"),
@@ -1140,9 +1141,9 @@ tools:
 }
 
 #[test]
-fn nested_package_maps_override_flat_policy_settings() {
+fn nested_package_maps_set_the_unused_policies() {
     let settings: WorkspaceSettings = serde_saphyr::from_str(
-        "permissions: {rules: {example: {skills: false}}, unused: ignore}\nwarnUnusedOverrides: false\noverrides: {rules: {example: '1'}, unused: warn}\ncatalogPrune: true\ncatalog: {entries: {example: '2'}, unused: ignore}\n",
+        "permissions: {rules: {example: {skills: false}}, unused: ignore}\noverrides: {rules: {example: '1'}, unused: warn}\ncatalog: {entries: {example: '2'}, unused: ignore}\n",
     ).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
@@ -1151,6 +1152,21 @@ fn nested_package_maps_override_flat_policy_settings() {
     assert!(!config.catalog_prune);
     assert!(config.allow_skills.contains_key("example"));
     assert_eq!(config.overrides.unwrap()["example"], "1");
+}
+
+#[test]
+fn any_catalog_with_the_prune_policy_turns_pruning_on() {
+    for (yaml, prunes) in [
+        ("catalog: {example: '1'}\ncatalogs: {legacy: {example: '1'}}\n", false),
+        ("catalogs: {legacy: {entries: {example: '1'}, unused: ignore}}\n", false),
+        ("catalogs: {legacy: {entries: {example: '1'}, unused: prune}}\n", true),
+        ("catalog: {entries: {}, unused: prune}\ncatalogs: {legacy: {example: '1'}}\n", true),
+    ] {
+        let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+        let mut config = Config::default();
+        settings.apply_to(&mut config, Path::new("."));
+        assert_eq!(config.catalog_prune, prunes, "{yaml}");
+    }
 }
 
 #[test]
@@ -1166,18 +1182,17 @@ fn reads_numeric_catalog_and_override_specifiers_in_both_forms() {
 }
 
 #[test]
-fn config_get_reports_the_effective_unused_policy_for_each_spelling() {
-    let nested = "catalogPrune: false\ncatalog: {entries: {}, unused: prune}\npermissions: {rules: {}, unused: ignore}\n";
+fn config_list_reports_each_unused_policy_where_it_is_written() {
+    let nested = "catalog: {entries: {}, unused: prune}\ncatalogs: {legacy: {entries: {}, unused: ignore}}\npermissions: {rules: {}, unused: ignore}\n";
     let mut record = serde_json::Map::new();
     let settings = serde_saphyr::from_str(nested).unwrap();
     crate::collect_explicit_settings(&mut record, &settings);
-    assert_eq!(record["catalogPrune"], true);
+    assert_eq!(record["catalog"]["unused"], "prune");
+    assert_eq!(record["catalogs"]["legacy"]["unused"], "ignore");
+    assert!(record.get("catalogPrune").is_none());
     assert!(record.get("warnUnusedPermissions").is_none());
-    let higher =
-        serde_saphyr::from_str("catalogPrune: false\npermissions: {rules: {}, unused: warn}")
-            .unwrap();
+    let higher = serde_saphyr::from_str("permissions: {rules: {}, unused: warn}").unwrap();
     crate::collect_explicit_settings(&mut record, &higher);
-    assert_eq!(record["catalog"]["unused"], "ignore");
     assert_eq!(record["permissions"]["unused"], "warn");
 }
 

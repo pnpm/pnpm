@@ -39,9 +39,6 @@ impl SettingSlot {
             "catalog.defaultSaveTarget" => {
                 Some(SettingSlot::Setting("saveCatalogName".to_string()))
             }
-            "catalog.unused" => Some(SettingSlot::Setting("catalogPrune".to_string())),
-            "permissions.unused" => Some(SettingSlot::Setting("permissions.unused".to_string())),
-            "overrides.unused" => Some(SettingSlot::Setting("overrides.unused".to_string())),
             _ => match selector.strip_prefix("catalogs.") {
                 Some("") => None,
                 Some(name) => Some(SettingSlot::Catalog(name.to_string())),
@@ -84,7 +81,6 @@ pub fn canonical_setting_name(key: &str) -> &str {
         // A package's `build` permission outranks its `allowBuilds` entry.
         "permissions" => "allowBuilds",
         "maxsockets" => "maxSockets",
-        "warnUnusedOverrides" => "overrides.unused",
         _ => key,
     }
 }
@@ -109,28 +105,16 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
     slots
 }
 
+/// The catalog options that apply to every catalog, each its own slot. A
+/// catalog's `unused` policy belongs to the catalog's own slot, and the
+/// `unused` policy of `overrides` and `permissions` to that setting's.
 fn add_option_slots(slots: &mut Vec<SettingSlot>, key: &str, value: &Value) {
-    let (marker, options): (_, &[(&str, &str)]) = match key {
-        "catalog" => (
-            "entries",
-            &[
-                ("unused", "catalogPrune"),
-                ("mode", "catalogMode"),
-                ("defaultSaveTarget", "saveCatalogName"),
-            ],
-        ),
-        "overrides" => ("rules", &[("unused", "overrides.unused")]),
-        "permissions" => ("rules", &[("unused", "permissions.unused")]),
-        _ => return,
-    };
-    if value.get(marker).is_some_and(Value::is_mapping) {
-        for &(field, alias) in options {
-            if value
-                .get(field)
-                .is_some_and(|option| key == "catalog" || option.is_string())
-            {
-                slots.push(SettingSlot::Setting(alias.to_string()));
-            }
+    if key != "catalog" || !value.get("entries").is_some_and(Value::is_mapping) {
+        return;
+    }
+    for (field, alias) in [("mode", "catalogMode"), ("defaultSaveTarget", "saveCatalogName")] {
+        if value.get(field).is_some() {
+            slots.push(SettingSlot::Setting(alias.to_string()));
         }
     }
 }

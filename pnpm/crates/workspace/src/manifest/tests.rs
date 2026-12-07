@@ -120,6 +120,39 @@ fn parses_named_catalogs_field() {
 }
 
 #[test]
+fn parses_named_catalogs_with_their_entries_nested() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(
+        tmp.path().join(WORKSPACE_MANIFEST_FILENAME),
+        "catalogs:\n  legacy:\n    unused: prune\n    entries:\n      bar: ^2.0.0\n      unused: 1.0.0\n  flat:\n    entries: ^3.0.0\n",
+    )
+    .unwrap();
+    let manifest = read_workspace_manifest(tmp.path()).unwrap().unwrap();
+    let expected = Catalogs::from([
+        (
+            "legacy".to_string(),
+            Catalog::from([
+                ("bar".to_string(), "^2.0.0".to_string()),
+                ("unused".to_string(), "1.0.0".to_string()),
+            ]),
+        ),
+        ("flat".to_string(), Catalog::from([("entries".to_string(), "^3.0.0".to_string())])),
+    ]);
+    assert_eq!(manifest.catalogs, Some(expected));
+}
+
+#[test]
+fn a_named_catalog_takes_no_options_besides_unused() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(
+        tmp.path().join(WORKSPACE_MANIFEST_FILENAME),
+        "catalogs:\n  legacy:\n    mode: strict\n    entries:\n      bar: ^2.0.0\n",
+    )
+    .unwrap();
+    assert!(read_workspace_manifest(tmp.path()).is_err());
+}
+
+#[test]
 fn empty_package_entry_rejected() {
     let tmp = TempDir::new().unwrap();
     fs::write(tmp.path().join(WORKSPACE_MANIFEST_FILENAME), "packages:\n  - ''\n  - apps/*\n")

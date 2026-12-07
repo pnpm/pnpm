@@ -262,12 +262,17 @@ mod remove_unused_catalogs {
         run_with,
     };
 
-    /// TS: `remove the default catalog if it is empty`.
+    /// TS: `remove the default catalog if it is empty`. The catalog keeps its
+    /// block and its policy.
     #[test]
-    fn removes_the_default_catalog_when_nothing_references_it() {
+    fn empties_the_default_catalog_when_nothing_references_it() {
         let consumer = project(serde_json::json!({ "dependencies": { "foo": "^0.1.2" } }));
-        let out = run_cleanup(Some("catalog:\n  foo: ^0.1.2\n"), None, &[&consumer]);
-        assert_eq!(out, None, "an emptied manifest file must be deleted");
+        let out = run_cleanup(
+            Some("catalog:\n  unused: prune\n  entries:\n    foo: ^0.1.2\n"),
+            None,
+            &[&consumer],
+        );
+        assert_eq!(out.as_deref(), Some("catalog:\n  unused: prune\n  entries: {}\n"));
     }
 
     /// TS: `remove the unused default catalog`.
@@ -276,8 +281,24 @@ mod remove_unused_catalogs {
         let consumer = project(serde_json::json!({
             "dependencies": { "foo": "^0.1.2", "bar": "catalog:" },
         }));
-        let out = run_cleanup(Some("catalog:\n  bar: 3.2.1\n  foo: ^0.1.2\n"), None, &[&consumer]);
-        assert_eq!(out.as_deref(), Some("catalog:\n  bar: 3.2.1\n"));
+        let out = run_cleanup(
+            Some("catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n    foo: ^0.1.2\n"),
+            None,
+            &[&consumer],
+        );
+        assert_eq!(out.as_deref(), Some("catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n"));
+    }
+
+    #[test]
+    fn a_catalog_without_the_prune_policy_keeps_its_unused_entries() {
+        let consumer = project(serde_json::json!({ "dependencies": { "def": "3.2.1" } }));
+        for original in [
+            "catalog:\n  foo: ^0.1.2\ncatalogs:\n  bar:\n    def: 3.2.1\n",
+            "catalog:\n  unused: ignore\n  entries:\n    foo: ^0.1.2\n\
+             catalogs:\n  bar:\n    unused: ignore\n    entries:\n      def: 3.2.1\n",
+        ] {
+            assert_eq!(run_cleanup(Some(original), None, &[&consumer]).as_deref(), Some(original));
+        }
     }
 
     #[test]
@@ -286,7 +307,7 @@ mod remove_unused_catalogs {
             "dependencies": { "react": "catalog:default", "bar": "catalog:" },
         }));
         let original = concat!(
-            "catalog:\n  bar: 3.2.1\n  foo: 1.0.0\n  react: ^18.2.0\n",
+            "catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n    foo: 1.0.0\n    react: ^18.2.0\n",
             "overrides:\n  foo: catalog:default\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
@@ -303,8 +324,8 @@ mod remove_unused_catalogs {
             },
         }));
         let original = concat!(
-            "catalog:\n  bar: 3.2.1\n  react: ^18.2.0\n",
-            "catalogs:\n  legacy:\n    foo: 1.0.0\n",
+            "catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n    react: ^18.2.0\n",
+            "catalogs:\n  legacy:\n    unused: prune\n    entries:\n      foo: 1.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some(original));
@@ -317,38 +338,34 @@ mod remove_unused_catalogs {
             "dependencies": { "foo": "^0.1.2", "bar": "catalog:" },
         }));
         let out = run_cleanup(
-            Some("catalogs:\n  default:\n    bar: 3.2.1\n    foo: ^0.1.2\n"),
+            Some(
+                "catalogs:\n  default:\n    unused: prune\n    entries:\n      bar: 3.2.1\n      foo: ^0.1.2\n",
+            ),
             None,
             &[&consumer],
         );
-        assert_eq!(out.as_deref(), Some("catalogs:\n  default:\n    bar: 3.2.1\n"));
+        assert_eq!(
+            out.as_deref(),
+            Some("catalogs:\n  default:\n    unused: prune\n    entries:\n      bar: 3.2.1\n"),
+        );
     }
 
-    /// TS: `remove the unused named catalog`.
+    /// TS: `remove the unused named catalog`. Only the catalog with the
+    /// policy is pruned.
     #[test]
-    fn removes_an_entirely_unused_named_catalog() {
-        let consumer = project(serde_json::json!({
-            "dependencies": { "abc": "0.1.2", "def": "catalog:bar" },
-        }));
+    fn empties_an_unused_named_catalog_and_keeps_the_others() {
+        let consumer = project(serde_json::json!({ "dependencies": { "abc": "0.1.2" } }));
         let out = run_cleanup(
-            Some("catalogs:\n  foo:\n    abc: 0.1.2\n  bar:\n    def: 3.2.1\n"),
+            Some(
+                "catalogs:\n  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n  bar:\n    def: 3.2.1\n",
+            ),
             None,
             &[&consumer],
         );
-        assert_eq!(out.as_deref(), Some("catalogs:\n  bar:\n    def: 3.2.1\n"));
-    }
-
-    /// TS: `remove all unused named catalogs` (the final cleanup that
-    /// empties every named catalog and deletes the file).
-    #[test]
-    fn removes_the_file_when_every_named_catalog_empties() {
-        let consumer = project(serde_json::json!({ "dependencies": { "def": "3.2.1" } }));
-        let out = run_cleanup(
-            Some("catalogs:\n  bar:\n    def: 3.2.1\n  foo:\n    ghi: 7.8.9\n"),
-            None,
-            &[&consumer],
+        assert_eq!(
+            out.as_deref(),
+            Some("catalogs:\n  foo:\n    unused: prune\n    entries: {}\n  bar:\n    def: 3.2.1\n"),
         );
-        assert_eq!(out, None, "an emptied manifest file must be deleted");
     }
 
     /// TS: `same pkg with different version`, the same package name may
@@ -359,7 +376,11 @@ mod remove_unused_catalogs {
             "dependencies": { "def": "catalog:bar", "ghi": "catalog:foo", "abc": "catalog:foo" },
             "optionalDependencies": { "abc": "catalog:bar" },
         }));
-        let original = "catalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.8.9\n  bar:\n    abc: 1.2.3\n    def: 3.2.1\n";
+        let original = concat!(
+            "catalogs:\n",
+            "  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.8.9\n",
+            "  bar:\n    unused: prune\n    entries:\n      abc: 1.2.3\n      def: 3.2.1\n",
+        );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some(original));
     }
@@ -372,13 +393,21 @@ mod remove_unused_catalogs {
             "dependencies": { "def": "catalog:bar", "ghi": "catalog:foo" },
         }));
         let out = run_cleanup(
-            Some("catalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.8.9\n  bar:\n    def: 3.2.1\n"),
+            Some(concat!(
+                "catalogs:\n",
+                "  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.8.9\n",
+                "  bar:\n    def: 3.2.1\n",
+            )),
             Some(&catalogs(&[("foo", &[("ghi", "7.9.9")])])),
             &[&consumer],
         );
         assert_eq!(
             out.as_deref(),
-            Some("catalogs:\n  foo:\n    ghi: 7.9.9\n  bar:\n    def: 3.2.1\n"),
+            Some(concat!(
+                "catalogs:\n",
+                "  foo:\n    unused: prune\n    entries:\n      ghi: 7.9.9\n",
+                "  bar:\n    def: 3.2.1\n",
+            )),
         );
     }
 
@@ -388,38 +417,55 @@ mod remove_unused_catalogs {
     fn skips_cleanup_without_projects() {
         let projects: [&PackageManifest; 0] = [];
         let out = run_cleanup(
-            Some("catalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.8.9\n  bar:\n    def: 3.2.1\n"),
+            Some(
+                "catalogs:\n  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.8.9\n",
+            ),
             Some(&catalogs(&[("foo", &[("ghi", "7.9.9")])])),
             &projects,
         );
         assert_eq!(
             out.as_deref(),
-            Some("catalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.9.9\n  bar:\n    def: 3.2.1\n"),
+            Some(
+                "catalogs:\n  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.9.9\n"
+            ),
         );
     }
 
     #[test]
-    fn prunes_a_flow_style_catalogs_mapping() {
+    fn empties_a_flow_style_named_catalog() {
         let consumer = project(serde_json::json!({ "dependencies": { "def": "catalog:bar" } }));
-        let original = "catalogs: { foo: { abc: 0.1.2 }, bar: { def: 3.2.1 } }\n";
+        let original =
+            "catalogs: { foo: { unused: prune, entries: { abc: 0.1.2 } }, bar: { def: 3.2.1 } }\n";
         let out = run_cleanup(Some(original), None, &[&consumer]);
-        assert_eq!(out.as_deref(), Some("catalogs: { bar: { def: 3.2.1 } }\n"));
+        let parsed: serde_json::Value =
+            serde_saphyr::from_str(out.as_deref().expect("file kept")).expect("valid yaml");
+        assert_eq!(
+            parsed["catalogs"],
+            serde_json::json!({
+                "foo": { "unused": "prune", "entries": {} },
+                "bar": { "def": "3.2.1" },
+            }),
+        );
     }
 
     #[test]
     fn prunes_the_entries_of_a_flow_style_named_catalog() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:foo" } }));
-        let original = "catalogs: { foo: { abc: 0.1.2, ghi: 7.8.9 } }\n";
+        let original =
+            "catalogs: { foo: { unused: prune, entries: { abc: 0.1.2, ghi: 7.8.9 } } }\n";
         let out = run_cleanup(Some(original), None, &[&consumer]);
-        assert_eq!(out.as_deref(), Some("catalogs: { foo: { abc: 0.1.2 } }\n"));
+        assert_eq!(
+            out.as_deref(),
+            Some("catalogs: { foo: { unused: prune, entries: { abc: 0.1.2 } } }\n"),
+        );
     }
 
     /// TS: `keep catalogs referenced only in workspace overrides`.
     #[test]
     fn keeps_entries_referenced_only_by_workspace_overrides() {
         let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
-        let original = "catalog:\n  foo: 1.0.0\n\
-            catalogs:\n  bar:\n    '@scope/def': 2.0.0\n\
+        let original = "catalog:\n  unused: prune\n  entries:\n    foo: 1.0.0\n\
+            catalogs:\n  bar:\n    unused: prune\n    entries:\n      '@scope/def': 2.0.0\n\
             overrides:\n  foo: 'catalog:'\n  '@scope/parent@1>@scope/def': 'catalog:bar'\n";
         let out = run_cleanup(Some(original), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some(original));
@@ -432,8 +478,8 @@ mod remove_unused_catalogs {
         let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
         let out = run_cleanup(
             Some(
-                "catalog:\n  foo: 1.0.0\n  unusedDefault: 2.0.0\n\
-                 catalogs:\n  bar:\n    def: 2.0.0\n    unusedNamed: 3.0.0\n\
+                "catalog:\n  unused: prune\n  entries:\n    foo: 1.0.0\n    unusedDefault: 2.0.0\n\
+                 catalogs:\n  bar:\n    unused: prune\n    entries:\n      def: 2.0.0\n      unusedNamed: 3.0.0\n\
                  overrides:\n  foo: 'catalog:'\n  def: 'catalog:bar'\n",
             ),
             None,
@@ -442,8 +488,8 @@ mod remove_unused_catalogs {
         assert_eq!(
             out.as_deref(),
             Some(
-                "catalog:\n  foo: 1.0.0\n\
-                 catalogs:\n  bar:\n    def: 2.0.0\n\
+                "catalog:\n  unused: prune\n  entries:\n    foo: 1.0.0\n\
+                 catalogs:\n  bar:\n    unused: prune\n    entries:\n      def: 2.0.0\n\
                  overrides:\n  foo: 'catalog:'\n  def: 'catalog:bar'\n",
             ),
         );
@@ -456,24 +502,32 @@ mod remove_unused_catalogs {
         }));
         let original = concat!(
             "catalog:\n",
-            "  # Drop this comment with is-odd.\n",
-            "  is-odd: 3.0.1\n",
-            "  # Keep this comment with is-number.\n",
-            "  is-number: 7.0.0\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    # Drop this comment with is-odd.\n",
+            "    is-odd: 3.0.1\n",
+            "    # Keep this comment with is-number.\n",
+            "    is-number: 7.0.0\n",
             "catalogs:\n",
             "  shared:\n",
-            "    unused: 1.0.0\n",
-            "    # Keep this comment with named.\n",
-            "    named: 1.0.0\n",
+            "    unused: prune\n",
+            "    entries:\n",
+            "      unused: 1.0.0\n",
+            "      # Keep this comment with named.\n",
+            "      named: 1.0.0\n",
         );
         let expected = concat!(
             "catalog:\n",
-            "  # Keep this comment with is-number.\n",
-            "  is-number: 7.0.0\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    # Keep this comment with is-number.\n",
+            "    is-number: 7.0.0\n",
             "catalogs:\n",
             "  shared:\n",
-            "    # Keep this comment with named.\n",
-            "    named: 1.0.0\n",
+            "    unused: prune\n",
+            "    entries:\n",
+            "      # Keep this comment with named.\n",
+            "      named: 1.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         eprintln!("{}", out.as_deref().unwrap_or("<none>"));
@@ -488,13 +542,15 @@ mod remove_unused_catalogs {
         let original = concat!(
             "catalogs:\n",
             "  first:\n",
-            "    foo: 1.0.0\n",
-            "    unused: 2.0.0\n",
+            "    unused: prune\n",
+            "    entries:\n",
+            "      foo: 1.0.0\n",
+            "      unused: 2.0.0\n",
             "  # Keep this comment with second.\n",
             "  second:\n",
             "    bar: 3.0.0\n",
         );
-        let expected = original.replace("    unused: 2.0.0\n", "");
+        let expected = original.replace("      unused: 2.0.0\n", "");
         let out = run_cleanup(Some(original), None, &[&consumer]);
         eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(out.as_deref(), Some(expected.as_str()));
@@ -507,23 +563,27 @@ mod remove_unused_catalogs {
         }));
         let original = concat!(
             "catalog:\n",
-            "  first: 1.0.0\n",
-            "  # Keep comment separated by a blank line.\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    first: 1.0.0\n",
+            "    # Keep comment separated by a blank line.\n",
             "\n",
-            "  second: 2.0.0\n",
-            "  unused: 3.0.0\n",
+            "    second: 2.0.0\n",
+            "    unused: 3.0.0\n",
             "# Top-level section note.\n",
-            "  # Keep comment below mixed indent.\n",
-            "  third: 4.0.0\n",
+            "    # Keep comment below mixed indent.\n",
+            "    third: 4.0.0\n",
         );
         let expected = concat!(
             "catalog:\n",
-            "  # Keep comment separated by a blank line.\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    # Keep comment separated by a blank line.\n",
             "\n",
-            "  second: 2.0.0\n",
+            "    second: 2.0.0\n",
             "# Top-level section note.\n",
-            "  # Keep comment below mixed indent.\n",
-            "  third: 4.0.0\n",
+            "    # Keep comment below mixed indent.\n",
+            "    third: 4.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         eprintln!("{}", out.as_deref().unwrap_or("<none>"));
@@ -537,27 +597,35 @@ mod remove_unused_catalogs {
         }));
         let original = concat!(
             "catalog:\n",
-            "  first: 1.0.0\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    first: 1.0.0\n",
             "\n",
-            "  kept: 2.0.0\n",
+            "    kept: 2.0.0\n",
             "\n",
-            "  middle: 3.0.0\n",
+            "    middle: 3.0.0\n",
             "\n",
-            "  last: 4.0.0\n",
+            "    last: 4.0.0\n",
             "\n",
             "catalogs:\n",
             "  shared:\n",
-            "    named: 1.0.0\n",
+            "    unused: prune\n",
+            "    entries:\n",
+            "      named: 1.0.0\n",
             "\n",
-            "    unused: 2.0.0\n",
+            "      unused: 2.0.0\n",
         );
         let expected = concat!(
             "catalog:\n",
-            "  kept: 2.0.0\n",
+            "  unused: prune\n",
+            "  entries:\n",
+            "    kept: 2.0.0\n",
             "\n",
             "catalogs:\n",
             "  shared:\n",
-            "    named: 1.0.0\n",
+            "    unused: prune\n",
+            "    entries:\n",
+            "      named: 1.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some(expected));
@@ -700,8 +768,8 @@ mod remove_unused_catalogs {
         let kept = catalogs(&[("default", &[("bar", "3.2.1")]), ("foo", &[("ghi", "7.8.9")])]);
         let out = run_with(
             Some(
-                "catalog:\n  bar: 3.2.1\n  baz: 1.0.0\n\
-                 catalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.8.9\n    jkl: 1.0.0\n",
+                "catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n    baz: 1.0.0\n\
+                 catalogs:\n  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.8.9\n      jkl: 1.0.0\n",
             ),
             &UpdateWorkspaceManifestOptions {
                 catalog_prune: true,
@@ -714,7 +782,10 @@ mod remove_unused_catalogs {
         );
         assert_eq!(
             out.as_deref(),
-            Some("catalog:\n  bar: 3.2.1\ncatalogs:\n  foo:\n    abc: 0.1.2\n    ghi: 7.8.9\n"),
+            Some(
+                "catalog:\n  unused: prune\n  entries:\n    bar: 3.2.1\n\
+                 catalogs:\n  foo:\n    unused: prune\n    entries:\n      abc: 0.1.2\n      ghi: 7.8.9\n",
+            ),
         );
     }
 }

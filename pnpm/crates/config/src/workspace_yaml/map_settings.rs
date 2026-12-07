@@ -1,8 +1,10 @@
 use super::WorkspaceSettings;
+use indexmap::IndexMap;
 use pnpm_workspace::map_settings::{
-    CatalogCleanup,
+    CatalogPolicy,
     DefaultCatalog,
     MapSetting,
+    NamedCatalog,
     Rules,
     WarningPolicy,
 };
@@ -11,30 +13,28 @@ use serde_json::{
     Value,
 };
 
-fn warn_unused<MapType>(rules: Option<&Rules<MapType>>, alias: Option<bool>) -> Option<bool> {
+fn warn_unused<MapType>(rules: Option<&Rules<MapType>>) -> Option<bool> {
     rules
         .and_then(MapSetting::section)
         .and_then(|section| section.unused)
         .map(|mode| mode == WarningPolicy::Warn)
-        .or(alias)
 }
 
 impl WorkspaceSettings {
-    fn prune_catalog(&self) -> Option<bool> {
-        self.catalog
-            .as_ref()
-            .and_then(MapSetting::section)
-            .and_then(|section| section.unused)
-            .map(|mode| mode == CatalogCleanup::Prune)
-            .or(self.catalog_prune)
+    fn prunes_a_catalog(&self) -> Option<bool> {
+        let named = self.catalogs.iter().flat_map(IndexMap::values);
+        let prunes = self.catalog.iter().any(CatalogPolicy::prunes_unused)
+            || named.clone().any(CatalogPolicy::prunes_unused);
+        let declares = self.catalog.is_some() || named.count() > 0;
+        declares.then_some(prunes)
     }
 
-    /// A config dependency's settings are compared key by key against the resolved
-    /// settings and the environment, using the same keys for both spellings.
+    /// The policies move to [`Self::warn_unused_overrides`] and
+    /// [`Self::catalog_prune`], so a config dependency's settings compare
+    /// key by key against the resolved settings and the environment.
     pub(super) fn flatten_package_maps(&mut self) {
-        self.warn_unused_overrides =
-            warn_unused(self.overrides.as_ref(), self.warn_unused_overrides);
-        self.catalog_prune = self.prune_catalog();
+        self.warn_unused_overrides = warn_unused(self.overrides.as_ref());
+        self.catalog_prune = self.prunes_a_catalog();
         self.overrides = self.overrides
             .take()
             .map(Rules::into_rules)
@@ -47,9 +47,16 @@ impl WorkspaceSettings {
             .take()
             .map(DefaultCatalog::into_entries)
             .map(DefaultCatalog::Flat);
+        if let Some(catalogs) = &mut self.catalogs {
+            for catalog in catalogs.values_mut() {
+                let entries = std::mem::replace(catalog, NamedCatalog::Flat(IndexMap::new()));
+                *catalog = NamedCatalog::Flat(entries.into_entries());
+            }
+        }
     }
 
-    fn mirror_catalog_options(&self, target: &mut Map<String, Value>) {
+    /// Record `catalogMode` and `saveCatalogName` under both spellings.
+    pub(crate) fn mirror_catalog_options(&self, target: &mut Map<String, Value>) {
         let section = self.catalog.as_ref().and_then(MapSetting::section);
         let mode = section.and_then(|section| section.mode).or(self.catalog_mode);
         let default_save_target = section
@@ -67,28 +74,6 @@ impl WorkspaceSettings {
                     nested.clone_from(&value);
                 }
                 target.insert(alias.to_owned(), value);
-            }
-        }
-    }
-
-    pub(crate) fn mirror_map_policies(&self, target: &mut Map<String, Value>) {
-        self.mirror_catalog_options(target);
-        for (name, marker, key, mode, enabled) in [
-            (
-                "overrides",
-                "rules",
-                "warnUnusedOverrides",
-                "warn",
-                warn_unused(self.overrides.as_ref(), self.warn_unused_overrides),
-            ),
-            ("catalog", "entries", "catalogPrune", "prune", self.prune_catalog()),
-        ] {
-            let Some(enabled) = enabled else { continue };
-            target.insert(key.to_owned(), Value::Bool(enabled));
-            if let Some(unused) =
-                target.get_mut(name).and_then(|section| explicit_option(section, marker, "unused"))
-            {
-                *unused = Value::from(if enabled { mode } else { "ignore" });
             }
         }
     }

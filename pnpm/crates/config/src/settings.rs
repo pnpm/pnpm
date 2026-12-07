@@ -924,7 +924,7 @@ pub struct Config {
     pub block_exotic_subdeps: bool,
 
     /// Whether to warn when an entry in `overrides` matches no dependency
-    /// in the resolved tree. The `warnUnusedOverrides` setting; default `true`.
+    /// in the resolved tree. `overrides.unused`; default `true`.
     #[default = true]
     pub warn_unused_overrides: bool,
 
@@ -1827,10 +1827,10 @@ pub struct Config {
     /// Default [`CatalogMode::Manual`] (`'catalog-mode': 'manual'`).
     pub catalog_mode: CatalogMode,
 
-    /// When `true`, commands that persist the workspace manifest
-    /// (`add`, `remove`, `update`) also drop entries of the `catalog:`
-    /// and `catalogs:` blocks that no workspace project references. The
-    /// `catalogPrune` setting; default `false`, matching pnpm.
+    /// Whether some catalog sets `unused: prune`. Commands that persist the
+    /// workspace manifest (`add`, `remove`, `update`) then collect the
+    /// workspace's catalog references, and the manifest writer drops the
+    /// unreferenced entries of each catalog that prunes. Default `false`.
     pub catalog_prune: bool,
 
     /// Catalogs injected by an `updateConfig` pnpmfile hook, seeded from

@@ -1,23 +1,20 @@
 <a id="cleanupunusedcatalogs"></a>
+<a id="catalogprune"></a>
 
 ### catalog.entries and catalog.unused
 
-Put the default catalog's packages under `catalog.entries` to configure cleanup alongside them. Use `entries: {}` for an empty map. Without `entries`, a key named `unused` refers to a package.
+Put a catalog's packages under `entries` to set its `unused` policy alongside them. The default catalog and each named catalog in `catalogs` take the same form. Use `entries: {}` for an empty map. Without `entries`, a key named `unused` refers to a package.
 
 ```yaml title="pnpm-workspace.yaml"
 catalog:
   unused: prune
   entries:
     example-tool: ^2.0.0
+catalogs:
+  legacy:
+    unused: prune
+    entries:
+      example-tool: ^1.0.0
 ```
 
-`catalog.unused` accepts `ignore` (the default) or `prune`. Pruning covers the default catalog and all named catalogs in `catalogs`. When a file sets both `catalog.unused` and `catalogPrune`, `catalog.unused` wins.
-
-### catalogPrune
-
-* Default: **false**
-* Type: **Boolean**
-
-Deprecated: use [`catalog.unused`](#catalogentries-and-catalogunused) instead, with the catalog's packages under `catalog.entries`. `catalogPrune: true` is `catalog.unused: prune`, and `false` is `catalog.unused: ignore`.
-
-When set to `true`, pnpm will remove unused catalog entries during installation.
+`unused` accepts `ignore` (the default) or `prune`. When pnpm writes `pnpm-workspace.yaml`, for example during `pnpm install` or `pnpm add`, it removes the entries of each catalog set to `prune` that no project references. A catalog emptied this way keeps its `unused` policy, with `entries: {}`.
