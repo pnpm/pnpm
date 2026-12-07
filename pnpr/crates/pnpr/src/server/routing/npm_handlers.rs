@@ -1,7 +1,5 @@
 use pnpr_policy::Identity;
 
-use crate::server::Credential;
-
 use super::{
     Action,
     AppState,
@@ -50,6 +48,8 @@ use super::{
     split_package_identifier,
     update_packument,
 };
+
+use crate::server::Credential;
 
 // Package reads, packument, version manifest, tarball.
 

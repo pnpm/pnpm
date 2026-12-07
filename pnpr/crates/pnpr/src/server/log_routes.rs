@@ -280,12 +280,13 @@ async fn publication_statement(
     let invalid = |err: &dyn std::fmt::Display| pnpr_error::RegistryError::Internal {
         reason: format!("the record's publication cannot be stated: {err}"),
     };
-    let Some(principal_kind) =
-        publication.principal_kind.as_deref().and_then(PrincipalKind::from_spelling)
-    else {
+    let Some(evidence) = &publication.evidence else {
         return Ok(None);
     };
-    let workload: Option<Workload> = publication.workload
+    let Some(principal_kind) = PrincipalKind::from_spelling(&evidence.principal_kind) else {
+        return Ok(None);
+    };
+    let workload: Option<Workload> = evidence.workload
         .as_deref()
         .map(serde_json::from_str)
         .transpose()?;
@@ -314,8 +315,8 @@ async fn publication_statement(
     let predicate = PublicationPredicate {
         principal_kind,
         workload,
-        staged: publication.staged,
-        approver: publication.approver,
+        staged: evidence.staged,
+        approver: evidence.approver.clone(),
         publication: fields,
     };
     let predicate = serde_json::to_value(predicate)?;

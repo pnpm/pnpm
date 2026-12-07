@@ -109,11 +109,5 @@ pub struct Publication {
     pub members: Vec<ArtifactMember>,
     /// How the publisher authenticated; `None` for a publication recorded
     /// before this evidence existed.
-    pub principal_kind: Option<String>,
-    /// The OIDC workload that published, as JSON, when it did.
-    pub workload: Option<String>,
-    /// Whether the version was staged before it was released.
-    pub staged: bool,
-    /// The principal that approved a staged version.
-    pub approver: Option<String>,
+    pub evidence: Option<PublicationEvidence>,
 }

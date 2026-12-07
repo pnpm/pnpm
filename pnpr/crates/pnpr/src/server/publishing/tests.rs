@@ -231,7 +231,7 @@ fn a_publish_request_records_the_callers_credential() {
     };
     let request = publication_request(
         &identity,
-        Some(&Credential::Workload(workload.clone())),
+        Some(&Credential::Workload(workload)),
         &body,
         Some("key"),
         Some("v1"),

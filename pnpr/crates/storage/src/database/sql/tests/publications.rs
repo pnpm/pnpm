@@ -633,12 +633,13 @@ async fn publication_evidence_is_recorded_with_the_publication(db: Db) {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(publication.principal_kind.as_deref(), Some("oidc-workload"));
-    let workload: Value = serde_json::from_str(publication.workload.as_deref().unwrap()).unwrap();
+    let evidence = publication.evidence.unwrap();
+    assert_eq!(evidence.principal_kind, "oidc-workload");
+    let workload: Value = serde_json::from_str(evidence.workload.as_deref().unwrap()).unwrap();
     assert_eq!(workload["issuer"], "https://ci.example");
     assert_eq!(workload["claims"]["repository"], "acme/widget");
-    assert!(publication.staged);
-    assert_eq!(publication.approver.as_deref(), Some("alice"));
+    assert!(evidence.staged);
+    assert_eq!(evidence.approver.as_deref(), Some("alice"));
 
     // A publication committed without a request records no evidence.
     let mut plain = document("plain", &packument("plain", &["1.0.0"]));
@@ -652,10 +653,7 @@ async fn publication_evidence_is_recorded_with_the_publication(db: Db) {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(publication.principal_kind, None);
-    assert_eq!(publication.workload, None);
-    assert!(!publication.staged);
-    assert_eq!(publication.approver, None);
+    assert_eq!(publication.evidence, None);
 }
 
 async fn a_publication_cannot_bring_back_a_removed_version(db: Db) {

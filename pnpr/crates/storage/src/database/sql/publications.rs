@@ -20,6 +20,7 @@ use crate::{
     database::{
         ArtifactMember,
         Publication,
+        PublicationEvidence,
         PublicationRequest,
         RecordedOutcome,
     },
@@ -224,6 +225,36 @@ fn member_row(mut row: Row) -> Result<Option<ArtifactMember>> {
     }))
 }
 
+/// The `INSERT` of one publication row, with the evidence the request
+/// recorded, if any.
+fn insert_publication_row(
+    batch: &Batch<'_>,
+    id: i64,
+    name: Option<&str>,
+    principal: Option<&str>,
+    evidence: Option<&PublicationEvidence>,
+) -> Result<()> {
+    let staged = evidence.is_some_and(|evidence| evidence.staged);
+    batch
+        .transaction()
+        .execute(
+            "INSERT INTO publications (namespace, id, name, principal, committed_at,
+                                       principal_kind, workload, staged, approver)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                batch.namespace(),
+                id,
+                name,
+                principal,
+                now_millis(),
+                evidence.map(|evidence| evidence.principal_kind.as_str()),
+                evidence.and_then(|evidence| evidence.workload.as_deref()),
+                i64::from(staged),
+                evidence.and_then(|evidence| evidence.approver.as_deref()),
+            ],
+        )
+}
+
 const ADD_MEMBER: DialectSql = DialectSql::with_mysql(
     "INSERT INTO publication_members
        (namespace, publication, ecosystem, name, version, artifact)
@@ -253,26 +284,13 @@ fn insert_publication(
             reason: format!("a publication named {name} already exists"),
         });
     }
-    let evidence = request.and_then(|request| request.evidence.as_ref());
-    let staged = evidence.is_some_and(|evidence| evidence.staged);
-    batch
-        .transaction()
-        .execute(
-            "INSERT INTO publications (namespace, id, name, principal, committed_at,
-                                       principal_kind, workload, staged, approver)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                batch.namespace(),
-                id,
-                name,
-                principal,
-                now_millis(),
-                evidence.map(|evidence| evidence.principal_kind.as_str()),
-                evidence.and_then(|evidence| evidence.workload.as_deref()),
-                i64::from(staged),
-                evidence.and_then(|evidence| evidence.approver.as_deref()),
-            ],
-        )?;
+    insert_publication_row(
+        batch,
+        id,
+        name,
+        principal,
+        request.and_then(|request| request.evidence.as_ref()),
+    )?;
     for member in members {
         batch
             .transaction()
@@ -314,6 +332,16 @@ pub(super) fn publication(
         params![namespace, by_id, by_name],
     )?;
     let Some(mut row) = row else { return Ok(None) };
+    let principal_kind: Option<String> = row.get(4)?;
+    let workload: Option<String> = row.get(5)?;
+    let staged = row.get::<i64>(6)? != 0;
+    let approver: Option<String> = row.get(7)?;
+    let evidence = principal_kind.map(|principal_kind| PublicationEvidence {
+        principal_kind,
+        workload,
+        staged,
+        approver,
+    });
     let publication = Publication {
         namespace: namespace.to_string(),
         id: to_generation(row.get(0)?),
@@ -321,10 +349,7 @@ pub(super) fn publication(
         publisher: row.get(2)?,
         committed_at: iso_from_unix_millis(row.get(3)?),
         members: Vec::new(),
-        principal_kind: row.get(4)?,
-        workload: row.get(5)?,
-        staged: row.get::<i64>(6)? != 0,
-        approver: row.get(7)?,
+        evidence,
     };
     with_members(connection, publication).map(Some)
 }

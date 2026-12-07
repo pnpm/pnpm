@@ -437,33 +437,7 @@ async fn resolve_caller(
             return Ok((identity, None, Some(Credential::Session)));
         }
         if let Some(jwt) = raw_token.strip_prefix("pnpr_workload_") {
-            let verified = state.inner.identity.oidc
-                .workload(jwt)
-                .await?
-                .ok_or_else(|| RegistryError::Unauthenticated {
-                    resource: "OIDC workload credentials".to_string(),
-                })?;
-            let workload = &verified.workload;
-            super::oidc::check_workload_request(workload, method, path)?;
-            let scope = WorkloadScope::new(&state.routing(), workload);
-            let identity = account_identity(state, &workload.identity.user_id).await?;
-            let actor = crate::audit::Actor::of(&identity);
-            crate::audit!(
-                actor,
-                "auth.workload_use",
-                subject = %workload.identity.subject,
-                registry = %workload.registry,
-                "workload credentials used",
-            );
-            let credential = Credential::Workload(pnpm_release_record::Workload {
-                issuer: verified.issuer,
-                subject: workload.identity.subject.clone(),
-                claims: workload.identity.claims
-                    .iter()
-                    .map(|(claim, value)| (claim.clone(), serde_json::Value::String(value.clone())))
-                    .collect(),
-            });
-            return Ok((identity, Some(scope), Some(credential)));
+            return resolve_workload(state, jwt, method, path).await;
         }
         if let Some(record) = state.inner.identity.auth.tokens.lookup_record(&raw_token).await? {
             check_token_restrictions(&record, method, path, client_ip)?;
@@ -480,4 +454,41 @@ async fn resolve_caller(
     // `identify` here would re-run the token lookup and bypass the
     // restriction checks above, so resolve straight to anonymous.
     Ok((Identity::Anonymous, None, None))
+}
+
+/// Resolve an OIDC workload credential: the identity its binding maps to, the
+/// scope its packages, and the credential recorded with its publications.
+async fn resolve_workload(
+    state: &AppState,
+    jwt: &str,
+    method: &Method,
+    path: &str,
+) -> Result<(Identity, Option<WorkloadScope>, Option<Credential>), RegistryError> {
+    let verified = state.inner.identity.oidc
+        .workload(jwt)
+        .await?
+        .ok_or_else(|| RegistryError::Unauthenticated {
+            resource: "OIDC workload credentials".to_string(),
+        })?;
+    let workload = &verified.workload;
+    super::oidc::check_workload_request(workload, method, path)?;
+    let scope = WorkloadScope::new(&state.routing(), workload);
+    let identity = account_identity(state, &workload.identity.user_id).await?;
+    let actor = crate::audit::Actor::of(&identity);
+    crate::audit!(
+        actor,
+        "auth.workload_use",
+        subject = %workload.identity.subject,
+        registry = %workload.registry,
+        "workload credentials used",
+    );
+    let credential = Credential::Workload(pnpm_release_record::Workload {
+        issuer: verified.issuer,
+        subject: workload.identity.subject.clone(),
+        claims: workload.identity.claims
+            .iter()
+            .map(|(claim, value)| (claim.clone(), serde_json::Value::String(value.clone())))
+            .collect(),
+    });
+    Ok((identity, Some(scope), Some(credential)))
 }

@@ -150,9 +150,9 @@ fn step_4(connection: &dyn Connection) -> Result<()> {
     execute_schema(connection, &MAVEN)
 }
 
-/// Step 5: the publication evidence a publication statement reports — how its
-/// principal authenticated, the workload if it was one, and whether the
-/// version was staged and who approved it.
+/// Step 5: the publication evidence a publication statement reports. That is
+/// how its principal authenticated, the workload if it was one, and whether
+/// the version was staged and who approved it.
 fn step_5(connection: &dyn Connection) -> Result<()> {
     execute_schema(connection, &PUBLICATIONS_EVIDENCE)
 }
