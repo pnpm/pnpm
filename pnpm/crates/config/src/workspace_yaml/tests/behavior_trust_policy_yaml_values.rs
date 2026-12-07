@@ -255,7 +255,6 @@ fn rejects_one_prefix_declared_by_two_registries() {
     assert!(error.contains("declared by two registries"), "{error}");
 }
 
-/// The deprecated spelling of the same thing, so a declared prefix wins.
 #[test]
 fn rejects_a_registries_map_that_mixes_both_shapes() {
     let dir = tempfile::tempdir().unwrap();

@@ -662,6 +662,10 @@ For URL-scoped environment credentials, an explicit `registry.npmjs.org` entry t
 
 This setting may also be defined in the [global configuration file](../configuring.md#global-configuration) (`config.yaml`), which is useful for registries that should apply to every project on the machine rather than to a single repository. Ecosystem indexes, routes (`scopes` and `prefix`), and `networkConcurrency` are read from there; `serverType` and `supportsTimeField` shape the lockfile, so they are read only from `pnpm-workspace.yaml`. See [where the setting may live](../registries.md#where-the-setting-may-live).
 
+### Named registries {#namedregistries}
+
+A registry that declares a [`prefix`](../registries.md#prefix) in [`registries`](#registries) is a named registry: a dependency spelled `<prefix>:<range>` resolves from it. The rules below apply to every prefix.
+
 #### Built-in aliases
 
 Two aliases work without any configuration:

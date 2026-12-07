@@ -218,15 +218,6 @@ pub struct WorkspaceSettings {
     pub strict_ssl: Option<bool>,
     pub local_address: Option<String>,
 
-    /// User-defined named-registry aliases. Outer key is the alias
-    /// name (`gh`, `work`, ...); inner string is the registry URL the
-    /// alias resolves against. Merged on top of pnpm's built-in
-    /// defaults at resolver construction.
-    ///
-    /// Deprecated in favor of the `prefix` field of a
-    /// [`crate::RegistryDeclaration`],
-    /// and only read for the prefixes `registries` does not declare.
-
     /// Structured registry auth (`_auth`). Honored **only** from the global
     /// pnpm `config.yaml` (read via `NpmrcAuth::from_json_sources`, not
     /// applied in [`Self::apply_to`]), never a project file, so repo config
