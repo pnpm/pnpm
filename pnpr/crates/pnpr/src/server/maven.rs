@@ -164,29 +164,49 @@ async fn handle_get(
     let Some(target) = addressed_registry(state, registry, ECOSYSTEM) else {
         return not_found();
     };
-    if let Some(response) =
-        try_resolve_get(state, (identity, &target, registry), &maven_path, (headers, is_head)).await
-    {
-        return response;
-    }
-    if let Some(fallback_path) = parse_artifact_metadata_fallback(path_str)
-        && let Some(response) = try_resolve_get(
+    let Some(fallback_path) = parse_artifact_metadata_fallback(path_str) else {
+        return try_resolve_get(
             state,
             (identity, &target, registry),
-            &fallback_path,
+            (&maven_path, true),
             (headers, is_head),
         )
         .await
-    {
-        return response;
+        .unwrap_or_else(not_found);
+    };
+    resolve_disambiguated_get(
+        state,
+        (identity, &target, registry),
+        (&maven_path, &fallback_path),
+        (headers, is_head),
+    )
+    .await
+}
+
+async fn resolve_disambiguated_get(
+    state: &AppState,
+    scope: (&Identity, &str, Option<&str>),
+    (primary, fallback): (&MavenPath, &MavenPath),
+    req: (&HeaderMap, bool),
+) -> Response {
+    if let Some(resp) = try_resolve_get(state, scope, (primary, false), req).await {
+        return resp;
     }
-    not_found()
+    if let Some(resp) = try_resolve_get(state, scope, (fallback, false), req).await {
+        return resp;
+    }
+    match try_resolve_get(state, scope, (primary, true), req).await {
+        Some(resp) if resp.status() != StatusCode::BAD_GATEWAY => resp,
+        other => try_resolve_get(state, scope, (fallback, true), req).await
+            .or(other)
+            .unwrap_or_else(not_found),
+    }
 }
 
 async fn try_resolve_get(
     state: &AppState,
     (identity, target, registry): (&Identity, &str, Option<&str>),
-    maven_path: &MavenPath,
+    (maven_path, allow_upstream): (&MavenPath, bool),
     (headers, is_head): (&HeaderMap, bool),
 ) -> Option<Response> {
     let key = CanonicalPackageName::parse(&maven_path.package_name(), ECOSYSTEM).ok()?;
@@ -194,7 +214,7 @@ async fn try_resolve_get(
         RegistrySource::Hosted(source) => {
             serve_hosted(state, (identity, &source, &key), maven_path, headers, is_head).await?
         }
-        source @ RegistrySource::Upstream(_) => {
+        source @ RegistrySource::Upstream(_) if allow_upstream => {
             upstream::handle_upstream_get(
                 state,
                 (identity, &source, &key),
@@ -204,7 +224,9 @@ async fn try_resolve_get(
             )
             .await?
         }
-        RegistrySource::Unclaimed | RegistrySource::NotFound => return None,
+        RegistrySource::Upstream(_) | RegistrySource::Unclaimed | RegistrySource::NotFound => {
+            return None;
+        }
     };
     Some(caller_scoped(state, ECOSYSTEM, registry, Some(key.as_str()), response))
 }

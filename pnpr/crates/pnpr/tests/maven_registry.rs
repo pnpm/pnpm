@@ -745,7 +745,6 @@ async fn owners_group_and_snapshot_artifact_id_and_denied_delete_stay_intact() {
                 "owners.example/*",
                 "com.example/protected-lib",
                 "com.example/*",
-                "com/*",
             ],
         },
         ("central", "http://127.0.0.1:9/repo/"),
@@ -828,6 +827,32 @@ async fn owners_group_and_snapshot_artifact_id_and_denied_delete_stay_intact() {
     assert_eq!(snap_art_meta.status(), StatusCode::OK);
     let snap_art_xml = String::from_utf8(body_bytes(snap_art_meta.into_body()).await).unwrap();
     assert!(snap_art_xml.contains("<artifactId>my-lib-SNAPSHOT</artifactId>"), "{snap_art_xml}");
+
+    let uploaded_snap_art_meta = b"<metadata><groupId>com.example</groupId><artifactId>my-lib-SNAPSHOT</artifactId><versioning><versions><version>1.0.0</version></versions></versioning></metadata>";
+    let uploaded_snap_art_sha256 = ArtifactDigests::compute_all(uploaded_snap_art_meta)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let put_snap_art_meta = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/my-lib-SNAPSHOT/maven-metadata.xml",
+            uploaded_snap_art_meta.to_vec(),
+            Some(&alice_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_snap_art_meta.status(), StatusCode::CREATED);
+    let put_snap_art_sha256 = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/my-lib-SNAPSHOT/maven-metadata.xml.sha256",
+            uploaded_snap_art_sha256.into_bytes(),
+            Some(&alice_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_snap_art_sha256.status(), StatusCode::CREATED);
 
     let put_protected = app
         .clone()

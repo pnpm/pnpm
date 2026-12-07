@@ -9,7 +9,10 @@
 //! download. [`store_hosted_artifact`] makes it one, through the same commit
 //! the npm publish flow uses.
 
-pub(super) use slot::stage_hosted_slot;
+pub(super) use slot::{
+    SlotAction,
+    stage_hosted_slot,
+};
 
 mod slot;
 
@@ -439,13 +442,16 @@ struct PreparedDocumentStage {
     releases: Vec<String>,
 }
 
-async fn prepare_staged_document<Document: HostedDocument + Send>(
+struct LoadedDocumentStage<Document> {
+    document: Document,
+    version: Option<HostedDocumentVersion>,
+}
+
+async fn load_and_authorize_document<Document: HostedDocument + Send>(
     state: &AppState,
     (target, storage, key): (&HostedTarget<'_>, &Storage, &CanonicalPackageName),
     stored: Option<pnpr_storage::HostedDocumentForUpdate>,
-    refuse: &(impl Fn(&Document) -> Result<(), RegistryError> + Send + Sync),
-    addition: Document,
-) -> Result<PreparedDocumentStage, RegistryError> {
+) -> Result<LoadedDocumentStage<Document>, RegistryError> {
     let mut document = match &stored {
         Some(stored) => Document::parse(&stored.bytes).map_err(RegistryError::Json)?,
         None => Document::empty(key.as_str()),
@@ -465,9 +471,24 @@ async fn prepare_staged_document<Document: HostedDocument + Send>(
         },
     };
     claim_ownership(state, target, key, &mut document, record)?;
-    refuse(&document)?;
-    let releases = merge_releases(&mut document, addition);
-    Ok(PreparedDocumentStage { document: document.to_bytes(), version, releases })
+    Ok(LoadedDocumentStage { document, version })
+}
+
+async fn prepare_staged_document<Document: HostedDocument + Send>(
+    state: &AppState,
+    scope: (&HostedTarget<'_>, &Storage, &CanonicalPackageName),
+    stored: Option<pnpr_storage::HostedDocumentForUpdate>,
+    refuse: &(impl Fn(&Document) -> Result<(), RegistryError> + Send + Sync),
+    addition: Document,
+) -> Result<PreparedDocumentStage, RegistryError> {
+    let mut loaded = load_and_authorize_document(state, scope, stored).await?;
+    refuse(&loaded.document)?;
+    let releases = merge_releases(&mut loaded.document, addition);
+    Ok(PreparedDocumentStage {
+        document: loaded.document.to_bytes(),
+        version: loaded.version,
+        releases,
+    })
 }
 
 /// Merge `addition` into `document` and return the releases it added.

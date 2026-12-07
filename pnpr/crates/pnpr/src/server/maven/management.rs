@@ -100,36 +100,68 @@ pub(super) async fn put_artifact_checksum(
 pub(super) async fn put_disambiguated_metadata(
     state: &AppState,
     caller: (&Identity, Option<&str>),
-    snap: (&MavenTarget, (&str, &str, &str, Option<ChecksumAlgorithm>)),
-    (fb_group, fb_artifact, fb_checksum): (&str, &str, Option<ChecksumAlgorithm>),
+    snap: (&str, &str, &str, Option<ChecksumAlgorithm>),
+    fallback: (&str, &str, Option<ChecksumAlgorithm>),
     request: Request,
 ) -> Result<StatusCode, RegistryError> {
-    let (_, (_, _, version, checksum)) = snap;
-    let limit = if checksum.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
+    let (snap_auth, fb_auth) =
+        authorize_either_target(state, caller, (snap.0, snap.1), (fallback.0, fallback.1)).await?;
+    let limit = if snap.3.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
     let bytes = read_limited_body(request, limit).await?;
-    if checksum.is_none()
-        && let Some(status) =
-            try_fallback_metadata_xml(state, caller, (fb_group, fb_artifact), &bytes).await?
+    if let Some(status) =
+        try_disambiguated_fallback(state, fb_auth, fallback, (snap.2, snap.3), &bytes).await?
     {
         return Ok(status);
     }
-    if let Some(alg) = fb_checksum
-        && let Some(status) = try_fallback_metadata_checksum(
-            state,
-            caller,
-            (fb_group, fb_artifact, version),
-            (alg, &bytes),
-        )
-        .await?
-    {
-        return Ok(status);
+    let snap_target = snap_auth?;
+    put_snapshot_metadata_bytes(state, &snap_target, snap, bytes).await
+}
+
+async fn try_disambiguated_fallback(
+    state: &AppState,
+    fb_auth: Result<MavenTarget, RegistryError>,
+    (fb_group, fb_artifact, fb_checksum): (&str, &str, Option<ChecksumAlgorithm>),
+    (version, snap_checksum): (&str, Option<ChecksumAlgorithm>),
+    bytes: &[u8],
+) -> Result<Option<StatusCode>, RegistryError> {
+    if snap_checksum.is_none() {
+        return try_fallback_metadata_xml(state, fb_auth, (fb_group, fb_artifact), bytes).await;
     }
-    put_snapshot_metadata_bytes(state, snap.0, snap.1, bytes).await
+    if let (Some(alg), Ok(fb_target)) = (fb_checksum, &fb_auth) {
+        return try_fallback_metadata_checksum(state, fb_target, version, (alg, bytes)).await;
+    }
+    Ok(None)
+}
+
+async fn authorize_either_target(
+    state: &AppState,
+    (identity, registry): (&Identity, Option<&str>),
+    (snap_group, snap_artifact): (&str, &str),
+    (fb_group, fb_artifact): (&str, &str),
+) -> Result<(Result<MavenTarget, RegistryError>, Result<MavenTarget, RegistryError>), RegistryError>
+{
+    let snap_key =
+        CanonicalPackageName::parse(&format!("{snap_group}/{snap_artifact}"), ECOSYSTEM)?;
+    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
+    let snap_auth = authorize_maven_publish(state, identity, registry, &snap_key).await;
+    let fb_auth = authorize_maven_publish(state, identity, registry, &fb_key).await;
+    match (snap_auth, fb_auth) {
+        (Err(snap_err), Err(fb_err)) => {
+            if matches!(snap_err, RegistryError::NotFound | RegistryError::BadRequest { .. })
+                && !matches!(fb_err, RegistryError::NotFound)
+            {
+                Err(fb_err)
+            } else {
+                Err(snap_err)
+            }
+        }
+        other => Ok(other),
+    }
 }
 
 async fn try_fallback_metadata_xml(
     state: &AppState,
-    (identity, registry): (&Identity, Option<&str>),
+    fb_auth: Result<MavenTarget, RegistryError>,
     (fb_group, fb_artifact): (&str, &str),
     bytes: &[u8],
 ) -> Result<Option<StatusCode>, RegistryError> {
@@ -139,22 +171,19 @@ async fn try_fallback_metadata_xml(
     if parsed.group_id != fb_group || parsed.artifact_id != fb_artifact {
         return Ok(None);
     }
-    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
-    let fb_target = authorize_maven_publish(state, identity, registry, &fb_key).await?;
+    let fb_target = fb_auth?;
+    let _guard = state.inner.locks.packages.lock(fb_target.key.as_str()).await;
     persist_artifact_metadata(state, &fb_target, ArtifactDigests::compute_all(bytes)).await?;
     Ok(Some(StatusCode::CREATED))
 }
 
 async fn try_fallback_metadata_checksum(
     state: &AppState,
-    (identity, registry): (&Identity, Option<&str>),
-    (fb_group, fb_artifact, version): (&str, &str, &str),
+    fb_target: &MavenTarget,
+    version: &str,
     (alg, bytes): (ChecksumAlgorithm, &[u8]),
 ) -> Result<Option<StatusCode>, RegistryError> {
-    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
-    let Ok(fb_target) = authorize_maven_publish(state, identity, registry, &fb_key).await else {
-        return Ok(None);
-    };
+    let _guard = state.inner.locks.packages.lock(fb_target.key.as_str()).await;
     let Some(doc) = read_hosted_document::<MavenDocument>(
         state,
         &fb_target.publisher,
@@ -168,7 +197,7 @@ async fn try_fallback_metadata_checksum(
     if doc.versions.get(version).is_some_and(|entry| entry.is_snapshot) {
         return Ok(None);
     }
-    authorize_owner_publish(state, &fb_target, &doc)?;
+    authorize_owner_publish(state, fb_target, &doc)?;
     let expected = doc.metadata_digests
         .clone()
         .or_else(|| {

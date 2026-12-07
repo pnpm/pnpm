@@ -13,13 +13,12 @@ use crate::server::{
     documents::{
         HostedDocument,
         HostedTarget,
-        read_hosted_document,
+        SlotAction,
         stage_hosted_slot,
     },
     private_no_cache,
     publishing::{
         PublishTarget,
-        cleanup_tmp_slots,
         commit_publishes,
         resolve_publish_target_for,
     },
@@ -115,17 +114,38 @@ async fn put_inner(
     request: Request,
 ) -> Result<StatusCode, RegistryError> {
     let path = parse_maven_path(path_str).map_err(bad_request)?;
-    let fallback = parse_artifact_metadata_fallback(path_str);
+    if let (
+        MavenPath::SnapshotMetadata {
+            group_id,
+            artifact_id,
+            version,
+            checksum,
+        },
+        Some(MavenPath::ArtifactMetadata {
+            group_id: fb_group,
+            artifact_id: fb_artifact,
+            checksum: fb_checksum,
+        }),
+    ) = (&path, parse_artifact_metadata_fallback(path_str))
+    {
+        return management::put_disambiguated_metadata(
+            state,
+            (identity, registry),
+            (group_id, artifact_id, version, *checksum),
+            (&fb_group, &fb_artifact, fb_checksum),
+            request,
+        )
+        .await;
+    }
     let key = CanonicalPackageName::parse(&path.package_name(), ECOSYSTEM)?;
     let target = authorize_maven_publish(state, identity, registry, &key).await?;
-    dispatch_put_path(state, (identity, registry, &target), (&path, fallback.as_ref()), request)
-        .await
+    dispatch_put_path(state, &target, &path, request).await
 }
 
 async fn dispatch_put_path(
     state: &AppState,
-    (identity, registry, target): (&Identity, Option<&str>, &MavenTarget),
-    (path, fallback): (&MavenPath, Option<&MavenPath>),
+    target: &MavenTarget,
+    path: &MavenPath,
     request: Request,
 ) -> Result<StatusCode, RegistryError> {
     match path {
@@ -144,10 +164,10 @@ async fn dispatch_put_path(
             version,
             checksum,
         } => {
-            dispatch_snapshot_put(
+            management::put_snapshot_metadata(
                 state,
-                (identity, registry, target),
-                ((group_id, artifact_id, version, *checksum), fallback),
+                target,
+                (group_id, artifact_id, version, *checksum),
                 request,
             )
             .await
@@ -191,39 +211,6 @@ async fn dispatch_artifact_put(
                 .await
         }
     }
-}
-
-async fn dispatch_snapshot_put(
-    state: &AppState,
-    (identity, registry, target): (&Identity, Option<&str>, &MavenTarget),
-    ((group_id, artifact_id, version, checksum), fallback): (
-        (&str, &str, &str, Option<pnpr_maven::ChecksumAlgorithm>),
-        Option<&MavenPath>,
-    ),
-    request: Request,
-) -> Result<StatusCode, RegistryError> {
-    if let Some(MavenPath::ArtifactMetadata {
-        group_id: fb_g,
-        artifact_id: fb_a,
-        checksum: fb_c,
-    }) = fallback
-    {
-        return management::put_disambiguated_metadata(
-            state,
-            (identity, registry),
-            (target, (group_id, artifact_id, version, checksum)),
-            (fb_g, fb_a, *fb_c),
-            request,
-        )
-        .await;
-    }
-    management::put_snapshot_metadata(
-        state,
-        target,
-        (group_id, artifact_id, version, checksum),
-        request,
-    )
-    .await
 }
 
 async fn put_artifact_file(
@@ -290,24 +277,7 @@ async fn commit_uploaded_slot(
     (slot, size, digests): (pnpr_storage::BlobSlot, u64, ArtifactDigests),
 ) -> Result<StatusCode, RegistryError> {
     let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
-    if let Some(doc) = read_hosted_document::<MavenDocument>(
-        state,
-        &target.publisher,
-        &target.registry,
-        &target.key,
-    )
-    .await?
-        && let Some(existing) = doc.find_file(version, filename)
-        && !is_snapshot_version(version)
-    {
-        cleanup_tmp_slots(vec![slot]).await;
-        if existing.digests == digests {
-            return Ok(StatusCode::CREATED);
-        }
-        return Err(RegistryError::AdminConflict {
-            reason: format!("Maven release artifact {version}/{filename} is immutable"),
-        });
-    }
+    let digests_for_check = digests.clone();
     let blob_id = BlobId::parse(&format!("sha256-{}", digests.sha256))
         .expect("sha256 digest always builds a valid BlobId");
     let file_entry = MavenArtifactFile { filename: filename.to_owned(), size, digests };
@@ -323,11 +293,37 @@ async fn commit_uploaded_slot(
         registry: &target.registry,
         publisher: &target.publisher,
     };
-    let staged =
-        stage_hosted_slot(state, &hosted, (&target.key, blob_id, slot), &|_| Ok(()), addition)
-            .await?;
+    let Some(staged) = stage_hosted_slot(
+        state,
+        &hosted,
+        (&target.key, blob_id, slot),
+        &|doc| check_release_slot_action(doc, (version, filename, &digests_for_check)),
+        addition,
+    )
+    .await?
+    else {
+        return Ok(StatusCode::CREATED);
+    };
     commit_publishes(state, vec![staged]).await?;
     Ok(StatusCode::CREATED)
+}
+
+fn check_release_slot_action(
+    doc: &MavenDocument,
+    (version, filename, digests): (&str, &str, &ArtifactDigests),
+) -> Result<SlotAction, RegistryError> {
+    if is_snapshot_version(version) {
+        return Ok(SlotAction::Stage);
+    }
+    let Some(existing) = doc.find_file(version, filename) else {
+        return Ok(SlotAction::Stage);
+    };
+    if existing.digests == *digests {
+        return Ok(SlotAction::AlreadyPresent);
+    }
+    Err(RegistryError::AdminConflict {
+        reason: format!("Maven release artifact {version}/{filename} is immutable"),
+    })
 }
 
 pub(super) fn verify_artifact_payload(
