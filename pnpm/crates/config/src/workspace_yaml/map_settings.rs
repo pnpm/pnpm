@@ -1,7 +1,6 @@
 use super::WorkspaceSettings;
 use indexmap::IndexMap;
 use pnpm_workspace::map_settings::{
-    CatalogCleanup,
     CatalogPolicy,
     DefaultCatalog,
     MapSetting,
@@ -22,17 +21,26 @@ fn warn_unused<MapType>(rules: Option<&Rules<MapType>>) -> Option<bool> {
 }
 
 impl WorkspaceSettings {
-    /// `None` when no catalog writes an `unused` policy, so catalogs without
-    /// one, such as those an `updateConfig` hook returns, leave the policy an
-    /// earlier source set.
+    /// `Some(true)` when one of these catalogs prunes, `None` otherwise. A
+    /// source may hold only some of the catalogs, such as an `updateConfig`
+    /// hook's or a config dependency's, so it cannot turn off the pruning
+    /// another catalog asks for. The manifest writer prunes only the catalogs
+    /// whose own policy says so.
     fn prunes_a_catalog(&self) -> Option<bool> {
         let named = self.catalogs.iter().flat_map(IndexMap::values);
-        let policies: Vec<CatalogCleanup> = self.catalog
-            .iter()
-            .filter_map(CatalogPolicy::unused_policy)
-            .chain(named.filter_map(CatalogPolicy::unused_policy))
-            .collect();
-        (!policies.is_empty()).then(|| policies.contains(&CatalogCleanup::Prune))
+        (self.catalog.iter().any(CatalogPolicy::prunes_unused)
+            || named.clone().any(CatalogPolicy::prunes_unused))
+        .then_some(true)
+    }
+
+    /// Move `catalog.mode` and `catalog.defaultSaveTarget` to `catalogMode`
+    /// and `saveCatalogName`, the keys the environment overrides, and keep the
+    /// `unused` policies in place.
+    pub(super) fn lift_catalog_options(&mut self) {
+        if let Some(DefaultCatalog::Section(section)) = &mut self.catalog {
+            super::overlay_some(&mut self.catalog_mode, section.mode.take());
+            super::overlay_some(&mut self.save_catalog_name, section.default_save_target.take());
+        }
     }
 
     /// Move the `unused` policies to [`Self::warn_unused_overrides`] and

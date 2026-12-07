@@ -196,6 +196,22 @@ fn a_config_dependency_entry_keeps_its_unused_policies() {
     assert_eq!(value["catalogs"]["shared"]["unused"], "prune");
 }
 
+#[test]
+fn a_config_dependency_entry_lifts_the_catalog_options_the_environment_overrides() {
+    let entry = WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(
+        "catalog: {entries: {example: '1'}, mode: prefer, defaultSaveTarget: tools, unused: prune}\n",
+        Path::new("/store/config-dep/pnpm-config.yaml"),
+    )
+    .unwrap();
+    let value = serde_json::to_value(entry).unwrap();
+    assert_eq!(value["catalogMode"], "prefer");
+    assert_eq!(value["saveCatalogName"], "tools");
+    assert_eq!(
+        value["catalog"],
+        serde_json::json!({"entries": {"example": "1"}, "unused": "prune"}),
+    );
+}
+
 struct EnvWithWorkHost;
 impl EnvVar for EnvWithWorkHost {
     fn var(name: &str) -> Option<String> {
@@ -1191,6 +1207,11 @@ fn catalogs_without_a_policy_keep_the_pruning_an_earlier_source_set() {
         serde_saphyr::from_str("catalogs: {legacy: {example: '2'}}\n").unwrap();
     flat.apply_to(&mut config, Path::new("."));
     assert!(config.catalog_prune);
+    let ignoring: WorkspaceSettings =
+        serde_saphyr::from_str("catalogs: {other: {entries: {example: '1'}, unused: ignore}}\n")
+            .unwrap();
+    ignoring.apply_to(&mut config, Path::new("."));
+    assert!(config.catalog_prune, "another catalog's ignore keeps this one pruning");
 }
 
 #[test]

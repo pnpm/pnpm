@@ -128,6 +128,7 @@ impl WorkspaceSettings {
                 }
                 error => error,
             })?;
+        settings.lift_catalog_options();
         Ok(settings)
     }
 }
