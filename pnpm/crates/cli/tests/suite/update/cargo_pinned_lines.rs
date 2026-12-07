@@ -341,3 +341,45 @@ fn update_prod_moves_a_crate_also_declared_as_a_dev_dependency() {
     let cargo_lock = fs::read_to_string(workspace.join("Cargo.lock")).unwrap();
     assert!(cargo_lock.contains("name = \"foo\"\nversion = \"1.0.1\""), "{cargo_lock}");
 }
+
+fn ignore_deps(workspace: &Path, pattern: &str) {
+    let settings = workspace.join("pnpm-workspace.yaml");
+    let mut yaml = fs::read_to_string(&settings).unwrap();
+    yaml.push_str(&format!("update:\n  ignoreDeps:\n    - {pattern}\n"));
+    fs::write(settings, yaml).unwrap();
+}
+
+#[test]
+fn update_latest_leaves_an_ignored_alias_on_its_version() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = setup_workspace(root.path());
+    ignore_deps(&workspace, "tower-0-4");
+
+    pacquet(&workspace, ["update", "--latest", "--offline", "--lockfile-only"]).assert().success();
+
+    let cargo_toml = fs::read_to_string(workspace.join("Cargo.toml")).unwrap();
+    assert!(cargo_toml.contains(r#"tower = "0.5.3""#), "{cargo_toml}");
+    assert!(
+        cargo_toml.contains(r#"tower-0-4 = { package = "tower", version = "0.4.0" }"#),
+        "{cargo_toml}",
+    );
+    let cargo_lock = fs::read_to_string(workspace.join("Cargo.lock")).unwrap();
+    assert!(cargo_lock.contains("name = \"tower\"\nversion = \"0.4.0\""), "{cargo_lock}");
+    assert!(cargo_lock.contains("name = \"tower\"\nversion = \"0.5.3\""), "{cargo_lock}");
+}
+
+#[test]
+fn update_latest_leaves_every_alias_of_an_ignored_crate_name() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = setup_workspace(root.path());
+    ignore_deps(&workspace, "tower");
+
+    pacquet(&workspace, ["update", "--latest", "--offline", "--lockfile-only"]).assert().success();
+
+    let cargo_toml = fs::read_to_string(workspace.join("Cargo.toml")).unwrap();
+    assert!(cargo_toml.contains(r#"tower = "0.5.0""#), "{cargo_toml}");
+    assert!(
+        cargo_toml.contains(r#"tower-0-4 = { package = "tower", version = "0.4.0" }"#),
+        "{cargo_toml}",
+    );
+}
