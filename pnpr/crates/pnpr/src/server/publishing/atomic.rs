@@ -91,22 +91,31 @@ pub(in super::super) fn publication_request(
         .map(str::to_string)
         .unwrap_or_else(|| format!("request:{request_digest}"));
     let name = name.map(str::to_string);
-    let evidence = credential_evidence(credential, false, None);
+    let evidence = credential_evidence(credential, Staging::NotStaged);
     Some(PublicationRequest { principal, idempotency_key, request_digest, name, evidence })
 }
 
+/// Whether a published version was staged before it was released, and the
+/// principal that approved it.
+enum Staging {
+    NotStaged,
+    ApprovedBy(String),
+}
+
 /// The evidence a credential records with a publication: how the principal
-/// authenticated, the workload for an OIDC one, and the staging fields
-/// `staged` and `approver` when the version was staged.
+/// authenticated, the workload for an OIDC one, and the staging.
 fn credential_evidence(
     credential: Option<&Credential>,
-    staged: bool,
-    approver: Option<String>,
+    staging: Staging,
 ) -> Option<PublicationEvidence> {
     credential.and_then(|credential| {
         let workload = match credential {
             Credential::Workload(workload) => Some(serde_json::to_string(workload).ok()?),
             Credential::Session | Credential::Token => None,
+        };
+        let (staged, approver) = match staging {
+            Staging::NotStaged => (false, None),
+            Staging::ApprovedBy(approver) => (true, Some(approver)),
         };
         Some(PublicationEvidence {
             principal_kind: credential
@@ -133,7 +142,7 @@ pub(in super::super) fn staged_approval_request(
 ) -> Option<PublicationRequest> {
     let principal = approver.user_id()?.to_string();
     let request_digest = request_digest(body, Some(name.as_str()));
-    let evidence = credential_evidence(credential, true, Some(principal.clone()));
+    let evidence = credential_evidence(credential, Staging::ApprovedBy(principal.clone()));
     let Some(evidence) = evidence else {
         // An approval always has an authenticated approver, so this is only
         // reached without a stable principal, which `principal` above refused.
