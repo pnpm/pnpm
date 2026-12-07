@@ -8,8 +8,15 @@ pub(super) use child_spec::opts_for_child_spec;
 mod child_spec;
 
 use jiff::Timestamp;
-use pnpm_catalogs_types::Catalogs;
+use pnpm_catalogs_types::{
+    Catalogs,
+    parse_catalog_protocol,
+};
 use pnpm_hooks::PnpmfileHooks;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_patching::PatchGroupRecord;
 use pnpm_resolving_resolver_base::{
     LinkWorkspacePackages,
@@ -192,6 +199,9 @@ pub(super) struct TreeImporterContext {
     /// they link, built on first use. See
     /// `resolves_children_through_catalogs` in the walk.
     pub(super) workspace_project_dirs: OnceLock<HashSet<PathBuf>>,
+    /// The catalog each `catalog:` direct dependency of this importer's
+    /// manifest names, by alias.
+    pub(super) catalog_references: HashMap<String, String>,
 }
 
 impl TreeCtx {
@@ -229,6 +239,7 @@ impl TreeCtx {
                 lockfile_dir,
                 id: pnpm_lockfile::Lockfile::ROOT_IMPORTER_KEY.to_string(),
                 order: 0,
+                catalog_references: HashMap::default(),
             },
             options: ResolutionDepthOptions {
                 direct: base_opts.clone(),
@@ -271,6 +282,7 @@ impl TreeCtx {
                 lockfile_dir,
                 id: pnpm_lockfile::Lockfile::ROOT_IMPORTER_KEY.to_string(),
                 order: 0,
+                catalog_references: HashMap::default(),
             },
             options: ResolutionDepthOptions {
                 direct: base_opts.clone(),
@@ -394,6 +406,27 @@ impl TreeCtx {
     pub fn with_importer_id(mut self, importer_id: String) -> Self {
         self.importer.id = importer_id;
         self.importer.target_distances = OnceLock::new();
+        self
+    }
+
+    /// Record which catalog each `catalog:` direct dependency of
+    /// `manifest` names. A later dependency group overrides an earlier
+    /// one, as in the importer's direct specs.
+    #[must_use]
+    pub(crate) fn with_catalog_references(mut self, manifest: &PackageManifest) -> Self {
+        let mut references = HashMap::default();
+        for (alias, specifier) in manifest.dependencies([
+            DependencyGroup::Peer,
+            DependencyGroup::Dev,
+            DependencyGroup::Prod,
+            DependencyGroup::Optional,
+        ]) {
+            match parse_catalog_protocol(specifier) {
+                Some(catalog) => references.insert(alias.to_string(), catalog.to_string()),
+                None => references.remove(alias),
+            };
+        }
+        self.importer.catalog_references = references;
         self
     }
 

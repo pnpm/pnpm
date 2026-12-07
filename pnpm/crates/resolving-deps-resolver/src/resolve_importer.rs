@@ -259,6 +259,7 @@ impl SeededImporter {
     {
         let seeds = DirectSeeds::of(manifest, dependency_groups, &opts)?;
         let (ctx, settings) = opts.into_tree_ctx(importer_id.to_owned(), importer_order, workspace);
+        let ctx = ctx.with_catalog_references(manifest);
         let retained = ctx
             .workspace()
             .wanted_lockfile()
