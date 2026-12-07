@@ -363,9 +363,31 @@ fn insert_set_fields(
         if key == "_auth" || value.is_null() {
             continue;
         }
-        target.insert(key, value);
+        match value {
+            serde_json::Value::Object(members)
+                if SECTIONS_SET_BY_MEMBER.contains(&key.as_str()) =>
+            {
+                let set_members = members
+                    .into_iter()
+                    .filter(|(_, member)| !member.is_null());
+                match target.get_mut(&key) {
+                    Some(serde_json::Value::Object(recorded)) => recorded.extend(set_members),
+                    _ => {
+                        target.insert(key, serde_json::Value::Object(set_members.collect()));
+                    }
+                }
+            }
+            value => {
+                target.insert(key, value);
+            }
+        }
     }
 }
+
+/// Sections a settings source sets one member of at a time, such as
+/// `PNPM_CONFIG_AUDIT_LEVEL` for `audit.level`. The record keeps the members
+/// an earlier source set.
+const SECTIONS_SET_BY_MEMBER: &[&str] = &["audit", "macosBackup", "nodePackageMap"];
 
 fn collect_explicit_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,

@@ -963,3 +963,44 @@ pub fn an_explicit_merge_setting_wins_over_the_branch_pattern() {
         Config::new().current::<HostExplicitlyNotMerging>(repo.path()).expect("yaml is valid");
     assert!(!config.merge_git_branch_lockfiles);
 }
+
+#[test]
+fn an_env_package_map_member_keeps_the_yaml_members_in_the_explicit_record() {
+    struct HostWithPackageMapTypeEnv;
+    impl EnvVar for HostWithPackageMapTypeEnv {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "PNPM_CONFIG_NODE_PACKAGE_MAP_TYPE" => Some("loose".to_owned()),
+                _ => safe_host_var(name),
+            }
+        }
+    }
+    impl EnvVarOs for HostWithPackageMapTypeEnv {
+        fn var_os(_: &str) -> Option<OsString> {
+            None
+        }
+    }
+    impl GetHomeDir for HostWithPackageMapTypeEnv {
+        fn home_dir() -> Option<PathBuf> {
+            None
+        }
+    }
+    inert_link_probe!(HostWithPackageMapTypeEnv);
+    host_current_dir!(HostWithPackageMapTypeEnv);
+
+    let tmp = tempdir().unwrap();
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "nodePackageMap:\n  mode: load\n  type: standard\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+
+    let config = Config::new().current::<HostWithPackageMapTypeEnv>(tmp.path()).expect("loads");
+
+    assert_eq!(config.node_package_map_mode, NodePackageMapMode::Load);
+    assert_eq!(config.node_package_map_type, NodePackageMapType::Loose);
+    assert_eq!(
+        config.explicit_settings.get("nodePackageMap"),
+        Some(&serde_json::json!({ "mode": "load", "type": "loose" })),
+    );
+}

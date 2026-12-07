@@ -15,7 +15,6 @@ use pnpm_workspace::{
     PackageEntry,
     WorkspaceIncludes,
 };
-use std::collections::HashSet;
 
 /// Apply the settings of the config dependencies the workspace manifest
 /// includes, now that they are installed.
@@ -67,17 +66,15 @@ fn apply_entries(
         .into_diagnostic()
         .wrap_err("serialize the resolved settings")?;
     let mut current = input.clone();
-    let overridden = environment_setting_keys()?;
+    let environment = environment_settings()?;
     let installed_values = entry_settings(installed)?;
     for (key, _) in entry_settings(loaded)? {
-        if !installed_values.contains_key(&key) && !overridden.contains(&key) {
-            current[key] = Value::Null;
+        if !installed_values.contains_key(&key) {
+            set_below_environment(&mut current, &environment, key, Value::Null);
         }
     }
     for (key, value) in installed_values {
-        if !overridden.contains(&key) {
-            current[key] = value;
-        }
+        set_below_environment(&mut current, &environment, key, value);
     }
     apply_hook_delta(config, &input, &current, base_dir)
 }
@@ -104,15 +101,45 @@ fn entry_settings(includes: &WorkspaceIncludes) -> Result<serde_json::Map<String
 
 /// The settings `PNPM_CONFIG_*` variables give, which a project setting does
 /// not override.
-fn environment_setting_keys() -> Result<HashSet<String>> {
+fn environment_settings() -> Result<serde_json::Map<String, Value>> {
     let Value::Object(values) =
         TrustedSettings::from_pnpm_config_env::<Host>().to_json().into_diagnostic()?
     else {
-        return Ok(HashSet::new());
+        return Ok(serde_json::Map::new());
     };
     Ok(values
         .into_iter()
         .filter(|(_, value)| !value.is_null())
-        .map(|(key, _)| key)
         .collect())
 }
+
+/// Set `key` to `value` unless the environment sets it. An environment
+/// variable that sets one member of a section, such as
+/// `PNPM_CONFIG_AUDIT_LEVEL` for `audit.level`, keeps only that member.
+fn set_below_environment(
+    current: &mut Value,
+    environment: &serde_json::Map<String, Value>,
+    key: String,
+    value: Value,
+) {
+    let Some(environment_value) = environment.get(&key) else {
+        current[key] = value;
+        return;
+    };
+    let Value::Object(environment_members) = environment_value else {
+        return;
+    };
+    let mut section = match value {
+        Value::Object(members) => members,
+        _ => serde_json::Map::new(),
+    };
+    for (member, member_value) in environment_members {
+        if !member_value.is_null() {
+            section.insert(member.clone(), member_value.clone());
+        }
+    }
+    current[key] = Value::Object(section);
+}
+
+#[cfg(test)]
+mod tests;
