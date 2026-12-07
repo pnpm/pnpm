@@ -15,7 +15,11 @@
 //! entry point with the `commonjs` format, which hands it back to the CJS
 //! loader, as Node.js does without `--import`. Entry points ending in `.js`
 //! or without an extension are left alone, because Node.js may detect
-//! module syntax in them. A `require()` from a module without a filename
+//! module syntax in them. So are entry points in a package whose nearest
+//! `package.json` has `"type": "module"`, because Node.js runs those through
+//! the ESM loader without `--import` too, where an ESM loader such as
+//! `ts-node/esm` handles them. Like Node.js, the hook stops the search for
+//! that `package.json` at a `node_modules` directory. A `require()` from a module without a filename
 //! also has no parent URL. Unless the user adds `--conditions=import`, only
 //! the entry point resolves with the `import` condition, so the hook leaves
 //! such a `require()` to `require.extensions`. Some Node.js versions pass
@@ -26,6 +30,10 @@
 //! embeds ([`pnpm11/exec/esm-node-path-loader/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/exec/esm-node-path-loader/src/index.ts)), the two must
 //! stay in sync so both CLIs inject the same `NODE_OPTIONS` value.
 
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
 use std::{
     fmt::Write,
     sync::LazyLock,
@@ -33,7 +41,17 @@ use std::{
 
 const RESOLVE_HELPERS: &str = r"const nodePaths = (process.env.NODE_PATH ?? '').split(delimiter).filter(Boolean)
 const isBareSpecifier = (specifier) => !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('#') && !specifier.includes(':')
-const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname))
+const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname)) && !isInModulePackage(fileURLToPath(resolved.url))
+const isInModulePackage = (path) => {
+  for (let dir = dirname(path); basename(dir) !== 'node_modules'; dir = dirname(dir)) {
+    try {
+      return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\uFEFF/, '')).type === 'module'
+    } catch (error) {
+      if (error?.code !== 'ENOENT' || dirname(dir) === dir) return false
+    }
+  }
+  return false
+}
 const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnknownToEsm(resolved, context) ? { ...resolved, format: 'commonjs' } : resolved";
 
 /// Fallback for Node.js versions that have `module.register()` but not
@@ -48,8 +66,9 @@ const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnkno
 /// `nextResolve` into the object every hook in the chain shares, so the
 /// hook puts the importer's `parentURL` back after the retry for the hooks
 /// that run before it.
-const ASYNC_LOADER_TEMPLATE: &str = r"import { delimiter, extname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+const ASYNC_LOADER_TEMPLATE: &str = r"import { readFileSync } from 'node:fs'
+import { basename, delimiter, dirname, extname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 @HELPERS@
 
 export async function resolve (specifier, context, nextResolve) {
@@ -76,8 +95,9 @@ export async function resolve (specifier, context, nextResolve) {
 
 const REGISTRATION_TEMPLATE: &str = r#"const { register, registerHooks } = await import('node:module')
 if (registerHooks) {
-  const { delimiter, extname } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
+  const { readFileSync } = await import('node:fs')
+  const { basename, delimiter, dirname, extname, join } = await import('node:path')
+  const { fileURLToPath, pathToFileURL } = await import('node:url')
   @HELPERS@
   registerHooks({
     resolve (specifier, context, nextResolve) {
@@ -102,7 +122,7 @@ if (registerHooks) {
     },
   })
 } else if (register) {
-  register("data:text/javascript,@ASYNC_LOADER@")
+  register("data:text/javascript;base64,@ASYNC_LOADER@")
 }
 "#;
 
@@ -111,14 +131,16 @@ if (registerHooks) {
 /// Node.js process to load it, and it stays valid no matter which project or
 /// pnpm version spawned the child. The hook is installed even when
 /// `NODE_PATH` is empty, because the flag alone already sends the entry
-/// point through the ESM loader.
+/// point through the ESM loader. The nested hooks module is base64-encoded:
+/// percent-encoding it a second time would push the flag past the 8191
+/// characters `cmd.exe` accepts in a command line or an expanded variable.
 #[must_use]
 pub fn esm_node_path_loader_import_flag() -> &'static str {
     static FLAG: LazyLock<String> = LazyLock::new(|| {
         let async_loader = ASYNC_LOADER_TEMPLATE.replace("@HELPERS@", RESOLVE_HELPERS);
         let registration = REGISTRATION_TEMPLATE
             .replace("@HELPERS@", &RESOLVE_HELPERS.replace('\n', "\n  "))
-            .replace("@ASYNC_LOADER@", &strict_uri_encode(&async_loader));
+            .replace("@ASYNC_LOADER@", &BASE64.encode(async_loader));
         format!("--import=data:text/javascript,{}", strict_uri_encode(&registration))
     });
     &FLAG
