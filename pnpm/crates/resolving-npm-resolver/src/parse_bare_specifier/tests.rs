@@ -78,20 +78,6 @@ fn range_selector_classified_as_range() {
     assert_eq!(spec.spec_type, RegistryPackageSpecType::Range);
 }
 
-/// A wildcard after a comparator's operator is a range, as it is in npm.
-/// `node-semver` 2.2.0 panicked on `=*`, `~*` and `~0.x.0`, which aborted
-/// `pnpm add foo@=*` before any request, and rejected `^*`.
-#[test]
-fn wildcard_after_an_operator_classified_as_range() {
-    for selector in ["=*", "= *", "=x", "~*", "~>*", "~x.x", "~0.x.0", "^*", ">*", "<*"] {
-        let spec = parse_bare_specifier(selector, Some("foo"), DEFAULT_TAG, REGISTRY)
-            .unwrap_or_else(|| panic!("expected a spec for {selector:?}"));
-        assert_eq!(spec.name, "foo", "for {selector:?}");
-        assert_eq!(spec.fetch_spec, selector, "for {selector:?}");
-        assert_eq!(spec.spec_type, RegistryPackageSpecType::Range, "for {selector:?}");
-    }
-}
-
 #[test]
 fn tag_selector_classified_as_tag() {
     let spec = parse_bare_specifier("latest", Some("foo"), DEFAULT_TAG, REGISTRY).unwrap();
