@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { getBinCandidates, splitBinSpecifier } from '../native-binary.mjs'
+import { WRAPPER_FILES as GENERATED_WRAPPER_FILES } from '../scripts/generate-packages.mjs'
 
 // Captured once, before any test fakes them. Restoring from these rather than
 // from whatever was current at the call means repeated fakes cannot restore
@@ -146,6 +147,7 @@ test('every bin is shebang-less', () => {
 test('every bin has a published .cmd placeholder', () => {
   for (const file of CMD_PLACEHOLDERS) {
     assert.ok(wrapperManifest.files.includes(file), `${file} must be in package.json#files`)
+    assert.ok(GENERATED_WRAPPER_FILES.includes(file), `${file} must be in generate-packages.mjs WRAPPER_FILES, which @pnpm/exe is copied from`)
     assert.ok(fs.existsSync(path.join(wrapperDir, file)), `${file} must exist`)
   }
 })
