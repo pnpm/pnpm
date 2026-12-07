@@ -8,6 +8,7 @@ use super::{
     HashSet,
     LazyLockfile,
     Lockfile,
+    MetadataSource,
     PackageKey,
     Path,
     PathBuf,
@@ -164,11 +165,11 @@ fn selected_and_reachable_project_dirs(
 }
 
 /// Merges the dedicated lockfiles of the selected projects and the projects
-/// they reach. With `read_installed`, also returns the virtual store layout
-/// each of those lockfiles was installed with.
+/// they reach. For [`MetadataSource::InstalledPackages`], also returns the
+/// virtual store layout each of those lockfiles was installed with.
 pub(super) fn merged_dedicated_lockfile_state(
     mut state: State,
-    read_installed: bool,
+    metadata_source: MetadataSource,
 ) -> miette::Result<(State, Vec<VirtualStoreLayout>)> {
     let project_dir = state.project_dir();
     let workspace_root = state.config.workspace_dir.as_deref().unwrap_or(project_dir);
@@ -190,7 +191,7 @@ pub(super) fn merged_dedicated_lockfile_state(
         else {
             continue;
         };
-        if read_installed {
+        if metadata_source == MetadataSource::InstalledPackages {
             layouts.push(anchored_layout(state.config, selected_dir, &lockfile)?);
         }
         rekey_importers(&mut lockfile, selected_dir, workspace_root)?;

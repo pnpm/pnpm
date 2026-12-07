@@ -887,6 +887,25 @@ fn sbom_component_repository_shorthand_is_expanded_to_github_url() {
     drop((root, mock_instance));
 }
 
+/// The build policy shapes only global virtual store slots, so a rule it
+/// cannot parse does not keep metadata out of a project-local install's SBOM.
+#[test]
+fn sbom_reads_local_store_metadata_despite_an_invalid_build_rule() {
+    let tmp = copy_fixture("simple-sbom");
+    set_dependency_author(tmp.path(), "Dep Author");
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  is-positive@not-a-version: true\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+
+    let cyclonedx = run_sbom_json_from_store(tmp.path(), "cyclonedx");
+    assert_eq!(
+        cyclonedx_component(&cyclonedx, "is-positive")["description"],
+        "sbom author fixture"
+    );
+}
+
 #[test]
 fn sbom_reads_component_metadata_from_the_global_virtual_store() {
     let CommandTempCwd {

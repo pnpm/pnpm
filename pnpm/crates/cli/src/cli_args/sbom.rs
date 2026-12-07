@@ -114,6 +114,15 @@ use workspace::{
     sorted_importer_ids,
 };
 
+/// Where component metadata beyond the lockfile's comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MetadataSource {
+    /// `--lockfile-only`: nothing is read from disk.
+    Lockfile,
+    /// The manifests of the installed packages.
+    InstalledPackages,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SbomFormat {
     #[clap(name = "cyclonedx")]
@@ -365,21 +374,30 @@ impl SbomArgs {
         if state.config.shares_one_lockfile() || !spans_several_projects {
             return Ok((state, None));
         }
-        let (state, layouts) = merged_dedicated_lockfile_state(state, !self.lockfile_only)?;
+        let (state, layouts) = merged_dedicated_lockfile_state(state, self.metadata_source())?;
         Ok((state, Some(layouts)))
     }
 
+    fn metadata_source(&self) -> MetadataSource {
+        if self.lockfile_only {
+            MetadataSource::Lockfile
+        } else {
+            MetadataSource::InstalledPackages
+        }
+    }
+
     /// Where the installed packages the SBOM reads metadata from live.
-    /// None under `--lockfile-only`.
     fn virtual_store_layouts(
         &self,
         state: &State,
         lockfile: Option<&Lockfile>,
     ) -> miette::Result<Vec<VirtualStoreLayout>> {
-        let Some(lockfile) = lockfile.filter(|_| !self.lockfile_only) else {
-            return Ok(Vec::new());
-        };
-        Ok(vec![lockfile_layout(state.config, state.lockfile_dir(), lockfile)?])
+        match (self.metadata_source(), lockfile) {
+            (MetadataSource::InstalledPackages, Some(lockfile)) => {
+                Ok(vec![lockfile_layout(state.config, state.lockfile_dir(), lockfile)?])
+            }
+            (MetadataSource::Lockfile, _) | (_, None) => Ok(Vec::new()),
+        }
     }
 
     /// `--sbom-spec-version` names a `CycloneDX` version, so it applies to
