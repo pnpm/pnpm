@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     BoundProviders,
+    LockfileEntries,
     PackageKey,
     PackageMetadata,
     PkgName,
@@ -220,6 +221,49 @@ impl<'a, 'own> ProviderFinder<'a, 'own> {
             || self.own_peers[key]
                 .iter()
                 .any(|own| own.to_string() == name)
+    }
+}
+
+impl<'a> LockfileEntries<'a> {
+    /// The peer bindings of snapshot `key`, for asking which of its children
+    /// bind peers the package declares.
+    #[must_use]
+    pub fn own_peer_bindings(self, key: &'a PackageKey) -> OwnPeerBindings<'a> {
+        OwnPeerBindings { entries: self, key, providers: OnceLock::new() }
+    }
+}
+
+/// The peer bindings of one snapshot; see [`LockfileEntries::own_peer_bindings`].
+pub struct OwnPeerBindings<'a> {
+    entries: LockfileEntries<'a>,
+    key: &'a PackageKey,
+    /// Recovering a hashed suffix searches the snapshots, so it runs at most
+    /// once, and only for a child the package declares as a peer.
+    providers: OnceLock<BoundProviders>,
+}
+
+impl OwnPeerBindings<'_> {
+    /// Whether child `alias` binds a peer the package declares, as opposed
+    /// to a dependency of its own. Requires positive evidence: `false` when
+    /// the providers of a hashed suffix cannot be recovered.
+    #[must_use]
+    pub fn binds(&self, alias: &PkgName) -> bool {
+        let Some(entry) = self.entries.snapshots.and_then(|snapshots| snapshots.get(self.key))
+        else {
+            return false;
+        };
+        let Some((_, reference)) = children(entry).find(|(child, _)| *child == alias) else {
+            return false;
+        };
+        let declared = self.entries.packages
+            .and_then(|packages| packages.get(&self.key.without_peer()))
+            .is_some_and(|metadata| declares_peer(metadata, &alias.to_string()));
+        if !declared {
+            return false;
+        }
+        let providers =
+            self.providers.get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
+        !providers.is_hashed() && binds_reference(Some(providers), alias, reference)
     }
 }
 
