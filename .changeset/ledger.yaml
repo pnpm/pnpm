@@ -6663,6 +6663,11 @@ get-pnpm@0.1.0:
     - get-pnpm-npm-signatures
     - get-pnpm-optional-env-placeholder
     - get-pnpm-path-scoped-credentials
+get-pnpm@0.1.1:
+  dir: pnpm/npm/get-pnpm
+  intents:
+    - get-pnpm-v11-arm64-musl
+    - quoted-windows-pnpm-path
 pnpm@11.13.0:
   dir: pnpm11/pnpm
   intents:
@@ -10207,6 +10212,39 @@ pnpm@12.27.0:
     - web-auth-challenge-notices
     - windows-exe-bins
     - workspace-settings-keep-utf8-bom
+pnpm@12.28.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - audit-ignore-prints-remaining-report
+    - audit-ignore-writes-audit-section
+    - dedupe-reads-cached-metadata-v9
+    - empty-registry-integrity
+    - fetch-current-host-floor
+    - get-pnpm-v11-arm64-musl
+    - gh-release-several-tools
+    - global-registry-tools
+    - gvs-esm-loader-module-package-entry-point
+    - late-script-gets-bail-sigterm
+    - msys-placeholder-entry-path
+    - named-path-saves-as-link
+    - peer-resolution-progress
+    - pnpm-update-187de6bc
+    - private-published-changelogs
+    - recursive-lifecycle-engines-check
+    - sbom-global-virtual-store-metadata
+    - serde-json-157
+    - shared-intent-staggered-release
+    - stale-convergence-check-memory
+    - stale-convergence-check-skips-dependency-dev-ranges
+    - strict-peers-keep-lockfile
+    - upgrade-locked-direct-peer
+    - verified-directory-grant
+    - warn-settings-removed-in-pnpm-13
+    - wasm-piped-output-not-terminal
+    - webcontainer-directory-mode-race
+    - wildcard-after-an-operator
+    - windows-cmd-placeholder-bins
+    - zoomed-prefix-sanitized
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:
