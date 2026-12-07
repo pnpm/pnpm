@@ -139,7 +139,11 @@ impl ReleaseRecordRequest<'_> {
         // has checked read access with the registry, or when offline leaves
         // no check possible. Otherwise it is fetched again, so the access
         // policy answers on this request.
-        if (self.disk.forbids_registry || self.disk.access == AccessCheck::RegistryThisInstall)
+        let access_checked = match self.disk.access {
+            AccessCheck::RegistryThisInstall => true,
+            AccessCheck::NotThisInstall => false,
+        };
+        if (self.disk.forbids_registry || access_checked)
             && let Some(record) = self.cached_record(RecordKind::Gated).await
         {
             return Ok(record);
@@ -328,7 +332,7 @@ pub(super) async fn with_release_record<Cache: PackageMetaCache>(
     registry: &str,
     version: Arc<PackageVersion>,
     requested: Option<&RegistryRevisionSelector>,
-    access: AccessCheck,
+    access: impl FnOnce() -> AccessCheck,
 ) -> Result<Arc<PackageVersion>, PickPackageError> {
     if !serves_pnpr_format(ctx, registry) {
         return Ok(version);
@@ -336,7 +340,7 @@ pub(super) async fn with_release_record<Cache: PackageMetaCache>(
     let Some(revision) = record_revision(&version, registry, requested)? else {
         return Ok(version);
     };
-    let record = release_record(ctx, registry, &version, revision, access).await?;
+    let record = release_record(ctx, registry, &version, revision, access()).await?;
     let mut picked = PackageVersion::clone(&record);
     picked.deprecated.clone_from(&version.deprecated);
     picked.npm_user.clone_from(&version.npm_user);
