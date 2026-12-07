@@ -590,7 +590,7 @@ impl From<pnpm_hooks::HookError> for InstallError {
 impl From<pnpm_deps_restorer::EnrichLocalPolicyError> for InstallError {
     fn from(err: pnpm_deps_restorer::EnrichLocalPolicyError) -> Self {
         match err {
-            pnpm_deps_restorer::EnrichLocalPolicyError::ReadPackageHook(err) => {
+            pnpm_deps_restorer::EnrichLocalPolicyError::PnpmfileHook(err) => {
                 Self::ReadPackageHook(err)
             }
             pnpm_deps_restorer::EnrichLocalPolicyError::InvalidPackageExtensionSelector(err) => {

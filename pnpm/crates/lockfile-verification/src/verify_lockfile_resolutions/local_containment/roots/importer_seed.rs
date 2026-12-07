@@ -20,6 +20,7 @@ use super::{
             LOCAL_SUBDEP_NOT_ALLOWED_VIOLATION_CODE,
             local_git_shape::is_local_git_package,
         },
+        ImporterLocalDep,
         LocalResolutionPolicy,
         is_deploy_entry,
         is_workspace_directory_entry,
@@ -61,6 +62,7 @@ pub(super) struct ImporterSeedBuffers {
     local_git_packages: HashSet<PkgNameVerPeer>,
     links_by_alias: HashSet<(String, String)>,
     violations: Vec<ResolutionPolicyViolation>,
+    pub(super) unauthorized: Vec<ImporterLocalDep>,
 }
 
 pub(super) fn seed_importer(
@@ -68,13 +70,17 @@ pub(super) fn seed_importer(
     importer: &ProjectSnapshot,
 ) -> ImporterSeedBuffers {
     let mut bufs = ImporterSeedBuffers::default();
-    let all_deps = importer.dependencies
+    let required_deps = importer.dependencies
         .iter()
         .flatten()
         .chain(importer.dev_dependencies.iter().flatten())
-        .chain(importer.optional_dependencies.iter().flatten());
-    for (alias, dep_spec) in all_deps {
-        seed_single_importer_dep(ctx, alias, dep_spec, &mut bufs);
+        .map(|dep| (dep, false));
+    let optional_deps = importer.optional_dependencies
+        .iter()
+        .flatten()
+        .map(|dep| (dep, true));
+    for ((alias, dep_spec), optional) in required_deps.chain(optional_deps) {
+        seed_single_importer_dep(ctx, (alias, optional), dep_spec, &mut bufs);
     }
     bufs
 }
@@ -102,16 +108,27 @@ pub(super) fn finish_importer_scope(
 
 fn seed_single_importer_dep(
     ctx: &ImporterSeedCtx<'_>,
-    alias: &PkgName,
+    (alias, optional): (&PkgName, bool),
     dep_spec: &ResolvedDependencySpec,
     bufs: &mut ImporterSeedBuffers,
 ) {
     let alias_str = alias.to_string();
+    let local_dep = |target: String| ImporterLocalDep {
+        importer_id: ctx.importer_id.to_string(),
+        alias: alias_str.clone(),
+        specifier: dep_spec.specifier.clone(),
+        optional,
+        target,
+    };
     if let ImporterDepVersion::Link(target) = &dep_spec.version {
         let anchored = anchor_importer_link(ctx.importer_id, target);
-        if importer_link_is_trusted(ctx, &alias_str, &dep_spec.specifier, &anchored) {
+        let dep = local_dep(anchored.clone());
+        if importer_link_is_trusted(ctx, &alias_str, &dep_spec.specifier, &anchored)
+            || ctx.policy.custom_resolver_authorizes(&dep)
+        {
             bufs.links_by_alias.insert((alias_str, anchored));
         } else {
+            bufs.unauthorized.push(dep);
             bufs.violations.push(link_violation_with_code(
                 alias.clone(),
                 dep_spec.specifier.clone(),
@@ -130,6 +147,7 @@ fn seed_single_importer_dep(
     classify_importer_resolved_package(
         ctx,
         (&alias_str, &dep_spec.specifier),
+        &local_dep,
         (full_key, base_key),
         bufs,
     );
@@ -138,6 +156,7 @@ fn seed_single_importer_dep(
 fn classify_importer_resolved_package(
     ctx: &ImporterSeedCtx<'_>,
     (alias_str, specifier): (&str, &str),
+    local_dep: &dyn Fn(String) -> ImporterLocalDep,
     (full_key, base_key): (PkgNameVerPeer, PkgNameVerPeer),
     bufs: &mut ImporterSeedBuffers,
 ) {
@@ -151,7 +170,14 @@ fn classify_importer_resolved_package(
     if !is_local_fs && !is_local_git {
         return;
     }
-    if !importer_pkg_is_trusted(ctx, (alias_str, specifier), &base_key, meta) {
+    let dep = extract_local_package_target(&base_key, meta).map(local_dep);
+    let trusted_by_resolver = dep
+        .as_ref()
+        .is_some_and(|dep| ctx.policy.custom_resolver_authorizes(dep));
+    if !trusted_by_resolver
+        && !importer_pkg_is_trusted(ctx, (alias_str, specifier), &base_key, meta)
+    {
+        bufs.unauthorized.extend(dep);
         bufs.violations.push(package_violation(
             &base_key,
             meta,

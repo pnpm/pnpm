@@ -856,3 +856,92 @@ module.exports = {
 
     drop((root, mock_instance));
 }
+
+/// Writes a project whose range dependency on `a` a custom resolver links to
+/// `../a`, a directory outside the workspace.
+fn write_link_resolver(root: &Path, workspace: &Path) {
+    fs::create_dir_all(root.join("a")).expect("create linked directory");
+    fs::write(root.join("a/package.json"), r#"{"name":"a","version":"1.0.0"}"#)
+        .expect("write linked manifest");
+    fs::write(workspace.join("package.json"), r#"{"dependencies":{"a":"^1.0.0"}}"#)
+        .expect("write package.json");
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        r"
+const path = require('node:path');
+module.exports = { resolvers: [{
+  canResolve: wanted => wanted.alias === 'a',
+  resolve: () => ({
+    id: 'link:../a',
+    resolution: { type: 'directory', directory: path.resolve(__dirname, '../a') },
+  }),
+}] };
+",
+    )
+    .expect("write pnpmfile");
+}
+
+/// Regression test for pnpm/pnpm#18758.
+#[test]
+fn frozen_install_accepts_a_link_the_custom_resolver_returned() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_link_resolver(root.path(), &workspace);
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains("version: link:../a"), "lockfile records the link: {lockfile}");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+
+    pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert!(workspace.join("node_modules/a/package.json").exists());
+
+    drop((root, mock_instance)); // cleanup
+}
+
+#[test]
+fn frozen_install_rejects_a_link_the_custom_resolver_did_not_return() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_link_resolver(root.path(), &workspace);
+    fs::create_dir_all(root.path().join("b")).expect("create other directory");
+    fs::write(root.path().join("b/package.json"), r#"{"name":"a","version":"1.0.0"}"#)
+        .expect("write other manifest");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile");
+    fs::write(&lockfile_path, lockfile.replace("link:../a", "link:../b")).expect("edit lockfile");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+
+    let output = pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .output()
+        .expect("run pnpm install");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED"), "stderr: {stderr}");
+
+    drop((root, mock_instance)); // cleanup
+}

@@ -6,6 +6,7 @@
 pub(super) mod roots;
 
 pub use policy::{
+    ImporterLocalDep,
     LocalDepField,
     LocalResolutionPolicy,
     PristineDeclaredSpecs,
@@ -85,6 +86,19 @@ pub fn verify_lockfile_local_resolutions(
     };
     verify_lockfile_resolution_shapes_with_ctx(lockfile, shape_ctx)?;
     Err(build_verification_error(violations))
+}
+
+/// The importer dependencies whose `link:` or local package the lockfile
+/// records behind a specifier that `policy` does not authorize.
+#[must_use]
+pub fn unauthorized_importer_local_deps(
+    lockfile: &Lockfile,
+    policy: &LocalResolutionPolicy,
+) -> Vec<ImporterLocalDep> {
+    if !lockfile_has_any_local_surface(lockfile) {
+        return Vec::new();
+    }
+    roots::unauthorized_importer_deps(lockfile, policy)
 }
 
 fn collect_local_resolution_violations(

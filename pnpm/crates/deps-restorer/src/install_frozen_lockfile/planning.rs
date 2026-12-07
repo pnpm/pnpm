@@ -109,7 +109,7 @@ impl<'a> FrozenInputs<'a> {
         )
         .await
         .map_err(|error| match error {
-            crate::EnrichLocalPolicyError::ReadPackageHook(error) => {
+            crate::EnrichLocalPolicyError::PnpmfileHook(error) => {
                 super::InstallFrozenLockfileError::ReadPackageHook(error)
             }
             crate::EnrichLocalPolicyError::InvalidPackageExtensionSelector(error) => {

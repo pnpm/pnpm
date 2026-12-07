@@ -13,12 +13,14 @@ pub use exotic_subdeps::{
     ExoticSubdepsScope,
 };
 pub use local_containment::{
+    ImporterLocalDep,
     LocalDepField,
     LocalResolutionPolicy,
     LocalResolutionProbeParent,
     PristineDeclaredSpecs,
     local_resolution_candidate_parents,
     local_resolution_candidate_parents_for_policy,
+    unauthorized_importer_local_deps,
     verify_lockfile_local_resolutions,
 };
 pub(crate) use offline_checks::with_offline_and_exotic_cache_identities;

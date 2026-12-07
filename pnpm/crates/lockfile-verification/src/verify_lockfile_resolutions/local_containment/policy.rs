@@ -13,6 +13,7 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
+        HashSet,
     },
     path::Path,
     sync::Arc,
@@ -91,8 +92,23 @@ pub struct LocalResolutionPolicy {
     pub pristine_declared_specs: Option<Arc<PristineDeclaredSpecs>>,
     pub catalogs: Option<Arc<PolicyCatalogMap>>,
     pub has_after_all_resolved_hook: bool,
+    pub custom_resolver_importer_deps: Option<Arc<HashSet<ImporterLocalDep>>>,
     pub allow_deploy_file_url_keys: bool,
     pub scope: WorkspaceContainmentScope,
+}
+
+/// An importer dependency that the lockfile resolves to a local path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ImporterLocalDep {
+    /// The importer id, normalized.
+    pub importer_id: String,
+    pub alias: String,
+    /// The specifier the importer records.
+    pub specifier: String,
+    pub optional: bool,
+    /// The local path the lockfile resolves it to, relative to the lockfile
+    /// directory unless absolute.
+    pub target: String,
 }
 
 impl LocalResolutionPolicy {
@@ -169,6 +185,7 @@ impl LocalResolutionPolicy {
             pristine_declared_specs: None,
             catalogs: None,
             has_after_all_resolved_hook: false,
+            custom_resolver_importer_deps: None,
             allow_deploy_file_url_keys: false,
             scope: WorkspaceContainmentScope {
                 lockfile_dir: lockfile_dir.map(Arc::from),
@@ -251,6 +268,29 @@ impl LocalResolutionPolicy {
     pub const fn with_after_all_resolved_hook(mut self, active: bool) -> Self {
         self.has_after_all_resolved_hook = active;
         self
+    }
+
+    /// Authorize importer dependencies that the active pnpmfile's custom
+    /// resolvers resolve to the same local path as the lockfile.
+    #[must_use]
+    pub fn with_custom_resolver_importer_deps(
+        mut self,
+        deps: impl IntoIterator<Item = ImporterLocalDep>,
+    ) -> Self {
+        let mut collected: HashSet<ImporterLocalDep> = self
+            .custom_resolver_importer_deps
+            .as_deref()
+            .cloned()
+            .unwrap_or_default();
+        collected.extend(deps);
+        self.custom_resolver_importer_deps = (!collected.is_empty()).then(|| Arc::new(collected));
+        self
+    }
+
+    pub(super) fn custom_resolver_authorizes(&self, dep: &ImporterLocalDep) -> bool {
+        self.custom_resolver_importer_deps
+            .as_deref()
+            .is_some_and(|deps| deps.contains(dep))
     }
 
     /// Attach pristine declared specs recovered from candidate manifests.
