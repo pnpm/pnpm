@@ -266,7 +266,7 @@ async fn a_record_is_proven_by_its_evidence() {
 async fn a_legacy_publication_gets_no_publication_statement() {
     let (tmp, app, token) = setup(Vec::new()).await;
     publish(&app, &token, "@acme/widget", "1.0.0").await;
-    // Roll the publication back to its pre-step-4 shape: NULL evidence.
+    // Roll the publication back to its pre-step-5 shape: NULL evidence.
     let database = rusqlite::Connection::open(tmp.path().join("metadata.sqlite")).unwrap();
     database
         .execute(

@@ -671,7 +671,7 @@ async fn a_publication_recorded_before_the_evidence_columns_reads_back_without_e
     let database = storage.sql_database();
     // Force the schema to exist before the raw insert.
     database.publication("acme", "999").await.unwrap();
-    // A row as step 4 leaves it: the evidence columns all NULL.
+    // A row as step 5 found it: the evidence columns all NULL.
     execute(
         &db,
         &["INSERT INTO publications (namespace, id, name, principal, committed_at)

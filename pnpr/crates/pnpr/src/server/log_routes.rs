@@ -282,11 +282,7 @@ async fn publication_statement(
     // The statement names every member of the introducing publication, so a
     // caller who may not read one of them gets no publication statement at
     // all, rather than a statement that names what it may not read.
-    let namespace = publication.namespace.clone();
-    if !publication.members
-        .iter()
-        .all(|member| super::publications::may_read(state, identity, &namespace, member))
-    {
+    if !super::publications::reads_every_member(state, identity, &publication) {
         return Ok(None);
     }
     let Some(predicate) = publication_predicate(&publication)? else {
@@ -323,38 +319,8 @@ fn publication_predicate(
         workload,
         staged: evidence.staged,
         approver: evidence.approver.clone(),
-        publication: publication_fields(publication),
+        publication: super::publications::publication_fields(publication),
     }))
-}
-
-/// The fields of the introducing publication record, as the `/-/publications/`
-/// routes serve them.
-fn publication_fields(
-    publication: &pnpr_storage::database::Publication,
-) -> serde_json::Map<String, serde_json::Value> {
-    let mut fields = serde_json::Map::new();
-    fields.insert("id".into(), serde_json::json!(publication.id));
-    fields.insert("namespace".into(), serde_json::json!(publication.namespace));
-    if let Some(name) = &publication.name {
-        fields.insert("name".into(), serde_json::json!(name));
-    }
-    if let Some(publisher) = &publication.publisher {
-        fields.insert("publisher".into(), serde_json::json!(publisher));
-    }
-    fields.insert("committedAt".into(), serde_json::json!(publication.committed_at));
-    let members: Vec<serde_json::Value> = publication.members
-        .iter()
-        .map(|member| {
-            serde_json::json!({
-                "ecosystem": member.ecosystem.as_str(),
-                "name": member.name,
-                "version": member.version,
-                "artifact": member.artifact,
-            })
-        })
-        .collect();
-    fields.insert("members".into(), serde_json::Value::Array(members));
-    fields
 }
 
 /// A logged release record of a hosted version.

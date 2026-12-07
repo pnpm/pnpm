@@ -533,7 +533,8 @@ how the version was published: the introducing publication, the principal
 kind, the workload for an OIDC publish, and the approver of a staged version.
 pnpr signs them from the accepted record and the introducing publication on
 every read, so a new key signs every statement again. A publication recorded
-before this evidence existed gets no publication statement. `sigstore` holds the
+before this evidence existed gets no publication statement, and neither does a
+caller who may not read every package of that publication. `sigstore` holds the
 provenance bundle published with the version, if any. A record whose entry is not in the log yet makes the read wait
 for a few seconds; after that it answers `503` with `Retry-After`. The evidence
 changes with every newer checkpoint, so it is served with

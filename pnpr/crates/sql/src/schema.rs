@@ -109,13 +109,8 @@ const PUBLICATIONS_EVIDENCE: DialectSql = DialectSql {
 
 /// The `SQLite` statements of every step, so a cache of databases can tell a
 /// layout that changed under one version apart.
-pub const SQLITE_STATEMENTS: &[&str] = &[
-    TABLES.sqlite,
-    STARS.sqlite,
-    SESSIONS.sqlite,
-    MAVEN.sqlite,
-    PUBLICATIONS_EVIDENCE.sqlite,
-];
+pub const SQLITE_STATEMENTS: &[&str] =
+    &[TABLES.sqlite, STARS.sqlite, SESSIONS.sqlite, MAVEN.sqlite, PUBLICATIONS_EVIDENCE.sqlite];
 
 /// One forward-only migration step.
 ///

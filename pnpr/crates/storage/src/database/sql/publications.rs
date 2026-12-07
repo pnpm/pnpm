@@ -334,7 +334,7 @@ pub(super) fn publication(
     let Some(mut row) = row else { return Ok(None) };
     let principal_kind: Option<String> = row.get(4)?;
     let workload: Option<String> = row.get(5)?;
-    // Rows written before step 4 hold NULL here, not 0.
+    // Rows written before step 5 hold NULL here, not 0.
     let staged = row
         .get::<Option<i64>>(6)?
         .is_some_and(|value| value != 0);

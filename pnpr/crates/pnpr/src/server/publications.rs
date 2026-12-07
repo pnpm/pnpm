@@ -153,7 +153,7 @@ fn visible(
 
 /// Whether a hosted registry of `namespace` and the member's ecosystem claims
 /// the member's package and lets `identity` read it.
-pub(super) fn may_read(
+fn may_read(
     state: &AppState,
     identity: &Identity,
     namespace: &str,
@@ -179,6 +179,11 @@ pub(super) fn may_read(
 }
 
 fn publication_json(publication: &Publication) -> Value {
+    Value::Object(publication_fields(publication))
+}
+
+/// The fields the `/-/publications/` routes serve for `publication`.
+pub(super) fn publication_fields(publication: &Publication) -> serde_json::Map<String, Value> {
     let members: Vec<Value> = publication.members
         .iter()
         .map(|member| {
@@ -190,18 +195,22 @@ fn publication_json(publication: &Publication) -> Value {
             })
         })
         .collect();
-    json!({
-        "id": publication.id,
-        "namespace": publication.namespace,
-        "name": publication.name,
-        "publisher": publication.publisher,
-        "committedAt": publication.committed_at,
-        "members": members,
-    })
+    serde_json::Map::from_iter([
+        ("id".to_string(), json!(publication.id)),
+        ("namespace".to_string(), json!(publication.namespace)),
+        ("name".to_string(), json!(publication.name)),
+        ("publisher".to_string(), json!(publication.publisher)),
+        ("committedAt".to_string(), json!(publication.committed_at)),
+        ("members".to_string(), Value::Array(members)),
+    ])
 }
 
 /// Whether `identity` may read every member of `publication`.
-fn reads_every_member(state: &AppState, identity: &Identity, publication: &Publication) -> bool {
+pub(super) fn reads_every_member(
+    state: &AppState,
+    identity: &Identity,
+    publication: &Publication,
+) -> bool {
     publication.members
         .iter()
         .all(|member| may_read(state, identity, &publication.namespace, member))
