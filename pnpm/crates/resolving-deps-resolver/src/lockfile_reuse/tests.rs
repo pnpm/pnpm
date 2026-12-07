@@ -1065,7 +1065,7 @@ fn attach_snapshot_dependencies_converts_dep_refs_to_manifest_specifiers() {
     }))
     .expect("parse snapshot");
 
-    super::attach_snapshot_dependencies(&mut manifest, Some(&snapshot), |_| false);
+    super::manifest::attach_snapshot_dependencies(&mut manifest, Some(&snapshot), |_| false);
 
     assert_eq!(
         manifest,
