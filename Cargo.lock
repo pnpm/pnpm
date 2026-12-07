@@ -5088,6 +5088,7 @@ dependencies = [
  "pnpm-resolving-tarball-resolver",
  "pnpm-rust-toolchain",
  "pnpm-semver-include-prerelease",
+ "pnpm-semver-increment",
  "pnpm-store-dir",
  "pnpm-strongly-connected-components",
  "pnpm-tarball",
@@ -5355,6 +5356,7 @@ dependencies = [
  "pnpm-package-manifest",
  "pnpm-resolving-parse-wanted-dependency",
  "pnpm-resolving-resolver-base",
+ "pnpm-semver-increment",
  "pnpm-text-sanitize",
  "pnpm-workspace",
  "serde",
@@ -7157,6 +7159,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-semver-increment"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "node-semver",
+ "pnpm-creusot-models",
+]
+
+[[package]]
 name = "pnpm-shared-artifact-protocol"
 version = "0.0.1"
 dependencies = [
@@ -7442,6 +7453,7 @@ dependencies = [
  "pnpm-matcher",
  "pnpm-package-manifest",
  "pnpm-semver-include-prerelease",
+ "pnpm-semver-increment",
  "pretty_assertions",
  "serde",
  "serde-saphyr",

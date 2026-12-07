@@ -122,6 +122,7 @@ jobs:
               - 'pnpm/crates/pkg-name-split/**'
               - 'pnpm/crates/reachability/**'
               - 'pnpm/crates/relative-path/**'
+              - 'pnpm/crates/semver-increment/**'
               - 'pnpm/crates/shell-quote/**'
               - 'pnpm/crates/star-glob/**'
               - 'pnpm/crates/strongly-connected-components/**'

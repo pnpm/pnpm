@@ -43,6 +43,7 @@ crates = [
   "pnpm-reachability",
   "pnpm-reporter",
   "pnpm-semver-include-prerelease",
+  "pnpm-semver-increment",
   "pnpm-shell-quote",
   "pnpm-signal-registry",
   "pnpm-star-glob",
@@ -317,7 +318,7 @@ pnpm-crate-layers = 1
 pnpm-crypto-shasums-file = 4
 pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
-pnpm-deps-inspection-peers = 12
+pnpm-deps-inspection-peers = 13
 pnpm-deps-path = 3
 pnpm-deps-restorer = 37
 pnpm-detect-libc = 1
@@ -393,7 +394,7 @@ pnpm-testing-utils-registry = 5
 pnpm-time = 1
 pnpm-tool-registry-resolver = 9
 pnpm-version-policy = 2
-pnpm-versioning = 4
+pnpm-versioning = 5
 pnpm-wasm-host = 1
 pnpm-which = 1
 pnpm-workspace = 6

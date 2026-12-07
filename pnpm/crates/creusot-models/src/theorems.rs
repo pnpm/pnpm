@@ -8,10 +8,7 @@ use crate::{
         is_timestamp_nanos,
         timestamp_nanos,
     },
-    node_semver_model::{
-        admits,
-        precedence,
-    },
+    node_semver_model::admits,
     str_model::occurs_at,
 };
 use creusot_std::{
@@ -219,25 +216,6 @@ pub fn has_leap_day(year: i16) -> bool {
 pub fn month_of(date: Date) -> i8 {
     proof_assert! { date_exists(date); true };
     date.month()
-}
-
-/// The version `text` names, and the first release of the next major
-/// version, such as the exclusive upper bound of a caret range. The
-/// increment cannot overflow, because [`Version::parse`] bounds the major
-/// number.
-#[ensures(match result {
-    None => true,
-    Some((version, next)) => next.major@ == version.major@ + 1
-        && precedence(version) < precedence(next),
-})]
-pub fn next_major(text: &str) -> Option<(Version, Version)> {
-    match Version::parse(text) {
-        Ok(version) => {
-            let next = Version::new(version.major + 1, 0, 0);
-            Some((version, next))
-        }
-        Err(_) => None,
-    }
 }
 
 /// Whether [`Range::any`] admits `version`, which it does for a release
