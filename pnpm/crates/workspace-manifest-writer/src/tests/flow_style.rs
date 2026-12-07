@@ -131,12 +131,12 @@ fn minimum_release_age_excludes_flow_sequence_uses_double_quotes_when_dominant()
 }
 
 #[test]
-fn ignore_ghsas_stay_a_flow_sequence_under_a_block_audit_config() {
+fn ignore_ghsas_stay_a_flow_sequence_under_a_block_audit() {
     let out = run_ignore_ghsas(
-        Some("auditConfig:\n  ignoreGhsas: [GHSA-aaaa-bbbb-cccc, GHSA-dddd-eeee-ffff]\n"),
+        Some("audit:\n  ignore: [GHSA-aaaa-bbbb-cccc, GHSA-dddd-eeee-ffff]\n"),
         &["GHSA-gggg-hhhh-iiii"],
     );
-    assert_eq!(out.as_deref(), Some("auditConfig:\n  ignoreGhsas: [ GHSA-gggg-hhhh-iiii ]\n"));
+    assert_eq!(out.as_deref(), Some("audit:\n  ignore: [ GHSA-gggg-hhhh-iiii ]\n"));
 }
 
 #[test]

@@ -18,41 +18,42 @@ use super::{
     upsert_sequence_entry,
 };
 
-/// Set the ignore list to `ghsas` (the complete desired list) in whichever
-/// spelling the manifest uses, the canonical `audit.ignore` wins over the
-/// deprecated `auditConfig.ignoreGhsas`, matching the reader's precedence,
-/// so a stale canonical list can't shadow the update on the next read. When
-/// both spellings are present, the shadowed deprecated list is removed as
-/// part of the write. `audit.ignore` is created when neither is present,
-/// since pnpm 13 does not read `auditConfig`. An empty `ghsas` removes the
-/// list, dropping its block when nothing else remains in it. Returns whether
-/// anything changed.
+/// Set `audit.ignore` to `ghsas` (the complete desired list) and drop the
+/// legacy `auditConfig.ignoreGhsas`, which pnpm no longer reads. When the
+/// legacy list is the manifest's only ignore list, its ids move to
+/// `audit.ignore` ahead of `ghsas`, so a write never loses them. An empty
+/// `ghsas` removes both lists, dropping a block when nothing else remains in
+/// it. Returns whether anything changed.
 pub(crate) fn set_audit_ignore_ghsas(
     manifest: &mut Manifest,
     ghsas: &[String],
 ) -> Result<bool, Box<yamlpatch::Error>> {
-    if manifest.exceptions.audit.is_some()
-        || manifest.exceptions.legacy_audit_ghsas.is_none()
-    {
-        return Ok(set_audit_ignore(manifest, ghsas));
-    }
-
-    const BLOCK: &str = "auditConfig";
-    if ghsas.is_empty() {
-        return Ok(remove_audit_config_ghsas(manifest, BLOCK));
-    }
-    if manifest.exceptions.legacy_audit_ghsas.as_deref().unwrap_or_default() == ghsas {
-        return Ok(false);
-    }
-
-    let new_text = upsert_sequence_entry(manifest.document.text(), BLOCK, "ignoreGhsas", ghsas);
-    manifest.document.set_text(new_text);
-    manifest.exceptions.legacy_audit_ghsas = Some(ghsas.to_vec());
-    Ok(true)
+    let ghsas = with_legacy_audit_ghsas(manifest, ghsas);
+    Ok(set_audit_ignore(manifest, &ghsas))
 }
 
-/// A manifest already using `audit.ignore` keeps using it, and drops the
-/// legacy `auditConfig.ignoreGhsas` it also carries.
+fn with_legacy_audit_ghsas(manifest: &Manifest, ghsas: &[String]) -> Vec<String> {
+    let exceptions = &manifest.exceptions;
+    let legacy = match (&exceptions.audit, &exceptions.legacy_audit_ghsas) {
+        (None, Some(legacy)) if !ghsas.is_empty() => legacy,
+        _ => return ghsas.to_vec(),
+    };
+    let is_legacy = |ghsa: &String| {
+        legacy
+            .iter()
+            .any(|id| id.eq_ignore_ascii_case(ghsa))
+    };
+    legacy
+        .iter()
+        .chain(
+            ghsas
+                .iter()
+                .filter(|ghsa| !is_legacy(ghsa)),
+        )
+        .cloned()
+        .collect()
+}
+
 fn set_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) -> bool {
     let mut changed = if ghsas.is_empty() {
         let had_list = manifest.exceptions.audit.take().is_some();
@@ -88,22 +89,6 @@ fn write_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) {
     let new_text = insert_top_level_block(manifest, BLOCK, &block);
     manifest.document.set_text(new_text);
     manifest.document.keys = render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
-}
-
-fn remove_audit_config_ghsas(manifest: &mut Manifest, block: &str) -> bool {
-    let text = manifest.document.text();
-    // Nothing to remove if `ignoreGhsas` isn't present, and crucially,
-    // don't touch sibling `auditConfig` keys.
-    if locate(text, &[block]).is_none()
-        || !mapping_keys(text, &[block])
-            .iter()
-            .any(|key| key == "ignoreGhsas")
-    {
-        return false;
-    }
-    remove_block_list_key(manifest, block, "ignoreGhsas");
-    manifest.exceptions.legacy_audit_ghsas = None;
-    true
 }
 
 /// Remove `block.key` from the document, the whole `block:` when the key is
