@@ -16,11 +16,12 @@ use serde_json::{
 use std::collections::HashMap;
 
 /// Reconstruct the minimal manifest fragment downstream consumers read
-/// off a reused [`ResolveResult`]. Carries the peer / platform /
-/// packaging metadata the lockfile records, in the shape it recorded it,
-/// so a rewrite re-emits the entry unchanged; omits `dependencies`
-/// because a reused node's children come from the snapshot graph, not
-/// the manifest.
+/// off a reused
+/// [`ResolveResult`](pnpm_resolving_resolver_base::ResolveResult).
+/// Carries the peer / platform / packaging metadata the lockfile records,
+/// in the shape it recorded it, so a rewrite re-emits the entry unchanged;
+/// omits `dependencies` because a reused node's children come from the
+/// snapshot graph, not the manifest.
 pub(super) fn synthesize_manifest(
     name: &PkgName,
     version: Option<&str>,
