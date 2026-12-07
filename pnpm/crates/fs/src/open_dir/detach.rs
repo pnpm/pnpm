@@ -54,13 +54,14 @@ fn collect_links(
             collect_links(&child, &relative.join(name), groups)?;
         } else if kind.is_file() {
             let (identity, total) = identity_and_links(&entry)?;
-            if total > 1 {
-                groups
-                    .entry(identity)
-                    .or_insert_with(|| LinkGroup { total, entries: Vec::new() })
-                    .entries
-                    .push(relative.join(name));
+            if total <= 1 {
+                continue;
             }
+            groups
+                .entry(identity)
+                .or_insert_with(|| LinkGroup { total, entries: Vec::new() })
+                .entries
+                .push(relative.join(name));
         }
     }
     Ok(())
@@ -102,7 +103,8 @@ fn detach_entry(root: &File, path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     fs::OpenOptionsExt::custom_flags(&mut read, libc::O_NONBLOCK);
     let mut source = fs::open(dir, name, &read)?;
-    if !source.metadata()?.is_file() {
+    let metadata = source.metadata()?;
+    if !metadata.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular package file"));
     }
     let temp = PathBuf::from(unique_child_tmp_name(".pnpm".into()));
@@ -110,16 +112,43 @@ fn detach_entry(root: &File, path: &Path) -> io::Result<()> {
     create.write(true).create_new(true);
     #[cfg(unix)]
     fs::OpenOptionsExt::mode(&mut create, 0o600);
+    #[cfg(windows)]
+    let readonly = metadata.permissions().readonly();
+    #[cfg(windows)]
+    if readonly {
+        use windows_sys::Win32::Storage::FileSystem::{
+            DELETE,
+            FILE_GENERIC_WRITE,
+        };
+        fs::OpenOptionsExt::access_mode(&mut create, FILE_GENERIC_WRITE | DELETE);
+    }
     let mut target = fs::open(dir, &temp, &create)?;
     let result = copy_contents(&mut source, &mut target);
+    drop(source);
+    let result = result.and_then(|()| {
+        #[cfg(windows)]
+        if readonly {
+            return crate::retry::retry_transient_file_locks(|| {
+                pnpm_ffi_fs::replace_readonly_child(&target, dir, name)
+            });
+        }
+        crate::retry::retry_transient_file_locks(|| fs::rename(dir, &temp, dir, name))
+    });
+    #[cfg(windows)]
+    if readonly && result.is_err() {
+        // Only clear the private copy's attribute so its temporary name can be removed.
+        let mut permissions = metadata.permissions();
+        #[expect(
+            clippy::permissions_set_readonly_false,
+            reason = "Windows only has the read-only attribute"
+        )]
+        permissions.set_readonly(false);
+        let _ = target.set_permissions(permissions);
+    }
     drop(target);
-    result
-        .and_then(|()| {
-            crate::retry::retry_transient_file_locks(|| fs::rename(dir, &temp, dir, name))
-        })
-        .inspect_err(|_| {
-            let _ = fs::remove_file(dir, &temp);
-        })
+    result.inspect_err(|_| {
+        let _ = fs::remove_file(dir, &temp);
+    })
 }
 
 fn copy_contents(source: &mut File, target: &mut File) -> io::Result<()> {

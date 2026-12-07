@@ -345,3 +345,58 @@ fn wide(path: &OsStr) -> io::Result<Vec<u16>> {
     units.push(0);
     Ok(units)
 }
+
+/// Replace a single read-only directory entry without clearing the read-only
+/// attribute on its other hard links. The replacement must have DELETE access.
+pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) -> io::Result<()> {
+    use windows_sys::{
+        Wdk::Storage::FileSystem::{
+            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
+            FILE_RENAME_POSIX_SEMANTICS,
+            FILE_RENAME_REPLACE_IF_EXISTS,
+        },
+        Win32::Storage::FileSystem::{
+            FILE_RENAME_INFO,
+            FileRenameInfoEx,
+            SetFileInformationByHandle,
+        },
+    };
+    if name.file_name() != Some(name.as_os_str()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let name: Vec<u16> = name.as_os_str().encode_wide().collect();
+    if name.len() > 255 || name.contains(&0) || name.contains(&u16::from(b':')) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let bytes = size_of_val(name.as_slice());
+    let end_of_name = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + bytes;
+    let length = end_of_name.max(size_of::<FILE_RENAME_INFO>());
+    // The native struct ends in a variable-length UTF-16 name. Use pointer-sized
+    // storage for the alignment of its directory handle.
+    let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
+    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    // SAFETY: storage has room and alignment for the header and the full name.
+    // Both handles and the input and output buffers live through this synchronous call.
+    let renamed = unsafe {
+        (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
+            | FILE_RENAME_POSIX_SEMANTICS
+            | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
+        (*info).RootDirectory = parent.as_raw_handle();
+        (*info).FileNameLength = bytes as u32;
+        std::ptr::copy_nonoverlapping(
+            name.as_ptr(),
+            (&raw mut (*info).FileName).cast(),
+            name.len(),
+        );
+        SetFileInformationByHandle(
+            replacement.as_raw_handle(),
+            FileRenameInfoEx,
+            info.cast(),
+            length as u32,
+        )
+    };
+    if renamed == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}

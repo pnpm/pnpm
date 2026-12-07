@@ -24,9 +24,9 @@ fn write_fixture(root: &Path) {
         ),
         (
             "package/build.cjs",
-            r#"const fs = require('node:fs')
+            r"const fs = require('node:fs')
 if (!fs.existsSync('alias.txt')) fs.linkSync('payload.txt', 'alias.txt')
-fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)"#,
+fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)",
         ),
         ("package/payload.txt", ORIGINAL),
         ("package/duplicate.txt", ORIGINAL),
@@ -123,11 +123,11 @@ fn detachment_failure_skips_only_optional_packages() {
             .with_current_dir(&project)
             .with_arg("-c")
             .with_arg(
-                r#"import os, resource, signal, sys
+                r"import os, resource, signal, sys
 limit = int(sys.argv[1])
 signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
-os.execv(sys.argv[2], sys.argv[2:])"#,
+os.execv(sys.argv[2], sys.argv[2:])",
             )
             .with_arg(MAX_FILE_SIZE.to_string())
             .with_arg(pacquet(&project).get_program())
