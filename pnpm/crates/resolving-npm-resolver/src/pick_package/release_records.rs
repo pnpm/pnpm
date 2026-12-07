@@ -292,21 +292,24 @@ async fn read_release_record_response(
     Ok((body.bytes, persistence))
 }
 
-/// A record's persistence from its `Cache-Control`: `immutable` when the
-/// record never changes at its address, combined with `private`/`no-store`
-/// when the response was scoped to one caller.
+/// A record's persistence from every `Cache-Control` line, with directive
+/// names compared case-insensitively: `immutable` when the record never
+/// changes at its address, combined with `private`/`no-store` when the
+/// response was scoped to one caller.
 fn record_persistence(headers: &header::HeaderMap) -> RecordPersistence {
     let mut immutable = false;
     let mut gated = false;
-    if let Some(value) = headers
-        .get(header::CACHE_CONTROL)
-        .map(reqwest::header::HeaderValue::to_str)
-        .and_then(Result::ok)
-    {
-        for directive in value.split(',').map(str::trim) {
-            immutable |= directive == "immutable";
-            gated |= directive == "no-store" || directive == "private";
-        }
+    let directives = headers
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .map(header::HeaderValue::to_str)
+        .filter_map(Result::ok)
+        .flat_map(|value| value.split(','))
+        .map(str::trim);
+    for directive in directives {
+        immutable |= directive.eq_ignore_ascii_case("immutable");
+        gated |=
+            directive.eq_ignore_ascii_case("no-store") || directive.eq_ignore_ascii_case("private");
     }
     match (immutable, gated) {
         (true, true) => RecordPersistence::Gated,

@@ -481,8 +481,9 @@ Revision `0` is the original artifact, also of a version without registry
 revisions. Hosted records accepted at publish time are served with
 `Cache-Control: public, max-age=31536000, immutable`. Synthesized records
 can gain archive facts, and their URLs can later name an upstream version or
-tag. A package closed to anonymous
-callers gets `Cache-Control: private, no-store` for its records.
+tag. A package closed to anonymous callers gets
+`Cache-Control: private, no-store` for its records. An accepted record of
+such a package gets `Cache-Control: private, no-store, immutable`.
 An existing dist-tag or upstream version ending in `+r<N>` returns its npm
 version document.
 `/{name}/{version}` keeps serving the selected revision in npm's format.

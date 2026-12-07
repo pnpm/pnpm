@@ -25,6 +25,8 @@ use serde_json::{
 
 use super::{
     AccessCheck,
+    RecordPersistence,
+    record_persistence,
     record_revision,
     with_release_record,
 };
@@ -257,6 +259,26 @@ async fn an_override_of_another_revision_reads_that_revisions_record() {
     assert_eq!(picked.dist.revision, Some(json!(0)));
     assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
     mock.assert_async().await;
+}
+
+#[test]
+fn every_cache_control_line_decides_a_records_persistence() {
+    fn persistence(lines: &[&'static str]) -> RecordPersistence {
+        let mut headers = reqwest::header::HeaderMap::new();
+        for line in lines {
+            headers.append(
+                reqwest::header::CACHE_CONTROL,
+                reqwest::header::HeaderValue::from_static(line),
+            );
+        }
+        record_persistence(&headers)
+    }
+    assert_eq!(persistence(&["public, immutable"]), RecordPersistence::Shared);
+    assert_eq!(persistence(&["private, no-store, immutable"]), RecordPersistence::Gated);
+    assert_eq!(persistence(&["Private, No-Store, Immutable"]), RecordPersistence::Gated);
+    assert_eq!(persistence(&["immutable", "private, no-store"]), RecordPersistence::Gated);
+    assert_eq!(persistence(&["private, no-store"]), RecordPersistence::Ephemeral);
+    assert_eq!(persistence(&[]), RecordPersistence::Ephemeral);
 }
 
 #[test]
