@@ -1035,12 +1035,15 @@ fn a_remote_tarball_without_a_manifest_installs_under_its_alias() {
         .success();
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    let package_key = format!("no-manifest@{tarball_url}");
     assert!(
-        package_integrity(&lockfile, &format!("no-manifest@{tarball_url}")).is_some(),
+        package_integrity(&lockfile, &package_key).is_some(),
         "the alias must key the tarball entry:\n{lockfile}",
     );
-    assert!(
-        lockfile.contains("version: 0.0.0"),
+    let value = crate::_utils::parse_lockfile_value(&lockfile);
+    assert_eq!(
+        value["packages"][&package_key]["version"].as_str(),
+        Some("0.0.0"),
         "a package with no manifest is recorded at version 0.0.0:\n{lockfile}",
     );
 
