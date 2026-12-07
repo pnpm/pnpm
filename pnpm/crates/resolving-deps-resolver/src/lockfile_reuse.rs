@@ -68,13 +68,7 @@ pub(crate) fn current_pkg_from_lockfile(
         .or_else(|| registry_qualified.map(|(_, version)| version.to_string()));
     let resolution = current_resolution(metadata, &metadata_key, registry_context)?;
     let mut manifest_val = synthesize_manifest(&metadata_key.name, version.as_deref(), metadata);
-    let snapshot = lockfile.snapshots
-        .as_ref()
-        .and_then(|snaps| snaps.get(key));
-    let entries = LockfileEntries::from(lockfile);
-    attach_snapshot_dependencies(&mut manifest_val, snapshot, |alias| {
-        entries.binds_own_peer(key, alias)
-    });
+    attach_locked_dependencies(&mut manifest_val, lockfile, key);
     let published_at = lockfile.time
         .as_ref()
         .and_then(|time| time.get(&metadata_key.to_string()))
@@ -297,6 +291,16 @@ fn snapshot_dep_to_manifest_specifier(dep_ref: &SnapshotDepRef) -> String {
         },
         SnapshotDepRef::Link(target) => format!("link:{target}"),
     }
+}
+
+/// Adds the children `lockfile` records for snapshot `key` as the
+/// manifest's dependency maps; see [`attach_snapshot_dependencies`].
+fn attach_locked_dependencies(manifest: &mut Value, lockfile: &Lockfile, key: &PkgNameVerPeer) {
+    let snapshot = lockfile.snapshots
+        .as_ref()
+        .and_then(|snaps| snaps.get(key));
+    let entries = LockfileEntries::from(lockfile);
+    attach_snapshot_dependencies(manifest, snapshot, |alias| entries.binds_own_peer(key, alias));
 }
 
 /// Adds the snapshot's children as the manifest's dependency maps.
