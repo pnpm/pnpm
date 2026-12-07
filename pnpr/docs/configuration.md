@@ -344,6 +344,10 @@ A dist-tag that points to a too-young version is moved to an older version:
 pnpr records dist-tags only while `minimumReleaseAge` is set, and keeps them
 with the cached package. Cache eviction removes them.
 
+Responses already stored in a shared HTTP cache, such as a CDN, are served from
+there until their `max-age` ends. A new or stricter `minimumReleaseAge` reaches
+those clients once their cached copies expire.
+
 With [OSV checks](#osv) on, the exact version an advisory names as its fix is
 served at any age. A later version in the advisory's fixed range is not.
 

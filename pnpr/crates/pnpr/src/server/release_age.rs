@@ -38,6 +38,7 @@ use super::{
     RegistryError,
     RegistrySource,
     ecosystem::sha256_hex,
+    osv_filtering::version_is_vulnerable,
     upstream_cache_namespace,
     upstream_packuments::{
         load_upstream_packument_for,
@@ -66,12 +67,20 @@ impl ReleaseAgeFilter {
             return Ok(None);
         };
         let namespace = upstream_cache_namespace(state, upstream);
-        let bytes = state.inner.storage.read_dist_tag_history(&namespace, name).await?;
+        let bytes = state.inner.storage
+            .read_dist_tag_history(&namespace, name)
+            .await
+            .inspect_err(|err| {
+                tracing::warn!(error = %err.log_message(), "ignoring unreadable dist-tag history");
+            })
+            .ok()
+            .flatten();
         Ok(Some(Arc::new(Self::new(policy, bytes.as_deref()))))
     }
 
-    /// The filter for a stored history. A history that does not parse is
-    /// treated as empty: the tags then move by the shared rule.
+    /// The filter for a stored history. A history that cannot be read or
+    /// does not parse is treated as empty: the tags then move by the shared
+    /// rule.
     pub(super) fn new(policy: Arc<ReleaseAgePolicy>, history: Option<&[u8]>) -> Self {
         let parsed = history.and_then(|bytes| {
             serde_json::from_slice(bytes)
@@ -109,7 +118,9 @@ impl ReleaseAgeFilter {
         if hidden.is_empty() {
             return None;
         }
-        let (tags, next_tag_change) = self.moved_dist_tags(doc, &hidden, cutoff, now);
+        let unservable = unservable_versions(doc, name, osv_index, &hidden);
+        let (tags, next_tag_change) =
+            self.moved_dist_tags(doc, (&hidden, &unservable), cutoff, now);
         remove_versions(doc, &hidden);
         doc["dist-tags"] = Value::Object(tags);
         [next_maturity, next_tag_change]
@@ -118,16 +129,17 @@ impl ReleaseAgeFilter {
             .min()
     }
 
-    /// The dist-tags with each tag that pointed to a hidden version moved,
-    /// and the next instant a moved tag's history answer changes.
+    /// The dist-tags with each tag that pointed to a `hidden` version moved
+    /// to a version outside `unservable`, and the next instant a moved tag's
+    /// history answer changes.
     fn moved_dist_tags(
         &self,
         doc: &Value,
-        hidden: &HashSet<String>,
+        (hidden, unservable): (&HashSet<String>, &HashSet<String>),
         cutoff: Timestamp,
         now: Timestamp,
     ) -> (Map<String, Value>, Option<Timestamp>) {
-        let mover = TagMover::new(doc, hidden);
+        let mover = TagMover::new(doc, unservable);
         let mut tags = Map::new();
         let mut next_change: Option<Timestamp> = None;
         for (tag, target) in dist_tags(doc) {
@@ -163,22 +175,46 @@ impl ReleaseAgeFilter {
     }
 }
 
+/// `hidden` and the versions an OSV advisory covers: no tag moves to one of
+/// them. The OSV filter that runs next removes the covered versions itself.
+fn unservable_versions(
+    doc: &Value,
+    name: &CanonicalPackageName,
+    osv_index: Option<&Arc<OsvIndex>>,
+    hidden: &HashSet<String>,
+) -> HashSet<String> {
+    let mut unservable = hidden.clone();
+    let (Some(osv_index), Some(versions)) =
+        (osv_index, doc.get("versions").and_then(Value::as_object))
+    else {
+        return unservable;
+    };
+    let covered = versions
+        .iter()
+        .filter(|(version, manifest)| {
+            version_is_vulnerable(osv_index, name.as_str(), version, manifest)
+        })
+        .map(|(version, _)| version.clone());
+    unservable.extend(covered);
+    unservable
+}
+
 /// Where a dist-tag whose target is hidden moves.
 struct TagMover<'doc> {
     versions: Option<&'doc Map<String, Value>>,
-    hidden: &'doc HashSet<String>,
+    unservable: &'doc HashSet<String>,
     candidates: DistTagCandidates<'doc>,
 }
 
 impl<'doc> TagMover<'doc> {
-    fn new(doc: &'doc Value, hidden: &'doc HashSet<String>) -> Self {
+    fn new(doc: &'doc Value, unservable: &'doc HashSet<String>) -> Self {
         let versions = doc.get("versions").and_then(Value::as_object);
         let kept = versions
             .into_iter()
             .flat_map(Map::keys)
-            .filter(|version| !hidden.contains(*version))
+            .filter(|version| !unservable.contains(*version))
             .map(String::as_str);
-        Self { versions, hidden, candidates: DistTagCandidates::new(kept) }
+        Self { versions, unservable, candidates: DistTagCandidates::new(kept) }
     }
 
     /// `recorded` when it is a version still served, else the shared rule's
@@ -189,7 +225,7 @@ impl<'doc> TagMover<'doc> {
         target: &str,
         recorded: Option<&'out str>,
     ) -> Option<&'out str> {
-        let served = |version: &&str| !self.hidden.contains(*version) && self.lists(version);
+        let served = |version: &&str| !self.unservable.contains(*version) && self.lists(version);
         if let Some(recorded) = recorded.filter(served) {
             return Some(recorded);
         }
@@ -339,17 +375,18 @@ async fn record_dist_tags_now(
     name: &CanonicalPackageName,
     packument: &[u8],
 ) -> Result<(), RegistryError> {
-    #[derive(serde::Deserialize)]
-    struct DistTags {
-        #[serde(default, rename = "dist-tags")]
-        dist_tags: std::collections::BTreeMap<String, Value>,
-    }
-    let fetched: DistTags = serde_json::from_slice(packument)?;
-    let tags = fetched.dist_tags
-        .iter()
-        .filter_map(|(tag, version)| Some((tag.as_str(), version.as_str()?)));
+    let fetched = dist_tags_of(packument)?;
     let storage = &state.inner.storage;
     let _guard = lock_upstream_package(state, namespace, name).await;
+    // A fetch that finished first can reach this lock after a later one
+    // stored newer tags. Its tags are then no longer what the upstream has.
+    let current = storage.read_upstream_document_any(namespace, name).await?;
+    if current.map(|bytes| dist_tags_of(&bytes)).transpose()? != Some(fetched.clone()) {
+        return Ok(());
+    }
+    let tags = fetched
+        .iter()
+        .map(|(tag, version)| (tag.as_str(), version.as_str()));
     let stored = storage.read_dist_tag_history(namespace, name).await?;
     let mut history: DistTagHistory = stored
         .as_deref()
@@ -358,6 +395,22 @@ async fn record_dist_tags_now(
         .unwrap_or_default();
     history.observe(tags, Timestamp::now());
     storage.write_dist_tag_history(namespace, name, &serde_json::to_vec(&history)?).await
+}
+
+/// The string-valued dist-tags of a packument.
+fn dist_tags_of(
+    packument: &[u8],
+) -> Result<std::collections::BTreeMap<String, String>, RegistryError> {
+    #[derive(serde::Deserialize)]
+    struct DistTags {
+        #[serde(default, rename = "dist-tags")]
+        dist_tags: std::collections::BTreeMap<String, Value>,
+    }
+    let parsed: DistTags = serde_json::from_slice(packument)?;
+    Ok(parsed.dist_tags
+        .into_iter()
+        .filter_map(|(tag, version)| Some((tag, version.as_str()?.to_string())))
+        .collect())
 }
 
 /// The versions of one package the age does not apply to: the ones the

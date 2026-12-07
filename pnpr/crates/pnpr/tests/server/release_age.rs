@@ -62,14 +62,18 @@ async fn get(app: &axum::Router, uri: &str) -> axum::response::Response {
         .unwrap()
 }
 
-fn contains_file(dir: &Path, name: &str) -> bool {
+fn find_file(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
-        .any(|entry| {
+        .find_map(|entry| {
             let path = entry.path();
-            if path.is_dir() { contains_file(&path, name) } else { entry.file_name() == name }
+            if path.is_dir() {
+                find_file(&path, name)
+            } else {
+                (entry.file_name() == name).then_some(path)
+            }
         })
 }
 
@@ -145,10 +149,14 @@ async fn minimum_release_age_hides_young_versions_on_every_read() {
     assert_eq!(served.status(), StatusCode::OK);
     assert_eq!(&body_bytes(served.into_body()).await[..], b"foo 1.0.0");
 
-    assert!(
-        contains_file(tmp.path(), "dist-tag-history.json"),
-        "the fetch records the upstream's dist-tags",
-    );
+    let history = find_file(tmp.path(), "dist-tag-history.json")
+        .expect("the fetch records the upstream's dist-tags");
+    std::fs::remove_file(&history).unwrap();
+    std::fs::create_dir(&history).unwrap();
+    let unreadable = get(&app, "/npm/foo").await;
+    assert_eq!(unreadable.status(), StatusCode::OK, "an unreadable history is ignored");
+    let body = body_json(unreadable.into_body()).await;
+    assert_eq!(body["dist-tags"]["latest"], "1.0.0");
     packument_mock.assert_async().await;
     mature_tarball.assert_async().await;
     young_tarball.assert_async().await;
@@ -172,5 +180,5 @@ async fn an_upstream_without_minimum_release_age_serves_every_version() {
     let body = body_json(get(&app, "/npm/foo").await.into_body()).await;
     assert_eq!(body["dist-tags"]["latest"], "1.1.0");
     assert!(body["versions"].get("1.1.0").is_some());
-    assert!(!contains_file(tmp.path(), "dist-tag-history.json"));
+    assert_eq!(find_file(tmp.path(), "dist-tag-history.json"), None);
 }

@@ -54,7 +54,7 @@ impl ReleaseAgePolicy {
     /// document differently.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let mut fingerprint = self.minimum_age.as_secs().to_string();
+        let mut fingerprint = self.minimum_age.as_nanos().to_string();
         for pattern in &self.exclude_patterns {
             fingerprint.push('\0');
             fingerprint.push_str(pattern);

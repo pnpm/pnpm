@@ -171,6 +171,32 @@ fn the_exact_version_an_advisory_names_as_its_fix_is_exempt() {
     assert_eq!(version_keys(&doc), ["1.0.0", "1.1.0", "2.0.0", "2.0.0-rc.1"]);
 }
 
+#[test]
+fn a_tag_never_moves_onto_a_version_an_advisory_covers() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("GHSA-acme.json"),
+        r#"{
+          "id": "GHSA-acme",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "acme" },
+            "versions": ["1.1.0"]
+          }]
+        }"#,
+    )
+    .unwrap();
+    let osv = Arc::new(OsvIndex::load_from_path(dir.path()).unwrap());
+    let mut doc = packument();
+    doc["versions"]
+        .as_object_mut()
+        .unwrap()
+        .remove("2.0.0-rc.1");
+
+    filter(&[]).apply(&mut doc, &name("acme"), Some(&osv), now());
+
+    assert_eq!(doc["dist-tags"]["latest"], "1.0.0");
+}
+
 fn history(observations: &[(&str, &str, i64)]) -> Vec<u8> {
     let mut history = DistTagHistory::default();
     for (tag, version, days) in observations {
