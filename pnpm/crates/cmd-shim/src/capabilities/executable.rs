@@ -73,7 +73,7 @@ pub(super) fn ensure_executable_bits<Sys: FsSetPermissions>(
 
 /// Keep the bin runnable by its owner without granting group or other access
 /// that the install's umask excludes. The target can share its inode with the store.
-pub(crate) fn target_execute_bits() -> u32 {
+fn target_execute_bits() -> u32 {
     0o100 | (0o011 & !pnpm_fs::file_mode::current_umask().mask())
 }
 

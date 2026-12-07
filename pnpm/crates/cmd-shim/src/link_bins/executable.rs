@@ -33,9 +33,13 @@ where
 
 #[cfg(any(unix, target_os = "wasi"))]
 pub(super) fn target_requires_shim<Sys: FsReadHead>(target_path: &Path) -> bool {
-    let execute_bits = crate::capabilities::target_execute_bits();
+    // A direct link must also work for everyone who can read the target.
     let needs_executable_bits = pnpm_fs::copy_permissions(target_path)
-        .is_ok_and(|permissions| permissions.mode() & execute_bits != execute_bits);
+        .is_ok_and(|permissions| {
+            let mode = permissions.mode();
+            let required = 0o100 | ((mode & 0o044) >> 2);
+            mode & required != required
+        });
     if needs_executable_bits {
         return true;
     }

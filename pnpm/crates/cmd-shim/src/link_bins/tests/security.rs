@@ -157,8 +157,8 @@ fn prefer_symlinked_executables_links_bins_as_relative_symlinks() {
                 .permissions()
                 .mode()
                 & 0o777,
-            0o755,
-            "the target file gets the executable bits, like pnpm's ensureExecutable",
+            (0o755 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100,
+            "the target file gets the execute permissions allowed by the umask",
         );
     }
 }

@@ -98,7 +98,7 @@ fn target_missing_executable_bits_has_bits_added() {
             .unwrap()
             .permissions()
             .mode();
-        assert_eq!(mode & 0o777, initial_mode | 0o111);
+        assert_eq!(mode & 0o777, initial_mode | super::target_execute_bits());
     }
 }
 
@@ -121,6 +121,6 @@ fn target_in_the_installed_modules_dir_has_bits_added() {
             .mode()
             & 0o777
     };
-    assert_eq!(mode(&installed), 0o755);
+    assert_eq!(mode(&installed), 0o644 | super::target_execute_bits());
     assert_eq!(mode(&elsewhere), 0o644);
 }

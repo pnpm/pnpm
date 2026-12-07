@@ -13,8 +13,6 @@
 
 #[cfg(any(unix, target_os = "wasi"))]
 mod executable;
-#[cfg(any(unix, target_os = "wasi"))]
-pub(crate) use executable::target_execute_bits;
 #[cfg(all(test, unix))]
 mod tests;
 
