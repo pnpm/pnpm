@@ -268,7 +268,7 @@ pub(super) async fn synthesize_lockfile_from_current(
 /// readable, and not marked rejected by `strictPeerDependencies`. Without
 /// it, nothing says the snapshot passed a peer check.
 fn modules_vouch_for_current(modules_dir: &Path) -> bool {
-    pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(modules_dir)
+    pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(modules_dir)
         .ok()
         .flatten()
         .is_some_and(|modules| !modules.rejected_by_strict_peers.unwrap_or(false))
