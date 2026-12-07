@@ -256,6 +256,6 @@ fn a_publish_request_records_the_callers_credential() {
 
     // No credential, no stable principal: no request at all.
     assert!(
-        publication_request(&Identity::Anonymous, None, &body, None, None, Some(&name)).is_none()
+        publication_request(&Identity::Anonymous, None, &body, None, None, Some(&name)).is_none(),
     );
 }

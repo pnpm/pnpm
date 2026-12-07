@@ -277,9 +277,25 @@ async fn publication_statement(
     else {
         return Ok(None);
     };
+    let Some(predicate) = publication_predicate(&publication)? else {
+        return Ok(None);
+    };
     let invalid = |err: &dyn std::fmt::Display| pnpr_error::RegistryError::Internal {
         reason: format!("the record's publication cannot be stated: {err}"),
     };
+    let predicate = serde_json::to_value(predicate)?;
+    let statement = Statement::about(record, PredicateType::Publication, predicate)
+        .map_err(|err| invalid(&err))?;
+    Ok(Some(statement.sign(&[key])))
+}
+
+/// The publication predicate of `publication`: how its principal
+/// authenticated, and the publication record's own fields, flattened in.
+/// `Ok(None)` when the publication recorded no evidence, as one recorded
+/// before it existed does not.
+fn publication_predicate(
+    publication: &pnpr_storage::database::Publication,
+) -> pnpr_error::Result<Option<PublicationPredicate>> {
     let Some(evidence) = &publication.evidence else {
         return Ok(None);
     };
@@ -290,6 +306,20 @@ async fn publication_statement(
         .as_deref()
         .map(serde_json::from_str)
         .transpose()?;
+    Ok(Some(PublicationPredicate {
+        principal_kind,
+        workload,
+        staged: evidence.staged,
+        approver: evidence.approver.clone(),
+        publication: publication_fields(publication),
+    }))
+}
+
+/// The fields of the introducing publication record, as the `/-/publications/`
+/// routes serve them.
+fn publication_fields(
+    publication: &pnpr_storage::database::Publication,
+) -> serde_json::Map<String, serde_json::Value> {
     let mut fields = serde_json::Map::new();
     fields.insert("id".into(), serde_json::json!(publication.id));
     fields.insert("namespace".into(), serde_json::json!(publication.namespace));
@@ -312,17 +342,7 @@ async fn publication_statement(
         })
         .collect();
     fields.insert("members".into(), serde_json::Value::Array(members));
-    let predicate = PublicationPredicate {
-        principal_kind,
-        workload,
-        staged: evidence.staged,
-        approver: evidence.approver.clone(),
-        publication: fields,
-    };
-    let predicate = serde_json::to_value(predicate)?;
-    let statement = Statement::about(record, PredicateType::Publication, predicate)
-        .map_err(|err| invalid(&err))?;
-    Ok(Some(statement.sign(&[key])))
+    fields
 }
 
 /// A logged release record of a hosted version.
