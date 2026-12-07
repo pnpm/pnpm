@@ -772,6 +772,7 @@ async fn registries_keep_ecosystem_access_and_defaults_separate() {
         "/npm/~npm-internal/demo",
         "/npm/~cargo%2Finternal/demo",
         "/cargo/~npm%2Finternal/index/config.json",
+        "/maven/~npm%2Finternal/com/example/demo/maven-metadata.xml",
     ] {
         let response = app
             .clone()

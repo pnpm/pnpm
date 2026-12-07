@@ -57,6 +57,7 @@ pnpr-auth = { workspace = true }
 pnpr-cargo = { workspace = true }
 pnpr-config = { workspace = true }
 pnpr-error = { workspace = true, features = ["server"] }
+pnpr-maven = { workspace = true }
 pnpr-oci = { workspace = true }
 pnpr-osv = { workspace = true }
 pnpr-package-name = { workspace = true }

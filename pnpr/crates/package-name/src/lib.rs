@@ -43,6 +43,7 @@ pub enum Ecosystem {
     Cargo,
     Pypi,
     Oci,
+    Maven,
 }
 
 impl Ecosystem {
@@ -53,6 +54,7 @@ impl Ecosystem {
             Ecosystem::Cargo => "cargo",
             Ecosystem::Pypi => "pypi",
             Ecosystem::Oci => "oci",
+            Ecosystem::Maven => "maven",
         }
     }
 
@@ -93,6 +95,25 @@ pub enum CrateNameError {
 /// The OCI distribution spec's limit on a whole repository name.
 pub const MAX_OCI_NAME_LEN: usize = 255;
 
+/// The maximum length of a Maven `<groupId>/<artifactId>` package name.
+pub const MAX_MAVEN_NAME_LEN: usize = 255;
+
+#[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
+pub enum MavenNameError {
+    #[display("Maven coordinate must not be empty")]
+    Empty,
+    #[display("Maven coordinate {name:?} is longer than {MAX_MAVEN_NAME_LEN} characters")]
+    TooLong { name: String },
+    #[display("Maven coordinate {name:?} must be `<groupId>/<artifactId>`")]
+    MissingSeparator { name: String },
+    #[display("Maven coordinate {name:?} must contain only one `/` between groupId and artifactId")]
+    ExtraSeparator { name: String },
+    #[display("Maven groupId {group_id:?} is not valid")]
+    InvalidGroupId { group_id: String },
+    #[display("Maven artifactId {artifact_id:?} is not valid")]
+    InvalidArtifactId { artifact_id: String },
+}
+
 #[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
 pub enum OciNameError {
     #[display("image name must not be empty")]
@@ -113,8 +134,8 @@ pub enum OciNameError {
     ComponentSeparator { component: String },
 }
 
-/// The canonical name of an npm package, Cargo crate, Python project, or OCI
-/// image repository.
+/// The canonical name of an npm package, Cargo crate, Python project, OCI
+/// image repository, or Maven coordinate.
 /// Construction applies the ecosystem's normalization and validation before
 /// the name can be used as a storage or cache key.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -150,32 +171,46 @@ impl CanonicalPackageName {
                 .map_err(|error| {
                     invalid_ecosystem_name(raw.to_owned(), ecosystem, error.to_string())
                 })?,
-            // An image name is many `/`-joined components and may outrun the
-            // npm length limit, so the OCI grammar is the whole check: it
-            // holds every component to starting and ending alphanumeric,
-            // which is stricter than `is_safe_segment` asks for.
-            Ecosystem::Oci => {
-                let canonical = canonicalize_oci_name(raw)
-                    .map_err(|error| {
-                        invalid_ecosystem_name(raw.to_owned(), ecosystem, error.to_string())
-                    })?;
-                let basename = canonical
-                    .rsplit_once('/')
-                    .map(|(_, last)| last)
-                    .unwrap_or(canonical.as_str());
-                let basename = basename.to_string();
-                return Ok(Self { raw: canonical, basename, ecosystem });
-            }
+            // Multi-segment names carry their own grammar and skip `is_safe_segment`.
+            Ecosystem::Oci | Ecosystem::Maven => return Self::parse_multi_segment(raw, ecosystem),
         };
         Self::parse_canonical(&canonical, ecosystem)
             .map_err(|error| match ecosystem {
                 Ecosystem::Npm => error,
-                Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Oci => invalid_ecosystem_name(
-                    raw.to_owned(),
-                    ecosystem,
-                    "its canonical form is not a safe registry key".to_string(),
-                ),
+                Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Oci | Ecosystem::Maven => {
+                    invalid_ecosystem_name(
+                        raw.to_owned(),
+                        ecosystem,
+                        "its canonical form is not a safe registry key".to_string(),
+                    )
+                }
             })
+    }
+
+    fn parse_multi_segment(raw: &str, ecosystem: Ecosystem) -> Result<Self, RegistryError> {
+        let (canonical, basename) = match ecosystem {
+            Ecosystem::Oci => {
+                let canonical = canonicalize_oci_name(raw)
+                    .map_err(|err| {
+                        invalid_ecosystem_name(raw.to_owned(), ecosystem, err.to_string())
+                    })?;
+                let basename = canonical
+                    .rsplit_once('/')
+                    .map(|(_, last)| last)
+                    .unwrap_or(canonical.as_str())
+                    .to_string();
+                (canonical, basename)
+            }
+            Ecosystem::Maven => {
+                let (_, artifact_id) = validate_maven_name(raw)
+                    .map_err(|err| {
+                        invalid_ecosystem_name(raw.to_owned(), ecosystem, err.to_string())
+                    })?;
+                (raw.to_string(), artifact_id.to_string())
+            }
+            _ => unreachable!("only multi-segment ecosystems reach parse_multi_segment"),
+        };
+        Ok(Self { raw: canonical, basename, ecosystem })
     }
 
     fn parse_canonical(raw: &str, ecosystem: Ecosystem) -> Result<Self, RegistryError> {
@@ -352,6 +387,60 @@ fn validate_oci_component(component: &str, name: &str) -> Result<(), OciNameErro
 
 fn is_oci_separator(run: &str) -> bool {
     matches!(run, "." | "_" | "__") || run.bytes().all(|byte| byte == b'-')
+}
+
+/// Validate a Maven `<groupId>/<artifactId>` coordinate and return its
+/// `(group_id, artifact_id)` parts.
+pub fn validate_maven_name(raw: &str) -> Result<(&str, &str), MavenNameError> {
+    if raw.is_empty() {
+        return Err(MavenNameError::Empty);
+    }
+    if raw.len() > MAX_MAVEN_NAME_LEN {
+        return Err(MavenNameError::TooLong { name: raw.to_string() });
+    }
+    let Some((group_id, artifact_id)) = raw.split_once('/') else {
+        return Err(MavenNameError::MissingSeparator { name: raw.to_string() });
+    };
+    if artifact_id.contains('/') {
+        return Err(MavenNameError::ExtraSeparator { name: raw.to_string() });
+    }
+    validate_maven_group_id(group_id)?;
+    validate_maven_artifact_id(artifact_id)?;
+    Ok((group_id, artifact_id))
+}
+
+/// Validate a Maven `groupId`: non-empty dot-separated segments of `[A-Za-z0-9_-]`.
+pub fn validate_maven_group_id(group_id: &str) -> Result<(), MavenNameError> {
+    let valid = !group_id.is_empty()
+        && group_id
+            .split('.')
+            .all(|segment| {
+                !segment.is_empty()
+                    && segment != "-"
+                    && segment
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            });
+    if !valid {
+        return Err(MavenNameError::InvalidGroupId { group_id: group_id.to_string() });
+    }
+    Ok(())
+}
+
+/// Validate a Maven `artifactId`: `[A-Za-z0-9_.-]+`, not starting or ending with `.`
+/// and containing no `..`.
+pub fn validate_maven_artifact_id(artifact_id: &str) -> Result<(), MavenNameError> {
+    let valid = !artifact_id.is_empty()
+        && !artifact_id.starts_with('.')
+        && !artifact_id.ends_with('.')
+        && !artifact_id.contains("..")
+        && artifact_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'));
+    if !valid {
+        return Err(MavenNameError::InvalidArtifactId { artifact_id: artifact_id.to_string() });
+    }
+    Ok(())
 }
 
 // `:` is rejected because on Windows `C:foo` is a drive-relative *prefix*

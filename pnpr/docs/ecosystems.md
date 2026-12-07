@@ -5,7 +5,7 @@ title: Cargo and Python registries
 
 Added in: v0.1.0-alpha.11
 
-pnpr serves npm, Cargo, Python, and [container image](container-images.md)
+pnpr serves npm, Cargo, Maven, Python, and [container image](container-images.md)
 registries from one instance. Every registry declares which ecosystem it serves,
 and each ecosystem keeps its own protocol, its own routing, and its own default
 registry.
@@ -19,6 +19,7 @@ configured:
 | --- | --- |
 | npm | `/npm/` |
 | Cargo | `/cargo/` |
+| Maven | `/maven/` |
 | Python | `/pypi/` |
 | Container images | `/oci/` |
 
@@ -256,6 +257,22 @@ rebuilds its headers per destination, so configured credentials stay on the
 upstream origin. Upstream credentials are never sent to the separate host an
 index points downloads at.
 
+## Maven
+
+Add `ecosystem: maven` to a hosted or upstream registry to serve the Maven 2
+repository layout under `/maven/` and `/maven/~<name>/`:
+
+- Hosted artifact and `maven-metadata.xml` uploads (`PUT`) verify POM `<groupId>`,
+  `<artifactId>`, and `<version>` coordinates and sidecar checksums (`.md5`,
+  `.sha1`, `.sha256`, `.sha512`). Released files are immutable; `-SNAPSHOT`
+  versions and snapshot metadata can be updated.
+- Package patterns claim either an entire group (`com.example/*`) or exact
+  coordinates (`com.example/my-lib`).
+- Package owners are managed under `/maven/-/owners/<groupId>/<artifactId>`.
+  Admins can remove a released file with `DELETE`.
+- Upstream proxies cache `maven-metadata.xml` and verify downloaded artifacts
+  against upstream SHA sidecar checksums (`.sha1`, `.sha256`, or `.sha512`).
+
 ## One publish for a workspace that spans ecosystems
 
 `PUT /-/pnpr/v0/publish` (also mounted under `/npm/-/pnpr/v0/publish` and a
@@ -313,7 +330,7 @@ and a read sees the whole release or none of it:
   publication id.
   See [publication endpoints](endpoints.md#publication-endpoints).
 - A top-level `"notes"` field is the publication's release note, and a
-  `"notes"` field in an npm, Cargo, or Python entry is the note of the version
+  `"notes"` field in an npm, Cargo, Maven, or Python entry is the note of the version
   it publishes. pnpr stores them with the release. A note breaking the
   [content rules](endpoints.md#release-note-endpoints) rejects the whole
   batch.

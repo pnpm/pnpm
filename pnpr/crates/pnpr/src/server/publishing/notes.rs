@@ -64,6 +64,12 @@ fn entry_version(entry: &Value, ecosystem: Ecosystem) -> Option<(String, String)
             let metadata = entry.get("metadata")?;
             Some((text(metadata.get("name"))?, text(metadata.get("vers"))?))
         }
+        Ecosystem::Maven => {
+            let group_id = text(entry.get("groupId"))?;
+            let artifact_id = text(entry.get("artifactId"))?;
+            let version = text(entry.get("version"))?;
+            Some((format!("{group_id}/{artifact_id}"), version))
+        }
         // The normalized version, as the published file records it.
         Ecosystem::Pypi => {
             let version = pnpr_pypi::normalize_version(&text(entry.get("version"))?).ok()?;
@@ -102,6 +108,32 @@ pub(in super::super) async fn refuse_notes_of_published_python_versions(
                     .is_some_and(|version| version == note.version)
             });
         if published {
+            return Err(RegistryError::AdminConflict {
+                reason: format!(
+                    "{}@{} is already published, so it takes no publish-time note; edit its \
+                     note instead",
+                    note.name, note.version,
+                ),
+            });
+        }
+    }
+    refuse_notes_of_published_maven_versions(state, namespace, notes).await
+}
+
+async fn refuse_notes_of_published_maven_versions(
+    state: &AppState,
+    namespace: &str,
+    notes: &PublishNotes,
+) -> Result<(), RegistryError> {
+    let maven_storage = state.inner.storage.for_hosted(namespace, Ecosystem::Maven);
+    for note in notes.versions
+        .iter()
+        .filter(|note| note.ecosystem == Ecosystem::Maven)
+    {
+        let name = CanonicalPackageName::parse(&note.name, Ecosystem::Maven)?;
+        let Some(bytes) = maven_storage.read_hosted_document(&name).await? else { continue };
+        let doc = pnpr_maven::MavenDocument::parse(&bytes)?;
+        if doc.versions.contains_key(&note.version) {
             return Err(RegistryError::AdminConflict {
                 reason: format!(
                     "{}@{} is already published, so it takes no publish-time note; edit its \

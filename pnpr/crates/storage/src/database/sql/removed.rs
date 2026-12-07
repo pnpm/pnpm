@@ -47,6 +47,7 @@ fn ecosystem_package_tables(ecosystem: Ecosystem) -> &'static [&'static str] {
             "npm_tags",
         ],
         Ecosystem::Cargo => &["cargo_versions"],
+        Ecosystem::Maven => &["maven_files", "maven_versions"],
         Ecosystem::Pypi => &["pypi_files"],
         Ecosystem::Oci => &["oci_tags", "oci_manifests"],
     }
@@ -160,6 +161,33 @@ pub(super) const RECORD_REMOVED_PYPI_FILES: DialectSql = DialectSql::with_mysql(
      ON DUPLICATE KEY UPDATE namespace = pypi_removed_files.namespace",
 );
 
+pub(super) const RECORD_REMOVED_MAVEN_FILES: DialectSql = DialectSql {
+    sqlite: "INSERT INTO maven_removed_files (namespace, name, version, filename, generation)
+             SELECT namespace, name, version, filename, ?3 FROM maven_files
+             WHERE namespace = ?1 AND name = ?2
+               AND version NOT GLOB '*-SNAPSHOT'
+             ON CONFLICT DO NOTHING",
+    postgres: "INSERT INTO maven_removed_files (namespace, name, version, filename, generation)
+               SELECT namespace, name, version, filename, ?3 FROM maven_files
+               WHERE namespace = ?1 AND name = ?2
+                 AND version NOT LIKE '%-SNAPSHOT'
+               ON CONFLICT DO NOTHING",
+    mysql: "INSERT INTO maven_removed_files (namespace, name, version, filename, generation)
+            SELECT namespace, name, version, filename, ?3 FROM maven_files
+            WHERE namespace = ?1 AND name = ?2
+              AND version NOT LIKE '%-SNAPSHOT'
+            ON DUPLICATE KEY UPDATE namespace = maven_removed_files.namespace",
+};
+
+pub(super) const RECORD_REMOVED_MAVEN_FILE: DialectSql = DialectSql::with_mysql(
+    "INSERT INTO maven_removed_files (namespace, name, version, filename, generation)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON CONFLICT DO NOTHING",
+    "INSERT INTO maven_removed_files (namespace, name, version, filename, generation)
+     VALUES (?1, ?2, ?3, ?4, ?5)
+     ON DUPLICATE KEY UPDATE namespace = maven_removed_files.namespace",
+);
+
 pub(super) const RECORD_REMOVED_CARGO_VERSION_LIST: DialectSql = DialectSql {
     sqlite: "INSERT INTO removed_versions (namespace, ecosystem, name, version, generation)
              SELECT ?1, ?2, ?3, value, ?5
@@ -260,6 +288,10 @@ fn record_removed_entries(
         ),
         Ecosystem::Pypi => connection.execute(
             RECORD_REMOVED_PYPI_FILES.get(connection.dialect()),
+            params![namespace, name, column_gen],
+        ),
+        Ecosystem::Maven => connection.execute(
+            RECORD_REMOVED_MAVEN_FILES.get(connection.dialect()),
             params![namespace, name, column_gen],
         ),
         Ecosystem::Oci => record_removed_all_oci_digests(connection, key, generation),

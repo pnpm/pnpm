@@ -239,6 +239,7 @@ use health::shutdown_signal;
 mod keyed_semaphores;
 mod local_registry;
 mod managed_state;
+mod maven;
 mod metrics;
 mod notes;
 mod oci;

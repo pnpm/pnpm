@@ -796,3 +796,21 @@ fn a_pattern_that_is_not_a_name_names_the_shapes_its_own_ecosystem_takes() {
         );
     }
 }
+
+#[test]
+fn maven_patterns_match_groups_and_exact_coordinates() {
+    let group = PackagePattern::parse("org.apache.commons/*", Ecosystem::Maven).unwrap();
+    assert!(group.matches("org.apache.commons/commons-lang3"));
+    assert!(!group.matches("org.apache/other"));
+    assert!(!group.matches("org.apache.commons"));
+
+    let exact =
+        PackagePattern::parse("org.apache.commons/commons-lang3", Ecosystem::Maven).unwrap();
+    assert!(group.covers(&exact));
+    assert!(!exact.covers(&group));
+    assert!(PackagePattern::All.covers(&group));
+
+    for invalid in ["org.apache.commons", "org.apache.*/*", "org.apache/a/*", "@acme/*"] {
+        assert!(PackagePattern::parse(invalid, Ecosystem::Maven).is_err(), "{invalid}");
+    }
+}

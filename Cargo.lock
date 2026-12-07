@@ -7643,6 +7643,7 @@ dependencies = [
  "pnpr-error",
  "pnpr-fixtures",
  "pnpr-libsql",
+ "pnpr-maven",
  "pnpr-oci",
  "pnpr-osv",
  "pnpr-package-name",
@@ -7829,6 +7830,19 @@ dependencies = [
  "tower 0.4.13",
  "tower 0.5.3",
  "tracing",
+]
+
+[[package]]
+name = "pnpr-maven"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "derive_more",
+ "pnpr-package-name",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "ssri",
 ]
 
 [[package]]

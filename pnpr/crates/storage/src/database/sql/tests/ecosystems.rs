@@ -454,9 +454,190 @@ async fn same_named_packages_of_two_ecosystems_stay_apart(db: Db) {
     assert_eq!(rendered["versions"][0]["vers"], "1.0.0");
 }
 
+async fn maven_releases_snapshots_and_removals(db: Db) {
+    let maven_store = storage(&db).for_hosted("", Ecosystem::Maven);
+    let key = CanonicalPackageName::parse("com.example/lib", Ecosystem::Maven).unwrap();
+    let initial = serde_json::to_vec(&json!({
+        "formatVersion": 1,
+        "name": "com.example/lib",
+        "groupId": "com.example",
+        "artifactId": "lib",
+        "lastUpdated": "20261207120000",
+        "metadataDigests": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+        "versions": {
+            "1.0.0": {
+                "version": "1.0.0",
+                "isSnapshot": false,
+                "files": {
+                    "lib-1.0.0.jar": {
+                        "filename": "lib-1.0.0.jar",
+                        "size": 128,
+                        "digests": { "sha256": "3333333333333333333333333333333333333333333333333333333333333333" }
+                    }
+                }
+            },
+            "1.2.0-snapshot": {
+                "version": "1.2.0-snapshot",
+                "isSnapshot": false,
+                "files": {
+                    "lib-1.2.0-snapshot.jar": {
+                        "filename": "lib-1.2.0-snapshot.jar",
+                        "size": 32,
+                        "digests": { "sha256": "6666666666666666666666666666666666666666666666666666666666666666" }
+                    }
+                }
+            },
+            "1.1.0-SNAPSHOT": {
+                "version": "1.1.0-SNAPSHOT",
+                "isSnapshot": true,
+                "files": {
+                    "lib-1.1.0-SNAPSHOT.jar": {
+                        "filename": "lib-1.1.0-SNAPSHOT.jar",
+                        "size": 64,
+                        "digests": { "sha256": "4444444444444444444444444444444444444444444444444444444444444444" }
+                    }
+                }
+            }
+        }
+    }))
+    .unwrap();
+    assert_eq!(
+        maven_store.write_hosted_document_if_current(&key, &initial, None, None).await.unwrap(),
+        crate::DocumentWrite::Written,
+    );
+
+    let snapshot_update = serde_json::to_vec(&json!({
+        "formatVersion": 1,
+        "name": "com.example/lib",
+        "groupId": "com.example",
+        "artifactId": "lib",
+        "lastUpdated": "20261207120100",
+        "metadataDigests": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+        "versions": {
+            "1.0.0": {
+                "version": "1.0.0",
+                "isSnapshot": false,
+                "files": {
+                    "lib-1.0.0.jar": {
+                        "filename": "lib-1.0.0.jar",
+                        "size": 128,
+                        "digests": { "sha256": "3333333333333333333333333333333333333333333333333333333333333333" }
+                    }
+                }
+            },
+            "1.1.0-SNAPSHOT": {
+                "version": "1.1.0-SNAPSHOT",
+                "isSnapshot": true,
+                "files": {
+                    "lib-1.1.0-SNAPSHOT.jar": {
+                        "filename": "lib-1.1.0-SNAPSHOT.jar",
+                        "size": 96,
+                        "digests": { "sha256": "5555555555555555555555555555555555555555555555555555555555555555" }
+                    }
+                }
+            }
+        }
+    }))
+    .unwrap();
+    let current = maven_store
+        .read_hosted_document_for_update(&key)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        maven_store
+            .write_hosted_document_if_current(&key, &snapshot_update, Some(&current.version), None)
+            .await
+            .unwrap(),
+        crate::DocumentWrite::Written,
+    );
+    let read_back: Value = serde_json::from_slice(
+        &maven_store
+            .read_hosted_document(&key)
+            .await
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        read_back["metadataDigests"]["sha256"],
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    assert_eq!(
+        read_back["versions"]["1.1.0-SNAPSHOT"]["files"]["lib-1.1.0-SNAPSHOT.jar"]["size"],
+        96,
+    );
+
+    let slot = maven_store
+        .reserve_hosted_blob(&key, "1.1.0-SNAPSHOT/lib-1.1.0-SNAPSHOT.jar")
+        .await
+        .unwrap();
+    let slot = slot.write_bytes(b"v1-snap").await.unwrap();
+    let (id, size) = maven_store.identify_blob_slot(&slot).await.unwrap();
+    let promoted = maven_store
+        .promote_blob_slot(slot, (id, size), None)
+        .await
+        .unwrap();
+    maven_store.map_hosted_artifact(promoted.artifact).await.unwrap();
+    assert!(
+        maven_store
+            .hosted_blob_of(&key, "1.1.0-SNAPSHOT/lib-1.1.0-SNAPSHOT.jar")
+            .await
+            .unwrap()
+            .is_some(),
+    );
+
+    assert!(maven_store.remove_package(&key, None).await.unwrap());
+    assert!(
+        maven_store
+            .hosted_blob_of(&key, "1.1.0-SNAPSHOT/lib-1.1.0-SNAPSHOT.jar")
+            .await
+            .unwrap()
+            .is_none(),
+    );
+    let tombstone = maven_store
+        .read_tombstone(&key)
+        .await
+        .unwrap()
+        .unwrap();
+    let expected = crate::HostedDocumentVersion::Tombstone(tombstone.maintainers);
+    let err = maven_store
+        .write_hosted_document_if_current(&key, &initial, Some(&expected), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, RegistryError::BadRequest { .. }));
+
+    let lower_snap = serde_json::to_vec(&json!({
+        "formatVersion": 1,
+        "name": "com.example/lib",
+        "groupId": "com.example",
+        "artifactId": "lib",
+        "versions": {
+            "1.2.0-snapshot": {
+                "version": "1.2.0-snapshot",
+                "isSnapshot": false,
+                "files": {
+                    "lib-1.2.0-snapshot.jar": {
+                        "filename": "lib-1.2.0-snapshot.jar",
+                        "size": 32,
+                        "digests": { "sha256": "7777777777777777777777777777777777777777777777777777777777777777" }
+                    }
+                }
+            }
+        }
+    }))
+    .unwrap();
+    let lower_err = maven_store
+        .write_hosted_document_if_current(&key, &lower_snap, Some(&expected), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(lower_err, RegistryError::BadRequest { .. }));
+}
+
 conformance!(
     cargo_versions_normalize_and_yank_in_place,
     cargo_yank_accepts_canonical_defaults_added_by_protocol_round_trip,
+    maven_releases_snapshots_and_removals,
     pypi_removed_filenames_remain_reserved_after_package_removal,
     pypi_yank_accepts_canonical_defaults_added_by_protocol_round_trip,
     oci_manifests_and_tags_round_trip_and_clear,

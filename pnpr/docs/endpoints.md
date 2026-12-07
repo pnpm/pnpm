@@ -7,7 +7,7 @@ pnpr exposes a set of always-on endpoints (health, user accounts, and tokens)
 plus four surfaces:
 
 - **Registry surface** - npm-compatible package, publish, staged-publish, and
-  team endpoints, plus the [Cargo, Python, and image](ecosystems.md) protocols.
+  team endpoints, plus the [Cargo, Python, Maven, and image](ecosystems.md) protocols.
   Served for the [stored registries](configuration.md#registries-and-defaultregistry);
   `--disable-registry` turns it off for one process. On a resolver-only server
   these routes aren't mounted at all. They answer `404`, not `403`.
@@ -25,7 +25,7 @@ for the config keys and [CLI reference](cli.md) for the command-line overrides.
 The npm tables below show paths relative to the npm base, `/npm/`. Each is
 equally available under an `/npm/~<name>/` prefix. The always-available
 endpoints, the `/-/pnpr/v0/` protocol endpoints, and the image `/v2/` API sit
-on the server root. Cargo, Python, and image endpoints are documented on their
+on the server root. Cargo, Python, Maven, and image endpoints are documented on their
 own pages.
 
 ## npm error responses

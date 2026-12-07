@@ -18,6 +18,11 @@ use super::{
         CARGO_STATE_VERSION,
         StoredCargo,
     },
+    maven_rows::{
+        self,
+        MAVEN_STATE_VERSION,
+        StoredMaven,
+    },
     oci_rows::{
         self,
         OCI_STATE_VERSION,
@@ -77,6 +82,7 @@ pub(super) const fn supported_state_version(ecosystem: Ecosystem) -> u32 {
     match ecosystem {
         Ecosystem::Npm => PACKUMENT_FORMAT_VERSION,
         Ecosystem::Cargo => CARGO_STATE_VERSION,
+        Ecosystem::Maven => MAVEN_STATE_VERSION,
         Ecosystem::Pypi => PYPI_STATE_VERSION,
         Ecosystem::Oci => OCI_STATE_VERSION,
     }
@@ -144,6 +150,7 @@ enum StoredEcosystem {
         removed: BTreeSet<String>,
     },
     Cargo(StoredCargo),
+    Maven(StoredMaven),
     Pypi(StoredPypi),
     Oci(StoredOci),
 }
@@ -175,6 +182,7 @@ impl StoredPackage {
                 ));
             }
             Ecosystem::Cargo => queries.extend(cargo_rows::queries(key)),
+            Ecosystem::Maven => queries.extend(maven_rows::queries(key)),
             Ecosystem::Pypi => queries.extend(pypi_rows::queries(key)),
             Ecosystem::Oci => queries.extend(oci_rows::queries(key)),
         }
@@ -198,6 +206,9 @@ impl StoredPackage {
         let ecosystem = match key.ecosystem {
             Ecosystem::Npm => npm_from_rows(&mut next)?,
             Ecosystem::Cargo => StoredEcosystem::Cargo(cargo_rows::from_rows(next()?, next()?)?),
+            Ecosystem::Maven => {
+                StoredEcosystem::Maven(maven_rows::from_rows(next()?, next()?, next()?)?)
+            }
             Ecosystem::Pypi => StoredEcosystem::Pypi(pypi_rows::from_rows(next()?, next()?)?),
             Ecosystem::Oci => StoredEcosystem::Oci(oci_rows::from_rows(next()?, next()?)?),
         };
@@ -298,7 +309,7 @@ impl Commit<'_> {
     ) -> Result<Option<bool>> {
         let npm_rows = match self.key.ecosystem {
             Ecosystem::Npm => Some(decompose(bytes)?),
-            Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Oci => None,
+            Ecosystem::Cargo | Ecosystem::Maven | Ecosystem::Pypi | Ecosystem::Oci => None,
         };
         if !expected.admits(
             stored.row.as_ref().map(|row| row.generation),
@@ -317,6 +328,9 @@ impl Commit<'_> {
             )?,
             StoredEcosystem::Cargo(cargo) => {
                 cargo_rows::apply(self, stored.row.as_ref(), cargo, bytes, principal)?
+            }
+            StoredEcosystem::Maven(maven) => {
+                maven_rows::apply(self, stored.row.as_ref(), maven, bytes, principal)?
             }
             StoredEcosystem::Pypi(pypi) => {
                 pypi_rows::apply(self, stored.row.as_ref(), pypi, bytes, principal)?

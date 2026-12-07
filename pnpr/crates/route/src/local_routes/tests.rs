@@ -13,6 +13,16 @@ fn local_package_uses_the_serving_path() {
         ("cargo/~internal/index/1/a", "a"),
         ("pypi/simple/Some_Project/", "some-project"),
         ("pypi/~internal/files/some-project/archive.whl.metadata", "some-project"),
+        (
+            "maven/org/apache/commons/commons-lang3/maven-metadata.xml",
+            "org.apache.commons/commons-lang3",
+        ),
+        ("maven/com/lib-SNAPSHOT/maven-metadata.xml", "com/lib-SNAPSHOT"),
+        (
+            "maven/~internal/com/example/my-lib/1.0.0-SNAPSHOT/maven-metadata.xml.sha1",
+            "com.example/my-lib",
+        ),
+        ("maven/com/example/my-lib/1.0.0/my-lib-1.0.0.jar", "com.example/my-lib"),
         ("npm/widget", "widget"),
         ("npm/~internal/widget/-/widget-1.0.0.tgz?download=1", "widget"),
         ("npm/@scope/widget", "@scope/widget"),
@@ -24,6 +34,139 @@ fn local_package_uses_the_serving_path() {
     }
     assert_eq!(context.local_package("https://registry.example/base-other/npm/widget"), None);
     assert_eq!(context.local_package("https://other.example/base/npm/widget"), None);
+}
+
+#[test]
+fn maven_local_package_disambiguates_snapshot_artifact_id_when_hosted() {
+    use indexmap::IndexMap;
+    use pnpr_config::HostedConfig;
+    use pnpr_policy::PackageRules;
+    use pnpr_registry::{
+        Ecosystem,
+        PackagePattern,
+        Registries,
+        Registry,
+    };
+
+    let mut config = Config::proxy("127.0.0.1:7677".parse().unwrap(), PathBuf::from("unused"));
+    config.http.public_url = Some("https://registry.example/base".to_string());
+    config.routing.hosted.insert(
+        "maven-internal".to_string(),
+        HostedConfig::new("maven-internal", PackageRules::default()),
+    );
+    let mut entries = IndexMap::new();
+    entries.insert(
+        "maven-internal".to_string(),
+        Registry::Hosted {
+            patterns: vec![PackagePattern::parse("com.example/*", Ecosystem::Maven).unwrap()],
+        },
+    );
+    entries.insert("maven-upstream".to_string(), Registry::Upstream { patterns: vec![] });
+    entries.insert(
+        "main".to_string(),
+        Registry::Router {
+            sources: vec!["maven-internal".to_string(), "maven-upstream".to_string()],
+        },
+    );
+    config.routing.registries = Registries::new(entries, Some("main".to_string()))
+        .with_ecosystem("maven-internal".to_string(), Ecosystem::Maven)
+        .with_ecosystem("maven-upstream".to_string(), Ecosystem::Maven);
+    let context = RouteContext::from_config(&config);
+
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/example/foo-SNAPSHOT/maven-metadata.xml"
+            )
+            .as_deref(),
+        Some("com.example/foo-SNAPSHOT"),
+    );
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/example/my-lib/1.0.0-SNAPSHOT/maven-metadata.xml",
+            )
+            .as_deref(),
+        Some("com.example/my-lib"),
+    );
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/lib-SNAPSHOT/maven-metadata.xml"
+            )
+            .as_deref(),
+        Some("com/lib-SNAPSHOT"),
+    );
+
+    let mut both_hosted_cfg = config.clone();
+    both_hosted_cfg.routing.hosted.insert(
+        "maven-public".to_string(),
+        HostedConfig::new(
+            "maven-public",
+            PackageRules::new(vec![], Some(pnpr_policy::AccessList::from_tokens(["$all"]))),
+        ),
+    );
+    both_hosted_cfg.routing.hosted.insert(
+        "maven-internal".to_string(),
+        HostedConfig::new(
+            "maven-internal",
+            PackageRules::new(vec![], Some(pnpr_policy::AccessList::from_tokens(["bob"]))),
+        ),
+    );
+    let mut mixed_entries = IndexMap::new();
+    mixed_entries.insert(
+        "maven-public".to_string(),
+        Registry::Hosted {
+            patterns: vec![PackagePattern::parse("com/*", Ecosystem::Maven).unwrap()],
+        },
+    );
+    mixed_entries.insert(
+        "maven-internal".to_string(),
+        Registry::Hosted {
+            patterns: vec![PackagePattern::parse("com.example/*", Ecosystem::Maven).unwrap()],
+        },
+    );
+    mixed_entries.insert(
+        "main".to_string(),
+        Registry::Router {
+            sources: vec!["maven-public".to_string(), "maven-internal".to_string()],
+        },
+    );
+    both_hosted_cfg.routing.registries = Registries::new(mixed_entries, Some("main".to_string()))
+        .with_ecosystem("maven-public".to_string(), Ecosystem::Maven)
+        .with_ecosystem("maven-internal".to_string(), Ecosystem::Maven);
+    let ctx = std::sync::Arc::new(RouteContext::from_config(&both_hosted_cfg));
+    let secret: std::sync::Arc<[u8]> = std::sync::Arc::from(b"secret".as_slice());
+    let anon_footprint = std::sync::Arc::new(std::sync::Mutex::new(crate::Footprint::default()));
+    let anon_hook = crate::RouteHook::new(
+        std::sync::Arc::clone(&ctx),
+        pnpr_policy::Identity::Anonymous,
+        std::sync::Arc::clone(&anon_footprint),
+        std::sync::Arc::clone(&secret),
+    );
+    let bob_footprint = std::sync::Arc::new(std::sync::Mutex::new(crate::Footprint::default()));
+    let bob_hook = crate::RouteHook::new(
+        ctx,
+        pnpr_policy::Identity::user("bob"),
+        std::sync::Arc::clone(&bob_footprint),
+        secret,
+    );
+    let url = "https://registry.example/base/maven/com/example/foo-SNAPSHOT/maven-metadata.xml";
+    let anon_scope = pnpm_network::UpstreamRouteHook::metadata_scope(&anon_hook, url, None);
+    let bob_scope = pnpm_network::UpstreamRouteHook::metadata_scope(&bob_hook, url, None);
+    assert!(
+        matches!(anon_scope, pnpm_network::MetadataCacheScope::Private { .. }),
+        "{anon_scope:?}",
+    );
+    assert!(matches!(bob_scope, pnpm_network::MetadataCacheScope::Private { .. }), "{bob_scope:?}");
+    assert_ne!(anon_scope, bob_scope);
+    let _ = pnpm_network::UpstreamRouteHook::request_headers(&bob_hook, url, None);
+    assert!(
+        !bob_footprint
+            .lock()
+            .unwrap()
+            .is_public(),
+    );
 }
 
 #[test]

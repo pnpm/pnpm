@@ -56,6 +56,7 @@ impl PackagePattern {
         match ecosystem {
             Ecosystem::Npm => Self::parse_scoped_pattern(pattern),
             Ecosystem::Oci => Self::parse_image_pattern(pattern),
+            Ecosystem::Maven => Self::parse_maven_pattern(pattern),
             // A crate or project name is one flat token with no namespace in
             // it, so an exact name is the only claim below `**`. A scoped
             // shape here would be a claim no name of this ecosystem could
@@ -107,6 +108,24 @@ impl PackagePattern {
         pnpr_package_name::canonicalize_oci_name(namespace)
             .ok()
             .and_then(Namespace::new)
+            .map(PackagePattern::Namespace)
+            .ok_or_else(|| RegistryConfigError::NamespacePatternNotANamespace {
+                pattern: pattern.to_string(),
+            })
+    }
+
+    /// The Maven shapes: `<groupId>/*` for one groupId, or a literal
+    /// `<groupId>/<artifactId>` coordinate.
+    pub(super) fn parse_maven_pattern(pattern: &str) -> Result<Self, RegistryConfigError> {
+        let Some(group_id) = pattern.strip_suffix("/*") else {
+            return Self::parse_exact(pattern, Ecosystem::Maven);
+        };
+        if group_id.contains('*') || group_id.contains('/') {
+            return Err(invalid_pattern(pattern.to_owned(), Ecosystem::Maven));
+        }
+        pnpr_package_name::validate_maven_group_id(group_id)
+            .ok()
+            .and_then(|()| Namespace::new(group_id.to_string()))
             .map(PackagePattern::Namespace)
             .ok_or_else(|| RegistryConfigError::NamespacePatternNotANamespace {
                 pattern: pattern.to_string(),
@@ -208,6 +227,7 @@ pub(super) fn wildcard_shapes(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Npm => "`@scope/*` or `@*/*`",
         Ecosystem::Oci => "`<namespace>/*`",
+        Ecosystem::Maven => "`<groupId>/*`",
         Ecosystem::Cargo | Ecosystem::Pypi => "nothing narrower",
     }
 }

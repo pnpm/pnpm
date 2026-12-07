@@ -24,6 +24,10 @@ use super::{
         authorize_crate_publish,
         verify_crate_archive,
     },
+    maven::{
+        MavenPublication,
+        parse_batch_maven_entry,
+    },
     oci::{
         OciPublication,
         authorize_publication,
@@ -188,6 +192,7 @@ struct OciEntry {
 enum ValidatedEntry {
     Npm(Box<super::publishing::ValidatedPublish>, String),
     Cargo(CratePublication),
+    Maven(MavenPublication),
     Pypi(PypiPublication),
     Oci(OciPublication),
 }
@@ -197,6 +202,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(..) => Ecosystem::Npm,
             ValidatedEntry::Cargo(_) => Ecosystem::Cargo,
+            ValidatedEntry::Maven(_) => Ecosystem::Maven,
             ValidatedEntry::Pypi(_) => Ecosystem::Pypi,
             ValidatedEntry::Oci(_) => Ecosystem::Oci,
         }
@@ -207,6 +213,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(_, namespace) => namespace,
             ValidatedEntry::Cargo(publication) => publication.namespace(),
+            ValidatedEntry::Maven(publication) => publication.namespace(),
             ValidatedEntry::Pypi(publication) => publication.namespace(),
             ValidatedEntry::Oci(publication) => publication.namespace(),
         }
@@ -216,6 +223,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(doc, _) => &doc.name,
             ValidatedEntry::Cargo(publication) => publication.key(),
+            ValidatedEntry::Maven(publication) => publication.key(),
             ValidatedEntry::Pypi(publication) => publication.key(),
             ValidatedEntry::Oci(publication) => publication.key(),
         }
@@ -227,6 +235,7 @@ impl ValidatedEntry {
                 stage_publish(state, *doc, now, Some(&namespace)).await
             }
             ValidatedEntry::Cargo(publication) => publication.stage(state).await,
+            ValidatedEntry::Maven(publication) => publication.stage(state).await,
             ValidatedEntry::Pypi(publication) => publication.stage(state).await,
             ValidatedEntry::Oci(publication) => publication.stage(state).await.map_err(Into::into),
         }
@@ -430,6 +439,9 @@ async fn validate_entry(
             Ok(ValidatedEntry::Cargo(
                 verify_crate_archive(target, entry.metadata, archive.into()).await?,
             ))
+        }
+        Ecosystem::Maven => {
+            parse_batch_maven_entry(state, identity, package).await.map(ValidatedEntry::Maven)
         }
         Ecosystem::Pypi => validate_pypi_entry(state, identity, package).await,
         Ecosystem::Oci => {

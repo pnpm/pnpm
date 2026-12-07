@@ -177,11 +177,11 @@ used as one. The `~` must arrive unencoded: `%7E` does not select the named
 registry.
 
 A registry also declares which package ecosystem it
-serves, through `ecosystem:` (`npm`, `cargo`, `pypi`, or `oci`; npm by default).
+serves, through `ecosystem:` (`npm`, `cargo`, `maven`, `pypi`, or `oci`; npm by default).
 Each ecosystem is addressed through its own path prefix (`/npm/`, `/cargo/`,
-`/pypi/`, or `/oci/`). Declare registries directly under `registries:` with
+`/maven/`, `/pypi/`, or `/oci/`). Declare registries directly under `registries:` with
 unique names. See
-[Cargo and Python registries](ecosystems.md) and
+[Ecosystem registries](ecosystems.md) and
 [Container images](container-images.md).
 
 ### The `packages` map

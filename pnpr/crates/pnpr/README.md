@@ -1,7 +1,7 @@
 # pnpr
 
 A pnpm-compatible registry server, written in Rust. It speaks the npm, Cargo,
-Python, and OCI distribution protocols, hosts packages, proxies upstream
+Maven, Python, and OCI distribution protocols, hosts packages, proxies upstream
 registries, and resolves dependency graphs for pnpm.
 
 This crate ships the `pnpr` binary and the library behind it. It lives in the

@@ -203,6 +203,11 @@ pub(super) fn denied_digest_id(
     hex(&hmac_sha256(secret, message.as_bytes()))
 }
 
+pub(super) fn combined_digest_id(ids: &[String], secret: &[u8]) -> String {
+    let message = ids.join("\0");
+    hex(&hmac_sha256(secret, message.as_bytes()))
+}
+
 /// HMAC-SHA256 (RFC 2104) over the workspace's audited `sha2`, so the
 /// descriptor digest needs no extra crypto dependency. Verified against
 /// the RFC 4231 test vectors in the unit tests.
