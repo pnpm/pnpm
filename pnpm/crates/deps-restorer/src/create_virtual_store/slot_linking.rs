@@ -208,8 +208,9 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
         && !source.is_mutable
         && !opts.link.layout.enable_global_virtual_store()
         && !crate::snapshot_has_patch(slot.snapshot_key)
-        && opts.allow_build_policy.check(&slot.snapshot_key.without_peer().to_string())
-            == Some(false)
+        && !opts.allow_build_policy
+            .check(&slot.snapshot_key.without_peer().to_string())
+            .unwrap_or(true)
     {
         source.needs_build = false;
     }
