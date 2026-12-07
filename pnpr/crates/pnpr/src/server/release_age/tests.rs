@@ -433,7 +433,7 @@ fn published_in_reads_one_time_entry() {
         "JSON escapes are decoded",
     );
     let duplicated =
-        format!(r#"{{"time":{{"1.0.0":"{}","1.0.0":"{}"}}}}"#, days_ago(30), days_ago(1),);
+        format!(r#"{{"time":{{"1.0.0":"{}","1.0.0":"{}"}}}}"#, days_ago(30), days_ago(1));
     assert_eq!(
         published_in(duplicated.as_bytes(), "1.0.0"),
         Some(instant(1)),
