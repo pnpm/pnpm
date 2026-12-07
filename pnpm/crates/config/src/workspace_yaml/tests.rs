@@ -81,7 +81,6 @@ const UNREPORTED_SETTINGS: &[&str] = &[
     "noproxy",
     // npm's spelling, which resolves into `httpsProxy` / `httpProxy`.
     "proxy",
-    "virtualStoreType",
     // Never read from a project file.
     "_auth",
 ];

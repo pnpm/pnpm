@@ -108,6 +108,11 @@ impl WorkspaceSettings {
             mode: Some(config.node_package_map_mode),
             map_type: Some(config.node_package_map_type),
         });
+        settings.virtual_store_type = Some(if config.enable_global_virtual_store {
+            crate::VirtualStoreType::Global
+        } else {
+            crate::VirtualStoreType::Project
+        });
         settings = settings.with_resolved_paths(config);
         settings = settings.with_resolved_presence(config);
         settings = settings.with_resolved_scripts(config);
