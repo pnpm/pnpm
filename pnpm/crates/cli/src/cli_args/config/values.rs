@@ -169,20 +169,18 @@ fn merge_default_catalog(result: &mut Map<String, Value>) {
         Some(Value::Object(named)) => named,
         _ => Map::new(),
     };
-    let entries = |catalog: &Value| {
-        pnpm_workspace::map_settings::package_map_value(catalog, "entries").clone()
-    };
     let default = result
         .get("catalog")
+        .map(|catalog| pnpm_workspace::map_settings::package_map_value(catalog, "entries"))
         .or_else(|| named.get("default"))
-        .map(entries);
+        .cloned();
     let mut merged = Map::new();
     if let Some(default) = default {
         merged.insert("default".to_string(), default);
     }
     for (name, catalog) in named {
         if name != "default" {
-            merged.insert(name, entries(&catalog));
+            merged.insert(name, catalog);
         }
     }
     if !merged.is_empty() {

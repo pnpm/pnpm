@@ -1,6 +1,7 @@
 use super::WorkspaceSettings;
 use indexmap::IndexMap;
 use pnpm_workspace::map_settings::{
+    CatalogCleanup,
     CatalogPolicy,
     DefaultCatalog,
     MapSetting,
@@ -21,17 +22,21 @@ fn warn_unused<MapType>(rules: Option<&Rules<MapType>>) -> Option<bool> {
 }
 
 impl WorkspaceSettings {
+    /// `None` when no catalog writes an `unused` policy, so catalogs without
+    /// one, such as those an `updateConfig` hook returns, leave the policy an
+    /// earlier source set.
     fn prunes_a_catalog(&self) -> Option<bool> {
         let named = self.catalogs.iter().flat_map(IndexMap::values);
-        let prunes = self.catalog.iter().any(CatalogPolicy::prunes_unused)
-            || named.clone().any(CatalogPolicy::prunes_unused);
-        let declares = self.catalog.is_some() || named.count() > 0;
-        declares.then_some(prunes)
+        let policies: Vec<CatalogCleanup> = self.catalog
+            .iter()
+            .filter_map(CatalogPolicy::unused_policy)
+            .chain(named.filter_map(CatalogPolicy::unused_policy))
+            .collect();
+        (!policies.is_empty()).then(|| policies.contains(&CatalogCleanup::Prune))
     }
 
-    /// The policies move to [`Self::warn_unused_overrides`] and
-    /// [`Self::catalog_prune`], so a config dependency's settings compare
-    /// key by key against the resolved settings and the environment.
+    /// Move the `unused` policies to [`Self::warn_unused_overrides`] and
+    /// [`Self::catalog_prune`], and leave each package map flat.
     pub(super) fn flatten_package_maps(&mut self) {
         self.warn_unused_overrides = warn_unused(self.overrides.as_ref());
         self.catalog_prune = self.prunes_a_catalog();

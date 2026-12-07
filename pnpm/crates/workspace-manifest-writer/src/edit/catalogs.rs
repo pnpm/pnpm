@@ -108,7 +108,11 @@ fn remove_unused_entries(
     }
     let removes_all = to_remove.len() == entries.len();
     let block: &[&str] = if shorthand { &["catalog"] } else { &["catalogs", name] };
-    let changed = remove_entries_at(manifest, block, &to_remove, removes_all);
+    let changed = if removes_all {
+        empty_entries_at(manifest, block)
+    } else {
+        remove_entries_at(manifest, block, &to_remove)
+    };
     if changed && let Some(entries) = catalog_entries(&mut manifest.catalogs, shorthand, name) {
         for pkg in &to_remove {
             entries.shift_remove(pkg);
@@ -135,31 +139,32 @@ fn unreferenced_entries(
         .collect()
 }
 
-/// Remove `to_remove` from the `entries` of the catalog at `block`, or set
-/// `entries` to `{}` when `removes_all`.
-fn remove_entries_at(
-    manifest: &mut Manifest,
-    block: &[&str],
-    to_remove: &[String],
-    removes_all: bool,
-) -> bool {
+/// The `entries` path of the catalog at `block`, or `None` when the writer
+/// cannot edit the catalog or its entries in place, such as an alias.
+fn editable_entries_path<'a>(manifest: &Manifest, block: &[&'a str]) -> Option<Vec<&'a str>> {
     let path: Vec<&str> = block
         .iter()
         .copied()
         .chain(["entries"])
         .collect();
     let text = manifest.document.text();
-    if super::scanning::unsupported_nested_map(text, &path) {
+    let unsupported = super::scanning::unsupported_nested_map(text, block)
+        || super::scanning::unsupported_nested_map(text, &path);
+    (!unsupported).then_some(path)
+}
+
+/// Set the `entries` of the catalog at `block` to `{}`.
+fn empty_entries_at(manifest: &mut Manifest, block: &[&str]) -> bool {
+    if editable_entries_path(manifest, block).is_none() {
         return false;
     }
-    if removes_all {
-        return super::nested::set_nested_entry(
-            manifest,
-            block,
-            "entries",
-            ("{}", &serde_json::json!({})),
-        );
-    }
+    super::nested::set_nested_entry(manifest, block, "entries", ("{}", &serde_json::json!({})))
+}
+
+/// Remove `to_remove` from the `entries` of the catalog at `block`.
+fn remove_entries_at(manifest: &mut Manifest, block: &[&str], to_remove: &[String]) -> bool {
+    let Some(path) = editable_entries_path(manifest, block) else { return false };
+    let text = manifest.document.text();
     if !has_removable_entries(text, &path) {
         return false;
     }

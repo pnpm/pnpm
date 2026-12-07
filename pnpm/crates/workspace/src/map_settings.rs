@@ -146,23 +146,25 @@ impl<Map> NamedCatalog<Map> {
     }
 }
 
-/// Whether a catalog in either form drops the entries nothing references.
-/// A catalog without the policy keeps them.
+/// The `unused` policy a catalog in either form writes. A catalog without
+/// one keeps the entries nothing references.
 pub trait CatalogPolicy {
-    fn prunes_unused(&self) -> bool;
+    fn unused_policy(&self) -> Option<CatalogCleanup>;
+
+    fn prunes_unused(&self) -> bool {
+        self.unused_policy() == Some(CatalogCleanup::Prune)
+    }
 }
 
 impl<Map> CatalogPolicy for DefaultCatalog<Map> {
-    fn prunes_unused(&self) -> bool {
-        self.section()
-            .is_some_and(|section| section.unused == Some(CatalogCleanup::Prune))
+    fn unused_policy(&self) -> Option<CatalogCleanup> {
+        self.section().and_then(|section| section.unused)
     }
 }
 
 impl<Map> CatalogPolicy for NamedCatalog<Map> {
-    fn prunes_unused(&self) -> bool {
-        self.section()
-            .is_some_and(|section| section.unused == Some(CatalogCleanup::Prune))
+    fn unused_policy(&self) -> Option<CatalogCleanup> {
+        self.section().and_then(|section| section.unused)
     }
 }
 

@@ -316,7 +316,7 @@ fn unsupported_edit_target(
     }) {
         let named: Vec<Vec<&str>> = updated_catalogs
             .keys()
-            .map(|name| manifest.catalogs.named_path(name))
+            .flat_map(|name| [vec!["catalogs", name.as_str()], manifest.catalogs.named_path(name)])
             .collect();
         let mut paths: Vec<&[&str]> =
             vec![&["catalog"], manifest.document.sections.catalog(), &["catalogs"]];

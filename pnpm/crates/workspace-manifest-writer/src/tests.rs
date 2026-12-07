@@ -262,8 +262,7 @@ mod remove_unused_catalogs {
         run_with,
     };
 
-    /// TS: `remove the default catalog if it is empty`. The catalog keeps its
-    /// block and its policy.
+    /// TS: `remove the default catalog if it is empty`.
     #[test]
     fn empties_the_default_catalog_when_nothing_references_it() {
         let consumer = project(serde_json::json!({ "dependencies": { "foo": "^0.1.2" } }));
@@ -350,8 +349,7 @@ mod remove_unused_catalogs {
         );
     }
 
-    /// TS: `remove the unused named catalog`. Only the catalog with the
-    /// policy is pruned.
+    /// TS: `remove the unused named catalog`.
     #[test]
     fn empties_an_unused_named_catalog_and_keeps_the_others() {
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "0.1.2" } }));
@@ -629,6 +627,31 @@ mod remove_unused_catalogs {
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
         assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn an_aliased_named_catalog_is_neither_written_nor_pruned() {
+        let original = "catalogs:\n  first: &shared\n    unused: prune\n    entries:\n      abc: 0.1.2\n  second: *shared\n";
+        let dir = super::TempDir::new().expect("temp dir");
+        let path = dir.path().join(super::WORKSPACE_MANIFEST_FILENAME);
+        super::fs::write(&path, original).expect("seed manifest");
+        let updated = catalogs(&[("second", &[("ghi", "1.0.0")])]);
+        let error = super::update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                updated_catalogs: Some(&updated),
+                ..Default::default()
+            },
+        )
+        .expect_err("an aliased catalog cannot be edited in place");
+        assert!(matches!(
+            error,
+            crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }
+        ));
+        assert_eq!(super::fs::read_to_string(&path).expect("read manifest"), original);
+
+        let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:first" } }));
+        assert_eq!(run_cleanup(Some(original), None, &[&consumer]).as_deref(), Some(original));
     }
 
     #[test]

@@ -184,6 +184,18 @@ fn a_config_dependency_entry_error_names_the_entry() {
     ));
 }
 
+#[test]
+fn a_config_dependency_entry_keeps_its_unused_policies() {
+    let entry = WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(
+        "overrides: {rules: {example: '1'}, unused: ignore}\ncatalogs: {shared: {entries: {example: '1'}, unused: prune}}\n",
+        Path::new("/store/config-dep/pnpm-config.yaml"),
+    )
+    .unwrap();
+    let value = serde_json::to_value(entry).unwrap();
+    assert_eq!(value["overrides"]["unused"], "ignore");
+    assert_eq!(value["catalogs"]["shared"]["unused"], "prune");
+}
+
 struct EnvWithWorkHost;
 impl EnvVar for EnvWithWorkHost {
     fn var(name: &str) -> Option<String> {
@@ -1157,7 +1169,6 @@ fn nested_package_maps_set_the_unused_policies() {
 #[test]
 fn any_catalog_with_the_prune_policy_turns_pruning_on() {
     for (yaml, prunes) in [
-        ("catalog: {example: '1'}\ncatalogs: {legacy: {example: '1'}}\n", false),
         ("catalogs: {legacy: {entries: {example: '1'}, unused: ignore}}\n", false),
         ("catalogs: {legacy: {entries: {example: '1'}, unused: prune}}\n", true),
         ("catalog: {entries: {}, unused: prune}\ncatalogs: {legacy: {example: '1'}}\n", true),
@@ -1167,6 +1178,19 @@ fn any_catalog_with_the_prune_policy_turns_pruning_on() {
         settings.apply_to(&mut config, Path::new("."));
         assert_eq!(config.catalog_prune, prunes, "{yaml}");
     }
+}
+
+#[test]
+fn catalogs_without_a_policy_keep_the_pruning_an_earlier_source_set() {
+    let mut config = Config::default();
+    let pruning: WorkspaceSettings =
+        serde_saphyr::from_str("catalogs: {legacy: {entries: {example: '1'}, unused: prune}}\n")
+            .unwrap();
+    pruning.apply_to(&mut config, Path::new("."));
+    let flat: WorkspaceSettings =
+        serde_saphyr::from_str("catalogs: {legacy: {example: '2'}}\n").unwrap();
+    flat.apply_to(&mut config, Path::new("."));
+    assert!(config.catalog_prune);
 }
 
 #[test]

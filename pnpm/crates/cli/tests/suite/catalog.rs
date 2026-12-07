@@ -787,6 +787,28 @@ fn install_prunes_only_the_catalogs_set_to_prune() {
 }
 
 #[test]
+fn an_update_config_hook_that_changes_catalogs_keeps_pruning_on() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));
+    append_workspace_yaml(&workspace, &catalog_with_policy("prune"));
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        "module.exports = { hooks: { updateConfig (config) {\n  config.catalogs = { ...config.catalogs, extra: { '@pnpm.e2e/baz': '100.0.0' } };\n  return config;\n} } }",
+    )
+    .expect("write .pnpmfile.cjs");
+
+    run_ok(&workspace, &["install"]);
+
+    let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
+    assert!(
+        !workspace_yaml.contains("@pnpm.e2e/bar"),
+        "the catalog set to prune drops its unused entry:\n{workspace_yaml}",
+    );
+
+    drop((root, anchor));
+}
+
+#[test]
 fn install_dry_run_does_not_prune_workspace_catalogs() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, &format!(r#"{{ "{FOO}": "catalog:" }}"#));

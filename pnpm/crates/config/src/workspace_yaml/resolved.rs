@@ -337,5 +337,10 @@ impl WorkspaceSettings {
 fn flat_catalog(
     entries: &pnpm_catalogs_types::Catalog,
 ) -> pnpm_workspace::map_settings::NamedCatalog<IndexMap<String, String>> {
-    pnpm_workspace::map_settings::NamedCatalog::Flat(entries.clone().into_iter().collect())
+    pnpm_workspace::map_settings::NamedCatalog::Flat(
+        entries
+            .iter()
+            .map(|(name, spec)| (name.clone(), spec.clone()))
+            .collect(),
+    )
 }
