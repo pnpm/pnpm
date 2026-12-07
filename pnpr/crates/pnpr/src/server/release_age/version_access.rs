@@ -67,10 +67,7 @@ pub(in crate::server) fn may_hold_back(
     state: &AppState,
     (upstream, name): (&str, &CanonicalPackageName),
 ) -> bool {
-    upstream_policy(state, upstream)
-        .is_some_and(|policy| {
-            Exemptions::of(&policy, name, state.inner.osv_index.as_ref()).is_some()
-        })
+    upstream_policy(state, upstream).is_some_and(|policy| !policy.exempts_package(name.as_str()))
 }
 
 /// Whether serving `version` of `name` from `upstream` depends on its publish

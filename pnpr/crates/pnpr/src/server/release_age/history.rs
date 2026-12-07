@@ -39,11 +39,25 @@ pub(in crate::server) struct DistTagHistory {
     last_commit: Option<RecordedCommit>,
 }
 
-/// The [`CommitMark`] of the last observation recorded.
+/// The [`CommitMark`] and routing epoch of the last observation recorded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RecordedCommit {
     process: u64,
+    routing_epoch: u64,
     seq: u64,
+}
+
+/// When an observation was made, and of which stored document.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::server) struct Sighting {
+    pub(in crate::server) at: Timestamp,
+    /// The stored document's commit, `None` when it is not tracked.
+    pub(in crate::server) commit: Option<CommitMark>,
+    /// The routing snapshot the observation was recorded under. A
+    /// configuration change, such as turning caching off and back on, can
+    /// let fetches pass that store nothing, so continuity does not cross one.
+    pub(in crate::server) routing_epoch: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,16 +71,21 @@ struct TagRun {
 }
 
 impl DistTagHistory {
-    /// Record the dist-tags of the stored document `mark` names, observed at
-    /// `now`. A tag the upstream no longer has is forgotten.
+    /// Record the dist-tags of a stored document, as `sighting` saw them. A
+    /// tag the upstream no longer has is forgotten.
     pub(in crate::server) fn observe<'tags>(
         &mut self,
         tags: impl IntoIterator<Item = (&'tags str, &'tags str)>,
-        (now, mark): (Timestamp, Option<CommitMark>),
+        sighting: Sighting,
     ) {
         let continuity =
-            if self.follows(mark) { Continuity::Continuous } else { Continuity::Broken };
-        self.last_commit = mark.map(|mark| RecordedCommit { process: mark.process, seq: mark.seq });
+            if self.follows(sighting) { Continuity::Continuous } else { Continuity::Broken };
+        self.last_commit = sighting.commit.map(|mark| RecordedCommit {
+            process: mark.process,
+            routing_epoch: sighting.routing_epoch,
+            seq: mark.seq,
+        });
+        let now = sighting.at;
         let mut current: BTreeMap<&str, &str> = tags
             .into_iter()
             .filter(|(tag, version)| {
@@ -96,13 +115,15 @@ impl DistTagHistory {
             .map(|run| run.version.as_str())
     }
 
-    /// Whether the document `mark` names is the one last recorded or the one
-    /// stored right after it.
-    fn follows(&self, mark: Option<CommitMark>) -> bool {
-        let (Some(last), Some(mark)) = (self.last_commit, mark) else {
+    /// Whether the sighted document is the one last recorded or the one
+    /// stored right after it, under the same routing snapshot.
+    fn follows(&self, sighting: Sighting) -> bool {
+        let (Some(last), Some(mark)) = (self.last_commit, sighting.commit) else {
             return false;
         };
-        last.process == mark.process && (mark.seq == last.seq || mark.previous == Some(last.seq))
+        last.process == mark.process
+            && last.routing_epoch == sighting.routing_epoch
+            && (mark.seq == last.seq || mark.previous == Some(last.seq))
     }
 
     /// The instants at which [`Self::target_at`] for `tag` can change its

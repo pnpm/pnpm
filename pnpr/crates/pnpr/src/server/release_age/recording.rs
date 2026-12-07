@@ -8,16 +8,14 @@ use std::{
 use jiff::Timestamp;
 use serde_json::Value;
 
-use crate::server::upstream_packuments::{
-    CommitMark,
-    Currency,
-};
+use crate::server::upstream_packuments::Currency;
 
 use super::{
     AppState,
     CanonicalPackageName,
     DistTagHistory,
     RegistryError,
+    Sighting,
     lock_upstream_package,
     upstream_policy,
 };
@@ -85,18 +83,18 @@ impl Observation {
         else {
             return Ok(());
         };
-        append_to_history(state, (&namespace, &name), &tags, (at, Some(mark))).await
+        let sighting = Sighting { at, commit: Some(mark), routing_epoch: state.routing().epoch };
+        append_to_history(state, (&namespace, &name), &tags, sighting).await
     }
 }
 
-/// Add an observation of `tags` at an instant, from the stored document a
-/// [`CommitMark`] names, to the stored history. The caller holds the package
-/// lock.
+/// Add an observation of `tags`, as `sighting` saw them, to the stored
+/// history. The caller holds the package lock.
 async fn append_to_history(
     state: &AppState,
     (namespace, name): (&str, &CanonicalPackageName),
     tags: &BTreeMap<String, String>,
-    observed: (Timestamp, Option<CommitMark>),
+    sighting: Sighting,
 ) -> Result<(), RegistryError> {
     let storage = &state.inner.storage;
     let stored = storage.read_dist_tag_history(namespace, name).await?;
@@ -108,7 +106,7 @@ async fn append_to_history(
     history.observe(
         tags.iter()
             .map(|(tag, version)| (tag.as_str(), version.as_str())),
-        observed,
+        sighting,
     );
     storage.write_dist_tag_history(namespace, name, &serde_json::to_vec(&history)?).await
 }

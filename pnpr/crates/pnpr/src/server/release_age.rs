@@ -11,7 +11,10 @@
 //! [`DistTagCandidates::repoint`], the rule the pnpm CLI applies to its own
 //! `minimumReleaseAge`.
 
-pub(super) use history::DistTagHistory;
+pub(super) use history::{
+    DistTagHistory,
+    Sighting,
+};
 pub(super) use recording::record_dist_tags;
 pub(super) use version_access::{
     PublishTime,
