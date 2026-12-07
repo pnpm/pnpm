@@ -113,12 +113,18 @@ fn remove_unused_entries(
     } else {
         remove_entries_at(manifest, block, &to_remove)
     };
-    if changed && let Some(entries) = catalog_entries(&mut manifest.catalogs, shorthand, name) {
-        for pkg in &to_remove {
+    if changed {
+        forget_entries(&mut manifest.catalogs, shorthand, name, &to_remove);
+    }
+    changed
+}
+
+fn forget_entries(catalogs: &mut CatalogEntries, shorthand: bool, name: &str, removed: &[String]) {
+    if let Some(entries) = catalog_entries(catalogs, shorthand, name) {
+        for pkg in removed {
             entries.shift_remove(pkg);
         }
     }
-    changed
 }
 
 /// The entries of the catalog `name` no collected reference names.
