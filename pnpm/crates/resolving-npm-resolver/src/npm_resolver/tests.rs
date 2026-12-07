@@ -420,10 +420,22 @@ fn build_workspace_packages_at(name: &str, entries: &[(&str, &str)]) -> Workspac
 /// A packument whose `dist` carries only the legacy `shasum`, the shape
 /// behind <https://github.com/pnpm/pnpm/issues/13547>.
 fn shasum_only_package_body(shasum: &str) -> String {
-    dist_package_body(&json!({
-        "shasum": shasum,
-        "tarball": "https://registry/acme-1.0.0.tgz",
-    }))
+    json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "modified": "2025-01-15T12:00:00.000Z",
+        "versions": {
+            "1.0.0": {
+                "name": "acme",
+                "version": "1.0.0",
+                "dist": {
+                    "shasum": shasum,
+                    "tarball": "https://registry/acme-1.0.0.tgz",
+                },
+            },
+        },
+    })
+    .to_string()
 }
 
 /// A packument of `acme@1.0.0` whose version carries `dist`.
