@@ -395,7 +395,7 @@ fn record_section_members(
 /// Sections a settings source sets one member of at a time, such as
 /// `PNPM_CONFIG_AUDIT_LEVEL` for `audit.level`. The record keeps the members
 /// an earlier source set.
-const SECTIONS_SET_BY_MEMBER: &[&str] = &["audit", "macosBackup", "nodePackageMap"];
+pub const SECTIONS_SET_BY_MEMBER: &[&str] = &["audit", "macosBackup", "nodePackageMap"];
 
 fn collect_explicit_settings(
     target: &mut serde_json::Map<String, serde_json::Value>,

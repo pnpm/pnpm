@@ -50,3 +50,16 @@ fn a_setting_the_env_leaves_unset_takes_the_config_dependency_value() {
     set_below_environment(&mut current, &Map::new(), "storeDir".to_owned(), json!("/dep"));
     assert_eq!(current, json!({ "storeDir": "/dep" }));
 }
+
+#[test]
+fn an_env_map_keeps_a_config_dependency_from_adding_entries() {
+    let mut current = json!({ "allowBuilds": { "esbuild": true } });
+    let environment = environment(json!({ "allowBuilds": { "esbuild": true } }));
+    set_below_environment(
+        &mut current,
+        &environment,
+        "allowBuilds".to_owned(),
+        json!({ "esbuild": true, "postinstall-pkg": true }),
+    );
+    assert_eq!(current, json!({ "allowBuilds": { "esbuild": true } }));
+}

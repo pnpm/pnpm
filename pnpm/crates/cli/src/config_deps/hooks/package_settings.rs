@@ -11,6 +11,7 @@ use super::{
     apply::apply_hook_delta,
 };
 use miette::WrapErr;
+use pnpm_config::SECTIONS_SET_BY_MEMBER;
 use pnpm_workspace::{
     PackageEntry,
     WorkspaceIncludes,
@@ -113,9 +114,11 @@ fn environment_settings() -> Result<serde_json::Map<String, Value>> {
         .collect())
 }
 
-/// Set `key` to `value` unless the environment sets it. An environment
-/// variable that sets one member of a section, such as
-/// `PNPM_CONFIG_AUDIT_LEVEL` for `audit.level`, keeps only that member.
+/// Set `key` to `value` unless the environment sets it. In a
+/// [`SECTIONS_SET_BY_MEMBER`] section the environment keeps only the members
+/// it sets, such as `audit.level` from `PNPM_CONFIG_AUDIT_LEVEL`. Any other
+/// setting the environment gives, such as an `allowBuilds` map, keeps the
+/// environment's value whole.
 fn set_below_environment(
     current: &mut Value,
     environment: &serde_json::Map<String, Value>,
@@ -129,6 +132,9 @@ fn set_below_environment(
     let Value::Object(environment_members) = environment_value else {
         return;
     };
+    if !SECTIONS_SET_BY_MEMBER.contains(&key.as_str()) {
+        return;
+    }
     let mut section = match value {
         Value::Object(members) => members,
         _ => serde_json::Map::new(),
