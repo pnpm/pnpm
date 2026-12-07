@@ -59,6 +59,8 @@ pub(super) async fn authorize_custom_resolver_links(
 /// Whether the first resolver that claims `dep` resolves it to the path the
 /// lockfile records, as the resolver chain does during a fresh install.
 /// `bare_specifier` is the specifier with any `catalog:` reference resolved.
+/// The input matches the install that first wrote the entry, which had no
+/// previous specifier, current package, or preferred versions.
 async fn resolver_names_locked_target(
     resolvers: &[Arc<dyn CustomResolver>],
     (dep, bare_specifier): (&ImporterLocalDep, &str),
@@ -69,7 +71,7 @@ async fn resolver_names_locked_target(
         "alias": dep.alias,
         "bareSpecifier": bare_specifier,
         "optional": dep.optional,
-        "prevSpecifier": bare_specifier,
+        "injected": dep.injected,
     });
     let chain = resolvers
         .iter()
@@ -85,7 +87,11 @@ async fn resolver_names_locked_target(
             "preferredVersions": {},
         });
         let result = resolver.resolve(wanted.clone(), opts).await?;
-        let locked = pnpm_fs::lexical_normalize(&lockfile_dir.join(&dep.target));
+        let target_base = match dep.source {
+            LocalDepSource::Link => &project_dir,
+            LocalDepSource::Directory => lockfile_dir,
+        };
+        let locked = pnpm_fs::lexical_normalize(&target_base.join(&dep.target));
         let resolved = resolved_local_dir(&result, dep.source, (&project_dir, lockfile_dir));
         return Ok(resolved == Some(locked));
     }

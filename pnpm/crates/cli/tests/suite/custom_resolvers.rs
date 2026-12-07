@@ -952,6 +952,51 @@ fn frozen_install_accepts_a_link_the_custom_resolver_returned_for_a_catalog_rang
 }
 
 #[test]
+fn frozen_install_accepts_a_link_the_custom_resolver_returned_for_a_workspace_project() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_link_resolver(root.path(), &workspace);
+    fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#)
+        .expect("write root package.json");
+    fs::create_dir_all(workspace.join("app")).expect("create project directory");
+    fs::write(
+        workspace.join("app/package.json"),
+        r#"{"name":"app","dependencies":{"a":"^1.0.0"}}"#,
+    )
+    .expect("write project package.json");
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let mut workspace_yaml = fs::read_to_string(&yaml_path).expect("read workspace yaml");
+    workspace_yaml.push_str("\npackages:\n  - app\n");
+    fs::write(&yaml_path, workspace_yaml).expect("write workspace yaml");
+    let pnpmfile_path = workspace.join(".pnpmfile.cjs");
+    let pnpmfile = fs::read_to_string(&pnpmfile_path).expect("read pnpmfile");
+    fs::write(&pnpmfile_path, pnpmfile.replace("'link:../a'", "'link:../../a'"))
+        .expect("write pnpmfile");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains("version: link:../../a"), "lockfile records the link: {lockfile}");
+    fs::remove_dir_all(workspace.join("app/node_modules")).expect("remove node_modules");
+
+    pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert!(workspace.join("app/node_modules/a/package.json").exists());
+
+    drop((root, mock_instance)); // cleanup
+}
+
+#[test]
 fn frozen_install_rejects_a_link_the_custom_resolver_did_not_return() {
     let CommandTempCwd {
         pacquet,

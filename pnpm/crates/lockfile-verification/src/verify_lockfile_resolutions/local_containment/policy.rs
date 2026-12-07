@@ -106,9 +106,12 @@ pub struct ImporterLocalDep {
     /// The specifier the importer records.
     pub specifier: String,
     pub optional: bool,
+    /// Marked `injected` in the importer's `dependenciesMeta`.
+    pub injected: bool,
     pub source: LocalDepSource,
-    /// The local path the lockfile resolves it to, relative to the lockfile
-    /// directory unless absolute.
+    /// The local path the lockfile records, unless absolute relative to the
+    /// importer for [`LocalDepSource::Link`] and to the lockfile directory for
+    /// [`LocalDepSource::Directory`], as installation resolves it.
     pub target: String,
 }
 

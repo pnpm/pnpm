@@ -76,11 +76,11 @@ pub(super) fn seed_importer(
         .iter()
         .flatten()
         .chain(importer.dev_dependencies.iter().flatten())
-        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: false });
+        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: false, importer });
     let optional_deps = importer.optional_dependencies
         .iter()
         .flatten()
-        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: true });
+        .map(|(alias, spec)| ImporterDepEntry { alias, spec, optional: true, importer });
     for entry in required_deps.chain(optional_deps) {
         seed_single_importer_dep(ctx, &entry, &mut bufs);
     }
@@ -114,6 +114,7 @@ struct ImporterDepEntry<'a> {
     spec: &'a ResolvedDependencySpec,
     /// Declared in `optionalDependencies`.
     optional: bool,
+    importer: &'a ProjectSnapshot,
 }
 
 impl ImporterDepEntry<'_> {
@@ -127,9 +128,21 @@ impl ImporterDepEntry<'_> {
             alias: self.alias.to_string(),
             specifier: self.spec.specifier.clone(),
             optional: self.optional,
+            injected: self.is_injected(),
             source,
             target,
         }
+    }
+}
+
+impl ImporterDepEntry<'_> {
+    fn is_injected(&self) -> bool {
+        self.importer.dependencies_meta
+            .as_ref()
+            .and_then(|meta| meta.get(self.alias.to_string()))
+            .and_then(|meta| meta.get("injected"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     }
 }
 
@@ -142,7 +155,7 @@ fn seed_single_importer_dep(
     let alias_str = alias.to_string();
     if let ImporterDepVersion::Link(target) = &dep_spec.version {
         let anchored = anchor_importer_link(ctx.importer_id, target);
-        let dep = entry.local_dep(ctx, (LocalDepSource::Link, anchored.clone()));
+        let dep = entry.local_dep(ctx, (LocalDepSource::Link, target.clone()));
         if importer_link_is_trusted(ctx, &alias_str, &dep_spec.specifier, &anchored)
             || ctx.policy.custom_resolver_authorizes(&dep)
         {
