@@ -19,7 +19,10 @@ use pnpm_hooks::{
     CustomResolver,
     HookError,
     PnpmfileHooks,
-    custom_resolver_adapter::CustomResolverAdapter,
+    custom_resolver_adapter::{
+        CustomResolverAdapter,
+        WantedDependency,
+    },
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_verification::{
@@ -28,7 +31,6 @@ use pnpm_lockfile_verification::{
     LocalResolutionPolicy,
     unauthorized_importer_local_deps,
 };
-use pnpm_resolving_resolver_base::WantedDependency;
 use serde_json::{
     Value,
     json,
