@@ -527,6 +527,25 @@ fn is_create_conflict(error: &object_store::Error) -> bool {
     )
 }
 
+/// Whether the filesystem refused `error`'s operation with an access error.
+///
+/// The local store creates an object by linking a staging file named after
+/// it into place and then deleting the staging name. On Windows a deleted
+/// name stays taken while any handle to its file is open, and the file lives
+/// on as the created object, so a create racing another one for the same
+/// object is refused access to the staging name rather than told the object
+/// exists.
+fn is_access_denied(error: &object_store::Error) -> bool {
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        if let Some(io_error) = cause.downcast_ref::<std::io::Error>() {
+            return io_error.kind() == std::io::ErrorKind::PermissionDenied;
+        }
+        source = cause.source();
+    }
+    false
+}
+
 struct ResolveBudget {
     used_bytes: usize,
 }
