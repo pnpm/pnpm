@@ -17,4 +17,4 @@ catalogs:
       example-tool: ^1.0.0
 ```
 
-`unused` accepts `ignore` (the default) or `prune`. When pnpm writes `pnpm-workspace.yaml`, for example during `pnpm install` or `pnpm add`, it removes the entries of each catalog set to `prune` that no project and no workspace `overrides` entry references. A frozen install also keeps the entries the lockfile records. A catalog emptied this way keeps its `unused` policy, with `entries: {}`.
+`unused` accepts `ignore` (the default) or `prune`. With `prune`, `pnpm install`, `pnpm add`, `pnpm update`, and `pnpm remove` drop the catalog's unused entries. A catalog emptied this way keeps its `unused` policy, with `entries: {}`.
