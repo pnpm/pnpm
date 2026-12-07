@@ -191,7 +191,10 @@ impl<'de> serde::de::Visitor<'de> for EntryOf<'_> {
             // The last entry for a key wins, as it does in the `Value` the
             // document filter reads, so both see the same publish time.
             if key == self.0 {
-                found = entries.next_value::<Option<String>>()?;
+                // Any JSON value is consumed, so an earlier invalid duplicate
+                // does not end the read before the entry that wins.
+                let value: serde_json::Value = entries.next_value()?;
+                found = value.as_str().map(str::to_string);
             } else {
                 entries.next_value::<serde::de::IgnoredAny>()?;
             }

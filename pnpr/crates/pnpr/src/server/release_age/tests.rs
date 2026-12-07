@@ -439,6 +439,17 @@ fn published_in_reads_one_time_entry() {
         Some(instant(1)),
         "the last entry for a version wins, as in the document filter",
     );
+    let invalid_then_valid = br#"{"time":{"1.0.0":7,"1.0.0":"2020-01-01T00:00:00Z"}}"#;
+    assert_eq!(
+        published_in(invalid_then_valid, "1.0.0"),
+        Some("2020-01-01T00:00:00Z".parse().unwrap()),
+    );
+    let valid_then_invalid = br#"{"time":{"1.0.0":"2020-01-01T00:00:00Z","1.0.0":7}}"#;
+    assert_eq!(
+        published_in(valid_then_invalid, "1.0.0"),
+        None,
+        "a final invalid entry has no time",
+    );
     let invalid = format!(r#"{{"time":{{"1.0.0":"{}"}}}}"#, "9".repeat(4096));
     assert_eq!(published_in(invalid.as_bytes(), "1.0.0"), None, "an invalid entry has no time");
     assert_eq!(published_in(&doc, "9.9.9"), None);

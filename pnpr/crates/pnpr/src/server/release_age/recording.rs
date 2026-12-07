@@ -45,6 +45,7 @@ pub(in crate::server) fn record_dist_tags(
         packument: packument.to_vec(),
         fetch_seq,
         at: Timestamp::now(),
+        routing_epoch: state.routing().epoch,
     };
     let state = state.clone();
     tokio::spawn(async move {
@@ -55,13 +56,15 @@ pub(in crate::server) fn record_dist_tags(
     });
 }
 
-/// A packument fetched by fetch `fetch_seq` at `at`.
+/// A packument fetched by fetch `fetch_seq` at `at`, under routing snapshot
+/// `routing_epoch`.
 struct Observation {
     namespace: String,
     name: CanonicalPackageName,
     packument: Vec<u8>,
     fetch_seq: u64,
     at: Timestamp,
+    routing_epoch: u64,
 }
 
 impl Observation {
@@ -72,18 +75,23 @@ impl Observation {
             packument,
             fetch_seq,
             at,
+            routing_epoch,
         } = self;
         let tags = state.inner.packuments.workers.run(move || dist_tags_of(&packument)).await??;
         let _guard = lock_upstream_package(state, &namespace, &name).await;
-        // A fetch that finished first can reach this lock after a later one
-        // stored newer tags. Its tags are then no longer what the upstream has.
-        // Without a tracked commit the fetch's place in that order is unknown.
+        // Only the document this fetch stored, while it is still the latest,
+        // is known to carry these tags. A fetch overtaken by a later store, one
+        // whose commit is no longer tracked, and a `304` that confirmed a
+        // document another fetch stored are all skipped.
         let writes = &state.inner.proxy.packument_writes;
         let Currency::Current(Some(mark)) = writes.currency(namespace.clone(), &name, fetch_seq)
         else {
             return Ok(());
         };
-        let sighting = Sighting { at, commit: Some(mark), routing_epoch: state.routing().epoch };
+        if mark.seq != fetch_seq {
+            return Ok(());
+        }
+        let sighting = Sighting { at, commit: Some(mark), routing_epoch };
         append_to_history(state, (&namespace, &name), &tags, sighting).await
     }
 }
