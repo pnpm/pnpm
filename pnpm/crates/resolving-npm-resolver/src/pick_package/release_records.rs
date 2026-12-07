@@ -92,9 +92,9 @@ impl ReleaseRecordRequest<'_> {
                 "it is not in the metadata cache, and the registry may not be reached".into(),
             ));
         }
-        let (body, lasting) = self.download().await?;
+        let (body, keep) = self.download().await?;
         let record = self.parse(&body).map_err(ReleaseRecordError::Other)?;
-        if let Some(path) = path.filter(|_| lasting) {
+        if let Some(path) = path.filter(|_| keep) {
             // A record that fails to persist is fetched again next time.
             let _ = save_meta(&path, &body);
         }
@@ -140,10 +140,14 @@ impl ReleaseRecordRequest<'_> {
     }
 
     /// The record's body, and whether it may be kept on disk with no
-    /// expiry: pnpr serves a record `immutable` once it has derived every
-    /// fact about the archive. A caller-gated package's records are
-    /// `private, no-store`, so they are read once per install and never
-    /// kept.
+    /// expiry: a record never changes, and pnpr marks that with
+    /// `immutable` once it has derived every fact about the archive. A
+    /// caller-gated package's records are `private, no-store` instead, and
+    /// those are kept on disk too, in the caller-scoped namespace the
+    /// record's path already resolves to; the access policy still decides
+    /// on each request, at the package document, whether the caller may
+    /// read the package at all. A record with neither directive may still
+    /// change, so it is read once per install and never kept.
     async fn download(&self) -> Result<(Vec<u8>, bool), ReleaseRecordError> {
         let local =
             self.http.auth_headers.fetch_local(self.url, Some(self.name), header::HeaderMap::new());
@@ -213,7 +217,7 @@ async fn read_release_record_response(
         .error_for_status()
         .map_err(|error| error.to_string())
         .map_err(ReleaseRecordError::Other)?;
-    let lasting = is_immutable_cache_control(response.headers());
+    let keep = may_be_kept_on_disk(response.headers());
     let body = read_limited_body(response, RELEASE_RECORD_BODY_LIMIT).await
         .map_err(|error| error.to_string())
         .map_err(ReleaseRecordError::Other)?;
@@ -222,10 +226,14 @@ async fn read_release_record_response(
             "it is larger than {RELEASE_RECORD_BODY_LIMIT} bytes",
         )));
     }
-    Ok((body.bytes, lasting))
+    Ok((body.bytes, keep))
 }
 
-fn is_immutable_cache_control(headers: &header::HeaderMap) -> bool {
+/// Whether a record's response says the record never changes: `immutable`
+/// when anyone may read the package, or `no-store` when it is
+/// caller-gated, which only scopes the response to its caller, never the
+/// record to a shorter life.
+fn may_be_kept_on_disk(headers: &header::HeaderMap) -> bool {
     headers
         .get(header::CACHE_CONTROL)
         .map(reqwest::header::HeaderValue::to_str)
@@ -234,7 +242,7 @@ fn is_immutable_cache_control(headers: &header::HeaderMap) -> bool {
             value
                 .split(',')
                 .map(str::trim)
-                .any(|directive| directive == "immutable")
+                .any(|directive| directive == "immutable" || directive == "no-store")
         })
 }
 
