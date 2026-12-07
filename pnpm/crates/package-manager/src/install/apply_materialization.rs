@@ -38,7 +38,6 @@ use super::{
     StateWrite,
     SummaryLog,
     recorded_workspace_state,
-    remove_workspace_state_or_warn,
     update_workspace_state_or_warn,
 };
 use crate::install_state::{
@@ -335,13 +334,8 @@ fn finish_apply<Reporter: self::Reporter>(
     ));
 
     let peer_issues = std::mem::take(&mut inputs.materialized.peer_issues);
-    if peer_issues.strict_failure.is_some() {
-        // The previous state vouches for a tree this install has replaced.
-        remove_workspace_state_or_warn::<Reporter>(
-            &inputs.projects.workspace_root,
-            inputs.completion.config,
-        );
-    } else if inputs.completion.save_workspace_state
+    if peer_issues.strict_failure.is_none()
+        && inputs.completion.save_workspace_state
         // Refreshing the root here would hide stale bins in unselected
         // projects from the next install.
         && !(inputs.prior.tree_moved && inputs.projects.filtered_install)

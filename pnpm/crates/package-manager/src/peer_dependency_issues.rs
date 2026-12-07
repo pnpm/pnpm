@@ -111,8 +111,8 @@ pub(crate) struct StrictPeerCheck<'a> {
 
 impl StrictPeerCheck<'_> {
     /// The error [`report_peer_dependency_issues`] fails with, or `None`
-    /// when the graph passes. Also `None` when a sibling install failed,
-    /// which stops this install at its own wait for the siblings.
+    /// when the graph passes. A failed sibling install leaves the graph
+    /// unchecked, which fails as [`InstallError::WorkspaceDependencyFailed`].
     pub(crate) async fn failure<Reporter: pnpm_reporter::Reporter>(
         self,
         lockfile: &Lockfile,
@@ -122,7 +122,7 @@ impl StrictPeerCheck<'_> {
         if let Some(dependencies_installed) = self.dependencies_installed
             && !dependencies_installed.await
         {
-            return None;
+            return Some(InstallError::WorkspaceDependencyFailed);
         }
         report_peer_dependency_issues::<Reporter>(
             Some(lockfile),

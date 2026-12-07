@@ -60,9 +60,7 @@ pub(super) fn commit_modules_state(
     tracing::info!(target: "pnpm::install::phase", phase = "apply.modules_yaml", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     let phase_start = std::time::Instant::now();
-    if inputs.lockfiles.materialized_rejected {
-        remove_current_lockfile(inputs.tree.config)?;
-    } else {
+    if inputs.lockfiles.record_materialized {
         save_current_lockfile(inputs.tree.config, inputs.lockfiles.materialized)?;
     }
     tracing::info!(target: "pnpm::install::phase", phase = "apply.current_lockfile", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
@@ -88,7 +86,9 @@ pub(super) fn committed_lockfiles<'a>(
         materialized: state.current_lockfile.as_ref(),
         selected: state.selected_current_lockfile.as_ref(),
         wanted: inputs.resolution.loaded,
-        materialized_rejected: inputs.materialized.peer_issues.strict_failure.is_some(),
+        record_materialized: inputs.materialized.peer_issues.strict_failure
+            .as_ref()
+            .is_none_or(|failure| failure.record_installed),
     }
 }
 
@@ -290,20 +290,6 @@ pub(super) fn save_current_lockfile(
     lockfile
         .save_current_to_install_state_dir(&config.install_state_dir)
         .map_err(InstallError::SaveCurrentLockfile)
-}
-/// See [`crate::install::state_options::CommittedLockfiles::materialized_rejected`].
-fn remove_current_lockfile(config: &Config) -> Result<(), InstallError> {
-    let path = config.install_state_dir.join(Lockfile::CURRENT_FILE_NAME);
-    match std::fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => {
-            Err(InstallError::SaveCurrentLockfile(pnpm_lockfile::SaveLockfileError::RemoveFile {
-                path,
-                error,
-            }))
-        }
-    }
 }
 /// Sweep the virtual store of everything the install no longer needs, and
 /// report whether the sweep actually ran (enumerated the store) rather than

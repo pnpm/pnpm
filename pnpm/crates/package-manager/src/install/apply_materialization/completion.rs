@@ -220,7 +220,7 @@ fn report_completion_peers<Reporter: self::Reporter>(
     inputs: &mut ReportInstallCompletionInputs<'_>,
 ) -> Result<(), InstallError> {
     if let Some(failure) = inputs.peer_issues.strict_failure.take() {
-        return Err(*failure);
+        return Err(*failure.error);
     }
     report_peer_dependency_issues::<Reporter>(
         inputs.resolved_lockfile,
