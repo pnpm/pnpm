@@ -108,7 +108,6 @@ pub(super) fn finish_importer_scope(
     }
 }
 
-/// One dependency an importer declares.
 struct ImporterDepEntry<'a> {
     alias: &'a PkgName,
     spec: &'a ResolvedDependencySpec,
