@@ -38,12 +38,18 @@ pub(super) async fn retry_expired_signed_tarball(
             )
             .await?
     {
-        rotated = rotated_tarball_dist(state, packument, tarball).await?;
+        rotated = rotated_tarball_dist(state, (upstream, packument), tarball).await?;
     }
     let Some(dist) = rotated else {
         return Err(initial_err);
     };
     crate::server::ensure_osv_allowed(state, tarball.name, &dist.version)?;
+    crate::server::ensure_served_version_allowed(
+        state,
+        (upstream.name(), tarball.name),
+        &dist.version,
+        dist.published.as_deref(),
+    )?;
     state.inner.proxy.dists.version_tgzs.invalidate_version(
         tarball.namespace.to_owned(),
         tarball.name,
@@ -71,15 +77,15 @@ async fn recent_rotated_tarball_dist(
     else {
         return Ok(None);
     };
-    rotated_tarball_dist(state, recent, tarball).await
+    rotated_tarball_dist(state, (upstream, recent), tarball).await
 }
 
 async fn rotated_tarball_dist(
     state: &AppState,
-    packument: Vec<u8>,
+    (upstream, packument): (&Upstream, Vec<u8>),
     tarball: UpstreamTarball<'_>,
 ) -> Result<Option<TarballDist>, RegistryError> {
-    Ok(parse_tarball_dist(state, packument, tarball.name, tarball.filename)
+    Ok(parse_tarball_dist(state, packument, (upstream, tarball.name), tarball.filename)
         .await?
         .filter(|dist| dist.integrity == *tarball.integrity)
         .filter(|dist| dist.route != *tarball.route))

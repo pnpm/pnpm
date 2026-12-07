@@ -261,6 +261,51 @@ fn the_cache_context_follows_the_policy_and_the_history() {
 }
 
 #[test]
+fn the_newer_run_answers_where_two_runs_meet() {
+    let mut history = DistTagHistory::default();
+    history.observe([("latest", "1.0.0")], now());
+    history.observe([("latest", "2.0.0")], now());
+
+    assert_eq!(history.target_at("latest", now()), Some("2.0.0"));
+}
+
+#[test]
+fn history_skips_oversized_upstream_strings() {
+    let mut history = DistTagHistory::default();
+    let long = "x".repeat(200);
+    history.observe(
+        [("latest", "1.0.0"), (long.as_str(), "1.0.0"), ("next", long.as_str())],
+        now(),
+    );
+
+    assert_eq!(history.target_at("latest", now()), Some("1.0.0"));
+    assert_eq!(history.target_at(&long, now()), None);
+    assert_eq!(history.target_at("next", now()), None);
+}
+
+#[test]
+fn an_advisory_fix_matches_with_or_without_build_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("GHSA-acme.json"),
+        r#"{
+          "id": "GHSA-acme",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "acme" },
+            "ranges": [{ "type": "SEMVER", "events": [{ "introduced": "1.1.0" }, { "fixed": "2.0.0+build.7" }] }]
+          }]
+        }"#,
+    )
+    .unwrap();
+    let osv = Arc::new(OsvIndex::load_from_path(dir.path()).unwrap());
+    let mut doc = packument();
+
+    filter(&[]).apply(&mut doc, &name("acme"), Some(&osv), now());
+
+    assert!(doc["versions"].get("2.0.0").is_some(), "{doc}");
+}
+
+#[test]
 fn history_runs_extend_while_the_target_stays() {
     let mut history = DistTagHistory::default();
     let at = |days: i64| {

@@ -29,12 +29,14 @@ use super::{
     expected_tarball_dist,
     load_upstream_packument,
     not_found,
+    published_in,
     reload_upstream_packument_lacking_version,
     streaming,
     tarball_response,
     tarball_stream_error,
     timed,
     upstream_cache_namespace,
+    upstream_policy,
 };
 use axum::response::IntoResponse;
 
@@ -234,7 +236,7 @@ async fn read_tarball_dist(
     let Some(packument) = packument else {
         return Ok(None);
     };
-    let mut result = parse_tarball_dist(state, packument.bytes, name, filename).await;
+    let mut result = parse_tarball_dist(state, packument.bytes, (upstream, name), filename).await;
     if matches!(result, Ok(None))
         && let Some(err) = packument.stale_error
     {
@@ -244,7 +246,7 @@ async fn read_tarball_dist(
         && let Some(packument) =
             reload_upstream_packument_lacking_version(state, namespace, upstream, name).await?
     {
-        result = parse_tarball_dist(state, packument, name, filename).await;
+        result = parse_tarball_dist(state, packument, (upstream, name), filename).await;
     }
     if result.is_ok() {
         return result;
@@ -254,19 +256,28 @@ async fn read_tarball_dist(
     else {
         return result;
     };
-    parse_tarball_dist(state, packument, name, filename).await
+    parse_tarball_dist(state, packument, (upstream, name), filename).await
 }
 
+/// The dist `filename` binds to in `packument`, with the version's publish
+/// time when `upstream` has a `minimumReleaseAge`.
 async fn parse_tarball_dist(
     state: &AppState,
     packument: Vec<u8>,
-    name: &CanonicalPackageName,
+    (upstream, name): (&Upstream, &CanonicalPackageName),
     filename: &str,
 ) -> Result<Option<TarballDist>, RegistryError> {
     let name = name.clone();
     let filename = filename.to_string();
-    state.inner.packuments.workers.run(move || expected_tarball_dist(&packument, &name, &filename))
-        .await?
+    let reads_published = upstream_policy(state, upstream.name()).is_some();
+    state.inner.packuments.workers.run(move || {
+        let mut dist = expected_tarball_dist(&packument, &name, &filename)?;
+        if reads_published && let Some(dist) = &mut dist {
+            dist.published = published_in(&packument, &dist.version);
+        }
+        Ok(dist)
+    })
+    .await?
 }
 
 /// Screen the version a canonical filename declares, so an advisory-blocked

@@ -34,7 +34,8 @@ pub(super) struct TarballDist {
     pub(super) route: UpstreamTarballRoute,
     pub(super) integrity: Integrity,
     pub(super) unpacked_size: Option<u64>,
-    /// The version's `time` entry.
+    /// The version's `time` entry, read only for an upstream with a
+    /// `minimumReleaseAge`.
     pub(super) published: Option<String>,
 }
 
@@ -47,17 +48,6 @@ pub(super) struct TarballDist {
 pub(super) struct PackumentDists {
     #[serde(default)]
     pub(super) versions: IndexMap<String, VersionDist>,
-    /// Kept unparsed: only the entry of the version a request binds to is
-    /// read, by [`Self::published`].
-    #[serde(default)]
-    time: Option<Box<serde_json::value::RawValue>>,
-}
-
-impl PackumentDists {
-    /// The `time` entry of `version`.
-    pub(super) fn published(&self, version: &str) -> Option<String> {
-        super::release_age::time_entry(self.time.as_deref()?, version)
-    }
 }
 
 #[derive(serde::Deserialize)]
@@ -116,7 +106,7 @@ pub(super) fn expected_tarball_dist(
         route,
         integrity,
         unpacked_size: dist.unpacked_size,
-        published: packument.published(version),
+        published: None,
     }))
 }
 

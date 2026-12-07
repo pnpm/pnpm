@@ -12,9 +12,14 @@
 //! `minimumReleaseAge`.
 
 pub(super) use history::DistTagHistory;
+pub(super) use recording::record_dist_tags;
 
 use std::{
-    collections::HashSet,
+    cell::RefCell,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     sync::Arc,
 };
 
@@ -47,6 +52,7 @@ use super::{
 };
 
 mod history;
+mod recording;
 
 /// An upstream's policy, with the dist-tag history of one of its packages.
 pub(super) struct ReleaseAgeFilter {
@@ -208,6 +214,7 @@ struct TagMover<'doc> {
     versions: Option<&'doc Map<String, Value>>,
     unservable: &'doc HashSet<String>,
     candidates: DistTagCandidates<'doc>,
+    picks: RefCell<HashMap<(bool, String), Option<&'doc str>>>,
 }
 
 impl<'doc> TagMover<'doc> {
@@ -218,7 +225,12 @@ impl<'doc> TagMover<'doc> {
             .flat_map(Map::keys)
             .filter(|version| !unservable.contains(*version))
             .map(String::as_str);
-        Self { versions, unservable, candidates: DistTagCandidates::new(kept) }
+        Self {
+            versions,
+            unservable,
+            candidates: DistTagCandidates::new(kept),
+            picks: RefCell::default(),
+        }
     }
 
     /// `recorded` when it is a version still served, else the shared rule's
@@ -233,11 +245,19 @@ impl<'doc> TagMover<'doc> {
         if let Some(recorded) = recorded.filter(served) {
             return Some(recorded);
         }
-        self.candidates.repoint(tag, target, true, |version| {
+        // The rule treats every tag but `latest` alike, so tags that share a
+        // target share a pick.
+        let key = (tag == "latest", target.to_string());
+        if let Some(pick) = self.picks.borrow().get(&key) {
+            return *pick;
+        }
+        let pick = self.candidates.repoint(tag, target, true, |version| {
             self.versions
                 .and_then(|versions| versions.get(version))
                 .is_some_and(is_deprecated_manifest)
-        })
+        });
+        self.picks.borrow_mut().insert(key, pick);
+        pick
     }
 
     fn lists(&self, version: &str) -> bool {
@@ -312,6 +332,22 @@ pub(super) async fn ensure_upstream_version_allowed(
 }
 
 /// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
+/// version of `packument`. The publish time is read only when a policy
+/// applies.
+pub(super) fn ensure_packument_version_allowed(
+    state: &AppState,
+    (upstream, name): (&str, &CanonicalPackageName),
+    version: &str,
+    packument: &[u8],
+) -> Result<(), RegistryError> {
+    if upstream_policy(state, upstream).is_none() {
+        return Ok(());
+    }
+    let published = published_in(packument, version);
+    ensure_served_version_allowed(state, (upstream, name), version, published.as_deref())
+}
+
+/// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
 /// version whose `time` entry is `published`.
 pub(super) fn ensure_served_version_allowed(
     state: &AppState,
@@ -352,71 +388,6 @@ pub(super) fn upstream_policy(state: &AppState, upstream: &str) -> Option<Arc<Re
         .clone()
 }
 
-/// Record the dist-tags of a packument just fetched from `upstream` into the
-/// history cached in `namespace`. Failing to record leaves the history with a
-/// gap, which the shared rule covers, so a failure is logged and not returned.
-pub(super) async fn record_dist_tags(
-    state: &AppState,
-    (upstream, namespace): (&str, &str),
-    name: &CanonicalPackageName,
-    fetched: (&[u8], u64),
-) {
-    if upstream_policy(state, upstream).is_none() {
-        return;
-    }
-    if let Err(err) = record_dist_tags_now(state, namespace, name, fetched).await {
-        tracing::warn!(
-            error = %err.log_message(),
-            package = %name.as_str(),
-            "could not record dist-tag history",
-        );
-    }
-}
-
-async fn record_dist_tags_now(
-    state: &AppState,
-    namespace: &str,
-    name: &CanonicalPackageName,
-    (packument, fetch_seq): (&[u8], u64),
-) -> Result<(), RegistryError> {
-    let fetched = dist_tags_of(packument)?;
-    let storage = &state.inner.storage;
-    let _guard = lock_upstream_package(state, namespace, name).await;
-    // A fetch that finished first can reach this lock after a later one
-    // stored newer tags. Its tags are then no longer what the upstream has.
-    let writes = &state.inner.proxy.packument_writes;
-    if !writes.is_current(namespace.to_owned(), name, fetch_seq) {
-        return Ok(());
-    }
-    let tags = fetched
-        .iter()
-        .map(|(tag, version)| (tag.as_str(), version.as_str()));
-    let stored = storage.read_dist_tag_history(namespace, name).await?;
-    let mut history: DistTagHistory = stored
-        .as_deref()
-        .map(serde_json::from_slice)
-        .and_then(Result::ok)
-        .unwrap_or_default();
-    history.observe(tags, Timestamp::now());
-    storage.write_dist_tag_history(namespace, name, &serde_json::to_vec(&history)?).await
-}
-
-/// The string-valued dist-tags of a packument.
-fn dist_tags_of(
-    packument: &[u8],
-) -> Result<std::collections::BTreeMap<String, String>, RegistryError> {
-    #[derive(serde::Deserialize)]
-    struct DistTags {
-        #[serde(default, rename = "dist-tags")]
-        dist_tags: std::collections::BTreeMap<String, Value>,
-    }
-    let parsed: DistTags = serde_json::from_slice(packument)?;
-    Ok(parsed.dist_tags
-        .into_iter()
-        .filter_map(|(tag, version)| Some((tag, version.as_str()?.to_string())))
-        .collect())
-}
-
 /// The versions of one package the age does not apply to: the ones the
 /// policy excludes, and the advisory fixes.
 struct Exemptions<'a> {
@@ -438,17 +409,27 @@ impl<'a> Exemptions<'a> {
         }
         let fixes = osv_index
             .map(|osv_index| osv_index.fixed_versions(package))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .iter()
+            .map(|fix| without_build(fix))
+            .map(ToString::to_string)
+            .collect();
         Some(Self { policy, package, fixes })
     }
 
     fn covers(&self, version: &str) -> bool {
-        let release = version.split_once('+').map_or(version, |(release, _)| release);
+        let release = without_build(version);
         self.fixes
             .iter()
             .any(|fix| fix == release)
             || self.policy.exempts(self.package, version)
     }
+}
+
+/// `version` without its build metadata, which semver precedence ignores.
+/// An advisory may name a fix with or without it.
+fn without_build(version: &str) -> &str {
+    version.split_once('+').map_or(version, |(release, _)| release)
 }
 
 /// The latest publish time a served version may have.

@@ -20,9 +20,11 @@ use super::{
 };
 use crate::server::{
     authorize,
+    published_in,
     read_source_packument,
     recover_stale_upstream_packument,
     reload_source_packument_lacking_version,
+    upstream_policy,
 };
 use pnpr_storage::DocumentStamp;
 use std::{
@@ -125,6 +127,8 @@ impl VersionRequest<'_> {
         if stamp.is_none()
             && self.has_no_cached_packument(cached, name).await?
             && let RegistrySource::Upstream(id) = source
+            // A manifest has no publish time, which the packument answers.
+            && upstream_policy(self.state, id).is_none()
             && let Some(read) = self.read_version_manifest(id, name, cached).await
         {
             return Ok(Some(read));
@@ -166,8 +170,13 @@ impl VersionRequest<'_> {
             }
             (None, None) => None,
         };
-        Ok(version_tgz(&packument, name, self.version)
-            .map(|tgz| (tgz, stamp.map(DistOrigin::Packument))))
+        let mut tgz = version_tgz(&packument, name, self.version);
+        if let (Some(tgz), RegistrySource::Upstream(id)) = (&mut tgz, source)
+            && upstream_policy(self.state, id).is_some()
+        {
+            tgz.published = published_in(&packument, self.version);
+        }
+        Ok(tgz.map(|tgz| (tgz, stamp.map(DistOrigin::Packument))))
     }
 
     async fn has_no_cached_packument(

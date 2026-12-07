@@ -8,10 +8,15 @@ use serde::{
 
 /// Tags recorded per package. A package with more tags records the first
 /// ones in name order.
-const MAX_TAGS: usize = 256;
+const MAX_TAGS: usize = 64;
 
 /// Runs kept per tag, newest last.
-const MAX_RUNS_PER_TAG: usize = 32;
+const MAX_RUNS_PER_TAG: usize = 16;
+
+/// Longest tag name or version recorded. Upstream strings past it are not
+/// recorded, so the history of one package stays a few hundred kilobytes at
+/// most.
+const MAX_FIELD_BYTES: usize = 128;
 
 /// What an upstream's dist-tags pointed to each time pnpr fetched the
 /// package, kept as runs of observations of one target.
@@ -42,7 +47,12 @@ impl DistTagHistory {
         tags: impl IntoIterator<Item = (&'tags str, &'tags str)>,
         now: Timestamp,
     ) {
-        let mut current: BTreeMap<&str, &str> = tags.into_iter().collect();
+        let mut current: BTreeMap<&str, &str> = tags
+            .into_iter()
+            .filter(|(tag, version)| {
+                tag.len() <= MAX_FIELD_BYTES && version.len() <= MAX_FIELD_BYTES
+            })
+            .collect();
         while current.len() > MAX_TAGS {
             current.pop_last();
         }
@@ -55,12 +65,13 @@ impl DistTagHistory {
     }
 
     /// The version `tag` pointed to at `instant`, when an observed run
-    /// spans it.
+    /// spans it. Where two runs meet at `instant`, the newer one answers.
     pub(in crate::server) fn target_at(&self, tag: &str, instant: Timestamp) -> Option<&str> {
         let instant = instant.as_millisecond();
         self.tags
             .get(tag)?
             .iter()
+            .rev()
             .find(|run| run.first_seen <= instant && instant <= run.last_seen)
             .map(|run| run.version.as_str())
     }

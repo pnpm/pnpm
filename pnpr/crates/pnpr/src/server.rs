@@ -100,6 +100,7 @@ use package_search::{
 mod release_age;
 use release_age::{
     ReleaseAgeFilter,
+    ensure_packument_version_allowed,
     ensure_served_version_allowed,
     ensure_upstream_version_allowed,
     filter_source_packument,

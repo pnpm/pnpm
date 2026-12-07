@@ -27,8 +27,8 @@ pub(super) struct VersionTgz {
     pub(super) integrity_key: Option<String>,
     pub(super) manifest_generation: Option<u64>,
     pub(super) packument_generation: Option<u64>,
-    /// The version's `time` entry, when the dist was read from the
-    /// packument. A version manifest carries none.
+    /// The version's `time` entry, read from the packument only for an
+    /// upstream with a `minimumReleaseAge`.
     pub(super) published: Option<String>,
 }
 
@@ -46,8 +46,7 @@ pub(super) fn version_tgz(
     version: &str,
 ) -> Option<VersionTgz> {
     let mut packument: PackumentDists = serde_json::from_slice(packument).ok()?;
-    let mut tgz = dist_tgz(name, packument.versions.shift_remove(version)?.dist?)?;
-    tgz.published = packument.published(version);
+    let tgz = dist_tgz(name, packument.versions.shift_remove(version)?.dist?)?;
     let shared_filename = packument.versions
         .values()
         .filter_map(|manifest| manifest.dist.as_ref()?.tarball.as_deref())

@@ -62,6 +62,17 @@ async fn get(app: &axum::Router, uri: &str) -> axum::response::Response {
         .unwrap()
 }
 
+/// The history is recorded in the background after the fetch.
+async fn wait_for_file(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+    for _ in 0..100 {
+        if let Some(path) = find_file(dir, name) {
+            return Some(path);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    None
+}
+
 fn find_file(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
     std::fs::read_dir(dir)
         .into_iter()
@@ -149,7 +160,7 @@ async fn minimum_release_age_hides_young_versions_on_every_read() {
     assert_eq!(served.status(), StatusCode::OK);
     assert_eq!(&body_bytes(served.into_body()).await[..], b"foo 1.0.0");
 
-    let history = find_file(tmp.path(), "dist-tag-history.json")
+    let history = wait_for_file(tmp.path(), "dist-tag-history.json").await
         .expect("the fetch records the upstream's dist-tags");
     std::fs::remove_file(&history).unwrap();
     std::fs::create_dir(&history).unwrap();
