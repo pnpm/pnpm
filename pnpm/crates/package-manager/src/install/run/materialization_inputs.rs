@@ -47,10 +47,10 @@ impl super::InstallWorkspace<'_> {
         &'r self,
         mut resolution: crate::install::materialize::MaterializationResolution<'r>,
         scope: &'r InstallScope<'_>,
-        sibling_lockfile: Option<crate::peer_dependency_issues::SiblingLockfile>,
+        siblings: Option<StrictPeerSiblings>,
     ) -> crate::install::materialize::MaterializationResolution<'r> {
-        resolution.strict_peers = sibling_lockfile.map(|sibling_lockfile| {
-            crate::peer_dependency_issues::StrictPeerCheck {
+        resolution.strict_peers =
+            siblings.map(|siblings| crate::peer_dependency_issues::StrictPeerCheck {
                 installed_importer_ids: scope.importers.requested_importer_ids
                     .as_ref()
                     .unwrap_or(&scope.importers.real_importer_ids),
@@ -58,10 +58,10 @@ impl super::InstallWorkspace<'_> {
                     lockfile_dir: &self.dirs.workspace_root,
                     catalogs: self.catalog_context_present.then_some(&self.catalogs),
                     project_manifests: scope.declared_manifests().as_slice(),
-                    sibling_lockfile,
+                    sibling_lockfile: siblings.lockfile,
                 },
-            }
-        });
+                dependencies_installed: siblings.installed,
+            });
         resolution
     }
     pub(super) fn materialization_workspace<'r>(
@@ -163,27 +163,31 @@ impl Lockfiles<'_> {
     }
 }
 
+/// See [`super::RunExecution::strict_peer_siblings`].
+pub(super) struct StrictPeerSiblings {
+    lockfile: crate::peer_dependency_issues::SiblingLockfile,
+    installed: Option<crate::WorkspaceDependenciesInstalled>,
+}
+
 impl super::RunExecution<'_> {
     /// The sibling lockfiles a strict install checks its peers against
-    /// before it writes anything, or `None` when it must not fail early.
-    /// A dry run writes nothing, and a programmatic peer-issue query must not
-    /// fail over the issues it asked for. A dedicated-lockfile install that
-    /// waits on linked siblings checks them only once they settle, at the end
-    /// of the install.
-    pub(super) fn strict_peer_siblings(
-        &self,
-    ) -> Option<crate::peer_dependency_issues::SiblingLockfile> {
-        let waits_on_siblings = self.owned.projects.dedicated
-            .as_ref()
-            .is_some_and(|dedicated| dedicated.dependencies_installed.is_some());
-        let fails_early = self.install.context.config.strict_peer_dependencies
+    /// before it saves the lockfile, and the sibling installs it waits for
+    /// first. `None` when the check must not run there: a dry run saves
+    /// nothing, and a programmatic peer-issue query must not fail over the
+    /// issues it asked for.
+    pub(super) fn strict_peer_siblings(&self) -> Option<StrictPeerSiblings> {
+        let checks = self.install.context.config.strict_peer_dependencies
             && !self.install.execution.dry_run
-            && self.mode.peer_issues_sink_is_none
-            && !waits_on_siblings;
-        fails_early.then_some(if self.mode.resolve_only {
-            crate::peer_dependency_issues::SiblingLockfile::Wanted
-        } else {
-            crate::peer_dependency_issues::SiblingLockfile::Installed
+            && self.mode.peer_issues_sink_is_none;
+        checks.then(|| StrictPeerSiblings {
+            lockfile: if self.mode.resolve_only {
+                crate::peer_dependency_issues::SiblingLockfile::Wanted
+            } else {
+                crate::peer_dependency_issues::SiblingLockfile::Installed
+            },
+            installed: self.owned.projects.dedicated
+                .as_ref()
+                .and_then(|dedicated| dedicated.dependencies_installed.clone()),
         })
     }
 

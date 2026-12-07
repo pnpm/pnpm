@@ -201,11 +201,10 @@ pub enum InstallError {
     },
 
     /// pnpm's `ERR_PNPM_PEER_DEP_ISSUES`: with `strictPeerDependencies`
-    /// on, an install whose resolution left unmet peers behind fails
-    /// before it writes the lockfile or `node_modules`. A dedicated-lockfile
-    /// install that waits on linked siblings fails once its artifacts are
-    /// written instead, since the siblings it checks against settle only
-    /// then. `rendered` carries the block deferred to the CLI; `None` means
+    /// on, an install whose resolution left unmet peers behind links
+    /// `node_modules` and then fails, the same way `IgnoredBuilds` does.
+    /// It saves no lockfile and removes the current lockfile and the
+    /// workspace state, so the next install resolves again. `rendered` carries the block deferred to the CLI; `None` means
     /// the selected reporter has already handled it.
     #[display("Unmet peer dependencies")]
     #[diagnostic(code(ERR_PNPM_PEER_DEP_ISSUES))]

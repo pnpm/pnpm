@@ -507,6 +507,21 @@ pub(crate) struct FreshProjectInputs {
     pub(crate) workspace_packages: Option<Arc<pnpm_resolving_resolver_base::WorkspacePackages>>,
 }
 
+/// What the resolution left behind about unmet peers.
+#[derive(Default)]
+pub struct ResolvedPeerIssues {
+    /// Importers the resolution left a peer-dependency issue under.
+    /// Install completion renders its report from
+    /// [`InstallWithFreshLockfileResult::wanted_lockfile`] (which carries
+    /// the resolved versions the resolver's parent chains leave out) but
+    /// walks only these importers.
+    pub importer_ids: HashSet<String>,
+    /// The `strictPeerDependencies` failure, taken before `pnpm-lock.yaml`
+    /// was saved. The install then saved no lockfile and fails with this
+    /// once `node_modules` is linked.
+    pub strict_failure: Option<Box<crate::InstallError>>,
+}
+
 /// Output of [`InstallWithFreshLockfile::run`].
 ///
 /// Returns the hoist-graph slot the dispatch already consumed plus the
@@ -515,12 +530,7 @@ pub(crate) struct FreshProjectInputs {
 #[must_use]
 pub struct InstallWithFreshLockfileResult {
     pub hoisted: pnpm_deps_restorer::InstalledHoistedState,
-    /// Importers the resolution left a peer-dependency issue under.
-    /// Install completion renders its report from
-    /// [`Self::wanted_lockfile`] (which carries the resolved versions
-    /// the resolver's parent chains leave out) but walks only these
-    /// importers.
-    pub peer_issue_importer_ids: HashSet<String>,
+    pub peer_issues: ResolvedPeerIssues,
     /// The resolved [`Lockfile`] for the install. Retained in-memory to
     /// materialize the dependency graph and write `<install_state_dir>/lock.yaml`
     /// even when disk persistence of the wanted `pnpm-lock.yaml` is skipped

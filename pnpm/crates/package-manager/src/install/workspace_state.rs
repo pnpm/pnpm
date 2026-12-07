@@ -146,6 +146,27 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
     }
 }
 
+/// Remove `.pnpm-workspace-state-v1.json`, warning instead of failing the
+/// command when the removal is lost, as [`update_workspace_state_or_warn`]
+/// does for the write.
+pub(crate) fn remove_workspace_state_or_warn<Reporter: self::Reporter>(
+    workspace_root: &Path,
+    config: &Config,
+) {
+    let path = config
+        .workspace_state_modules_dir(workspace_root)
+        .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME);
+    match std::fs::remove_file(&path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            pnpm_reporter::emit_global_warning::<Reporter>(&format!(
+                "Failed to remove the workspace state at {}: {error}",
+                path.display(),
+            ));
+        }
+        _ => {}
+    }
+}
+
 /// The directory `pnpm-lock.yaml` lives in, which is what importer ids,
 /// reporter prefixes and the workspace-state file are all named relative
 /// to. A pinned `lockfileDir` wins outright; otherwise dedicated

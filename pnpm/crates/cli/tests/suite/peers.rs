@@ -186,9 +186,19 @@ fn a_lockfile_only_install_warns_about_peer_dependency_issues() {
     drop((root, mock_instance));
 }
 
+fn installed_foo_version(workspace: &std::path::Path) -> String {
+    let manifest = fs::read_to_string(workspace.join("node_modules/@pnpm.e2e/foo/package.json"))
+        .expect("read the installed foo manifest");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).expect("parse it");
+    manifest["version"]
+        .as_str()
+        .expect("foo has a version")
+        .to_string()
+}
+
 /// `strictPeerDependencies` turns the same verdict into
-/// `ERR_PNPM_PEER_DEP_ISSUES`, before the install writes anything. With
-/// no lockfile and no `node_modules` left behind, a retry resolves and
+/// `ERR_PNPM_PEER_DEP_ISSUES`. pnpm fails after `node_modules` is linked,
+/// so the user can inspect it, but records nothing. A retry resolves and
 /// fails again.
 #[test]
 fn strict_peer_dependencies_fails_a_resolving_install() {
@@ -217,10 +227,11 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     assert!(stderr.contains("unmet peer @pnpm.e2e/foo"), "stderr:\n{stderr}");
     assert!(stderr.contains("strictPeerDependencies: false"), "stderr:\n{stderr}");
     assert!(!stderr.contains("autoInstallPeers: true"), "stderr:\n{stderr}");
+    assert!(workspace.join("node_modules").exists(), "the install must still have materialized");
     assert!(!workspace.join("pnpm-lock.yaml").exists(), "the rejected graph must not be saved");
     assert!(
-        !workspace.join("node_modules/@pnpm.e2e/foo").exists(),
-        "the rejected graph must not be materialized",
+        !workspace.join("node_modules/.pnpm/lock.yaml").exists(),
+        "the rejected graph must not be recorded as installed",
     );
 
     let retry = Command::cargo_bin("pnpm")
@@ -236,11 +247,13 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     drop((root, mock_instance));
 }
 
-/// A strict install that fails over peers leaves the lockfile and the
-/// installed tree as they were. Saving the rejected graph would let every
-/// later install, frozen or not, pass on it.
+/// A strict install that fails over peers links `node_modules` but leaves
+/// the lockfile as it was and drops the install state. Saving the rejected
+/// graph would let every later install, frozen or not, pass on it. Keeping
+/// the old state would let a later install trust a tree it no longer
+/// describes.
 #[test]
-fn strict_peer_dependencies_keeps_the_rejected_graph_out_of_the_lockfile() {
+fn strict_peer_dependencies_records_nothing_for_a_rejected_graph() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -296,16 +309,27 @@ fn strict_peer_dependencies_keeps_the_rejected_graph_out_of_the_lockfile() {
             satisfied_lockfile,
             "`pnpm {args:?}` must leave the lockfile as it was",
         );
-        let installed_foo =
-            fs::read_to_string(workspace.join("node_modules/@pnpm.e2e/foo/package.json"))
-                .expect("read the installed foo manifest");
         assert!(
-            installed_foo.contains(r#""100.0.0""#),
-            "`pnpm {args:?}` must leave node_modules as it was: {installed_foo}",
+            !workspace.join("node_modules/.pnpm/lock.yaml").exists(),
+            "`pnpm {args:?}` must not record the rejected graph as installed",
+        );
+        assert!(
+            !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+            "`pnpm {args:?}` must drop the workspace state",
         );
     }
+    assert_eq!(installed_foo_version(&workspace), "2.0.0", "the rejected graph is still linked");
     let output = install(&["install", "--frozen-lockfile"]);
     assert!(!output.status.success(), "a frozen install must fail: {output:?}");
+
+    write_manifest("100.0.0");
+    let output = install(&["install"]);
+    assert!(output.status.success(), "the satisfied manifest must install again: {output:?}");
+    assert_eq!(
+        installed_foo_version(&workspace),
+        "100.0.0",
+        "the next install must relink what the rejected one left",
+    );
 
     drop((root, mock_instance));
 }
@@ -494,6 +518,40 @@ fn strict_peer_dependencies_fails_on_a_linked_workspace_packages_unmet_peer() {
         "stderr:\n{stderr}",
     );
     assert!(stderr.contains("unmet peer @pnpm.e2e/foo"), "stderr:\n{stderr}");
+
+    drop((root, mock_instance));
+}
+
+/// A project with its own lockfile checks its peers against the linked
+/// project's install, so it waits for that install before saving anything.
+#[test]
+fn strict_peer_dependencies_saves_no_dedicated_lockfile_for_a_rejected_graph() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_linked_peer_workspace(&workspace);
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nstrictPeerDependencies: true\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("rewrite workspace manifest");
+
+    for attempt in ["install", "retry"] {
+        let output = Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(["install", "--recursive"])
+            .output()
+            .expect("run pnpm install");
+        assert!(!output.status.success(), "the {attempt} must fail: {output:?}");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert!(stderr.contains("[ERR_PNPM_PEER_DEP_ISSUES]"), "stderr:\n{stderr}");
+        assert!(
+            !workspace.join("packages/app/pnpm-lock.yaml").exists(),
+            "the {attempt} must not save the rejected graph",
+        );
+    }
 
     drop((root, mock_instance));
 }

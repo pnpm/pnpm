@@ -4,9 +4,8 @@
 //! resolved ends by applying `peerDependencyRules` to the issues its
 //! resolution left behind, then either failing the install
 //! (`strictPeerDependencies`) or logging them for the reporter. A
-//! [`StrictPeerCheck`] fails a strict install before it writes anything.
-//! An
-//! install that did not resolve (a frozen or up-to-date-lockfile run)
+//! [`StrictPeerCheck`] takes the strict verdict before the lockfile is
+//! saved. An install that did not resolve (a frozen or up-to-date-lockfile run)
 //! reports nothing, so `pnpm peers check` is what answers for a tree
 //! nobody re-resolved.
 
@@ -99,25 +98,32 @@ pub(crate) fn report_peer_dependency_issues<Reporter: pnpm_reporter::Reporter>(
     Ok(())
 }
 
-/// The `strictPeerDependencies` verdict on a freshly built lockfile,
-/// taken before the install writes anything. A rejected graph then
-/// leaves the lockfile, `node_modules`, and the install state as they
-/// were, so the next resolving install fails the same way.
-#[derive(Clone, Copy)]
+/// The `strictPeerDependencies` verdict on a resolved lockfile, taken
+/// before `pnpm-lock.yaml` is saved. A rejected install saves no lockfile,
+/// so the next resolving install fails the same way.
+#[derive(Clone)]
 pub(crate) struct StrictPeerCheck<'a> {
     pub(crate) installed_importer_ids: &'a HashSet<String>,
     pub(crate) workspace: PeerReportWorkspace<'a>,
+    /// The installs of the linked siblings, whose lockfiles the check reads.
+    pub(crate) dependencies_installed: Option<crate::WorkspaceDependenciesInstalled>,
 }
 
 impl StrictPeerCheck<'_> {
-    /// [`report_peer_dependency_issues`] under `strictPeerDependencies`:
-    /// fails over any issue and reports nothing otherwise.
-    pub(crate) fn verify<Reporter: pnpm_reporter::Reporter>(
+    /// The error [`report_peer_dependency_issues`] fails with, or `None`
+    /// when the graph passes. Also `None` when a sibling install failed,
+    /// which stops this install at its own wait for the siblings.
+    pub(crate) async fn failure<Reporter: pnpm_reporter::Reporter>(
         self,
         lockfile: &Lockfile,
         peer_issue_importer_ids: &HashSet<String>,
         config: &Config,
-    ) -> Result<(), InstallError> {
+    ) -> Option<InstallError> {
+        if let Some(dependencies_installed) = self.dependencies_installed
+            && !dependencies_installed.await
+        {
+            return None;
+        }
         report_peer_dependency_issues::<Reporter>(
             Some(lockfile),
             peer_issue_importer_ids,
@@ -125,6 +131,7 @@ impl StrictPeerCheck<'_> {
             self.workspace,
             config,
         )
+        .err()
     }
 }
 

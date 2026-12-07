@@ -4,6 +4,7 @@ pub(in crate::install) mod completion;
 use commit::{
     CommitModulesStateInputs,
     commit_modules_state,
+    committed_lockfiles,
 };
 use completion::{
     MaterializedProjectScriptsInputs,
@@ -37,6 +38,7 @@ use super::{
     StateWrite,
     SummaryLog,
     recorded_workspace_state,
+    remove_workspace_state_or_warn,
     update_workspace_state_or_warn,
 };
 use crate::install_state::{
@@ -184,11 +186,7 @@ fn commit_apply_state<Reporter: self::Reporter>(
             locations: metadata.hoisted_locations,
             injected_deps: metadata.injected_deps,
         },
-        lockfiles: crate::install::state_options::CommittedLockfiles {
-            materialized: state.current_lockfile.as_ref(),
-            selected: state.selected_current_lockfile.as_ref(),
-            wanted: inputs.resolution.loaded,
-        },
+        lockfiles: committed_lockfiles(inputs, state),
         materialized: crate::install::state_options::CommittedProjects {
             manifests: &state.project_manifests,
             skipped: &inputs.materialized.install_skipped,
@@ -260,7 +258,7 @@ async fn apply<Reporter: self::Reporter + 'static>(
         peers: crate::install::state_options::PeerIssueLockfiles {
             wanted: inputs.resolution.existing_wanted,
             fresh: inputs.materialized.fresh_lockfile.as_ref(),
-            importer_ids: &inputs.materialized.peer_issue_importer_ids,
+            importer_ids: &inputs.materialized.peer_issues.importer_ids,
         },
 
         prefix: &inputs.completion.prefix,
@@ -336,9 +334,16 @@ fn finish_apply<Reporter: self::Reporter>(
         inputs.prior.lockfile.take(),
     ));
 
-    // Refreshing the root here would hide stale bins in unselected projects
-    // from the next install.
-    if inputs.completion.save_workspace_state
+    let peer_issues = std::mem::take(&mut inputs.materialized.peer_issues);
+    if peer_issues.strict_failure.is_some() {
+        // The previous state vouches for a tree this install has replaced.
+        remove_workspace_state_or_warn::<Reporter>(
+            &inputs.projects.workspace_root,
+            inputs.completion.config,
+        );
+    } else if inputs.completion.save_workspace_state
+        // Refreshing the root here would hide stale bins in unselected
+        // projects from the next install.
         && !(inputs.prior.tree_moved && inputs.projects.filtered_install)
     {
         write_applied_workspace_state::<Reporter>(&inputs, materialized_dirs);
@@ -357,7 +362,7 @@ fn finish_apply<Reporter: self::Reporter>(
         ignored_builds: inputs.materialized.ignored_builds,
         verified_file_integrity_baseline: inputs.completion.verified_file_integrity_baseline,
         resolved_lockfile: inputs.materialized.fresh_lockfile.as_ref(),
-        peer_issue_importer_ids: &inputs.materialized.peer_issue_importer_ids,
+        peer_issues,
         installed_importer_ids,
         can_prompt: inputs.completion.can_prompt,
     });

@@ -73,6 +73,7 @@ pub(crate) use workspace_state::{
     lockfile_root_for,
     recorded_workspace_state,
     registry_keys_current,
+    remove_workspace_state_or_warn,
     replace_project_manifest,
     update_workspace_state_or_warn,
     workspace_packages_for_freshness,

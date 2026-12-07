@@ -110,6 +110,10 @@ pub(crate) struct CommittedLockfiles<'a> {
     pub(crate) materialized: Option<&'a Lockfile>,
     pub(crate) selected: Option<&'a Lockfile>,
     pub(crate) wanted: Option<&'a Lockfile>,
+    /// The `strictPeerDependencies` check rejected `materialized`, so the
+    /// current lockfile is removed rather than saved. The next install then
+    /// relinks the tree this one left.
+    pub(crate) materialized_rejected: bool,
 }
 
 pub(crate) struct CommittedBuildState<'a> {
