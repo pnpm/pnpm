@@ -527,6 +527,52 @@ fn apply_to_arc_records_declared_ranges_when_nothing_rewrites() {
 }
 
 #[test]
+fn apply_to_arc_skips_the_dev_dependency_ranges_of_a_dependency() {
+    let overrides = parsed(&[("foo@", "4.0.6")]);
+    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+
+    let unchanged = std::sync::Arc::new(json!({
+        "dependencies": { "foo": "^3.0.0" },
+        "devDependencies": { "foo": "^2.0.0" },
+    }));
+    let _unchanged = overrider.apply_to_arc(unchanged, None);
+    let rewritten = std::sync::Arc::new(json!({
+        "dependencies": { "foo": "^4.0.0" },
+        "devDependencies": { "foo": "^1.0.0" },
+    }));
+    let rewritten = overrider.apply_to_arc(rewritten, None);
+
+    assert_eq!(rewritten["dependencies"]["foo"], "4.0.6");
+    let declared_ranges = overrider.converge_declared_ranges();
+    dbg!(&declared_ranges);
+    let expected = std::collections::HashMap::from([(
+        "foo".to_string(),
+        std::collections::HashSet::from(["^3.0.0".to_string(), "^4.0.0".to_string()]),
+    )]);
+    assert_eq!(declared_ranges, expected);
+}
+
+#[test]
+fn collects_the_dev_dependency_ranges_of_an_importer() {
+    let overrides = parsed(&[("foo@", "4.0.6")]);
+    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+
+    let mut manifest = manifest_from_value(json!({
+        "devDependencies": { "foo": "^4.0.0" },
+    }));
+    overrider.apply(&mut manifest, Some(Path::new("/workspace")));
+
+    assert_eq!(dep_spec(&manifest, "devDependencies", "foo"), Some("4.0.6"));
+    let declared_ranges = overrider.converge_declared_ranges();
+    dbg!(&declared_ranges);
+    let expected = std::collections::HashMap::from([(
+        "foo".to_string(),
+        std::collections::HashSet::from(["^4.0.0".to_string()]),
+    )]);
+    assert_eq!(declared_ranges, expected);
+}
+
+#[test]
 fn apply_to_arc_clones_when_only_a_peer_matches() {
     let overrides = parsed(&[("ajv@<8.18.0", ">=8.18.0")]);
     let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));

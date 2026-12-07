@@ -121,7 +121,7 @@ Rules:
 - Convergence overrides cannot be combined with a parent selector: `"parent>pkg@"` is rejected.
 - A regular override always wins over a convergence override for the same edge.
 
-When a full resolution finds that every declared range also admits a newer version, pnpm warns that the override is stale and names the version to converge on instead.
+When a full resolution finds that every declared range also admits a newer version, pnpm warns that the override is stale and names the version to converge on instead. The `devDependencies` of your dependencies are not installed, so their ranges are not counted.
 
 #### Overriding peer dependencies
 
