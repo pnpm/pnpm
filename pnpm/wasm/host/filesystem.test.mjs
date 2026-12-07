@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -545,4 +546,127 @@ test('WASI preserves relative symlink targets with parent segments', context => 
   assert.equal(fs.readFileSync(path.join(nested, 'link'), 'utf8'), 'linked bytes')
   assert.equal(wasi.path_open(3, 1, ...guestPath(link), 0, 2n | 2097152n, 0n, 0, 16), 0)
   assert.equal(wasi.fd_close(new DataView(memory.buffer).getUint32(16, true)), 0)
+})
+
+test('standard streams that are not terminals are not reported as terminals', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const errorFile = fs.openSync(path.join(directory, 'stderr'), 'w')
+  context.after(() => fs.closeSync(errorFile))
+  const script = `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1' }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    const streams = [0, 1, 2].map(descriptor => {
+      const result = wasi.wasiImport.fd_fdstat_get(descriptor, 64)
+      return { result, type: view.getUint8(64), seekAndTell: Number(view.getBigUint64(72, true) & 36n) }
+    })
+    process.stdout.write(JSON.stringify(streams))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', errorFile],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, fs.readFileSync(path.join(directory, 'stderr'), 'utf8'))
+  const [stdin, stdout, stderr] = JSON.parse(child.stdout)
+  // /dev/null keeps its runtime rights, which lack seek and tell.
+  assert.deepEqual(stdin, { result: 0, type: 0, seekAndTell: 0 })
+  assert.equal(stdout.result, 0)
+  assert.notEqual(stdout.type, 2)
+  assert.deepEqual(stderr, { result: 0, type: 4, seekAndTell: 0 })
+})
+
+test('a descriptor renumbered onto a standard stream keeps its runtime file type', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'file'), '')
+  const script = `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    function open (file, flags) {
+      const bytes = new TextEncoder().encode(file.slice(1))
+      new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+      const result = wasi.wasiImport.path_open(3, 1, 256, bytes.length, flags, 0n, 0n, 0, 16)
+      if (result !== 0) throw new Error('path_open failed: ' + result)
+      return view.getUint32(16, true)
+    }
+    wasi.wasiImport.fd_renumber(open(${JSON.stringify(directory)}, 2), 0)
+    open(${JSON.stringify(path.join(directory, 'file'))}, 0)
+    wasi.wasiImport.fd_fdstat_get(0, 64)
+    process.stdout.write(String(view.getUint8(64)))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, child.stderr)
+  assert.equal(child.stdout, '3')
+})
+
+function writeStandardStreamProbe (directory, prelude = '') {
+  const probe = path.join(directory, 'probe.mjs')
+  fs.writeFileSync(probe, `
+    import fs from 'node:fs'
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1' }, memory)
+    wasi.initialize({ exports: { memory } })
+    ${prelude}
+    const view = new DataView(memory.buffer)
+    const result = wasi.wasiImport.fd_fdstat_get(1, 64)
+    fs.writeSync(2, 'fdstat:' + JSON.stringify({ result, type: view.getUint8(64) }) + ':fdstat')
+  `)
+  return probe
+}
+
+test('a standard stream on a terminal keeps the runtime terminal type', { skip: process.platform !== 'linux' || spawnSync('script', ['--version']).status !== 0 }, context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = writeStandardStreamProbe(directory)
+  const child = spawnSync('script', ['-qec', '"$PROBE_NODE" "$PROBE_SCRIPT"', '/dev/null'], {
+    env: { ...process.env, SHELL: '/bin/sh', PROBE_NODE: process.execPath, PROBE_SCRIPT: probe },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, child.stderr)
+  const report = child.stdout.slice(child.stdout.indexOf('fdstat:') + 7, child.stdout.indexOf(':fdstat'))
+  assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
+})
+
+test('a standard stream that cannot be inspected keeps the runtime result', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = writeStandardStreamProbe(directory, 'fs.closeSync(1)')
+  const child = spawnSync(process.execPath, [probe], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  assert.equal(child.status, 0, child.stderr)
+  const report = child.stderr.slice(child.stderr.indexOf('fdstat:') + 7, child.stderr.indexOf(':fdstat'))
+  assert.deepEqual(JSON.parse(report), { result: 0, type: 2 })
+})
+
+test('a standard descriptor reopened after close keeps its runtime file type', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  const probe = path.join(directory, 'probe.mjs')
+  fs.writeFileSync(probe, `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    wasi.wasiImport.fd_close(0)
+    const bytes = new TextEncoder().encode('dev/null')
+    new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+    const opened = wasi.wasiImport.path_open(3, 1, 256, bytes.length, 0, 0n, 0n, 0, 16)
+    const descriptor = view.getUint32(16, true)
+    wasi.wasiImport.fd_fdstat_get(descriptor, 64)
+    process.stdout.write(JSON.stringify({ opened, descriptor, type: view.getUint8(64) }))
+  `)
+  const child = spawnSync(process.execPath, [probe], { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
+  assert.equal(child.status, 0, child.stderr)
+  assert.deepEqual(JSON.parse(child.stdout), { opened: 0, descriptor: 0, type: 2 })
 })
