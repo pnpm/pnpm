@@ -29,6 +29,7 @@ use super::{
     expected_tarball_dist,
     expected_timed_tarball_dist,
     load_upstream_packument,
+    may_hold_back,
     not_found,
     reload_upstream_packument_lacking_version,
     streaming,
@@ -36,7 +37,6 @@ use super::{
     tarball_stream_error,
     timed,
     upstream_cache_namespace,
-    upstream_policy,
 };
 use axum::response::IntoResponse;
 
@@ -271,7 +271,7 @@ async fn parse_tarball_dist(
 ) -> Result<Option<TarballDist>, RegistryError> {
     let name = name.clone();
     let filename = filename.to_string();
-    let bind = if upstream_policy(state, upstream.name()).is_some() {
+    let bind = if may_hold_back(state, (upstream.name(), &name)) {
         expected_timed_tarball_dist
     } else {
         expected_tarball_dist

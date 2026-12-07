@@ -25,7 +25,6 @@ use crate::server::{
     read_source_packument,
     recover_stale_upstream_packument,
     reload_source_packument_lacking_version,
-    upstream_policy,
 };
 use pnpr_storage::DocumentStamp;
 use std::{
@@ -172,7 +171,9 @@ impl VersionRequest<'_> {
             (None, None) => None,
         };
         let read = match source {
-            RegistrySource::Upstream(id) if upstream_policy(self.state, id).is_some() => {
+            RegistrySource::Upstream(id)
+                if needs_publish_time(self.state, (id, name), self.version) =>
+            {
                 timed_version_tgz
             }
             RegistrySource::Upstream(_)

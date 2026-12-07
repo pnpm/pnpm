@@ -336,20 +336,26 @@ A dist-tag that points to a too-young version is moved to an older version:
    the tag points there.
 2. Otherwise the tag moves by the rule pnpm applies for its own
    [`minimumReleaseAge`](https://pnpm.io/settings/dependency-resolution#minimumreleaseage),
-   to a remaining version below its target:
-   - A tag pointing to a stable version stays on its major version, or moves
-     to a prerelease of that major. `latest` may move to a lower major.
-   - A tag pointing to a prerelease moves to another prerelease of its major.
-   - Among those versions, the highest one that is not deprecated wins. A
-     deprecated version is picked only when every candidate is deprecated.
-   - With [OSV checks](#osv) on, a version an advisory covers is never picked.
+   to a remaining version below its target. Candidates rank by these keys, in
+   order:
+   1. A version that is not deprecated ranks above a deprecated one.
+   2. For a tag pointing to a stable version: stable versions of its major,
+      then prereleases of its major, then, for `latest` only, stable versions
+      of a lower major. For a tag pointing to a prerelease: prereleases of its
+      major, then, for `latest` only, prereleases of a lower major.
+   3. A higher version ranks above a lower one.
+
+   With [OSV checks](#osv) on, a version an advisory covers is never a
+   candidate. When `1.3.0` is hidden, `latest` moves to `1.1.0` rather than
+   `1.2.0-beta.1`, because a stable version of the major ranks first.
 
 If no version qualifies, the tag is left out of `dist-tags`. A package whose
 only version is too young has no `latest` tag.
 
 Recording dist-tags is best effort. pnpr records them only while
 `minimumReleaseAge` is set, keeps them with the cached package, and skips a
-recording when it is busy. An upstream with `cache: false` keeps no records.
+recording when it is busy. An upstream with `cache: false` neither records
+nor uses records, including ones kept from before caching was turned off.
 Cache eviction removes them. Without a record that covers the cutoff, the rule
 above applies.
 

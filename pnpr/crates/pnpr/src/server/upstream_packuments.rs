@@ -274,7 +274,11 @@ async fn fetch_and_cache_upstream_packument(
     let cached = cache_upstream_packument(state, namespace, upstream, name, fetched, fetch_seq)
         .await
         .map_err(Arc::new)?;
-    if let Some(bytes) = &cached {
+    // An upstream that caches nothing stores no document for the history to
+    // follow.
+    if upstream.caches()
+        && let Some(bytes) = &cached
+    {
         record_dist_tags(state, (upstream.name(), namespace), name, (bytes, fetch_seq));
     }
     Ok(cached)

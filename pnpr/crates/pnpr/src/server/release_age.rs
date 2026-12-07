@@ -13,6 +13,14 @@
 
 pub(super) use history::DistTagHistory;
 pub(super) use recording::record_dist_tags;
+pub(super) use version_access::{
+    PublishTime,
+    ensure_packument_version_allowed,
+    ensure_upstream_version_allowed,
+    may_hold_back,
+    needs_publish_time,
+    time_entry,
+};
 
 use std::{
     cell::RefCell,
@@ -36,7 +44,6 @@ use pnpr_osv::OsvIndex;
 use serde_json::{
     Map,
     Value,
-    value::RawValue,
 };
 
 use super::{
@@ -56,6 +63,7 @@ use super::{
 
 mod history;
 mod recording;
+mod version_access;
 
 /// An upstream's policy, with the dist-tag history of one of its packages.
 pub(super) struct ReleaseAgeFilter {
@@ -75,6 +83,16 @@ impl ReleaseAgeFilter {
         let Some(policy) = upstream_policy(state, upstream) else {
             return Ok(None);
         };
+        // A history left from before an upstream stopped caching no longer
+        // follows what it serves.
+        let caches = state
+            .routing()
+            .upstream_clients
+            .get(upstream)
+            .is_some_and(Upstream::caches);
+        if !caches {
+            return Ok(Some(Arc::new(Self::new(policy, None))));
+        }
         let namespace = upstream_cache_namespace(state, upstream);
         let bytes = state.inner.storage
             .read_dist_tag_history(&namespace, name)
@@ -283,129 +301,6 @@ pub(super) async fn filter_source_packument(
         filter.apply(doc, name, state.inner.osv_index.as_ref(), Timestamp::now());
     }
     Ok(())
-}
-
-/// Refuse a version of an upstream package that the upstream's policy holds
-/// back. `published` is the version's `time` entry.
-fn ensure_release_age_allowed(
-    policy: &ReleaseAgePolicy,
-    name: &CanonicalPackageName,
-    version: &str,
-    published: Option<&str>,
-    osv_index: Option<&Arc<OsvIndex>>,
-) -> Result<(), RegistryError> {
-    let Some(exempt) = Exemptions::of(policy, name, osv_index) else {
-        return Ok(());
-    };
-    if exempt.covers(version) {
-        return Ok(());
-    }
-    let published = published.map(pnpm_time::parse_rfc3339).and_then(Result::ok);
-    if published.is_some_and(|published| published <= cutoff(policy, Timestamp::now())) {
-        return Ok(());
-    }
-    let detail = match published.and_then(|published| maturity(policy, published)) {
-        Some(matures) => format!("it is served from {matures}"),
-        None => "the upstream records no publish time for it".to_string(),
-    };
-    Err(RegistryError::ImmatureVersion {
-        package: name.as_str().to_string(),
-        version: version.to_string(),
-        detail,
-    })
-}
-
-/// What a dist read knows about its version's publish time.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(super) enum PublishTime {
-    /// The read did not look, because no `minimumReleaseAge` applied then.
-    #[default]
-    Unread,
-    /// The packument's `time` entry for the version, `None` when it has none.
-    Read(Option<String>),
-}
-
-/// Whether serving `version` of `name` from `upstream` depends on its publish
-/// time: the upstream has a `minimumReleaseAge` that does not exempt it.
-pub(super) fn needs_publish_time(
-    state: &AppState,
-    (upstream, name): (&str, &CanonicalPackageName),
-    version: &str,
-) -> bool {
-    let Some(policy) = upstream_policy(state, upstream) else {
-        return false;
-    };
-    Exemptions::of(&policy, name, state.inner.osv_index.as_ref())
-        .is_some_and(|exempt| !exempt.covers(version))
-}
-
-/// [`ensure_release_age_allowed`] for a version served from `upstream`. When
-/// the dist was read without its publish time, as before the policy was set,
-/// the version's `time` entry is read from the upstream's packument.
-pub(super) async fn ensure_upstream_version_allowed(
-    state: &AppState,
-    (upstream, namespace, name): (&Upstream, &str, &CanonicalPackageName),
-    version: &str,
-    published: &PublishTime,
-) -> Result<(), RegistryError> {
-    let bound = (upstream.name(), name);
-    if let PublishTime::Read(published) = published {
-        return ensure_served_version_allowed(state, bound, version, published.as_deref());
-    }
-    if !needs_publish_time(state, bound, version) {
-        return Ok(());
-    }
-    let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
-    let packument = load_upstream_packument(state, namespace, upstream, name, ttl).await?;
-    let published = packument.and_then(|packument| published_in(&packument.bytes, version));
-    ensure_served_version_allowed(state, (upstream.name(), name), version, published.as_deref())
-}
-
-/// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
-/// version of `packument`. The publish time is read only when
-/// [`needs_publish_time`].
-pub(super) fn ensure_packument_version_allowed(
-    state: &AppState,
-    (upstream, name): (&str, &CanonicalPackageName),
-    version: &str,
-    packument: &[u8],
-) -> Result<(), RegistryError> {
-    if !needs_publish_time(state, (upstream, name), version) {
-        return Ok(());
-    }
-    let published = published_in(packument, version);
-    ensure_served_version_allowed(state, (upstream, name), version, published.as_deref())
-}
-
-/// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
-/// version whose `time` entry is `published`.
-fn ensure_served_version_allowed(
-    state: &AppState,
-    (upstream, name): (&str, &CanonicalPackageName),
-    version: &str,
-    published: Option<&str>,
-) -> Result<(), RegistryError> {
-    let Some(policy) = upstream_policy(state, upstream) else {
-        return Ok(());
-    };
-    ensure_release_age_allowed(&policy, name, version, published, state.inner.osv_index.as_ref())
-}
-
-/// The `time` entry of `version` in a packument.
-fn published_in(packument: &[u8], version: &str) -> Option<String> {
-    #[derive(serde::Deserialize)]
-    struct Times {
-        #[serde(default)]
-        time: Option<Box<RawValue>>,
-    }
-    let times: Times = serde_json::from_slice(packument).ok()?;
-    time_entry(times.time.as_deref()?, version)
-}
-
-/// The entry of `version` in a packument's unparsed `time` object.
-pub(super) fn time_entry(time: &RawValue, version: &str) -> Option<String> {
-    let time: std::collections::HashMap<String, &RawValue> = serde_json::from_str(time.get()).ok()?;
-    serde_json::from_str(time.get(version)?.get()).ok()
 }
 
 /// The `minimumReleaseAge` of `upstream`.

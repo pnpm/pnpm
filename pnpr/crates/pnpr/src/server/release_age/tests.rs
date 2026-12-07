@@ -18,8 +18,10 @@ use serde_json::{
 use super::{
     DistTagHistory,
     ReleaseAgeFilter,
-    ensure_release_age_allowed,
-    published_in,
+    version_access::{
+        ensure_release_age_allowed,
+        published_in,
+    },
 };
 use crate::server::upstream_packuments::CommitMark;
 use pnpr_error::RegistryError;
@@ -32,6 +34,12 @@ static NOW: std::sync::LazyLock<Timestamp> = std::sync::LazyLock::new(Timestamp:
 
 fn now() -> Timestamp {
     *NOW
+}
+
+fn instant(days_ago: i64) -> Timestamp {
+    now()
+        .checked_sub(SignedDuration::from_hours(24 * days_ago))
+        .unwrap()
 }
 
 fn days_ago(days: i64) -> String {
@@ -107,6 +115,25 @@ fn hides_young_versions_and_moves_their_tags_by_the_shared_rule() {
         .checked_add(SignedDuration::from_hours(48))
         .unwrap();
     assert_eq!(next_change, Some(first_maturity));
+}
+
+#[test]
+fn a_stable_version_of_the_major_outranks_a_higher_prerelease() {
+    let version = |version: &str| json!({ "name": "acme", "version": version });
+    let mut doc = json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.3.0" },
+        "versions": {
+            "1.1.0": version("1.1.0"),
+            "1.2.0-beta.1": version("1.2.0-beta.1"),
+            "1.3.0": version("1.3.0"),
+        },
+        "time": { "1.1.0": days_ago(30), "1.2.0-beta.1": days_ago(20), "1.3.0": days_ago(1) },
+    });
+
+    filter(&[]).apply(&mut doc, &name("acme"), None, now());
+
+    assert_eq!(doc["dist-tags"]["latest"], "1.1.0");
 }
 
 #[test]
@@ -365,9 +392,9 @@ fn tarballs_of_young_versions_are_refused() {
     let policy = policy(&["acme@2.0.1"]);
     let acme = name("acme");
 
-    assert!(ensure_release_age_allowed(&policy, &acme, "1.0.0", Some(&days_ago(5)), None).is_ok());
-    assert!(ensure_release_age_allowed(&policy, &acme, "2.0.1", Some(&days_ago(1)), None).is_ok());
-    let young = ensure_release_age_allowed(&policy, &acme, "2.0.0", Some(&days_ago(1)), None);
+    assert!(ensure_release_age_allowed(&policy, &acme, "1.0.0", Some(instant(5)), None).is_ok());
+    assert!(ensure_release_age_allowed(&policy, &acme, "2.0.1", Some(instant(1)), None).is_ok());
+    let young = ensure_release_age_allowed(&policy, &acme, "2.0.0", Some(instant(1)), None);
     assert!(matches!(young, Err(RegistryError::ImmatureVersion { .. })), "{young:?}");
     let unknown = ensure_release_age_allowed(&policy, &acme, "2.0.0", None, None);
     let message = unknown.expect_err("a version without a publish time is refused").to_string();
@@ -377,7 +404,9 @@ fn tarballs_of_young_versions_are_refused() {
 #[test]
 fn published_in_reads_one_time_entry() {
     let doc = serde_json::to_vec(&packument()).unwrap();
-    assert_eq!(published_in(&doc, "1.0.0"), Some(days_ago(30)));
+    assert_eq!(published_in(&doc, "1.0.0"), Some(instant(30)));
+    let invalid = format!(r#"{{"time":{{"1.0.0":"{}"}}}}"#, "9".repeat(4096));
+    assert_eq!(published_in(invalid.as_bytes(), "1.0.0"), None, "an invalid entry has no time");
     assert_eq!(published_in(&doc, "9.9.9"), None);
     assert_eq!(published_in(br#"{"name":"acme"}"#, "1.0.0"), None);
 }
