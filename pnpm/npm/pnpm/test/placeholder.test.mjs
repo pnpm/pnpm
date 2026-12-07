@@ -88,6 +88,29 @@ describe('placeholder bin', () => {
     assert.match(result.stdout, FAKE_BINARY_OUTPUT)
   })
 
+  // pnpm/pnpm#18751: node is a Windows program under MSYS and Cygwin, and gets
+  // a POSIX path converted only while MSYS argument conversion is on. No test
+  // host is one, so the placeholder reads its system name from a fixture file,
+  // and a stand-in `cygpath` maps the entry point to a script that reports it ran.
+  describe('under MSYS', () => {
+    it('hands node the entry point through cygpath -w', { skip: NO_SH }, async () => {
+      const fixture = createMsysFixture({ cygpathExitCode: 0 })
+
+      const result = await run('sh', [fixture.placeholder, '--version'], { env: { PATH: fixture.path } })
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(result.stdout, 'converted: --version\n')
+      assert.equal(fs.readFileSync(fixture.cygpathArgs, 'utf8'), `-w ${fixture.entryPoint}\n`)
+    })
+
+    it('hands node the POSIX path when cygpath fails', { skip: NO_SH }, async () => {
+      const fixture = createMsysFixture({ cygpathExitCode: 1 })
+
+      const result = await run('sh', [fixture.placeholder, '--version'], { env: { PATH: fixture.path } })
+      assert.equal(result.status, 0, result.stderr)
+      assert.match(result.stdout, FAKE_BINARY_OUTPUT)
+    })
+  })
+
   // What a bin linker writes for a target with no shebang, and the shape pnpm 11
   // leaves behind: an `exec` of the file itself, so the same shim keeps working
   // once the native binary takes its place.
@@ -259,6 +282,34 @@ function createFixture ({ installPlatformPackage = true, nestedUnder = [] } = {}
   }
 
   return { dir, placeholder: path.join(wrapperDir, 'pnpm'), entryPoint: path.join(wrapperDir, 'bin', 'pnpm.mjs') }
+}
+
+/**
+ * A {@link createFixture} wrapper whose placeholder reports an MSYS system name,
+ * with a stand-in `cygpath` on the returned `path`. The stand-in records its
+ * arguments in `cygpathArgs`. It exits with `cygpathExitCode`, and on success
+ * prints the path of a script that echoes its arguments after `converted:`.
+ */
+function createMsysFixture ({ cygpathExitCode }) {
+  const fixture = createFixture()
+  const procVersion = path.join(fixture.dir, 'proc-version')
+  fs.writeFileSync(procVersion, 'MINGW64_NT-10.0-26100 version 3.5.4\n')
+  const placeholderSource = fs.readFileSync(fixture.placeholder, 'utf8')
+  assert.ok(placeholderSource.includes('< /proc/version'), 'precondition: the placeholder reads /proc/version')
+  fs.writeFileSync(fixture.placeholder, placeholderSource.replace('< /proc/version', `< "${procVersion}"`))
+
+  const converted = path.join(fixture.dir, 'converted.mjs')
+  fs.writeFileSync(converted, 'console.log(`converted: ${process.argv.slice(2).join(" ")}`)\n')
+  const cygpathArgs = path.join(fixture.dir, 'cygpath-args')
+  const helperDir = path.join(fixture.dir, 'helpers')
+  fs.mkdirSync(helperDir)
+  fs.writeFileSync(path.join(helperDir, 'cygpath'), `#!/bin/sh\nprintf '%s\\n' "$*" > "${cygpathArgs}"\n[ ${cygpathExitCode} -eq 0 ] || exit ${cygpathExitCode}\necho "${converted}"\n`, { mode: 0o755 })
+
+  return {
+    ...fixture,
+    cygpathArgs,
+    path: [helperDir, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
+  }
 }
 
 /**

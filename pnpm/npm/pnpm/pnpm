@@ -96,4 +96,18 @@ if [ -L "$self" ] || [ ! -f "$self" ]; then
   exit 1
 fi
 
-exec node "${self%/*}/bin/pnpm.mjs" "$@"
+entry=${self%/*}/bin/pnpm.mjs
+# Under MSYS and Cygwin, node is a Windows program. MSYS converts a POSIX path
+# argument for it only while argument conversion is on, and Cygwin never does,
+# so node gets the entry point as a Windows path. /proc/version starts with the
+# system name `uname -a` reports, and reading it starts no process.
+os=
+{ read -r os < /proc/version; } 2> /dev/null || :
+case $os in
+  *CYGWIN*|*MINGW*|*MSYS*)
+    if converted=$(PATH=${helper_path:-/}; run_helper cygpath -w "$entry" 2> /dev/null) && [ -n "$converted" ]; then
+      entry=$converted
+    fi
+    ;;
+esac
+exec node "$entry" "$@"
