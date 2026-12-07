@@ -18,6 +18,7 @@ node-semver = { workspace = true }
 num_cpus = { workspace = true }
 pipe-trait = { workspace = true }
 split-first-char = { workspace = true }
+ssri = { workspace = true }
 
 [dev-dependencies]
 num_cpus = { workspace = true }

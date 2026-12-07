@@ -108,6 +108,7 @@ pnpm-hooks = { path = "pnpm/crates/hooks" }
 pnpm-http = { path = "pnpm/crates/http" }
 pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-http-date = { path = "pnpm/crates/http-date" }
+pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-which = { path = "pnpm/crates/which" }
 pnpm-injected-deps-syncer = { path = "pnpm/crates/injected-deps-syncer" }
 pnpm-install-coordinator = { path = "pnpm/crates/install-coordinator" }

@@ -116,6 +116,7 @@ jobs:
             # What the Creusot proofs read: every crate `pnpm/scripts/creusot.mjs`
             # proves, the models they rely on, and the pinned toolchain.
             creusot:
+              - 'pnpm/crates/checkable-integrity/**'
               - 'pnpm/crates/creusot-models/**'
               - 'pnpm/crates/env-placeholders/**'
               - 'pnpm/crates/http-date/**'
