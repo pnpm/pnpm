@@ -154,7 +154,8 @@ pub(in crate::server) fn published_in(packument: &[u8], version: &str) -> Option
 /// An entry that is not a valid RFC 3339 string has none. Only the parsed
 /// instant is kept, whatever the size of the upstream's string.
 pub(in crate::server) fn time_entry(time: &RawValue, version: &str) -> Option<Timestamp> {
-    let time: std::collections::HashMap<&str, &RawValue> = serde_json::from_str(time.get()).ok()?;
-    let entry: &str = serde_json::from_str(time.get(version)?.get()).ok()?;
-    pnpm_time::parse_rfc3339(entry).ok()
+    // Owned strings decode JSON escapes, which a borrowed `&str` rejects.
+    let time: std::collections::HashMap<String, &RawValue> = serde_json::from_str(time.get()).ok()?;
+    let entry: String = serde_json::from_str(time.get(version)?.get()).ok()?;
+    pnpm_time::parse_rfc3339(&entry).ok()
 }

@@ -405,6 +405,12 @@ fn tarballs_of_young_versions_are_refused() {
 fn published_in_reads_one_time_entry() {
     let doc = serde_json::to_vec(&packument()).unwrap();
     assert_eq!(published_in(&doc, "1.0.0"), Some(instant(30)));
+    let escaped = br#"{"time":{"1\u002e0.0":"2020-01-01T00:00:00\u005a"}}"#;
+    assert_eq!(
+        published_in(escaped, "1.0.0"),
+        Some("2020-01-01T00:00:00Z".parse().unwrap()),
+        "JSON escapes are decoded",
+    );
     let invalid = format!(r#"{{"time":{{"1.0.0":"{}"}}}}"#, "9".repeat(4096));
     assert_eq!(published_in(invalid.as_bytes(), "1.0.0"), None, "an invalid entry has no time");
     assert_eq!(published_in(&doc, "9.9.9"), None);
