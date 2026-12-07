@@ -325,10 +325,15 @@ fn strict_peer_dependencies_saves_no_lockfile_for_a_rejected_graph() {
     let output = install(&["install", "--frozen-lockfile"]);
     assert!(!output.status.success(), "a frozen install must fail: {output:?}");
 
-    // Without `pnpm-lock.yaml`, the rejected tree must not stand in for it.
+    // Without `pnpm-lock.yaml`, the rejected tree must not stand in for it,
+    // even once `.modules.yaml`, which marks it rejected, is gone too.
     fs::remove_file(&lockfile_path).expect("delete the lockfile");
     let output = install(&["install"]);
     assert!(!output.status.success(), "an install without a lockfile must fail: {output:?}");
+    assert!(!lockfile_path.exists(), "it must not save the rejected graph either");
+    fs::remove_file(workspace.join("node_modules/.modules.yaml")).expect("delete .modules.yaml");
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "an install without `.modules.yaml` must fail: {output:?}");
     assert!(!lockfile_path.exists(), "it must not save the rejected graph either");
 
     write_manifest("100.0.0");
