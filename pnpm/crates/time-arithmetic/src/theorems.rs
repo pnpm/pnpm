@@ -8,9 +8,7 @@ use creusot_std::macros::{
 use jiff::Timestamp;
 use pnpm_creusot_models::jiff_model::timestamp_nanos;
 
-/// A greater `minimumReleaseAge` gives a cutoff no later than a lesser one
-/// does, and no cutoff where the lesser one gives none. So it admits no
-/// version that the lesser age rejects.
+/// A greater `minimumReleaseAge` admits no version that a lesser one rejects.
 #[requires(lesser@ <= greater@)]
 #[ensures(result)]
 pub fn greater_age_cuts_off_no_later(now: Timestamp, lesser: u64, greater: u64) -> bool {
@@ -23,9 +21,7 @@ pub fn greater_age_cuts_off_no_later(now: Timestamp, lesser: u64, greater: u64) 
     }
 }
 
-/// A later `now` gives a cutoff no earlier than an earlier `now` does, and a
-/// cutoff wherever the earlier `now` gives one. So a version that an age
-/// admits stays admitted as time goes on.
+/// A version that a `minimumReleaseAge` admits stays admitted as time goes on.
 #[requires(timestamp_nanos(earlier) <= timestamp_nanos(later))]
 #[ensures(result)]
 pub fn later_now_cuts_off_no_earlier(earlier: Timestamp, later: Timestamp, minutes: u64) -> bool {

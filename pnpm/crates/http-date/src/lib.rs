@@ -1,10 +1,9 @@
 //! Conversions to an HTTP date, the form of the time that `If-Modified-Since`
 //! carries (RFC 9110 §5.6.7).
 //!
-//! `httpdate` formats a time from 1970 to the end of 9999 and panics on any
-//! other. Creusot proves, see `pnpm/VERIFICATION.md`, that no function here
-//! panics, and that [`http_date`] returns `None` exactly for a time before
-//! 1970.
+//! [`httpdate`] panics on a time before 1970. Creusot proves, see
+//! `pnpm/VERIFICATION.md`, that no function here panics, and that
+//! [`http_date`] returns `None` exactly for a time before 1970.
 
 #[cfg(creusot)]
 use creusot_std::macros::{

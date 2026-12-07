@@ -1,10 +1,9 @@
-//! The [`ssri`] methods that read the first hash of an [`Integrity`], which
+//! The [`ssri`] methods on an [`Integrity`]. Those that read its first hash
 //! panic on an integrity that holds none, such as the one an empty string
 //! parses into.
 //!
 //! No test runs these methods. Each contract was checked against the
-//! method's source when it was written. Check it again when changing it, and
-//! when upgrading ssri.
+//! method's source when it was written.
 //!
 //! These contracts leave out [`Integrity::to_hex`], which also decodes the
 //! first hash's digest as base64 and panics when it is not base64.

@@ -78,8 +78,6 @@ impl TextPattern for &str {
 }
 
 mod sealed {
-    /// The types [`super::CharPattern`] and [`super::TextPattern`] are
-    /// implemented for.
     pub trait Sealed {}
 
     impl Sealed for char {}

@@ -1,5 +1,4 @@
-//! [`SystemTime`] stated as a number: the nanoseconds since
-//! 1970-01-01T00:00:00Z.
+//! [`SystemTime`] stated as a number.
 //!
 //! The orphan rule forbids a `View` impl for [`SystemTime`] in this crate, so
 //! the contracts relate it through [`system_time_nanos`] instead.

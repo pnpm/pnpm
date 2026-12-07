@@ -9,7 +9,7 @@
 //!   inputs and checks the postcondition, so a contract that claims more
 //!   than the function does fails a test, and one that no result satisfies
 //!   cannot pass. A module whose contracts no test runs says so, and says
-//!   what its contracts rest on.
+//!   what its contracts rest on, to check again on a change or an upgrade.
 //! - `theorems.rs` holds verified callers, so a contract too weak to be
 //!   used fails to prove.
 //!

@@ -33,7 +33,7 @@ use pnpm_creusot_models::jiff_model::{
     timestamp_range,
 };
 
-/// Milliseconds since the Unix epoch, rounding down for dates before it.
+/// Milliseconds since the Unix epoch, rounded down.
 #[cfg_attr(creusot, ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000)))]
 #[must_use]
 pub fn unix_millis(timestamp: Timestamp) -> i64 {
@@ -43,7 +43,7 @@ pub fn unix_millis(timestamp: Timestamp) -> i64 {
         .expect("timestamp milliseconds fit in i64")
 }
 
-/// Convert a release age in minutes without overflowing its duration.
+/// A release age of `minutes` as a duration.
 #[cfg_attr(creusot, ensures(match result {
     None => minutes@ * 60_000 < i64::MIN@ || i64::MAX@ < minutes@ * 60_000,
     Some(duration) => i64::MIN@ <= minutes@ * 60_000 && minutes@ * 60_000 <= i64::MAX@
@@ -55,8 +55,7 @@ pub fn duration_minutes(minutes: i64) -> Option<SignedDuration> {
 }
 
 /// The latest publication time that a `minimumReleaseAge` of `minutes`
-/// admits at `now`: `now` less the age. `None` when that instant precedes the
-/// earliest timestamp jiff represents, which a large enough age reaches.
+/// admits at `now`.
 #[cfg_attr(creusot, ensures(match result {
     Some(cutoff) => min_timestamp_nanos() <= timestamp_nanos(now) - age_nanos(minutes@)
         && timestamp_nanos(cutoff) == timestamp_nanos(now) - age_nanos(minutes@),

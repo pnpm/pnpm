@@ -10,13 +10,8 @@
 //! for a type with a `DeepModel` alone, and the orphan rule forbids one for
 //! [`Version`] here, so verified code cannot call them on versions.
 //!
-//! The contracts of the parsers state the bound on the numbers they accept
-//! and leave out the grammar.
-//!
 //! No test runs these methods. Each contract was checked against
-//! node-semver's source and the running method when it was written. Check
-//! it again when changing it, and when moving node-semver to another
-//! revision.
+//! node-semver's source and the running method when it was written.
 
 use creusot_std::{
     logic::{
@@ -133,9 +128,8 @@ extern_spec! {
         #[ensures(result == admits(*self, *version))]
         fn satisfies(&self, version: &Version) -> bool;
 
-        /// The intersection admits every version that both ranges admit, and
-        /// no other release. It can admit a prerelease that one of the
-        /// ranges does not: the intersection of `>=1.0.0-alpha` and `<2.0.0`
+        /// The intersection can admit a prerelease that one of the ranges
+        /// does not: the intersection of `>=1.0.0-alpha` and `<2.0.0`
         /// admits `1.0.0-beta`, which `<2.0.0` does not. A range admits a
         /// prerelease only beside a comparator that names a prerelease of
         /// the same major, minor and patch numbers, and the intersection

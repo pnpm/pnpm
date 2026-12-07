@@ -6,8 +6,7 @@
 //! [`parse_http_date`](httpdate::parse_http_date) returns no other.
 //!
 //! No test runs these functions. Each contract was checked against the
-//! function's source when it was written. Check it again when changing it, and
-//! when upgrading httpdate.
+//! function's source when it was written.
 
 use crate::system_time_model::system_time_nanos;
 use creusot_std::{
@@ -23,7 +22,7 @@ use httpdate::Error;
 use std::time::SystemTime;
 
 /// Whether [`httpdate`] formats the time `nanos` nanoseconds from
-/// 1970-01-01T00:00:00Z: one from 1970 to the end of 9999.
+/// 1970-01-01T00:00:00Z.
 #[logic(open)]
 pub fn is_http_date_nanos(nanos: Int) -> bool {
     pearlite! { 0 <= nanos && nanos < 253_402_300_800_000_000_000 }

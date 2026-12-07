@@ -571,9 +571,8 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
     drop((store_tmp, archive_tmp));
 }
 
-/// A binary whose lockfile `integrity` is empty pins nothing, and a binary
-/// has no unverified fetch, so it is refused even when the bytes are
-/// already in the memory cache.
+/// An empty binary `integrity` is refused even when the memory cache holds
+/// the bytes.
 #[tokio::test]
 async fn fetch_binary_resolution_to_cas_refuses_an_integrity_that_holds_no_hash() {
     let store_tmp = tempfile::tempdir().unwrap();
@@ -628,7 +627,7 @@ async fn fetch_binary_resolution_to_cas_refuses_an_integrity_that_holds_no_hash(
         pnpm_reporter::SilentReporter,
     >(&binary, &download, &package_key, None, Some(&mem_cache))
     .await
-    .expect_err("a binary pinned by no hash must be refused");
+    .expect_err("an integrity that holds no hash is refused");
     assert!(
         matches!(
             &err,

@@ -1,12 +1,9 @@
-//! The next major, minor and patch releases of a version that `node_semver`
-//! parsed.
+//! The next major, minor and patch releases of a version that
+//! [`node_semver`] parsed.
 //!
-//! [`ParsedVersion`] holds a version that [`Version::parse`] returned. The
-//! parser accepts no major, minor or patch number above
-//! [`node_semver::MAX_SAFE_INTEGER`], and the type carries that bound as its
-//! invariant. The bound is what keeps an increment from overflowing: on a
-//! [`Version`] built field by field, `u64::MAX + 1` panics in a debug build
-//! and wraps to 0 in a release build.
+//! The bound on [`ParsedVersion`]'s numbers keeps an increment from
+//! overflowing. On a [`Version`] built field by field, `u64::MAX + 1` panics
+//! in a debug build and wraps to 0 in a release build.
 //!
 //! Creusot proves, see `pnpm/VERIFICATION.md`, that no function here panics,
 //! and that each release that [`ParsedVersion::next_major`],
@@ -55,14 +52,12 @@ impl ParsedVersion {
         }
     }
 
-    /// The parsed version.
     #[cfg_attr(creusot, ensures(*result == self@))]
     #[must_use]
     pub fn version(&self) -> &Version {
         &self.0
     }
 
-    /// The parsed version.
     #[cfg_attr(creusot, ensures(result == self@))]
     #[must_use]
     pub fn into_version(self) -> Version {

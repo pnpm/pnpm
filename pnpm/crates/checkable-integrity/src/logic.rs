@@ -1,5 +1,4 @@
-//! The views and the invariants of [`CheckableIntegrity`] and
-//! [`OwnedCheckableIntegrity`].
+//! The `View` and `Invariant` impls.
 
 use crate::{
     CheckableIntegrity,

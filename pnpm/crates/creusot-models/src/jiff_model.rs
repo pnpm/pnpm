@@ -1,20 +1,11 @@
-//! The [`jiff`] methods that compute with times, stated over numbers: a
-//! [`Timestamp`] is the nanoseconds since 1970-01-01T00:00:00Z, a
-//! [`SignedDuration`] is a length in nanoseconds, and a [`Date`] is a year, a
-//! month and a day of the proleptic Gregorian calendar.
+//! The [`jiff`] methods that compute with times, stated over numbers.
 //!
 //! The orphan rule forbids a `View` impl for a jiff type in this crate, so
 //! each type has an opaque logic function instead, such as
-//! [`timestamp_nanos`], and the contracts relate the methods through it.
+//! [`timestamp_nanos`].
 //!
 //! No test runs these methods. Each contract was checked against the
-//! running method when it was written. Check it again when changing it, and
-//! when upgrading jiff.
-//!
-//! These contracts leave out the jiff functions that read the system, such
-//! as [`Timestamp::now`] and [`TimeZone::system`](jiff::tz::TimeZone::system),
-//! and the ones that parse or print text. A contract for a parser would
-//! have to state its grammar.
+//! running method when it was written.
 
 use crate::system_time_model::system_time_nanos;
 use creusot_std::{
@@ -44,22 +35,22 @@ pub fn timestamp_nanos(timestamp: Timestamp) -> Int {
     dead
 }
 
-/// The nanoseconds from the Unix epoch to [`Timestamp::MIN`],
+/// The nanoseconds from 1970-01-01T00:00:00Z to [`Timestamp::MIN`],
 /// -009999-01-02T01:59:59Z.
 #[logic(open)]
 pub fn min_timestamp_nanos() -> Int {
     pearlite! { -377_705_023_201_000_000_000 }
 }
 
-/// The nanoseconds from the Unix epoch to [`Timestamp::MAX`],
+/// The nanoseconds from 1970-01-01T00:00:00Z to [`Timestamp::MAX`],
 /// 9999-12-30T22:00:00.999999999Z.
 #[logic(open)]
 pub fn max_timestamp_nanos() -> Int {
     pearlite! { 253_402_207_200_999_999_999 }
 }
 
-/// Whether a [`Timestamp`] holds the time `nanos` nanoseconds from the Unix
-/// epoch.
+/// Whether a [`Timestamp`] holds the time `nanos` nanoseconds from
+/// 1970-01-01T00:00:00Z.
 #[logic(open)]
 pub fn is_timestamp_nanos(nanos: Int) -> bool {
     pearlite! { min_timestamp_nanos() <= nanos && nanos <= max_timestamp_nanos() }
@@ -96,7 +87,6 @@ pub trait TimestampOffset: sealed::Sealed {
 mod sealed {
     use jiff::SignedDuration;
 
-    /// The types [`super::TimestampOffset`] is implemented for.
     pub trait Sealed {}
 
     impl Sealed for SignedDuration {}

@@ -27,7 +27,7 @@ test('ignores creusot-std taken under any other condition', () => {
   assert.deepEqual(verifiedPackages(metadata), [])
 })
 
-test('runs a member after a verified member it depends on', () => {
+test('orders a member after a verified member it depends on', () => {
   const metadata = {
     packages: [
       member('pnpm-models', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),
@@ -38,7 +38,7 @@ test('runs a member after a verified member it depends on', () => {
   assert.deepEqual(verifiedPackages(metadata), ['pnpm-alpha', 'pnpm-models', 'pnpm-checks'])
 })
 
-test('runs a member after a verified member it reaches through an unverified one', () => {
+test('orders a member after a verified member it reaches through an unverified one', () => {
   const metadata = {
     packages: [
       member('pnpm-models', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),

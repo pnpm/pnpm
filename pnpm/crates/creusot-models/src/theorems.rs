@@ -172,14 +172,11 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
     }
 }
 
-/// Five minutes as a [`SignedDuration`], which `from_mins` makes with no
-/// overflow to panic on.
 #[ensures(duration_nanos(result) == 300_000_000_000)]
 pub fn five_minutes() -> SignedDuration {
     SignedDuration::from_mins(5)
 }
 
-/// Reading a timestamp's milliseconds returns the count that made it.
 #[ensures(match result {
     None => !is_timestamp_nanos(millis@ * 1_000_000),
     Some(read_back) => read_back == millis,
@@ -191,8 +188,6 @@ pub fn millisecond_round_trip(millis: i64) -> Option<i64> {
     }
 }
 
-/// The time `age` before `now`, and the duration from it to `now`, which is
-/// `age`.
 #[ensures(match result {
     None => !is_timestamp_nanos(timestamp_nanos(now) - duration_nanos(age)),
     Some((earlier, elapsed)) => timestamp_nanos(earlier) == timestamp_nanos(now) - duration_nanos(age)
@@ -205,28 +200,22 @@ pub fn age_round_trip(now: Timestamp, age: SignedDuration) -> Option<(Timestamp,
     }
 }
 
-/// Whether `year` has a 29 February that jiff accepts.
 #[ensures(result == (-9999 <= year@ && year@ <= 9999 && is_leap_year(year@)))]
 pub fn has_leap_day(year: i16) -> bool {
     Date::new(year, 2, 29).is_ok()
 }
 
-/// The month of a date, which `date_exists` bounds.
 #[ensures(1 <= result@ && result@ <= 12)]
 pub fn month_of(date: Date) -> i8 {
     proof_assert! { date_exists(date); true };
     date.month()
 }
 
-/// Whether [`Range::any`] admits `version`, which it does for a release
-/// alone.
 #[ensures(result == (version.pre_release@.len() == 0))]
 pub fn admitted_by_any(version: &Version) -> bool {
     version.satisfies(&Range::any())
 }
 
-/// Whether `left` and `right` both admit the release `version`, read off
-/// their intersection.
 #[requires(version.pre_release@.len() == 0)]
 #[ensures(result == (admits(*left, *version) && admits(*right, *version)))]
 pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool {
@@ -236,8 +225,6 @@ pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool 
     }
 }
 
-/// Whether `left` and `right` have no intersection, which shows that no
-/// version satisfies both, prereleases included.
 #[ensures(result ==> forall<version: Version> !(admits(*left, version) && admits(*right, version)))]
 pub fn no_intersection(left: &Range, right: &Range) -> bool {
     left.intersect(right).is_none()
