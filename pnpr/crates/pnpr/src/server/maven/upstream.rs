@@ -266,12 +266,19 @@ async fn resolve_upstream_sha(
     key: &CanonicalPackageName,
     artifact_rel_path: &str,
 ) -> Result<Option<Integrity>, RegistryError> {
-    if let Some(cached) = read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await? {
+    if ctx.upstream.caches()
+        && let Some(cached) = read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await?
+    {
         return Ok(Some(cached));
     }
     let mut last_err = None;
     for alg in SHA_ALGORITHMS {
-        match fetch_verified_sha(state, ctx, key, (artifact_rel_path, alg)).await {
+        let fetched = if ctx.upstream.caches() {
+            fetch_verified_sha(state, ctx, key, (artifact_rel_path, alg)).await
+        } else {
+            fetch_direct_sha(ctx, artifact_rel_path, alg).await
+        };
+        match fetched {
             Ok(Some(integrity)) => return Ok(Some(integrity)),
             Ok(None) => {}
             Err(err) => last_err = Some(err),
@@ -281,6 +288,25 @@ async fn resolve_upstream_sha(
         return Err(err);
     }
     Ok(None)
+}
+
+async fn fetch_direct_sha(
+    ctx: &UpstreamContext,
+    artifact_rel_path: &str,
+    alg: ChecksumAlgorithm,
+) -> Result<Option<Integrity>, RegistryError> {
+    let sidecar_path = format!("{artifact_rel_path}.{}", alg.extension());
+    let outcome = ctx.upstream.fetch_document(&sidecar_path, None, CHECKSUM_LIMIT).await?;
+    let FetchOutcome::Ok(document) = outcome else {
+        return Ok(None);
+    };
+    let text = String::from_utf8_lossy(&document.bytes);
+    parse_upstream_integrity(&text, alg)
+        .map(Some)
+        .ok_or_else(|| RegistryError::UpstreamResponse {
+            url: sidecar_path,
+            reason: format!("malformed {} checksum from upstream", alg.extension()),
+        })
 }
 
 async fn fetch_verified_sha(

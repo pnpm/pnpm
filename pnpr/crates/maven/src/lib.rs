@@ -8,6 +8,7 @@ pub mod checksums;
 pub mod document;
 pub mod metadata;
 pub mod pom;
+pub mod version;
 
 pub use checksums::{
     ArtifactDigests,
@@ -27,7 +28,6 @@ pub use metadata::{
     ParsedSnapshotMetadata,
     SnapshotMetadata,
     SnapshotVersion,
-    compare_maven_versions,
     parse_artifact_metadata,
     parse_snapshot_metadata,
     render_artifact_metadata,
@@ -39,6 +39,7 @@ pub use pom::{
     verify_gradle_module_coordinates,
     verify_pom_coordinates,
 };
+pub use version::compare_maven_versions;
 
 mod md5;
 mod xml;
@@ -255,14 +256,16 @@ fn parse_metadata_path(
         let group_segments = &segments[..segments.len() - 3];
         let artifact_id = segments[segments.len() - 3];
         let version = segments[segments.len() - 2];
-        let group_id = join_validated_coordinates(group_segments, artifact_id)?;
-        validate_version(version)?;
-        return Ok(MavenPath::SnapshotMetadata {
-            group_id,
-            artifact_id: artifact_id.to_owned(),
-            version: version.to_owned(),
-            checksum,
-        });
+        if let Ok(group_id) = join_validated_coordinates(group_segments, artifact_id)
+            && validate_version(version).is_ok()
+        {
+            return Ok(MavenPath::SnapshotMetadata {
+                group_id,
+                artifact_id: artifact_id.to_owned(),
+                version: version.to_owned(),
+                checksum,
+            });
+        }
     }
     if segments.len() >= 3 {
         let group_segments = &segments[..segments.len() - 2];

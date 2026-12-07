@@ -205,9 +205,10 @@ async fn upstream_rejects_mismatched_checksum_across_repeats_and_falls_back_past
         .with_body(wrong_sha1)
         .create_async()
         .await;
-    let _m_jar = upstream
+    let m_jar = upstream
         .mock("GET", "/org/example/bad-sum/1.0/bad-sum-1.0.jar")
         .with_body(mismatched_jar.as_slice())
+        .expect(2)
         .create_async()
         .await;
 
@@ -222,11 +223,13 @@ async fn upstream_rejects_mismatched_checksum_across_repeats_and_falls_back_past
             .await
             .unwrap();
         let status = resp.status();
-        let delivered_full = status == StatusCode::OK
-            && axum::body::to_bytes(resp.into_body(), usize::MAX).await
-                .is_ok_and(|bytes| bytes.as_ref() == mismatched_jar.as_slice());
-        assert!(!delivered_full);
+        if status == StatusCode::OK {
+            assert!(axum::body::to_bytes(resp.into_body(), usize::MAX).await.is_err());
+        } else {
+            assert_eq!(status, StatusCode::BAD_GATEWAY);
+        }
     }
+    m_jar.assert_async().await;
 
     let good_jar = b"verified-by-sha256-fallback";
     let good_sha256 = ArtifactDigests::compute_all(good_jar)

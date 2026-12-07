@@ -107,8 +107,7 @@ pub(super) async fn put_disambiguated_metadata(
     let limit = if snap.3.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
     let bytes = read_limited_body(request, limit).await?;
     let fallback_mismatch =
-        match try_disambiguated_fallback(state, fb_auth, fallback, (snap.2, snap.3), &bytes).await?
-        {
+        match try_disambiguated_fallback(state, fb_auth, fallback, snap.3, &bytes).await? {
             FallbackOutcome::Handled(status) => return Ok(status),
             FallbackOutcome::Mismatch(err) => Some(err),
             FallbackOutcome::NotApplicable => None,
@@ -127,7 +126,7 @@ async fn try_disambiguated_fallback(
     state: &AppState,
     fb_auth: Result<MavenTarget, RegistryError>,
     (fb_group, fb_artifact, fb_checksum): (&str, &str, Option<ChecksumAlgorithm>),
-    (version, snap_checksum): (&str, Option<ChecksumAlgorithm>),
+    snap_checksum: Option<ChecksumAlgorithm>,
     bytes: &[u8],
 ) -> Result<FallbackOutcome, RegistryError> {
     if snap_checksum.is_none() {
@@ -139,7 +138,7 @@ async fn try_disambiguated_fallback(
         );
     }
     if let (Some(alg), Ok(fb_target)) = (fb_checksum, &fb_auth) {
-        return try_fallback_metadata_checksum(state, fb_target, version, (alg, bytes)).await;
+        return try_fallback_metadata_checksum(state, fb_target, (alg, bytes)).await;
     }
     Ok(FallbackOutcome::NotApplicable)
 }
@@ -197,7 +196,6 @@ async fn try_fallback_metadata_xml(
 async fn try_fallback_metadata_checksum(
     state: &AppState,
     fb_target: &MavenTarget,
-    version: &str,
     (alg, bytes): (ChecksumAlgorithm, &[u8]),
 ) -> Result<FallbackOutcome, RegistryError> {
     let _guard = state.inner.locks.packages.lock(fb_target.key.as_str()).await;
@@ -211,9 +209,7 @@ async fn try_fallback_metadata_checksum(
     else {
         return Ok(FallbackOutcome::NotApplicable);
     };
-    if doc.versions.get(version).is_some_and(|entry| entry.is_snapshot)
-        || authorize_owner_publish(state, fb_target, &doc).is_err()
-    {
+    if authorize_owner_publish(state, fb_target, &doc).is_err() {
         return Ok(FallbackOutcome::NotApplicable);
     }
     let Some(expected) = artifact_metadata_digests(&doc) else {

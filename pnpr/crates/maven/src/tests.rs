@@ -337,6 +337,7 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
         "1.0-rc2",
         "1.0-rc10",
         "1.0-SNAPSHOT",
+        "1.0.alpha",
         "1.0",
         "1.0-sp",
         "1.0-custom",
@@ -354,7 +355,7 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
     let meta = render_artifact_metadata(
         "com.example",
         "lib",
-        vec!["1.0-rc1", "1.0", "1.0-alpha", "1.0-rc10"],
+        vec!["1.0-rc1", "1.0.alpha", "1.0", "1.0-alpha", "1.0-rc10"],
         None,
     );
     let parsed = parse_artifact_metadata(meta.as_bytes()).unwrap();
@@ -362,13 +363,14 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
     assert_eq!(parsed.latest.as_deref(), Some("1.0"));
 
     let samples = [
-        "0",
         "0.alpha",
+        "0",
         "sp",
         "1",
         "1-ga",
-        "1.0",
         "1.0-alpha",
+        "1.0.alpha",
+        "1.0",
         "1-alpha-1",
         "1.0-rc1",
         "1.0-rc2",
@@ -383,6 +385,15 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
     assert!(
         crate::parse_artifact_metadata_fallback("com/example/foo-SNAPSHOT/maven-metadata.xml")
             .is_some(),
+    );
+    let long_snapshot_id = format!("{}-SNAPSHOT", "a".repeat(120));
+    assert_eq!(
+        parse_maven_path(&format!("com/example/{long_snapshot_id}/maven-metadata.xml")).unwrap(),
+        MavenPath::ArtifactMetadata {
+            group_id: "com.example".to_owned(),
+            artifact_id: long_snapshot_id,
+            checksum: None,
+        },
     );
 
     let eight_refs = "${a}".repeat(8);
@@ -401,13 +412,9 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
         verify_pom_coordinates(nine_pom.as_bytes(), "com.example", "demo", "111111111").is_err(),
     );
 
-    let prop_override_pom = r"<project><groupId>com.example</groupId><artifactId>demo</artifactId><version>1.0</version><properties><project.version>9.9</project.version></properties></project>";
-    assert!(
-        verify_pom_coordinates(prop_override_pom.as_bytes(), "com.example", "demo", "1.0").is_ok(),
-    );
-    assert!(
-        verify_pom_coordinates(prop_override_pom.as_bytes(), "com.example", "demo", "9.9").is_err(),
-    );
+    let prop_override_pom = r"<project><groupId>${project.version}</groupId><artifactId>demo</artifactId><version>1.0</version><properties><project.version>9.9</project.version></properties></project>";
+    assert!(verify_pom_coordinates(prop_override_pom.as_bytes(), "1.0", "demo", "1.0").is_ok());
+    assert!(verify_pom_coordinates(prop_override_pom.as_bytes(), "9.9", "demo", "1.0").is_err());
 }
 
 fn assert_strict_transitivity_from(left: &str, samples: &[&str]) {
