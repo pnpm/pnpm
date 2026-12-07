@@ -20,6 +20,7 @@ use pnpm_lockfile::{
     BundledDependencies,
     ImporterDepVersion,
     Lockfile,
+    LockfileEntries,
     LockfileResolution,
     PkgName,
     PkgNameVer,
@@ -48,7 +49,10 @@ use serde_json::{
     Map,
     Value,
 };
-use std::sync::Arc;
+use std::{
+    collections::HashSet,
+    sync::Arc,
+};
 
 /// The `currentPkg` payload for re-resolving `key`'s edge: the prior
 /// lockfile entry shaped into what the resolver expects.
@@ -70,7 +74,8 @@ pub(crate) fn current_pkg_from_lockfile(
     let snapshot = lockfile.snapshots
         .as_ref()
         .and_then(|snaps| snaps.get(key));
-    attach_snapshot_dependencies(&mut manifest_val, snapshot);
+    let own_peers = LockfileEntries::from(lockfile).own_peer_names(key);
+    attach_snapshot_dependencies(&mut manifest_val, snapshot, &own_peers);
     let published_at = lockfile.time
         .as_ref()
         .and_then(|time| time.get(&metadata_key.to_string()))
@@ -295,27 +300,31 @@ fn snapshot_dep_to_manifest_specifier(dep_ref: &SnapshotDepRef) -> String {
     }
 }
 
-fn attach_snapshot_dependencies(manifest: &mut Value, snapshot: Option<&SnapshotEntry>) {
+/// Adds the snapshot's children as the manifest's dependency maps, leaving
+/// out `own_peers`: a resolved peer that reads back as a dependency would no
+/// longer be a peer.
+fn attach_snapshot_dependencies(
+    manifest: &mut Value,
+    snapshot: Option<&SnapshotEntry>,
+    own_peers: &HashSet<&PkgName>,
+) {
     let (Value::Object(map), Some(snapshot)) = (manifest, snapshot) else {
         return;
     };
-    if let Some(deps) = &snapshot.dependencies {
+    let fields = [
+        ("dependencies", snapshot.dependencies.as_ref()),
+        ("optionalDependencies", snapshot.optional_dependencies.as_ref()),
+    ];
+    for (field, deps) in fields {
+        let Some(deps) = deps else { continue };
         let dep_map: Map<String, Value> = deps
             .iter()
+            .filter(|(dep_name, _)| !own_peers.contains(dep_name))
             .map(|(dep_name, dep_ref)| {
                 (dep_name.to_string(), Value::String(snapshot_dep_to_manifest_specifier(dep_ref)))
             })
             .collect();
-        map.insert("dependencies".to_string(), Value::Object(dep_map));
-    }
-    if let Some(deps) = &snapshot.optional_dependencies {
-        let dep_map: Map<String, Value> = deps
-            .iter()
-            .map(|(dep_name, dep_ref)| {
-                (dep_name.to_string(), Value::String(snapshot_dep_to_manifest_specifier(dep_ref)))
-            })
-            .collect();
-        map.insert("optionalDependencies".to_string(), Value::Object(dep_map));
+        map.insert(field.to_string(), Value::Object(dep_map));
     }
 }
 

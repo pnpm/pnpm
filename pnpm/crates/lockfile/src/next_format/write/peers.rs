@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     BoundProviders,
+    LockfileEntries,
     PackageKey,
     PackageMetadata,
     PkgName,
@@ -220,6 +221,21 @@ impl<'a, 'own> ProviderFinder<'a, 'own> {
             || self.own_peers[key]
                 .iter()
                 .any(|own| own.to_string() == name)
+    }
+}
+
+impl<'a> LockfileEntries<'a> {
+    /// The children of snapshot `key` that bind its own peer dependencies,
+    /// as opposed to the dependencies it declares itself. A hashed suffix
+    /// without recorded bindings falls back to the declared peers, skipping
+    /// the snapshot search of [`BoundProviders::of_snapshot`].
+    #[must_use]
+    pub fn own_peer_names(self, key: &PackageKey) -> HashSet<&'a PkgName> {
+        let Some(entry) = self.snapshots.and_then(|snapshots| snapshots.get(key)) else {
+            return HashSet::new();
+        };
+        let recorded = BoundProviders::from_recorded_snapshot(self, key);
+        own_peer_names(key, entry, self.packages, Some(&recorded))
     }
 }
 

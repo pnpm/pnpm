@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{
+    HashMap,
+    HashSet,
+};
 
 /// The registry facts with only the scope map populated, what these tests
 /// vary; the aliases and per-registry settings stay empty.
@@ -967,6 +970,33 @@ fn locked_key_is_current_follows_the_spelling_of_a_built_in_alias() {
     assert!(current("foo@gh:1.0.0", "gh:^1.0.0"));
 }
 
+/// <https://github.com/pnpm/pnpm/issues/18757>
+#[test]
+fn current_pkg_keeps_a_resolved_optional_peer_out_of_the_dependency_maps() {
+    let key: PkgNameVerPeer = "pkg@1.0.0(peer@1.0.0)".parse().expect("parse key");
+    let mut metadata = registry_metadata();
+    metadata.peer_dependencies = Some(HashMap::from([("peer".to_string(), "^1.0.0".to_string())]));
+    metadata.peer_dependencies_meta = Some(HashMap::from([(
+        "peer".to_string(),
+        pnpm_lockfile::PeerDependencyMeta { optional: true },
+    )]));
+    let snapshot: pnpm_lockfile::SnapshotEntry = serde_json::from_value(serde_json::json!({
+        "optionalDependencies": { "opt": "2.0.0", "peer": "1.0.0" },
+    }))
+    .expect("parse snapshot");
+    let mut lockfile = empty_lockfile();
+    lockfile.packages = Some(HashMap::from([(key.without_peer(), metadata)]));
+    lockfile.snapshots = Some(HashMap::from([(key.clone(), snapshot)]));
+
+    let current_pkg =
+        super::current_pkg_from_lockfile(&lockfile, &key, &registry_context(default_registry()))
+            .expect("packages entry exists");
+
+    let manifest = current_pkg.manifest.expect("manifest is synthesized");
+    assert_eq!(manifest["optionalDependencies"], serde_json::json!({ "opt": "2.0.0" }));
+    assert_eq!(manifest["peerDependencies"], serde_json::json!({ "peer": "^1.0.0" }));
+}
+
 #[test]
 fn attach_snapshot_dependencies_converts_dep_refs_to_manifest_specifiers() {
     let mut manifest = serde_json::json!({ "name": "pkg", "version": "1.0.0" });
@@ -984,7 +1014,7 @@ fn attach_snapshot_dependencies_converts_dep_refs_to_manifest_specifiers() {
     }))
     .expect("parse snapshot");
 
-    super::attach_snapshot_dependencies(&mut manifest, Some(&snapshot));
+    super::attach_snapshot_dependencies(&mut manifest, Some(&snapshot), &HashSet::new());
 
     assert_eq!(
         manifest,

@@ -1286,6 +1286,62 @@ fn lockfile_update_reuses_the_locked_commit_of_a_git_dependency_with_peers() {
     drop((root, npmrc_info));
 }
 
+/// <https://github.com/pnpm/pnpm/issues/18757>
+#[test]
+fn update_of_another_dependency_keeps_the_optional_peer_of_a_git_dependency() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "with-optional-peer");
+    repo.write_file(
+        "package.json",
+        &json!({
+            "name": "with-optional-peer",
+            "version": "1.0.0",
+            "peerDependencies": { "@pnpm.e2e/peer-a": "^1.0.0" },
+            "peerDependenciesMeta": { "@pnpm.e2e/peer-a": { "optional": true } },
+        })
+        .to_string(),
+    );
+    let _commit = repo.commit("init");
+    write_dependencies(
+        &workspace,
+        &[
+            ("with-optional-peer", &repo.git_url_at("main")),
+            ("@pnpm.e2e/peer-a", "1.0.0"),
+            ("@pnpm.e2e/bar", "^100.0.0"),
+        ],
+    );
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let before = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+
+    pnpm_at(&workspace)
+        .with_args(["update", "@pnpm.e2e/bar", "--lockfile-only"])
+        .assert()
+        .success();
+
+    let after = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    let git_entries = |lockfile: &Lockfile| {
+        let snapshots = lockfile.snapshots
+            .as_ref()
+            .expect("lockfile has snapshots")
+            .iter()
+            .filter(|(key, _)| key.to_string().starts_with("with-optional-peer@"))
+            .map(|(key, snapshot)| (key.to_string(), snapshot.clone()))
+            .collect::<Vec<_>>();
+        let importer = importer_version(lockfile, ".", "with-optional-peer");
+        let (package_key, package) = sole_package(lockfile, "with-optional-peer");
+        (importer, snapshots, package_key, package.clone())
+    };
+    let locked = git_entries(&before);
+    assert!(locked.0.ends_with("(@pnpm.e2e/peer-a@1.0.0)"), "{locked:?}");
+    assert_eq!(git_entries(&after), locked);
+
+    drop((root, npmrc_info));
+}
+
 #[cfg(unix)]
 #[test]
 fn lockfile_update_keeps_the_aliased_git_child_of_a_git_dependency_with_peers() {
