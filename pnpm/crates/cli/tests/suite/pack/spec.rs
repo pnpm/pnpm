@@ -17,8 +17,13 @@ use serde_json::{
 };
 use std::{
     fs,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
+    process::Output,
 };
+use tempfile::TempDir;
 
 #[test]
 fn packs_a_registry_package_spec() {
@@ -117,10 +122,61 @@ fn registry_spec_fails_on_a_legacy_shasum_mismatch() {
     );
 }
 
+/// An empty `integrity` pins nothing, so the legacy shasum is checked.
+#[test]
+fn registry_spec_with_an_empty_integrity_checks_the_shasum() {
+    let wrong_shasum = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+    assert_registry_pack_rejects_dist(
+        |tarball_url| json!({ "tarball": tarball_url, "integrity": "", "shasum": wrong_shasum }),
+    );
+}
+
+/// An empty `integrity` with no shasum pins nothing, so the tarball is
+/// packed unchecked, as one whose `dist` names neither.
+#[test]
+fn registry_spec_with_an_empty_integrity_and_no_shasum_packs() {
+    let RegistryPack { output, workspace, root, server } =
+        pack_registry_dist(|tarball_url| json!({ "tarball": tarball_url, "integrity": "" }));
+
+    assert!(
+        output.status.success(),
+        "pack must succeed; stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(workspace.join("foo-1.0.0.tgz").exists(), "the tarball is written");
+
+    drop((root, server));
+}
+
 /// Serve `foo@1.0.0` from a mock registry with the `dist` that `make_dist`
 /// builds from the tarball URL, and assert `pack foo@1.0.0` fails the
 /// integrity check without writing the tarball.
 fn assert_registry_pack_rejects_dist(make_dist: impl FnOnce(&str) -> Value) {
+    let RegistryPack { output, workspace, root, server } = pack_registry_dist(make_dist);
+
+    assert!(!output.status.success(), "an integrity mismatch must fail");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("ERR_PNPM_TARBALL_INTEGRITY"),
+        "stderr must name the integrity diagnostic; got:\n{stderr}",
+    );
+    assert!(!workspace.join("foo-1.0.0.tgz").exists(), "nothing written on mismatch");
+
+    drop((root, server));
+}
+
+/// The run of `pack foo@1.0.0` that [`pack_registry_dist`] makes. `root`
+/// and `server` must outlive every check on `workspace`.
+struct RegistryPack {
+    output: Output,
+    workspace: PathBuf,
+    root: TempDir,
+    server: mockito::ServerGuard,
+}
+
+/// Run `pack foo@1.0.0` against a mock registry that serves `foo@1.0.0`
+/// with the `dist` that `make_dist` builds from the tarball URL.
+fn pack_registry_dist(make_dist: impl FnOnce(&str) -> Value) -> RegistryPack {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = root.path().join("auth-npmrc");
     fs::write(&auth_file, "").unwrap();
@@ -154,15 +210,7 @@ fn assert_registry_pack_rejects_dist(make_dist: impl FnOnce(&str) -> Value) {
         .output()
         .expect("spawn pacquet pack");
 
-    assert!(!output.status.success(), "an integrity mismatch must fail");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        stderr.contains("ERR_PNPM_TARBALL_INTEGRITY"),
-        "stderr must name the integrity diagnostic; got:\n{stderr}",
-    );
-    assert!(!workspace.join("foo-1.0.0.tgz").exists(), "nothing written on mismatch");
-
-    drop((root, server));
+    RegistryPack { output, workspace, root, server }
 }
 
 #[test]
