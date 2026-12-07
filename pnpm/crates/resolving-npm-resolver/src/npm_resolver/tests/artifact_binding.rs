@@ -110,8 +110,6 @@ async fn an_empty_integrity_and_no_shasum_resolve_to_no_integrity() {
     assert_eq!(resolved_integrity(body).await, None);
 }
 
-/// Resolve `acme` from a registry serving `body`, and return the integrity
-/// its tarball resolution pins.
 async fn resolved_integrity(body: String) -> Option<String> {
     let mut server = mockito::Server::new_async().await;
     let _mock = server

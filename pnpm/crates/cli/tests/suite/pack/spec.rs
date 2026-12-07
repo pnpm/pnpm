@@ -174,8 +174,6 @@ struct RegistryPack {
     server: mockito::ServerGuard,
 }
 
-/// Run `pack foo@1.0.0` against a mock registry that serves `foo@1.0.0`
-/// with the `dist` that `make_dist` builds from the tarball URL.
 fn pack_registry_dist(make_dist: impl FnOnce(&str) -> Value) -> RegistryPack {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let auth_file = root.path().join("auth-npmrc");

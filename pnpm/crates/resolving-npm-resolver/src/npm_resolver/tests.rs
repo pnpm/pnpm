@@ -438,7 +438,6 @@ fn shasum_only_package_body(shasum: &str) -> String {
     .to_string()
 }
 
-/// A packument of `acme@1.0.0` whose version carries `dist`.
 fn dist_package_body(dist: &serde_json::Value) -> String {
     json!({
         "name": "acme",
