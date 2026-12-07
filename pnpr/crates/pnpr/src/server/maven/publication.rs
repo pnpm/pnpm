@@ -225,13 +225,13 @@ async fn put_artifact_file(
     let max_bytes = usize::try_from(state.max_tarball_bytes()).unwrap_or(usize::MAX);
     let (slot, size, digests) = match kind {
         MavenFileKind::Pom | MavenFileKind::GradleModule => {
-            let bytes =
-                read_limited_body(request, max_bytes.min(MAX_COORDINATE_METADATA_BYTES)).await?;
-            verify_coordinate_kind(kind, (group_id, artifact_id, version), &bytes)?;
-            let digests = ArtifactDigests::compute_all(&bytes);
-            let slot = storage.reserve_hosted_blob(&target.key, &artifact_key).await?;
-            let slot = slot.write_bytes(&bytes).await?;
-            (slot, bytes.len() as u64, digests)
+            stage_coordinate_metadata(
+                (state, target),
+                (kind, &artifact_key, max_bytes),
+                (group_id, artifact_id, version),
+                request,
+            )
+            .await?
         }
         MavenFileKind::Other => {
             let slot = storage.reserve_hosted_blob(&target.key, &artifact_key).await?;
@@ -246,6 +246,31 @@ async fn put_artifact_file(
         (slot, size, digests),
     )
     .await
+}
+
+async fn stage_coordinate_metadata(
+    (state, target): (&AppState, &MavenTarget),
+    (kind, artifact_key, max_bytes): (MavenFileKind, &str, usize),
+    (group_id, artifact_id, version): (&str, &str, &str),
+    request: Request,
+) -> Result<(pnpr_storage::BlobSlot, u64, ArtifactDigests), RegistryError> {
+    let principal_key = target.publisher.user_id().unwrap_or("");
+    let _principal_upload = state.inner.locks
+        .staged_archive_uploads_by_principal
+        .acquire(principal_key)
+        .await;
+    let _upload = state.inner.locks.staged_archive_uploads
+        .acquire()
+        .await
+        .expect("the staged upload semaphore is never closed");
+    let bytes = read_limited_body(request, max_bytes.min(MAX_COORDINATE_METADATA_BYTES)).await?;
+    verify_coordinate_kind(kind, (group_id, artifact_id, version), &bytes)?;
+    let digests = ArtifactDigests::compute_all(&bytes);
+    let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
+    let slot = storage.reserve_hosted_blob(&target.key, artifact_key).await?;
+    let size = bytes.len() as u64;
+    let slot = slot.write_bytes(&bytes).await?;
+    Ok((slot, size, digests))
 }
 
 async fn stream_to_slot(

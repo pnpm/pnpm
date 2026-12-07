@@ -417,13 +417,13 @@ async fn serve_hosted_file(
         Ok(None) => return None,
         Err(err) => return Some(err.into_response()),
     };
-    serve_hosted_blob_ref(&storage, &blob, (filename, entry.size), (headers, is_head)).await
+    serve_hosted_blob_ref(&storage, &blob, filename, (headers, is_head)).await
 }
 
 async fn serve_hosted_blob_ref(
     storage: &pnpr_storage::Storage,
     blob: &pnpr_storage::database::BlobRef,
-    (filename, size): (&str, u64),
+    filename: &str,
     (headers, is_head): (&HeaderMap, bool),
 ) -> Option<Response> {
     let digest_hex = blob.id
@@ -435,7 +435,16 @@ async fn serve_hosted_blob_ref(
         return Some(not_modified_with_etag(&etag));
     }
     let mut response = if is_head {
-        tarball_response(Body::empty(), Some(size))
+        let size = storage
+            .blob_rows(vec![blob.id.clone()])
+            .await
+            .ok()
+            .and_then(|rows| {
+                rows.get(&blob.id)
+                    .filter(|row| row.incarnation == blob.incarnation)
+                    .map(|row| row.size)
+            });
+        tarball_response(Body::empty(), size)
     } else {
         match storage.open_stored_archive(blob).await {
             Ok(Some((body, len))) => tarball_response(body, len),

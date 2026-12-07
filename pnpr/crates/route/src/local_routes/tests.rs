@@ -37,6 +37,69 @@ fn local_package_uses_the_serving_path() {
 }
 
 #[test]
+fn maven_local_package_disambiguates_snapshot_artifact_id_when_hosted() {
+    use indexmap::IndexMap;
+    use pnpr_config::HostedConfig;
+    use pnpr_policy::PackageRules;
+    use pnpr_registry::{
+        Ecosystem,
+        PackagePattern,
+        Registries,
+        Registry,
+    };
+
+    let mut config = Config::proxy("127.0.0.1:7677".parse().unwrap(), PathBuf::from("unused"));
+    config.http.public_url = Some("https://registry.example/base".to_string());
+    config.routing.hosted.insert(
+        "maven-internal".to_string(),
+        HostedConfig::new("maven-internal", PackageRules::default()),
+    );
+    let mut entries = IndexMap::new();
+    entries.insert(
+        "maven-internal".to_string(),
+        Registry::Hosted {
+            patterns: vec![PackagePattern::parse("com.example/*", Ecosystem::Maven).unwrap()],
+        },
+    );
+    entries.insert("maven-upstream".to_string(), Registry::Upstream { patterns: vec![] });
+    entries.insert(
+        "main".to_string(),
+        Registry::Router {
+            sources: vec!["maven-internal".to_string(), "maven-upstream".to_string()],
+        },
+    );
+    config.routing.registries = Registries::new(entries, Some("main".to_string()))
+        .with_ecosystem("maven-internal".to_string(), Ecosystem::Maven)
+        .with_ecosystem("maven-upstream".to_string(), Ecosystem::Maven);
+    let context = RouteContext::from_config(&config);
+
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/example/foo-SNAPSHOT/maven-metadata.xml"
+            )
+            .as_deref(),
+        Some("com.example/foo-SNAPSHOT"),
+    );
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/example/my-lib/1.0.0-SNAPSHOT/maven-metadata.xml",
+            )
+            .as_deref(),
+        Some("com.example/my-lib"),
+    );
+    assert_eq!(
+        context
+            .local_package(
+                "https://registry.example/base/maven/com/lib-SNAPSHOT/maven-metadata.xml"
+            )
+            .as_deref(),
+        Some("com/lib-SNAPSHOT"),
+    );
+}
+
+#[test]
 fn local_fetch_rejects_urls_that_classification_does_not_recognize() {
     use crate::{
         Footprint,

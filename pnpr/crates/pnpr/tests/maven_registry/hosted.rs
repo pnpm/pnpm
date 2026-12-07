@@ -187,6 +187,7 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         .await
         .unwrap();
     assert_eq!(head_resp.status(), StatusCode::OK);
+    assert_eq!(head_resp.headers()[header::CONTENT_LENGTH], jar.len().to_string());
     assert!(body_bytes(head_resp.into_body()).await.is_empty());
 
     let sha512_resp = app

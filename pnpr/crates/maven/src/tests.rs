@@ -384,6 +384,22 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
         crate::parse_artifact_metadata_fallback("com/example/foo-SNAPSHOT/maven-metadata.xml")
             .is_some(),
     );
+
+    let eight_refs = "${a}".repeat(8);
+    let eight_pom = format!(
+        r"<project><groupId>com.example</groupId><artifactId>demo</artifactId><version>{eight_refs}</version><properties><a>1</a></properties></project>",
+    );
+    assert!(
+        verify_pom_coordinates(eight_pom.as_bytes(), "com.example", "demo", "11111111").is_ok(),
+    );
+
+    let nine_refs = "${a}".repeat(9);
+    let nine_pom = format!(
+        r"<project><groupId>com.example</groupId><artifactId>demo</artifactId><version>{nine_refs}</version><properties><a>1</a></properties></project>",
+    );
+    assert!(
+        verify_pom_coordinates(nine_pom.as_bytes(), "com.example", "demo", "111111111").is_err(),
+    );
 }
 
 fn assert_strict_transitivity_from(left: &str, samples: &[&str]) {

@@ -106,4 +106,11 @@ fn maven_package_segments_bound_long_encoded_components_and_preserve_leaf_invari
             .unwrap()
             .starts_with('@'),
     );
+
+    let left = format!("{}/{}x", "A".repeat(66), "B".repeat(67));
+    let right = format!("{}{}/Bx", "A".repeat(66), "B".repeat(66));
+    assert_ne!(
+        super::package_segments(Ecosystem::Maven, &left),
+        super::package_segments(Ecosystem::Maven, &right),
+    );
 }

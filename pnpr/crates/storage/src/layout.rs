@@ -167,6 +167,7 @@ fn slash_pair_segments(name: &str) -> Vec<String> {
     match name.split_once('/') {
         Some((prefix, leaf)) if !prefix.is_empty() && !leaf.is_empty() => {
             let mut segments = push_bounded_encoded(Vec::new(), &encode_segment(prefix), true);
+            segments.push(MARKER.to_string());
             segments = push_bounded_encoded(segments, &encode_segment(leaf), false);
             segments
         }

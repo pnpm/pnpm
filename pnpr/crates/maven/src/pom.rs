@@ -173,5 +173,8 @@ fn resolve_coordinate(
         }
         current.replace_range(start..=(start + 2 + rel_end), replacement);
     }
+    if !current.contains("${") {
+        return Ok(current);
+    }
     Err(MavenError::InvalidPom(format!("POM <{field}> exceeds property substitution depth limit")))
 }

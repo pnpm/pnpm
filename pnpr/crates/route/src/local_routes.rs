@@ -84,8 +84,12 @@ impl RouteContext {
     pub(super) fn local_package(&self, url: &str) -> Option<String> {
         let url = url.split(['?', '#']).next()?;
         let fetch = nerf_dart(&format!("{url}/"));
-        let tail = fetch.strip_prefix(self.hosted_origin.as_deref()?)?;
+        let hosted = self.hosted_origin.as_deref()?;
+        let tail = fetch.strip_prefix(hosted)?;
         let (ecosystem, path) = tail.split_once('/')?;
+        if ecosystem == "maven" {
+            return self.maven_local_package(&fetch, hosted, path);
+        }
         if ecosystem != "npm" {
             return index_package(ecosystem, path);
         }
@@ -108,14 +112,29 @@ impl RouteContext {
                 .unwrap_or_else(|| identifier.clone()),
         )
     }
+    fn maven_local_package(&self, fetch: &str, hosted: &str, path: &str) -> Option<String> {
+        let stripped = if path.starts_with('~') { path.split_once('/')?.1 } else { path };
+        let (primary, fallback) = maven_package_candidates(stripped.trim_end_matches('/'))?;
+        let Some(fallback) = fallback else {
+            return Some(primary);
+        };
+        let primary_resolved = self.resolve_own_origin(fetch, hosted, &primary);
+        let fallback_resolved = self.resolve_own_origin(fetch, hosted, &fallback);
+        let prefer_fallback = matches!(
+            (&primary_resolved, &fallback_resolved),
+            (Resolved::Unclaimed | Resolved::UnknownRegistry, Resolved::Concrete { .. },)
+                | (
+                    Resolved::Concrete { kind: ConcreteKind::Upstream, .. },
+                    Resolved::Concrete { kind: ConcreteKind::Hosted, .. },
+                ),
+        );
+        if prefer_fallback { Some(fallback) } else { Some(primary) }
+    }
 }
 
 fn index_package(ecosystem: &str, path: &str) -> Option<String> {
     let path = if path.starts_with('~') { path.split_once('/')?.1 } else { path };
     let trimmed = path.trim_end_matches('/');
-    if ecosystem == "maven" {
-        return maven_package(trimmed);
-    }
     let (endpoint, rest) = trimmed.split_once('/')?;
     let (ecosystem, raw_name) = match (ecosystem, endpoint) {
         ("cargo", "index") => (Ecosystem::Cargo, rest.rsplit('/').next()?),
@@ -128,7 +147,7 @@ fn index_package(ecosystem: &str, path: &str) -> Option<String> {
         .map(|package| package.as_str().to_owned())
 }
 
-fn maven_package(path: &str) -> Option<String> {
+fn maven_package_candidates(path: &str) -> Option<(String, Option<String>)> {
     let segments: Vec<String> = path
         .split('/')
         .map(pnpm_network::percent_decode_str)
@@ -138,16 +157,23 @@ fn maven_package(path: &str) -> Option<String> {
         || last
             .strip_prefix("maven-metadata.xml.")
             .is_some_and(|ext| matches!(ext, "md5" | "sha1" | "sha256" | "sha512"));
-    let artifact_index = if is_metadata {
-        let parent = segments.get(segments.len().checked_sub(2)?)?;
-        if segments.len() >= 4 && parent.ends_with("-SNAPSHOT") {
-            segments.len().checked_sub(3)?
-        } else {
-            segments.len().checked_sub(2)?
-        }
-    } else {
-        segments.len().checked_sub(3)?
-    };
+    if !is_metadata {
+        return Some((canonical_maven_at(&segments, segments.len().checked_sub(3)?)?, None));
+    }
+    let parent = segments.get(segments.len().checked_sub(2)?)?;
+    if segments.len() >= 4 && parent.ends_with("-SNAPSHOT") {
+        let primary = canonical_maven_at(&segments, segments.len().checked_sub(3)?);
+        let fallback = canonical_maven_at(&segments, segments.len().checked_sub(2)?);
+        return match (primary, fallback) {
+            (Some(prim), alt) => Some((prim, alt)),
+            (None, Some(alt)) => Some((alt, None)),
+            (None, None) => None,
+        };
+    }
+    Some((canonical_maven_at(&segments, segments.len().checked_sub(2)?)?, None))
+}
+
+fn canonical_maven_at(segments: &[String], artifact_index: usize) -> Option<String> {
     if artifact_index == 0 {
         return None;
     }
