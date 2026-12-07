@@ -153,7 +153,7 @@ fn visible(
 
 /// Whether a hosted registry of `namespace` and the member's ecosystem claims
 /// the member's package and lets `identity` read it.
-fn may_read(
+pub(super) fn may_read(
     state: &AppState,
     identity: &Identity,
     namespace: &str,

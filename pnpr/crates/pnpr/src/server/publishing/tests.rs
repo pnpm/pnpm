@@ -244,7 +244,6 @@ fn a_publish_request_records_the_callers_credential() {
     assert_eq!(stored.issuer, "https://ci.example");
     assert_eq!(stored.claims["repository"], "acme/pkg");
 
-    // An approval of a staged publish records the approver and the staging.
     let request =
         staged_approval_request(&identity, Some(&Credential::Session), &body, "stage-1", &name)
             .unwrap();
@@ -254,7 +253,6 @@ fn a_publish_request_records_the_callers_credential() {
     assert!(evidence.staged);
     assert_eq!(evidence.approver.as_deref(), Some("alice"));
 
-    // No credential, no stable principal: no request at all.
     assert!(
         publication_request(&Identity::Anonymous, None, &body, None, None, Some(&name)).is_none(),
     );

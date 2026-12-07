@@ -91,7 +91,19 @@ pub(in super::super) fn publication_request(
         .map(str::to_string)
         .unwrap_or_else(|| format!("request:{request_digest}"));
     let name = name.map(str::to_string);
-    let evidence = credential.and_then(|credential| {
+    let evidence = credential_evidence(credential, false, None);
+    Some(PublicationRequest { principal, idempotency_key, request_digest, name, evidence })
+}
+
+/// The evidence a credential records with a publication: how the principal
+/// authenticated, the workload for an OIDC one, and the staging fields
+/// `staged` and `approver` when the version was staged.
+fn credential_evidence(
+    credential: Option<&Credential>,
+    staged: bool,
+    approver: Option<String>,
+) -> Option<PublicationEvidence> {
+    credential.and_then(|credential| {
         let workload = match credential {
             Credential::Workload(workload) => Some(serde_json::to_string(workload).ok()?),
             Credential::Session | Credential::Token => None,
@@ -102,11 +114,10 @@ pub(in super::super) fn publication_request(
                 .as_str()
                 .to_owned(),
             workload,
-            staged: false,
-            approver: None,
+            staged,
+            approver,
         })
-    });
-    Some(PublicationRequest { principal, idempotency_key, request_digest, name, evidence })
+    })
 }
 
 /// The idempotency claim of an approval of a staged publish: the staged
@@ -122,21 +133,7 @@ pub(in super::super) fn staged_approval_request(
 ) -> Option<PublicationRequest> {
     let principal = approver.user_id()?.to_string();
     let request_digest = request_digest(body, Some(name.as_str()));
-    let evidence = credential.and_then(|credential| {
-        let workload = match credential {
-            Credential::Workload(workload) => Some(serde_json::to_string(workload).ok()?),
-            Credential::Session | Credential::Token => None,
-        };
-        Some(PublicationEvidence {
-            principal_kind: credential
-                .principal_kind()
-                .as_str()
-                .to_owned(),
-            workload,
-            staged: true,
-            approver: Some(principal.clone()),
-        })
-    });
+    let evidence = credential_evidence(credential, true, Some(principal.clone()));
     let Some(evidence) = evidence else {
         // An approval always has an authenticated approver, so this is only
         // reached without a stable principal, which `principal` above refused.

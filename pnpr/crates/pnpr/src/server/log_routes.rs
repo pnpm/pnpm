@@ -208,7 +208,7 @@ async fn record_evidence(
         Ok(None) => return proof_pending(),
         Err(err) => return err.into_response(),
     };
-    let statements = match registry_statements(state, &logged).await {
+    let statements = match registry_statements(state, &logged, identity).await {
         Ok(Some(statements)) => statements,
         // The record's log entry was read, and the record was not: either
         // its version was removed meanwhile, or a replica has not caught up
@@ -234,6 +234,7 @@ async fn record_evidence(
 async fn registry_statements(
     state: &AppState,
     logged: &LoggedRecord,
+    identity: &Identity,
 ) -> pnpr_error::Result<Option<Vec<Envelope>>> {
     let Some(key) = state.inner.config.release_records.statement_signing_key.as_ref() else {
         return Ok(Some(Vec::new()));
@@ -254,7 +255,7 @@ async fn registry_statements(
     let acceptance = Statement::about(&record, PredicateType::Acceptance, predicate)
         .map_err(|err| invalid(&err))?;
     let mut statements = vec![acceptance.sign(&[key])];
-    if let Some(publication) = publication_statement(state, logged, &record, key).await? {
+    if let Some(publication) = publication_statement(state, logged, identity, &record, key).await? {
         statements.push(publication);
     }
     Ok(Some(statements))
@@ -268,6 +269,7 @@ async fn registry_statements(
 async fn publication_statement(
     state: &AppState,
     logged: &LoggedRecord,
+    identity: &Identity,
     record: &StoredRecord,
     key: &pnpm_transparency_log::NoteSigner,
 ) -> pnpr_error::Result<Option<Envelope>> {
@@ -277,6 +279,16 @@ async fn publication_statement(
     else {
         return Ok(None);
     };
+    // The statement names every member of the introducing publication, so a
+    // caller who may not read one of them gets no publication statement at
+    // all, rather than a statement that names what it may not read.
+    let namespace = publication.namespace.clone();
+    if !publication.members
+        .iter()
+        .all(|member| super::publications::may_read(state, identity, &namespace, member))
+    {
+        return Ok(None);
+    }
     let Some(predicate) = publication_predicate(&publication)? else {
         return Ok(None);
     };
