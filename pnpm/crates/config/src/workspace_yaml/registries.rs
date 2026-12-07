@@ -200,8 +200,8 @@ pub fn validate_declarations<'a>(
         indexes.add(registry, declaration)?;
         let normalized = normalize_registry_url(registry);
         validate_scopes(registry, declaration, &normalized, &mut routed_scopes)?;
-        for prefix in declaration.prefixes.iter() {
-            if !declared_prefixes.insert(prefix) {
+        for prefix in &declaration.prefixes {
+            if !declared_prefixes.insert(prefix.as_str()) {
                 return Err(LoadWorkspaceYamlError::PrefixDeclaredTwice {
                     prefix: prefix.to_owned(),
                 });
