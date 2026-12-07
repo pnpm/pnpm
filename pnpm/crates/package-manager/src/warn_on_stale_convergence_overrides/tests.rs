@@ -14,7 +14,13 @@ use std::{
         HashMap,
         HashSet,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+    },
     time::Duration,
 };
 
@@ -119,18 +125,18 @@ async fn silent_when_no_declared_range_was_collected() {
     assert!(stale.is_empty(), "nothing declared the package, so nothing can be converged");
 }
 
-/// Every range of every override must be in flight at once: each
-/// resolution parks on a barrier sized to the total range count, so the
-/// check only completes when no override waits for another to finish.
+/// Every override must be in flight at once: each resolution parks on a
+/// barrier sized to the override count, so the check only completes when
+/// no override waits for another to finish.
 #[tokio::test]
-async fn resolves_the_ranges_of_every_override_concurrently() {
+async fn resolves_every_override_concurrently() {
     let overrides = converge_overrides(&[("foo", "1.0.0"), ("bar", "1.0.0"), ("baz", "1.0.0")]);
     let declared = HashMap::from([
-        ("foo".to_string(), HashSet::from(["^1.0.0".to_string(), "^1.1.0".to_string()])),
+        ("foo".to_string(), HashSet::from(["^1.0.0".to_string()])),
         ("bar".to_string(), HashSet::from(["^1.0.0".to_string()])),
-        ("baz".to_string(), HashSet::from(["^1.0.0".to_string(), "^1.2.0".to_string()])),
+        ("baz".to_string(), HashSet::from(["^1.0.0".to_string()])),
     ]);
-    let barrier = Arc::new(tokio::sync::Barrier::new(5));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
     let resolve_range = |_name: String, _range: String| {
         let barrier = Arc::clone(&barrier);
         async move {
@@ -152,6 +158,39 @@ async fn resolves_the_ranges_of_every_override_concurrently() {
         .collect();
     names.sort_unstable();
     assert_eq!(names, ["bar", "baz", "foo"]);
+}
+
+/// The ranges of one override resolve one after another: each resolution
+/// yields while it counts as in flight, so overlapping resolutions would
+/// raise the peak above one.
+#[tokio::test]
+async fn resolves_the_ranges_of_one_override_one_after_another() {
+    let overrides = converge_override("foo", "1.0.0");
+    let declared = ranges("foo", &["^1.0.0", "^1.1.0", "^1.2.0", "^1.3.0"]);
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let resolve_range = |_name: String, _range: String| {
+        let in_flight = Arc::clone(&in_flight);
+        let peak = Arc::clone(&peak);
+        async move {
+            let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(current, Ordering::SeqCst);
+            yield_a_few_times().await;
+            in_flight.fetch_sub(1, Ordering::SeqCst);
+            Some(Version::parse("1.5.0").unwrap())
+        }
+    };
+
+    let stale = find_stale_convergence_overrides(&overrides, &declared, resolve_range).await;
+
+    assert_eq!(peak.load(Ordering::SeqCst), 1);
+    assert_eq!(stale.len(), 1);
+}
+
+async fn yield_a_few_times() {
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
 }
 
 /// The warnings print in override order, so a result must land at its
