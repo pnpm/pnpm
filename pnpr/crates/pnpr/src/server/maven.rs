@@ -88,15 +88,15 @@ use pnpr_registry::Ecosystem;
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ReadMethod {
+pub(in crate::server::maven) enum ReadMethod {
     Get,
     Head,
 }
 
 #[derive(Clone, Copy)]
-struct ReadOptions<'req> {
-    headers: &'req HeaderMap,
-    method: ReadMethod,
+pub(in crate::server::maven) struct ReadOptions<'req> {
+    pub headers: &'req HeaderMap,
+    pub method: ReadMethod,
 }
 
 pub(super) fn routes() -> Router<AppState> {
@@ -243,7 +243,7 @@ async fn resolve_disambiguated_checksum(
     )
     .await;
     if !xml_resp.status().is_success() {
-        return apply_head(xml_resp, opts.method == ReadMethod::Head);
+        return apply_head(xml_resp, opts.method);
     }
     let cache_control = xml_resp
         .headers()
@@ -256,7 +256,7 @@ async fn resolve_disambiguated_checksum(
     if let Some(value) = cache_control {
         sidecar.headers_mut().insert(header::CACHE_CONTROL, value);
     }
-    apply_head(sidecar, opts.method == ReadMethod::Head)
+    apply_head(sidecar, opts.method)
 }
 
 async fn resolve_disambiguated_document(
@@ -340,20 +340,12 @@ async fn try_resolve_get(
     opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let key = CanonicalPackageName::parse(&maven_path.package_name(), ECOSYSTEM).ok()?;
-    let is_head = opts.method == ReadMethod::Head;
     let response = match resolve_ecosystem_source(state, target, ECOSYSTEM, key.as_str()) {
         RegistrySource::Hosted(source) => {
-            serve_hosted(state, (identity, &source, &key), maven_path, opts.headers, is_head).await?
+            serve_hosted(state, (identity, &source, &key), maven_path, opts).await?
         }
         source @ RegistrySource::Upstream(_) => {
-            upstream::handle_upstream_get(
-                state,
-                (identity, &source, &key),
-                maven_path,
-                opts.headers,
-                is_head,
-            )
-            .await?
+            upstream::handle_upstream_get(state, (identity, &source, &key), maven_path, opts).await?
         }
         RegistrySource::Unclaimed | RegistrySource::NotFound => return None,
     };
@@ -364,8 +356,7 @@ async fn serve_hosted(
     state: &AppState,
     (identity, source, key): (&Identity, &str, &CanonicalPackageName),
     path: &MavenPath,
-    headers: &HeaderMap,
-    is_head: bool,
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let doc = match read_hosted_document::<MavenDocument>(state, identity, source, key).await {
         Ok(Some(doc)) => doc,
@@ -375,11 +366,11 @@ async fn serve_hosted(
     let response = match path {
         MavenPath::ArtifactMetadata { checksum, .. } => {
             let xml = doc.render_artifact_metadata()?;
-            xml_or_checksum_response(xml.as_bytes(), *checksum, headers)
+            xml_or_checksum_response(xml.as_bytes(), *checksum, opts.headers)
         }
         MavenPath::SnapshotMetadata { version, checksum, .. } => {
             let xml = doc.render_snapshot_metadata(version)?;
-            xml_or_checksum_response(xml.as_bytes(), *checksum, headers)
+            xml_or_checksum_response(xml.as_bytes(), *checksum, opts.headers)
         }
         MavenPath::ArtifactFile { version, filename, checksum, .. } => {
             serve_hosted_file(
@@ -387,12 +378,12 @@ async fn serve_hosted(
                 (identity, source, key),
                 &doc,
                 (version, filename, *checksum),
-                (headers, is_head),
+                opts,
             )
             .await?
         }
     };
-    Some(apply_head(response, is_head))
+    Some(apply_head(response, opts.method))
 }
 
 async fn serve_hosted_file(
@@ -400,12 +391,12 @@ async fn serve_hosted_file(
     (identity, source, key): (&Identity, &str, &CanonicalPackageName),
     doc: &MavenDocument,
     (version, filename, checksum): (&str, &str, Option<ChecksumAlgorithm>),
-    (headers, is_head): (&HeaderMap, bool),
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let entry = doc.find_file(version, filename)?;
     if let Some(alg) = checksum {
         let hex = entry.digests.get(alg)?;
-        return Some(etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", headers));
+        return Some(etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", opts.headers));
     }
     let namespace = match hosted_read_namespace(state, identity, source, key.as_str()) {
         Ok(namespace) => namespace,
@@ -417,39 +408,40 @@ async fn serve_hosted_file(
         Ok(None) => return None,
         Err(err) => return Some(err.into_response()),
     };
-    serve_hosted_blob_ref(&storage, &blob, filename, (headers, is_head)).await
+    serve_hosted_blob_ref(&storage, &blob, filename, opts).await
 }
 
 async fn serve_hosted_blob_ref(
     storage: &pnpr_storage::Storage,
     blob: &pnpr_storage::database::BlobRef,
     filename: &str,
-    (headers, is_head): (&HeaderMap, bool),
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let digest_hex = blob.id
         .as_str()
         .strip_prefix("sha256-")
         .unwrap_or(blob.id.as_str());
     let etag = format!(r#""{digest_hex}""#);
-    if is_not_modified(headers, &etag, None) {
+    if is_not_modified(opts.headers, &etag, None) {
         return Some(not_modified_with_etag(&etag));
     }
-    let mut response = if is_head {
-        let rows = match storage.blob_rows(vec![blob.id.clone()]).await {
-            Ok(rows) => rows,
-            Err(err) => return Some(err.into_response()),
-        };
-        let size = rows
-            .get(&blob.id)
-            .filter(|row| row.incarnation == blob.incarnation)
-            .map(|row| row.size);
-        tarball_response(Body::empty(), size)
-    } else {
-        match storage.open_stored_archive(blob).await {
+    let mut response = match opts.method {
+        ReadMethod::Head => {
+            let rows = match storage.blob_rows(vec![blob.id.clone()]).await {
+                Ok(rows) => rows,
+                Err(err) => return Some(err.into_response()),
+            };
+            let size = rows
+                .get(&blob.id)
+                .filter(|row| row.incarnation == blob.incarnation)
+                .map(|row| row.size);
+            tarball_response(Body::empty(), size)
+        }
+        ReadMethod::Get => match storage.open_stored_archive(blob).await {
             Ok(Some((body, len))) => tarball_response(body, len),
             Ok(None) => return None,
             Err(err) => return Some(err.into_response()),
-        }
+        },
     };
     apply_artifact_download_headers(&mut response, filename, &etag);
     Some(response)

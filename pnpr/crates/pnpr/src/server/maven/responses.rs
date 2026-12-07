@@ -96,8 +96,11 @@ pub(super) fn etag_text_response(
         .expect("static-shape response always builds")
 }
 
-pub(in crate::server::maven) fn apply_head(mut response: Response, is_head: bool) -> Response {
-    if is_head {
+pub(in crate::server::maven) fn apply_head(
+    mut response: Response,
+    method: super::ReadMethod,
+) -> Response {
+    if matches!(method, super::ReadMethod::Head) {
         *response.body_mut() = Body::empty();
     }
     response

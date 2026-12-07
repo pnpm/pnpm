@@ -1,4 +1,6 @@
 use super::{
+    ReadMethod,
+    ReadOptions,
     apply_artifact_download_headers,
     apply_head,
     xml_or_checksum_response,
@@ -60,12 +62,16 @@ struct UpstreamContext {
     base_url: String,
 }
 
+enum MetadataLevel {
+    Artifact,
+    Snapshot,
+}
+
 pub(super) async fn handle_upstream_get(
     state: &AppState,
     (identity, source, key): (&Identity, &RegistrySource, &CanonicalPackageName),
     path: &MavenPath,
-    headers: &HeaderMap,
-    is_head: bool,
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let (upstream, namespace) = match upstream_for(state, identity, source, key) {
         Ok(resolved) => resolved,
@@ -81,8 +87,8 @@ pub(super) async fn handle_upstream_get(
         .get(source_name)
         .map(|cfg| cfg.url.clone())?;
     let ctx = UpstreamContext { upstream, namespace, base_url };
-    let response = dispatch_upstream(state, &ctx, key, path, (headers, is_head)).await?;
-    Some(apply_head(response, is_head))
+    let response = dispatch_upstream(state, &ctx, key, path, opts).await?;
+    Some(apply_head(response, opts.method))
 }
 
 async fn dispatch_upstream(
@@ -90,24 +96,35 @@ async fn dispatch_upstream(
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
     path: &MavenPath,
-    (headers, is_head): (&HeaderMap, bool),
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     match path {
         MavenPath::ArtifactMetadata { checksum, .. } => {
-            serve_upstream_metadata(state, ctx, key, (path, *checksum, false), headers).await
+            serve_upstream_metadata(
+                state,
+                ctx,
+                key,
+                (path, *checksum, MetadataLevel::Artifact),
+                opts.headers,
+            )
+            .await
         }
         MavenPath::SnapshotMetadata { checksum, .. } => {
-            serve_upstream_metadata(state, ctx, key, (path, *checksum, true), headers).await
+            serve_upstream_metadata(
+                state,
+                ctx,
+                key,
+                (path, *checksum, MetadataLevel::Snapshot),
+                opts.headers,
+            )
+            .await
         }
         MavenPath::ArtifactFile { checksum: Some(alg), .. } => {
-            serve_upstream_checksum(state, ctx, key, (path, *alg), headers).await
+            serve_upstream_checksum(state, ctx, key, (path, *alg), opts.headers).await
         }
         MavenPath::ArtifactFile {
             version, filename, checksum: None, ..
-        } => {
-            serve_upstream_file(state, ctx, key, (path, version, filename), (headers, is_head))
-                .await
-        }
+        } => serve_upstream_file(state, ctx, key, (path, version, filename), opts).await,
     }
 }
 
@@ -115,7 +132,7 @@ async fn serve_upstream_metadata(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    (path, checksum, is_snapshot): (&MavenPath, Option<ChecksumAlgorithm>, bool),
+    (path, checksum, level): (&MavenPath, Option<ChecksumAlgorithm>, MetadataLevel),
     headers: &HeaderMap,
 ) -> Option<Response> {
     if let Some(alg) = checksum {
@@ -124,10 +141,9 @@ async fn serve_upstream_metadata(
     let rel_path = path.upstream_relative_path();
     let rel_for_err = rel_path.clone();
     let fetched = load_cached_document(state, ctx, key, &rel_path, METADATA_LIMIT, move |bytes| {
-        let parsed = if is_snapshot {
-            parse_snapshot_metadata(&bytes).map(|_| ())
-        } else {
-            parse_artifact_metadata(&bytes).map(|_| ())
+        let parsed = match level {
+            MetadataLevel::Snapshot => parse_snapshot_metadata(&bytes).map(|_| ()),
+            MetadataLevel::Artifact => parse_artifact_metadata(&bytes).map(|_| ()),
         };
         parsed
             .map(|()| bytes)
@@ -177,7 +193,7 @@ async fn serve_upstream_file(
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
     (path, version, filename): (&MavenPath, &str, &str),
-    (headers, is_head): (&HeaderMap, bool),
+    opts: ReadOptions<'_>,
 ) -> Option<Response> {
     let rel_path = path.upstream_relative_path();
     let artifact_url =
@@ -188,23 +204,27 @@ async fn serve_upstream_file(
         Err(err) => return Some(err.into_response()),
     };
     let etag = format!(r#""{integrity}""#);
-    if is_not_modified(headers, &etag, None) {
+    if is_not_modified(opts.headers, &etag, None) {
         return Some(not_modified_response(&etag));
     }
     let artifact_key = format!("{version}/{filename}");
-    let mut response = if is_head {
-        serve_upstream_file_head(state, ctx, key, (&artifact_key, &artifact_url, &integrity)).await?
-    } else {
-        serve_upstream_artifact(
-            state,
-            &ctx.upstream,
-            &ctx.namespace,
-            key,
-            &artifact_key,
-            &artifact_url,
-            &integrity,
-        )
-        .await
+    let mut response = match opts.method {
+        ReadMethod::Head => {
+            serve_upstream_file_head(state, ctx, key, (&artifact_key, &artifact_url, &integrity))
+                .await?
+        }
+        ReadMethod::Get => {
+            serve_upstream_artifact(
+                state,
+                &ctx.upstream,
+                &ctx.namespace,
+                key,
+                &artifact_key,
+                &artifact_url,
+                &integrity,
+            )
+            .await
+        }
     };
     apply_artifact_download_headers(&mut response, filename, &etag);
     Some(response)
