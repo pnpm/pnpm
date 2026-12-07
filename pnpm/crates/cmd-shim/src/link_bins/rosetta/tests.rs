@@ -22,6 +22,7 @@ impl FsReadHead for Files {
             Some("universal") => UNIVERSAL_MACH_O,
             Some("script") => SCRIPT,
             Some("short") => &INTEL_MACH_O[..6],
+            Some("unreadable") => return Err(io::ErrorKind::PermissionDenied.into()),
             _ => return Err(io::ErrorKind::NotFound.into()),
         };
         let rest = &bytes[usize::try_from(offset).unwrap().min(bytes.len())..];
@@ -46,4 +47,14 @@ fn accepts_targets_that_run_without_rosetta() {
         let target = Path::new("/pkg").join(name);
         assert!(reject_intel_mac_executable::<Files>(&target).is_ok(), "{name}");
     }
+}
+
+#[test]
+fn reports_a_target_it_cannot_read() {
+    let error = reject_intel_mac_executable::<Files>(Path::new("/pkg/unreadable")).unwrap_err();
+    assert!(
+        matches!(&error, LinkBinsError::ProbeShimSource { path, error }
+            if path == Path::new("/pkg/unreadable") && error.kind() == io::ErrorKind::PermissionDenied),
+        "{error:?}",
+    );
 }
