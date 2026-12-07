@@ -73,6 +73,8 @@ minimumReleaseAgeExclude:
   - rename-overwrite
   - root-link-target
   - safe-execa
+  # RUSTSEC-2026-0649 and RUSTSEC-2026-0650 are fixed only in 1.0.157.
+  - serde_json
   - symlink-dir
   - which-pm
   - write-yaml-file
