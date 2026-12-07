@@ -97,7 +97,6 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
     let jar_digests = ArtifactDigests::compute_all(jar);
     let pom_digests = ArtifactDigests::compute_all(&pom);
 
-    // Unauthenticated PUT gets 401 with Basic challenge.
     let unauth = app
         .clone()
         .oneshot(put_req(
@@ -110,7 +109,9 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
     assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(unauth.headers()[header::WWW_AUTHENTICATE], r#"Basic realm="pnpr""#);
 
-    // Deploy JAR, sidecar checksums, POM, and maven-metadata.xml via Basic auth & Bearer.
+    let uploaded_meta = b"<metadata><groupId>com.example</groupId><artifactId>demo-lib</artifactId><versioning><versions><version>1.0.0</version></versions></versioning></metadata>";
+    let uploaded_meta_digests = ArtifactDigests::compute_all(uploaded_meta);
+
     for (path, bytes, auth_hdr) in [
         ("/maven/com/example/demo-lib/1.0.0/demo-lib-1.0.0.jar", jar.to_vec(), basic.as_str()),
         (
@@ -141,6 +142,16 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
                 .to_vec(),
             bearer.as_str(),
         ),
+        ("/maven/com/example/demo-lib/maven-metadata.xml", uploaded_meta.to_vec(), bearer.as_str()),
+        (
+            "/maven/com/example/demo-lib/maven-metadata.xml.sha1",
+            uploaded_meta_digests
+                .get(ChecksumAlgorithm::Sha1)
+                .unwrap()
+                .as_bytes()
+                .to_vec(),
+            bearer.as_str(),
+        ),
     ] {
         let resp = app
             .clone()
@@ -150,7 +161,6 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         assert_eq!(resp.status(), StatusCode::CREATED, "PUT {path}");
     }
 
-    // Mismatched checksum upload is rejected.
     let bad_sum = app
         .clone()
         .oneshot(put_req(
@@ -162,7 +172,6 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         .unwrap();
     assert_eq!(bad_sum.status(), StatusCode::BAD_REQUEST);
 
-    // Coordinate spoofing in POM is rejected.
     let wrong_pom = pom_xml("com.example", "other-lib", "1.0.0");
     let spoofed = app
         .clone()
@@ -175,7 +184,6 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         .unwrap();
     assert_eq!(spoofed.status(), StatusCode::BAD_REQUEST);
 
-    // Downloading the JAR, HEAD, sidecar checksums, ETag / 304, and maven-metadata.xml work.
     let jar_resp = app
         .clone()
         .oneshot(
@@ -186,11 +194,27 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         .await
         .unwrap();
     assert_eq!(jar_resp.status(), StatusCode::OK);
+    assert_eq!(jar_resp.headers()[header::CONTENT_DISPOSITION], "attachment");
+    assert_eq!(jar_resp.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
     let etag = jar_resp.headers()[header::ETAG]
         .to_str()
         .unwrap()
         .to_owned();
     assert_eq!(body_bytes(jar_resp.into_body()).await, jar);
+
+    let pom_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/demo-lib/1.0.0/demo-lib-1.0.0.pom")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pom_resp.status(), StatusCode::OK);
+    assert_eq!(pom_resp.headers()[header::CONTENT_DISPOSITION], "attachment");
+    assert_eq!(pom_resp.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
+    assert_eq!(pom_resp.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
 
     let not_modified = app
         .clone()
@@ -244,11 +268,11 @@ async fn hosted_maven_publish_download_checksums_metadata_and_immutability() {
         .await
         .unwrap();
     assert_eq!(meta_resp.status(), StatusCode::OK);
+    assert_eq!(meta_resp.headers()[header::CONTENT_SECURITY_POLICY], "default-src 'none'; sandbox");
     let meta_xml = String::from_utf8(body_bytes(meta_resp.into_body()).await).unwrap();
     assert!(meta_xml.contains("<release>1.0.0</release>"));
     assert!(meta_xml.contains("<version>1.0.0</version>"));
 
-    // Overwriting an immutable release file with different content is rejected.
     let conflict = app
         .clone()
         .oneshot(put_req(
@@ -279,7 +303,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
     let bob_bearer = format!("Bearer {bob_token}");
     let app = router_with_auth(config, auth);
 
-    // Publish first snapshot via named hosted registry `/maven/~internal/`.
     let snap_v1 = b"snapshot-jar-build-1";
     let resp = app
         .clone()
@@ -292,7 +315,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
         .unwrap();
     assert_eq!(resp.status(), StatusCode::CREATED);
 
-    // Overwriting the non-timestamped -SNAPSHOT file updates stored bytes cleanly.
     let snap_v2 = b"snapshot-jar-build-2-updated";
     let resp = app
         .clone()
@@ -305,7 +327,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
         .unwrap();
     assert_eq!(resp.status(), StatusCode::CREATED);
 
-    // Upload snapshot maven-metadata.xml and read it back.
     let snap_meta = br#"<?xml version="1.0" encoding="UTF-8"?>
 <metadata modelVersion="1.1.0">
   <groupId>com.example</groupId>
@@ -316,16 +337,48 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
     <lastUpdated>20261207120000</lastUpdated>
   </versioning>
 </metadata>"#;
-    let put_snap_meta = app
+    let snap_meta_digests = ArtifactDigests::compute_all(snap_meta);
+    for _ in 0..2 {
+        let put_snap_meta = app
+            .clone()
+            .oneshot(put_req(
+                "/maven/com/example/snap-lib/1.2.0-SNAPSHOT/maven-metadata.xml",
+                snap_meta.to_vec(),
+                Some(&alice_bearer),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(put_snap_meta.status(), StatusCode::CREATED);
+    }
+
+    let put_snap_sha256 = app
         .clone()
         .oneshot(put_req(
-            "/maven/com/example/snap-lib/1.2.0-SNAPSHOT/maven-metadata.xml",
-            snap_meta.to_vec(),
+            "/maven/com/example/snap-lib/1.2.0-SNAPSHOT/maven-metadata.xml.sha256",
+            snap_meta_digests
+                .get(ChecksumAlgorithm::Sha256)
+                .unwrap()
+                .as_bytes()
+                .to_vec(),
             Some(&alice_bearer),
         ))
         .await
         .unwrap();
-    assert_eq!(put_snap_meta.status(), StatusCode::CREATED);
+    assert_eq!(put_snap_sha256.status(), StatusCode::CREATED);
+
+    let got_snap_meta = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/snap-lib/1.2.0-SNAPSHOT/maven-metadata.xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got_snap_meta.status(), StatusCode::OK);
+    let snap_meta_body = String::from_utf8(body_bytes(got_snap_meta.into_body()).await).unwrap();
+    assert!(snap_meta_body.contains("<timestamp>20261207.120000</timestamp>"));
+    assert!(snap_meta_body.contains("<buildNumber>2</buildNumber>"));
 
     let got_snap = app
         .clone()
@@ -339,7 +392,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
     assert_eq!(got_snap.status(), StatusCode::OK);
     assert_eq!(body_bytes(got_snap.into_body()).await, snap_v2);
 
-    // Non-owner Bob cannot overwrite Alice's package (`$owners` default).
     let bob_denied = app
         .clone()
         .oneshot(put_req(
@@ -351,11 +403,10 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
         .unwrap();
     assert_eq!(bob_denied.status(), StatusCode::FORBIDDEN);
 
-    // Alice adds Bob as an owner via `/maven/owners/com.example/snap-lib`.
     let add_owner = app
         .clone()
         .oneshot(
-            Request::put("/maven/owners/com.example/snap-lib")
+            Request::put("/maven/-/owners/com.example/snap-lib")
                 .header(header::AUTHORIZATION, &alice_bearer)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(r#"{"users":["bob"]}"#))
@@ -368,7 +419,7 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
     let list_owners = app
         .clone()
         .oneshot(
-            Request::get("/maven/~internal/owners/com.example/snap-lib")
+            Request::get("/maven/~internal/-/owners/com.example/snap-lib")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -385,7 +436,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
         2,
     );
 
-    // Publish a release file then delete it as admin (Alice is first seeded admin in InMemory Auth).
     let rel_jar = b"release-1.0.0-jar";
     let put_rel = app
         .clone()
@@ -422,7 +472,6 @@ async fn snapshots_allow_updates_and_named_registry_and_owners_and_admin_delete_
         .unwrap();
     assert_eq!(alice_delete.status(), StatusCode::NO_CONTENT);
 
-    // Re-uploading a deleted release filename is permanently rejected.
     let reupload = app
         .clone()
         .oneshot(put_req(
@@ -462,6 +511,16 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
         .expect(1)
         .create_async()
         .await;
+    let sha256_404 = upstream
+        .mock("GET", "/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar.sha256")
+        .with_status(404)
+        .create_async()
+        .await;
+    let sha512_404 = upstream
+        .mock("GET", "/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar.sha512")
+        .with_status(404)
+        .create_async()
+        .await;
     let jar_mock = upstream
         .mock("GET", "/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar")
         .with_body(jar.as_slice())
@@ -469,7 +528,6 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
         .create_async()
         .await;
 
-    // Missing Gradle `.module` file returns 404 when absent upstream.
     let module_sha1 = upstream
         .mock("GET", "/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.module.sha1")
         .with_status(404)
@@ -491,7 +549,6 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
         .create_async()
         .await;
 
-    // Artifact present upstream WITHOUT any SHA sidecar fails with 502 Bad Gateway.
     let unverified_sha1 = upstream
         .mock("GET", "/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.pom.sha1")
         .with_status(404)
@@ -514,7 +571,6 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
         .create_async()
         .await;
 
-    // Fetch metadata twice (second is served from cache, mock expect(1)).
     for _ in 0..2 {
         let resp = app
             .clone()
@@ -529,7 +585,6 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
         assert_eq!(body_bytes(resp.into_body()).await, meta);
     }
 
-    // Fetch verified JAR twice (second is served from cache, mock expect(1)).
     for _ in 0..2 {
         let resp = app
             .clone()
@@ -572,6 +627,8 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
 
     meta_mock.assert_async().await;
     sha1_mock.assert_async().await;
+    sha256_404.assert_async().await;
+    sha512_404.assert_async().await;
     jar_mock.assert_async().await;
     module_sha1.assert_async().await;
     module_sha256.assert_async().await;
@@ -581,6 +638,231 @@ async fn upstream_proxy_caches_metadata_verifies_sha_and_rejects_unverified_arti
     unverified_sha256.assert_async().await;
     unverified_sha512.assert_async().await;
     unverified_pom.assert_async().await;
+}
+
+#[tokio::test]
+async fn upstream_rejects_mismatched_checksum_across_repeats_and_falls_back_past_malformed_sha1() {
+    let mut upstream = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let config = maven_config(tmp.path().join("storage"), &format!("{}/", upstream.url()));
+    let app = router_with_auth(config, AuthState::in_memory());
+
+    let mismatched_jar = b"corrupted-upstream-jar";
+    let wrong_sha1 = ArtifactDigests::compute_all(b"expected-jar")
+        .get(ChecksumAlgorithm::Sha1)
+        .unwrap()
+        .to_owned();
+    let _m_256_404 = upstream
+        .mock("GET", "/org/example/bad-sum/1.0/bad-sum-1.0.jar.sha256")
+        .with_status(404)
+        .create_async()
+        .await;
+    let _m_512_404 = upstream
+        .mock("GET", "/org/example/bad-sum/1.0/bad-sum-1.0.jar.sha512")
+        .with_status(404)
+        .create_async()
+        .await;
+    let _m_sha1 = upstream
+        .mock("GET", "/org/example/bad-sum/1.0/bad-sum-1.0.jar.sha1")
+        .with_body(wrong_sha1)
+        .create_async()
+        .await;
+    let _m_jar = upstream
+        .mock("GET", "/org/example/bad-sum/1.0/bad-sum-1.0.jar")
+        .with_body(mismatched_jar.as_slice())
+        .create_async()
+        .await;
+
+    for _ in 0..2 {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::get("/maven/org/example/bad-sum/1.0/bad-sum-1.0.jar")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = resp.status();
+        let delivered_full = status == StatusCode::OK
+            && axum::body::to_bytes(resp.into_body(), usize::MAX).await
+                .is_ok_and(|bytes| bytes.as_ref() == mismatched_jar.as_slice());
+        assert!(!delivered_full);
+    }
+
+    let good_jar = b"verified-by-sha256-fallback";
+    let good_sha256 = ArtifactDigests::compute_all(good_jar)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let _fb_sha1 = upstream
+        .mock("GET", "/org/example/good-sum/1.0/good-sum-1.0.jar.sha1")
+        .with_body("not-valid-hex")
+        .create_async()
+        .await;
+    let _fb_sha256 = upstream
+        .mock("GET", "/org/example/good-sum/1.0/good-sum-1.0.jar.sha256")
+        .with_body(good_sha256)
+        .create_async()
+        .await;
+    let _fb_sha512 = upstream
+        .mock("GET", "/org/example/good-sum/1.0/good-sum-1.0.jar.sha512")
+        .with_status(404)
+        .create_async()
+        .await;
+    let _fb_jar = upstream
+        .mock("GET", "/org/example/good-sum/1.0/good-sum-1.0.jar")
+        .with_body(good_jar.as_slice())
+        .create_async()
+        .await;
+
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/org/example/good-sum/1.0/good-sum-1.0.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    assert_eq!(ok_resp.headers()[header::CONTENT_DISPOSITION], "attachment");
+    assert_eq!(body_bytes(ok_resp.into_body()).await, good_jar);
+}
+
+#[tokio::test]
+async fn owners_group_and_snapshot_artifact_id_and_denied_delete_stay_intact() {
+    let tmp = TempDir::new().unwrap();
+    let mut config = mixed_router_config(
+        tmp.path().join("storage"),
+        Ecosystem::Maven,
+        HostedSource {
+            name: "internal",
+            namespace: "maven",
+            access: "$all",
+            packages: &[
+                "owners/*",
+                "owners.example/*",
+                "com.example/protected-lib",
+                "com.example/*",
+                "com/*",
+            ],
+        },
+        ("central", "http://127.0.0.1:9/repo/"),
+    );
+    let auth = AuthState::in_memory();
+    let alice_token = issue_token(&auth, "alice").await;
+    let bob_token = issue_token(&auth, "bob").await;
+    config.identity.admins.insert(
+        auth.users
+            .account_id("alice")
+            .await
+            .unwrap()
+            .unwrap(),
+    );
+    let bob_id = auth.users
+        .account_id("bob")
+        .await
+        .unwrap()
+        .unwrap();
+    config.routing.hosted.get_mut("internal").unwrap().rules = pnpr::PackageRules::new(
+        vec![pnpr_policy::PackageRule {
+            pattern: pnpr_registry::PackagePattern::parse(
+                "com.example/protected-lib",
+                Ecosystem::Maven,
+            )
+            .unwrap(),
+            access: None,
+            publish: Some(pnpr_policy::AccessList::from_tokens([bob_id.as_str()])),
+            unpublish: None,
+        }],
+        Some(pnpr::AccessList::from_tokens(["$all"])),
+    );
+
+    let alice_bearer = format!("Bearer {alice_token}");
+    let bob_bearer = format!("Bearer {bob_token}");
+    let app = router_with_auth(config, auth);
+
+    for path in [
+        "/maven/owners/demo/1.0/demo-1.0.jar",
+        "/maven/~internal/owners/example/demo/1.0/demo-1.0.jar",
+    ] {
+        let put = app
+            .clone()
+            .oneshot(put_req(path, b"owners-group-jar".to_vec(), Some(&alice_bearer)))
+            .await
+            .unwrap();
+        assert_eq!(put.status(), StatusCode::CREATED, "PUT {path}");
+        let get = app
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(get.status(), StatusCode::OK, "GET {path}");
+        assert_eq!(body_bytes(get.into_body()).await, b"owners-group-jar");
+    }
+
+    let snap_art_jar = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/my-lib-SNAPSHOT/1.0.0/my-lib-SNAPSHOT-1.0.0.jar",
+            b"snap-named-jar".to_vec(),
+            Some(&alice_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(snap_art_jar.status(), StatusCode::CREATED);
+    let snap_art_meta = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/my-lib-SNAPSHOT/maven-metadata.xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(snap_art_meta.status(), StatusCode::OK);
+    let snap_art_xml = String::from_utf8(body_bytes(snap_art_meta.into_body()).await).unwrap();
+    assert!(snap_art_xml.contains("<artifactId>my-lib-SNAPSHOT</artifactId>"), "{snap_art_xml}");
+
+    let put_protected = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/protected-lib/1.0.0/protected-lib-1.0.0.jar",
+            b"protected-bytes".to_vec(),
+            Some(&bob_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_protected.status(), StatusCode::CREATED);
+
+    let denied_admin_delete = app
+        .clone()
+        .oneshot(
+            Request::delete("/maven/com/example/protected-lib/1.0.0/protected-lib-1.0.0.jar")
+                .header(header::AUTHORIZATION, &alice_bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(denied_admin_delete.status(), StatusCode::FORBIDDEN);
+
+    let still_present = app
+        .clone()
+        .oneshot(
+            Request::get("/maven/com/example/protected-lib/1.0.0/protected-lib-1.0.0.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(still_present.status(), StatusCode::OK);
+    assert_eq!(body_bytes(still_present.into_body()).await, b"protected-bytes");
 }
 
 #[tokio::test]

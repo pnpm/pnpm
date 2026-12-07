@@ -56,6 +56,8 @@ struct MavenEnvelope {
     artifact_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_updated: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    metadata_digests: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     owners: Vec<String>,
 }
@@ -188,6 +190,10 @@ fn clear_package(
     )?;
     commit.transaction.execute(
         "DELETE FROM maven_versions WHERE namespace = ?1 AND name = ?2",
+        params![namespace, name],
+    )?;
+    commit.transaction.execute(
+        "DELETE FROM artifact_blobs WHERE namespace = ?1 AND ecosystem = 'maven' AND name = ?2",
         params![namespace, name],
     )?;
     commit.delete_state()?;

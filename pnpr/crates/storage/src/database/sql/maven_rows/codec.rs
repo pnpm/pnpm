@@ -42,20 +42,27 @@ pub(in crate::database::sql) fn decompose(
         return Err(bad_request("a Maven package document must be an object".to_owned()));
     };
     let state_version = check_format_version(key, &doc, MAVEN_STATE_VERSION)?;
-    let name =
-        take_optional_string(&mut doc, "name")?.unwrap_or_else(|| key.name.clone());
+    let envelope = decompose_envelope(key, &mut doc)?;
+    let (versions, files) =
+        parse_versions(doc.remove("versions"), envelope.last_updated.as_deref())?;
+    Ok(Some(MavenRows { state_version, envelope, versions, files }))
+}
+
+fn decompose_envelope(key: &PackageKey, doc: &mut Map<String, Value>) -> Result<MavenEnvelope> {
+    let name = take_optional_string(doc, "name")?.unwrap_or_else(|| key.name.clone());
     let (default_group, default_artifact) = name
         .split_once('/')
         .unwrap_or((name.as_str(), ""));
     let group_id =
-        take_optional_string(&mut doc, "groupId")?.unwrap_or_else(|| default_group.to_owned());
-    let artifact_id = take_optional_string(&mut doc, "artifactId")?
-        .unwrap_or_else(|| default_artifact.to_owned());
-    let last_updated = take_optional_string(&mut doc, "lastUpdated")?;
-    let owners = take_owners(&mut doc)?;
-    let (versions, files) = parse_versions(doc.remove("versions"), last_updated.as_deref())?;
-    let envelope = MavenEnvelope { name, group_id, artifact_id, last_updated, owners };
-    Ok(Some(MavenRows { state_version, envelope, versions, files }))
+        take_optional_string(doc, "groupId")?.unwrap_or_else(|| default_group.to_owned());
+    let artifact_id =
+        take_optional_string(doc, "artifactId")?.unwrap_or_else(|| default_artifact.to_owned());
+    let last_updated = take_optional_string(doc, "lastUpdated")?;
+    let metadata_digests = doc
+        .remove("metadataDigests")
+        .filter(|val| !val.is_null());
+    let owners = take_owners(doc)?;
+    Ok(MavenEnvelope { name, group_id, artifact_id, last_updated, metadata_digests, owners })
 }
 
 fn parse_versions(
@@ -174,6 +181,9 @@ pub(in crate::database::sql) fn assemble(
     rendered.insert("artifactId".to_string(), Value::String(envelope.artifact_id));
     if let Some(updated) = envelope.last_updated {
         rendered.insert("lastUpdated".to_string(), Value::String(updated));
+    }
+    if let Some(digests) = envelope.metadata_digests {
+        rendered.insert("metadataDigests".to_string(), digests);
     }
     rendered.insert("versions".to_string(), Value::Object(versions));
     insert_owners(&mut rendered, envelope.owners);

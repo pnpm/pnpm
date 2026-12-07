@@ -140,7 +140,7 @@ fn maven_package(path: &str) -> Option<String> {
             .is_some_and(|ext| matches!(ext, "md5" | "sha1" | "sha256" | "sha512"));
     let artifact_index = if is_metadata {
         let parent = segments.get(segments.len().checked_sub(2)?)?;
-        if parent.ends_with("-SNAPSHOT") {
+        if segments.len() >= 4 && parent.ends_with("-SNAPSHOT") {
             segments.len().checked_sub(3)?
         } else {
             segments.len().checked_sub(2)?

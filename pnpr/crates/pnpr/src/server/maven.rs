@@ -23,9 +23,9 @@ use super::{
     ecosystem::{
         addressed_registry,
         caller_scoped,
-        serve_hosted_blob,
         sha256_hex,
     },
+    hosted_read_namespace,
     not_found,
     package_owners::{
         MAX_OWNER_BODY_BYTES,
@@ -35,6 +35,7 @@ use super::{
         list_owners,
         owner_routes,
     },
+    package_responses::tarball_response,
     private_no_cache,
     resolve_ecosystem_source,
 };
@@ -67,6 +68,7 @@ use pnpr_maven::{
     ChecksumAlgorithm,
     MavenDocument,
     MavenPath,
+    parse_artifact_metadata_fallback,
     parse_maven_path,
 };
 use pnpr_package_name::CanonicalPackageName;
@@ -75,11 +77,12 @@ use pnpr_registry::Ecosystem;
 use pnpr_storage::publish::now_iso;
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
+const XML_SANDBOX_CSP: &str = "default-src 'none'; sandbox";
 
 pub(super) fn routes() -> Router<AppState> {
     let prefix = Ecosystem::Maven.base_path();
     Router::new()
-        .route(&format!("{prefix}/owners/{{*name}}"), owner_routes::<MavenDocument>())
+        .route(&format!("{prefix}/-/owners/{{*name}}"), owner_routes::<MavenDocument>())
         .route(&format!("{prefix}/{{*path}}"), any(dispatch).layer(DefaultBodyLimit::disable()))
 }
 
@@ -118,7 +121,7 @@ fn split_registry_prefix(raw_path: &str) -> (Option<&str>, &str) {
 }
 
 fn strip_owners_prefix(path: &str) -> Option<&str> {
-    path.strip_prefix("owners/")
+    path.strip_prefix("-/owners/")
 }
 
 async fn dispatch_named_owners(
@@ -161,65 +164,84 @@ async fn handle_get(
     let Some(target) = addressed_registry(state, registry, ECOSYSTEM) else {
         return not_found();
     };
-    let Ok(key) = CanonicalPackageName::parse(&maven_path.package_name(), ECOSYSTEM) else {
-        return not_found();
-    };
-    let response = match resolve_ecosystem_source(state, &target, ECOSYSTEM, key.as_str()) {
+    if let Some(response) =
+        try_resolve_get(state, (identity, &target, registry), &maven_path, (headers, is_head)).await
+    {
+        return response;
+    }
+    if let Some(fallback_path) = parse_artifact_metadata_fallback(path_str)
+        && let Some(response) = try_resolve_get(
+            state,
+            (identity, &target, registry),
+            &fallback_path,
+            (headers, is_head),
+        )
+        .await
+    {
+        return response;
+    }
+    not_found()
+}
+
+async fn try_resolve_get(
+    state: &AppState,
+    (identity, target, registry): (&Identity, &str, Option<&str>),
+    maven_path: &MavenPath,
+    (headers, is_head): (&HeaderMap, bool),
+) -> Option<Response> {
+    let key = CanonicalPackageName::parse(&maven_path.package_name(), ECOSYSTEM).ok()?;
+    let response = match resolve_ecosystem_source(state, target, ECOSYSTEM, key.as_str()) {
         RegistrySource::Hosted(source) => {
-            serve_hosted(state, identity, &source, &key, &maven_path, headers, is_head).await
+            serve_hosted(state, (identity, &source, &key), maven_path, headers, is_head).await?
         }
         source @ RegistrySource::Upstream(_) => {
             upstream::handle_upstream_get(
                 state,
-                identity,
-                &source,
-                &key,
-                &maven_path,
+                (identity, &source, &key),
+                maven_path,
                 headers,
                 is_head,
             )
-            .await
+            .await?
         }
-        RegistrySource::Unclaimed | RegistrySource::NotFound => not_found(),
+        RegistrySource::Unclaimed | RegistrySource::NotFound => return None,
     };
-    caller_scoped(state, ECOSYSTEM, registry, Some(key.as_str()), response)
+    Some(caller_scoped(state, ECOSYSTEM, registry, Some(key.as_str()), response))
 }
 
 async fn serve_hosted(
     state: &AppState,
-    identity: &Identity,
-    source: &str,
-    key: &CanonicalPackageName,
+    (identity, source, key): (&Identity, &str, &CanonicalPackageName),
     path: &MavenPath,
     headers: &HeaderMap,
     is_head: bool,
-) -> Response {
+) -> Option<Response> {
     let doc = match read_hosted_document::<MavenDocument>(state, identity, source, key).await {
         Ok(Some(doc)) => doc,
-        Ok(None) => return not_found(),
-        Err(err) => return err.into_response(),
+        Ok(None) => return None,
+        Err(err) => return Some(err.into_response()),
     };
     let response = match path {
-        MavenPath::ArtifactMetadata { checksum, .. } => doc
-            .render_artifact_metadata()
-            .map(|xml| xml_or_checksum_response(xml.as_bytes(), *checksum, headers))
-            .unwrap_or_else(not_found),
-        MavenPath::SnapshotMetadata { version, checksum, .. } => doc
-            .render_snapshot_metadata(version)
-            .map(|xml| xml_or_checksum_response(xml.as_bytes(), *checksum, headers))
-            .unwrap_or_else(not_found),
+        MavenPath::ArtifactMetadata { checksum, .. } => {
+            let xml = doc.render_artifact_metadata()?;
+            xml_or_checksum_response(xml.as_bytes(), *checksum, headers)
+        }
+        MavenPath::SnapshotMetadata { version, checksum, .. } => {
+            let xml = doc.render_snapshot_metadata(version)?;
+            xml_or_checksum_response(xml.as_bytes(), *checksum, headers)
+        }
         MavenPath::ArtifactFile { version, filename, checksum, .. } => {
             serve_hosted_file(
                 state,
                 (identity, source, key),
                 &doc,
                 (version, filename, *checksum),
-                headers,
+                (headers, is_head),
             )
-            .await
+            .await?
         }
     };
-    apply_head(response, is_head)
+    Some(apply_head(response, is_head))
 }
 
 async fn serve_hosted_file(
@@ -227,42 +249,78 @@ async fn serve_hosted_file(
     (identity, source, key): (&Identity, &str, &CanonicalPackageName),
     doc: &MavenDocument,
     (version, filename, checksum): (&str, &str, Option<ChecksumAlgorithm>),
-    headers: &HeaderMap,
-) -> Response {
-    let Some(entry) = doc.find_file(version, filename) else {
-        return not_found();
-    };
+    (headers, is_head): (&HeaderMap, bool),
+) -> Option<Response> {
+    let entry = doc.find_file(version, filename)?;
     if let Some(alg) = checksum {
-        let Some(hex) = entry.digests.get(alg) else {
-            return not_found();
-        };
-        return etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", headers);
+        let hex = entry.digests.get(alg)?;
+        return Some(etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", headers));
     }
-    let etag = format!(r#""{}""#, entry.digests.sha256);
+    let namespace = match hosted_read_namespace(state, identity, source, key.as_str()) {
+        Ok(namespace) => namespace,
+        Err(err) => return Some(err.into_response()),
+    };
+    let storage = state.inner.storage.for_hosted(&namespace, ECOSYSTEM);
+    let blob = match storage.hosted_blob_of(key, &format!("{version}/{filename}")).await {
+        Ok(Some(blob)) => blob,
+        Ok(None) => return None,
+        Err(err) => return Some(err.into_response()),
+    };
+    serve_hosted_blob_ref(&storage, &blob, (filename, entry.size), (headers, is_head)).await
+}
+
+async fn serve_hosted_blob_ref(
+    storage: &pnpr_storage::Storage,
+    blob: &pnpr_storage::database::BlobRef,
+    (filename, size): (&str, u64),
+    (headers, is_head): (&HeaderMap, bool),
+) -> Option<Response> {
+    let digest_hex = blob.id
+        .as_str()
+        .strip_prefix("sha256-")
+        .unwrap_or(blob.id.as_str());
+    let etag = format!(r#""{digest_hex}""#);
     if is_not_modified(headers, &etag, None) {
-        return Response::builder()
-            .status(StatusCode::NOT_MODIFIED)
-            .header(header::ETAG, etag)
-            .body(Body::empty())
-            .expect("static-shape response always builds");
+        return Some(not_modified_with_etag(&etag));
     }
-    let artifact_key = format!("{version}/{filename}");
-    match serve_hosted_blob(state, identity, source, key, &artifact_key).await {
-        Ok(mut response) => {
-            if response.status().is_success() {
-                response
-                    .headers_mut()
-                    .insert(
-                        header::CONTENT_TYPE,
-                        header::HeaderValue::from_static(content_type_for_filename(filename)),
-                    );
-                if let Ok(value) = header::HeaderValue::from_str(&etag) {
-                    response.headers_mut().insert(header::ETAG, value);
-                }
-            }
-            response
+    let mut response = if is_head {
+        tarball_response(Body::empty(), Some(size))
+    } else {
+        match storage.open_stored_archive(blob).await {
+            Ok(Some((body, len))) => tarball_response(body, len),
+            Ok(None) => return None,
+            Err(err) => return Some(err.into_response()),
         }
-        Err(err) => err.into_response(),
+    };
+    apply_artifact_download_headers(&mut response, filename, &etag);
+    Some(response)
+}
+
+fn not_modified_with_etag(etag: &str) -> Response {
+    Response::builder()
+        .status(StatusCode::NOT_MODIFIED)
+        .header(header::ETAG, etag)
+        .body(Body::empty())
+        .expect("static-shape response always builds")
+}
+
+pub(super) fn apply_artifact_download_headers(response: &mut Response, filename: &str, etag: &str) {
+    if !response.status().is_success() {
+        return;
+    }
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static(content_type_for_filename(filename)),
+    );
+    headers.insert(header::CONTENT_DISPOSITION, header::HeaderValue::from_static("attachment"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        header::HeaderValue::from_static(XML_SANDBOX_CSP),
+    );
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    if let Ok(value) = header::HeaderValue::from_str(etag) {
+        headers.insert(header::ETAG, value);
     }
 }
 
@@ -278,7 +336,19 @@ pub(super) fn xml_or_checksum_response(
         };
         return etag_text_response(hex.as_bytes(), "text/plain; charset=utf-8", headers);
     }
-    etag_text_response(xml_bytes, "application/xml; charset=utf-8", headers)
+    let mut response = etag_text_response(xml_bytes, "application/xml; charset=utf-8", headers);
+    if response.status().is_success() {
+        response
+            .headers_mut()
+            .insert(
+                header::CONTENT_SECURITY_POLICY,
+                header::HeaderValue::from_static(XML_SANDBOX_CSP),
+            );
+        response
+            .headers_mut()
+            .insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    }
+    response
 }
 
 fn etag_text_response(bytes: &[u8], content_type: &'static str, headers: &HeaderMap) -> Response {

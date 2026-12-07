@@ -416,6 +416,7 @@ pub fn validate_maven_group_id(group_id: &str) -> Result<(), MavenNameError> {
             .split('.')
             .all(|segment| {
                 !segment.is_empty()
+                    && segment != "-"
                     && segment
                         .bytes()
                         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))

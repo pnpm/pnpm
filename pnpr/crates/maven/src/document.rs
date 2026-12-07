@@ -25,6 +25,8 @@ pub struct MavenDocument {
     pub artifact_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_updated: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata_digests: Option<ArtifactDigests>,
     #[serde(default)]
     pub versions: BTreeMap<String, MavenVersionEntry>,
     #[serde(default)]
@@ -64,6 +66,7 @@ impl MavenDocument {
             group_id: group_id.to_owned(),
             artifact_id: artifact_id.to_owned(),
             last_updated: None,
+            metadata_digests: None,
             versions: BTreeMap::new(),
             owners: Vec::new(),
         }
@@ -130,6 +133,11 @@ impl MavenDocument {
             && self.last_updated.as_deref() != Some(updated.as_str())
         {
             self.last_updated = Some(updated);
+            changed = true;
+        }
+        if addition.metadata_digests.is_some() && addition.metadata_digests != self.metadata_digests
+        {
+            self.metadata_digests = addition.metadata_digests;
             changed = true;
         }
         for (version, entry) in addition.versions {

@@ -2,6 +2,7 @@ use super::{
     ECOSYSTEM,
     publication::{
         MavenTarget,
+        authorize_maven_publish,
         authorize_owner_publish,
         bad_request,
         read_limited_body,
@@ -96,6 +97,88 @@ pub(super) async fn put_artifact_checksum(
     Ok(StatusCode::CREATED)
 }
 
+pub(super) async fn put_disambiguated_metadata(
+    state: &AppState,
+    caller: (&Identity, Option<&str>),
+    snap: (&MavenTarget, (&str, &str, &str, Option<ChecksumAlgorithm>)),
+    (fb_group, fb_artifact, fb_checksum): (&str, &str, Option<ChecksumAlgorithm>),
+    request: Request,
+) -> Result<StatusCode, RegistryError> {
+    let (_, (_, _, version, checksum)) = snap;
+    let limit = if checksum.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
+    let bytes = read_limited_body(request, limit).await?;
+    if checksum.is_none()
+        && let Some(status) =
+            try_fallback_metadata_xml(state, caller, (fb_group, fb_artifact), &bytes).await?
+    {
+        return Ok(status);
+    }
+    if let Some(alg) = fb_checksum
+        && let Some(status) = try_fallback_metadata_checksum(
+            state,
+            caller,
+            (fb_group, fb_artifact, version),
+            (alg, &bytes),
+        )
+        .await?
+    {
+        return Ok(status);
+    }
+    put_snapshot_metadata_bytes(state, snap.0, snap.1, bytes).await
+}
+
+async fn try_fallback_metadata_xml(
+    state: &AppState,
+    (identity, registry): (&Identity, Option<&str>),
+    (fb_group, fb_artifact): (&str, &str),
+    bytes: &[u8],
+) -> Result<Option<StatusCode>, RegistryError> {
+    let Ok(parsed) = parse_artifact_metadata(bytes) else {
+        return Ok(None);
+    };
+    if parsed.group_id != fb_group || parsed.artifact_id != fb_artifact {
+        return Ok(None);
+    }
+    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
+    let fb_target = authorize_maven_publish(state, identity, registry, &fb_key).await?;
+    persist_artifact_metadata(state, &fb_target, ArtifactDigests::compute_all(bytes)).await?;
+    Ok(Some(StatusCode::CREATED))
+}
+
+async fn try_fallback_metadata_checksum(
+    state: &AppState,
+    (identity, registry): (&Identity, Option<&str>),
+    (fb_group, fb_artifact, version): (&str, &str, &str),
+    (alg, bytes): (ChecksumAlgorithm, &[u8]),
+) -> Result<Option<StatusCode>, RegistryError> {
+    let fb_key = CanonicalPackageName::parse(&format!("{fb_group}/{fb_artifact}"), ECOSYSTEM)?;
+    let Ok(fb_target) = authorize_maven_publish(state, identity, registry, &fb_key).await else {
+        return Ok(None);
+    };
+    let Some(doc) = read_hosted_document::<MavenDocument>(
+        state,
+        &fb_target.publisher,
+        &fb_target.registry,
+        &fb_target.key,
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    if doc.versions.get(version).is_some_and(|entry| entry.is_snapshot) {
+        return Ok(None);
+    }
+    authorize_owner_publish(state, &fb_target, &doc)?;
+    let expected = doc.metadata_digests
+        .clone()
+        .or_else(|| {
+            doc.render_artifact_metadata().map(|xml| ArtifactDigests::compute_all(xml.as_bytes()))
+        })
+        .ok_or(RegistryError::NotFound)?;
+    verify_digests_checksum(&expected, alg, bytes.to_vec())?;
+    Ok(Some(StatusCode::CREATED))
+}
+
 pub(super) async fn put_artifact_metadata(
     state: &AppState,
     target: &MavenTarget,
@@ -104,25 +187,34 @@ pub(super) async fn put_artifact_metadata(
 ) -> Result<StatusCode, RegistryError> {
     let limit = if checksum.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
     let bytes = read_limited_body(request, limit).await?;
-    let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
-    let doc = read_hosted_document::<MavenDocument>(
-        state,
-        &target.publisher,
-        &target.registry,
-        &target.key,
-    )
-    .await?
-    .ok_or(RegistryError::NotFound)?;
-    authorize_owner_publish(state, target, &doc)?;
     if let Some(alg) = checksum {
-        let xml = doc.render_artifact_metadata().ok_or(RegistryError::NotFound)?;
-        verify_xml_checksum(&xml, alg, bytes)?;
+        let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
+        let doc = read_hosted_document::<MavenDocument>(
+            state,
+            &target.publisher,
+            &target.registry,
+            &target.key,
+        )
+        .await?
+        .ok_or(RegistryError::NotFound)?;
+        authorize_owner_publish(state, target, &doc)?;
+        let expected = doc.metadata_digests
+            .clone()
+            .or_else(|| {
+                doc.render_artifact_metadata()
+                    .map(|xml| ArtifactDigests::compute_all(xml.as_bytes()))
+            })
+            .ok_or(RegistryError::NotFound)?;
+        verify_digests_checksum(&expected, alg, bytes)?;
         return Ok(StatusCode::CREATED);
     }
     let parsed = parse_artifact_metadata(&bytes).map_err(bad_request)?;
     if parsed.group_id != group_id || parsed.artifact_id != artifact_id {
         return Err(bad_request("maven-metadata.xml coordinates do not match upload path"));
     }
+    let digests = ArtifactDigests::compute_all(&bytes);
+    let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
+    persist_artifact_metadata(state, target, digests).await?;
     Ok(StatusCode::CREATED)
 }
 
@@ -134,6 +226,16 @@ pub(super) async fn put_snapshot_metadata(
 ) -> Result<StatusCode, RegistryError> {
     let limit = if checksum.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
     let bytes = read_limited_body(request, limit).await?;
+    put_snapshot_metadata_bytes(state, target, (group_id, artifact_id, version, checksum), bytes)
+        .await
+}
+
+async fn put_snapshot_metadata_bytes(
+    state: &AppState,
+    target: &MavenTarget,
+    (group_id, artifact_id, version, checksum): (&str, &str, &str, Option<ChecksumAlgorithm>),
+    bytes: Vec<u8>,
+) -> Result<StatusCode, RegistryError> {
     let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
     if let Some(alg) = checksum {
         let doc = read_hosted_document::<MavenDocument>(
@@ -145,30 +247,81 @@ pub(super) async fn put_snapshot_metadata(
         .await?
         .ok_or(RegistryError::NotFound)?;
         authorize_owner_publish(state, target, &doc)?;
-        let xml = doc.render_snapshot_metadata(version).ok_or(RegistryError::NotFound)?;
-        verify_xml_checksum(&xml, alg, bytes)?;
+        let expected = doc.versions
+            .get(version)
+            .and_then(|entry| entry.snapshot.as_ref())
+            .and_then(|snap| snap.uploaded_digests.clone())
+            .or_else(|| {
+                doc.render_snapshot_metadata(version)
+                    .map(|xml| ArtifactDigests::compute_all(xml.as_bytes()))
+            })
+            .ok_or(RegistryError::NotFound)?;
+        verify_digests_checksum(&expected, alg, bytes)?;
         return Ok(StatusCode::CREATED);
     }
-    let parsed = parse_snapshot_metadata(&bytes).map_err(bad_request)?;
+    let uploaded_digests = Some(ArtifactDigests::compute_all(&bytes));
+    let mut parsed = parse_snapshot_metadata(&bytes).map_err(bad_request)?;
     if parsed.group_id != group_id || parsed.artifact_id != artifact_id || parsed.version != version
     {
         return Err(bad_request(
             "snapshot maven-metadata.xml coordinates do not match upload path",
         ));
     }
-    persist_snapshot_metadata(state, target, group_id, artifact_id, version, parsed.snapshot)
+    parsed.snapshot.uploaded_digests = uploaded_digests;
+    persist_snapshot_metadata(state, target, (group_id, artifact_id, version), parsed.snapshot)
         .await?;
     Ok(StatusCode::CREATED)
 }
 
-fn verify_xml_checksum(
-    xml: &str,
+fn verify_digests_checksum(
+    digests: &ArtifactDigests,
     alg: ChecksumAlgorithm,
     bytes: Vec<u8>,
 ) -> Result<(), RegistryError> {
     let text = String::from_utf8(bytes).map_err(|_| bad_request("checksum must be UTF-8"))?;
-    if !ArtifactDigests::compute_all(xml.as_bytes()).verify(alg, &text) {
+    if !digests.verify(alg, &text) {
         return Err(bad_request("metadata checksum mismatch"));
+    }
+    Ok(())
+}
+
+async fn persist_artifact_metadata(
+    state: &AppState,
+    target: &MavenTarget,
+    digests: ArtifactDigests,
+) -> Result<(), RegistryError> {
+    let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
+    let hosted = RegistrySource::Hosted(target.registry.clone());
+    let mut found = false;
+    let outcome = storage.update_hosted_document_with_retry(
+        &target.key,
+        DOCUMENT_WRITE_RETRIES,
+        None,
+        |existing| {
+            let Some(bytes) = existing else {
+                found = false;
+                return Err(RegistryError::NotFound);
+            };
+            found = true;
+            let mut doc = MavenDocument::parse(bytes)?;
+            let ownership = Ownership::Owners(doc.owners());
+            authorize_with_ownership(
+                state,
+                &target.publisher,
+                &hosted,
+                (target.key.as_str(), &ownership),
+                Action::Publish,
+            )?;
+            if doc.metadata_digests.as_ref() == Some(&digests) {
+                return Ok(None);
+            }
+            doc.metadata_digests = Some(digests.clone());
+            Ok(Some(doc.to_bytes()))
+        },
+    )
+    .await?;
+    if !found && matches!(outcome, DocumentUpdate::NotFound) {
+        return Err(RegistryError::NotFound);
     }
     Ok(())
 }
@@ -176,21 +329,22 @@ fn verify_xml_checksum(
 async fn persist_snapshot_metadata(
     state: &AppState,
     target: &MavenTarget,
-    group_id: &str,
-    artifact_id: &str,
-    version: &str,
+    (group_id, artifact_id, version): (&str, &str, &str),
     snapshot: SnapshotMetadata,
 ) -> Result<(), RegistryError> {
     let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
     let hosted = RegistrySource::Hosted(target.registry.clone());
+    let mut found = false;
     let outcome = storage.update_hosted_document_with_retry(
         &target.key,
         DOCUMENT_WRITE_RETRIES,
         None,
         |existing| {
             let Some(bytes) = existing else {
+                found = false;
                 return Err(RegistryError::NotFound);
             };
+            found = true;
             let mut doc = MavenDocument::parse(bytes)?;
             let ownership = Ownership::Owners(doc.owners());
             authorize_with_ownership(
@@ -210,7 +364,7 @@ async fn persist_snapshot_metadata(
         },
     )
     .await?;
-    if matches!(outcome, DocumentUpdate::NotFound) {
+    if !found && matches!(outcome, DocumentUpdate::NotFound) {
         return Err(RegistryError::NotFound);
     }
     Ok(())
@@ -222,36 +376,19 @@ async fn delete_inner(
     registry: Option<&str>,
     path_str: &str,
 ) -> Result<(), RegistryError> {
+    let path = parse_maven_path(path_str).map_err(bad_request)?;
+    let package_name = path.package_name();
     let MavenPath::ArtifactFile {
         version, filename, checksum: None, ..
-    } = parse_maven_path(path_str).map_err(bad_request)?
+    } = path
     else {
         return Err(RegistryError::NotFound);
     };
-    let path = parse_maven_path(path_str).map_err(bad_request)?;
-    let key = CanonicalPackageName::parse(&path.package_name(), ECOSYSTEM)?;
+    let key = CanonicalPackageName::parse(&package_name, ECOSYSTEM)?;
     require_admin(state, identity, "delete", format!("Maven file {version}/{filename}"))?;
     let target = resolve_write_target_for(state, identity, registry, ECOSYSTEM, &key)?;
     let _guard = state.inner.locks.packages.lock(key.as_str()).await;
     let hosted = RegistrySource::Hosted(target.source.clone());
-    let outcome = state.inner.storage
-        .for_hosted(&target.namespace, ECOSYSTEM)
-        .update_hosted_document_with_retry(&key, DOCUMENT_WRITE_RETRIES, None, |existing| {
-            let Some(bytes) = existing else { return Ok(None) };
-            let mut doc = MavenDocument::parse(bytes)?;
-            let Some(entry) = doc.versions.get_mut(&version) else { return Ok(None) };
-            if entry.files.remove(&filename).is_none() {
-                return Ok(None);
-            }
-            if entry.files.is_empty() {
-                doc.versions.remove(&version);
-            }
-            Ok(Some(doc.to_bytes()))
-        })
-        .await?;
-    if matches!(outcome, DocumentUpdate::NotFound) {
-        return Err(RegistryError::NotFound);
-    }
     authorize_package(
         state,
         identity,
@@ -260,5 +397,36 @@ async fn delete_inner(
         Action::Annotate,
         Some(&target.namespace),
     )
-    .await
+    .await?;
+    let outcome = state.inner.storage
+        .for_hosted(&target.namespace, ECOSYSTEM)
+        .update_hosted_document_with_retry(&key, DOCUMENT_WRITE_RETRIES, None, |existing| {
+            remove_version_file(existing, &version, &filename)
+        })
+        .await?;
+    if matches!(outcome, DocumentUpdate::NotFound) {
+        return Err(RegistryError::NotFound);
+    }
+    Ok(())
+}
+
+fn remove_version_file(
+    existing: Option<&[u8]>,
+    version: &str,
+    filename: &str,
+) -> Result<Option<Vec<u8>>, RegistryError> {
+    let Some(bytes) = existing else {
+        return Ok(None);
+    };
+    let mut doc = MavenDocument::parse(bytes)?;
+    let Some(entry) = doc.versions.get_mut(version) else {
+        return Ok(None);
+    };
+    if entry.files.remove(filename).is_none() {
+        return Ok(None);
+    }
+    if entry.files.is_empty() {
+        doc.versions.remove(version);
+    }
+    Ok(Some(doc.to_bytes()))
 }

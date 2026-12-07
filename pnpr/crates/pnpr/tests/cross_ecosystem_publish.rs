@@ -849,4 +849,64 @@ async fn publishes_maven_with_npm_and_cargo_in_one_atomic_batch() {
         .unwrap();
     assert_eq!(got_jar.status(), StatusCode::OK);
     assert_eq!(body_bytes(got_jar.into_body()).await, jar);
+
+    let bad_version = json!({
+        "packages": [{
+            "ecosystem": "maven",
+            "groupId": "com.example",
+            "artifactId": "bad-ver",
+            "version": "",
+            "files": [{ "filename": "bad-ver-.jar", "content": BASE64.encode(jar) }],
+        }],
+    });
+    let bad_ver_resp = app
+        .clone()
+        .oneshot(publish_request("/-/pnpr/v0/publish", &bad_version, Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(bad_ver_resp.status(), StatusCode::BAD_REQUEST);
+
+    let bad_checksum_file = json!({
+        "packages": [{
+            "ecosystem": "maven",
+            "groupId": "com.example",
+            "artifactId": "bad-sum",
+            "version": "1.0.0",
+            "files": [{ "filename": "bad-sum-1.0.0.jar.sha1", "content": BASE64.encode(b"abc") }],
+        }],
+    });
+    let bad_sum_resp = app
+        .clone()
+        .oneshot(publish_request("/-/pnpr/v0/publish", &bad_checksum_file, Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(bad_sum_resp.status(), StatusCode::BAD_REQUEST);
+
+    let conflict_rollback = json!({
+        "packages": [
+            {
+                "ecosystem": "maven",
+                "groupId": "com.example",
+                "artifactId": "rollback-lib",
+                "version": "1.0.0",
+                "files": [{ "filename": "rollback-lib-1.0.0.jar", "content": BASE64.encode(jar) }],
+            },
+            npm_entry("mixed-mvn", "1.0.0", &npm_tgz("mixed-mvn", "1.0.0", b"conflicting-bytes")),
+        ],
+    });
+    let rollback_resp = app
+        .clone()
+        .oneshot(publish_request("/-/pnpr/v0/publish", &conflict_rollback, Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(rollback_resp.status(), StatusCode::CONFLICT);
+    let after_rollback = app
+        .oneshot(
+            Request::get("/maven/com/example/rollback-lib/1.0.0/rollback-lib-1.0.0.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_rollback.status(), StatusCode::NOT_FOUND);
 }

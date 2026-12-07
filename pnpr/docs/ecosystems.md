@@ -268,7 +268,7 @@ repository layout under `/maven/` and `/maven/~<name>/`:
   versions and snapshot metadata can be updated.
 - Package patterns claim either an entire group (`com.example/*`) or exact
   coordinates (`com.example/my-lib`).
-- Package owners are managed under `/maven/owners/<groupId>/<artifactId>`.
+- Package owners are managed under `/maven/-/owners/<groupId>/<artifactId>`.
   Admins can remove a released file with `DELETE`.
 - Upstream proxies cache `maven-metadata.xml` and verify downloaded artifacts
   against upstream SHA sidecar checksums (`.sha1`, `.sha256`, or `.sha512`).

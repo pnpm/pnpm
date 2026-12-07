@@ -146,7 +146,12 @@ impl<'a> Parser<'a> {
         self.pos += name_end;
         let close_offset = self.find_tag_end()?;
         let tag_tail = &self.remaining()[..close_offset];
-        let self_closing = tag_tail.trim_end().ends_with('/');
+        let trimmed_tail = tag_tail.trim_end();
+        let (attr_section, self_closing) = match trimmed_tail.strip_suffix('/') {
+            Some(before_slash) => (before_slash, true),
+            None => (trimmed_tail, false),
+        };
+        validate_start_tag_attributes(attr_section)?;
         self.pos += close_offset + 1;
         Ok((name, self_closing))
     }
@@ -188,6 +193,8 @@ impl<'a> Parser<'a> {
     ) -> Result<(), MavenError> {
         if self.remaining().starts_with("<!--") {
             self.skip_until("-->", "unterminated XML comment".to_owned())
+        } else if self.remaining().starts_with("<?") {
+            self.skip_until("?>", "unterminated processing instruction".to_owned())
         } else if self.remaining().starts_with("<![CDATA[") {
             self.consume_cdata(&mut element.text)
         } else if starts_with_ignore_ascii_case(self.remaining(), "<!DOCTYPE")
@@ -280,6 +287,57 @@ fn decode_numeric_entity(entity: &str) -> Result<char, MavenError> {
     .map_err(|_| MavenError::InvalidXml(format!("invalid character reference &#{digits};")))?;
     char::from_u32(code)
         .ok_or_else(|| MavenError::InvalidXml(format!("invalid Unicode scalar {code}")))
+}
+
+fn validate_start_tag_attributes(attrs: &str) -> Result<(), MavenError> {
+    let mut rest = attrs;
+    loop {
+        let trimmed = rest.trim_start();
+        if trimmed.is_empty() {
+            return Ok(());
+        }
+        if trimmed.len() == rest.len() {
+            return Err(MavenError::InvalidXml(
+                "missing whitespace before XML attribute".to_owned(),
+            ));
+        }
+        let Some((name, after_name)) = split_attr_name(trimmed) else {
+            return Err(MavenError::InvalidXml("invalid XML attribute name".to_owned()));
+        };
+        if name.starts_with(|ch: char| ch.is_ascii_digit() || matches!(ch, '.' | '-')) {
+            return Err(MavenError::InvalidXml("invalid XML attribute name".to_owned()));
+        }
+        let after_eq = after_name
+            .trim_start()
+            .strip_prefix('=')
+            .ok_or_else(|| MavenError::InvalidXml("missing '=' in XML attribute".to_owned()))?
+            .trim_start();
+        rest = skip_quoted_attr_value(after_eq)?;
+    }
+}
+
+fn split_attr_name(input: &str) -> Option<(&str, &str)> {
+    let len = input
+        .find(|ch: char| ch.is_ascii_whitespace() || ch == '=')
+        .unwrap_or(input.len());
+    let name = &input[..len];
+    (!name.is_empty() && !name.contains('<')).then_some((name, &input[len..]))
+}
+
+fn skip_quoted_attr_value(input: &str) -> Result<&str, MavenError> {
+    let mut chars = input.char_indices();
+    let Some((_, quote @ ('"' | '\''))) = chars.next() else {
+        return Err(MavenError::InvalidXml("XML attribute value must be quoted".to_owned()));
+    };
+    for (idx, ch) in chars {
+        if ch == '<' {
+            return Err(MavenError::InvalidXml("'<' is forbidden inside XML attribute".to_owned()));
+        }
+        if ch == quote {
+            return Ok(&input[idx + ch.len_utf8()..]);
+        }
+    }
+    Err(MavenError::InvalidXml("unterminated XML attribute value".to_owned()))
 }
 
 fn starts_with_ignore_ascii_case(haystack: &str, prefix: &str) -> bool {

@@ -12,6 +12,7 @@ pub mod pom;
 pub use checksums::{
     ArtifactDigests,
     ChecksumAlgorithm,
+    DigestHasher,
     parse_checksum_text,
     parse_upstream_integrity,
 };
@@ -158,12 +159,40 @@ impl MavenPath {
     }
 }
 
+/// Maximum length in bytes of the combined `<version>/<filename>` blob key stored in SQL.
+pub const MAX_ARTIFACT_KEY_LEN: usize = 512;
+
 /// Returns `true` when `version` denotes a Maven snapshot version (`*-SNAPSHOT`).
 #[must_use]
 pub fn is_snapshot_version(version: &str) -> bool {
     version
         .strip_suffix("-SNAPSHOT")
         .is_some_and(|prefix| !prefix.is_empty())
+}
+
+/// Returns an alternative [`MavenPath::ArtifactMetadata`] interpretation when
+/// a metadata URL's final package directory happens to end in `-SNAPSHOT`
+/// (which [`parse_maven_path`] treats as [`MavenPath::SnapshotMetadata`] by default).
+#[must_use]
+pub fn parse_artifact_metadata_fallback(raw_path: &str) -> Option<MavenPath> {
+    let trimmed = raw_path.strip_prefix('/').unwrap_or(raw_path);
+    let segments: Vec<&str> = trimmed.split('/').collect();
+    if segments.len() < 4
+        || segments
+            .iter()
+            .any(|segment| !is_safe_segment(segment))
+    {
+        return None;
+    }
+    let last = *segments.last()?;
+    let (base_last, checksum) = split_checksum_suffix(last);
+    if base_last != "maven-metadata.xml" || !is_snapshot_version(segments[segments.len() - 2]) {
+        return None;
+    }
+    let group_segments = &segments[..segments.len() - 2];
+    let artifact_id = segments[segments.len() - 2];
+    let group_id = join_validated_coordinates(group_segments, artifact_id).ok()?;
+    Some(MavenPath::ArtifactMetadata { group_id, artifact_id: artifact_id.to_owned(), checksum })
 }
 
 /// Parses a Maven 2 path relative to the `/maven/` mount into metadata or artifact coordinates.
@@ -194,7 +223,12 @@ pub fn validate_artifact_filename(
     version: &str,
     filename: &str,
 ) -> Result<MavenFileKind, MavenError> {
-    if !is_safe_segment(filename) || filename == "maven-metadata.xml" {
+    validate_version(version)?;
+    if !is_safe_segment(filename)
+        || filename == "maven-metadata.xml"
+        || split_checksum_suffix(filename).1.is_some()
+        || version.len() + 1 + filename.len() > MAX_ARTIFACT_KEY_LEN
+    {
         return Err(MavenError::InvalidFilename(filename.to_owned()));
     }
     let expected_prefix = format!("{artifact_id}-");
@@ -260,6 +294,9 @@ fn parse_artifact_file_path(
     let version = segments[segments.len() - 2];
     let group_id = join_validated_coordinates(group_segments, artifact_id)?;
     validate_version(version)?;
+    if version.len() + 1 + base_filename.len() > MAX_ARTIFACT_KEY_LEN {
+        return Err(MavenError::InvalidFilename(base_filename.to_owned()));
+    }
     Ok(MavenPath::ArtifactFile {
         group_id,
         artifact_id: artifact_id.to_owned(),
@@ -286,7 +323,8 @@ fn join_validated_coordinates(
     Ok(group_id)
 }
 
-fn validate_version(version: &str) -> Result<(), MavenError> {
+/// Validates a Maven version path/metadata segment (`<= 128` safe ASCII characters).
+pub fn validate_version(version: &str) -> Result<(), MavenError> {
     let valid = !version.is_empty()
         && version.len() <= 128
         && !version.starts_with('.')

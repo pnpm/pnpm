@@ -17,6 +17,7 @@ fn local_package_uses_the_serving_path() {
             "maven/org/apache/commons/commons-lang3/maven-metadata.xml",
             "org.apache.commons/commons-lang3",
         ),
+        ("maven/com/lib-SNAPSHOT/maven-metadata.xml", "com/lib-SNAPSHOT"),
         (
             "maven/~internal/com/example/my-lib/1.0.0-SNAPSHOT/maven-metadata.xml.sha1",
             "com.example/my-lib",

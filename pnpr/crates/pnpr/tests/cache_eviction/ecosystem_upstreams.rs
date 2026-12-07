@@ -245,6 +245,18 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
         .expect(1)
         .create_async()
         .await;
+    let maven_sha256_mock = upstream
+        .mock("GET", "/com/example/demo/1.0.0/demo-1.0.0.jar.sha256")
+        .with_status(404)
+        .expect(1)
+        .create_async()
+        .await;
+    let maven_sha512_mock = upstream
+        .mock("GET", "/com/example/demo/1.0.0/demo-1.0.0.jar.sha512")
+        .with_status(404)
+        .expect(1)
+        .create_async()
+        .await;
     let maven_sha1_mock = upstream
         .mock("GET", "/com/example/demo/1.0.0/demo-1.0.0.jar.sha1")
         .with_body(maven_sha1)
@@ -286,6 +298,8 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
     oci_manifest_mock.assert_async().await;
     oci_blob_mock.assert_async().await;
     maven_meta_mock.assert_async().await;
+    maven_sha256_mock.assert_async().await;
+    maven_sha512_mock.assert_async().await;
     maven_sha1_mock.assert_async().await;
     maven_jar_mock.assert_async().await;
 
@@ -299,6 +313,8 @@ async fn cache_gc_and_startup_retain_active_cargo_pypi_and_oci_upstreams_then_pr
         oci_manifest_mock,
         oci_blob_mock,
         maven_meta_mock,
+        maven_sha256_mock,
+        maven_sha512_mock,
         maven_sha1_mock,
         maven_jar_mock,
     ] {

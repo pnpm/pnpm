@@ -35,6 +35,8 @@ pub struct SnapshotMetadata {
     pub local_copy: bool,
     pub last_updated: Option<String>,
     pub snapshot_versions: Vec<SnapshotVersion>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uploaded_digests: Option<crate::ArtifactDigests>,
 }
 
 /// One `<snapshotVersion>` entry inside snapshot `maven-metadata.xml`.
@@ -149,20 +151,12 @@ pub fn render_snapshot_metadata(
     xml
 }
 
-/// Orders Maven version strings using Maven numeric/qualifier segment rules.
+/// Orders Maven version strings using Maven `ComparableVersion` rules.
 #[must_use]
 pub fn compare_maven_versions(left: &str, right: &str) -> Ordering {
-    let left_tokens = tokenize_version(left);
-    let right_tokens = tokenize_version(right);
-    for idx in 0..left_tokens.len().max(right_tokens.len()) {
-        let lhs = left_tokens.get(idx);
-        let rhs = right_tokens.get(idx);
-        let ord = compare_token(lhs, rhs);
-        if ord != Ordering::Equal {
-            return ord;
-        }
-    }
-    left.cmp(right)
+    let left_items = parse_version_items(left);
+    let right_items = parse_version_items(right);
+    compare_item_lists(&left_items, &right_items).then_with(|| left.cmp(right))
 }
 
 fn parse_metadata_root(bytes: &[u8]) -> Result<XmlElement, MavenError> {
@@ -197,7 +191,14 @@ fn parse_snapshot_section(versioning: Option<&XmlElement>) -> SnapshotMetadata {
     let local_copy = optional_text(snapshot_el, "localCopy").is_some_and(|text| text == "true");
     let last_updated = optional_text(versioning, "lastUpdated");
     let snapshot_versions = parse_snapshot_versions(versioning);
-    SnapshotMetadata { timestamp, build_number, local_copy, last_updated, snapshot_versions }
+    SnapshotMetadata {
+        timestamp,
+        build_number,
+        local_copy,
+        last_updated,
+        snapshot_versions,
+        uploaded_digests: None,
+    }
 }
 
 fn parse_snapshot_versions(versioning: Option<&XmlElement>) -> Vec<SnapshotVersion> {
@@ -265,59 +266,152 @@ fn write_snapshot_versions_block(xml: &mut String, versions: &[SnapshotVersion])
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum VersionToken {
-    Numeric(u128),
-    Qualifier(String),
+enum VersionItem {
+    Int(u128),
+    Qualifier(QualifierRank),
+    List(Vec<Self>),
 }
 
-fn tokenize_version(version: &str) -> Vec<VersionToken> {
-    version
-        .split(['.', '-'])
-        .filter(|part| !part.is_empty())
-        .map(|part| match part.parse::<u128>() {
-            Ok(num) => VersionToken::Numeric(num),
-            Err(_) => VersionToken::Qualifier(part.to_ascii_lowercase()),
-        })
-        .collect()
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum QualifierRank {
+    Alpha,
+    Beta,
+    Milestone,
+    Rc,
+    Snapshot,
+    Release,
+    Sp,
+    Custom(String),
 }
 
-fn compare_token(left: Option<&VersionToken>, right: Option<&VersionToken>) -> Ordering {
-    match (left, right) {
-        (None, None) => Ordering::Equal,
-        (Some(VersionToken::Numeric(0)), None) => Ordering::Equal,
-        (None, Some(VersionToken::Numeric(0))) => Ordering::Equal,
-        (Some(VersionToken::Numeric(_)), None) => Ordering::Greater,
-        (None, Some(VersionToken::Numeric(_))) => Ordering::Less,
-        (Some(VersionToken::Qualifier(q)), None) => qualifier_rank(q).cmp(&release_rank()),
-        (None, Some(VersionToken::Qualifier(q))) => release_rank().cmp(&qualifier_rank(q)),
-        (Some(a), Some(b)) => compare_present_tokens(a, b),
+struct VersionParser {
+    stack: Vec<Vec<VersionItem>>,
+    start: usize,
+    is_digit: bool,
+}
+
+impl VersionParser {
+    fn feed(&mut self, version: &str, idx: usize, byte: u8) {
+        if byte == b'.' || byte == b'-' {
+            push_token(&mut self.stack, &version[self.start..idx], (self.is_digit, false));
+            if byte == b'-' {
+                self.stack.push(Vec::new());
+            }
+            self.start = idx + 1;
+            return;
+        }
+        let next_digit = byte.is_ascii_digit();
+        if self.is_digit != next_digit && idx > self.start {
+            push_token(&mut self.stack, &version[self.start..idx], (self.is_digit, next_digit));
+            self.stack.push(Vec::new());
+            self.start = idx;
+        }
+        self.is_digit = next_digit;
     }
 }
 
-fn compare_present_tokens(left: &VersionToken, right: &VersionToken) -> Ordering {
-    match (left, right) {
-        (VersionToken::Numeric(a), VersionToken::Numeric(b)) => a.cmp(b),
-        (VersionToken::Numeric(_), VersionToken::Qualifier(_)) => Ordering::Greater,
-        (VersionToken::Qualifier(_), VersionToken::Numeric(_)) => Ordering::Less,
-        (VersionToken::Qualifier(a), VersionToken::Qualifier(b)) => qualifier_rank(a)
-            .cmp(&qualifier_rank(b))
-            .then_with(|| a.cmp(b)),
+fn parse_version_items(version: &str) -> Vec<VersionItem> {
+    let mut parser = VersionParser { stack: vec![Vec::new()], start: 0, is_digit: false };
+    for (idx, &byte) in version.as_bytes().iter().enumerate() {
+        parser.feed(version, idx, byte);
+    }
+    push_token(&mut parser.stack, &version[parser.start..], (parser.is_digit, false));
+    unwind_version_stack(parser.stack)
+}
+
+fn push_token(
+    stack: &mut [Vec<VersionItem>],
+    token: &str,
+    (is_digit, followed_by_digit): (bool, bool),
+) {
+    let list = stack.last_mut().expect("version stack is never empty");
+    if token.is_empty() {
+        return;
+    }
+    if is_digit {
+        if let Ok(num) = token.parse::<u128>() {
+            list.push(VersionItem::Int(num));
+        } else {
+            list.push(VersionItem::Qualifier(QualifierRank::Custom(token.to_ascii_lowercase())));
+        }
+        return;
+    }
+    let lowered = token.to_ascii_lowercase();
+    list.push(VersionItem::Qualifier(parse_qualifier(&lowered, followed_by_digit)));
+}
+
+fn parse_qualifier(lowered: &str, followed_by_digit: bool) -> QualifierRank {
+    match lowered {
+        "alpha" => QualifierRank::Alpha,
+        "beta" => QualifierRank::Beta,
+        "milestone" => QualifierRank::Milestone,
+        "a" if followed_by_digit => QualifierRank::Alpha,
+        "b" if followed_by_digit => QualifierRank::Beta,
+        "m" if followed_by_digit => QualifierRank::Milestone,
+        "rc" | "cr" => QualifierRank::Rc,
+        "snapshot" => QualifierRank::Snapshot,
+        "" | "ga" | "final" | "release" => QualifierRank::Release,
+        "sp" => QualifierRank::Sp,
+        other => QualifierRank::Custom(other.to_owned()),
     }
 }
 
-const fn release_rank() -> u8 {
-    6
+fn unwind_version_stack(mut stack: Vec<Vec<VersionItem>>) -> Vec<VersionItem> {
+    while stack.len() > 1 {
+        let mut child = stack.pop().expect("len > 1");
+        normalize_items(&mut child);
+        stack
+            .last_mut()
+            .expect("parent exists")
+            .push(VersionItem::List(child));
+    }
+    let mut root = stack.pop().expect("root exists");
+    normalize_items(&mut root);
+    root
 }
 
-fn qualifier_rank(qualifier: &str) -> u8 {
-    match qualifier {
-        "alpha" | "a" => 1,
-        "beta" | "b" => 2,
-        "milestone" | "m" => 3,
-        "rc" | "cr" => 4,
-        "snapshot" => 5,
-        "" | "ga" | "final" | "release" => 6,
-        "sp" => 7,
-        _ => 6,
+fn normalize_items(items: &mut Vec<VersionItem>) {
+    let mut idx = items.len();
+    while idx > 0 {
+        idx -= 1;
+        let is_null = match &items[idx] {
+            VersionItem::Int(0) | VersionItem::Qualifier(QualifierRank::Release) => true,
+            VersionItem::List(children) => children.is_empty(),
+            _ => false,
+        };
+        if is_null {
+            items.remove(idx);
+        } else if !matches!(items[idx], VersionItem::List(_)) {
+            break;
+        }
+    }
+}
+
+fn compare_item_lists(left: &[VersionItem], right: &[VersionItem]) -> Ordering {
+    let release = VersionItem::Qualifier(QualifierRank::Release);
+    for idx in 0..left.len().max(right.len()) {
+        let lhs = left.get(idx).unwrap_or(&release);
+        let rhs = right.get(idx).unwrap_or(&release);
+        let ord = compare_version_items(lhs, rhs);
+        if ord != Ordering::Equal {
+            return ord;
+        }
+    }
+    Ordering::Equal
+}
+
+fn compare_version_items(left: &VersionItem, right: &VersionItem) -> Ordering {
+    match (left, right) {
+        (VersionItem::Int(lhs), VersionItem::Int(rhs)) => lhs.cmp(rhs),
+        (VersionItem::Int(_), _) => Ordering::Greater,
+        (_, VersionItem::Int(_)) => Ordering::Less,
+        (VersionItem::Qualifier(lhs), VersionItem::Qualifier(rhs)) => lhs.cmp(rhs),
+        (VersionItem::List(lhs), VersionItem::List(rhs)) => compare_item_lists(lhs, rhs),
+        (VersionItem::List(lhs), VersionItem::Qualifier(rhs)) => {
+            compare_item_lists(lhs, std::slice::from_ref(&VersionItem::Qualifier(rhs.clone())))
+        }
+        (VersionItem::Qualifier(lhs), VersionItem::List(rhs)) => {
+            compare_item_lists(std::slice::from_ref(&VersionItem::Qualifier(lhs.clone())), rhs)
+        }
     }
 }

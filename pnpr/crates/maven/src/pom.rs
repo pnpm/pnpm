@@ -6,6 +6,9 @@ use crate::{
     },
 };
 use serde::Deserialize;
+use std::collections::BTreeMap;
+
+const MAX_PROPERTY_PASSES: usize = 8;
 
 /// Key fields read from an uploaded POM file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,27 +31,28 @@ pub fn verify_pom_coordinates(
         return Err(MavenError::InvalidPom("POM root element must be <project>".to_owned()));
     }
     let parent = root.child("parent");
-    let group_id = resolve_field(&root, parent, "groupId")?;
-    let artifact_id = root
+    let raw_group_id = resolve_field(&root, parent, "groupId")?;
+    let raw_artifact_id = root
         .child_text("artifactId")
         .filter(|value| !value.is_empty())
         .ok_or_else(|| MavenError::InvalidPom("POM is missing <artifactId>".to_owned()))?;
-    let version = resolve_field(&root, parent, "version")?;
+    let raw_version = resolve_field(&root, parent, "version")?;
 
-    check_match("groupId", group_id, expected_group_id)?;
-    check_match("artifactId", artifact_id, expected_artifact_id)?;
-    check_match("version", version, expected_version)?;
+    let raw_coords = (raw_group_id, raw_artifact_id, raw_version);
+    let props = collect_pom_properties(&root, parent, raw_coords);
+    let group_id = resolve_coordinate("groupId", raw_group_id.to_owned(), &props)?;
+    let artifact_id = resolve_coordinate("artifactId", raw_artifact_id.to_owned(), &props)?;
+    let version = resolve_coordinate("version", raw_version.to_owned(), &props)?;
+
+    check_match("groupId", &group_id, expected_group_id)?;
+    check_match("artifactId", &artifact_id, expected_artifact_id)?;
+    check_match("version", &version, expected_version)?;
 
     let packaging = root
         .child_text("packaging")
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
-    Ok(PomSummary {
-        group_id: group_id.to_owned(),
-        artifact_id: artifact_id.to_owned(),
-        version: version.to_owned(),
-        packaging,
-    })
+    Ok(PomSummary { group_id, artifact_id, version, packaging })
 }
 
 /// Parses a Gradle `.module` metadata file and verifies its `component` coordinates match the upload path.
@@ -110,4 +114,64 @@ fn check_match(field: &str, actual: &str, expected: &str) -> Result<(), MavenErr
         });
     }
     Ok(())
+}
+
+fn collect_pom_properties(
+    root: &XmlElement,
+    parent: Option<&XmlElement>,
+    (raw_group, raw_artifact, raw_version): (&str, &str, &str),
+) -> BTreeMap<String, String> {
+    let mut props = BTreeMap::new();
+    if let Some(properties) = root.child("properties") {
+        for entry in &properties.children {
+            props.insert(entry.local_name().to_owned(), entry.text.trim().to_owned());
+        }
+    }
+    insert_parent_props(&mut props, parent);
+    props.entry("project.groupId".to_owned()).or_insert_with(|| raw_group.to_owned());
+    props.entry("project.artifactId".to_owned()).or_insert_with(|| raw_artifact.to_owned());
+    props.entry("project.version".to_owned()).or_insert_with(|| raw_version.to_owned());
+    props
+}
+
+fn insert_parent_props(props: &mut BTreeMap<String, String>, parent: Option<&XmlElement>) {
+    let Some(parent_elem) = parent else {
+        return;
+    };
+    for field in ["groupId", "artifactId", "version"] {
+        if let Some(value) = parent_elem
+            .child_text(field)
+            .filter(|val| !val.is_empty())
+        {
+            props.insert(format!("project.parent.{field}"), value.to_owned());
+        }
+    }
+}
+
+fn resolve_coordinate(
+    field: &str,
+    mut current: String,
+    props: &BTreeMap<String, String>,
+) -> Result<String, MavenError> {
+    for _ in 0..MAX_PROPERTY_PASSES {
+        let Some(start) = current.find("${") else {
+            return Ok(current);
+        };
+        let Some(rel_end) = current[start + 2..].find('}') else {
+            return Err(MavenError::InvalidPom(format!("POM <{field}> has unterminated property")));
+        };
+        let key = &current[start + 2..start + 2 + rel_end];
+        let Some(replacement) = props.get(key) else {
+            return Err(MavenError::InvalidPom(format!(
+                "POM <{field}> references unresolved property ${{{key}}}",
+            )));
+        };
+        if replacement.contains(&format!("${{{key}}}")) {
+            return Err(MavenError::InvalidPom(format!(
+                "POM <{field}> has cyclic property reference ${{{key}}}",
+            )));
+        }
+        current.replace_range(start..=(start + 2 + rel_end), replacement);
+    }
+    Err(MavenError::InvalidPom(format!("POM <{field}> exceeds property substitution depth limit")))
 }

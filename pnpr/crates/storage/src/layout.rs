@@ -166,10 +166,38 @@ fn npm_package_segments(name: &str) -> Vec<String> {
 fn slash_pair_segments(name: &str) -> Vec<String> {
     match name.split_once('/') {
         Some((prefix, leaf)) if !prefix.is_empty() && !leaf.is_empty() => {
-            vec![format!("{MARKER}{}", encode_segment(prefix)), encode_segment(leaf)]
+            let mut segments = push_bounded_encoded(Vec::new(), &encode_segment(prefix), true);
+            segments = push_bounded_encoded(segments, &encode_segment(leaf), false);
+            segments
         }
         _ => vec![MARKER.to_string(), encode_segment(name)],
     }
+}
+
+fn push_bounded_encoded(mut segments: Vec<String>, encoded: &str, all_marked: bool) -> Vec<String> {
+    const MAX_ENCODED_CHUNK: usize = 200;
+    let mut rest = encoded;
+    while rest.len() > MAX_ENCODED_CHUNK {
+        let split_at = safe_escape_split(rest, MAX_ENCODED_CHUNK);
+        let (head, tail) = rest.split_at(split_at);
+        segments.push(format!("{MARKER}{head}"));
+        rest = tail;
+    }
+    if all_marked {
+        segments.push(format!("{MARKER}{rest}"));
+    } else {
+        segments.push(rest.to_owned());
+    }
+    segments
+}
+
+fn safe_escape_split(encoded: &str, max_len: usize) -> usize {
+    let bytes = encoded.as_bytes();
+    let mut split = max_len.min(bytes.len());
+    while split > 0 && (bytes[split - 1] == ESCAPE || bytes.get(split - 2) == Some(&ESCAPE)) {
+        split -= 1;
+    }
+    split.max(1)
 }
 
 fn oci_package_segments(name: &str) -> Vec<String> {

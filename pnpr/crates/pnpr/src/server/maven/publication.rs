@@ -14,11 +14,12 @@ use crate::server::{
         HostedDocument,
         HostedTarget,
         read_hosted_document,
-        stage_hosted_artifacts,
+        stage_hosted_slot,
     },
     private_no_cache,
     publishing::{
         PublishTarget,
+        cleanup_tmp_slots,
         commit_publishes,
         resolve_publish_target_for,
     },
@@ -36,14 +37,17 @@ use axum::{
         Response,
     },
 };
+use futures_util::StreamExt as _;
 use pnpr_error::RegistryError;
 use pnpr_maven::{
     ArtifactDigests,
+    DigestHasher,
     MavenArtifactFile,
     MavenDocument,
     MavenFileKind,
     MavenPath,
     is_snapshot_version,
+    parse_artifact_metadata_fallback,
     parse_maven_path,
     validate_artifact_filename,
     verify_gradle_module_coordinates,
@@ -51,8 +55,11 @@ use pnpr_maven::{
 };
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
+use pnpr_storage::BlobId;
+use tokio::io::AsyncWriteExt as _;
 
 const CHALLENGE: &str = r#"Basic realm="pnpr""#;
+const MAX_COORDINATE_METADATA_BYTES: usize = 2 * 1024 * 1024;
 
 /// Authorized write target for a hosted Maven publication.
 pub(in crate::server) struct MavenTarget {
@@ -108,12 +115,28 @@ async fn put_inner(
     request: Request,
 ) -> Result<StatusCode, RegistryError> {
     let path = parse_maven_path(path_str).map_err(bad_request)?;
+    let fallback = parse_artifact_metadata_fallback(path_str);
     let key = CanonicalPackageName::parse(&path.package_name(), ECOSYSTEM)?;
     let target = authorize_maven_publish(state, identity, registry, &key).await?;
-    match &path {
+    dispatch_put_path(state, (identity, registry, &target), (&path, fallback.as_ref()), request)
+        .await
+}
+
+async fn dispatch_put_path(
+    state: &AppState,
+    (identity, registry, target): (&Identity, Option<&str>, &MavenTarget),
+    (path, fallback): (&MavenPath, Option<&MavenPath>),
+    request: Request,
+) -> Result<StatusCode, RegistryError> {
+    match path {
         MavenPath::ArtifactMetadata { group_id, artifact_id, checksum } => {
-            let coords = (group_id.as_str(), artifact_id.as_str(), *checksum);
-            management::put_artifact_metadata(state, &target, coords, request).await
+            management::put_artifact_metadata(
+                state,
+                target,
+                (group_id, artifact_id, *checksum),
+                request,
+            )
+            .await
         }
         MavenPath::SnapshotMetadata {
             group_id,
@@ -121,30 +144,86 @@ async fn put_inner(
             version,
             checksum,
         } => {
-            let coords = (group_id.as_str(), artifact_id.as_str(), version.as_str(), *checksum);
-            management::put_snapshot_metadata(state, &target, coords, request).await
-        }
-        MavenPath::ArtifactFile {
-            version,
-            filename,
-            checksum: Some(alg),
-            ..
-        } => {
-            management::put_artifact_checksum(state, &target, version, filename, *alg, request)
-                .await
+            dispatch_snapshot_put(
+                state,
+                (identity, registry, target),
+                ((group_id, artifact_id, version, *checksum), fallback),
+                request,
+            )
+            .await
         }
         MavenPath::ArtifactFile {
             group_id,
             artifact_id,
             version,
             filename,
-            checksum: None,
+            checksum,
         } => {
-            let coords =
-                (group_id.as_str(), artifact_id.as_str(), version.as_str(), filename.as_str());
-            put_artifact_file(state, &target, coords, request).await
+            dispatch_artifact_put(
+                state,
+                target,
+                (group_id, artifact_id, version, filename, *checksum),
+                request,
+            )
+            .await
         }
     }
+}
+
+async fn dispatch_artifact_put(
+    state: &AppState,
+    target: &MavenTarget,
+    (group_id, artifact_id, version, filename, checksum): (
+        &str,
+        &str,
+        &str,
+        &str,
+        Option<pnpr_maven::ChecksumAlgorithm>,
+    ),
+    request: Request,
+) -> Result<StatusCode, RegistryError> {
+    match checksum {
+        Some(alg) => {
+            management::put_artifact_checksum(state, target, version, filename, alg, request).await
+        }
+        None => {
+            put_artifact_file(state, target, (group_id, artifact_id, version, filename), request)
+                .await
+        }
+    }
+}
+
+async fn dispatch_snapshot_put(
+    state: &AppState,
+    (identity, registry, target): (&Identity, Option<&str>, &MavenTarget),
+    ((group_id, artifact_id, version, checksum), fallback): (
+        (&str, &str, &str, Option<pnpr_maven::ChecksumAlgorithm>),
+        Option<&MavenPath>,
+    ),
+    request: Request,
+) -> Result<StatusCode, RegistryError> {
+    if let Some(MavenPath::ArtifactMetadata {
+        group_id: fb_g,
+        artifact_id: fb_a,
+        checksum: fb_c,
+    }) = fallback
+    {
+        return management::put_disambiguated_metadata(
+            state,
+            (identity, registry),
+            (target, (group_id, artifact_id, version, checksum)),
+            (fb_g, fb_a, *fb_c),
+            request,
+        )
+        .await;
+    }
+    management::put_snapshot_metadata(
+        state,
+        target,
+        (group_id, artifact_id, version, checksum),
+        request,
+    )
+    .await
 }
 
 async fn put_artifact_file(
@@ -153,10 +232,63 @@ async fn put_artifact_file(
     (group_id, artifact_id, version, filename): (&str, &str, &str, &str),
     request: Request,
 ) -> Result<StatusCode, RegistryError> {
-    let limit = usize::try_from(state.max_tarball_bytes()).unwrap_or(usize::MAX);
-    let bytes = read_limited_body(request, limit).await?;
-    verify_artifact_payload(group_id, artifact_id, version, filename, &bytes)?;
-    let digests = ArtifactDigests::compute_all(&bytes);
+    let kind = validate_artifact_filename(artifact_id, version, filename).map_err(bad_request)?;
+    let artifact_key = format!("{version}/{filename}");
+    let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
+    let max_bytes = usize::try_from(state.max_tarball_bytes()).unwrap_or(usize::MAX);
+    let (slot, size, digests) = match kind {
+        MavenFileKind::Pom | MavenFileKind::GradleModule => {
+            let bytes =
+                read_limited_body(request, max_bytes.min(MAX_COORDINATE_METADATA_BYTES)).await?;
+            verify_coordinate_kind(kind, (group_id, artifact_id, version), &bytes)?;
+            let digests = ArtifactDigests::compute_all(&bytes);
+            let slot = storage.reserve_hosted_blob(&target.key, &artifact_key).await?;
+            let slot = slot.write_bytes(&bytes).await?;
+            (slot, bytes.len() as u64, digests)
+        }
+        MavenFileKind::Other => {
+            let slot = storage.reserve_hosted_blob(&target.key, &artifact_key).await?;
+            let (size, digests) = stream_to_slot(&slot.tmp_path, request, max_bytes).await?;
+            (slot, size, digests)
+        }
+    };
+    commit_uploaded_slot(
+        state,
+        target,
+        (group_id, artifact_id, version, filename),
+        (slot, size, digests),
+    )
+    .await
+}
+
+async fn stream_to_slot(
+    path: &std::path::Path,
+    request: Request,
+    max_bytes: usize,
+) -> Result<(u64, ArtifactDigests), RegistryError> {
+    let mut file = tokio::fs::File::create(path).await?;
+    let mut hasher = DigestHasher::new();
+    let mut total = 0usize;
+    let mut stream = request.into_body().into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        let bytes = chunk.map_err(|_| bad_request("failed reading upload body"))?;
+        total = total
+            .checked_add(bytes.len())
+            .filter(|sum| *sum <= max_bytes)
+            .ok_or_else(|| bad_request(format!("upload body exceeds {max_bytes} bytes")))?;
+        hasher.update(&bytes);
+        file.write_all(&bytes).await?;
+    }
+    file.flush().await?;
+    Ok((total as u64, hasher.finalize()))
+}
+
+async fn commit_uploaded_slot(
+    state: &AppState,
+    target: &MavenTarget,
+    (group_id, artifact_id, version, filename): (&str, &str, &str, &str),
+    (slot, size, digests): (pnpr_storage::BlobSlot, u64, ArtifactDigests),
+) -> Result<StatusCode, RegistryError> {
     let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
     if let Some(doc) = read_hosted_document::<MavenDocument>(
         state,
@@ -168,6 +300,7 @@ async fn put_artifact_file(
         && let Some(existing) = doc.find_file(version, filename)
         && !is_snapshot_version(version)
     {
+        cleanup_tmp_slots(vec![slot]).await;
         if existing.digests == digests {
             return Ok(StatusCode::CREATED);
         }
@@ -175,26 +308,9 @@ async fn put_artifact_file(
             reason: format!("Maven release artifact {version}/{filename} is immutable"),
         });
     }
-    stage_and_commit_single(
-        state,
-        target,
-        (group_id, artifact_id, version, filename),
-        bytes,
-        digests,
-    )
-    .await?;
-    Ok(StatusCode::CREATED)
-}
-
-async fn stage_and_commit_single(
-    state: &AppState,
-    target: &MavenTarget,
-    (group_id, artifact_id, version, filename): (&str, &str, &str, &str),
-    bytes: Vec<u8>,
-    digests: ArtifactDigests,
-) -> Result<(), RegistryError> {
-    let file_entry =
-        MavenArtifactFile { filename: filename.to_owned(), size: bytes.len() as u64, digests };
+    let blob_id = BlobId::parse(&format!("sha256-{}", digests.sha256))
+        .expect("sha256 digest always builds a valid BlobId");
+    let file_entry = MavenArtifactFile { filename: filename.to_owned(), size, digests };
     let addition = MavenDocument::single_file_addition(
         group_id,
         artifact_id,
@@ -202,22 +318,16 @@ async fn stage_and_commit_single(
         file_entry,
         Some(maven_timestamp_now()),
     );
-    let artifact_key = format!("{version}/{filename}");
     let hosted = HostedTarget {
         namespace: &target.namespace,
         registry: &target.registry,
         publisher: &target.publisher,
     };
-    let staged = stage_hosted_artifacts(
-        state,
-        &hosted,
-        &target.key,
-        &[(artifact_key.as_str(), &bytes)],
-        &|_| Ok(()),
-        addition,
-    )
-    .await?;
-    commit_publishes(state, vec![staged]).await
+    let staged =
+        stage_hosted_slot(state, &hosted, (&target.key, blob_id, slot), &|_| Ok(()), addition)
+            .await?;
+    commit_publishes(state, vec![staged]).await?;
+    Ok(StatusCode::CREATED)
 }
 
 pub(super) fn verify_artifact_payload(
@@ -228,6 +338,14 @@ pub(super) fn verify_artifact_payload(
     bytes: &[u8],
 ) -> Result<(), RegistryError> {
     let kind = validate_artifact_filename(artifact_id, version, filename).map_err(bad_request)?;
+    verify_coordinate_kind(kind, (group_id, artifact_id, version), bytes)
+}
+
+fn verify_coordinate_kind(
+    kind: MavenFileKind,
+    (group_id, artifact_id, version): (&str, &str, &str),
+    bytes: &[u8],
+) -> Result<(), RegistryError> {
     match kind {
         MavenFileKind::Pom => {
             verify_pom_coordinates(bytes, group_id, artifact_id, version).map_err(bad_request)?;

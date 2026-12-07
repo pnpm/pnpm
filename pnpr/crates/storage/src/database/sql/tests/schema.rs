@@ -32,7 +32,7 @@ use std::{
     time::Duration,
 };
 
-pub(super) const PAYLOAD_TABLES: [&str; 13] = [
+pub(super) const PAYLOAD_TABLES: [&str; 11] = [
     "packages",
     "npm_accepted_manifests",
     "npm_release_records",
@@ -40,13 +40,13 @@ pub(super) const PAYLOAD_TABLES: [&str; 13] = [
     "npm_readmes",
     "scim_users",
     "cargo_versions",
-    "maven_versions",
-    "maven_files",
     "pypi_files",
     "oci_manifests",
     "version_notes",
     "publication_notes",
 ];
+
+const MIGRATION_PAYLOAD_TABLES: [&str; 2] = ["maven_versions", "maven_files"];
 
 const V1_TABLES: &str = include_str!("fixtures/v1_tables.sql");
 const V1_POSTGRES_TABLES: &str = include_str!("fixtures/v1_postgres.sql");
@@ -527,7 +527,7 @@ async fn payload_tables_have_rowids(db: Db) {
     let adapter = db.instance_adapter();
     tokio::task::spawn_blocking(move || {
         adapter.read(ReadSource::Replica, &mut |connection| {
-            for table in PAYLOAD_TABLES {
+            for table in PAYLOAD_TABLES.iter().chain(MIGRATION_PAYLOAD_TABLES.iter()) {
                 connection.query(&format!("SELECT rowid FROM {table} LIMIT 1"), params![])?;
             }
             Ok(())

@@ -1,6 +1,6 @@
 use super::{
+    apply_artifact_download_headers,
     apply_head,
-    content_type_for_filename,
     xml_or_checksum_response,
 };
 use crate::server::{
@@ -15,7 +15,8 @@ use crate::server::{
         sha256_hex,
         upstream_for,
     },
-    not_found,
+    package_responses::tarball_response,
+    upstream_tarballs::cached_upstream_tarball,
 };
 use axum::{
     body::Body,
@@ -34,6 +35,7 @@ use pnpr_maven::{
     ChecksumAlgorithm,
     MavenPath,
     parse_artifact_metadata,
+    parse_checksum_text,
     parse_snapshot_metadata,
     parse_upstream_integrity,
 };
@@ -48,10 +50,9 @@ use ssri::Integrity;
 const METADATA_LIMIT: usize = 16 * 1024 * 1024;
 const CHECKSUM_LIMIT: usize = 4096;
 
-/// Order SHA verification sidecars from most universally published in Maven 2
-/// repos (`.sha1`) through modern SHA-256 and SHA-512 fallbacks.
+/// Order SHA verification sidecars from strongest digest to legacy SHA-1.
 const SHA_ALGORITHMS: [ChecksumAlgorithm; 3] =
-    [ChecksumAlgorithm::Sha1, ChecksumAlgorithm::Sha256, ChecksumAlgorithm::Sha512];
+    [ChecksumAlgorithm::Sha256, ChecksumAlgorithm::Sha512, ChecksumAlgorithm::Sha1];
 
 struct UpstreamContext {
     upstream: Upstream,
@@ -61,33 +62,27 @@ struct UpstreamContext {
 
 pub(super) async fn handle_upstream_get(
     state: &AppState,
-    identity: &Identity,
-    source: &RegistrySource,
-    key: &CanonicalPackageName,
+    (identity, source, key): (&Identity, &RegistrySource, &CanonicalPackageName),
     path: &MavenPath,
     headers: &HeaderMap,
     is_head: bool,
-) -> Response {
-    let Ok((upstream, namespace)) = upstream_for(state, identity, source, key) else {
-        return match upstream_for(state, identity, source, key) {
-            Err(err) => err.into_response(),
-            Ok(_) => unreachable!(),
-        };
+) -> Option<Response> {
+    let (upstream, namespace) = match upstream_for(state, identity, source, key) {
+        Ok(resolved) => resolved,
+        Err(RegistryError::NotFound) => return None,
+        Err(err) => return Some(err.into_response()),
     };
     let RegistrySource::Upstream(source_name) = source else {
-        return not_found();
+        return None;
     };
-    let Some(base_url) = state
+    let base_url = state
         .routing()
         .upstreams
         .get(source_name)
-        .map(|cfg| cfg.url.clone())
-    else {
-        return not_found();
-    };
+        .map(|cfg| cfg.url.clone())?;
     let ctx = UpstreamContext { upstream, namespace, base_url };
-    let response = dispatch_upstream(state, &ctx, key, path, headers).await;
-    apply_head(response, is_head)
+    let response = dispatch_upstream(state, &ctx, key, path, (headers, is_head)).await?;
+    Some(apply_head(response, is_head))
 }
 
 async fn dispatch_upstream(
@@ -95,21 +90,24 @@ async fn dispatch_upstream(
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
     path: &MavenPath,
-    headers: &HeaderMap,
-) -> Response {
+    (headers, is_head): (&HeaderMap, bool),
+) -> Option<Response> {
     match path {
         MavenPath::ArtifactMetadata { checksum, .. } => {
-            serve_upstream_metadata(state, ctx, key, path, *checksum, false, headers).await
+            serve_upstream_metadata(state, ctx, key, (path, *checksum, false), headers).await
         }
         MavenPath::SnapshotMetadata { checksum, .. } => {
-            serve_upstream_metadata(state, ctx, key, path, *checksum, true, headers).await
+            serve_upstream_metadata(state, ctx, key, (path, *checksum, true), headers).await
         }
-        MavenPath::ArtifactFile { checksum: Some(_), .. } => {
-            serve_upstream_checksum(state, ctx, key, path, headers).await
+        MavenPath::ArtifactFile { checksum: Some(alg), .. } => {
+            serve_upstream_checksum(state, ctx, key, (path, *alg), headers).await
         }
         MavenPath::ArtifactFile {
             version, filename, checksum: None, ..
-        } => serve_upstream_file(state, ctx, key, path, version, filename, headers).await,
+        } => {
+            serve_upstream_file(state, ctx, key, (path, version, filename), (headers, is_head))
+                .await
+        }
     }
 }
 
@@ -117,15 +115,13 @@ async fn serve_upstream_metadata(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    path: &MavenPath,
-    checksum: Option<ChecksumAlgorithm>,
-    is_snapshot: bool,
+    (path, checksum, is_snapshot): (&MavenPath, Option<ChecksumAlgorithm>, bool),
     headers: &HeaderMap,
-) -> Response {
-    let rel_path = path.upstream_relative_path();
-    if checksum.is_some() {
-        return serve_upstream_checksum(state, ctx, key, path, headers).await;
+) -> Option<Response> {
+    if let Some(alg) = checksum {
+        return serve_upstream_checksum(state, ctx, key, (path, alg), headers).await;
     }
+    let rel_path = path.upstream_relative_path();
     let rel_for_err = rel_path.clone();
     let fetched = load_cached_document(state, ctx, key, &rel_path, METADATA_LIMIT, move |bytes| {
         let parsed = if is_snapshot {
@@ -142,9 +138,9 @@ async fn serve_upstream_metadata(
     })
     .await;
     match fetched {
-        Ok(Some(bytes)) => xml_or_checksum_response(&bytes, None, headers),
-        Ok(None) => not_found(),
-        Err(err) => err.into_response(),
+        Ok(Some(bytes)) => Some(xml_or_checksum_response(&bytes, None, headers)),
+        Ok(None) => None,
+        Err(err) => Some(err.into_response()),
     }
 }
 
@@ -152,14 +148,27 @@ async fn serve_upstream_checksum(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    path: &MavenPath,
+    (path, alg): (&MavenPath, ChecksumAlgorithm),
     headers: &HeaderMap,
-) -> Response {
+) -> Option<Response> {
     let rel_path = path.upstream_relative_path();
-    match load_cached_document(state, ctx, key, &rel_path, CHECKSUM_LIMIT, Ok).await {
-        Ok(Some(bytes)) => text_bytes_response(bytes, "text/plain; charset=utf-8", headers),
-        Ok(None) => not_found(),
-        Err(err) => err.into_response(),
+    let rel_for_err = rel_path.clone();
+    let fetched = load_cached_document(state, ctx, key, &rel_path, CHECKSUM_LIMIT, move |bytes| {
+        let text = String::from_utf8_lossy(&bytes);
+        if parse_checksum_text(&text, alg).is_some() {
+            Ok(bytes)
+        } else {
+            Err(RegistryError::UpstreamResponse {
+                url: rel_for_err,
+                reason: format!("malformed {} checksum from upstream", alg.extension()),
+            })
+        }
+    })
+    .await;
+    match fetched {
+        Ok(Some(bytes)) => Some(text_bytes_response(bytes, "text/plain; charset=utf-8", headers)),
+        Ok(None) => None,
+        Err(err) => Some(err.into_response()),
     }
 }
 
@@ -167,36 +176,58 @@ async fn serve_upstream_file(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
-    path: &MavenPath,
-    version: &str,
-    filename: &str,
-    headers: &HeaderMap,
-) -> Response {
+    (path, version, filename): (&MavenPath, &str, &str),
+    (headers, is_head): (&HeaderMap, bool),
+) -> Option<Response> {
     let rel_path = path.upstream_relative_path();
     let artifact_url =
         format!("{}/{}", ctx.base_url.trim_end_matches('/'), rel_path.trim_start_matches('/'));
     let integrity = match resolve_upstream_sha(state, ctx, key, &rel_path).await {
         Ok(Some(integrity)) => integrity,
         Ok(None) => return handle_missing_sha(&ctx.upstream, &artifact_url, &rel_path).await,
-        Err(err) => return err.into_response(),
+        Err(err) => return Some(err.into_response()),
     };
     let etag = format!(r#""{integrity}""#);
     if is_not_modified(headers, &etag, None) {
-        return not_modified_response(&etag);
+        return Some(not_modified_response(&etag));
     }
     let artifact_key = format!("{version}/{filename}");
-    let mut response = serve_upstream_artifact(
-        state,
-        &ctx.upstream,
-        &ctx.namespace,
-        key,
-        &artifact_key,
-        &artifact_url,
-        &integrity,
-    )
-    .await;
-    attach_artifact_headers(&mut response, filename, &etag);
-    response
+    let mut response = if is_head {
+        serve_upstream_file_head(state, ctx, key, (&artifact_key, &artifact_url, &integrity)).await?
+    } else {
+        serve_upstream_artifact(
+            state,
+            &ctx.upstream,
+            &ctx.namespace,
+            key,
+            &artifact_key,
+            &artifact_url,
+            &integrity,
+        )
+        .await
+    };
+    apply_artifact_download_headers(&mut response, filename, &etag);
+    Some(response)
+}
+
+async fn serve_upstream_file_head(
+    state: &AppState,
+    ctx: &UpstreamContext,
+    key: &CanonicalPackageName,
+    (artifact_key, artifact_url, integrity): (&str, &str, &Integrity),
+) -> Option<Response> {
+    let cache_ns =
+        UpstreamCacheSubtree::Artifact(integrity.to_string().as_bytes()).within(&ctx.namespace);
+    if ctx.upstream.caches()
+        && let Some(response) = cached_upstream_tarball(state, &cache_ns, key, artifact_key).await
+    {
+        return Some(response);
+    }
+    match ctx.upstream.fetch_artifact_response(artifact_url).await {
+        Ok(FetchOutcome::NotFound) => None,
+        Ok(FetchOutcome::Ok(_response)) => Some(tarball_response(Body::empty(), None)),
+        Err(err) => Some(err.into_response()),
+    }
 }
 
 fn not_modified_response(etag: &str) -> Response {
@@ -207,31 +238,66 @@ fn not_modified_response(etag: &str) -> Response {
         .expect("static-shape response always builds")
 }
 
-fn attach_artifact_headers(response: &mut Response, filename: &str, etag: &str) {
-    if !response.status().is_success() {
-        return;
-    }
-    response
-        .headers_mut()
-        .insert(
-            header::CONTENT_TYPE,
-            header::HeaderValue::from_static(content_type_for_filename(filename)),
-        );
-    if let Ok(value) = header::HeaderValue::from_str(etag) {
-        response.headers_mut().insert(header::ETAG, value);
-    }
-}
-
 async fn resolve_upstream_sha(
     state: &AppState,
     ctx: &UpstreamContext,
     key: &CanonicalPackageName,
     artifact_rel_path: &str,
 ) -> Result<Option<Integrity>, RegistryError> {
+    if let Some(cached) = read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await? {
+        return Ok(Some(cached));
+    }
+    let mut last_err = None;
+    for alg in SHA_ALGORITHMS {
+        match fetch_verified_sha(state, ctx, key, (artifact_rel_path, alg)).await {
+            Ok(Some(integrity)) => return Ok(Some(integrity)),
+            Ok(None) => {}
+            Err(err) => last_err = Some(err),
+        }
+    }
+    if let Some(err) = last_err {
+        return Err(err);
+    }
+    Ok(None)
+}
+
+async fn fetch_verified_sha(
+    state: &AppState,
+    ctx: &UpstreamContext,
+    key: &CanonicalPackageName,
+    (artifact_rel_path, alg): (&str, ChecksumAlgorithm),
+) -> Result<Option<Integrity>, RegistryError> {
+    let sidecar_path = format!("{artifact_rel_path}.{}", alg.extension());
+    let sidecar_for_err = sidecar_path.clone();
+    let Some(bytes) =
+        load_cached_document(state, ctx, key, &sidecar_path, CHECKSUM_LIMIT, move |bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            parse_upstream_integrity(&text, alg)
+                .map(|_| bytes)
+                .ok_or_else(|| RegistryError::UpstreamResponse {
+                    url: sidecar_for_err,
+                    reason: format!("malformed {} checksum from upstream", alg.extension()),
+                })
+        })
+        .await?
+    else {
+        return Ok(None);
+    };
+    Ok(parse_upstream_integrity(&String::from_utf8_lossy(&bytes), alg))
+}
+
+async fn read_cached_upstream_sha(
+    state: &AppState,
+    ctx: &UpstreamContext,
+    key: &CanonicalPackageName,
+    artifact_rel_path: &str,
+) -> Result<Option<Integrity>, RegistryError> {
+    let ttl = ctx.upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     for alg in SHA_ALGORITHMS {
         let sidecar_path = format!("{artifact_rel_path}.{}", alg.extension());
-        let Some(bytes) =
-            load_cached_document(state, ctx, key, &sidecar_path, CHECKSUM_LIMIT, Ok).await?
+        let cache_ns =
+            UpstreamCacheSubtree::Metadata(sidecar_path.as_bytes()).within(&ctx.namespace);
+        let Some(bytes) = state.inner.storage.read_upstream_document(&cache_ns, key, ttl).await?
         else {
             continue;
         };
@@ -239,23 +305,25 @@ async fn resolve_upstream_sha(
         if let Some(integrity) = parse_upstream_integrity(&text, alg) {
             return Ok(Some(integrity));
         }
-        return Err(RegistryError::UpstreamResponse {
-            url: sidecar_path,
-            reason: format!("malformed {} checksum from upstream", alg.extension()),
-        });
     }
     Ok(None)
 }
 
-async fn handle_missing_sha(upstream: &Upstream, artifact_url: &str, rel_path: &str) -> Response {
+async fn handle_missing_sha(
+    upstream: &Upstream,
+    artifact_url: &str,
+    rel_path: &str,
+) -> Option<Response> {
     match upstream.fetch_artifact_response(artifact_url).await {
-        Ok(FetchOutcome::NotFound) => not_found(),
-        Ok(FetchOutcome::Ok(_response)) => RegistryError::UpstreamResponse {
-            url: rel_path.to_owned(),
-            reason: "upstream Maven artifact has no SHA checksum sidecar".to_owned(),
-        }
-        .into_response(),
-        Err(err) => err.into_response(),
+        Ok(FetchOutcome::NotFound) => None,
+        Ok(FetchOutcome::Ok(_response)) => Some(
+            RegistryError::UpstreamResponse {
+                url: rel_path.to_owned(),
+                reason: "upstream Maven artifact has no SHA checksum sidecar".to_owned(),
+            }
+            .into_response(),
+        ),
+        Err(err) => Some(err.into_response()),
     }
 }
 

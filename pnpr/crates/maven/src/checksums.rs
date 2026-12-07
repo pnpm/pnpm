@@ -88,11 +88,9 @@ impl ArtifactDigests {
     /// Computes all four Maven sidecar digests for a complete artifact payload.
     #[must_use]
     pub fn compute_all(bytes: &[u8]) -> Self {
-        let sha256 = lower_hex(&Sha256::digest(bytes));
-        let sha512 = lower_hex(&Sha512::digest(bytes));
-        let sha1 = sha1_hex(bytes);
-        let md5 = crate::md5::hex_digest(bytes);
-        Self { md5: Some(md5), sha1: Some(sha1), sha256, sha512: Some(sha512) }
+        let mut hasher = DigestHasher::new();
+        hasher.update(bytes);
+        hasher.finalize()
     }
 
     /// Returns the stored lowercase hex digest for `algorithm`, if available.
@@ -119,6 +117,52 @@ impl ArtifactDigests {
     }
 }
 
+/// Streaming multi-algorithm digest builder for Maven artifacts.
+pub struct DigestHasher {
+    md5: crate::md5::Md5Hasher,
+    sha1: IntegrityOpts,
+    sha256: Sha256,
+    sha512: Sha512,
+}
+
+impl Default for DigestHasher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DigestHasher {
+    /// Creates an empty incremental hasher for MD5, SHA-1, SHA-256, and SHA-512.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            md5: crate::md5::Md5Hasher::new(),
+            sha1: IntegrityOpts::new().algorithm(Algorithm::Sha1),
+            sha256: Sha256::new(),
+            sha512: Sha512::new(),
+        }
+    }
+
+    /// Feeds the next chunk of artifact bytes into all four hashers.
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.md5.update(bytes);
+        self.sha1.input(bytes);
+        self.sha256.update(bytes);
+        self.sha512.update(bytes);
+    }
+
+    /// Finalizes all four digests into an [`ArtifactDigests`].
+    #[must_use]
+    pub fn finalize(self) -> ArtifactDigests {
+        let md5 = lower_hex(&self.md5.finalize());
+        let sha1_encoded = &self.sha1.result().hashes[0].digest;
+        let sha1 = lower_hex(&STANDARD.decode(sha1_encoded).unwrap_or_default());
+        let sha256 = lower_hex(&self.sha256.finalize());
+        let sha512 = lower_hex(&self.sha512.finalize());
+        ArtifactDigests { md5: Some(md5), sha1: Some(sha1), sha256, sha512: Some(sha512) }
+    }
+}
+
 /// Extracts a normalized lowercase hex digest from Maven checksum file text.
 ///
 /// Accepts bare hex strings, GNU coreutils `<hex>  <filename>` lines, and
@@ -127,15 +171,19 @@ impl ArtifactDigests {
 pub fn parse_checksum_text(text: &str, algorithm: ChecksumAlgorithm) -> Option<String> {
     let trimmed = text.trim();
     let expected_len = algorithm.expected_hex_len();
-    let candidate = if let Some((_, after_eq)) = trimmed.split_once('=') {
+    let first = trimmed.split_whitespace().next()?;
+    let candidate = if is_hex_digest(first, expected_len) {
+        first
+    } else if let Some((_, after_eq)) = trimmed.rsplit_once('=') {
         after_eq.trim()
     } else {
-        trimmed.split_whitespace().next()?
-    };
-    if candidate.len() != expected_len || !candidate.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
-    }
-    Some(candidate.to_ascii_lowercase())
+    };
+    is_hex_digest(candidate, expected_len).then(|| candidate.to_ascii_lowercase())
+}
+
+fn is_hex_digest(candidate: &str, expected_len: usize) -> bool {
+    candidate.len() == expected_len && candidate.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Converts a Maven `.sha1`/`.sha256`/`.sha512` checksum body into an `ssri::Integrity`.
@@ -144,16 +192,6 @@ pub fn parse_upstream_integrity(text: &str, algorithm: ChecksumAlgorithm) -> Opt
     let ssri_alg = algorithm.ssri_algorithm()?;
     let hex = parse_checksum_text(text, algorithm)?;
     Integrity::from_hex(&hex, ssri_alg).ok()
-}
-
-fn sha1_hex(bytes: &[u8]) -> String {
-    let integrity = IntegrityOpts::new()
-        .algorithm(Algorithm::Sha1)
-        .chain(bytes)
-        .result();
-    let encoded = &integrity.hashes[0].digest;
-    let raw = STANDARD.decode(encoded).unwrap_or_default();
-    lower_hex(&raw)
 }
 
 fn lower_hex(bytes: &[u8]) -> String {

@@ -27,6 +27,7 @@ use pnpr_maven::{
     MavenArtifactFile,
     MavenDocument,
     is_snapshot_version,
+    validate_version,
 };
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
@@ -56,6 +57,7 @@ impl MavenPublication {
         if files.is_empty() {
             return Err(bad_request("Maven publish entry must list at least one file"));
         }
+        validate_version(&version).map_err(bad_request)?;
         let Some((group_id, artifact_id)) = target.key.as_str().split_once('/') else {
             return Err(bad_request("invalid Maven coordinates"));
         };

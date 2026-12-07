@@ -32,37 +32,72 @@ const TABLE: [u32; 64] = [
     0xf753_7e82, 0xbd3a_f235, 0x2ad7_d2bb, 0xeb86_d391,
 ];
 
-pub(crate) fn hex_digest(data: &[u8]) -> String {
-    let raw = digest(data);
-    let mut out = String::with_capacity(32);
-    for byte in raw {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+pub(crate) struct Md5Hasher {
+    state: [u32; 4],
+    block: [u8; 64],
+    buffered: usize,
+    total_bytes: u64,
 }
 
-pub(crate) fn digest(data: &[u8]) -> [u8; 16] {
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut padded = data.to_vec();
-    padded.push(0x80);
-    while padded.len() % 64 != 56 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_len.to_le_bytes());
-
-    let mut state = [0x6745_2301_u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
-    let (blocks, _) = padded.as_chunks::<64>();
-    for block in blocks {
-        compress_block(&mut state, block);
+impl Md5Hasher {
+    pub(crate) const fn new() -> Self {
+        Self {
+            state: [0x6745_2301_u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476],
+            block: [0_u8; 64],
+            buffered: 0,
+            total_bytes: 0,
+        }
     }
 
-    let mut out = [0_u8; 16];
-    let (out_words, _) = out.as_chunks_mut::<4>();
-    for (chunk, word) in out_words.iter_mut().zip(state) {
-        *chunk = word.to_le_bytes();
+    pub(crate) fn update(&mut self, mut input: &[u8]) {
+        self.total_bytes = self.total_bytes.wrapping_add(input.len() as u64);
+        if self.buffered > 0 {
+            let needed = 64 - self.buffered;
+            let take = input.len().min(needed);
+            self.block[self.buffered..self.buffered + take].copy_from_slice(&input[..take]);
+            self.buffered += take;
+            input = &input[take..];
+            if self.buffered == 64 {
+                let full_block = self.block;
+                compress_block(&mut self.state, &full_block);
+                self.buffered = 0;
+            }
+        }
+        let (chunks, remainder) = input.as_chunks::<64>();
+        for chunk in chunks {
+            compress_block(&mut self.state, chunk);
+        }
+        if !remainder.is_empty() {
+            self.block[..remainder.len()].copy_from_slice(remainder);
+            self.buffered = remainder.len();
+        }
     }
-    out
+
+    pub(crate) fn finalize(mut self) -> [u8; 16] {
+        let bit_len = self.total_bytes.wrapping_mul(8);
+        self.block[self.buffered] = 0x80;
+        let zero_start = self.buffered + 1;
+        if zero_start > 56 {
+            self.block[zero_start..64].fill(0);
+            compress_block(&mut self.state, &self.block);
+            self.block[..56].fill(0);
+        } else {
+            self.block[zero_start..56].fill(0);
+        }
+        self.block[56..64].copy_from_slice(&bit_len.to_le_bytes());
+        compress_block(&mut self.state, &self.block);
+
+        let mut out = [0_u8; 16];
+        for (chunk, word) in out
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(self.state)
+        {
+            *chunk = word.to_le_bytes();
+        }
+        out
+    }
 }
 
 fn compress_block(state: &mut [u32; 4], block: &[u8; 64]) {
