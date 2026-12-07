@@ -662,30 +662,9 @@ For URL-scoped environment credentials, an explicit `registry.npmjs.org` entry t
 
 This setting may also be defined in the [global configuration file](../configuring.md#global-configuration) (`config.yaml`), which is useful for registries that should apply to every project on the machine rather than to a single repository. Ecosystem indexes, routes (`scopes` and `prefix`), and `networkConcurrency` are read from there; `serverType` and `supportsTimeField` shape the lockfile, so they are read only from `pnpm-workspace.yaml`. See [where the setting may live](../registries.md#where-the-setting-may-live).
 
-### namedRegistries
+### Named registries {#namedregistries}
 
-* Default: **undefined**
-* Type: **Record&lt;string, string&gt;**
-
-:::note
-
-Deprecated: declare a `prefix` in [`registries`](#registries) instead. See the [Registries](../registries.md) page. `namedRegistries` is still read, but only for prefixes that `registries` does not declare; when both settings declare prefixes, pnpm warns. Everything below about aliases (the built-in ones, reserved names, and the lockfile keys) applies to `prefix`-declared aliases the same way.
-
-:::
-
-Defines named registry aliases that can be used as a prefix when installing packages, in the style of [vlt's named-registry aliases](https://docs.vlt.sh/cli/registries). For example, with the following configuration:
-
-```yaml title="pnpm-workspace.yaml"
-namedRegistries:
-  gh: https://npm.pkg.github.example.com/
-  work: https://npm.work.example.com/
-```
-
-`pnpm add work:@corp/lib@^2.0.0` resolves `@corp/lib@^2.0.0` against `https://npm.work.example.com/`.
-
-Authentication is picked up from the existing per-URL `.npmrc` entries (e.g. `//npm.pkg.github.com/:_authToken=...`), so no separate auth mechanism is required.
-
-This setting may also be defined in the [global configuration file](../configuring.md#global-configuration) (`config.yaml`), so an alias like `work:` can be shared across every project on the machine.
+A registry that declares a [`prefix`](../registries.md#prefix) in [`registries`](#registries) is a named registry: a dependency spelled `<prefix>:<range>` resolves from it. The rules below apply to every prefix.
 
 #### Built-in aliases
 
@@ -696,12 +675,14 @@ Two aliases work without any configuration:
 | `gh:`    | `https://npm.pkg.github.com/` | The [GitHub Packages npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry). |
 | `npmjs:` | `https://registry.npmjs.org/` | The public npm registry.                                                                                                                      |
 
-Entries you define under `namedRegistries` are merged on top of these, so either one can be overridden. GitHub Enterprise Server users point `gh` at their own host, and an organization that mirrors or proxies npmjs should point `npmjs` at the mirror:
+Declaring one of these prefixes on your own URL overrides it. GitHub Enterprise Server users point `gh` at their own host, and an organization that mirrors or proxies npmjs should point `npmjs` at the mirror:
 
 ```yaml title="pnpm-workspace.yaml"
-namedRegistries:
-  gh: https://npm.pkg.github.example.com/
-  npmjs: https://npm.internal.example.com/
+registries:
+  https://npm.pkg.github.example.com/:
+    prefix: gh
+  https://npm.internal.example.com/:
+    prefix: npmjs
 ```
 
 `npmjs:` pins a dependency to the public registry even when the default [`registry`](#registries) points somewhere else, such as an internal proxy:
@@ -734,13 +715,13 @@ packages:
 
 Keyed by `name@version` alone, the same name and version served by two registries would collapse onto a single entry, and whichever resolved first would decide the tarball that every consumer got. That is a package-substitution risk: a package you expect from your private registry could be installed from another registry that publishes the same name and version, with nothing in the lockfile to reveal it. Registry-qualified keys give each registry its own entry and pin which one a dependency came from.
 
-The lockfile format version is unchanged, and qualified keys appear only for packages resolved from a named registry, including the built-in `gh:` and `npmjs:` aliases, which need no `namedRegistries` entry. Most packages from the default registry keep plain keys, as described below. A project that declares no prefix and installs nothing through an alias sees no difference, and older pnpm versions keep reading the file.
+The lockfile format version is unchanged, and qualified keys appear only for packages resolved from a named registry, including the built-in `gh:` and `npmjs:` aliases, which need no declaration. Most packages from the default registry keep plain keys, as described below. A project that declares no prefix and installs nothing through an alias sees no difference, and older pnpm versions keep reading the file.
 
-The key names the registry a package resolved from, not the way its dependency was written. A registry that declares a prefix, through `prefix` in [`registries`](#registries) or through `namedRegistries`, keys every package resolved from it with that prefix: one written as `work:^1.0.0` and one written as a plain range whose scope `registries` routes to that URL. A plain range and a prefixed specifier that reach one registry therefore share one `packages:` entry and one copy in `node_modules/.pnpm`, so a published package that depends on `@work/util` by a plain range shares the copy your project installs through `work:`. The built-in `gh:` and `npmjs:` aliases qualify only the specifiers that spell them, unless you declare that prefix yourself. The same name and version served by two registries still get two entries.
+The key names the registry a package resolved from, not the way its dependency was written. A registry other than the default that declares a `prefix` in [`registries`](#registries) keys every package resolved from it with that prefix: one written as `work:^1.0.0` and one written as a plain range whose scope `registries` routes to that URL. A plain range and a prefixed specifier that reach one registry therefore share one `packages:` entry and one copy in `node_modules/.pnpm`, so a published package that depends on `@work/util` by a plain range shares the copy your project installs through `work:`. The built-in `gh:` and `npmjs:` aliases qualify only the specifiers that spell them, unless you declare that prefix yourself. The same name and version served by two registries still get two entries.
 
 Packages from the default registry, the one the `registry` setting names, keep plain keys. That includes packages installed through a prefix that points at the default registry, such as `npmjs` pointed at the npm mirror your `registry` setting uses. A plain range and such a prefixed specifier share the plain entry. The exception is a package whose scope `registries` routes to another registry: `npmjs:@work/util` is keyed `@work/util@npmjs:<version>` when `@work` routes elsewhere.
 
-When several prefixes declare one registry, its packages are keyed by the lexicographically smallest prefix, so `work:^1.0.0` and `zeta:^1.0.0` pointing at one URL record `foo@work:1.0.0`. The specifier in `package.json` is left as written.
+When a registry other than the default declares several prefixes, its packages are keyed by the lexicographically smallest one, so with `prefix: [work, zeta]` both `work:^1.0.0` and `zeta:^1.0.0` record `foo@work:1.0.0`. The specifier in `package.json` is left as written.
 
 :::caution
 
@@ -756,7 +737,7 @@ There is no setting to keep the old behavior. The old shape is the vulnerability
 
 A plain key records no registry, so pnpm remembers in the workspace state (`node_modules/.pnpm-workspace-state-v1.json`) which registry each scope routed to when it last resolved the lockfile. When you route a scope to another registry, the next `pnpm install` resolves that scope's packages and their dependencies again from the new registry, at the locked versions it serves, and picks another version in range for a locked version it does not serve. A frozen install keeps installing the lockfile as recorded. Without that record, as in a fresh clone, pnpm reads the plain keys as resolved from the registries configured now. Only scope routes are tracked this way: changing the default registry, which is routinely a switch between mirrors, does not resolve anything again.
 
-Every non-built-in alias that the lockfile references must stay declared, through `prefix` in [`registries`](#registries) or through `namedRegistries`. Reading an entry whose alias is gone fails with `ERR_PNPM_MISSING_NAMED_REGISTRY` rather than falling back to the default registry, since that would fetch a different package. Renaming an alias re-resolves the packages that used it.
+Every non-built-in alias that the lockfile references must stay declared in the `prefix` of a [`registries`](#registries) entry. Reading an entry whose alias is gone fails with `ERR_PNPM_MISSING_NAMED_REGISTRY` rather than falling back to the default registry, since that would fetch a different package. Renaming an alias re-resolves the packages that used it.
 
 Tarball URLs that follow the standard registry layout are not written to the lockfile for named-registry packages; they are recomputed from the alias's declared URL on demand.
 

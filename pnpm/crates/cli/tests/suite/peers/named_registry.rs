@@ -30,7 +30,7 @@ fn assert_named_registry_peer(wanted: &str, linked: bool) {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     fs::write(workspace.join("package.json"), r#"{"name":"app"}"#).unwrap();
     let config =
-        "namedRegistries:\n  work: https://npm.example.com/\nstrictPeerDependencies: true\n";
+        "registries:\n  https://npm.example.com/: { prefix: work }\nstrictPeerDependencies: true\n";
     fs::write(workspace.join("pnpm-workspace.yaml"), config).unwrap();
     let sdk_ref = if linked { "link:sdk" } else { "work:0.6.6(@work/adapter@work:5.1.7)" };
     fs::create_dir_all(workspace.join("sdk")).unwrap();

@@ -33,7 +33,7 @@ If you scan `pnpm-lock.yaml` with a vulnerability scanner or an SBOM generator, 
 
 ## Pin dependencies to the registry they come from
 
-If you install from more than one registry, use [namedRegistries] aliases for the packages that must come from a specific one. pnpm records those packages in the lockfile under registry-qualified keys (`<name>@<registryName>:<version>`), so a package cannot be quietly substituted by another registry that publishes the same name and version. See [Named registries in the lockfile]. Packages installed without an alias are resolved through the default [registries] configuration as before.
+If you install from more than one registry, declare a [prefix] for each registry other than the default and use it for the packages that must come from that registry. pnpm records those packages in the lockfile under registry-qualified keys (`<name>@<registryName>:<version>`), so a package cannot be quietly substituted by another registry that publishes the same name and version. See [Named registries in the lockfile]. Packages installed without an alias are resolved through the default [registries] configuration as before.
 
 [Socket]: https://socket.dev/
 [Snyk]: https://snyk.io
@@ -49,6 +49,6 @@ If you install from more than one registry, use [namedRegistries] aliases for th
 [blockExoticSubdeps]: settings/dependency-resolution.md#blockexoticsubdeps
 [strictDepBuilds]: settings/build.md#strictdepbuilds
 [trustPolicyIgnoreAfter]: settings/dependency-resolution.md#trustpolicyignoreafter
-[namedRegistries]: settings/dependency-resolution.md#namedregistries
+[prefix]: registries.md#prefix
 [registries]: settings/dependency-resolution.md#registries
 [Named registries in the lockfile]: settings/dependency-resolution.md#named-registries-in-the-lockfile

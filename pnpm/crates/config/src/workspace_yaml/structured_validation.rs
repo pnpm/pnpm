@@ -68,7 +68,6 @@ pub fn validate_structured_setting(
         | "catalog"
         | "remoteSideEffectsCache"
         | "remoteCache"
-        | "namedRegistries"
         | "nodeDownloadMirrors"
         | "registries" => {
             require_object(value)?;

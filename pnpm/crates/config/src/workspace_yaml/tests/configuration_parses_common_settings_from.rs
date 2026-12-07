@@ -297,9 +297,9 @@ registry: https://${WORK_HOST}/npm/
 httpsProxy: http://${WORK_HOST}:8080/
 httpProxy: http://${WORK_HOST}:8081/
 noProxy: ${WORK_HOST}
-namedRegistries:
-  stable: https://registry.example.com/npm/
-  work: https://${WORK_HOST}/work/
+registries:
+  https://registry.example.com/npm/: { prefix: stable }
+  https://${WORK_HOST}/work/: { prefix: work }
 ";
     let mut settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     settings.substitute_env_trusted::<EnvWithHost>().unwrap();

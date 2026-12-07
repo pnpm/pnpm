@@ -222,7 +222,7 @@ pub enum UpdateError {
         error: pnpm_resolving_resolver_base::ResolveError,
     },
 
-    /// A `named-registries` alias is misconfigured.
+    /// A declared registry prefix is misconfigured.
     #[diagnostic(transparent)]
     InvalidNamedRegistry(#[error(source)] pnpm_resolving_npm_resolver::MergeNamedRegistriesError),
 

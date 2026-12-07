@@ -84,8 +84,7 @@ impl DeclaredIndexes {
 fn npm_only_field(declaration: &RegistryDeclaration) -> Option<&'static str> {
     [
         ("scopes", declaration.scopes.is_some()),
-        ("prefix", declaration.prefixes.prefix.is_some()),
-        ("aliases", !declaration.prefixes.aliases.is_empty()),
+        ("prefix", !declaration.prefixes.is_empty()),
         ("serverType", declaration.server_type.is_some()),
         ("supportsTimeField", declaration.supports_time_field.is_some()),
     ]
@@ -187,19 +186,4 @@ pub fn take_roles_from_earlier_layers(
         !declared_as_index.contains(normalize_registry_url(registry).as_ref())
     });
     registry_options_by_url.retain(|registry, _| !declared_as_index.contains(registry.as_str()));
-}
-
-/// Whether `registry` is an index of an ecosystem other than npm, comparing
-/// the normalized URL because a declaration's key is normalized and a
-/// `namedRegistries` alias is kept as written.
-#[must_use]
-pub fn serves_another_ecosystem(
-    indexes_by_ecosystem: &BTreeMap<Ecosystem, Vec<EcosystemIndex>>,
-    registry: &str,
-) -> bool {
-    let normalized = normalize_registry_url(registry);
-    indexes_by_ecosystem
-        .values()
-        .flatten()
-        .any(|index| index.url == normalized)
 }

@@ -65,7 +65,7 @@ fn config_file_keys() {
     assert!(is_config_file_key("registry"));
     // structured YAML settings without scalar CLI types
     assert!(is_config_file_key("registries"));
-    assert!(is_config_file_key("named-registries"));
+    assert!(!is_config_file_key("named-registries"));
     // The publish settings, as `pnpm config set` sees them: the four
     // npm-compatible ones may be written to the global `config.yaml`, while
     // `publish-branch` is workspace-only and is refused there. (Keeping it out
@@ -251,18 +251,6 @@ fn validate_structured_setting_accepts_placeholders_and_enforces_target_trust_ru
         )
         .is_err(),
     );
-
-    let env_named_registries = json!({ "corp": "${PNPM_TEST_UNSET_REG_URL}" });
-    assert!(
-        validate_structured_setting(
-            "namedRegistries",
-            &env_named_registries,
-            YamlConfigTarget::Project,
-        )
-        .is_err(),
-    );
-    validate_structured_setting("namedRegistries", &env_named_registries, YamlConfigTarget::Global)
-        .unwrap();
 
     let env_registries = json!({ "@corp": "${PNPM_TEST_UNSET_REG_URL}" });
     assert!(

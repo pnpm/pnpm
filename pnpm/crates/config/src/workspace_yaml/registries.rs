@@ -9,7 +9,6 @@
 pub use pnpm_resolving_resolver_base::{
     Ecosystem,
     RegistryDeclaration,
-    RegistryPrefixes,
 };
 
 pub use python::{
@@ -17,10 +16,7 @@ pub use python::{
     PythonRegistryRoute,
 };
 
-pub use ecosystems::{
-    serves_another_ecosystem,
-    take_roles_from_earlier_layers,
-};
+pub use ecosystems::take_roles_from_earlier_layers;
 
 pub use env_placeholders::{
     refuse_env_placeholder_entries,
@@ -185,15 +181,6 @@ pub fn validate(entries: &IndexMap<String, RegistryEntry>) -> Result<(), LoadWor
             RegistryEntry::Declaration(declaration) => Some((registry, declaration)),
             RegistryEntry::ScopeRoute(_) => None,
         });
-    if let Some((registry, _)) = declarations
-        .clone()
-        .find(|(_, declaration)| !declaration.prefixes.aliases.is_empty())
-    {
-        return Err(LoadWorkspaceYamlError::UnknownRegistryDeclarationField {
-            registry: redact_registry_url(registry),
-            field: "aliases".to_owned(),
-        });
-    }
     validate_declarations(declarations)
 }
 
@@ -213,8 +200,8 @@ pub fn validate_declarations<'a>(
         indexes.add(registry, declaration)?;
         let normalized = normalize_registry_url(registry);
         validate_scopes(registry, declaration, &normalized, &mut routed_scopes)?;
-        for prefix in declaration.prefixes.iter() {
-            if !declared_prefixes.insert(prefix) {
+        for prefix in &declaration.prefixes {
+            if !declared_prefixes.insert(prefix.as_str()) {
                 return Err(LoadWorkspaceYamlError::PrefixDeclaredTwice {
                     prefix: prefix.to_owned(),
                 });
@@ -356,7 +343,7 @@ fn extend_npm_routes(
             lookups.registries_by_scope.insert(scope, normalized.to_owned());
         }
     }
-    for prefix in declaration.prefixes.prefix.into_iter().chain(declaration.prefixes.aliases) {
+    for prefix in declaration.prefixes {
         lookups.registries_by_prefix.insert(prefix, registry.to_owned());
     }
 }
@@ -412,14 +399,11 @@ pub fn to_declarations(lookups: &RegistryLookups) -> IndexMap<String, RegistryDe
             .push(scope.clone());
     }
     for (prefix, registry) in &lookups.registries_by_prefix {
-        // The map yields the smallest prefix first: the one the registry's
-        // lockfile keys carry.
-        let prefixes = &mut declarations.entry(registry.clone()).or_default().prefixes;
-        if prefixes.prefix.is_none() {
-            prefixes.prefix = Some(prefix.clone());
-        } else {
-            prefixes.aliases.push(prefix.clone());
-        }
+        declarations
+            .entry(registry.clone())
+            .or_default()
+            .prefixes
+            .push(prefix.clone());
     }
     for (registry, options) in &lookups.registry_options_by_url {
         let declaration = declarations.entry(registry.clone()).or_default();

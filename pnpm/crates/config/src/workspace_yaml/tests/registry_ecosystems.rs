@@ -174,7 +174,7 @@ fn a_url_a_layer_serves_to_pypi_loses_the_npm_routes_it_had() {
     let entry = declarations.get("https://one.example.com/").expect("the index is declared");
     assert_eq!(entry.ecosystem(), Ecosystem::Pypi);
     assert!(entry.scopes.is_none(), "{entry:?}");
-    assert!(entry.prefixes.prefix.is_none(), "{entry:?}");
+    assert!(entry.prefixes.is_empty(), "{entry:?}");
     assert!(entry.server_type.is_none(), "{entry:?}");
 }
 
@@ -233,57 +233,6 @@ fn a_url_reclassified_to_another_ecosystem_leaves_the_first_one() {
         config.cargo_index_url(),
         crate::DEFAULT_CARGO_INDEX_URL,
         "the URL stayed the Cargo index as well as the PyPI one",
-    );
-}
-
-/// `namedRegistries` is applied after the roles are settled, so an alias
-/// addressing an index would otherwise put that URL in two roles: an index of
-/// its ecosystem and a bare-specifier prefix for npm.
-#[test]
-fn a_named_registry_alias_does_not_address_an_index() {
-    let config = load(
-        "registries:\n  https://pypi.example.com/simple/:\n    ecosystem: pypi\nnamedRegistries:\n  work: https://pypi.example.com/simple\n  other: https://npm.example.com/\n",
-    )
-    .unwrap();
-    assert_eq!(config.python_indexes(), ["https://pypi.example.com/simple/"]);
-    assert!(
-        !config.registries_by_prefix.contains_key("work"),
-        "the alias addressed the PyPI index: {:?}",
-        config.registries_by_prefix,
-    );
-    assert_eq!(
-        config.registries_by_prefix.get("other").map(String::as_str),
-        Some("https://npm.example.com/"),
-        "an alias addressing an npm registry is still declared",
-    );
-}
-
-/// `registries` outranks its deprecated spelling in whichever layer each of
-/// them is written: only a `registries` entry can say a URL has stopped being
-/// an index, so an alias in a later layer meets a role that is still in force.
-#[test]
-fn a_later_alias_does_not_address_an_index_an_earlier_layer_declared() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(
-        dir.path().join(WORKSPACE_MANIFEST_FILENAME),
-        "namedRegistries:\n  work: https://pypi.example.com/simple\n",
-    )
-    .unwrap();
-    let mut config = Config::default();
-    config.indexes_by_ecosystem.insert(
-        Ecosystem::Pypi,
-        vec!["https://pypi.example.com/simple/".to_string().into()],
-    );
-    WorkspaceSettings::load_at(dir.path())
-        .unwrap()
-        .expect("the workspace manifest was just written")
-        .apply_to(&mut config, Path::new("/workspace"));
-
-    assert_eq!(config.python_indexes(), ["https://pypi.example.com/simple/"]);
-    assert!(
-        !config.registries_by_prefix.contains_key("work"),
-        "the alias addressed the PyPI index: {:?}",
-        config.registries_by_prefix,
     );
 }
 

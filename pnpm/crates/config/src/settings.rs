@@ -720,16 +720,13 @@ pub struct Config {
     /// `pnpm-workspace.yaml#registries` entry declares.
     pub registries_by_scope: BTreeMap<String, String>,
 
-    /// User-defined named-registry aliases from
-    /// `pnpm-workspace.yaml#namedRegistries`. Maps each alias name
-    /// (`gh`, `work`, ...) to the registry URL its `<alias>:` specifiers
-    /// resolve against. Empty by default, the resolver layer merges
+    /// User-defined named-registry aliases, from the `prefix` a
+    /// `registries` entry declares. Maps each alias name (`gh`, `work`,
+    /// ...) to the registry URL its `<alias>:` specifiers resolve
+    /// against. Empty by default, the resolver layer merges
     /// these on top of pnpm's built-in defaults and rejects malformed
     /// URLs at construction time with
     /// `ERR_PNPM_INVALID_NAMED_REGISTRY_URL`.
-    ///
-    /// The `prefix` a `registries` entry declares, or the deprecated
-    /// `namedRegistries` setting.
     pub registries_by_prefix: BTreeMap<String, String>,
 
     /// Non-secret per-registry settings from

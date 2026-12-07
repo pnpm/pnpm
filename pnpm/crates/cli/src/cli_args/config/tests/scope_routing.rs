@@ -340,34 +340,30 @@ fn set_registry_maps_with_env_placeholder_rejected_in_project_and_allowed_global
     let config_dir = tmp.path().join("global-config");
     let config = config_with_dir(&config_dir);
 
-    for (key, payload) in [
-        ("namedRegistries", r#"{"corp":"${PNPM_TEST_UNSET_REG_URL}"}"#),
-        ("registries", r#"{"@corp":"${PNPM_TEST_UNSET_REG_URL}"}"#),
-    ] {
-        let err = config_set(
-            &config,
-            tmp.path(),
-            flags(false, Some(ConfigLocation::Project), true),
-            key.to_owned(),
-            Some(payload.into()),
-        )
-        .unwrap_err();
-        assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
-        assert!(
-            !tmp.path()
-                .join("pnpm-workspace.yaml")
-                .exists(),
-        );
+    let payload = r#"{"@corp":"${PNPM_TEST_UNSET_REG_URL}"}"#;
+    let err = config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), true),
+        "registries".to_owned(),
+        Some(payload.into()),
+    )
+    .unwrap_err();
+    assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
+    assert!(
+        !tmp.path()
+            .join("pnpm-workspace.yaml")
+            .exists(),
+    );
 
-        config_set(
-            &config,
-            tmp.path(),
-            flags(true, None, true),
-            key.to_owned(),
-            Some(payload.into()),
-        )
-        .unwrap();
-    }
+    config_set(
+        &config,
+        tmp.path(),
+        flags(true, None, true),
+        "registries".to_owned(),
+        Some(payload.into()),
+    )
+    .unwrap();
     assert!(TrustedSettings::load_global(&config_dir).unwrap().is_some());
 }
 

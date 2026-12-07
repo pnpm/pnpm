@@ -330,13 +330,12 @@ fn plain_string(value: &Value) -> String {
 /// `userAgent`) sorted by key and with protected settings censored.
 /// `registries` is always present and holds the resolved view: the registries
 /// the CLI resolves from, merged across every source, in place of the raw
-/// `registries` / `namedRegistries` values a single source set.
+/// `registries` value a single source set.
 fn config_to_record(config: &Config) -> Map<String, Value> {
     let mut result: Map<String, Value> = Map::new();
     for (key, value) in &config.explicit_settings {
         result.insert(key.clone(), value.clone());
     }
-    result.remove("namedRegistries");
     result.insert(
         "registries".to_string(),
         serde_json::to_value(config.resolved_registry_declarations())

@@ -456,10 +456,6 @@ fn flow_and_fallback_registry_placeholders_are_refused_in_untrusted_settings() {
             "{registries: {https://${PNPM_TEST_HOST}/: {serverType: artifactory}}}\n",
             "registries['https://${PNPM_TEST_HOST}/']",
         ),
-        (
-            "{namedRegistries: {work: https://example.com/${PNPM_TEST_HOST}/}}\n",
-            "namedRegistries['work']",
-        ),
     ] {
         let mut settings = parse_settings::<Env, WorkspaceSettings>(yaml).unwrap();
         let error = settings.substitute_env_untrusted::<Env>().unwrap_err();

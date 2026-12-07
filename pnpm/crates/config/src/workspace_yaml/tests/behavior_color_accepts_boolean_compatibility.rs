@@ -141,33 +141,6 @@ fn parses_git_checks_from_yaml_and_applies() {
     assert!(!config.git_checks);
 }
 
-/// `namedRegistries` is the deprecated spelling of a registry's `prefix`. The
-/// deserializer reads the camelCase key it still carries, and `apply_to`
-/// writes the map onto [`Config::registries_by_prefix`] verbatim.
-#[test]
-fn parses_named_registries_from_yaml_and_applies() {
-    let yaml = r"
-namedRegistries:
-  gh: https://npm.pkg.ghes.example.com/
-  work: https://npm.work.example.com/
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let named = settings.named_registries.as_ref().expect("namedRegistries present");
-    assert_eq!(named.get("gh").map(String::as_str), Some("https://npm.pkg.ghes.example.com/"));
-    assert_eq!(named.get("work").map(String::as_str), Some("https://npm.work.example.com/"));
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.registries_by_prefix.get("gh").map(String::as_str),
-        Some("https://npm.pkg.ghes.example.com/"),
-    );
-    assert_eq!(
-        config.registries_by_prefix.get("work").map(String::as_str),
-        Some("https://npm.work.example.com/"),
-    );
-}
-
 #[test]
 fn parses_registries_from_yaml_and_applies() {
     let yaml = r"

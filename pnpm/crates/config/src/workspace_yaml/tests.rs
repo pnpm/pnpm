@@ -71,7 +71,6 @@ thread_local! {
 const UNREPORTED_SETTINGS: &[&str] = &[
     // Shapes only a file has; the resolved form reports elsewhere.
     "registries",
-    "namedRegistries",
     "catalog",
     "onlyBuiltDependencies",
     "neverBuiltDependencies",
@@ -117,7 +116,7 @@ mod lockfile;
 
 mod authorization;
 
-mod registry_aliases;
+mod registry_prefix_lists;
 
 mod registry_ecosystems;
 

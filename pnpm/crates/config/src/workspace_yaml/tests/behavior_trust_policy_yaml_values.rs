@@ -20,7 +20,6 @@ use super::{
 };
 use crate::{
     MachineSettings,
-    RegistryPrefixes,
     TrustedSettings,
 };
 
@@ -256,29 +255,6 @@ fn rejects_one_prefix_declared_by_two_registries() {
     assert!(error.contains("declared by two registries"), "{error}");
 }
 
-/// The deprecated spelling of the same thing, so a declared prefix wins.
-#[test]
-fn a_declared_prefix_wins_over_named_registries() {
-    let yaml = r"
-namedRegistries:
-  work: https://stale.example/
-  other: https://other.example/
-registries:
-  https://npm.corp.example/: {prefix: work}
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.registries_by_prefix.get("work").map(String::as_str),
-        Some("https://npm.corp.example/"),
-    );
-    assert_eq!(
-        config.registries_by_prefix.get("other").map(String::as_str),
-        Some("https://other.example/"),
-    );
-}
-
 #[test]
 fn rejects_a_registries_map_that_mixes_both_shapes() {
     let dir = tempfile::tempdir().unwrap();
@@ -338,10 +314,7 @@ fn rebuilds_the_declarations_from_the_lookups() {
         declarations.get("https://npm.corp.example/"),
         Some(&RegistryDeclaration {
             scopes: Some(vec!["@acme".to_owned(), "@acme-internal".to_owned()]),
-            prefixes: RegistryPrefixes {
-                prefix: Some("work".to_owned()),
-                ..RegistryPrefixes::default()
-            },
+            prefixes: vec!["work".to_owned()],
             server_type: Some(RegistryServerType::Artifactory),
             supports_time_field: None,
             ..RegistryDeclaration::default()
@@ -390,10 +363,7 @@ fn resolved_declarations_declare_every_route() {
     assert_eq!(
         declarations.get("https://github.corp.example/"),
         Some(&RegistryDeclaration {
-            prefixes: RegistryPrefixes {
-                prefix: Some("gh".to_owned()),
-                ..RegistryPrefixes::default()
-            },
+            prefixes: vec!["gh".to_owned()],
             ..RegistryDeclaration::default()
         }),
     );
@@ -401,10 +371,7 @@ fn resolved_declarations_declare_every_route() {
     assert_eq!(
         declarations.get("https://registry.npmjs.org/"),
         Some(&RegistryDeclaration {
-            prefixes: RegistryPrefixes {
-                prefix: Some("npmjs".to_owned()),
-                ..RegistryPrefixes::default()
-            },
+            prefixes: vec!["npmjs".to_owned()],
             ..RegistryDeclaration::default()
         }),
     );

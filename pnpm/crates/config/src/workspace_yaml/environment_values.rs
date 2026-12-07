@@ -1,5 +1,4 @@
 use super::{
-    BTreeMap,
     EnvVar,
     IndexMap,
     LoadWorkspaceYamlError,
@@ -262,22 +261,6 @@ pub(super) fn substitute_json_string<Sys: EnvVar>(
     if let Some(serde_json::Value::String(text)) = value {
         *value = unresolved.replace::<Sys>(text).map(serde_json::Value::String);
     }
-}
-
-pub(super) fn substitute_optional_string_map<Sys: EnvVar>(
-    value: &mut Option<BTreeMap<String, String>>,
-    unresolved: &mut UnresolvedPlaceholders,
-) {
-    let Some(map) = value.take() else { return };
-    *value = Some(
-        map.into_iter()
-            .filter_map(|(key, text)| {
-                unresolved
-                    .replace::<Sys>(&text)
-                    .map(|substituted| (key, substituted))
-            })
-            .collect(),
-    );
 }
 
 /// Expands `${VAR}` in the half of each `registries` entry that carries the

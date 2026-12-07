@@ -27,7 +27,7 @@ pub(in crate::resolver) fn reject_local_dependency_specs(
 ) -> Option<Response> {
     let declared_prefixes: HashSet<&str> = request.registries
         .values()
-        .flat_map(|declaration| declaration.prefixes.iter())
+        .flat_map(|declaration| declaration.prefixes.iter().map(String::as_str))
         .collect();
     first_local_project_spec(request, &declared_prefixes)
         .or_else(|| first_local_catalog_spec(request, &declared_prefixes))

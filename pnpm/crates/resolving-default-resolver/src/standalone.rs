@@ -208,7 +208,7 @@ fn build_node_resolver(config: &Config, http_client: &Arc<ThrottledClient>) -> N
 }
 
 /// The resolver for user-supplied named-registry aliases from
-/// `pnpm-workspace.yaml#namedRegistries`, merged with pacquet's built-ins
+/// the prefixes `registries` declares, merged with pacquet's built-ins
 /// (today: `gh:` → GitHub Packages). A malformed URL here fails fast with
 /// `ERR_PNPM_INVALID_NAMED_REGISTRY_URL`, matching the install path.
 fn build_named_registry_resolver(

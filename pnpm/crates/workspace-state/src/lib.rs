@@ -387,7 +387,7 @@ pub struct WorkspaceStateSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public_hoist_pattern: Option<Vec<String>>,
     /// What decides the lockfile keys of registry packages: each prefix
-    /// `registries` and `namedRegistries` declare, mapped to its URL.
+    /// `registries` declares, mapped to its URL.
     /// Recorded only when a prefix is declared, and only by an install that
     /// verified the lockfile's keys, so a state written under other
     /// registries, or by a pnpm that did not key by them, proves nothing about

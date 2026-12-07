@@ -52,9 +52,9 @@ fn write_named_registries_fixture(registries: WorkspaceRegistries) -> TempDir {
             fs::write(
                 workspace.path().join("pnpm-workspace.yaml"),
                 concat!(
-                    "namedRegistries:\n",
-                    "  work: https://npm.work.example.com/\n",
-                    "  secret: https://build-user:build-token@npm.secret.example.com/team-a/?api_key=top-secret#frag\n",
+                    "registries:\n",
+                    "  https://npm.work.example.com/: { prefix: work }\n",
+                    "  'https://npm.secret.example.com/team-a/?api_key=top-secret#frag': { prefix: secret }\n",
                 ),
             )
             .expect("write pnpm-workspace.yaml");
@@ -63,9 +63,9 @@ fn write_named_registries_fixture(registries: WorkspaceRegistries) -> TempDir {
             fs::write(
                 workspace.path().join("pnpm-workspace.yaml"),
                 concat!(
-                    "namedRegistries:\n",
-                    "  work: https://npm.work.example.com/\n",
-                    "  secret: https://build-user:build-token@npm.secret.example.com:bad/team-a/?api_key=top-secret#frag\n",
+                    "registries:\n",
+                    "  https://npm.work.example.com/: { prefix: work }\n",
+                    "  'https://npm.secret.example.com:bad/team-a/?api_key=top-secret#frag': { prefix: secret }\n",
                 ),
             )
             .expect("write pnpm-workspace.yaml");

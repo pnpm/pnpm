@@ -61,7 +61,7 @@ pub enum BuildVerifiersError {
         source: VersionPolicyError,
     },
 
-    /// `namedRegistries` had a reserved name or an unusable URL.
+    /// A declared registry prefix had a reserved name or an unusable URL.
     ///
     /// Surfaced here because verifiers are built before the resolver
     /// chain that also validates this, and on the frozen path that
