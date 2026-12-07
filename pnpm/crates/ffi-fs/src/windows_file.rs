@@ -26,13 +26,11 @@ use windows_sys::Win32::{
         FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT,
         FILE_READ_ATTRIBUTES,
-        FILE_RENAME_INFO,
         FILE_SHARE_DELETE,
         FILE_SHARE_READ,
         FILE_SHARE_WRITE,
         FileAttributeTagInfo,
         FileBasicInfo,
-        FileRenameInfoEx,
         GetFileAttributesW,
         GetFileInformationByHandle,
         GetFileInformationByHandleEx,
@@ -41,7 +39,6 @@ use windows_sys::Win32::{
         MOVEFILE_REPLACE_EXISTING,
         MOVEFILE_WRITE_THROUGH,
         MoveFileExW,
-        SetFileInformationByHandle,
     },
     System::{
         Com::CoTaskMemFree,
@@ -352,22 +349,35 @@ fn wide(path: &OsStr) -> io::Result<Vec<u16>> {
 /// Replace a single read-only directory entry without clearing the read-only
 /// attribute on its other hard links. The replacement must have DELETE access.
 pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) -> io::Result<()> {
-    use windows_sys::Wdk::Storage::FileSystem::{
-        FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
-        FILE_RENAME_POSIX_SEMANTICS,
-        FILE_RENAME_REPLACE_IF_EXISTS,
+    use windows_sys::{
+        Wdk::Storage::FileSystem::{
+            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
+            FILE_RENAME_INFORMATION,
+            FILE_RENAME_POSIX_SEMANTICS,
+            FILE_RENAME_REPLACE_IF_EXISTS,
+            FileRenameInformationEx,
+            NtSetInformationFile,
+        },
+        Win32::{
+            Foundation::RtlNtStatusToDosError,
+            System::IO::IO_STATUS_BLOCK,
+        },
     };
+    // `SetFileInformationByHandle` converts the name as a DOS path, which
+    // rejects a name relative to `RootDirectory`. The native call takes it as is.
     let name = child_name_units(name)?;
     let bytes = size_of_val(name.as_slice());
-    let end_of_name = std::mem::offset_of!(FILE_RENAME_INFO, FileName) + bytes;
-    let length = end_of_name.max(size_of::<FILE_RENAME_INFO>());
+    let end_of_name = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName) + bytes;
+    let length = end_of_name.max(size_of::<FILE_RENAME_INFORMATION>());
     // The native struct ends in a variable-length UTF-16 name. Use pointer-sized
     // storage for the alignment of its directory handle.
     let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
-    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+    let mut status_block = IO_STATUS_BLOCK::default();
     // SAFETY: storage has room and alignment for the header and the full name.
-    // Both handles and the input and output buffers live through this synchronous call.
-    let renamed = unsafe {
+    // Both handles, the status block, and the buffer live through this
+    // synchronous call.
+    let status = unsafe {
         (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
             | FILE_RENAME_POSIX_SEMANTICS
             | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
@@ -378,15 +388,18 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
             (&raw mut (*info).FileName).cast(),
             name.len(),
         );
-        SetFileInformationByHandle(
+        NtSetInformationFile(
             replacement.as_raw_handle(),
-            FileRenameInfoEx,
+            &raw mut status_block,
             info.cast(),
             length as u32,
+            FileRenameInformationEx,
         )
     };
-    if renamed == 0 {
-        return Err(io::Error::last_os_error());
+    if status < 0 {
+        // SAFETY: the translation reads the status by value and dereferences nothing.
+        let code = unsafe { RtlNtStatusToDosError(status) };
+        return Err(io::Error::from_raw_os_error(code as i32));
     }
     Ok(())
 }

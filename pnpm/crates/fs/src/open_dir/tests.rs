@@ -642,13 +642,13 @@ fn detaching_a_readonly_file_preserves_both_attributes() {
         fs::metadata(&original)
             .unwrap()
             .permissions()
-            .readonly()
+            .readonly(),
     );
     assert!(
         fs::metadata(&installed)
             .unwrap()
             .permissions()
-            .readonly()
+            .readonly(),
     );
     assert!(!same_file::is_same_file(&original, &installed).unwrap());
     assert_eq!(fs::read_to_string(&installed).unwrap(), "shared");

@@ -34,6 +34,7 @@ fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)",
     fs::write(root.join("writer.tgz"), tarball).unwrap();
 }
 
+#[derive(Clone, Copy)]
 enum BuildPermission {
     Allowed,
     Denied,
