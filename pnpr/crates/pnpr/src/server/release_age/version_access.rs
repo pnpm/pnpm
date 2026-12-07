@@ -160,6 +160,70 @@ pub(in crate::server) fn time_entry(time: &RawValue, version: &str) -> Option<Ti
 /// keeping them. Keys and the entry are decoded, so JSON escapes are honored.
 struct EntryOf<'version>(&'version str);
 
+/// A `time` entry's value: the string it holds, or `None` for any other JSON
+/// value, which is skipped without being built.
+struct EntryValue(Option<String>);
+
+impl<'de> serde::Deserialize<'de> for EntryValue {
+    fn deserialize<De: serde::Deserializer<'de>>(reader: De) -> Result<Self, De::Error> {
+        reader.deserialize_any(EntryValueVisitor)
+    }
+}
+
+struct EntryValueVisitor;
+
+impl<'de> serde::de::Visitor<'de> for EntryValueVisitor {
+    type Value = EntryValue;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_str<Err: serde::de::Error>(self, value: &str) -> Result<EntryValue, Err> {
+        Ok(EntryValue(Some(value.to_string())))
+    }
+
+    fn visit_string<Err: serde::de::Error>(self, value: String) -> Result<EntryValue, Err> {
+        Ok(EntryValue(Some(value)))
+    }
+
+    fn visit_bool<Err: serde::de::Error>(self, _value: bool) -> Result<EntryValue, Err> {
+        Ok(EntryValue(None))
+    }
+
+    fn visit_i64<Err: serde::de::Error>(self, _value: i64) -> Result<EntryValue, Err> {
+        Ok(EntryValue(None))
+    }
+
+    fn visit_u64<Err: serde::de::Error>(self, _value: u64) -> Result<EntryValue, Err> {
+        Ok(EntryValue(None))
+    }
+
+    fn visit_f64<Err: serde::de::Error>(self, _value: f64) -> Result<EntryValue, Err> {
+        Ok(EntryValue(None))
+    }
+
+    fn visit_unit<Err: serde::de::Error>(self) -> Result<EntryValue, Err> {
+        Ok(EntryValue(None))
+    }
+
+    fn visit_seq<Items: serde::de::SeqAccess<'de>>(
+        self,
+        mut items: Items,
+    ) -> Result<EntryValue, Items::Error> {
+        while items.next_element::<serde::de::IgnoredAny>()?.is_some() {}
+        Ok(EntryValue(None))
+    }
+
+    fn visit_map<Entries: serde::de::MapAccess<'de>>(
+        self,
+        mut entries: Entries,
+    ) -> Result<EntryValue, Entries::Error> {
+        while entries.next_entry::<serde::de::IgnoredAny, serde::de::IgnoredAny>()?.is_some() {}
+        Ok(EntryValue(None))
+    }
+}
+
 /// An object key, borrowed from the input unless it holds an escape.
 #[derive(serde::Deserialize)]
 struct EntryKey<'key>(#[serde(borrow)] std::borrow::Cow<'key, str>);
@@ -193,8 +257,8 @@ impl<'de> serde::de::Visitor<'de> for EntryOf<'_> {
             if key == self.0 {
                 // Any JSON value is consumed, so an earlier invalid duplicate
                 // does not end the read before the entry that wins.
-                let value: serde_json::Value = entries.next_value()?;
-                found = value.as_str().map(str::to_string);
+                let EntryValue(value) = entries.next_value()?;
+                found = value;
             } else {
                 entries.next_value::<serde::de::IgnoredAny>()?;
             }

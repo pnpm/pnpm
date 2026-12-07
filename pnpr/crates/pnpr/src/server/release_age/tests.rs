@@ -444,6 +444,12 @@ fn published_in_reads_one_time_entry() {
         published_in(invalid_then_valid, "1.0.0"),
         Some("2020-01-01T00:00:00Z".parse().unwrap()),
     );
+    let nested_then_valid =
+        br#"{"time":{"1.0.0":[1,{"a":[2]}],"1.0.0":{"b":3},"1.0.0":"2020-01-01T00:00:00Z"}}"#;
+    assert_eq!(
+        published_in(nested_then_valid, "1.0.0"),
+        Some("2020-01-01T00:00:00Z".parse().unwrap()),
+    );
     let valid_then_invalid = br#"{"time":{"1.0.0":"2020-01-01T00:00:00Z","1.0.0":7}}"#;
     assert_eq!(
         published_in(valid_then_invalid, "1.0.0"),
