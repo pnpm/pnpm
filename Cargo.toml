@@ -187,7 +187,7 @@ console = { version = "0.16.7" }
 core-foundation = { version = "0.10.1" }
 # Declared only under `[target.'cfg(creusot)'.dependencies]`. See `pnpm/VERIFICATION.md`.
 # Exact pin: must match the Creusot release `pnpm/scripts/install-creusot.mjs` installs.
-creusot-std = { version = "=0.16.0" }
+creusot-std = { version = "=0.15.0" }
 crossterm = { version = "0.29.0" }
 dashmap = { version = "7.0.0-rc2" }
 deno_task_shell = { version = "0.33.3" }
@@ -285,7 +285,7 @@ shell-words = { version = "1.1.1" }
 rustc-hash = { version = "2.1.4" }
 rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
-serde-saphyr = { version = "3.0.0" }
+serde-saphyr = { version = "2.2.0" }
 similar = { version = "3.2.1", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
