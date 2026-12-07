@@ -14,7 +14,14 @@ use std::{
         HashMap,
         HashSet,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicBool,
+            AtomicUsize,
+            Ordering,
+        },
+    },
     time::Duration,
 };
 
@@ -119,18 +126,18 @@ async fn silent_when_no_declared_range_was_collected() {
     assert!(stale.is_empty(), "nothing declared the package, so nothing can be converged");
 }
 
-/// Every range of every override must be in flight at once: each
-/// resolution parks on a barrier sized to the total range count, so the
-/// check only completes when no override waits for another to finish.
+/// Every override must be in flight at once: each resolution parks on a
+/// barrier sized to the override count, so the check only completes when
+/// no override waits for another to finish.
 #[tokio::test]
-async fn resolves_the_ranges_of_every_override_concurrently() {
+async fn resolves_every_override_concurrently() {
     let overrides = converge_overrides(&[("foo", "1.0.0"), ("bar", "1.0.0"), ("baz", "1.0.0")]);
     let declared = HashMap::from([
-        ("foo".to_string(), HashSet::from(["^1.0.0".to_string(), "^1.1.0".to_string()])),
+        ("foo".to_string(), HashSet::from(["^1.0.0".to_string()])),
         ("bar".to_string(), HashSet::from(["^1.0.0".to_string()])),
-        ("baz".to_string(), HashSet::from(["^1.0.0".to_string(), "^1.2.0".to_string()])),
+        ("baz".to_string(), HashSet::from(["^1.0.0".to_string()])),
     ]);
-    let barrier = Arc::new(tokio::sync::Barrier::new(5));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
     let resolve_range = |_name: String, _range: String| {
         let barrier = Arc::clone(&barrier);
         async move {
@@ -152,6 +159,48 @@ async fn resolves_the_ranges_of_every_override_concurrently() {
         .collect();
     names.sort_unstable();
     assert_eq!(names, ["bar", "baz", "foo"]);
+}
+
+/// The first range of an override resolves alone, so its pick can warm
+/// the packument cache. The remaining ranges then resolve concurrently:
+/// they park on a barrier sized to their count.
+#[tokio::test]
+async fn resolves_the_first_range_alone_then_the_rest_concurrently() {
+    let overrides = converge_override("foo", "1.0.0");
+    let declared = ranges("foo", &["^1.0.0", "^1.1.0", "^1.2.0", "^1.3.0"]);
+    let started = Arc::new(AtomicUsize::new(0));
+    let first_done = Arc::new(AtomicBool::new(false));
+    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let resolve_range = |_name: String, _range: String| {
+        let call_index = started.fetch_add(1, Ordering::SeqCst);
+        let first_done = Arc::clone(&first_done);
+        let barrier = Arc::clone(&barrier);
+        async move {
+            if call_index == 0 {
+                for _ in 0..10 {
+                    tokio::task::yield_now().await;
+                }
+                first_done.store(true, Ordering::SeqCst);
+            } else {
+                assert!(
+                    first_done.load(Ordering::SeqCst),
+                    "a range started before the first one resolved",
+                );
+                barrier.wait().await;
+            }
+            Some(Version::parse("1.5.0").unwrap())
+        }
+    };
+
+    let stale = tokio::time::timeout(
+        Duration::from_secs(10),
+        find_stale_convergence_overrides(&overrides, &declared, resolve_range),
+    )
+    .await
+    .expect("the remaining ranges were resolved one after another");
+
+    assert_eq!(started.load(Ordering::SeqCst), 4);
+    assert_eq!(stale.len(), 1);
 }
 
 /// The warnings print in override order, so a result must land at its

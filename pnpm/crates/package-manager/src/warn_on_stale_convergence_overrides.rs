@@ -49,9 +49,13 @@ pub(crate) struct StaleConvergenceOverride {
 /// a resolved version newer than the override's value satisfies every
 /// collected range, a strictly better convergence.
 ///
-/// Every range of every override resolves concurrently: each resolution
-/// is a registry round trip, so serializing the overrides would put
-/// their count on the critical path.
+/// The overrides resolve concurrently: each resolution is a registry
+/// round trip, so serializing the overrides would put their count on the
+/// critical path. Within one override, the first range resolves alone and
+/// the rest resolve concurrently after it. The first pick puts the
+/// packument in the resolver's in-memory cache. Starting every range at
+/// once would parse the on-disk metadata once per range, and a package
+/// declared with dozens of ranges then holds dozens of parsed copies.
 ///
 /// A range that fails to resolve contributes no candidate but still
 /// participates in the satisfies-every-range check, so failures can
@@ -69,16 +73,24 @@ where
         .iter()
         .filter(|entry| entry.converge)
         .filter_map(|override_entry| {
-            let ranges = converge_declared_ranges.get(&override_entry.target_pkg.name)?;
-            let candidates = ranges
-                .iter()
-                .map(|range| resolve_range(override_entry.target_pkg.name.clone(), range.clone()))
-                .pipe(future::join_all);
+            let name = &override_entry.target_pkg.name;
+            let ranges = converge_declared_ranges.get(name)?;
+            let mut candidates =
+                ranges.iter().map(|range| resolve_range(name.clone(), range.clone()));
+            let first = candidates.next();
+            let rest = candidates.collect::<Vec<_>>();
             Some(async move {
-                let resolved = candidates.await.into_iter().flatten();
+                let first = match first {
+                    Some(candidate) => candidate.await,
+                    None => None,
+                };
+                let rest = future::join_all(rest).await;
+                let resolved = first
+                    .into_iter()
+                    .chain(rest.into_iter().flatten());
                 let best = better_convergence(override_entry, ranges, resolved)?;
                 Some(StaleConvergenceOverride {
-                    name: override_entry.target_pkg.name.clone(),
+                    name: name.clone(),
                     current_value: override_entry.new_bare_specifier.clone(),
                     best,
                 })
