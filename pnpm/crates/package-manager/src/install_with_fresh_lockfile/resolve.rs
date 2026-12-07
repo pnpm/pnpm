@@ -225,7 +225,6 @@ impl ImporterInputs<'_> {
                 auto_install_peers_from_highest_match: self.config
                     .auto_install_peers_from_highest_match,
                 resolve_peers_from_workspace_root: self.config.resolve_peers_from_workspace_root,
-                dedupe_peers: self.config.dedupe_peers,
                 dedupe_peer_dependents: self.config.dedupe_peer_dependents,
             },
             links: pnpm_resolving_deps_resolver::PeerLinkOptions {
@@ -263,7 +262,6 @@ impl WorkspaceWalk {
             share_workspace_resolutions: self.share_workspace_resolutions,
             allowed_deprecated_versions: config.allowed_deprecated_versions.clone(),
             peers: pnpm_resolving_deps_resolver::WorkspacePeerResolutionOptions {
-                dedupe_peers: config.dedupe_peers,
                 dedupe_injected_deps: config.dedupe_injected_deps,
                 dedupe_peer_dependents: config.dedupe_peer_dependents,
                 resolve_peers_from_workspace_root: config.resolve_peers_from_workspace_root,

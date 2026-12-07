@@ -157,7 +157,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
   * [update.githubActionsServer](./settings/dependency-resolution.md#updategithubactionsserver)
 * [supportedArchitectures](./settings/dependency-resolution.md#supportedarchitectures)
 * [optional](./settings/dependency-resolution.md#optional)
-* [ignoredOptionalDependencies](./settings/dependency-resolution.md#ignoredoptionaldependencies)
 * [forceIgnoresPlatform](./settings/dependency-resolution.md#forceignoresplatform)
 * [minimumReleaseAge](./settings/dependency-resolution.md#minimumreleaseage)
 * [minimumReleaseAgeExclude](./settings/dependency-resolution.md#minimumreleaseageexclude)
@@ -272,14 +271,9 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
   * [Conflict Resolution](./settings/peer-dependencies.md#conflict-resolution)
 * [autoInstallPeersFromHighestMatch](./settings/peer-dependencies.md#autoinstallpeersfromhighestmatch)
 * [dedupePeerDependents](./settings/peer-dependencies.md#dedupepeerdependents)
-* [dedupePeers](./settings/peer-dependencies.md#dedupepeers)
 * [addMissingPeerTypes](./settings/peer-dependencies.md#addmissingpeertypes)
 * [strictPeerDependencies](./settings/peer-dependencies.md#strictpeerdependencies)
 * [resolvePeersFromWorkspaceRoot](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot)
-* [peerDependencyRules](./settings/peer-dependencies.md#peerdependencyrules)
-  * [peerDependencyRules.ignoreMissing](./settings/peer-dependencies.md#peerdependencyrulesignoremissing)
-  * [peerDependencyRules.allowedVersions](./settings/peer-dependencies.md#peerdependencyrulesallowedversions)
-  * [peerDependencyRules.allowAny](./settings/peer-dependencies.md#peerdependencyrulesallowany)
 
 ### CLI Settings
 

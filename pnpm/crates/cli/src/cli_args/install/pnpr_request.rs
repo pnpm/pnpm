@@ -135,7 +135,6 @@ pub(super) fn resolution_settings(
 ) -> pnpm_pnpr_client::ResolutionSettings {
     pnpm_pnpr_client::ResolutionSettings {
         auto_install_peers: Some(config.auto_install_peers),
-        dedupe_peers: Some(config.dedupe_peers),
         exclude_links_from_lockfile: Some(config.exclude_links_from_lockfile),
         add_missing_peer_types: Some(config.add_missing_peer_types),
         project_scoped_optional_peers: Some(true),
@@ -148,7 +147,6 @@ pub(super) fn resolution_settings(
             link_workspace_packages: (config.link_workspace_packages
                 != pnpm_config::LinkWorkspacePackages::Off)
                 .then_some(config.link_workspace_packages),
-            ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
             block_exotic_subdeps: config.block_exotic_subdeps,
         },
     }

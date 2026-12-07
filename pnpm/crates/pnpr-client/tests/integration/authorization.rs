@@ -33,7 +33,7 @@ async fn sends_the_identity_header_but_no_upstream_credentials() {
         !request.contains("authHeaders"),
         "the request body must not carry upstream credentials, got:\n{request}",
     );
-    for field in ["autoInstallPeers", "dedupePeers", "excludeLinksFromLockfile"] {
+    for field in ["autoInstallPeers", "excludeLinksFromLockfile"] {
         assert!(
             request.contains(&format!(r#""{field}":null"#)),
             "an unsent {field} must stay unset rather than turn into `false`, got:\n{request}",

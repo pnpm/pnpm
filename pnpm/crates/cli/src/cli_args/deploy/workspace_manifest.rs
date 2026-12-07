@@ -24,7 +24,6 @@ pub(super) struct DeployPeerSettings {
     pub(super) add_missing_peer_types: bool,
     pub(super) auto_install_peers: bool,
     pub(super) dedupe_peer_dependents: bool,
-    pub(super) dedupe_peers: bool,
     pub(super) peers_suffix_max_length: u64,
 }
 
@@ -34,7 +33,6 @@ impl DeployPeerSettings {
             add_missing_peer_types: config.add_missing_peer_types,
             auto_install_peers: config.auto_install_peers,
             dedupe_peer_dependents: false,
-            dedupe_peers: config.dedupe_peers,
             peers_suffix_max_length: config.peers_suffix_max_length,
         }
     }
@@ -43,7 +41,6 @@ impl DeployPeerSettings {
         config.add_missing_peer_types = self.add_missing_peer_types;
         config.auto_install_peers = self.auto_install_peers;
         config.dedupe_peer_dependents = self.dedupe_peer_dependents;
-        config.dedupe_peers = self.dedupe_peers;
         config.peers_suffix_max_length = self.peers_suffix_max_length;
     }
 
@@ -53,9 +50,6 @@ impl DeployPeerSettings {
             "dedupePeerDependents".to_string(),
             Value::Bool(self.dedupe_peer_dependents),
         );
-        if self.dedupe_peers {
-            manifest.insert("dedupePeers".to_string(), Value::Bool(true));
-        }
         manifest.insert(
             "peersSuffixMaxLength".to_string(),
             Value::Number(Number::from(self.peers_suffix_max_length)),
@@ -202,7 +196,6 @@ impl DeployStoreSettings {
 pub(super) struct DeployWorkspaceSettings {
     pub(super) allow_builds: HashMap<String, bool>,
     pub(super) ignore_pnpmfile: bool,
-    pub(super) ignored_optional_dependencies: Vec<String>,
     pub(super) lockfile: DeployLockfileSettings,
     pub(super) patched_dependencies: Option<indexmap::IndexMap<String, String>>,
     pub(super) peers: DeployPeerSettings,
@@ -214,9 +207,6 @@ impl DeployWorkspaceSettings {
         Self {
             allow_builds: config.allow_builds.clone(),
             ignore_pnpmfile: true,
-            ignored_optional_dependencies: config.ignored_optional_dependencies
-                .clone()
-                .unwrap_or_default(),
             lockfile: DeployLockfileSettings::from_config(config),
             patched_dependencies: None,
             peers: DeployPeerSettings::from_config(config),
@@ -250,11 +240,6 @@ impl DeployWorkspaceSettings {
         config.workspace_dir = Some(deploy_dir);
         config.allow_builds.clone_from(&self.allow_builds);
         config.ignore_pnpmfile = self.ignore_pnpmfile;
-        // Matches the written manifest, which leaves out an empty list.
-        config.ignored_optional_dependencies = (!self
-            .ignored_optional_dependencies
-            .is_empty())
-        .then(|| self.ignored_optional_dependencies.clone());
         config.patched_dependencies.clone_from(&self.patched_dependencies);
         self.peers.apply_to_config(config);
         self.lockfile.apply_to_config(config);
@@ -269,18 +254,6 @@ impl DeployWorkspaceSettings {
     pub(super) fn to_workspace_manifest(&self) -> miette::Result<Map<String, Value>> {
         let mut manifest = Map::new();
         manifest.insert("ignorePnpmfile".to_string(), Value::Bool(self.ignore_pnpmfile));
-        if !self.ignored_optional_dependencies.is_empty() {
-            manifest.insert(
-                "ignoredOptionalDependencies".to_string(),
-                Value::Array(
-                    self.ignored_optional_dependencies
-                        .iter()
-                        .cloned()
-                        .map(Value::String)
-                        .collect(),
-                ),
-            );
-        }
         self.peers.insert_into_manifest(&mut manifest);
         self.lockfile.insert_into_manifest(&mut manifest);
         self.store.insert_into_manifest(&mut manifest);

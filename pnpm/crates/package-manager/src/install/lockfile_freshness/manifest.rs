@@ -26,7 +26,7 @@ pub(crate) struct ImporterSatisfactionCheck<'a> {
     pub(crate) importer_id: &'a str,
     pub(crate) config: &'a Config,
     pub(crate) workspace: WorkspaceProjects<'a>,
-    pub(crate) optional_exclusions: OptionalDependencyExclusions<'a>,
+    pub(crate) optional_exclusions: OptionalDependencyExclusions,
     pub(crate) overrider: Option<&'a crate::VersionsOverrider>,
 }
 
@@ -53,9 +53,7 @@ pub(crate) struct WorkspaceProjects<'a> {
 
 /// Which of the project's `optionalDependencies` the comparison leaves out.
 #[derive(Clone, Copy)]
-pub(crate) struct OptionalDependencyExclusions<'a> {
-    /// The configured `ignoredOptionalDependencies` patterns.
-    pub(crate) ignored: &'a pnpm_matcher::Matcher,
+pub(crate) struct OptionalDependencyExclusions {
     /// See [`super::FreshnessScope::frozen_lockfile`].
     pub(crate) frozen_lockfile: bool,
 }
@@ -79,14 +77,6 @@ pub(crate) fn check_importer_satisfies(
     let normalized_manifest = normalized_freshness_manifest(check, importer);
     let manifest_for_freshness = normalized_manifest.as_ref();
 
-    // Build the `ignoredOptionalDependencies` filter set: iterate
-    // `manifest.optionalDependencies` and delete matches from BOTH the
-    // `optional` and `dependencies` maps. A name only present in
-    // `dependencies` that happens to match the
-    // pattern is NOT removed, set-based ("name was in
-    // optionalDependencies AND matched") rather than pure pattern
-    // matching. `devDependencies` is untouched on purpose; the group
-    // gate inside `satisfies_package_manifest` enforces that.
     let (ignored_set, unresolved) =
         excluded_optional_dependency_names(check, manifest_for_freshness, importer);
     let is_ignored_optional: &dyn Fn(&str) -> bool = &|name: &str| ignored_set.contains(name);
@@ -114,21 +104,17 @@ pub(crate) fn check_importer_satisfies(
 
     Ok(unresolved)
 }
-/// The optional dependencies the comparison leaves out: the configured
-/// `ignoredOptionalDependencies`, plus the unresolved ones when the check
-/// allows them.
+/// The optional dependencies the comparison leaves out: the unresolved
+/// ones, when the check allows them.
 fn excluded_optional_dependency_names(
     check: &ImporterSatisfactionCheck<'_>,
     manifest: &PackageManifest,
     importer: &pnpm_lockfile::ProjectSnapshot,
 ) -> (std::collections::HashSet<String>, Vec<(String, String)>) {
-    let exclusions = check.optional_exclusions;
-    let mut names = ignored_optional_dependency_names(manifest, exclusions.ignored);
+    let mut names = std::collections::HashSet::new();
     let mut unresolved = Vec::new();
-    if exclusions.frozen_lockfile {
-        for (name, specifier) in
-            unresolved_optional_dependencies_of(manifest, importer, exclusions.ignored)
-        {
+    if check.optional_exclusions.frozen_lockfile {
+        for (name, specifier) in unresolved_optional_dependencies_of(manifest, importer) {
             names.insert(name.to_string());
             unresolved.push((name.to_string(), specifier.to_string()));
         }
@@ -139,43 +125,17 @@ fn excluded_optional_dependency_names(
 fn unresolved_optional_dependencies_of<'m>(
     manifest: &'m PackageManifest,
     importer: &'m pnpm_lockfile::ProjectSnapshot,
-    ignored_optional_matcher: &'m pnpm_matcher::Matcher,
 ) -> impl Iterator<Item = (&'m str, &'m str)> + 'm {
     manifest
         .dependencies([DependencyGroup::Optional])
-        .filter(move |(name, _)| {
-            !ignored_optional_matcher.matches(name) && !crate::snapshot_has_alias(importer, name)
-        })
+        .filter(move |(name, _)| !crate::snapshot_has_alias(importer, name))
 }
 
-pub(in super::super) fn ignored_optional_dependency_names(
-    manifest: &PackageManifest,
-    matcher: &pnpm_matcher::Matcher,
-) -> std::collections::HashSet<String> {
+pub(in super::super) fn manifest_has_dependencies(manifest: &PackageManifest) -> bool {
     manifest
-        .dependencies([pnpm_package_manifest::DependencyGroup::Optional])
-        .filter(|(name, _)| matcher.matches(name))
-        .map(|(name, _)| name.to_string())
-        .collect()
-}
-pub(in super::super) fn manifest_has_effective_dependencies(
-    manifest: &PackageManifest,
-    ignored_optional_matcher: &pnpm_matcher::Matcher,
-) -> bool {
-    if manifest
-        .dependencies([pnpm_package_manifest::DependencyGroup::Dev])
+        .dependencies([DependencyGroup::Dev, DependencyGroup::Prod, DependencyGroup::Optional])
         .next()
         .is_some()
-    {
-        return true;
-    }
-    let ignored = ignored_optional_dependency_names(manifest, ignored_optional_matcher);
-    manifest
-        .dependencies([
-            pnpm_package_manifest::DependencyGroup::Prod,
-            pnpm_package_manifest::DependencyGroup::Optional,
-        ])
-        .any(|(name, _)| !ignored.contains(name))
 }
 pub(in super::super) fn exclude_linked_dependencies(
     manifest: &mut PackageManifest,

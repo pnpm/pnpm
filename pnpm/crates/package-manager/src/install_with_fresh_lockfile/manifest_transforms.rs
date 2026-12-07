@@ -1,6 +1,6 @@
 //! pnpm's built-in read-package hook chain: `packageExtensions` (the
 //! compatibility DB plus the user's), `addMissingPeerTypes`, legacy deploy's workspace
-//! injection, `pnpm.overrides`, and `ignoredOptionalDependencies`.
+//! injection, and `pnpm.overrides`.
 //!
 //! Owns the *transform* half of the resolve inputs. The seeds, options,
 //! and reuse decisions the same resolve consumes live in
@@ -21,17 +21,12 @@ use crate::{
 use indexmap::IndexMap;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_matcher::{
-    Matcher,
-    create_matcher,
-};
 use pnpm_package_extensions::DependencyManifestExtensions;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_deps_resolver::{
     DependencyOverrider,
     ManifestHook,
 };
-use serde_json::Value;
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -43,12 +38,11 @@ use std::{
 ///
 /// The order matches `createReadPackageHook`: packageExtensions first
 /// (followed by `addMissingPeerTypes`, so it also covers peers an extension
-/// adds), then the pnpmfile and deploy hook, then overrides, then the
-/// `ignoredOptionalDependencies` removal. The hooks stay separate because
-/// the resolver interleaves the pnpmfile's `readPackage` between them:
-/// packageExtensions → readPackage → deploy → overrides → ignored optionals.
+/// adds), then the pnpmfile and deploy hook, then overrides. The hooks stay
+/// separate because the resolver interleaves the pnpmfile's `readPackage`
+/// between them: packageExtensions → readPackage → deploy → overrides.
 /// This prevents a hook that replaces the manifest from erasing the deploy
-/// injection, the overrides, or the removal.
+/// injection or the overrides.
 pub(super) struct ManifestTransforms {
     pub parsed_overrides: Option<Vec<pnpm_config_parse_overrides::VersionOverride>>,
     /// `parsed_overrides` in the form the resolver attributes missing
@@ -139,7 +133,6 @@ struct ImporterTransforms {
     dependency_extensions: Arc<DependencyManifestExtensions>,
     versions_overrider: Option<Arc<VersionsOverrider>>,
     deploy_manifest_hook: bool,
-    ignored_optional_matcher: Matcher,
 }
 
 /// The read-package hooks the resolver runs on every manifest, and the
@@ -175,9 +168,6 @@ impl ImporterTransforms {
             dependency_extensions: Arc::new(DependencyManifestExtensions::from_config(config)?),
             versions_overrider: versions_overrider.filter(|overrider| !overrider.is_empty()),
             deploy_manifest_hook,
-            ignored_optional_matcher: create_matcher(
-                config.ignored_optional_dependencies.as_deref().unwrap_or_default(),
-            ),
         })
     }
 
@@ -185,7 +175,6 @@ impl ImporterTransforms {
         self.dependency_extensions.configured().is_some()
             || self.versions_overrider.is_some()
             || self.deploy_manifest_hook
-            || !self.ignored_optional_matcher.is_empty()
     }
 
     /// Every importer's manifest with the transforms applied.
@@ -225,8 +214,7 @@ impl ImporterTransforms {
             })
     }
 
-    /// The deploy hook, the overrides and the `ignoredOptionalDependencies`
-    /// removal, in that order.
+    /// The deploy hook, then the overrides.
     fn into_overrides_hook(self) -> Option<ManifestHook> {
         let overrides_hook: Option<ManifestHook> = self.versions_overrider.map(|overrider| {
             Arc::new(move |manifest| overrider.apply_to_arc(manifest, None)) as ManifestHook
@@ -234,19 +222,7 @@ impl ImporterTransforms {
         let deploy_manifest_hook: Option<ManifestHook> = self
             .deploy_manifest_hook
             .then(|| Arc::new(apply_deploy_manifest_hook_to_arc) as ManifestHook);
-        let ignored_optional_matcher = self.ignored_optional_matcher;
-        let ignored_optional_hook = (!ignored_optional_matcher.is_empty()).then(|| {
-            Arc::new(move |mut manifest: Arc<Value>| {
-                let ignored = ignored_optional_names(&manifest, &ignored_optional_matcher);
-                if !ignored.is_empty() {
-                    remove_ignored_dependencies(Arc::make_mut(&mut manifest), &ignored);
-                }
-                manifest
-            }) as ManifestHook
-        });
-        [deploy_manifest_hook, overrides_hook, ignored_optional_hook]
-            .into_iter()
-            .fold(None, compose_manifest_hooks)
+        [deploy_manifest_hook, overrides_hook].into_iter().fold(None, compose_manifest_hooks)
     }
 
     fn into_hooks(self) -> ManifestHooks {
@@ -276,43 +252,7 @@ fn transform_importer_manifest(
             .map(Path::to_path_buf);
         overrider.apply(&mut cloned, manifest_dir.as_deref());
     }
-    let ignored = ignored_optional_names(cloned.value(), &transforms.ignored_optional_matcher);
-    if !ignored.is_empty() {
-        remove_ignored_dependencies(cloned.value_mut(), &ignored);
-    }
     cloned
-}
-
-/// The `optionalDependencies` entries `ignoredOptionalDependencies` matches.
-///
-/// Callers query this before mutating, so a shared manifest with no match
-/// skips the copy-on-write clone, the common case across the thousands of
-/// dependency manifests one resolve reads.
-fn ignored_optional_names(manifest: &Value, matcher: &Matcher) -> Vec<String> {
-    if matcher.is_empty() {
-        return Vec::new();
-    }
-    manifest
-        .get("optionalDependencies")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(serde_json::Map::keys)
-        .filter(|name| matcher.matches(name))
-        .cloned()
-        .collect()
-}
-
-/// Drop `ignored` from `optionalDependencies` and from `dependencies` alike.
-/// A package listed in both fields is optional, so ignoring it has to clear
-/// both declarations or the required one would pull it back in.
-fn remove_ignored_dependencies(manifest: &mut Value, ignored: &[String]) {
-    for field in ["optionalDependencies", "dependencies"] {
-        if let Some(dependencies) = manifest.get_mut(field).and_then(Value::as_object_mut) {
-            for name in ignored {
-                dependencies.remove(name);
-            }
-        }
-    }
 }
 
 fn override_entries(

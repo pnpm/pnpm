@@ -31,11 +31,9 @@ fn settings_check(catalogs: &Catalogs) -> LockfileSettingsCheck<'_> {
         catalogs,
         overrides: None,
         package_extensions_checksum: None,
-        ignored_optional_dependencies: None,
         patched_dependencies: None,
         resolution: crate::freshness::ResolutionSettingsCheck {
             auto_install_peers: true,
-            dedupe_peers: false,
             exclude_links_from_lockfile: false,
             add_missing_peer_types: false,
             inject_workspace_packages: false,

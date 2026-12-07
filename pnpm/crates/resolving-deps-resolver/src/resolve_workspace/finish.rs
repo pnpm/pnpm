@@ -185,7 +185,6 @@ fn peer_options(
         #[cfg(test)]
         cache_mode: crate::resolve_peers::test_support::PeerCacheMode::Enabled,
         peers_suffix_max_length: settings.peers.peers_suffix_max_length,
-        dedupe_peers: settings.peers.dedupe_peers,
         project_dir: None,
         links: crate::PeerLinkOptions {
             exclude_links_from_lockfile: settings.peers.exclude_links_from_lockfile,

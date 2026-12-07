@@ -150,7 +150,6 @@ pub use workspace_yaml::{
     PackageExtension,
     PackagePermissions,
     PeerDependencyMeta,
-    PeerDependencyRules,
     PermissionCapability,
     PnpmfileSetting,
     PythonSettings,

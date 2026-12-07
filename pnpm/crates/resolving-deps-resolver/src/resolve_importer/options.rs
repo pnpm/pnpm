@@ -54,9 +54,6 @@ pub struct ImporterPeerOptions {
     /// [`fn@crate::resolve_workspace`] supplies the root's deps; the
     /// single-importer [`fn@crate::resolve_importer`] path supplies its own.
     pub resolve_peers_from_workspace_root: bool,
-    /// Threaded into [`crate::ResolvePeersOptions::dedupe_peers`] on every
-    /// `resolve_peers` invocation inside the auto-install-peers loop.
-    pub dedupe_peers: bool,
     /// Together with [`Self::auto_install_peers`] it decides whether the
     /// hoist rounds run at all, a peer nothing asked to install is still
     /// hoisted to collapse peer-suffixed variants, so turning both off
@@ -193,7 +190,6 @@ impl std::fmt::Debug for ResolveImporterOptions {
                 "resolve_peers_from_workspace_root",
                 &self.peers.resolve_peers_from_workspace_root,
             )
-            .field("dedupe_peers", &self.peers.dedupe_peers)
             .field("dedupe_peer_dependents", &self.peers.dedupe_peer_dependents)
             .field("all_preferred_versions", &self.resolution.all_preferred_versions)
             .field(

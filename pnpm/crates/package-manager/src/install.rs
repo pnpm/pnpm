@@ -31,7 +31,6 @@ pub(crate) use lockfile_freshness::{
     check_lockfile_settings_drift,
     dependency_manifests_by_dir,
     hooked_importer_directory_manifests,
-    ignored_optional_matcher,
     is_declared_local_directory,
     parse_config_overrides,
     project_manifests_by_dir,

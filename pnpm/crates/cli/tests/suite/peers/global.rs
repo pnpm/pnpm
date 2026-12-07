@@ -174,35 +174,6 @@ fn global_peers_prefers_each_current_lockfile_and_honors_lockfile_only() {
 }
 
 #[test]
-fn global_peers_ignores_the_callers_workspace_and_uses_global_peer_rules() {
-    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
-    let home = root.path().join("home");
-    write_group(&home, "tool", &["tool"], &lockfile(Some("1.0.0")));
-    fs::write(workspace.join("package.json"), r#"{"name":"caller"}"#).unwrap();
-    fs::write(
-        workspace.join("pnpm-workspace.yaml"),
-        "packages: ['packages/*']\npeerDependencyRules:\n  allowAny: ['peer']\n",
-    )
-    .unwrap();
-    let output = global_command(&workspace, &home)
-        .with_args(["peers", "check", "-g"])
-        .assert()
-        .code(1);
-    assert!(String::from_utf8_lossy(&output.get_output().stdout).contains("✕ unmet peer peer"));
-    fs::create_dir_all(home.join("config/pnpm")).unwrap();
-    fs::write(
-        home.join("config/pnpm/config.yaml"),
-        "globalPackagesConfig:\n  peerDependencyRules:\n    allowAny: ['peer']\n",
-    )
-    .unwrap();
-    global_command(&workspace, &home)
-        .with_args(["peers", "check", "-g"])
-        .assert()
-        .success()
-        .stdout("No peer dependency issues found\n");
-}
-
-#[test]
 fn global_peers_handles_no_installs_and_clean_installs() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let home = root.path().join("home");

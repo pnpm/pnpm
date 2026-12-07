@@ -15,7 +15,7 @@ const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2,
 #[test]
 fn generated_peer_contexts_match_full_walk() {
     for providers in 0..27 {
-        for flags in 0..16 {
+        for flags in 0..8 {
             check_contexts(providers, flags);
         }
     }
@@ -25,7 +25,6 @@ fn check_contexts(providers: usize, flags: usize) {
     let optional = flags & 1 != 0;
     let default_dependency = flags & 2 != 0;
     let nested_provider = flags & 4 != 0;
-    let dedupe_peers = flags & 8 != 0;
     let (tree, importers) =
         context_fixture(providers, optional, default_dependency, nested_provider);
     let mut expected_by_dedupe = BTreeMap::new();
@@ -46,7 +45,7 @@ fn check_contexts(providers: usize, flags: usize) {
                 &ordered,
                 Path::new("/repo"),
                 WorkspacePeerSettings { dedupe_peer_dependents: dedupe, ..Default::default() },
-                ResolvePeersOptions { dedupe_peers, ..Default::default() },
+                ResolvePeersOptions::default(),
             );
             let by_project: BTreeMap<_, _> = ordered
                 .iter()

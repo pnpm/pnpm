@@ -369,20 +369,17 @@ fn intern_config_uses_lockfile_settings_for_a_legacy_frozen_request() {
 
     let client_settings = pnpm_lockfile::LockfileSettings {
         auto_install_peers: false,
-        dedupe_peers: Some(true),
         exclude_links_from_lockfile: true,
         add_missing_peer_types: Some(true),
         ..pnpm_lockfile::LockfileSettings::default()
     };
     let adopted = intern(&request(Some(client_settings)));
     assert!(!adopted.auto_install_peers);
-    assert!(adopted.dedupe_peers);
     assert!(adopted.exclude_links_from_lockfile);
     assert!(adopted.add_missing_peer_types);
 
     let defaults = intern(&request(None));
     assert!(defaults.auto_install_peers);
-    assert!(!defaults.dedupe_peers);
     assert!(!defaults.exclude_links_from_lockfile);
     assert!(!defaults.add_missing_peer_types);
 }
@@ -392,55 +389,47 @@ fn intern_config_prefers_request_settings_and_keys_effective_values() {
     use super::super::intern_config;
     use pnpm_store_dir::StoreDir;
 
-    type Settings = (bool, bool, bool);
-    type OptionalSettings = (Option<bool>, Option<bool>, Option<bool>);
+    type Settings = (bool, bool);
+    type OptionalSettings = (Option<bool>, Option<bool>);
 
     let configs = Mutex::new(HashMap::new());
     let store_dir = StoreDir::new(PathBuf::from("/tmp/pnpr-request-settings-store"));
     let cache_dir = PathBuf::from("/tmp/pnpr-request-settings-cache");
-    let requested = |(auto, dedupe, exclude): Settings| (Some(auto), Some(dedupe), Some(exclude));
-    let request =
-        |(auto_install_peers, dedupe_peers, exclude_links_from_lockfile): OptionalSettings,
-         lockfile_settings: Option<Settings>,
-         frozen_lockfile| {
-            let lockfile = lockfile_settings.map(
-                |(auto_install_peers, dedupe_peers, exclude_links_from_lockfile)| {
-                    serde_json::json!({
-                        "lockfileVersion": "9.0",
-                        "settings": {
-                            "autoInstallPeers": auto_install_peers,
-                            "dedupePeers": dedupe_peers,
-                            "excludeLinksFromLockfile": exclude_links_from_lockfile,
-                        }
-                    })
-                },
-            );
-            serde_json::from_value(serde_json::json!({
-                "autoInstallPeers": auto_install_peers,
-                "dedupePeers": dedupe_peers,
-                "excludeLinksFromLockfile": exclude_links_from_lockfile,
-                "lockfile": lockfile,
-                "frozenLockfile": frozen_lockfile,
-            }))
-            .expect("resolve request parses")
-        };
+    let requested = |(auto, exclude): Settings| (Some(auto), Some(exclude));
+    let request = |(auto_install_peers, exclude_links_from_lockfile): OptionalSettings,
+                   lockfile_settings: Option<Settings>,
+                   frozen_lockfile| {
+        let lockfile =
+            lockfile_settings.map(|(auto_install_peers, exclude_links_from_lockfile)| {
+                serde_json::json!({
+                    "lockfileVersion": "9.0",
+                    "settings": {
+                        "autoInstallPeers": auto_install_peers,
+                        "excludeLinksFromLockfile": exclude_links_from_lockfile,
+                    }
+                })
+            });
+        serde_json::from_value(serde_json::json!({
+            "autoInstallPeers": auto_install_peers,
+            "excludeLinksFromLockfile": exclude_links_from_lockfile,
+            "lockfile": lockfile,
+            "frozenLockfile": frozen_lockfile,
+        }))
+        .expect("resolve request parses")
+    };
     let intern = |configs: &Mutex<HashMap<String, super::super::config_cache::CachedConfig>>,
                   request: &ResolveRequest| {
         intern_config(configs, &store_dir, &cache_dir, request, 10, usize::MAX)
             .expect("intern config")
     };
-    let effective = |config: &PacquetConfig| {
-        (config.auto_install_peers, config.dedupe_peers, config.exclude_links_from_lockfile)
-    };
+    let effective =
+        |config: &PacquetConfig| (config.auto_install_peers, config.exclude_links_from_lockfile);
     let legacy = serde_json::from_value::<ResolveRequest>(serde_json::json!({}))
         .expect("legacy resolve request parses");
-    assert_eq!(
-        (legacy.auto_install_peers, legacy.dedupe_peers, legacy.exclude_links_from_lockfile),
-        (None, None, None),
-    );
+    assert_eq!((legacy.auto_install_peers, legacy.exclude_links_from_lockfile), (None, None));
 
-    let first = (false, true, false);
-    let second = (true, false, true);
+    let first = (false, false);
+    let second = (true, true);
     let frozen = intern(&configs, &request(requested(first), Some(second), true));
     let update = intern(&configs, &request(requested(second), Some(first), false));
     assert_eq!(effective(&frozen), first);
@@ -448,30 +437,25 @@ fn intern_config_prefers_request_settings_and_keys_effective_values() {
     let update_reusing_frozen = intern(&configs, &request(requested(first), Some(second), false));
     assert!(std::sync::Arc::ptr_eq(&frozen, &update_reusing_frozen));
 
-    for (request_settings, lockfile_settings) in [
-        ((Some(false), None, None), (true, true, false)),
-        ((None, Some(true), None), (false, false, false)),
-        ((None, None, Some(false)), (false, true, true)),
-    ] {
+    for (request_settings, lockfile_settings) in
+        [((Some(false), None), (true, false)), ((None, Some(false)), (false, true))]
+    {
         let partial = intern(&configs, &request(request_settings, Some(lockfile_settings), true));
         assert!(std::sync::Arc::ptr_eq(&frozen, &partial));
     }
     let partial_update =
-        intern(&configs, &request((None, Some(true), None), Some((false, false, true)), false));
-    assert_eq!(effective(&partial_update), (true, true, false));
+        intern(&configs, &request((None, Some(true)), Some((false, false)), false));
+    assert_eq!(effective(&partial_update), (true, true));
 
     let mut cache_keys = HashSet::new();
     for auto_install_peers in [false, true] {
-        for dedupe_peers in [false, true] {
-            for exclude_links_from_lockfile in [false, true] {
-                let settings = (auto_install_peers, dedupe_peers, exclude_links_from_lockfile);
-                let settings_request = request(requested(settings), None, false);
-                let config = intern(&configs, &settings_request);
-                assert_eq!(effective(&config), settings);
-                let cache_key =
-                    resolution_cache_key(&settings_request).expect("resolution cache key");
-                assert!(cache_keys.insert(cache_key));
-            }
+        for exclude_links_from_lockfile in [false, true] {
+            let settings = (auto_install_peers, exclude_links_from_lockfile);
+            let settings_request = request(requested(settings), None, false);
+            let config = intern(&configs, &settings_request);
+            assert_eq!(effective(&config), settings);
+            let cache_key = resolution_cache_key(&settings_request).expect("resolution cache key");
+            assert!(cache_keys.insert(cache_key));
         }
     }
     assert_eq!(
@@ -479,9 +463,9 @@ fn intern_config_prefers_request_settings_and_keys_effective_values() {
             .lock()
             .expect("config cache poisoned")
             .len(),
-        8,
+        4,
     );
-    assert_eq!(cache_keys.len(), 8);
+    assert_eq!(cache_keys.len(), 4);
 }
 
 #[test]
@@ -502,7 +486,6 @@ fn intern_config_uses_server_defaults_for_a_legacy_update_request() {
         lockfile: Some(Lockfile {
             settings: Some(pnpm_lockfile::LockfileSettings {
                 auto_install_peers: false,
-                dedupe_peers: Some(true),
                 exclude_links_from_lockfile: true,
                 ..pnpm_lockfile::LockfileSettings::default()
             }),
@@ -516,7 +499,6 @@ fn intern_config_uses_server_defaults_for_a_legacy_update_request() {
         .expect("intern config");
     let defaults = PacquetConfig::new();
     assert_eq!(config.auto_install_peers, defaults.auto_install_peers);
-    assert_eq!(config.dedupe_peers, defaults.dedupe_peers);
     assert_eq!(config.exclude_links_from_lockfile, defaults.exclude_links_from_lockfile);
 }
 

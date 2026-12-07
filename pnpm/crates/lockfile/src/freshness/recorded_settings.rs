@@ -31,7 +31,7 @@ impl StalenessReason {
     pub(super) fn settings_block_key(&self) -> Option<&'static str> {
         match self {
             StalenessReason::AutoInstallPeersChanged { .. } => Some("settings.autoInstallPeers"),
-            StalenessReason::DedupePeersChanged { .. } => Some("settings.dedupePeers"),
+            StalenessReason::RecordsDedupePeers => Some("settings.dedupePeers"),
             StalenessReason::AddMissingPeerTypesChanged { .. } => {
                 Some("settings.addMissingPeerTypes")
             }
@@ -104,12 +104,8 @@ fn check_peer_settings(
         });
     }
 
-    let lockfile_dedupe_peers = recorded_dedupe_peers(settings);
-    if lockfile_dedupe_peers != check.dedupe_peers {
-        return Err(StalenessReason::DedupePeersChanged {
-            lockfile: lockfile_dedupe_peers,
-            config: check.dedupe_peers,
-        });
+    if recorded_dedupe_peers(settings) {
+        return Err(StalenessReason::RecordsDedupePeers);
     }
 
     if let Some(settings) = settings

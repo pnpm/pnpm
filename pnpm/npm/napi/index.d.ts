@@ -174,13 +174,6 @@ export interface InstallOptions extends SharedEngineOptions {
   peersSuffixMaxLength?: number
   dedupePeerDependents?: boolean
   /**
-   * Render every resolved-peer slot in depPath suffixes as `name@version`
-   * instead of the peer's own depPath (the `dedupePeers` setting). Must match
-   * the value the existing lockfile was generated with, or the install
-   * re-resolves from scratch.
-   */
-  dedupePeers?: boolean
-  /**
    * Add the `@types` package of every peer dependency as an optional peer,
    * unless the package already declares it (the `addMissingPeerTypes`
    * setting). Must match the value the existing lockfile was generated with,
@@ -270,8 +263,6 @@ export interface InstallOptions extends SharedEngineOptions {
    * so the embedder keeps its previously recorded list.
    */
   returnListOfDepsRequiringBuild?: boolean
-  /** Customizations for how peer-dependency mismatches are treated. */
-  peerDependencyRules?: PeerDependencyRules
   /**
    * Render pnpm's own terminal output for this call. Omitted, the call
    * prints nothing and the host renders the `onLog` stream itself (or not
@@ -286,13 +277,6 @@ export interface InstallOptions extends SharedEngineOptions {
    * resolves again.
    */
   readPackageHookChecksum?: string
-}
-
-/** pnpm's `peerDependencyRules`. */
-export interface PeerDependencyRules {
-  ignoreMissing?: string[]
-  allowAny?: string[]
-  allowedVersions?: Record<string, string>
 }
 
 

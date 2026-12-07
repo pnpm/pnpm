@@ -148,9 +148,7 @@ fn deployed_project_passes_dependency_verification() {
     let mut workspace_manifest = fs::read_to_string(&workspace_manifest_path).unwrap();
     workspace_manifest.push_str(concat!(
         "autoInstallPeers: false\n",
-        "dedupePeers: true\n",
         "excludeLinksFromLockfile: true\n",
-        "ignoredOptionalDependencies:\n  - never-matches\n",
         "peersSuffixMaxLength: 42\n",
     ));
     fs::write(workspace_manifest_path, workspace_manifest).unwrap();
@@ -182,10 +180,8 @@ fn deployed_project_passes_dependency_verification() {
             "autoInstallPeers": false,
             "dedupeInjectedDeps": false,
             "dedupePeerDependents": false,
-            "dedupePeers": true,
             "excludeLinksFromLockfile": true,
             "ignorePnpmfile": true,
-            "ignoredOptionalDependencies": ["never-matches"],
             "injectWorkspacePackages": false,
             "linkWorkspacePackages": false,
             "packages": ["."],
@@ -205,8 +201,7 @@ fn deployed_project_passes_dependency_verification() {
 }
 
 /// A deploy from a project that sets none of the deprecated settings writes
-/// none the deployed project would be warned about: `dedupePeers` and
-/// `ignoredOptionalDependencies` only when they differ from the default, and
+/// none the deployed project would be warned about. It writes
 /// `dedupePeerDependents: false`, which the deprecation report skips.
 #[test]
 fn deployed_project_gets_no_deprecation_warning() {
@@ -235,13 +230,6 @@ fn deployed_project_gets_no_deprecation_warning() {
         .assert()
         .success();
 
-    let workspace_manifest = fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap();
-    for key in ["dedupePeers", "ignoredOptionalDependencies"] {
-        assert!(
-            !workspace_manifest.contains(key),
-            "deploy wrote the default {key}:\n{workspace_manifest}",
-        );
-    }
     let output = pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .output()

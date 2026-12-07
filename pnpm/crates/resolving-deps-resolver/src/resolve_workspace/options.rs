@@ -52,7 +52,6 @@ pub struct WorkspaceResolveOptions {
 
 #[derive(Default)]
 pub struct WorkspacePeerResolutionOptions {
-    pub dedupe_peers: bool,
     /// Threaded into [`crate::WorkspacePeerSettings::dedupe_injected_deps`].
     pub dedupe_injected_deps: bool,
     /// Threaded into [`crate::WorkspacePeerSettings::dedupe_peer_dependents`],

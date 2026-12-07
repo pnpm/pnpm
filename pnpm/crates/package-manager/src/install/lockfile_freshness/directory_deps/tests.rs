@@ -282,7 +282,6 @@ fn check_directory_dep_in_scope(
     let mut config = pnpm_config::Config::new();
     config.auto_install_peers = case.auto_install_peers;
     config.optional = case.include_optional;
-    let ignored = pnpm_matcher::create_matcher(&[]);
     let manifests_by_dir = HashMap::from([(pnpm_fs::lexical_normalize(&dep_dir), &local_manifest)]);
     let catalogs = &case.catalogs;
     let check = crate::install::lockfile_freshness::ImporterSatisfactionCheck {
@@ -301,7 +300,6 @@ fn check_directory_dep_in_scope(
             registries: Box::leak(Box::default()),
         },
         optional_exclusions: crate::install::lockfile_freshness::OptionalDependencyExclusions {
-            ignored: &ignored,
             frozen_lockfile: case.frozen_lockfile,
         },
         overrider: None,
@@ -935,7 +933,6 @@ snapshots:
     .expect("parse lockfile");
     let mut config = pnpm_config::Config::new();
     config.inject_workspace_packages = true;
-    let ignored = pnpm_matcher::create_matcher(&[]);
     let manifests_by_dir = HashMap::from([
         (pnpm_fs::lexical_normalize(&dir_a), &manifest_a),
         (pnpm_fs::lexical_normalize(&dir_b), &manifest_b),
@@ -958,7 +955,6 @@ snapshots:
             registries: Box::leak(Box::default()),
         },
         optional_exclusions: crate::install::lockfile_freshness::OptionalDependencyExclusions {
-            ignored: &ignored,
             frozen_lockfile: false,
         },
         overrider: None,
@@ -1002,7 +998,6 @@ fn check_root_with_directories(
         serde_saphyr::from_str(lockfile).expect("parse lockfile");
     let mut config = pnpm_config::Config::new();
     config.auto_install_peers = auto_install_peers;
-    let ignored = pnpm_matcher::create_matcher(&[]);
     let manifests_by_dir = HashMap::new();
     let catalogs = std::collections::BTreeMap::new();
     let check = crate::install::lockfile_freshness::ImporterSatisfactionCheck {
@@ -1021,7 +1016,6 @@ fn check_root_with_directories(
             registries: Box::leak(Box::default()),
         },
         optional_exclusions: crate::install::lockfile_freshness::OptionalDependencyExclusions {
-            ignored: &ignored,
             frozen_lockfile: false,
         },
         overrider: None,
@@ -1341,7 +1335,6 @@ snapshots:
     .expect("parse lockfile");
     let mut config = pnpm_config::Config::new();
     config.inject_workspace_packages = true;
-    let ignored = pnpm_matcher::create_matcher(&[]);
     let manifests_by_dir = HashMap::from([
         (pnpm_fs::lexical_normalize(&dir_a), &manifest_a),
         (pnpm_fs::lexical_normalize(&dir_b), &manifest_b),
@@ -1364,7 +1357,6 @@ snapshots:
             registries: Box::leak(Box::default()),
         },
         optional_exclusions: crate::install::lockfile_freshness::OptionalDependencyExclusions {
-            ignored: &ignored,
             frozen_lockfile: false,
         },
         overrider: None,
@@ -1590,7 +1582,6 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
     let mut config = pnpm_config::Config::new();
     config.workspace_dir = Some(workspace_dir.to_path_buf());
     config.inject_workspace_packages = case.inject_workspace_packages;
-    let ignored = pnpm_matcher::create_matcher(&[]);
     let lockfile: pnpm_lockfile::Lockfile =
         serde_saphyr::from_str("lockfileVersion: '9.0'\nimporters: {}\n").expect("parse lockfile");
     let canonical_paths = Box::leak(Box::default());
@@ -1610,7 +1601,6 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
             registries: &registries,
         },
         optional_exclusions: crate::install::lockfile_freshness::OptionalDependencyExclusions {
-            ignored: &ignored,
             frozen_lockfile: true,
         },
         overrider: None,

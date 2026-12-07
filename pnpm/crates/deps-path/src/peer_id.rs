@@ -4,7 +4,7 @@ use crate::dep_path::DepPath;
 /// either `{ name, version }` or a pre-rendered depPath.
 ///
 /// `Pair` is used when the peer resolver wants to identify a peer by its
-/// `name@version` (the common path, and what `dedupePeers` emits).
+/// `name@version` (the common path).
 /// `DepPath` carries an already-built depPath, for transitive peers
 /// that have their own peers, the suffix is recursive.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

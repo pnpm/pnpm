@@ -20,7 +20,6 @@ impl WorkspaceSettings {
             "AUTO_INSTALL_PEERS_FROM_HIGHEST_MATCH"
         );
         json_field!(settings, reader, dedupe_peer_dependents, "DEDUPE_PEER_DEPENDENTS");
-        json_field!(settings, reader, dedupe_peers, "DEDUPE_PEERS");
         json_field!(settings, reader, strict_peer_dependencies, "STRICT_PEER_DEPENDENCIES");
         json_field!(settings, reader, add_missing_peer_types, "ADD_MISSING_PEER_TYPES");
         json_field!(

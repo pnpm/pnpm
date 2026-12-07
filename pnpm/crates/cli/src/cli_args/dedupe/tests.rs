@@ -284,7 +284,7 @@ fn engine_incompatible_skipped_packages_are_not_reported_as_reused() {
         engine_strict: false,
     };
 
-    let reusable = reusable_skipped_package_id(&package_key, &metadata, &host, None).unwrap();
+    let reusable = reusable_skipped_package_id(&package_key, &metadata, &host).unwrap();
     assert!(reusable.is_none());
 }
 

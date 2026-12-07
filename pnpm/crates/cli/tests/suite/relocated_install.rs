@@ -344,10 +344,10 @@ fn assert_state_recorded_at(dir: &Path) {
 }
 
 /// Keep the harness's workspace manifest, so the install is a workspace
-/// install. `dedupePeers` lands in the lockfile, which the proof of the
-/// move compares with the configured value.
+/// install. `peersSuffixMaxLength` lands in the lockfile, which the proof of
+/// the move compares with the configured value.
 fn as_a_workspace(workspace: &Path) {
-    append_workspace_yaml_key(workspace, "dedupePeers", true);
+    append_workspace_yaml_key(workspace, "peersSuffixMaxLength", 42);
 }
 
 fn as_a_single_project(workspace: &Path) {

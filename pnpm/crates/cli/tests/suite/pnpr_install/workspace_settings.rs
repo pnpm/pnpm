@@ -101,15 +101,15 @@ fn install_via_pnpr_honors_dependencies_meta() {
 }
 
 #[test]
-fn install_via_pnpr_skips_ignored_optional_dependencies() {
+fn install_via_pnpr_applies_an_optional_removal_override() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { npmrc_path, mock_instance, .. } = npmrc_info;
     configure_workspace(&workspace);
     append_workspace_yaml_key(
         &workspace,
-        "ignoredOptionalDependencies",
-        format!("['{WORKSPACE_HELLO}']"),
+        "overrides",
+        format!("\n  '{WORKSPACE_HELLO}:optional': '-'"),
     );
     write_manifest(
         &workspace.join("packages/app"),
@@ -125,7 +125,6 @@ fn install_via_pnpr_skips_ignored_optional_dependencies() {
     install_via_pnpr(&workspace, mock_instance.url(), &pnpr_url).success();
 
     let lockfile = read_workspace_lockfile(&workspace);
-    assert_eq!(lockfile.ignored_optional_dependencies, Some(vec![WORKSPACE_HELLO.to_string()]));
     assert!(workspace_importer(&lockfile, "packages/app").optional_dependencies.is_none());
 
     drop((root, mock_instance));

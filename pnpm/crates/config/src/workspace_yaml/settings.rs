@@ -25,7 +25,6 @@ use super::{
     PackagePermissions,
     Path,
     PathBuf,
-    PeerDependencyRules,
     PmOnFail,
     PnpmfileSetting,
     PythonSettings,
@@ -263,7 +262,6 @@ pub struct WorkspaceSettings {
     /// externals.
     pub external_dependencies: Option<BTreeSet<String>>,
     pub dedupe_peer_dependents: Option<bool>,
-    pub dedupe_peers: Option<bool>,
     pub auto_dedupe: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub prefer_workspace_packages: Option<bool>,
@@ -555,14 +553,6 @@ pub struct WorkspaceSettings {
     /// call site where the host triple is in scope).
     pub supported_architectures: Option<SupportedArchitectures>,
 
-    /// `ignoredOptionalDependencies` from `pnpm-workspace.yaml`: a
-    /// list of dep-name patterns whose matching entries get
-    /// stripped from every manifest's `optionalDependencies` (and
-    /// `dependencies`, when a package lists the same name in both)
-    /// before any consumer sees them. The setting also participates
-    /// in the lockfile-side drift check.
-    pub ignored_optional_dependencies: Option<Vec<String>>,
-
     /// `overrides` from `pnpm-workspace.yaml`: a `selector → spec`
     /// map that rewrites dependency specifiers everywhere they appear
     /// during install (both direct manifests and transitive
@@ -770,10 +760,6 @@ pub struct WorkspaceSettings {
     /// mapping onto [`Config::update_config`](crate::settings::Config::update_config)
     /// happens in [`Self::apply_to`].
     pub update: Option<UpdateSettings>,
-
-    /// `peerDependencyRules` from `pnpm-workspace.yaml`. See
-    /// [`PeerDependencyRules`].
-    pub peer_dependency_rules: Option<PeerDependencyRules>,
 
     /// `tasks` from `pnpm-workspace.yaml`: the workspace's task
     /// declarations, keyed by task (script) name. See [`TaskSettings`].

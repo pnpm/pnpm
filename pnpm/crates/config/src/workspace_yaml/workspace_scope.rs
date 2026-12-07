@@ -104,7 +104,6 @@ define_workspace_only_groups! {
         save_workspace_protocol,
         inject_workspace_packages,
         dedupe_peer_dependents,
-        dedupe_peers,
         auto_dedupe,
         dedupe_direct_deps,
         prefer_workspace_packages,
@@ -119,7 +118,6 @@ define_workspace_only_groups! {
         save_types,
         allowed_deprecated_versions,
         update,
-        peer_dependency_rules,
         minimum_release_age_exclude_prune,
         // A fixed check time describes one repository's lockfile.
         reference_time,
@@ -135,7 +133,6 @@ define_workspace_only_groups! {
         permissions,
         skills,
         supported_architectures,
-        ignored_optional_dependencies,
         overrides,
         package_extensions,
         gh_release_tools,

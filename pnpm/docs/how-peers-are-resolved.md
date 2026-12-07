@@ -117,7 +117,7 @@ node_modules
     ├── c@1.1.0
 ```
 
-Settings that change this behavior, such as `dedupePeers`, `dedupePeerDependents`, and `autoInstallPeers`, are listed in [Peer dependency settings](./settings/peer-dependencies.md).
+Settings that change this behavior, such as `dedupePeerDependents` and `autoInstallPeers`, are listed in [Peer dependency settings](./settings/peer-dependencies.md).
 
 ## Cyclic dependencies
 

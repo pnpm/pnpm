@@ -83,7 +83,7 @@ The project document can contain the following keys.
 | `packageExtensionsChecksum` | A hash of the [`packageExtensions`](./settings/dependency-resolution.md#packageextensions) in effect. |
 | `pnpmfileChecksum` | A hash of the [pnpmfile](./pnpmfile.md), when it defines hooks. |
 | `untrackedPnpmfileReadPackageHook` | Whether a hook source excluded from `pnpmfileChecksum` provides a `readPackage` hook. Omitted when there is no such source. |
-| `ignoredOptionalDependencies` | The [`ignoredOptionalDependencies`](./settings/dependency-resolution.md#ignoredoptionaldependencies) in effect. |
+| `ignoredOptionalDependencies` | A removed setting. pnpm no longer writes it. A lockfile that lists packages here is out of date. |
 | `patchedDependencies` | Each [patched dependency](./cli/patch.md#patcheddependencies) selector mapped to the SHA-256 hex digest of its patch file. |
 | `importers` | See [importers](#importers). |
 | `packages` | See [packages](#packages). |
@@ -91,8 +91,7 @@ The project document can contain the following keys.
 | `time` | The publish time of each direct dependency, as `<name>@<version>: <ISO 8601 date>`. Written when [`resolutionMode`](./settings/other.md#resolutionmode) is `time-based`. |
 
 pnpm compares the recorded `settings`, `catalogs`, `overrides`, checksums,
-`ignoredOptionalDependencies`, and `patchedDependencies` with the current
-configuration. If one differs, the lockfile is out of date, and
+and `patchedDependencies` with the current configuration. If one differs, the lockfile is out of date, and
 `pnpm install --frozen-lockfile` fails.
 
 Loading and saving an existing project document preserves unrecognized
@@ -105,7 +104,7 @@ keys by name regardless of their order.
 | --- | --- |
 | `autoInstallPeers` | Always. The value of [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers). |
 | `excludeLinksFromLockfile` | Always. The value of [`excludeLinksFromLockfile`](./settings/store.md#excludelinksfromlockfile). |
-| `dedupePeers` | As `true`, when [`dedupePeers`](./settings/peer-dependencies.md#dedupepeers) is on. |
+| `dedupePeers` | Written by the removed `dedupePeers` setting. pnpm no longer writes it. A lockfile that records `true` is out of date. |
 | `addMissingPeerTypes` | As `true`, when [`addMissingPeerTypes`](./settings/peer-dependencies.md#addmissingpeertypes) is on. |
 | `injectWorkspacePackages` | As `true`, when [`injectWorkspacePackages`](./workspaces.md#injectworkspacepackages) is on. |
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
@@ -248,8 +247,7 @@ its own suffixes. Groups can therefore nest.
 @example/lint-plugin@8.0.0(example-compiler@5.6.3)(example-linter@9.39.5(example-color@7.2.0))
 ```
 
-With [`dedupePeers`](./settings/peer-dependencies.md#dedupepeers), or when
-breaking a peer cycle, pnpm can use only the provider's name and version.
+When breaking a peer cycle, pnpm can use only the provider's name and version.
 For a linked provider, the group contains the dependency name and an encoded
 link path. For example, `example-host` linked as `link:packages/host` appears
 as `(example-host@packages+host)`.

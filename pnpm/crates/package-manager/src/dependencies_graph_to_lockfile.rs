@@ -119,8 +119,6 @@ pub struct LockfileManifestSettings {
     /// detect drift. An [`IndexMap`] so the user's declaration order is
     /// preserved on serialization (this map is left unsorted).
     pub overrides: Option<IndexMap<String, String>>,
-    /// `ignoredOptionalDependencies` recorded the same way.
-    pub ignored_optional_dependencies: Option<Vec<String>>,
     /// `patchedDependencies` recorded into the lockfile: each configured
     /// key mapped to its patch file's SHA-256 hex digest. `None` when no
     /// patches are configured.
@@ -214,9 +212,7 @@ pub fn dependencies_graph_to_lockfile(
         overrides: opts.manifest_settings.overrides.filter(|map| !map.is_empty()),
         package_extensions_checksum: opts.manifest_settings.package_extensions_checksum,
         pnpmfile_checksum: opts.manifest_settings.pnpmfile_checksum,
-        ignored_optional_dependencies: opts.manifest_settings
-            .ignored_optional_dependencies
-            .filter(|list| !list.is_empty()),
+        ignored_optional_dependencies: None,
         patched_dependencies: opts.manifest_settings.patched_dependencies.filter(|map| {
             !map.is_empty()
         }),

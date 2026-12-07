@@ -373,9 +373,6 @@ fn config_transforms_lockfile(config: &Config) -> bool {
     config.package_extensions
         .as_ref()
         .is_some_and(|extensions| !extensions.is_empty())
-        || config.ignored_optional_dependencies
-            .as_ref()
-            .is_some_and(|patterns| !patterns.is_empty())
         || config.patched_dependencies
             .as_ref()
             .is_some_and(|map| !map.is_empty())
@@ -446,11 +443,9 @@ fn check_frozen_settings(
             catalogs: request.catalogs.as_ref().unwrap_or(&no_catalogs),
             overrides: None,
             package_extensions_checksum: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             resolution: pnpm_lockfile::ResolutionSettingsCheck {
                 auto_install_peers: config.auto_install_peers,
-                dedupe_peers: config.dedupe_peers,
                 exclude_links_from_lockfile: config.exclude_links_from_lockfile,
                 add_missing_peer_types: config.add_missing_peer_types,
                 inject_workspace_packages: config.inject_workspace_packages,

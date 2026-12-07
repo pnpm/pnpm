@@ -85,7 +85,6 @@ fn from_resolved_reports_every_setting() {
             "@acme/app".to_string(),
             ProjectConfig { save_exact: Some(true), ..ProjectConfig::default() },
         )])),
-        ignored_optional_dependencies: Some(vec!["fsevents".to_string()]),
         supported_architectures: Some(SupportedArchitectures::default()),
         config_dependencies: Some(BTreeMap::new()),
         package_extensions: Some(IndexMap::default()),

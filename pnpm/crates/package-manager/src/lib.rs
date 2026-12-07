@@ -115,7 +115,6 @@ mod early_materializer;
 mod fast_update_catalog_versions;
 mod fast_update_catalogs;
 mod fast_update_compose;
-mod fast_update_ignored_optional_dependencies;
 mod fast_update_importers;
 mod fast_update_lockfile;
 mod fast_update_overrides;

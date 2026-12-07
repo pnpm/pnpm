@@ -340,7 +340,6 @@ fn options(
         },
         resolution: pnpm_pnpr_client::ResolutionSettings {
             auto_install_peers: None,
-            dedupe_peers: None,
             exclude_links_from_lockfile: None,
             add_missing_peer_types: None,
             project_scoped_optional_peers: None,

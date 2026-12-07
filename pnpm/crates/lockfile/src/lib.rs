@@ -255,11 +255,11 @@ pub struct LockfileDocument<
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pnpmfile_checksum: Option<String>,
 
-    /// `ignoredOptionalDependencies` recorded by the install that
-    /// wrote this lockfile. Top-level in the v9 wire shape,
-    /// **not** inside `settings`. On a subsequent install, drift
-    /// between this set and `Config::ignored_optional_dependencies` is
-    /// what [`satisfies_package_manifest`] flags as outdated.
+    /// `ignoredOptionalDependencies`, which pnpm no longer reads or
+    /// writes. Top-level in the v9 wire shape, **not** inside
+    /// `settings`. A lockfile that records a non-empty list left out
+    /// optional dependencies, so it is stale: see
+    /// [`StalenessReason::RecordsIgnoredOptionalDependencies`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
 
@@ -443,6 +443,16 @@ impl<'a> LockfileEntries<'a> {
 
 impl Lockfile {
     const UNTRACKED_PNPMFILE_READ_PACKAGE_HOOK: &'static str = "untrackedPnpmfileReadPackageHook";
+
+    /// Whether the lockfile was resolved without some optional dependencies,
+    /// by an `ignoredOptionalDependencies` list. See
+    /// [`Self::ignored_optional_dependencies`].
+    #[must_use]
+    pub fn records_ignored_optional_dependencies(&self) -> bool {
+        self.ignored_optional_dependencies
+            .as_ref()
+            .is_some_and(|list| !list.is_empty())
+    }
 
     #[must_use]
     pub fn untracked_pnpmfile_read_package_hook(&self) -> Option<bool> {

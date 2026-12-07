@@ -198,7 +198,7 @@ impl WorkspaceSettings {
             ignore_scripts, ignore_pnpmfile, git_checks, git_tag_version, publish_branch, engine_strict, force_ignores_platform,
             node_version,
             runtime_on_fail, node_download_mirrors, script_shell, editor,
-            node_options, unsafe_perm, supported_architectures, ignored_optional_dependencies,
+            node_options, unsafe_perm, supported_architectures,
             overrides, package_extensions, gh_release_tools, package_configs, minimum_release_age_exclude,
             minimum_release_age_ignore_missing_time, minimum_release_age_strict,
             reference_time,

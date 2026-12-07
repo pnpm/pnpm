@@ -70,10 +70,7 @@ fn tarball_peer_versions_preserve_source_identity() {
                 all_peer_dep_names: HashSet::from_iter(["provider".to_string()]),
                 ..ResolvedTree::default()
             };
-            let result = resolve_peers(
-                &mut tree,
-                ResolvePeersOptions { dedupe_peers: true, ..ResolvePeersOptions::default() },
-            );
+            let result = resolve_peers(&mut tree, ResolvePeersOptions::default());
             assert_eq!(
                 result.direct_dependencies_by_alias["consumer"],
                 DepPath::from(format!("consumer@1.0.0(provider@{tarball})")),
@@ -138,10 +135,7 @@ fn distinct_tarball_providers_with_same_manifest_version_do_not_collapse() {
         ..ResolvedTree::default()
     };
 
-    let result = resolve_peers(
-        &mut tree,
-        ResolvePeersOptions { dedupe_peers: true, ..ResolvePeersOptions::default() },
-    );
+    let result = resolve_peers(&mut tree, ResolvePeersOptions::default());
     let middle_dep = &result.direct_dependencies_by_alias["middle"];
     assert_eq!(
         result.graph[middle_dep].edges.children["consumer"],

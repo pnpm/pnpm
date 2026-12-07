@@ -105,7 +105,7 @@ fn peer_suffixed_dep_path_splits_into_distinct_snapshot_and_package_keys() {
     direct.insert("react-dom".to_string(), react_dom_dep_path);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots");
@@ -202,7 +202,6 @@ fn snapshot_preserves_optional_child_edges_from_resolved_tree() {
         false,
         false,
         None,
-        None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().unwrap();
@@ -241,7 +240,7 @@ fn snapshot_records_transitive_peer_dependencies_sorted() {
     direct.insert("outer".to_string(), DepPath::from("outer@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().unwrap();
@@ -294,7 +293,7 @@ fn auto_installed_peer_not_declared_in_manifest_is_skipped_from_pruner_seeds() {
     direct.insert("peer-x".to_string(), DepPath::from("peer-x@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -370,7 +369,6 @@ fn declared_peer_snapshot_is_optional(auto_install_peers: bool) -> bool {
         auto_install_peers,
         false,
         None,
-        None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -400,7 +398,7 @@ fn an_unresolvable_alias_keeps_the_tarball_url() {
 
     // `work` is deliberately absent from the map.
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     let packages = lockfile.packages.as_ref().expect("packages map");
@@ -454,7 +452,7 @@ fn a_scoped_package_tarball_url_is_tested_against_its_scope_registry() {
             ("default".to_string(), "https://registry.npmjs.org/".to_string()),
             ("@types".to_string(), "https://registry.npmmirror.com/".to_string()),
         ]);
-        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None, None);
+        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None);
         opts.metadata_sources.registries = &registries;
         let lockfile = dependencies_graph_to_lockfile(opts);
         let key: PackageKey = "@types/ms@0.7.34".parse().unwrap();
@@ -526,7 +524,7 @@ fn tarball_manifest_with_traversal_version_is_not_recorded_in_lockfile() {
     let direct = BTreeMap::from([("tar-dep".to_string(), dep_path)]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     let package_key: PackageKey =

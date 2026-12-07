@@ -5,7 +5,6 @@ use crate::{
     check_peer_dependencies_from_lockfile,
     peer_issues_for_lockfile,
 };
-use pnpm_config::PeerDependencyRules;
 use pnpm_package_manifest::PackageManifest;
 use std::sync::Arc;
 
@@ -63,7 +62,6 @@ fn linked_projects_are_checked_from_all_manifest_formats() {
                 resolve_peers_from_workspace_root: true,
                 project_manifests: &ProjectManifests::new(),
             },
-            &PeerDependencyRules::default(),
             None,
         )
         .expect("inspect peers")
@@ -141,7 +139,6 @@ fn linked_projects_are_checked_from_the_given_manifests() {
             resolve_peers_from_workspace_root: true,
             project_manifests: &project_manifests,
         },
-        &PeerDependencyRules::default(),
         None,
     )
     .expect("inspect peers")
@@ -258,7 +255,6 @@ fn dedicated_lockfile_checks_peers_of_linked_workspace_sibling() {
                 resolve_peers_from_workspace_root: false,
                 project_manifests: &ProjectManifests::new(),
             },
-            &PeerDependencyRules::default(),
             None,
         )
         .expect("inspect peers")

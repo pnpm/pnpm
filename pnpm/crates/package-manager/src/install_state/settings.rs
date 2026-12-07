@@ -362,7 +362,7 @@ pub(crate) fn current_settings(
         dedupe_direct_deps: Some(config.dedupe_direct_deps),
         dedupe_injected_deps: Some(config.dedupe_injected_deps),
         dedupe_peer_dependents: Some(config.dedupe_peer_dependents),
-        dedupe_peers: Some(config.dedupe_peers),
+        dedupe_peers: Some(false),
         auto_dedupe: config.auto_dedupe.then_some(true),
         dev: Some(included.dev_dependencies),
         // Mirror pnpm's writer, which omits the key for its `undefined`
@@ -374,7 +374,7 @@ pub(crate) fn current_settings(
         gh_release_tools: release_tool_hashes(config),
         hoist_pattern: config.hoist_pattern.clone(),
         hoist_workspace_packages: Some(config.hoist_workspace_packages),
-        ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
+        ignored_optional_dependencies: None,
         add_missing_peer_types: config.add_missing_peer_types.then_some(true),
         inject_workspace_packages: Some(config.inject_workspace_packages),
         link_workspace_packages: Some(link_workspace_packages_to_json(

@@ -37,7 +37,7 @@ fn nested_peer_rebinds_consistently_after_another_project_adds_a_provider() {
             append_v11_compat_workspace_yaml(
                 &fixture,
                 &format!(
-                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {peers_suffix_max_length}\n",
+                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\npeersSuffixMaxLength: {peers_suffix_max_length}\n",
                 ),
             );
             fixture.write_root_manifest(

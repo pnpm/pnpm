@@ -241,48 +241,6 @@ fn normal_install_records_missing_dependency_free_workspace_importer() {
 }
 
 #[test]
-fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependencies() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } = two_project_workspace(
-        &serde_json::json!({
-            "name": "pkg-a",
-            "version": "1.0.0",
-            "optionalDependencies": { "is-positive": "1.0.0" },
-        }),
-        &serde_json::json!({ "name": "pkg-b", "version": "1.0.0" }),
-    );
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
-    let mut workspace_yaml =
-        fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
-    // With `autoDedupe` on, the install resolves once and writes the importer.
-    workspace_yaml.push_str("autoDedupe: false\nignoredOptionalDependencies:\n  - is-positive\n");
-    fs::write(&workspace_yaml_path, workspace_yaml).expect("write ignored optional config");
-
-    pnpm_at(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-    let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let mut lockfile = crate::_utils::read_lockfile(&lockfile_path);
-    lockfile.importers.remove("pkg-a").expect("pkg-a importer exists");
-    lockfile
-        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
-        .expect("save lockfile without pkg-a importer");
-
-    pnpm_at(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-    let retained = crate::_utils::read_lockfile(&lockfile_path);
-    assert!(
-        !retained.importers.contains_key("pkg-a"),
-        "ignored optional dependency should not force lockfile regeneration",
-    );
-
-    drop((root, mock_instance));
-}
-
-#[test]
 fn frozen_install_rejects_a_workspace_project_without_a_manifest() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } = two_project_workspace(
         &serde_json::json!({

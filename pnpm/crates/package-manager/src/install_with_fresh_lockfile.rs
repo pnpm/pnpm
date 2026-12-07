@@ -23,7 +23,6 @@ mod lockfile_build;
 use lockfile_build::{
     build_lockfile_phase,
     compose_manifest_hooks,
-    ignored_optional_dependencies_match,
     overrides_match,
     parse_config_overrides,
     resolved_overrides_map,

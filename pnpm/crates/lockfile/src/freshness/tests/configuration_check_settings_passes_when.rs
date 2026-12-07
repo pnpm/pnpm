@@ -10,80 +10,20 @@ use super::{
     text_block,
 };
 
-// `ignoredOptionalDependencies`, umbrella <https://github.com/pnpm/pacquet/issues/434> slice 7
+// `ignoredOptionalDependencies`
 
 #[test]
-fn check_settings_passes_when_both_sides_empty() {
+fn check_settings_passes_when_the_lockfile_records_an_empty_ignored_list() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
+        "ignoredOptionalDependencies: []"
     })
-    .expect("parse minimal lockfile");
+    .expect("parse lockfile with an empty ignoredOptionalDependencies");
     assert!(check_lockfile_settings(&lockfile, settings_check(&Catalogs::new())).is_ok());
-    assert!(
-        check_lockfile_settings(
-            &lockfile,
-            LockfileSettingsCheck {
-                integrity_target: crate::IntegrityTarget::Resource,
-                ignored_optional_dependencies: Some(&[]),
-                ..settings_check(&Catalogs::new())
-            }
-        )
-        .is_ok(),
-    );
 }
 
 #[test]
-fn check_settings_passes_when_sets_match_regardless_of_order() {
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
-        "lockfileVersion: '9.0'"
-        "ignoredOptionalDependencies:"
-        "  - foo"
-        "  - bar"
-    })
-    .expect("parse lockfile with ignoredOptionalDependencies");
-    let config_set = ["bar".to_string(), "foo".to_string()];
-    assert!(
-        check_lockfile_settings(
-            &lockfile,
-            LockfileSettingsCheck {
-                integrity_target: crate::IntegrityTarget::Resource,
-                ignored_optional_dependencies: Some(&config_set),
-                ..settings_check(&Catalogs::new())
-            }
-        )
-        .is_ok(),
-    );
-}
-
-#[test]
-fn check_settings_returns_drift_when_sets_differ() {
-    let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
-        "lockfileVersion: '9.0'"
-        "ignoredOptionalDependencies:"
-        "  - foo"
-    })
-    .expect("parse lockfile with ignoredOptionalDependencies");
-    let config_set = ["bar".to_string()];
-    let err = check_lockfile_settings(
-        &lockfile,
-        LockfileSettingsCheck {
-            integrity_target: crate::IntegrityTarget::Resource,
-            ignored_optional_dependencies: Some(&config_set),
-            ..settings_check(&Catalogs::new())
-        },
-    )
-    .expect_err("set drift must surface as IgnoredOptionalDependenciesChanged");
-    assert_eq!(
-        err,
-        StalenessReason::IgnoredOptionalDependenciesChanged {
-            lockfile: vec!["foo".to_string()],
-            config: vec!["bar".to_string()],
-        },
-    );
-}
-
-#[test]
-fn check_settings_returns_drift_when_lockfile_has_set_but_config_does_not() {
+fn check_settings_rejects_a_recorded_ignored_list() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
         "ignoredOptionalDependencies:"
@@ -91,12 +31,13 @@ fn check_settings_returns_drift_when_lockfile_has_set_but_config_does_not() {
     })
     .expect("parse lockfile with ignoredOptionalDependencies");
     let err = check_lockfile_settings(&lockfile, settings_check(&Catalogs::new()))
-        .expect_err("removing a set in config while lockfile has it must surface drift");
-    let StalenessReason::IgnoredOptionalDependenciesChanged { lockfile: l, config: c } = err else {
-        panic!("expected IgnoredOptionalDependenciesChanged");
-    };
-    assert_eq!(l, vec!["foo".to_string()]);
-    assert!(c.is_empty());
+        .expect_err("a recorded list left optional dependencies out");
+    assert_eq!(
+        err,
+        StalenessReason::RecordsIgnoredOptionalDependencies { recorded: vec!["foo".to_string()] },
+    );
+    assert_eq!(err.setting_name(), None);
+    assert!(err.to_string().contains(r#""<name>:optional": "-""#), "{err}");
 }
 
 // `overrides` drift, the lockfile-side overrides check
@@ -384,13 +325,11 @@ fn check_settings_reports_overrides_before_ignored_optional() {
     .expect("parse lockfile");
     let mut config: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     config.insert("foo".to_string(), "2.0.0".to_string());
-    let ignored: [String; 0] = [];
     let err = check_lockfile_settings(
         &lockfile,
         LockfileSettingsCheck {
             integrity_target: crate::IntegrityTarget::Resource,
             overrides: Some(&config),
-            ignored_optional_dependencies: Some(&ignored),
             ..settings_check(&Catalogs::new())
         },
     )
@@ -461,30 +400,21 @@ fn check_settings_ignores_auto_install_peers_without_a_settings_block() {
     );
 }
 
-/// `dedupePeers` is written only while it is on, so an absent key reads
-/// as `false` and turning the setting on is drift.
+/// A lockfile resolved with `dedupePeers` keys its packages without their
+/// peers' own peers, so it is stale.
 #[test]
-fn check_settings_returns_drift_when_dedupe_peers_is_enabled() {
+fn check_settings_rejects_a_recorded_dedupe_peers() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
         "lockfileVersion: '9.0'"
         "settings:"
         "  autoInstallPeers: true"
+        "  dedupePeers: true"
         "  excludeLinksFromLockfile: false"
     })
     .expect("parse lockfile with settings");
-    let err = check_lockfile_settings(
-        &lockfile,
-        LockfileSettingsCheck {
-            integrity_target: crate::IntegrityTarget::Resource,
-            resolution: crate::freshness::ResolutionSettingsCheck {
-                dedupe_peers: true,
-                ..settings_check(&Catalogs::new()).resolution
-            },
-            ..settings_check(&Catalogs::new())
-        },
-    )
-    .expect_err("enabling dedupePeers must surface drift");
-    assert_eq!(err, StalenessReason::DedupePeersChanged { lockfile: false, config: true });
+    let err = check_lockfile_settings(&lockfile, settings_check(&Catalogs::new()))
+        .expect_err("a recorded dedupePeers must surface drift");
+    assert_eq!(err, StalenessReason::RecordsDedupePeers);
     assert_eq!(err.setting_name(), Some("settings.dedupePeers"));
 }
 

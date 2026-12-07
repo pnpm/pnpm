@@ -866,13 +866,6 @@ pub struct Config {
     #[default = true]
     pub dedupe_peer_dependents: bool,
 
-    /// When `true`, peer-dependency suffixes in `depPath`s use
-    /// version-only identifiers (`name@version`) instead of recursive
-    /// dep paths, eliminating nested suffixes like
-    /// `(foo@1.0.0(bar@2.0.0))`. The `dedupePeers` setting;
-    /// default `false`.
-    pub dedupe_peers: bool,
-
     /// Deduplicate compatible versions during non-frozen installs. The
     /// `autoDedupe` setting; default `true`.
     #[default = true]
@@ -1559,19 +1552,6 @@ pub struct Config {
     /// when neither yaml nor CLI sets a value.
     pub supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
 
-    /// `ignoredOptionalDependencies` from `pnpm-workspace.yaml`. A
-    /// list of dep-name patterns the user wants entirely excluded
-    /// from resolution + install. At manifest read time each
-    /// matching key is dropped from `optionalDependencies` AND from
-    /// `dependencies` (a package may list the same dep under both
-    /// to make it optional only for some installers).
-    ///
-    /// The resolved set is also recorded on the lockfile so a
-    /// subsequent install can detect drift between
-    /// `pnpm-workspace.yaml` and the lockfile-recorded set,
-    /// mismatch triggers `OutdatedLockfile`.
-    pub ignored_optional_dependencies: Option<Vec<String>>,
-
     /// `overrides` from `pnpm-workspace.yaml`. Raw `selector → spec`
     /// map; see [`WorkspaceSettings::overrides`] for the field's
     /// contract. `$dep-name` self-references are resolved against
@@ -1911,13 +1891,6 @@ pub struct Config {
     /// `pnpm pipeline` resolves its affected-selection merge base against.
     /// `None` falls back to the command's default.
     pub pipeline_base: Option<String>,
-
-    /// `peerDependencyRules` from `pnpm-workspace.yaml`: customizations
-    /// applied when reporting peer-dependency issues. See
-    /// [`PeerDependencyRules`].
-    ///
-    /// [`PeerDependencyRules`]: crate::workspace_yaml::PeerDependencyRules
-    pub peer_dependency_rules: workspace_yaml::PeerDependencyRules,
 
     /// Per-registry `Authorization` header lookup, populated from
     /// `.npmrc` auth keys (`_auth`, `_authToken`, `username`/`_password`,

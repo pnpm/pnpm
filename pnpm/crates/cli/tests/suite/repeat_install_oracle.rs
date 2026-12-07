@@ -1196,26 +1196,6 @@ fn a_patch_added_edited_and_removed(layout: Layout) {
     scenario.check_gates_after_a_workspace_input_edit();
 }
 
-/// `dedupePeers` turned on and off with a peer dependency in the tree.
-fn dedupe_peers_toggled(layout: Layout) {
-    let mut scenario = Scenario::new(layout);
-    scenario.write_manifest(
-        "b",
-        json!({
-            "dependencies": {
-                "@pnpm.e2e/abc-parent-with-ab": "1.0.0",
-                "@pnpm.e2e/peer-c": "1.0.0",
-            },
-            "devDependencies": { "@pnpm.e2e/bar": "100.0.0" },
-        }),
-    );
-    scenario.install(&[]);
-    for dedupe_peers in [Some("true"), None] {
-        scenario.set_workspace_setting("dedupePeers", dedupe_peers);
-        scenario.check_gates_after_a_workspace_input_edit();
-    }
-}
-
 /// A workspace project's command renamed, which its dependent `c` links.
 fn a_workspace_bin_renamed(layout: Layout) {
     let mut scenario = Scenario::new(layout);
@@ -1420,7 +1400,6 @@ macro_rules! matrix {
                     overrides_edited,
                     a_pnpmfile_hook_rewriting_a_project_specifier,
                     a_package_extension_of_a_project_then_an_edit,
-                    dedupe_peers_toggled,
                     a_workspace_bin_renamed,
                     a_scope_route_moved,
                 );

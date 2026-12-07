@@ -77,6 +77,7 @@ const NOT_PORTED: &[&str] = &[];
 
 /// pnpm v11 settings this pnpm rejects as unrecognized.
 const REJECTED: &[&str] = &[
+    "dedupe-peers",
     "node-experimental-package-map",
     "node-package-map-type",
     "registry-supports-time-field",
@@ -143,7 +144,6 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ("dedupe-direct-deps", Bool(cfg.dedupe_direct_deps)),
         ("dedupe-injected-deps", Bool(cfg.dedupe_injected_deps)),
         ("dedupe-peer-dependents", Bool(cfg.dedupe_peer_dependents)),
-        ("dedupe-peers", Bool(cfg.dedupe_peers)),
         ("deploy-all-files", Bool(cfg.deploy_all_files)),
         ("enable-pre-post-scripts", Bool(cfg.enable_pre_post_scripts)),
         ("exclude-links-from-lockfile", Bool(cfg.exclude_links_from_lockfile)),

@@ -216,8 +216,6 @@ pub struct ResolveRequest {
     #[serde(default)]
     pub auto_install_peers: Option<bool>,
     #[serde(default)]
-    pub dedupe_peers: Option<bool>,
-    #[serde(default)]
     pub exclude_links_from_lockfile: Option<bool>,
     #[serde(default)]
     pub add_missing_peer_types: Option<bool>,
@@ -243,9 +241,6 @@ pub struct ResolveRequest {
     /// The client's `linkWorkspacePackages`. `None` keeps the default.
     #[serde(default)]
     pub link_workspace_packages: Option<pnpm_config::LinkWorkspacePackages>,
-    /// The client's `ignoredOptionalDependencies`.
-    #[serde(default)]
-    pub ignored_optional_dependencies: Option<Vec<String>>,
     /// The client's existing on-disk lockfile, when present. Sent both
     /// as the verification target (the server verifies it under the
     /// client's policy before resolving) and as the resolution-reuse
@@ -378,7 +373,6 @@ impl LockfileFormat {
 )]
 pub struct AppliedPolicies {
     pub auto_install_peers: bool,
-    pub dedupe_peers: bool,
     pub exclude_links_from_lockfile: bool,
     pub add_missing_peer_types: bool,
     pub project_scoped_optional_peers: bool,
@@ -419,7 +413,6 @@ impl AppliedPolicies {
             trust_policy_ignore_after: request.trust_policy_ignore_after,
             trust_lockfile: request.trust_lockfile,
             auto_install_peers: settings.auto_install_peers,
-            dedupe_peers: settings.dedupe_peers,
             exclude_links_from_lockfile: settings.exclude_links_from_lockfile,
             add_missing_peer_types: settings.add_missing_peer_types,
             project_scoped_optional_peers: true,

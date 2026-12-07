@@ -293,7 +293,6 @@ fn importer_opts(
             auto_install_peers: false,
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
-            dedupe_peers: false,
             dedupe_peer_dependents: true,
         },
         links: crate::PeerLinkOptions {
@@ -321,7 +320,6 @@ fn workspace_opts(pick_lowest_direct: bool, time_based: bool) -> WorkspaceResolv
         share_workspace_resolutions: true,
         allowed_deprecated_versions: BTreeMap::new(),
         peers: crate::WorkspacePeerResolutionOptions {
-            dedupe_peers: false,
             dedupe_injected_deps: false,
             dedupe_peer_dependents: false,
             resolve_peers_from_workspace_root: false,

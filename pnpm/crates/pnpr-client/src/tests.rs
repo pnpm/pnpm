@@ -121,7 +121,6 @@ async fn the_resolve_request_carries_the_catalogs_and_the_whole_policy() {
             },
             "allowUnusedPatches": true,
             "autoInstallPeers": false,
-            "dedupePeers": true,
             "excludeLinksFromLockfile": false,
             "addMissingPeerTypes": true,
             "projectScopedOptionalPeers": false,
@@ -153,13 +152,9 @@ async fn the_resolve_request_carries_the_catalogs_and_the_whole_policy() {
 #[test]
 fn the_resolve_request_omits_workspace_settings_at_their_defaults() {
     let body = serde_json::to_value(resolve_projects_options()).expect("request serializes");
-    for field in [
-        "injectWorkspacePackages",
-        "dedupeInjectedDeps",
-        "ignoredOptionalDependencies",
-        "blockExoticSubdeps",
-        "updateChecksums",
-    ] {
+    for field in
+        ["injectWorkspacePackages", "dedupeInjectedDeps", "blockExoticSubdeps", "updateChecksums"]
+    {
         assert!(body.get(field).is_none(), "{field} is sent at its default");
     }
     assert!(body["projects"][0].get("dependenciesMeta").is_none());
@@ -170,8 +165,6 @@ fn the_resolve_request_carries_changed_workspace_settings() {
     let mut options = resolve_projects_options();
     options.resolution.dependency_graph.inject_workspace_packages = true;
     options.resolution.dependency_graph.dedupe_injected_deps = Some(false);
-    options.resolution.dependency_graph.ignored_optional_dependencies =
-        Some(vec!["fsevents".to_string()]);
     options.resolution.dependency_graph.block_exotic_subdeps = false;
     options.reuse.update_checksums = true;
     options.projects[0].dependencies_meta =
@@ -181,7 +174,6 @@ fn the_resolve_request_carries_changed_workspace_settings() {
 
     assert_eq!(body["injectWorkspacePackages"], json!(true));
     assert_eq!(body["dedupeInjectedDeps"], json!(false));
-    assert_eq!(body["ignoredOptionalDependencies"], json!(["fsevents"]));
     assert_eq!(body["blockExoticSubdeps"], json!(false));
     assert_eq!(body["updateChecksums"], json!(true));
     assert_eq!(body["projects"][0]["dependenciesMeta"], json!({ "lib": { "injected": true } }));
@@ -350,7 +342,6 @@ fn resolve_projects_options() -> ResolveProjectsOptions {
         },
         resolution: crate::ResolutionSettings {
             auto_install_peers: Some(false),
-            dedupe_peers: Some(true),
             exclude_links_from_lockfile: Some(false),
             add_missing_peer_types: Some(true),
             project_scoped_optional_peers: Some(false),

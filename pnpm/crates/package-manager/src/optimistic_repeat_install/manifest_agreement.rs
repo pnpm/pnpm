@@ -210,7 +210,6 @@ pub(super) fn check_projects_content(
     );
     let directory_manifests =
         transforms.directory_manifests(check, (wanted, to_check), workspace_packages.as_ref())?;
-    let ignored_optional_matcher = crate::install::ignored_optional_matcher(check.config);
     let project_manifests = crate::install::project_manifests_by_dir(
         check.project_manifests.iter().map(|(_, manifest)| *manifest),
         check.manifests.dependency_manifests,
@@ -229,7 +228,6 @@ pub(super) fn check_projects_content(
             canonical_paths: &pnpm_fs::CanonicalPaths::default(),
             registries: &check.config.registry_context(),
         },
-        ignored_optional_matcher: &ignored_optional_matcher,
         transforms,
     };
     check_each_project(&content_check, to_check, &manifests)
@@ -260,7 +258,6 @@ struct ProjectContentCheck<'a> {
     wanted: &'a Lockfile,
     linked_ctx: &'a LinkedPackagesContext<'a>,
     workspace: crate::install::WorkspaceProjects<'a>,
-    ignored_optional_matcher: &'a pnpm_matcher::Matcher,
     transforms: ManifestTransforms,
 }
 
@@ -279,7 +276,6 @@ fn project_content_check(
             config: context.config,
             workspace: context.workspace,
             optional_exclusions: crate::install::OptionalDependencyExclusions {
-                ignored: context.ignored_optional_matcher,
                 frozen_lockfile: false,
             },
             overrider: context.transforms.overrider.as_deref(),

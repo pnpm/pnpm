@@ -78,7 +78,6 @@ pub struct InstallOptions {
     pub allow_unused_patches: Option<bool>,
     pub peers_suffix_max_length: Option<u32>,
     pub dedupe_peer_dependents: Option<bool>,
-    pub dedupe_peers: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub dedupe_injected_deps: Option<bool>,
@@ -141,8 +140,6 @@ pub struct InstallOptions {
     /// Allow every dependency's build scripts to run, except the ones
     /// `allow_builds` sets to `false`.
     pub dangerously_allow_all_builds: Option<bool>,
-    /// `peerDependencyRules`: how peer-dependency mismatches are treated.
-    pub peer_dependency_rules: Option<PeerDependencyRulesInput>,
     /// Pre-computed `Authorization` header values keyed by nerf-darted registry
     /// URI (`//host/path/`), plus `""` for the default registry, which the
     /// engine pins to the `registry` / `registries.default` passed alongside
@@ -244,12 +241,4 @@ pub struct PackageExtensionInput {
 #[napi(object)]
 pub struct PeerDependencyMetaInput {
     pub optional: Option<bool>,
-}
-
-/// `peerDependencyRules` input.
-#[napi(object)]
-pub struct PeerDependencyRulesInput {
-    pub ignore_missing: Option<Vec<String>>,
-    pub allow_any: Option<Vec<String>>,
-    pub allowed_versions: Option<HashMap<String, String>>,
 }

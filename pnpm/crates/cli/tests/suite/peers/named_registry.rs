@@ -1,4 +1,3 @@
-use super::run_peers;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -22,7 +21,7 @@ fn linked_package_peers_match_named_registry_semver() {
 }
 
 #[test]
-fn named_registry_peer_mismatches_report_semver_and_honor_allowed_versions() {
+fn named_registry_peer_mismatches_report_semver() {
     assert_named_registry_peer("6.x.x", false);
 }
 
@@ -85,16 +84,6 @@ snapshots:
         assert_eq!(issue["foundVersion"], "5.1.7");
         assert_eq!(issue["wantedRange"], wanted);
         assert_eq!(issue["parents"][0]["version"], "0.6.6");
-        fs::write(
-            workspace.join("pnpm-workspace.yaml"),
-            format!(
-                "{config}peerDependencyRules:\n  allowedVersions:\n    '@work/adapter': '5.x.x'\n",
-            ),
-        )
-        .unwrap();
-        let allowed = run_peers(&workspace, &["peers", "check", "--lockfile-only", "--json"]);
-        dbg!(&allowed);
-        assert_eq!(allowed["."]["bad"], json!({}));
     }
     drop(root);
 }

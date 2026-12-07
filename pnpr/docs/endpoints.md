@@ -154,8 +154,7 @@ Resolve responses no longer carry a separate capability header.
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`,
 `trustPolicy`, `trustPolicyExclude`, `trustPolicyIgnoreAfter`,
 `injectWorkspacePackages`, `autoDedupe`, `dedupeInjectedDeps`,
-`dedupePeerDependents`, `linkWorkspacePackages`, `ignoredOptionalDependencies`,
-`updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
+`dedupePeerDependents`, `linkWorkspacePackages`, `updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
 `dependenciesMeta`. A repair request regenerates broken lockfile metadata while
 retaining compatible locked versions, including for a filtered install.
 
@@ -216,7 +215,7 @@ policies.
 
 pnpr caps active resolver work at 16 concurrent operations per server instance and 4 per caller identity, queueing additional requests from the same caller behind that caller's own slots. Disconnecting from a streaming `resolve` response aborts the server-side resolution task and releases its slots.
 
-For npm requests, `appliedPolicies` includes `autoInstallPeers`, `dedupePeers`,
+For npm requests, `appliedPolicies` includes `autoInstallPeers`,
 `excludeLinksFromLockfile`, `addMissingPeerTypes`, `projectScopedOptionalPeers`,
 `frozenLockfile`, `resolutionMode`, `trustLockfile`, `minimumReleaseAge`,
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`,

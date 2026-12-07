@@ -78,7 +78,7 @@ fn read_package_hook_on_a_file_dependency_passes_frozen_install() {
 }
 
 #[test]
-fn ignored_optional_dependency_of_a_file_dependency_does_not_resolve_again() {
+fn an_optional_removal_override_in_a_file_dependency_does_not_resolve_again() {
     for shared_lockfile in [true, false] {
         let fixture = file_dependency_workspace(
             shared_lockfile,
@@ -88,7 +88,7 @@ fn ignored_optional_dependency_of_a_file_dependency_does_not_resolve_again() {
             &fixture.workspace.join("ext/opt"),
             &json!({ "name": "opt", "version": "1.0.0" }),
         );
-        fixture.append_workspace_yaml("ignoredOptionalDependencies:\n  - opt\n");
+        fixture.append_workspace_yaml("overrides:\n  'opt:optional': '-'\n");
 
         install(&fixture, &[]);
         let resolved_again = install(&fixture, &[])

@@ -409,7 +409,6 @@ fn npm_success_frames_echo_every_policy() {
     };
 
     let request: ResolveRequest = serde_json::from_value(json!({
-        "dedupePeers": true,
         "minimumReleaseAge": 60,
         "minimumReleaseAgeExclude": ["example-*"],
         "minimumReleaseAgeIgnoreMissingTime": false,
@@ -424,7 +423,6 @@ fn npm_success_frames_echo_every_policy() {
     let applied = AppliedPolicies::from_request(&request);
     let expected = json!({
         "autoInstallPeers": true,
-        "dedupePeers": true,
         "excludeLinksFromLockfile": false,
         "addMissingPeerTypes": false,
         "projectScopedOptionalPeers": true,

@@ -83,8 +83,8 @@ impl DroppedEdges {
     }
 
     /// Whether `peers` (the peer suffix of a snapshot key) names none
-    /// of the severed edges' targets, at any nesting depth. Without
-    /// `dedupePeers` a peer is named by its whole dep path, and the peers
+    /// of the severed edges' targets, at any nesting depth. A peer is
+    /// named by its whole dep path, and the peers
     /// that path pins are as much a part of the dependent's key as the
     /// top-level ones. A `patch_hash=` segment names no package; a suffix
     /// pnpm shortened into a hash names nothing that can be ruled out.

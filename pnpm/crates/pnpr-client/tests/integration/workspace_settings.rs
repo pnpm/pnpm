@@ -19,7 +19,6 @@ async fn multi_project_request_sends_every_workspace_project_without_a_synthetic
         "lockfileFormat": "pnpm-lock/9.0",
         "appliedPolicies": {
             "autoInstallPeers": true,
-            "dedupePeers": true,
             "excludeLinksFromLockfile": false,
             "addMissingPeerTypes": false,
             "projectScopedOptionalPeers": false,

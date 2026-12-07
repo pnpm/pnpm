@@ -82,7 +82,7 @@ fn local_packages_with_an_ordinary_alias_of_a_peer_write_v13() {
             &json!({"dependencies": {"@pnpm.e2e/foo": "100.0.0", "consumer": specifier}}),
         );
         let config = workspace.join("pnpm-workspace.yaml");
-        let peer_settings = "autoInstallPeers: false\ndedupePeers: true\n";
+        let peer_settings = "autoInstallPeers: false\n";
         fs::write(&config, peer_settings).expect("write peer settings");
         let fresh = install_and_read_lockfile(&workspace);
         let lockfile_path = workspace.join("pnpm-lock.yaml");

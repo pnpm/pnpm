@@ -78,7 +78,6 @@ fn different_resolutions_cannot_share_a_peer_stripped_package_key() {
         false,
         false,
         None,
-        None,
     ))
     .expect_err("peer-stripped package key collision");
     let DependenciesGraphToLockfileError::ConflictingResolutions { package_key } = error else {
@@ -103,7 +102,6 @@ fn no_recorded_publish_dates_leave_out_the_time_section() {
         BTreeMap::new(),
         true,
         false,
-        None,
         None,
     ));
 
@@ -133,7 +131,7 @@ fn fresh_install_records_a_single_direct_dependency() {
     direct.insert("react".to_string(), DepPath::from("react@17.0.2".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     assert_eq!(lockfile.lockfile_version.major, 9);
@@ -171,7 +169,7 @@ fn v13_directory_without_a_manifest_returns_a_conversion_error() {
     let direct = BTreeMap::from([("local".to_string(), node.dep_path.clone())]);
     let mut graph = DependenciesGraph::default();
     graph.insert(node.dep_path.clone(), node);
-    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None, None);
+    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
     opts.metadata_sources.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
 
     let error = super::super::dependencies_graph_to_lockfile(opts)
@@ -199,7 +197,7 @@ fn v13_directory_with_an_invalid_dependency_alias_returns_a_conversion_error() {
     let direct = BTreeMap::from([("local".to_string(), node.dep_path.clone())]);
     let mut graph = DependenciesGraph::default();
     graph.insert(node.dep_path.clone(), node);
-    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None, None);
+    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
     opts.metadata_sources.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
 
     let error = super::super::dependencies_graph_to_lockfile(opts)
@@ -239,7 +237,7 @@ fn fresh_install_records_string_libc_without_coercing_scalar_bundle_metadata() {
     )]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let package_key: PackageKey = "sass-embedded-linux-musl-x64@1.100.0".parse().unwrap();
@@ -296,7 +294,7 @@ fn duplicate_manifest_alias_uses_pnpm_dependency_field_precedence() {
     direct.insert("duplicated".to_string(), DepPath::from("duplicated@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -358,7 +356,7 @@ fn snapshot_partitions_optional_children_by_manifest_optional_dependencies() {
     direct.insert("outer".to_string(), DepPath::from("outer@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().unwrap();
@@ -408,7 +406,7 @@ fn snapshot_optional_flag_round_trips_from_dependencies_graph_node() {
     direct.insert("opt".to_string(), DepPath::from("opt@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -473,7 +471,7 @@ fn transitive_optional_is_recomputed_for_packages_reachable_via_a_non_optional_p
     direct.insert("b".to_string(), DepPath::from("b@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -556,7 +554,7 @@ fn shared_subdep_reached_through_dev_optional_and_prod_paths_is_marked_non_optio
     direct.insert("prod-parent".to_string(), DepPath::from("prod-parent@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().unwrap();
@@ -588,7 +586,7 @@ fn file_dep_child_renders_as_bare_file_ref() {
     let direct = BTreeMap::from([("nested-parent".to_string(), parent_dep_path)]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -685,7 +683,7 @@ fn named_registry_package_keeps_the_format_and_drops_a_canonical_tarball() {
     direct.insert("foo".to_string(), DepPath::from("foo@work:1.0.0".to_string()));
 
     let registries_by_prefix = named_registries_with("work", "https://npm.enterprise.example.com/");
-    let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None, None);
+    let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None);
     opts.metadata_sources.registries_by_prefix = &registries_by_prefix;
 
     let lockfile = dependencies_graph_to_lockfile(opts);
@@ -728,7 +726,7 @@ fn unchanged_resolutions_keep_their_previous_package_metadata() {
         graph.insert(node.dep_path.clone(), node);
         let direct =
             BTreeMap::from([("react".to_string(), DepPath::from("react@17.0.2".to_string()))]);
-        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None, None);
+        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None);
         opts.metadata_sources.previous_packages = previous;
         let lockfile = dependencies_graph_to_lockfile(opts);
         let key: PackageKey = "react@17.0.2".parse().unwrap();
@@ -789,7 +787,7 @@ fn unchanged_resolutions_keep_their_recorded_deprecation_over_stale_metadata() {
         graph.insert(node.dep_path.clone(), node);
         let direct =
             BTreeMap::from([("react".to_string(), DepPath::from("react@17.0.2".to_string()))]);
-        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None, None);
+        let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None);
         opts.metadata_sources.previous_packages = previous;
         let lockfile = dependencies_graph_to_lockfile(opts);
         let key: PackageKey = "react@17.0.2".parse().unwrap();

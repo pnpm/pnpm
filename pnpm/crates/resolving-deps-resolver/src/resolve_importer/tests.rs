@@ -281,7 +281,6 @@ fn default_opts() -> ResolveImporterOptions {
             auto_install_peers: true,
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
-            dedupe_peers: false,
             dedupe_peer_dependents: true,
         },
         links: crate::PeerLinkOptions {

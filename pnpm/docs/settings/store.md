@@ -279,7 +279,7 @@ The format differs from today's in these ways:
 - A project's dependency is its specifier alone when the version follows from it: an exact version, a `catalog:` entry, or a `workspace:` dependency on another workspace project. Otherwise it is `{specifier: ^1.0.0, version: 1.2.3}` on one line. A dependency with a `with` map leaves out a version that follows from its specifier too.
 - A project that a `workspace:` dependency links to records its `name`.
 - The hash of a patched package is recorded once, under `patchedDependencies`. A package's deprecation message is not recorded.
-- The `settings` section holds everything the lockfile records from `pnpm-workspace.yaml`: the resolution settings, `catalogs`, `overrides`, `patchedDependencies`, `ignoredOptionalDependencies` and the two checksums. A catalog entry is its specifier alone when the version follows from it.
+- The `settings` section holds everything the lockfile records from `pnpm-workspace.yaml`: the resolution settings, `catalogs`, `overrides`, `patchedDependencies` and the two checksums. A catalog entry is its specifier alone when the version follows from it.
 - The resolution settings include the ones [`lockfile.includeResolutionSettings`](#lockfileincluderesolutionsettings) lists, whatever that setting says.
 
 When a peer dependency is updated, only the lines that record it change.

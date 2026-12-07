@@ -44,7 +44,6 @@ fn excluded_catalog_links_keep_workspace_specifiers() {
             should_auto_install_peers,
             should_exclude_links_from_lockfile,
             None,
-            None,
         );
         opts.catalogs = &catalogs;
 
@@ -131,7 +130,6 @@ fn aliased_catalog_dependency_records_catalog_snapshot() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,

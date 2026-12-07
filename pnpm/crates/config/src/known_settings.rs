@@ -38,7 +38,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "externalDependencies",
     "httpProxy",
     "httpsProxy",
-    "ignoredOptionalDependencies",
     "localAddress",
     "nodeDownloadMirrors",
     "noProxy",
@@ -47,7 +46,6 @@ const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
     "packageExtensions",
     "packages",
     "patchedDependencies",
-    "peerDependencyRules",
     "pnprServer",
     "registries",
     "remoteSideEffectsCache",
@@ -124,12 +122,7 @@ const CATALOG_PRUNE_ADVICE: &str =
 /// Settings pnpm still reads but will stop reading, each with what to do
 /// instead. When the reading code goes, the entry moves to
 /// [`REMOVED_SETTINGS`].
-const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
-    ("dedupePeerDependents", "remove it"),
-    ("dedupePeers", r#"remove it, and set "lockfile.format: v13" if it is true"#),
-    ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
-    ("peerDependencyRules", r#"use "overrides" with ":peer""#),
-];
+const DEPRECATED_SETTINGS: &[(&str, &str)] = &[("dedupePeerDependents", "remove it")];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
@@ -137,10 +130,13 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("auditLevel", r#"use "audit.level""#),
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
+    ("dedupePeers", "remove it"),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
+    ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
     ("namedRegistries", r#"use "prefix" in "registries""#),
     ("nodeExperimentalPackageMap", r#"use "nodePackageMap.mode""#),
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
+    ("peerDependencyRules", r#"use "overrides" with ":peer""#),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
     (
         "sideEffectsCacheReadonly",

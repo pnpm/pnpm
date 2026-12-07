@@ -276,10 +276,6 @@ impl WorkspaceSettings {
             config.workspace_concurrency = resolve_child_concurrency(Some(v));
         }
         overlay_some(&mut config.supported_architectures, self.supported_architectures.take());
-        overlay_some(
-            &mut config.ignored_optional_dependencies,
-            self.ignored_optional_dependencies.take(),
-        );
     }
 
     /// Settings that rewrite what resolution sees.
