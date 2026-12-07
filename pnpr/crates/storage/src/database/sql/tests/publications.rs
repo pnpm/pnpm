@@ -646,7 +646,7 @@ async fn publication_evidence_is_recorded_with_the_publication(db: Db) {
             .as_str()
             .unwrap()
             .len(),
-        4096
+        4096,
     );
     assert!(evidence.staged);
     assert_eq!(evidence.approver.as_deref(), Some("alice"));
