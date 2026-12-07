@@ -675,6 +675,56 @@ fn strict_peer_dependencies_saves_no_unchecked_dedicated_lockfile() {
     drop((root, mock_instance));
 }
 
+/// A filtered install that leaves a rejected project alone keeps it marked
+/// as rejected, so a later full install still checks its peers.
+#[test]
+fn strict_peer_dependencies_keeps_the_rejection_through_a_filtered_install() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nstrictPeerDependencies: true\nlockfile: false\n",
+    )
+    .expect("write workspace manifest");
+    fs::write(workspace.join("package.json"), r#"{ "name": "root", "version": "1.0.0" }"#)
+        .expect("write root manifest");
+    for (name, dependencies) in [
+        (
+            "app",
+            serde_json::json!({ "@pnpm.e2e/has-foo100-peer": "1.0.0", "@pnpm.e2e/foo": "2.0.0" }),
+        ),
+        ("other", serde_json::json!({ "@pnpm.e2e/foo": "100.0.0" })),
+    ] {
+        let dir = workspace.join("packages").join(name);
+        fs::create_dir_all(&dir).expect("create project");
+        fs::write(
+            dir.join("package.json"),
+            serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies })
+                .to_string(),
+        )
+        .expect("write project manifest");
+    }
+    let install = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(args)
+            .output()
+            .expect("run pnpm install")
+    };
+
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "the full install must fail: {output:?}");
+    let output = install(&["install", "--filter", "other"]);
+    assert!(output.status.success(), "the filtered install must succeed: {output:?}");
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "the next full install must fail too: {output:?}");
+
+    drop((root, mock_instance));
+}
+
 /// pnpm/pnpm#15351
 #[test]
 fn peers_check_names_the_project_of_each_issue() {
