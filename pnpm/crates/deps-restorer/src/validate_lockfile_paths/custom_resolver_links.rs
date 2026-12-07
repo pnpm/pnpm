@@ -70,7 +70,8 @@ async fn resolver_names_locked_target(
     });
     let chain = resolvers
         .iter()
-        .filter(|resolver| resolver.has_can_resolve() && resolver.has_resolve());
+        .filter(|resolver| resolver.has_can_resolve())
+        .filter(|resolver| resolver.has_resolve());
     for resolver in chain {
         if !resolver.can_resolve(wanted.clone()).await? {
             continue;
