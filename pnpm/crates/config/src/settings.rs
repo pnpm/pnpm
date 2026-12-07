@@ -1893,7 +1893,7 @@ pub struct Config {
     /// setting.
     pub allowed_deprecated_versions: BTreeMap<String, String>,
 
-    /// `updateConfig` from `pnpm-workspace.yaml`: defaults specific to
+    /// `update` from `pnpm-workspace.yaml`: defaults specific to
     /// `pnpm update`, including changeset generation, dependency-name
     /// patterns the command skips, and whether GitHub Actions should be
     /// updated.

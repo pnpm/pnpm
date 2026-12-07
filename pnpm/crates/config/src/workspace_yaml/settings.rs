@@ -675,10 +675,8 @@ pub struct WorkspaceSettings {
     /// `~/.config/pnpm/config.yaml`. See [`VerifyDepsBeforeRun`].
     pub verify_deps_before_run: Option<VerifyDepsBeforeRun>,
 
-    /// `audit` from `pnpm-workspace.yaml`. Supersedes `auditLevel` and
-    /// `auditConfig`; see [`AuditSettings`]. When both a value and its
-    /// deprecated counterpart are set, `audit` wins (with a warning),
-    /// the mapping onto [`Config::audit_level`](crate::settings::Config::audit_level) / [`Config::audit_config`](crate::settings::Config::audit_config)
+    /// `audit` from `pnpm-workspace.yaml`; see [`AuditSettings`]. The
+    /// mapping onto [`Config::audit_level`](crate::settings::Config::audit_level) / [`Config::audit_config`](crate::settings::Config::audit_config)
     /// happens in [`Self::apply_to`].
     pub audit: Option<AuditSettings>,
 

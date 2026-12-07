@@ -47,12 +47,12 @@ pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an u
 
 ### Settings deprecated in pnpm 12 are removed
 
-pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-workspace.yaml`. pnpm 13 reports it as an unrecognized setting and names its replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. pnpm 13 also ignores these settings in the global `config.yaml`, in `.npmrc`, and in `pnpm_config_*` environment variables.
+pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-workspace.yaml`. pnpm 13 reports it as an unrecognized setting and names its replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. pnpm 13 also ignores these settings in the global `config.yaml` and in `.npmrc`. `PNPM_CONFIG_AUDIT_LEVEL` and `PNPM_CONFIG_NODE_PACKAGE_MAP_TYPE` still work, because they are the environment form of `audit.level` and `nodePackageMap.type`. The other settings' environment variables are ignored.
 
 | Setting | Replacement |
 | --- | --- |
 | `auditConfig` | [`audit.ignore`](./cli/audit.md#auditignore), holding the `ignoreGhsas` list |
-| `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel). `PNPM_CONFIG_AUDIT_LEVEL` sets it. |
+| `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel) |
 | `cleanupUnusedCatalogs` | [`catalog.unused`](./settings/other.md#catalogentries-and-catalogunused): `prune` for `true`, `ignore` for `false`, with the catalog's packages under `catalog.entries` |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
 | `nodeExperimentalPackageMap` | [`nodePackageMap.mode`](./settings/node-modules.md#nodepackagemapmode): `load` for `true`, `off` for `false`. The `--node-experimental-package-map` flag is removed too. |
