@@ -177,10 +177,7 @@ async fn resolves_the_first_range_alone_then_the_rest_concurrently() {
         let barrier = Arc::clone(&barrier);
         async move {
             if call_index == 0 {
-                for _ in 0..10 {
-                    tokio::task::yield_now().await;
-                }
-                first_done.store(true, Ordering::SeqCst);
+                yield_then_mark_done(&first_done).await;
             } else {
                 assert!(
                     first_done.load(Ordering::SeqCst),
@@ -201,6 +198,13 @@ async fn resolves_the_first_range_alone_then_the_rest_concurrently() {
 
     assert_eq!(started.load(Ordering::SeqCst), 4);
     assert_eq!(stale.len(), 1);
+}
+
+async fn yield_then_mark_done(done: &AtomicBool) {
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+    done.store(true, Ordering::SeqCst);
 }
 
 /// The warnings print in override order, so a result must land at its
