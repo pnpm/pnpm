@@ -338,10 +338,9 @@ pub(super) fn read_pkg_metadata_from_store(
         repository: None,
         bugs_url: None,
     };
-    let store_name = key.to_virtual_store_name(ctx.virtual_store_dir_max_length);
-    for virtual_store_dir in ctx.virtual_store_dirs {
-        let pkg_dir = virtual_store_dir
-            .join(&store_name)
+    for layout in ctx.virtual_store_layouts {
+        let pkg_dir = layout
+            .slot_dir(key)
             .join("node_modules")
             .join(pkg_name);
         if let Ok(Some(manifest)) = safe_read_package_json_from_dir(&pkg_dir) {

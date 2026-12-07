@@ -8,7 +8,6 @@ use super::{
     Lockfile,
     PackageKey,
     Path,
-    PathBuf,
     PeerSatisfactionEdges,
     SanitizedRegistries,
     SbomComponentType,
@@ -16,6 +15,7 @@ use super::{
     SnapshotEntry,
     State,
     TransitiveEdges,
+    VirtualStoreLayout,
     WalkContext,
     WalkStores,
     build_purl,
@@ -113,9 +113,8 @@ pub(super) fn collect_components(
     include: IncludeFilter,
     sbom_type: SbomComponentType,
     exclude_peers: bool,
-    lockfile_only: bool,
     filter_importer_ids: Option<&[&str]>,
-    virtual_store_dirs_override: Option<&[PathBuf]>,
+    virtual_store_layouts: &[VirtualStoreLayout],
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
 
@@ -125,18 +124,11 @@ pub(super) fn collect_components(
     let peer_edges = PeerSatisfactionEdges::of_lockfile(lockfile, state.config.peer_edge_options());
     let dep_types = detect_dep_types(lockfile, TransitiveEdges::classifying(include, &peer_edges));
 
-    let default_virtual_store_dirs = [state.config.virtual_store_dir().to_path_buf()];
-    let virtual_store_dirs = if lockfile_only {
-        &[][..]
-    } else {
-        virtual_store_dirs_override.unwrap_or(&default_virtual_store_dirs)
-    };
-
     let ctx = component_walk_context(
         state,
         lockfile,
         &dep_types,
-        virtual_store_dirs,
+        virtual_store_layouts,
         TransitiveEdges::walking(include, &peer_edges),
     );
 
@@ -163,7 +155,7 @@ fn component_walk_context<'a>(
     state: &'a State,
     lockfile: &'a pnpm_lockfile::Lockfile,
     dep_types: &'a HashMap<pnpm_lockfile::PackageKey, DepType>,
-    virtual_store_dirs: &'a [PathBuf],
+    virtual_store_layouts: &'a [VirtualStoreLayout],
     transitive: TransitiveEdges<'a>,
 ) -> WalkContext<'a> {
     WalkContext {
@@ -171,8 +163,7 @@ fn component_walk_context<'a>(
         packages: lockfile.packages.as_ref(),
         dep_types,
         registries: SanitizedRegistries::new(state.config.registry_context()),
-        virtual_store_dirs,
-        virtual_store_dir_max_length: state.config.virtual_store_dir_max_length as usize,
+        virtual_store_layouts,
         transitive,
         installability: InstallabilityOptions {
             supported_architectures: state.config.supported_architectures.as_ref(),

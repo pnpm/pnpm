@@ -7,6 +7,7 @@ use crate::{
     State,
     cli_args::{
         install::resolve_bool_override,
+        lockfile_layout::lockfile_layout,
         recursive::{
             AutoExcludeRoot,
             discover_workspace_projects,
@@ -47,6 +48,7 @@ use metadata::{
 };
 use miette::WrapErr;
 use pnpm_config::Config;
+use pnpm_deps_restorer::VirtualStoreLayout;
 use pnpm_lockfile::{
     LazyLockfile,
     Lockfile,
@@ -271,7 +273,7 @@ fn confined_importer_dir(lockfile_dir: &Path, importer_id: &str) -> Option<PathB
 
 impl SbomArgs {
     pub async fn run(self, state: State) -> miette::Result<()> {
-        let (state, virtual_store_dirs) = self.merged_state(state)?;
+        let (state, dedicated_layouts) = self.merged_state(state)?;
         self.check_spec_version()?;
 
         let include = self.include_filter(state.config.optional);
@@ -284,6 +286,10 @@ impl SbomArgs {
         else {
             return Ok(());
         };
+        let virtual_store_layouts = match dedicated_layouts {
+            Some(layouts) => layouts,
+            None => self.virtual_store_layouts(&state, lockfile)?,
+        };
 
         if self.splits_output(&importer_ids) {
             return self.write_split_sboms(
@@ -291,7 +297,7 @@ impl SbomArgs {
                 include,
                 &authors,
                 &importer_ids,
-                virtual_store_dirs.as_deref(),
+                &virtual_store_layouts,
             );
         }
         let filter_ids: Option<Vec<&str>> =
@@ -306,9 +312,8 @@ impl SbomArgs {
             include,
             self.document.sbom_type,
             self.dependencies.exclude_peers,
-            self.lockfile_only,
             filter_ids.as_deref(),
-            virtual_store_dirs.as_deref(),
+            &virtual_store_layouts,
         )?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
@@ -349,15 +354,32 @@ impl SbomArgs {
 
     /// A workspace whose projects keep their own lockfiles has no one
     /// lockfile to walk, so a run that spans several of them merges
-    /// their lockfiles (and their virtual stores) first.
-    fn merged_state(&self, state: State) -> miette::Result<(State, Option<Vec<PathBuf>>)> {
+    /// their lockfiles first, and returns the layouts of their virtual
+    /// stores alongside.
+    fn merged_state(
+        &self,
+        state: State,
+    ) -> miette::Result<(State, Option<Vec<VirtualStoreLayout>>)> {
         let spans_several_projects =
             state.config.recursive || self.split || selectors_narrow_the_run(state.config);
         if state.config.shares_one_lockfile() || !spans_several_projects {
             return Ok((state, None));
         }
-        let (state, virtual_store_dirs) = merged_dedicated_lockfile_state(state)?;
-        Ok((state, Some(virtual_store_dirs)))
+        let (state, layouts) = merged_dedicated_lockfile_state(state, !self.lockfile_only)?;
+        Ok((state, Some(layouts)))
+    }
+
+    /// Where the installed packages the SBOM reads metadata from live.
+    /// None under `--lockfile-only`.
+    fn virtual_store_layouts(
+        &self,
+        state: &State,
+        lockfile: Option<&Lockfile>,
+    ) -> miette::Result<Vec<VirtualStoreLayout>> {
+        let Some(lockfile) = lockfile.filter(|_| !self.lockfile_only) else {
+            return Ok(Vec::new());
+        };
+        Ok(vec![lockfile_layout(state.config, state.lockfile_dir(), lockfile)?])
     }
 
     /// `--sbom-spec-version` names a `CycloneDX` version, so it applies to
@@ -403,7 +425,7 @@ impl SbomArgs {
         include: IncludeFilter,
         authors: &[String],
         importer_ids: &[String],
-        virtual_store_dirs: Option<&[PathBuf]>,
+        virtual_store_layouts: &[VirtualStoreLayout],
     ) -> miette::Result<()> {
         if let Some(out) = self.out.as_deref()
             && !out.contains("%s")
@@ -425,9 +447,8 @@ impl SbomArgs {
                 include,
                 self.document.sbom_type,
                 self.dependencies.exclude_peers,
-                self.lockfile_only,
                 Some(&filter),
-                virtual_store_dirs,
+                virtual_store_layouts,
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {
