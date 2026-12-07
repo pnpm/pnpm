@@ -415,6 +415,8 @@ jobs:
           container-build: 'true'
 
       - name: Install cross
+        # cross-build.sh builds Apple targets with cargo.
+        if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
           project: .config/ci-tools
@@ -622,6 +624,8 @@ jobs:
           container-build: 'true'
 
       - name: Install cross
+        # cross-build.sh builds Apple targets with cargo.
+        if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
           project: .config/ci-tools
@@ -1400,6 +1404,8 @@ jobs:
           container-build: 'true'
 
       - name: Install cross
+        # cross-build.sh builds Apple targets with cargo.
+        if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
           project: .config/ci-tools
