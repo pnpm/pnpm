@@ -111,6 +111,7 @@ fn declined_upgrade<Cache: PackageMetaCache>(
 ) -> Result<UpgradeOutcome, PickPackageError> {
     ctx.metadata.fetch_locker.mark_release_age_upgrade_checked(cache_key.to_owned(), &meta);
     if !opts.request.dry_run {
+        ctx.metadata.fetch_locker.mark_registry_verified(cache_key.to_string());
         ctx.metadata.meta_cache.set(cache_key.to_string(), Arc::clone(&meta));
     }
     Ok(UpgradeOutcome::unchanged(meta))

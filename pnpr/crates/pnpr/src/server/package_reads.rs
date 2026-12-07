@@ -16,6 +16,7 @@ use super::{
     addressed_registry,
     authorize,
     caller_scoped,
+    caller_scoped_record,
     dist_view,
     ensure_osv_allowed,
     extract_upstream_version_manifest,

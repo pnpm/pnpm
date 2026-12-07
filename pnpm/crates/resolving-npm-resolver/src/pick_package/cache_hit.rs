@@ -48,6 +48,7 @@ pub(super) async fn handle_cache_hit<Cache: PackageMetaCache>(
     let source = if upgraded { PackumentSource::Registry } else { cached.source };
     let meta = upgrade.meta;
     if upgraded && !opts.request.dry_run {
+        ctx.metadata.fetch_locker.mark_registry_verified(state.cache_key.clone());
         ctx.metadata.meta_cache.set(state.cache_key.clone(), Arc::clone(&meta));
     }
     let unfiltered_meta = Arc::clone(&meta);

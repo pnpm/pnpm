@@ -24,6 +24,7 @@ use serde_json::{
 };
 
 use super::{
+    AccessCheck,
     record_revision,
     with_release_record,
 };
@@ -126,7 +127,10 @@ async fn an_external_version_is_read_once_per_install_from_its_release_record() 
     let ctx = install.ctx(None, NetworkPolicy::default());
     for _ in 0..2 {
         let picked = listed("acme", InstallV2Entry::External, &json!({}));
-        let picked = with_release_record(&ctx, &registry, picked, None).await.expect("read");
+        let picked =
+            with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+                .await
+                .expect("read");
         assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
         // The deprecation may change after publication, so it comes from the
         // document, never from the release record.
@@ -152,7 +156,9 @@ async fn a_scoped_name_is_escaped_in_the_record_address() {
     let install = Install::new(&registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("@acme/widget", InstallV2Entry::External, &json!({}));
-    with_release_record(&ctx, &registry, picked, None).await.expect("read");
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("read");
     mock.assert_async().await;
 }
 
@@ -171,12 +177,17 @@ async fn a_cached_record_is_read_offline() {
     let first = Install::new(&registry, true);
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
     let ctx = first.ctx(Some(cache_dir.path()), NetworkPolicy::default());
-    with_release_record(&ctx, &registry, picked, None).await.expect("fetched");
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("fetched");
 
     let second = Install::new(&registry, true);
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
     let ctx = second.ctx(Some(cache_dir.path()), NetworkPolicy::Offline);
-    let picked = with_release_record(&ctx, &registry, picked, None).await.expect("cached");
+    let picked =
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("cached");
     assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
     mock.assert_async().await;
 }
@@ -188,13 +199,18 @@ async fn a_complete_version_and_an_undeclared_registry_read_no_record() {
     let install = Install::new(registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::Complete, &json!({ "integrity": INTEGRITY }));
-    let picked = with_release_record(&ctx, registry, picked, None).await.expect("kept");
+    let picked =
+        with_release_record(&ctx, registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("kept");
     assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
 
     let undeclared = Install::new(registry, false);
     let ctx = undeclared.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
-    with_release_record(&ctx, registry, picked, None).await.expect("kept");
+    with_release_record(&ctx, registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("kept");
 }
 
 #[tokio::test]
@@ -209,7 +225,10 @@ async fn a_record_of_another_version_is_rejected() {
     let install = Install::new(&registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
-    let error = with_release_record(&ctx, &registry, picked, None).await.expect_err("rejected");
+    let error =
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect_err("rejected");
     assert!(error.to_string().contains("acme@1.0.1"), "{error}");
 }
 
@@ -226,9 +245,15 @@ async fn an_override_of_another_revision_reads_that_revisions_record() {
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::Complete, &json!({ "revision": 2 }));
     let requested = RegistryRevisionSelector::Valid(0);
-    let picked = with_release_record(&ctx, &registry, picked, Some(&requested))
-        .await
-        .expect("read");
+    let picked = with_release_record(
+        &ctx,
+        &registry,
+        picked,
+        Some(&requested),
+        AccessCheck::RegistryThisInstall,
+    )
+    .await
+    .expect("read");
     assert_eq!(picked.dist.revision, Some(json!(0)));
     assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
     mock.assert_async().await;
@@ -270,7 +295,9 @@ async fn a_malformed_revision_is_rejected_without_reading_a_record() {
     let install = Install::new(registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::External, &json!({ "revision": "bad" }));
-    let error = with_release_record(&ctx, registry, picked, None).await.expect_err("rejected");
+    let error = with_release_record(&ctx, registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect_err("rejected");
     assert_eq!(
         error
             .code()
@@ -297,7 +324,9 @@ async fn a_record_that_may_still_change_is_not_kept_on_disk() {
         let install = Install::new(&registry, true);
         let picked = listed("acme", InstallV2Entry::External, &json!({}));
         let ctx = install.ctx(Some(cache_dir.path()), NetworkPolicy::default());
-        with_release_record(&ctx, &registry, picked, None).await.expect("fetched");
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("fetched");
     }
     mock.assert_async().await;
 }
@@ -314,16 +343,22 @@ async fn an_oversized_record_is_refused() {
     let install = Install::new(&registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
-    let error = with_release_record(&ctx, &registry, picked, None).await.expect_err("refused");
+    let error =
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect_err("refused");
     assert!(error.to_string().contains("larger than"), "{error}");
 }
 
+/// A gated record pnpr has finished deriving (`private, no-store, immutable`).
+const GATED_IMMUTABLE: &str = "private, no-store, immutable";
+
 #[tokio::test]
-async fn a_caller_gated_record_is_kept_on_disk_for_its_caller() {
+async fn a_finished_caller_gated_record_is_kept_on_disk_for_its_caller() {
     let mut server = mockito::Server::new_async().await;
     let mock = server
         .mock("GET", "/acme/1.0.0+r0")
-        .with_header("cache-control", "private, no-store")
+        .with_header("cache-control", GATED_IMMUTABLE)
         .with_body(record("acme", "1.0.0"))
         .expect(1)
         .create_async()
@@ -333,16 +368,87 @@ async fn a_caller_gated_record_is_kept_on_disk_for_its_caller() {
     let first = Install::new(&registry, true);
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
     let ctx = first.ctx(Some(cache_dir.path()), NetworkPolicy::default());
-    with_release_record(&ctx, &registry, picked, None).await.expect("fetched");
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("fetched");
 
-    // A later install serves the gated record from disk; the registry is
-    // not asked again. The access policy still decides on every request
-    // whether the caller may read the package, at the package document.
+    // A later install that has checked read access with the registry serves
+    // the gated record from disk; the registry is not asked again.
     let second = Install::new(&registry, true);
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
-    let ctx = second.ctx(Some(cache_dir.path()), NetworkPolicy::Offline);
-    let picked = with_release_record(&ctx, &registry, picked, None).await.expect("cached");
+    let ctx = second.ctx(Some(cache_dir.path()), NetworkPolicy::default());
+    let picked =
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("cached");
     assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
+
+    // Offline, where no access check is possible, the saved copy serves too.
+    let third = Install::new(&registry, true);
+    let picked = listed("acme", InstallV2Entry::External, &json!({}));
+    let ctx = third.ctx(Some(cache_dir.path()), NetworkPolicy::Offline);
+    let picked = with_release_record(&ctx, &registry, picked, None, AccessCheck::NotThisInstall)
+        .await
+        .expect("cached");
+    assert_eq!(integrity_of(&picked).as_deref(), Some(INTEGRITY));
+    mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn an_online_pick_without_an_access_check_does_not_reuse_a_gated_record() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/acme/1.0.0+r0")
+        .with_header("cache-control", GATED_IMMUTABLE)
+        .with_body(record("acme", "1.0.0"))
+        .expect(2)
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let cache_dir = tempfile::tempdir().expect("cache dir");
+    // First install: access checked, the gated record is persisted.
+    let first = Install::new(&registry, true);
+    let picked = listed("acme", InstallV2Entry::External, &json!({}));
+    let ctx = first.ctx(Some(cache_dir.path()), NetworkPolicy::default());
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("fetched");
+
+    // A later online install whose package document came from the mirror
+    // (no registry request, so no access check) must not reuse the saved
+    // copy: the record is fetched again, and the registry's refusal reaches
+    // the caller.
+    let second = Install::new(&registry, true);
+    let picked = listed("acme", InstallV2Entry::External, &json!({}));
+    let ctx = second.ctx(Some(cache_dir.path()), NetworkPolicy::default());
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::NotThisInstall)
+        .await
+        .expect("re-fetched");
+    mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn an_unfinished_gated_record_is_not_kept_on_disk() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/acme/1.0.0+r0")
+        .with_header("cache-control", "private, no-store")
+        .with_body(record("acme", "1.0.0"))
+        .expect(2)
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let cache_dir = tempfile::tempdir().expect("cache dir");
+    // A gated record without `immutable` may still gain archive facts, so
+    // two installs each read it from the registry.
+    for _ in 0..2 {
+        let install = Install::new(&registry, true);
+        let picked = listed("acme", InstallV2Entry::External, &json!({}));
+        let ctx = install.ctx(Some(cache_dir.path()), NetworkPolicy::default());
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("fetched");
+    }
     mock.assert_async().await;
 }
 
@@ -364,7 +470,7 @@ async fn a_caller_gated_record_stays_in_the_callers_own_mirror_namespace() {
     let mut server = mockito::Server::new_async().await;
     let mock = server
         .mock("GET", "/acme/1.0.0+r0")
-        .with_header("cache-control", "private, no-store")
+        .with_header("cache-control", GATED_IMMUTABLE)
         .with_body(record("acme", "1.0.0"))
         .expect(1)
         .create_async()
@@ -375,7 +481,9 @@ async fn a_caller_gated_record_stays_in_the_callers_own_mirror_namespace() {
     install.auth_headers = AuthHeaders::default().with_route_hook(Arc::new(PrivateScope));
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
     let ctx = install.ctx(Some(cache_dir.path()), NetworkPolicy::default());
-    with_release_record(&ctx, &registry, picked, None).await.expect("fetched");
+    with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+        .await
+        .expect("fetched");
 
     let scope =
         pnpm_network::MetadataCacheScope::Private { descriptor_id: "test-descriptor".to_string() };
@@ -386,6 +494,7 @@ async fn a_caller_gated_record_stays_in_the_callers_own_mirror_namespace() {
         &registry,
         "acme",
         ("1.0.0", 0),
+        crate::mirror::RecordKind::Gated,
     )
     .expect("path");
     assert!(private_path.is_file(), "kept under {private_path:?}");
@@ -399,6 +508,7 @@ async fn a_caller_gated_record_stays_in_the_callers_own_mirror_namespace() {
         &registry,
         "acme",
         ("1.0.0", 0),
+        crate::mirror::RecordKind::Shared,
     )
     .expect("path");
     assert!(!public_path.exists(), "not in the shared mirror at {public_path:?}");
@@ -419,7 +529,10 @@ async fn the_record_address_decides_the_revision() {
     let install = Install::new(&registry, true);
     let ctx = install.ctx(None, NetworkPolicy::default());
     let picked = listed("acme", InstallV2Entry::External, &json!({}));
-    let picked = with_release_record(&ctx, &registry, picked, None).await.expect("read");
+    let picked =
+        with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+            .await
+            .expect("read");
     assert_eq!(picked.dist.revision, None);
 }
 
@@ -458,7 +571,9 @@ async fn local_release_records_retry_transient_statuses_but_not_denials() {
             max_timeout: Duration::ZERO,
         };
         let picked = listed("acme", InstallV2Entry::External, &json!({}));
-        let result = with_release_record(&ctx, &registry, picked, None).await;
+        let result =
+            with_release_record(&ctx, &registry, picked, None, AccessCheck::RegistryThisInstall)
+                .await;
         assert_eq!(result.is_ok(), status == 503);
         assert_eq!(hook.calls.load(Ordering::SeqCst), 1 + retries);
         failed.assert_async().await;

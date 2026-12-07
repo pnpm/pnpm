@@ -924,3 +924,40 @@ impl pnpr_auth::UserBackend for OneToken {
         unreachable!()
     }
 }
+
+#[test]
+fn gating_a_record_keeps_an_existing_immutable_signal() {
+    use axum::{
+        body::Body,
+        http::{
+            HeaderValue,
+            header,
+        },
+        response::Response,
+    };
+    // An accepted release record never changes at its address; gating the
+    // response must not hide that from a client's own disk cache.
+    let mut immutable = Response::new(Body::empty());
+    immutable
+        .headers_mut()
+        .insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    let gated = super::private_no_cache_keep_immutable(immutable);
+    assert_eq!(gated.headers()[header::CACHE_CONTROL], "private, no-store, immutable");
+    assert_eq!(gated.headers()[header::VARY], "Authorization");
+
+    let plain = super::private_no_cache_keep_immutable(Response::new(Body::empty()));
+    assert_eq!(plain.headers()[header::CACHE_CONTROL], "private, no-store");
+    // The plain gating used by every other caller-scoped response is unchanged.
+    let mut immutable2 = Response::new(Body::empty());
+    immutable2
+        .headers_mut()
+        .insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    let gated2 = super::private_no_cache(immutable2);
+    assert_eq!(gated2.headers()[header::CACHE_CONTROL], "private, no-store");
+}

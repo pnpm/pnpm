@@ -599,3 +599,20 @@ async fn migrate_local_to_s3_copies_transparency_log_for_migrated_startup() {
         body_bytes(get(&s3_app, "/npm/-/log/tile/entries/000.p/2", None).await.into_body()).await;
     assert_eq!(decode_bundle(&bundle).unwrap().len(), 2);
 }
+
+/// A caller-gated accepted record keeps its `immutable` signal beside the
+/// gating: the record never changes at its address, so a client's own disk
+/// cache may keep it for the caller, while no shared cache may store it.
+#[tokio::test]
+async fn a_gated_accepted_record_stays_immutable_for_its_caller() {
+    let (_tmp, app, token) = setup(vec![access_rule("@acme/widget", "$authenticated")]).await;
+    publish(&app, &token, "@acme/widget", "1.0.0").await;
+    let response = get(&app, "/npm/~acme/@acme%2Fwidget/1.0.0+r0", Some(&token)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-store, immutable");
+    let vary = response.headers()[header::VARY].to_str().expect("vary header");
+    assert!(vary.contains("Authorization"), "{vary}");
+    // An anonymous caller gets a denial, never the record.
+    let anonymous = get(&app, "/npm/~acme/@acme%2Fwidget/1.0.0+r0", None).await;
+    assert_ne!(anonymous.status(), StatusCode::OK);
+}

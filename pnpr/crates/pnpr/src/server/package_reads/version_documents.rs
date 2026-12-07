@@ -11,7 +11,7 @@ use super::{
     Response,
     Value,
     addressed_registry,
-    caller_scoped,
+    caller_scoped_record,
     dist_view,
     extract_upstream_version_manifest,
     extract_version_manifest,
@@ -41,7 +41,7 @@ pub(in super::super) async fn serve_version_manifest(
     let response =
         serve_registry_version_manifest(state, identity, &target, raw_name, version_or_tag, &base)
             .await;
-    caller_scoped(state, Ecosystem::Npm, registry, Some(raw_name), response)
+    caller_scoped_record(state, Ecosystem::Npm, registry, Some(raw_name), response)
 }
 
 /// Serve a single version's manifest (`GET <base>/<pkg>/<version-or-tag>`)

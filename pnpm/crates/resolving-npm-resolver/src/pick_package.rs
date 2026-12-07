@@ -69,6 +69,8 @@ pub(crate) use mirror_persistence::{
     warn_missing_time_once,
 };
 pub(crate) use release_records::{
+    AccessCheck,
+    RecordDiskAccess,
     ReleaseRecordError,
     ReleaseRecordRequest,
 };
@@ -134,7 +136,10 @@ use crate::{
         pick_version_by_version_range,
     },
 };
-use dashmap::DashMap;
+use dashmap::{
+    DashMap,
+    DashSet,
+};
 use derive_more::{
     Display,
     Error,
@@ -194,15 +199,31 @@ pub async fn pick_package<Cache: PackageMetaCache>(
     check_pnpr_format_release_age(ctx, opts.registry)?;
     let result = pick_from_metadata(ctx, spec, opts).await?;
     let picked_package = match result.picked_package {
-        Some(version) => Some(
-            release_records::with_release_record(
-                ctx,
-                opts.registry,
-                version,
-                spec.revision.as_ref(),
+        Some(version) => {
+            // Whether this install has checked the caller's read access with
+            // the registry: the package document was fetched (or revalidated)
+            // from it this install. A mirror fast path answers the pick with
+            // no request, and then a persisted caller-gated release record
+            // must not be reused without one. Tracked in the install-scoped
+            // fetch locker, not the metadata cache, which may be shared
+            // across installs.
+            let (_, cache_key) = PickState::route_scope_and_key(ctx, spec, opts);
+            let access = if ctx.metadata.fetch_locker.registry_verified_this_install(&cache_key) {
+                release_records::AccessCheck::RegistryThisInstall
+            } else {
+                release_records::AccessCheck::NotThisInstall
+            };
+            Some(
+                release_records::with_release_record(
+                    ctx,
+                    opts.registry,
+                    version,
+                    spec.revision.as_ref(),
+                    access,
+                )
+                .await?,
             )
-            .await?,
-        ),
+        }
         None => None,
     };
     Ok(PickPackageResult { picked_package, ..result })

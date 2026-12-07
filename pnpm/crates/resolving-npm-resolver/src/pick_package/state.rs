@@ -86,7 +86,7 @@ impl<'a> PickState<'a> {
         // agree on the mirror namespace and cache keys this route resolves to,
         // or a private packument could leak into (or read from) the global
         // mirror. `Public` for the CLI, leaving the global mirror unchanged.
-        let scope = ctx.metadata.http.auth_headers.metadata_scope(&url, Some(&spec.name));
+        let (scope, cache_key) = Self::route_scope_and_key(ctx, spec, opts);
 
         let (full_metadata, use_filtered_full_metadata, base_meta_dir) =
             Self::metadata_shape(ctx, opts);
@@ -110,13 +110,7 @@ impl<'a> PickState<'a> {
                 current_version: opts.current_version,
                 ignore_missing_time_field: ctx.cache_policy.ignore_missing_time_field,
             },
-            cache_key: metadata_cache_key(
-                &scope,
-                opts.registry,
-                &spec.name,
-                full_metadata,
-                use_filtered_full_metadata,
-            ),
+            cache_key,
             scope,
             full_metadata,
             use_filtered_full_metadata,
@@ -130,6 +124,26 @@ impl<'a> PickState<'a> {
             },
             pkg_mirror,
         }
+    }
+
+    /// The route's metadata cache scope and in-memory cache key, classified
+    /// once so every layer of a pick agrees on them. `Public` for the CLI.
+    pub(super) fn route_scope_and_key<Cache: PackageMetaCache>(
+        ctx: &PickPackageContext<'_, Cache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+    ) -> (MetadataCacheScope, String) {
+        let url = to_registry_url(opts.registry, &spec.name);
+        let scope = ctx.metadata.http.auth_headers.metadata_scope(&url, Some(&spec.name));
+        let (full_metadata, use_filtered_full_metadata, _) = Self::metadata_shape(ctx, opts);
+        let cache_key = metadata_cache_key(
+            &scope,
+            opts.registry,
+            &spec.name,
+            full_metadata,
+            use_filtered_full_metadata,
+        );
+        (scope, cache_key)
     }
 
     /// Whether this pick wants full metadata, whether that full metadata is
@@ -188,6 +202,7 @@ impl<'a> PickState<'a> {
         } else if !opts.request.dry_run {
             // The upgrade fetched a registry-validated document; don't
             // downgrade it to an unverified marking.
+            ctx.metadata.fetch_locker.mark_registry_verified(self.cache_key.clone());
             ctx.metadata.meta_cache.set(self.cache_key.clone(), Arc::clone(&upgrade.meta));
         }
         Ok(upgrade.meta)
