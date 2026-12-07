@@ -49,7 +49,10 @@ use serde_json::{
     Map,
     Value,
 };
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
 
 /// The `currentPkg` payload for re-resolving `key`'s edge: the prior
 /// lockfile entry shaped into what the resolver expects.
@@ -299,8 +302,8 @@ fn attach_locked_dependencies(manifest: &mut Value, lockfile: &Lockfile, key: &P
     let snapshot = lockfile.snapshots
         .as_ref()
         .and_then(|snaps| snaps.get(key));
-    let entries = LockfileEntries::from(lockfile);
-    attach_snapshot_dependencies(manifest, snapshot, |alias| entries.binds_own_peer(key, alias));
+    let own_peers = LockfileEntries::from(lockfile).own_peer_bindings(key);
+    attach_snapshot_dependencies(manifest, snapshot, |alias| own_peers.binds(alias));
 }
 
 /// Adds the snapshot's children as the manifest's dependency maps.
@@ -318,21 +321,29 @@ fn attach_snapshot_dependencies(
     let (Value::Object(map), Some(snapshot)) = (manifest, snapshot) else {
         return;
     };
-    let fields = [
-        ("dependencies", snapshot.dependencies.as_ref(), false),
-        ("optionalDependencies", snapshot.optional_dependencies.as_ref(), true),
-    ];
-    for (field, deps, optional) in fields {
-        let Some(deps) = deps else { continue };
-        let dep_map: Map<String, Value> = deps
-            .iter()
-            .filter(|(dep_name, _)| !(optional && binds_own_peer(dep_name)))
+    if let Some(deps) = &snapshot.dependencies {
+        map.insert("dependencies".to_string(), manifest_dependency_map(deps, |_| true));
+    }
+    if let Some(deps) = &snapshot.optional_dependencies {
+        map.insert(
+            "optionalDependencies".to_string(),
+            manifest_dependency_map(deps, |alias| !binds_own_peer(alias)),
+        );
+    }
+}
+
+fn manifest_dependency_map(
+    deps: &HashMap<PkgName, SnapshotDepRef>,
+    keep: impl Fn(&PkgName) -> bool,
+) -> Value {
+    Value::Object(
+        deps.iter()
+            .filter(|(dep_name, _)| keep(dep_name))
             .map(|(dep_name, dep_ref)| {
                 (dep_name.to_string(), Value::String(snapshot_dep_to_manifest_specifier(dep_ref)))
             })
-            .collect();
-        map.insert(field.to_string(), Value::Object(dep_map));
-    }
+            .collect(),
+    )
 }
 
 fn insert_peer_fields(
