@@ -158,7 +158,6 @@ impl MavenDocument {
         self.versions.keys().cloned().collect()
     }
 
-    /// Finds an artifact file entry inside `version`.
     #[must_use]
     pub fn find_file(&self, version: &str, filename: &str) -> Option<&MavenArtifactFile> {
         self.versions.get(version)?.files.get(filename)

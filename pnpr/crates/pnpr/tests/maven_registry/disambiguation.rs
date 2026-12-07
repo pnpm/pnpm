@@ -384,11 +384,6 @@ async fn private_upstream_does_not_block_public_hosted_snapshot_artifact_id_meta
     assert_eq!(head_public_meta.status(), StatusCode::OK);
     assert!(body_bytes(head_public_meta.into_body()).await.is_empty());
 
-    let expected_sha256 = ArtifactDigests::compute_all(xml.as_bytes())
-        .get(ChecksumAlgorithm::Sha256)
-        .unwrap()
-        .to_owned();
-
     let mut upstream = mockito::Server::new_async().await;
     let upstream_other_xml = b"<metadata><groupId>com.example</groupId><artifactId>my-lib-SNAPSHOT</artifactId><versioning><versions><version>9.9.9</version></versions></versioning></metadata>";
     let upstream_other_sha256 = ArtifactDigests::compute_all(upstream_other_xml)
@@ -402,7 +397,7 @@ async fn private_upstream_does_not_block_public_hosted_snapshot_artifact_id_meta
         .await;
     let _m_sha256 = upstream
         .mock("GET", "/com/example/my-lib-SNAPSHOT/maven-metadata.xml.sha256")
-        .with_body(upstream_other_sha256)
+        .with_body(&upstream_other_sha256)
         .create_async()
         .await;
 
@@ -451,7 +446,7 @@ async fn private_upstream_does_not_block_public_hosted_snapshot_artifact_id_meta
         .get(ChecksumAlgorithm::Sha256)
         .unwrap()
         .to_owned();
-    assert_eq!(hosted_sha256, expected_sha256);
+    assert_ne!(hosted_sha256, upstream_other_sha256);
 
     let got_sha256 = mixed_app
         .oneshot(

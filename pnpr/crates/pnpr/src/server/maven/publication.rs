@@ -263,7 +263,13 @@ async fn stage_coordinate_metadata(
         .acquire()
         .await
         .expect("the staged upload semaphore is never closed");
-    let bytes = read_limited_body(request, max_bytes.min(MAX_COORDINATE_METADATA_BYTES)).await?;
+    let limit = max_bytes.min(MAX_COORDINATE_METADATA_BYTES);
+    let bytes =
+        tokio::time::timeout(std::time::Duration::from_secs(60), read_limited_body(request, limit))
+            .await
+            .unwrap_or_else(|_| {
+                Err(bad_request("coordinate metadata upload was too slow to finish in time"))
+            })?;
     verify_coordinate_kind(kind, (group_id, artifact_id, version), &bytes)?;
     let digests = ArtifactDigests::compute_all(&bytes);
     let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);

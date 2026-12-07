@@ -435,15 +435,14 @@ async fn serve_hosted_blob_ref(
         return Some(not_modified_with_etag(&etag));
     }
     let mut response = if is_head {
-        let size = storage
-            .blob_rows(vec![blob.id.clone()])
-            .await
-            .ok()
-            .and_then(|rows| {
-                rows.get(&blob.id)
-                    .filter(|row| row.incarnation == blob.incarnation)
-                    .map(|row| row.size)
-            });
+        let rows = match storage.blob_rows(vec![blob.id.clone()]).await {
+            Ok(rows) => rows,
+            Err(err) => return Some(err.into_response()),
+        };
+        let size = rows
+            .get(&blob.id)
+            .filter(|row| row.incarnation == blob.incarnation)
+            .map(|row| row.size);
         tarball_response(Body::empty(), size)
     } else {
         match storage.open_stored_archive(blob).await {

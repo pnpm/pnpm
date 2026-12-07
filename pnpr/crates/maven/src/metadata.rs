@@ -293,20 +293,45 @@ struct VersionParser {
 impl VersionParser {
     fn feed(&mut self, version: &str, idx: usize, byte: u8) {
         if byte == b'.' || byte == b'-' {
-            push_token(&mut self.stack, &version[self.start..idx], (self.is_digit, false));
-            if byte == b'-' {
-                self.stack.push(Vec::new());
-            }
+            self.flush(&version[self.start..idx], TokenKind::plain(self.is_digit), byte == b'-');
             self.start = idx + 1;
             return;
         }
         let next_digit = byte.is_ascii_digit();
         if self.is_digit != next_digit && idx > self.start {
-            push_token(&mut self.stack, &version[self.start..idx], (self.is_digit, next_digit));
-            self.stack.push(Vec::new());
+            let kind = TokenKind::transition(self.is_digit, next_digit);
+            self.flush(&version[self.start..idx], kind, true);
             self.start = idx;
         }
         self.is_digit = next_digit;
+    }
+
+    fn flush(&mut self, token: &str, kind: TokenKind, start_sublist: bool) {
+        push_token(&mut self.stack, token, kind);
+        if start_sublist {
+            self.stack.push(Vec::new());
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum TokenKind {
+    Integer,
+    QualifierBeforeDigit,
+    Qualifier,
+}
+
+impl TokenKind {
+    const fn plain(is_digit: bool) -> Self {
+        if is_digit { Self::Integer } else { Self::Qualifier }
+    }
+
+    const fn transition(is_digit: bool, next_digit: bool) -> Self {
+        match (is_digit, next_digit) {
+            (true, _) => Self::Integer,
+            (false, true) => Self::QualifierBeforeDigit,
+            (false, false) => Self::Qualifier,
+        }
     }
 }
 
@@ -315,20 +340,16 @@ fn parse_version_items(version: &str) -> Vec<VersionItem> {
     for (idx, &byte) in version.as_bytes().iter().enumerate() {
         parser.feed(version, idx, byte);
     }
-    push_token(&mut parser.stack, &version[parser.start..], (parser.is_digit, false));
+    parser.flush(&version[parser.start..], TokenKind::plain(parser.is_digit), false);
     unwind_version_stack(parser.stack)
 }
 
-fn push_token(
-    stack: &mut [Vec<VersionItem>],
-    token: &str,
-    (is_digit, followed_by_digit): (bool, bool),
-) {
+fn push_token(stack: &mut [Vec<VersionItem>], token: &str, kind: TokenKind) {
     let list = stack.last_mut().expect("version stack is never empty");
     if token.is_empty() {
         return;
     }
-    if is_digit {
+    if matches!(kind, TokenKind::Integer) {
         if let Ok(num) = token.parse::<u128>() {
             list.push(VersionItem::Int(num));
         } else {
@@ -337,10 +358,11 @@ fn push_token(
         return;
     }
     let lowered = token.to_ascii_lowercase();
-    list.push(VersionItem::Qualifier(parse_qualifier(&lowered, followed_by_digit)));
+    list.push(VersionItem::Qualifier(parse_qualifier(&lowered, kind)));
 }
 
-fn parse_qualifier(lowered: &str, followed_by_digit: bool) -> QualifierRank {
+fn parse_qualifier(lowered: &str, kind: TokenKind) -> QualifierRank {
+    let followed_by_digit = matches!(kind, TokenKind::QualifierBeforeDigit);
     match lowered {
         "alpha" => QualifierRank::Alpha,
         "beta" => QualifierRank::Beta,
