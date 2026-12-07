@@ -254,6 +254,18 @@ async fn upstream_rejects_mismatched_checksum_across_repeats_and_falls_back_past
         .create_async()
         .await;
 
+    let head_resp = app
+        .clone()
+        .oneshot(
+            Request::head("/maven/org/example/good-sum/1.0/good-sum-1.0.jar")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(head_resp.status(), StatusCode::OK);
+    assert_eq!(head_resp.headers()[header::CONTENT_LENGTH], good_jar.len().to_string());
+
     let ok_resp = app
         .clone()
         .oneshot(

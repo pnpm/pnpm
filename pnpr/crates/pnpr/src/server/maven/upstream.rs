@@ -225,7 +225,9 @@ async fn serve_upstream_file_head(
     }
     match ctx.upstream.fetch_artifact_response(artifact_url).await {
         Ok(FetchOutcome::NotFound) => None,
-        Ok(FetchOutcome::Ok(_response)) => Some(tarball_response(Body::empty(), None)),
+        Ok(FetchOutcome::Ok(response)) => {
+            Some(tarball_response(Body::empty(), response.content_length()))
+        }
         Err(err) => Some(err.into_response()),
     }
 }

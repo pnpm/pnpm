@@ -392,7 +392,9 @@ fn prune_empty_versions(
 }
 
 fn is_snapshot(version: &str) -> bool {
-    version.ends_with("-SNAPSHOT")
+    version
+        .strip_suffix("-SNAPSHOT")
+        .is_some_and(|prefix| !prefix.is_empty())
 }
 
 fn file_exists(version: &str, filename: &str) -> RegistryError {

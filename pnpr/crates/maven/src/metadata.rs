@@ -293,25 +293,36 @@ struct VersionParser {
 impl VersionParser {
     fn feed(&mut self, version: &str, idx: usize, byte: u8) {
         if byte == b'.' || byte == b'-' {
-            self.flush(&version[self.start..idx], TokenKind::plain(self.is_digit), byte == b'-');
+            let boundary = if byte == b'-' {
+                SegmentBoundary::StartSublist
+            } else {
+                SegmentBoundary::SameList
+            };
+            self.flush(&version[self.start..idx], TokenKind::plain(self.is_digit), boundary);
             self.start = idx + 1;
             return;
         }
         let next_digit = byte.is_ascii_digit();
         if self.is_digit != next_digit && idx > self.start {
             let kind = TokenKind::transition(self.is_digit, next_digit);
-            self.flush(&version[self.start..idx], kind, true);
+            self.flush(&version[self.start..idx], kind, SegmentBoundary::StartSublist);
             self.start = idx;
         }
         self.is_digit = next_digit;
     }
 
-    fn flush(&mut self, token: &str, kind: TokenKind, start_sublist: bool) {
+    fn flush(&mut self, token: &str, kind: TokenKind, boundary: SegmentBoundary) {
         push_token(&mut self.stack, token, kind);
-        if start_sublist {
+        if matches!(boundary, SegmentBoundary::StartSublist) {
             self.stack.push(Vec::new());
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum SegmentBoundary {
+    SameList,
+    StartSublist,
 }
 
 #[derive(Clone, Copy)]
@@ -340,7 +351,11 @@ fn parse_version_items(version: &str) -> Vec<VersionItem> {
     for (idx, &byte) in version.as_bytes().iter().enumerate() {
         parser.feed(version, idx, byte);
     }
-    parser.flush(&version[parser.start..], TokenKind::plain(parser.is_digit), false);
+    parser.flush(
+        &version[parser.start..],
+        TokenKind::plain(parser.is_digit),
+        SegmentBoundary::SameList,
+    );
     unwind_version_stack(parser.stack)
 }
 

@@ -400,6 +400,14 @@ fn version_ordering_matches_comparable_version_and_is_transitive() {
     assert!(
         verify_pom_coordinates(nine_pom.as_bytes(), "com.example", "demo", "111111111").is_err(),
     );
+
+    let prop_override_pom = r"<project><groupId>com.example</groupId><artifactId>demo</artifactId><version>1.0</version><properties><project.version>9.9</project.version></properties></project>";
+    assert!(
+        verify_pom_coordinates(prop_override_pom.as_bytes(), "com.example", "demo", "1.0").is_ok(),
+    );
+    assert!(
+        verify_pom_coordinates(prop_override_pom.as_bytes(), "com.example", "demo", "9.9").is_err(),
+    );
 }
 
 fn assert_strict_transitivity_from(left: &str, samples: &[&str]) {

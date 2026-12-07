@@ -128,9 +128,9 @@ fn collect_pom_properties(
         }
     }
     insert_parent_props(&mut props, parent);
-    props.entry("project.groupId".to_owned()).or_insert_with(|| raw_group.to_owned());
-    props.entry("project.artifactId".to_owned()).or_insert_with(|| raw_artifact.to_owned());
-    props.entry("project.version".to_owned()).or_insert_with(|| raw_version.to_owned());
+    props.insert("project.groupId".to_owned(), raw_group.to_owned());
+    props.insert("project.artifactId".to_owned(), raw_artifact.to_owned());
+    props.insert("project.version".to_owned(), raw_version.to_owned());
     props
 }
 

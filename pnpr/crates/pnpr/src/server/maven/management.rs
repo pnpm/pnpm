@@ -78,15 +78,7 @@ pub(super) async fn put_artifact_checksum(
     let bytes = read_limited_body(request, CHECKSUM_BODY_LIMIT).await?;
     let text = String::from_utf8(bytes).map_err(|_| bad_request("checksum must be UTF-8 text"))?;
     let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
-    let doc = read_hosted_document::<MavenDocument>(
-        state,
-        &target.publisher,
-        &target.registry,
-        &target.key,
-    )
-    .await?
-    .ok_or(RegistryError::NotFound)?;
-    authorize_owner_publish(state, target, &doc)?;
+    let doc = read_authorized_doc(state, target).await?;
     let file = doc.find_file(version, filename).ok_or(RegistryError::NotFound)?;
     if !file.digests.verify(alg, &text) {
         return Err(bad_request(format!(
@@ -95,6 +87,12 @@ pub(super) async fn put_artifact_checksum(
         )));
     }
     Ok(StatusCode::CREATED)
+}
+
+enum FallbackOutcome {
+    Handled(StatusCode),
+    Mismatch(RegistryError),
+    NotApplicable,
 }
 
 pub(super) async fn put_disambiguated_metadata(
@@ -108,13 +106,21 @@ pub(super) async fn put_disambiguated_metadata(
         authorize_either_target(state, caller, (snap.0, snap.1), (fallback.0, fallback.1)).await?;
     let limit = if snap.3.is_some() { CHECKSUM_BODY_LIMIT } else { METADATA_BODY_LIMIT };
     let bytes = read_limited_body(request, limit).await?;
-    if let Some(status) =
-        try_disambiguated_fallback(state, fb_auth, fallback, (snap.2, snap.3), &bytes).await?
-    {
-        return Ok(status);
+    let fallback_mismatch =
+        match try_disambiguated_fallback(state, fb_auth, fallback, (snap.2, snap.3), &bytes).await?
+        {
+            FallbackOutcome::Handled(status) => return Ok(status),
+            FallbackOutcome::Mismatch(err) => Some(err),
+            FallbackOutcome::NotApplicable => None,
+        };
+    let snap_result = match snap_auth {
+        Ok(snap_target) => put_snapshot_metadata_bytes(state, &snap_target, snap, bytes).await,
+        Err(err) => Err(err),
+    };
+    match (snap_result, fallback_mismatch) {
+        (Err(RegistryError::NotFound), Some(mismatch)) => Err(mismatch),
+        (result, _) => result,
     }
-    let snap_target = snap_auth?;
-    put_snapshot_metadata_bytes(state, &snap_target, snap, bytes).await
 }
 
 async fn try_disambiguated_fallback(
@@ -123,14 +129,19 @@ async fn try_disambiguated_fallback(
     (fb_group, fb_artifact, fb_checksum): (&str, &str, Option<ChecksumAlgorithm>),
     (version, snap_checksum): (&str, Option<ChecksumAlgorithm>),
     bytes: &[u8],
-) -> Result<Option<StatusCode>, RegistryError> {
+) -> Result<FallbackOutcome, RegistryError> {
     if snap_checksum.is_none() {
-        return try_fallback_metadata_xml(state, fb_auth, (fb_group, fb_artifact), bytes).await;
+        return Ok(
+            match try_fallback_metadata_xml(state, fb_auth, (fb_group, fb_artifact), bytes).await? {
+                Some(status) => FallbackOutcome::Handled(status),
+                None => FallbackOutcome::NotApplicable,
+            },
+        );
     }
     if let (Some(alg), Ok(fb_target)) = (fb_checksum, &fb_auth) {
         return try_fallback_metadata_checksum(state, fb_target, version, (alg, bytes)).await;
     }
-    Ok(None)
+    Ok(FallbackOutcome::NotApplicable)
 }
 
 async fn authorize_either_target(
@@ -188,7 +199,7 @@ async fn try_fallback_metadata_checksum(
     fb_target: &MavenTarget,
     version: &str,
     (alg, bytes): (ChecksumAlgorithm, &[u8]),
-) -> Result<Option<StatusCode>, RegistryError> {
+) -> Result<FallbackOutcome, RegistryError> {
     let _guard = state.inner.locks.packages.lock(fb_target.key.as_str()).await;
     let Some(doc) = read_hosted_document::<MavenDocument>(
         state,
@@ -198,20 +209,28 @@ async fn try_fallback_metadata_checksum(
     )
     .await?
     else {
-        return Ok(None);
+        return Ok(FallbackOutcome::NotApplicable);
     };
-    if doc.versions.get(version).is_some_and(|entry| entry.is_snapshot) {
-        return Ok(None);
+    if doc.versions.get(version).is_some_and(|entry| entry.is_snapshot)
+        || authorize_owner_publish(state, fb_target, &doc).is_err()
+    {
+        return Ok(FallbackOutcome::NotApplicable);
     }
-    authorize_owner_publish(state, fb_target, &doc)?;
-    let expected = doc.metadata_digests
+    let Some(expected) = artifact_metadata_digests(&doc) else {
+        return Ok(FallbackOutcome::NotApplicable);
+    };
+    Ok(match verify_digests_checksum(&expected, alg, bytes.to_vec()) {
+        Ok(()) => FallbackOutcome::Handled(StatusCode::CREATED),
+        Err(err) => FallbackOutcome::Mismatch(err),
+    })
+}
+
+fn artifact_metadata_digests(doc: &MavenDocument) -> Option<ArtifactDigests> {
+    doc.metadata_digests
         .clone()
         .or_else(|| {
             doc.render_artifact_metadata().map(|xml| ArtifactDigests::compute_all(xml.as_bytes()))
         })
-        .ok_or(RegistryError::NotFound)?;
-    verify_digests_checksum(&expected, alg, bytes.to_vec())?;
-    Ok(Some(StatusCode::CREATED))
 }
 
 pub(super) async fn put_artifact_metadata(
@@ -224,22 +243,8 @@ pub(super) async fn put_artifact_metadata(
     let bytes = read_limited_body(request, limit).await?;
     if let Some(alg) = checksum {
         let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
-        let doc = read_hosted_document::<MavenDocument>(
-            state,
-            &target.publisher,
-            &target.registry,
-            &target.key,
-        )
-        .await?
-        .ok_or(RegistryError::NotFound)?;
-        authorize_owner_publish(state, target, &doc)?;
-        let expected = doc.metadata_digests
-            .clone()
-            .or_else(|| {
-                doc.render_artifact_metadata()
-                    .map(|xml| ArtifactDigests::compute_all(xml.as_bytes()))
-            })
-            .ok_or(RegistryError::NotFound)?;
+        let doc = read_authorized_doc(state, target).await?;
+        let expected = artifact_metadata_digests(&doc).ok_or(RegistryError::NotFound)?;
         verify_digests_checksum(&expected, alg, bytes)?;
         return Ok(StatusCode::CREATED);
     }
@@ -273,15 +278,7 @@ async fn put_snapshot_metadata_bytes(
 ) -> Result<StatusCode, RegistryError> {
     let _guard = state.inner.locks.packages.lock(target.key.as_str()).await;
     if let Some(alg) = checksum {
-        let doc = read_hosted_document::<MavenDocument>(
-            state,
-            &target.publisher,
-            &target.registry,
-            &target.key,
-        )
-        .await?
-        .ok_or(RegistryError::NotFound)?;
-        authorize_owner_publish(state, target, &doc)?;
+        let doc = read_authorized_doc(state, target).await?;
         let expected = doc.versions
             .get(version)
             .and_then(|entry| entry.snapshot.as_ref())
@@ -320,45 +317,35 @@ fn verify_digests_checksum(
     Ok(())
 }
 
+async fn read_authorized_doc(
+    state: &AppState,
+    target: &MavenTarget,
+) -> Result<MavenDocument, RegistryError> {
+    let doc = read_hosted_document::<MavenDocument>(
+        state,
+        &target.publisher,
+        &target.registry,
+        &target.key,
+    )
+    .await?
+    .ok_or(RegistryError::NotFound)?;
+    authorize_owner_publish(state, target, &doc)?;
+    Ok(doc)
+}
+
 async fn persist_artifact_metadata(
     state: &AppState,
     target: &MavenTarget,
     digests: ArtifactDigests,
 ) -> Result<(), RegistryError> {
-    let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
-    let hosted = RegistrySource::Hosted(target.registry.clone());
-    let mut found = false;
-    let outcome = storage.update_hosted_document_with_retry(
-        &target.key,
-        DOCUMENT_WRITE_RETRIES,
-        None,
-        |existing| {
-            let Some(bytes) = existing else {
-                found = false;
-                return Err(RegistryError::NotFound);
-            };
-            found = true;
-            let mut doc = MavenDocument::parse(bytes)?;
-            let ownership = Ownership::Owners(doc.owners());
-            authorize_with_ownership(
-                state,
-                &target.publisher,
-                &hosted,
-                (target.key.as_str(), &ownership),
-                Action::Publish,
-            )?;
-            if doc.metadata_digests.as_ref() == Some(&digests) {
-                return Ok(None);
-            }
-            doc.metadata_digests = Some(digests.clone());
-            Ok(Some(doc.to_bytes()))
-        },
-    )
-    .await?;
-    if !found && matches!(outcome, DocumentUpdate::NotFound) {
-        return Err(RegistryError::NotFound);
-    }
-    Ok(())
+    update_owned_maven_document(state, target, |doc| {
+        if doc.metadata_digests.as_ref() == Some(&digests) {
+            return false;
+        }
+        doc.metadata_digests = Some(digests.clone());
+        true
+    })
+    .await
 }
 
 async fn persist_snapshot_metadata(
@@ -367,6 +354,23 @@ async fn persist_snapshot_metadata(
     (group_id, artifact_id, version): (&str, &str, &str),
     snapshot: SnapshotMetadata,
 ) -> Result<(), RegistryError> {
+    update_owned_maven_document(state, target, |doc| {
+        let addition = MavenDocument::snapshot_metadata_addition(
+            group_id,
+            artifact_id,
+            version,
+            snapshot.clone(),
+        );
+        doc.merge(addition)
+    })
+    .await
+}
+
+async fn update_owned_maven_document(
+    state: &AppState,
+    target: &MavenTarget,
+    mut mutate: impl FnMut(&mut MavenDocument) -> bool,
+) -> Result<(), RegistryError> {
     let storage = state.inner.storage.for_hosted(&target.namespace, ECOSYSTEM);
     let hosted = RegistrySource::Hosted(target.registry.clone());
     let mut found = false;
@@ -389,13 +393,7 @@ async fn persist_snapshot_metadata(
                 (target.key.as_str(), &ownership),
                 Action::Publish,
             )?;
-            let addition = MavenDocument::snapshot_metadata_addition(
-                group_id,
-                artifact_id,
-                version,
-                snapshot.clone(),
-            );
-            Ok(doc.merge(addition).then(|| doc.to_bytes()))
+            Ok(mutate(&mut doc).then(|| doc.to_bytes()))
         },
     )
     .await?;

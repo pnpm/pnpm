@@ -151,6 +151,58 @@ async fn owners_group_and_snapshot_artifact_id_and_denied_delete_stay_intact() {
         .unwrap();
     assert_eq!(put_snap_art_sha256.status(), StatusCode::CREATED);
 
+    let put_fb_jar = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/owners/example/my-lib-SNAPSHOT/1.0.0/my-lib-SNAPSHOT-1.0.0.jar",
+            b"fb-jar".to_vec(),
+            Some(&alice_bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(put_fb_jar.status(), StatusCode::CREATED);
+    assert_eq!(
+        app.clone()
+            .oneshot(put_req(
+                "/maven/owners/example/my-lib-SNAPSHOT/example-my-lib-20260401.120000-1.jar",
+                b"snap-jar".to_vec(),
+                Some(&alice_bearer),
+            ))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CREATED,
+    );
+    let snap_xml = b"<metadata><groupId>owners</groupId><artifactId>example</artifactId><version>my-lib-SNAPSHOT</version><versioning><snapshot><timestamp>20260401.120000</timestamp><buildNumber>1</buildNumber></snapshot><lastUpdated>20260401120000</lastUpdated></versioning></metadata>";
+    let snap_sha256 = ArtifactDigests::compute_all(snap_xml)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        app.clone()
+            .oneshot(put_req(
+                "/maven/owners/example/my-lib-SNAPSHOT/maven-metadata.xml",
+                snap_xml.to_vec(),
+                Some(&alice_bearer),
+            ))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CREATED,
+    );
+    assert_eq!(
+        app.clone()
+            .oneshot(put_req(
+                "/maven/owners/example/my-lib-SNAPSHOT/maven-metadata.xml.sha256",
+                snap_sha256.into_bytes(),
+                Some(&alice_bearer),
+            ))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::CREATED,
+    );
+
     let put_protected = app
         .clone()
         .oneshot(put_req(
