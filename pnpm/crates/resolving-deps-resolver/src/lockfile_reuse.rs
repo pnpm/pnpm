@@ -44,6 +44,7 @@ use pnpm_resolving_resolver_base::{
     CurrentPkg,
     PkgResolutionId,
     ResolveResult,
+    is_valid_semver_range,
 };
 use serde_json::{
     Map,
@@ -164,6 +165,34 @@ pub(crate) fn reusable_importer_dep(
         return Some(key);
     }
     admits_locked_version(spec, (&name, &key), bare_specifier, registries)?.then_some(key)
+}
+
+/// The `packages:` key of the version the lockfile's `catalogs:` snapshot
+/// records for `alias` in `catalog`. `None` unless the snapshot recorded
+/// `bare_specifier`, a plain semver range the version satisfies, and the
+/// lockfile holds that package.
+pub(crate) fn locked_catalog_key(
+    lockfile: &Lockfile,
+    (catalog, alias): (&str, &str),
+    bare_specifier: &str,
+    registries: &RegistryContext,
+) -> Option<PkgNameVerPeer> {
+    let entry = lockfile.catalogs
+        .as_ref()?
+        .get(catalog)?
+        .get(alias)?;
+    if entry.specifier != bare_specifier || !is_valid_semver_range(bare_specifier) {
+        return None;
+    }
+    let key: PkgNameVerPeer = format!("{alias}@{}", entry.version).parse().ok()?;
+    key.suffix.registry_version()?;
+    if !locked_child_admits(&key.name, &key, bare_specifier, registries).unwrap_or(false) {
+        return None;
+    }
+    lockfile.packages
+        .as_ref()?
+        .contains_key(&key)
+        .then_some(key)
 }
 
 /// The recorded resolution for `name` across the importer's prod /
