@@ -40,7 +40,10 @@ enum BuildPermission {
 }
 
 fn set_build_permission(project: &Path, permission: BuildPermission) {
-    let allowed = matches!(permission, BuildPermission::Allowed);
+    let allowed = match permission {
+        BuildPermission::Allowed => true,
+        BuildPermission::Denied => false,
+    };
     fs::write(project.join("pnpm-workspace.yaml"), format!(
         "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\nallowBuilds:\n  'writer@file:../writer.tgz': {allowed}\n"
     )).unwrap();
