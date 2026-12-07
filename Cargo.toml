@@ -350,8 +350,10 @@ mockito = { version = "1.7.2" }
 # merges the overlapping alternatives of an intersection, which otherwise
 # multiply on each step of a chain, and reads a wildcard after `=`, `~`,
 # `~>`, `^`, `>` or `<` as npm's semver does: 2.2.0 panics on `=*` and `~*`,
-# rejects `^*`, and reads `>*` as `>0.0.0`. Upstream has not released since
-# 2.2.0 (February 2025); drop this once it does.
+# rejects `^*`, and reads `>*` as `>0.0.0`. The fork's `Range::min_version`
+# follows npm's `minVersion`, where 2.2.0 returns none for `<0.0.0-0 || 1.0.0`
+# because an alternative that admits no version hides the others. Upstream
+# has not released since 2.2.0 (February 2025); drop this once it does.
 [patch.crates-io]
 tar = { path = "vendor/tar" }
 deno_task_shell = { path = "vendor/deno_task_shell" }
@@ -364,7 +366,7 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # SQL metadata store sends each write transaction in two round trips with it;
 # no upstream release has an equivalent.
 libsql = { git = "https://github.com/pnpm/libsql", rev = "ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4" }
-node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "c0c386fbf906dc85d09afdaae711a6d5bb7bca8b" }
+node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "3214533a0b36f2833841637e2e631951bc992b7b" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.
 dashmap = { git = "https://github.com/pnpm/dashmap", rev = "4401b5c0b2626266dd5d5a9202677bca8b53e57a" }
