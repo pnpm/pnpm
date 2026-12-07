@@ -331,18 +331,27 @@ than `minimumReleaseAge` old, or when it has no entry. A too-young version:
 
 A dist-tag that points to a too-young version is moved to an older version:
 
-1. pnpr records the dist-tags of a package each time it fetches it from the
+1. pnpr records the dist-tags of a package when it fetches it from the
    upstream. If those records show what the tag pointed to at the cutoff,
    the tag points there.
-2. Otherwise the tag moves to the highest remaining version below its target,
-   by the rule pnpm applies for its own
-   [`minimumReleaseAge`](https://pnpm.io/settings/dependency-resolution#minimumreleaseage).
-   A tag pointing to a stable version stays on its major version, or moves to
-   a prerelease of that major. `latest` may move to a lower major. A tag pointing
-   to a prerelease moves to another prerelease of its major.
+2. Otherwise the tag moves by the rule pnpm applies for its own
+   [`minimumReleaseAge`](https://pnpm.io/settings/dependency-resolution#minimumreleaseage),
+   to a remaining version below its target:
+   - A tag pointing to a stable version stays on its major version, or moves
+     to a prerelease of that major. `latest` may move to a lower major.
+   - A tag pointing to a prerelease moves to another prerelease of its major.
+   - Among those versions, the highest one that is not deprecated wins. A
+     deprecated version is picked only when every candidate is deprecated.
+   - With [OSV checks](#osv) on, a version an advisory covers is never picked.
 
-pnpr records dist-tags only while `minimumReleaseAge` is set, and keeps them
-with the cached package. Cache eviction removes them.
+If no version qualifies, the tag is left out of `dist-tags`. A package whose
+only version is too young has no `latest` tag.
+
+Recording dist-tags is best effort. pnpr records them only while
+`minimumReleaseAge` is set, keeps them with the cached package, and skips a
+recording when it is busy. An upstream with `cache: false` keeps no records.
+Cache eviction removes them. Without a record that covers the cutoff, the rule
+above applies.
 
 Responses already stored in a shared HTTP cache, such as a CDN, are served from
 there until their `max-age` ends. A new or stricter `minimumReleaseAge` reaches

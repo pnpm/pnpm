@@ -55,8 +55,11 @@ impl ReleaseAgePolicy {
     #[must_use]
     pub fn fingerprint(&self) -> String {
         let mut fingerprint = self.minimum_age.as_nanos().to_string();
+        // Length-prefixed, so no pattern reads as a separator.
         for pattern in &self.exclude_patterns {
             fingerprint.push('\0');
+            fingerprint.push_str(&pattern.len().to_string());
+            fingerprint.push(':');
             fingerprint.push_str(pattern);
         }
         fingerprint

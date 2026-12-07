@@ -79,11 +79,13 @@ impl Observation {
         let _guard = lock_upstream_package(state, &namespace, &name).await;
         // A fetch that finished first can reach this lock after a later one
         // stored newer tags. Its tags are then no longer what the upstream has.
+        // Without a tracked commit the fetch's place in that order is unknown.
         let writes = &state.inner.proxy.packument_writes;
-        let Currency::Current(mark) = writes.currency(namespace.clone(), &name, fetch_seq) else {
+        let Currency::Current(Some(mark)) = writes.currency(namespace.clone(), &name, fetch_seq)
+        else {
             return Ok(());
         };
-        append_to_history(state, (&namespace, &name), &tags, (at, mark)).await
+        append_to_history(state, (&namespace, &name), &tags, (at, Some(mark))).await
     }
 }
 
