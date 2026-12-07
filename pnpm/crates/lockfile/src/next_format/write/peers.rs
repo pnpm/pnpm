@@ -224,18 +224,28 @@ impl<'a, 'own> ProviderFinder<'a, 'own> {
     }
 }
 
-impl<'a> LockfileEntries<'a> {
-    /// The children of snapshot `key` that bind its own peer dependencies,
-    /// as opposed to the dependencies it declares itself. A hashed suffix
-    /// without recorded bindings falls back to the declared peers, skipping
-    /// the snapshot search of [`BoundProviders::of_snapshot`].
+impl LockfileEntries<'_> {
+    /// Whether child `alias` of snapshot `key` binds a peer the package
+    /// declares, as opposed to a dependency of its own. Requires positive
+    /// evidence: `false` when the providers of a hashed suffix cannot be
+    /// recovered. Recovering them searches the snapshots, so callers ask
+    /// only about children the package also declares as peers.
     #[must_use]
-    pub fn own_peer_names(self, key: &PackageKey) -> HashSet<&'a PkgName> {
+    pub fn binds_own_peer(self, key: &PackageKey, alias: &PkgName) -> bool {
         let Some(entry) = self.snapshots.and_then(|snapshots| snapshots.get(key)) else {
-            return HashSet::new();
+            return false;
         };
-        let recorded = BoundProviders::from_recorded_snapshot(self, key);
-        own_peer_names(key, entry, self.packages, Some(&recorded))
+        let Some((_, reference)) = children(entry).find(|(child, _)| *child == alias) else {
+            return false;
+        };
+        let declared = self.packages
+            .and_then(|packages| packages.get(&key.without_peer()))
+            .is_some_and(|metadata| declares_peer(metadata, &alias.to_string()));
+        if !declared {
+            return false;
+        }
+        let providers = BoundProviders::of_snapshot(self, key);
+        !providers.is_hashed() && binds_reference(Some(&providers), alias, reference)
     }
 }
 

@@ -49,10 +49,7 @@ use serde_json::{
     Map,
     Value,
 };
-use std::{
-    collections::HashSet,
-    sync::Arc,
-};
+use std::sync::Arc;
 
 /// The `currentPkg` payload for re-resolving `key`'s edge: the prior
 /// lockfile entry shaped into what the resolver expects.
@@ -74,8 +71,10 @@ pub(crate) fn current_pkg_from_lockfile(
     let snapshot = lockfile.snapshots
         .as_ref()
         .and_then(|snaps| snaps.get(key));
-    let own_peers = LockfileEntries::from(lockfile).own_peer_names(key);
-    attach_snapshot_dependencies(&mut manifest_val, snapshot, &own_peers);
+    let entries = LockfileEntries::from(lockfile);
+    attach_snapshot_dependencies(&mut manifest_val, snapshot, |alias| {
+        entries.binds_own_peer(key, alias)
+    });
     let published_at = lockfile.time
         .as_ref()
         .and_then(|time| time.get(&metadata_key.to_string()))
@@ -300,26 +299,30 @@ fn snapshot_dep_to_manifest_specifier(dep_ref: &SnapshotDepRef) -> String {
     }
 }
 
-/// Adds the snapshot's children as the manifest's dependency maps, leaving
-/// out `own_peers`: a resolved peer that reads back as a dependency would no
-/// longer be a peer.
+/// Adds the snapshot's children as the manifest's dependency maps.
+///
+/// An `optionalDependencies` child for which `binds_own_peer` holds is left
+/// out: it is a resolved optional peer, and an optional dependency is never
+/// shadowed by a peer of the same name, so it would stop being a peer. A
+/// resolved required peer stays in `dependencies`, where the walk's peer
+/// shadowing already handles it.
 fn attach_snapshot_dependencies(
     manifest: &mut Value,
     snapshot: Option<&SnapshotEntry>,
-    own_peers: &HashSet<&PkgName>,
+    binds_own_peer: impl Fn(&PkgName) -> bool,
 ) {
     let (Value::Object(map), Some(snapshot)) = (manifest, snapshot) else {
         return;
     };
     let fields = [
-        ("dependencies", snapshot.dependencies.as_ref()),
-        ("optionalDependencies", snapshot.optional_dependencies.as_ref()),
+        ("dependencies", snapshot.dependencies.as_ref(), false),
+        ("optionalDependencies", snapshot.optional_dependencies.as_ref(), true),
     ];
-    for (field, deps) in fields {
+    for (field, deps, optional) in fields {
         let Some(deps) = deps else { continue };
         let dep_map: Map<String, Value> = deps
             .iter()
-            .filter(|(dep_name, _)| !own_peers.contains(dep_name))
+            .filter(|(dep_name, _)| !(optional && binds_own_peer(dep_name)))
             .map(|(dep_name, dep_ref)| {
                 (dep_name.to_string(), Value::String(snapshot_dep_to_manifest_specifier(dep_ref)))
             })
