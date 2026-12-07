@@ -64,7 +64,7 @@ fn is_real_dir(workspace: &Path, relative: &str) -> bool {
 /// mock registry is configured through the workspace's `.npmrc` /
 /// `pnpm-workspace.yaml`, so a command that merely runs in `workspace`
 /// inherits it without extra env.
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -186,7 +186,7 @@ fn the_progress_line_counts_the_packages_the_hoisted_linker_added() {
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" }));
     write_workspace_yaml(&workspace, "nodeLinker: hoisted\n");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install"])
         .output()
         .expect("run pnpm install");
@@ -260,7 +260,7 @@ fn installing_with_hoisted_node_linker_frozen() {
     // Tear down node_modules so the frozen install is a pure replay.
     fs_remove_dir_all(&workspace.join("node_modules"));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -333,7 +333,7 @@ fn installing_in_a_workspace_with_hoisted_node_linker_frozen() {
     fs_remove_dir_all(&workspace.join("node_modules"));
     fs_remove_dir_all(&workspace.join("packages/foo/node_modules"));
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -508,7 +508,7 @@ fn frozen_install_replays_a_cached_cyclic_alias_peer_snapshot() {
         .with_args(["install", "--lockfile-only", "--ignore-scripts"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -845,7 +845,7 @@ fn overwriting_is_positive_with_latest() {
         "100.0.0",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@latest"])
         .assert()
         .success();
@@ -919,7 +919,7 @@ fn preserve_subdeps_on_update() {
         "100.0.0",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "@pnpm.e2e/foobarqar@1.0.1"])
         .assert()
         .success();
@@ -971,7 +971,7 @@ fn adding_a_new_dependency_to_a_workspace_project() {
         .assert()
         .success();
 
-    pacquet_at(&workspace.join("project-1"))
+    pnpm_at(&workspace.join("project-1"))
         .with_args(["add", "--save-dev", "is-negative@1.0.0"])
         .assert()
         .success();
@@ -1111,7 +1111,7 @@ fn hoist_patterns_are_inert_under_the_hoisted_linker() {
     assert_no_isolated_hoist("fresh");
 
     fs_remove_dir_all(&workspace.join("node_modules"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -1273,7 +1273,7 @@ fn identical_peer_bindings_share_one_copy_under_a_conflicting_host() {
     assert_layout("fresh install");
 
     fs_remove_dir_all(&workspace.join("node_modules"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

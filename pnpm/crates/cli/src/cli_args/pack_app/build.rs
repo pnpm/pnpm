@@ -26,7 +26,7 @@ pub(super) struct SeaBuild<'a> {
     pub(super) entry: PathBuf,
     pub(super) runtime: EmbeddedRuntime,
     pub(super) builder_bin: PathBuf,
-    pub(super) pacquet_bin: PathBuf,
+    pub(super) pnpm_bin: PathBuf,
 }
 
 /// The Node.js the executables embed: which build, and where the copies
@@ -79,11 +79,11 @@ pub(super) fn resolve_builder_binary(runtime: &EmbeddedRuntime) -> miette::Resul
         }
         .into());
     }
-    let pacquet_bin = pnpm_executor::current_executable()
+    let pnpm_bin = pnpm_executor::current_executable()
         .into_diagnostic()
         .wrap_err("resolving the pnpm executable path")?;
     ensure_node_runtime(
-        &pacquet_bin,
+        &pnpm_bin,
         runtime,
         pnpm_detect_libc::host_platform(),
         pnpm_detect_libc::host_arch(),
@@ -125,7 +125,7 @@ fn builder_version_can_build_sea(version: &str) -> bool {
 /// Re-invokes the pacquet binary with `add` against an isolated install
 /// directory.
 pub(super) fn ensure_node_runtime(
-    pacquet_bin: &Path,
+    pnpm_bin: &Path,
     runtime: &EmbeddedRuntime,
     platform: &str,
     arch: &str,
@@ -150,7 +150,7 @@ pub(super) fn ensure_node_runtime(
 
     write_runtime_install_manifest(&install_dir, &target_id)?;
 
-    let mut command = Command::new(pacquet_bin);
+    let mut command = Command::new(pnpm_bin);
     command
         .arg("-C")
         .arg(&install_dir)

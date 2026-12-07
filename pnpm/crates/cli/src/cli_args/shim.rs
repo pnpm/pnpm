@@ -1,4 +1,4 @@
-//! `pacquet shim add|rm|ls`: context-aware shims for packages that are
+//! `pnpm shim add|rm|ls`: context-aware shims for packages that are
 //! not installed globally.
 //!
 //! A shim pnpm links for a globally installed package defers to the
@@ -99,7 +99,7 @@ struct VirtualShimState {
     bins: Vec<String>,
 }
 
-/// Errors specific to `pacquet shim`. The codes carry the shared
+/// Errors specific to `pnpm shim`. The codes carry the shared
 /// `ERR_PNPM_` prefix.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum ShimError {

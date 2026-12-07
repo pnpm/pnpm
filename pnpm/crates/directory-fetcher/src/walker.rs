@@ -138,7 +138,7 @@ fn walk_all_inner(
     let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     if !visited.insert(canonical) {
         tracing::warn!(
-            target: "pacquet::directory_fetcher",
+            target: "pnpm::directory_fetcher",
             dir = %dir.display(),
             "symlink cycle: directory already visited at this canonical path; skipping",
         );
@@ -307,7 +307,7 @@ where
 /// Note a symlink whose target is gone, which the walk passes over.
 fn skip_broken_symlink<Entry>(path: &Path) -> Option<Entry> {
     tracing::debug!(
-        target: "pacquet::directory_fetcher",
+        target: "pnpm::directory_fetcher",
         broken_symlink = %path.display(),
         "skipping broken symlink",
     );

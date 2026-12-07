@@ -15,7 +15,7 @@ use std::{
 
 const FOO: &str = "@pnpm.e2e/foo";
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -69,7 +69,7 @@ fn install_names_a_newer_latest_of_a_direct_dependency() {
     write_manifest(&workspace, "100.0.0");
 
     assert_eq!(
-        added_line_and_note(pacquet_at(&workspace), &["install"]),
+        added_line_and_note(pnpm_at(&workspace), &["install"]),
         (
             format!("+ {FOO} 100.0.0"),
             Some(format!(r#"· 1 dependency has a newer version: {FOO} (see "pnpm outdated")"#)),
@@ -93,7 +93,7 @@ fn install_of_the_latest_version_names_no_newer_version() {
     write_manifest(&workspace, "^100.0.0");
 
     assert_eq!(
-        added_line_and_note(pacquet_at(&workspace), &["install"]),
+        added_line_and_note(pnpm_at(&workspace), &["install"]),
         (format!("+ {FOO} 100.1.0"), None),
     );
 
@@ -114,13 +114,13 @@ fn frozen_install_names_no_newer_version() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     install_empty_project(pacquet, &workspace);
     write_manifest(&workspace, "100.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
 
     assert_eq!(
-        added_line_and_note(pacquet_at(&workspace), &["install", "--frozen-lockfile"]),
+        added_line_and_note(pnpm_at(&workspace), &["install", "--frozen-lockfile"]),
         (format!("+ {FOO} 100.0.0"), None),
     );
 

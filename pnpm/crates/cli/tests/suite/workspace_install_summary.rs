@@ -16,7 +16,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(dir: &Path) -> Command {
+fn pnpm_at(dir: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(dir)
 }
 
@@ -49,7 +49,7 @@ fn workspace_of(projects: &[&str]) -> CommandTempCwd<AddMockedRegistry> {
 }
 
 fn install_stdout(dir: &Path) -> String {
-    let assert = pacquet_at(dir)
+    let assert = pnpm_at(dir)
         .with_arg("install")
         .assert()
         .success();
@@ -172,7 +172,7 @@ fn install_after_one_with_nothing_to_install_keeps_new_projects_apart() {
 fn project_left_out_of_an_install_with_nothing_to_install_is_new() {
     let fixture = workspace_of(&["a", "b"]);
     let workspace = &fixture.workspace;
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--filter", "a"])
         .assert()
         .success();

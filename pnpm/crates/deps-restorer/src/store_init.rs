@@ -18,14 +18,14 @@ pub async fn init_store_dir_best_effort(store_dir: &StoreDir) {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 "store-dir init failed; continuing, write-side lazy mkdir fallback will handle it",
             );
         }
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 "store-dir init task panicked or was cancelled; continuing, write-side lazy mkdir fallback will handle it",
             );

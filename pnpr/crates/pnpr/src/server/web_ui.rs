@@ -42,13 +42,11 @@ const INDEX_FILE: &str = "index.html";
 /// Vite's output directory for content-hashed files.
 const HASHED_ASSETS_DIR: &str = "assets/";
 
-/// The UI's own scripts and styles only, plus the theme's Google Fonts and
-/// README images from any HTTPS host. `connect-src 'self'` keeps the UI on
-/// this server.
+/// The UI's own scripts, styles, and fonts only, plus README images from any
+/// HTTPS host. `connect-src 'self'` keeps the UI on this server.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' \
-     'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; \
-     img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; \
-     form-action 'self'";
+     'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self'; \
+     frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 /// The canonical directory of the built UI to serve, or `None` to serve no
 /// UI.

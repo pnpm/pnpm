@@ -5,7 +5,7 @@ use super::{
     READ_PACKAGE_PNPMFILE,
     append_workspace_setting,
     fs,
-    pacquet_in,
+    pnpm_in,
     read_package_hook_applied,
     remove_workspace_setting,
     write_read_package_pnpmfile,
@@ -85,7 +85,7 @@ fn migrated_keys_are_reported_by_the_up_to_date_fast_path() {
         .with_arg("install")
         .assert()
         .success();
-    let assert = pacquet_in(&workspace)
+    let assert = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -133,7 +133,7 @@ fn migrated_keys_are_reported_through_a_utf8_bom() {
         "the BOM must not swallow the warning; got:\n{stderr}",
     );
 
-    let assert = pacquet_in(&workspace)
+    let assert = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -186,7 +186,7 @@ fn migrated_keys_are_read_from_the_workspace_root() {
     )
     .expect("write the workspace package's package.json");
 
-    let assert = pacquet_in(&package_dir)
+    let assert = pnpm_in(&package_dir)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -250,7 +250,7 @@ fn ignore_pnpmfile_is_settable_without_the_flag() {
         )
         .expect("write package.json");
 
-        let mut command = pacquet_in(&workspace);
+        let mut command = pnpm_in(&workspace);
         if source == "pnpm-workspace.yaml" {
             append_workspace_setting(&workspace, "ignorePnpmfile: true");
         } else {
@@ -268,7 +268,7 @@ fn ignore_pnpmfile_is_settable_without_the_flag() {
         if source == "pnpm-workspace.yaml" {
             remove_workspace_setting(&workspace, "ignorePnpmfile");
         }
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
@@ -299,7 +299,7 @@ fn ignore_pnpmfile_in_the_global_config_does_not_disable_hooks() {
     fs::write(config_home.join("pnpm/config.yaml"), "ignorePnpmfile: true\n")
         .expect("write global config");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("XDG_CONFIG_HOME", &config_home)
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -325,7 +325,7 @@ fn the_ignore_pnpmfile_flag_wins_over_a_configured_false() {
     .expect("write package.json");
     append_workspace_setting(&workspace, "ignorePnpmfile: false");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only", "--ignore-pnpmfile"])
         .assert()
         .success();
@@ -367,7 +367,7 @@ fn ignore_pnpmfile_skips_the_read_package_hook() {
     // Resolve the same project again with the hook honored, so the
     // assertion above cannot pass on a fixture that never worked.
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -406,7 +406,7 @@ fn ignore_pnpmfile_skips_the_read_package_hook_on_add_and_update() {
         .success();
     assert!(!read_package_hook_applied(&workspace), "add resolves without the hook's dependency");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["update", "@pnpm.e2e/pkg-with-1-dep", "--lockfile-only", "--ignore-pnpmfile"])
         .assert()
         .success();
@@ -418,7 +418,7 @@ fn ignore_pnpmfile_skips_the_read_package_hook_on_add_and_update() {
     // Re-resolve with the hook honored, so the assertions above cannot
     // pass on a fixture that never worked.
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["update", "@pnpm.e2e/pkg-with-1-dep", "--lockfile-only"])
         .assert()
         .success();
@@ -474,7 +474,7 @@ fn ignore_pnpmfile_skips_the_update_config_hook() {
     // Resolve the same project again with the hook honored, so the
     // assertion above cannot pass on a fixture that never worked.
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -502,7 +502,7 @@ fn ignore_pnpmfile_installs_an_up_to_date_lockfile_as_it_is() {
         r#"{"dependencies":{"@pnpm.e2e/pkg-with-1-dep":"100.0.0"}}"#,
     )
     .expect("write package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -517,7 +517,7 @@ fn ignore_pnpmfile_installs_an_up_to_date_lockfile_as_it_is() {
         &["install", "--frozen-lockfile", "--ignore-pnpmfile"],
         &["install", "--ignore-pnpmfile"],
     ] {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -528,7 +528,7 @@ fn ignore_pnpmfile_installs_an_up_to_date_lockfile_as_it_is() {
         );
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
         .assert()
         .success();
@@ -555,7 +555,7 @@ fn ignore_pnpmfile_records_no_checksum_when_it_resolves() {
             .pnpmfile_checksum
     };
     let install_with_the_pnpmfile = |after: &str| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
@@ -582,14 +582,14 @@ fn ignore_pnpmfile_records_no_checksum_when_it_resolves() {
         install_with_the_pnpmfile("the setup");
         write_manifest(specifier);
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
         assert_eq!(recorded_checksum(), None, "{args:?} records no checksum");
         assert!(!read_package_hook_applied(&workspace), "{args:?} resolves without the hook");
 
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
             .output()
             .expect("run the frozen install");
@@ -625,7 +625,7 @@ fn a_global_pnpmfile_runs_for_a_project_without_one() {
     .expect("write package.json");
     assert!(!workspace.join(".pnpmfile.cjs").exists());
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_GLOBAL_PNPMFILE", &global_pnpmfile)
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -638,7 +638,7 @@ fn a_global_pnpmfile_runs_for_a_project_without_one() {
     // The same install without the setting resolves the manifest as written,
     // so the assertion above cannot pass on a fixture that never worked.
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -684,7 +684,7 @@ fn a_global_pnpmfile_runs_before_the_project_pnpmfile() {
     )
     .expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_GLOBAL_PNPMFILE", &global_pnpmfile)
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -721,7 +721,7 @@ fn a_global_pnpmfile_stays_out_of_the_pnpmfile_checksum() {
         // Each measurement resolves from scratch. Reading back a lockfile an
         // up-to-date check declined to rewrite would compare a value to itself.
         drop(fs::remove_file(workspace.join("pnpm-lock.yaml")));
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_GLOBAL_PNPMFILE", &global_pnpmfile)
             .with_args(["install", "--lockfile-only"])
             .assert()
@@ -747,7 +747,7 @@ fn a_global_pnpmfile_stays_out_of_the_pnpmfile_checksum() {
     // happens to have a global pnpmfile must not hash to something pnpm would
     // disagree with.
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -788,7 +788,7 @@ fn removing_a_read_package_hook_drops_the_dependency_it_added() {
     assert!(read_package_hook_applied(&workspace), "the hook injects its dependency");
 
     fs::remove_file(workspace.join(".pnpmfile.cjs")).expect("remove pnpmfile");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -815,7 +815,7 @@ fn an_edited_global_read_package_hook_is_not_ignored_by_lockfile_reuse() {
     .expect("write package.json");
 
     let install_with_global_pnpmfile = || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_GLOBAL_PNPMFILE", &global_pnpmfile)
             .with_args(["install", "--lockfile-only"])
             .assert()
@@ -846,7 +846,7 @@ fn an_edited_global_read_package_hook_is_not_ignored_by_fast_update() {
     .expect("write package.json");
 
     let install_with_global_pnpmfile = || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_GLOBAL_PNPMFILE", &global_pnpmfile)
             .with_args(["install", "--lockfile-only"])
             .assert()

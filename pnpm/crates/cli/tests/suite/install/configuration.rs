@@ -6,7 +6,7 @@ use super::{
     STORE_VERSION,
     fs,
     is_symlink_or_junction,
-    pacquet_in,
+    pnpm_in,
     write_required_incompatible_engine_fixture,
 };
 #[cfg(unix)]
@@ -56,7 +56,7 @@ fn frozen_install_rejects_a_newly_invalid_dependency() {
     )
     .expect("write invalid package.json");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"])
         .output()
         .expect("run frozen install");
@@ -130,7 +130,7 @@ fn prod_takes_an_explicit_boolean_value() {
         "--prod=false must install devDependencies",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--prod=true"])
         .assert()
         .success();
@@ -211,7 +211,7 @@ fn prod_install_does_not_run_dev_dependency_postinstall() {
         .with_args(["install", "--lockfile-only", "--ignore-scripts"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--prod", "--frozen-lockfile"])
         .assert()
         .success();
@@ -675,7 +675,7 @@ const DEV_TRANSITIVE: (&str, &str) = ("@pnpm.e2e/bravo-dep", "1.1.0");
 /// package that was never fetched, which is what separates a tarball this
 /// install downloaded from one it only resolved.
 fn store_holds(workspace: &std::path::Path, (name, version): (&str, &str)) -> bool {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["cat-index", &format!("{name}@{version}")])
         .output()
         .expect("run pnpm cat-index")

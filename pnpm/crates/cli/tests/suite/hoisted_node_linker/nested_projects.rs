@@ -3,7 +3,7 @@ use super::{
     CommandTempCwd,
     fs,
     fs_remove_dir_all,
-    pacquet_at,
+    pnpm_at,
     read_pkg_version,
     write_workspace_yaml,
 };
@@ -67,7 +67,7 @@ fn a_nested_project_keeps_the_dependency_the_enclosing_project_shadows() {
         .success();
     assert_each_project_resolves_its_ms(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -76,7 +76,7 @@ fn a_nested_project_keeps_the_dependency_the_enclosing_project_shadows() {
     for modules_dir in ["node_modules", "enclosing/node_modules", "enclosing/nested/node_modules"] {
         fs_remove_dir_all(&workspace.join(modules_dir));
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

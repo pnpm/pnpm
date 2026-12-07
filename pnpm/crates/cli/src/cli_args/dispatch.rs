@@ -217,7 +217,7 @@ impl CliArgs {
         Some((dir, config))
     }
 
-    /// Try to finish `pacquet install` synchronously through the
+    /// Try to finish `pnpm install` synchronously through the
     /// repeat-install fast path, before the caller builds the async
     /// runtime. `true` means the install completed (the "Already up to
     /// date" events were emitted); `false` means undecided, proceed
@@ -233,7 +233,7 @@ impl CliArgs {
             return false;
         };
         let prepared = {
-            let _span = tracing::debug_span!(target: "pacquet::install", "load_config").entered();
+            let _span = tracing::debug_span!(target: "pnpm::install", "load_config").entered();
             self.prepare_fast_path_config(
                 invocation,
                 config_overrides,

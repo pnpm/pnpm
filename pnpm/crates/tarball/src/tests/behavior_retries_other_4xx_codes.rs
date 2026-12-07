@@ -152,7 +152,7 @@ async fn retry_exhaustion_returns_last_error() {
 }
 
 /// Regression test for a `run_with_mem_cache` deadlock that hung
-/// `pacquet install` on real-network workloads at high concurrency.
+/// `pnpm install` on real-network workloads at high concurrency.
 /// The if-let branch must not hold a `DashMap::Ref` (a synchronous
 /// shard read guard) across an `.await` point: if it does, under
 /// enough concurrency another task on the same worker calls

@@ -368,13 +368,13 @@ fn clean_respects_the_scope_of_pnp_loaders() {
         if !shared {
             fs::write(&member_loader, "").unwrap();
         }
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_args(["--filter", "./pkg1", "clean"])
             .assert()
             .success();
         assert!(root_loader.is_file());
         assert!(!member_loader.exists());
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_arg("clean")
             .assert()
             .success();

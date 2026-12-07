@@ -18,7 +18,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -35,7 +35,7 @@ fn install_registers_the_project_in_the_store() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -54,7 +54,7 @@ fn frozen_store_install_does_not_register_the_project() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -62,7 +62,7 @@ fn frozen_store_install_does_not_register_the_project() {
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--frozen-store", "--offline"])
         .assert()
         .success();
@@ -76,14 +76,14 @@ fn up_to_date_frozen_store_install_does_not_register_the_project() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
     let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir);
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-store"])
         .assert()
         .success();
@@ -96,7 +96,7 @@ fn up_to_date_no_frozen_store_install_registers_the_project() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -104,7 +104,7 @@ fn up_to_date_no_frozen_store_install_registers_the_project() {
     let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir);
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--no-frozen-store"])
         .assert()
         .success();
@@ -128,18 +128,18 @@ fn assert_repeat_install_registers_the_project(args: &[&str]) {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir);
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(args)
         .with_arg("--reporter=append-only")
         .output()
@@ -165,7 +165,7 @@ fn resolve_only_install_does_not_register_the_project() {
         fs::write(workspace.join("package.json"), r#"{"dependencies":{"is-positive":"1.0.0"}}"#)
             .expect("write package.json");
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -185,7 +185,7 @@ fn repeat_install_registers_the_configured_lockfile_dir() {
     // and the workspace path the CLI sees is the resolved one.
     let lockfile_dir = canonicalize(&lockfile_dir);
     append_workspace_yaml_key(&workspace, "lockfileDir", lockfile_dir.display());
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -200,7 +200,7 @@ fn repeat_install_registers_the_configured_lockfile_dir() {
     let installed = registered_projects();
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -219,7 +219,7 @@ fn install_without_a_modules_dir_does_not_register_the_project() {
         .expect("write package.json");
 
     for _ in 0..2 {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -234,18 +234,18 @@ fn up_to_date_dry_run_does_not_register_the_project() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir);
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--dry-run"])
         .assert()
         .success();
@@ -259,7 +259,7 @@ fn frozen_store_install_with_global_virtual_store_registers_the_project() {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
@@ -267,7 +267,7 @@ fn frozen_store_install_with_global_virtual_store_registers_the_project() {
     fs::remove_dir_all(store_dir.projects()).expect("clear the project registry");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--frozen-store", "--offline"])
         .assert()
         .success();

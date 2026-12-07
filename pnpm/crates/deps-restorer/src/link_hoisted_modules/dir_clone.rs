@@ -67,7 +67,7 @@ impl<'a> HoistedDirCloneCache<'a> {
             .map(|(key, _)| key)
             .collect::<HashSet<_>>();
         tracing::debug!(
-            target: "pacquet::dir_clone_cache",
+            target: "pnpm::dir_clone_cache",
             eligible_snapshots = snapshots.len(),
             "qualified hoisted snapshots",
         );

@@ -4,13 +4,13 @@ pub use pnpm_package_manifest::{
     parse_shebang,
     parse_shebang_from_bytes,
 };
-pub use powershell::generate_pwsh_shim;
-pub(crate) use powershell::generate_pwsh_shim_for_target;
-pub use quoting::{
+pub use pnpm_shell_quote::{
     cmd_escape,
-    pwsh_quote,
     sh_single_quote,
 };
+pub use powershell::generate_pwsh_shim;
+pub(crate) use powershell::generate_pwsh_shim_for_target;
+pub use quoting::pwsh_quote;
 pub(crate) use relocatable::{
     is_relocatable_shim,
     is_within_root,

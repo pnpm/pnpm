@@ -8,7 +8,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
 };
 
 /// A `file:` dependency may live outside the lockfile directory. Install
@@ -64,7 +64,7 @@ fn deploy_copies_external_dependency(protocol: &str, overrides: Option<&str>) {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", ".", "deploy", "deploy"])
         .assert()
         .success();
@@ -115,7 +115,7 @@ fn deploy_resolves_relative_file_overrides_from_the_source_workspace() {
         "\n  \"repro-sdk>repro-common\": file:../common",
     );
 
-    pacquet_cmd(source)
+    pnpm_cmd(source)
         .with_arg("install")
         .assert()
         .success();
@@ -127,7 +127,7 @@ fn deploy_resolves_relative_file_overrides_from_the_source_workspace() {
         ("legacy", Some("--legacy")),
     ] {
         let target = output.join(mode);
-        let mut deploy = pacquet_cmd(source).with_args(["--filter=.", "deploy"]);
+        let mut deploy = pnpm_cmd(source).with_args(["--filter=.", "deploy"]);
         if let Some(extra) = extra {
             deploy = deploy.with_arg(extra);
         }

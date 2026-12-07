@@ -40,7 +40,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -130,7 +130,7 @@ fn blob_paths_of_rows(store_dir: &StoreDir, keys: &[String]) -> Vec<PathBuf> {
 /// Prune from `dir`, outside any workspace, reading the store and cache
 /// directories of the harness from `npmrc_info`.
 fn prune_outside_the_workspace(dir: &Path, npmrc_info: &AddMockedRegistry) {
-    let output = pacquet_at(dir)
+    let output = pnpm_at(dir)
         .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
         .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
         .with_args(["store", "prune"])
@@ -141,7 +141,7 @@ fn prune_outside_the_workspace(dir: &Path, npmrc_info: &AddMockedRegistry) {
 }
 
 fn prune(workspace: &Path) {
-    let output = pacquet_at(workspace)
+    let output = pnpm_at(workspace)
         .with_args(["store", "prune"])
         .without_env("PRUNE_TEST_MODULES_DIR")
         .output()
@@ -176,7 +176,7 @@ fn store_prune_keeps_the_files_of_a_patched_dependency() {
             "patchedDependencies:\n  is-positive@1.0.0: patches/is-positive@1.0.0.patch\n",
         ),
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -277,7 +277,7 @@ fn store_prune_ignores_package_configs_and_the_manifest_in_a_workspace_with_a_sh
         &workspace,
         "packageImportMethod: copy\npackageConfigs:\n  project:\n    modulesDir: project_modules\n",
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -335,7 +335,7 @@ fn store_prune_keeps_global_virtual_store_packages_with_a_cli_only_modules_dir()
     let AddMockedRegistry { mock_instance: _mock_instance, .. } = npmrc_info;
     write_manifest(&workspace);
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--modules-dir=custom_modules", "--reporter=silent"])
         .assert()
         .success();
@@ -356,7 +356,7 @@ fn store_prune_keeps_global_virtual_store_packages_with_a_cli_only_modules_dir_i
             CommandTempCwd::init().add_mocked_registry();
         write_manifest(&workspace);
         enable_gvs_in_workspace_yaml(&workspace, "");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", &format!("--modules-dir={modules_dir}"), "--reporter=silent"])
             .assert()
             .success();
@@ -386,7 +386,7 @@ fn store_prune_keeps_global_virtual_store_packages_of_a_workspace_package_with_a
     fs::create_dir_all(&project).expect("create workspace package");
     write_manifest(&project);
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--modules-dir=.deps", "--reporter=silent"])
         .assert()
         .success();
@@ -414,7 +414,7 @@ fn store_prune_keeps_global_virtual_store_packages_of_a_pnp_project_without_syml
             &workspace,
             &format!("nodeLinker: pnp\nsymlink: false\n{extra_yaml}"),
         );
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--reporter=silent"])
             .assert()
             .success();
@@ -445,7 +445,7 @@ fn store_prune_keeps_global_virtual_store_packages_of_a_workspace_package_under_
     fs::create_dir_all(&project).expect("create workspace package");
     write_manifest(&project);
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -488,7 +488,7 @@ fn store_prune_keeps_global_virtual_store_slots_from_a_workspace_package_modules
     fs::write(project.join("package.json"), serde_json::json!({"name": "project"}).to_string())
         .expect("write workspace package manifest");
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .without_env("PRUNE_TEST_MODULES_DIR")
         .assert()
@@ -517,7 +517,7 @@ fn assert_prune_keeps_global_virtual_store_slots(configure: impl FnOnce(&Path) -
     write_manifest(&workspace);
     let modules_dir = configure(&workspace);
     enable_gvs_in_workspace_yaml(&workspace, "");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -563,7 +563,7 @@ fn assert_prune_keeps_every_package_installed_by_copy(
     write_manifest(&workspace);
     append_workspace_yaml(&workspace, "packageImportMethod: copy\n");
     configure(&workspace);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -597,7 +597,7 @@ fn store_prune_keeps_a_runtime_installed_by_copy() {
     let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
     write_runtime_manifest(&workspace, &fixtures);
     write_runtime_lockfile(&workspace, &fixtures);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
@@ -632,7 +632,7 @@ fn store_prune_keeps_a_runtime_an_earlier_pnpm_installed_by_copy() {
     let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
     write_runtime_manifest(&workspace, &fixtures);
     write_runtime_lockfile(&workspace, &fixtures);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
         .assert()
         .success();
@@ -694,14 +694,14 @@ fn store_prune_skips_an_installed_lockfile_of_an_unsupported_version_with_a_warn
     let AddMockedRegistry { mock_instance: _mock_instance, .. } = npmrc_info;
     write_manifest(&workspace);
     append_workspace_yaml(&workspace, "packageImportMethod: copy\n");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
     fs::write(workspace.join("node_modules/.pnpm/lock.yaml"), LOCKFILE_V6)
         .expect("write the old lockfile");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .output()
         .expect("run store prune");
@@ -745,7 +745,7 @@ fn assert_prune_fails_on_a_broken_file_and_removes_nothing(file: &str, content: 
     } = npmrc_info;
     write_manifest(&workspace);
     append_workspace_yaml(&workspace, "packageImportMethod: copy\n");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -753,7 +753,7 @@ fn assert_prune_fails_on_a_broken_file_and_removes_nothing(file: &str, content: 
     let store_dir = StoreDir::new(store_dir);
     let keys_before = sorted_index_keys(&store_dir);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .output()
         .expect("run store prune");
@@ -776,7 +776,7 @@ fn store_prune_fails_on_an_undecodable_row_of_an_installed_package_and_removes_n
     } = npmrc_info;
     write_manifest(&workspace);
     append_workspace_yaml(&workspace, "packageImportMethod: copy\n");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--reporter=silent"])
         .assert()
         .success();
@@ -798,7 +798,7 @@ fn store_prune_fails_on_an_undecodable_row_of_an_installed_package_and_removes_n
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .output()
         .expect("run store prune");

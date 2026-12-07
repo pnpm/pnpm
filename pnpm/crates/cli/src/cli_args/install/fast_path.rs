@@ -106,7 +106,7 @@ impl InstallArgs {
     /// `false` means "not decided", the caller proceeds with the full
     /// install path, which re-runs the same check cheaply and
     /// reproduces any error with its established shape. The
-    /// `pacquet::install` trace says why the path was not taken.
+    /// `pnpm::install` trace says why the path was not taken.
     pub fn finished_via_up_to_date_fast_path(
         &self,
         dir: &std::path::Path,
@@ -116,14 +116,14 @@ impl InstallArgs {
         match self.up_to_date_fast_path(dir, config, emit) {
             Ok(()) => {
                 tracing::debug!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     "repeat-install fast path taken before the install setup; nothing changed since the previous install",
                 );
                 true
             }
             Err(reason) => {
                 tracing::debug!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     reason,
                     "repeat-install fast path not taken before the install setup; the install decides",
                 );
@@ -182,14 +182,14 @@ impl InstallArgs {
         let decided = self.report_if_up_to_date(dir, config, emit, Attempt::AfterConfig);
         if let Err(reason) = decided {
             tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 reason,
                 "repeat-install fast path not taken after the config setup; the install decides",
             );
             return false;
         }
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             "repeat-install fast path taken after the config setup; nothing changed since the previous install",
         );
         true

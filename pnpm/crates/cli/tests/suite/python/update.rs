@@ -1,6 +1,6 @@
 use super::{
     add_python_settings,
-    pacquet_in,
+    pnpm_in,
     project,
     python,
     serve,
@@ -34,7 +34,7 @@ docs = ['gamma>=1.0.0,<2.0.0']
 ";
     fs::write(root.path().join("pyproject.toml"), initial_manifest).unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -61,7 +61,7 @@ docs = ['gamma>=1.0.0,<2.0.0']
     .await;
 
     // Updating only a main dependency temporarily stages unselected extras and restores them.
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "pypi:beta"])
         .assert()
         .success();
@@ -88,7 +88,7 @@ docs = ['gamma>=1.0.0,<2.0.0']
         .assert()
         .success();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("update")
         .assert()
         .success();
@@ -135,7 +135,7 @@ optional-dependencies = { cli = [\"alpha==1.0.0\"] }
 ";
     fs::write(root.path().join("pyproject.toml"), inline_manifest).unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -147,7 +147,7 @@ optional-dependencies = { cli = [\"alpha==1.0.0\"] }
     )
     .await;
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "--latest", "pypi:alpha", "--lockfile-only"])
         .assert()
         .success();

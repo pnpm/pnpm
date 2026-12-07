@@ -6,7 +6,7 @@ use super::{
     assert_eq,
     cache_foo_index_versions,
     cargo_add_project,
-    exec_pacquet_in_temp_cwd,
+    exec_pnpm_in_temp_cwd,
     get_filenames_in_folder,
     prod_spec,
 };
@@ -19,7 +19,7 @@ use assert_cmd::{
 #[test]
 fn add_npm_purl_saves_the_scoped_package_it_names() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "pkg:npm/%40pnpm.e2e/hello-world-js-bin@1.0.0"]);
+        exec_pnpm_in_temp_cwd(["add", "pkg:npm/%40pnpm.e2e/hello-world-js-bin@1.0.0"]);
 
     assert_eq!(prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin"), "1.0.0");
     assert_eq!(

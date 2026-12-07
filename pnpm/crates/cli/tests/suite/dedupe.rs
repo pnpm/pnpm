@@ -24,7 +24,7 @@ use std::{
     },
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -55,7 +55,7 @@ fn dedupe_preserves_auto_installed_peer_with_a_newer_major_in_another_importer()
         .expect("write project manifest");
     }
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -71,11 +71,11 @@ fn dedupe_preserves_auto_installed_peer_with_a_newer_major_in_another_importer()
         "1.0.0(@pnpm.e2e/peer-c@1.0.1)",
     );
     for _ in 0..3 {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--check", "--lockfile-only"])
             .assert()
             .success();
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only"])
             .assert()
             .success();
@@ -88,14 +88,14 @@ fn dedupe_preserves_auto_installed_peer_with_a_newer_major_in_another_importer()
         installed.replace("(@pnpm.e2e/peer-c@1.0.1)", "(@pnpm.e2e/peer-c@2.0.0)"),
     )
     .expect("write lockfile with an incompatible peer");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])
         .assert()
         .success();
     let repaired = fs::read_to_string(&lockfile_path).expect("read repaired lockfile");
     eprintln!("repaired lockfile:\n{repaired}");
     assert_eq!(repaired, installed);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--check", "--lockfile-only"])
         .assert()
         .success();
@@ -141,7 +141,7 @@ fn dedupe_check_passes_after_install_with_an_optional_peer_another_project_insta
     )
     .expect("write project manifest");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -158,11 +158,11 @@ fn dedupe_check_passes_after_install_with_an_optional_peer_another_project_insta
         "the root must not bind its optional peer to the copy packages/a installs",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--check", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])
         .assert()
         .success();
@@ -232,13 +232,13 @@ fn warm_cache_dedupe_requests(
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
     assert!(!mock_instance.take_requests().is_empty(), "the install must fill the cache");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(dedupe_args)
         .assert()
         .success();
@@ -254,11 +254,14 @@ fn dedupe_check_reads_cached_registry_metadata_for_locked_versions() {
 }
 
 #[test]
-fn dedupe_reads_cached_registry_metadata_when_the_lockfile_records_no_deprecations() {
-    assert_eq!(
-        warm_cache_dedupe_requests("lockfile:\n  format: v13\n", &["dedupe", "--lockfile-only"]),
-        [],
-    );
+fn dedupe_reads_cached_registry_metadata_for_locked_versions() {
+    for workspace_yaml in ["", "lockfile:\n  format: v13\n"] {
+        assert_eq!(
+            warm_cache_dedupe_requests(workspace_yaml, &["dedupe", "--lockfile-only"]),
+            [],
+            "{workspace_yaml:?}",
+        );
+    }
 }
 
 #[test]
@@ -273,12 +276,12 @@ fn dedupe_reuses_the_verification_of_a_lockfile_saved_in_a_format_that_omits_fie
         serde_json::json!({ "dependencies": { "@pnpm.e2e/deprecated": "1.0.0" } }).to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only", "--reporter=ndjson"])
         .output()
         .expect("run dedupe");
@@ -440,7 +443,7 @@ fn assert_dedupe_check_leaves_lockfiles_untouched(
         .iter()
         .map(|path| lockfile_fingerprint(path))
         .collect();
-    let output = pacquet_at(workspace)
+    let output = pnpm_at(workspace)
         .with_args(["dedupe", "--check"])
         .output()
         .expect("run pnpm dedupe --check");
@@ -463,7 +466,7 @@ fn assert_dedupe_check_leaves_lockfiles_untouched(
 fn install_catalog_workspace(workspace: &Path, shared: bool) -> Vec<PathBuf> {
     create_catalog_projects(workspace);
     write_catalog_workspace(workspace, shared, "1.0.0");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -495,7 +498,7 @@ fn write_single_project_manifest(workspace: &Path, version: &str) {
 
 fn install_single_project(workspace: &Path) -> Vec<PathBuf> {
     write_single_project_manifest(workspace, "100.0.0");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -573,7 +576,7 @@ fn dedupe_check_ignores_a_deprecation_the_lockfile_does_not_record() {
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -609,7 +612,7 @@ fn dedupe_check_ignores_an_integrity_the_registry_now_reports_with_another_algor
         .to_string(),
     )
     .expect("write package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1156,7 +1159,7 @@ fn dedupe_re_keys_a_hoisted_optional_peer_in_one_pass() {
     .expect("write package.json");
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1197,7 +1200,7 @@ fn dedupe_re_keys_a_hoisted_optional_peer_in_one_pass() {
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("write the pre-hoisting lockfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])
         .assert()
         .success();
@@ -1205,7 +1208,7 @@ fn dedupe_re_keys_a_hoisted_optional_peer_in_one_pass() {
     eprintln!("first pass:\n{first_pass}\nfresh resolution:\n{converged}");
     assert_eq!(first_pass, converged, "one dedupe pass must reach the fresh resolution");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])
         .assert()
         .success();
@@ -1258,12 +1261,12 @@ fn dedupe_recurses_into_dedicated_lockfiles() {
     for options in [vec![], vec!["-r"], vec!["--workspace-concurrency=1", "--no-sort"]] {
         create_catalog_projects(&workspace);
         write_catalog_workspace(&workspace, false, "1.0.0");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
         write_catalog_workspace(&workspace, false, "1.2.0");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only"])
             .with_args(options)
             .assert()
@@ -1282,7 +1285,7 @@ fn dedupe_filters_workspace_projects_and_checks_without_writing() {
     for shared in [false, true] {
         create_catalog_projects(&workspace);
         write_catalog_workspace(&workspace, shared, "1.0.0");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
@@ -1299,14 +1302,14 @@ fn dedupe_filters_workspace_projects_and_checks_without_writing() {
             .map(fs::read)
             .map(Result::unwrap)
             .collect();
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--check", "-F", "pkg-a"])
             .assert()
             .failure();
         for (path, snapshot) in lockfiles.iter().zip(snapshots) {
             assert_eq!(fs::read(path).unwrap(), snapshot);
         }
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only", "-F", "pkg-a"])
             .assert()
             .success();
@@ -1314,7 +1317,7 @@ fn dedupe_filters_workspace_projects_and_checks_without_writing() {
         let unselected_version = if shared { "1.2.0" } else { "1.0.0" };
         assert_eq!(catalog_lockfile_version(&workspace, "packages/b", shared), unselected_version);
         assert_eq!(catalog_lockfile_version(&workspace, ".", shared), unselected_version);
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only", "-F", "pkg-b", "--workspace-root"])
             .assert()
             .success();
@@ -1331,11 +1334,11 @@ fn dedupe_honors_fail_if_no_match() {
     for shared in [false, true] {
         create_catalog_projects(&workspace);
         write_catalog_workspace(&workspace, shared, "1.0.0");
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only", "-F", "no-such-pkg", "--fail-if-no-match"])
             .assert()
             .code(1);
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--lockfile-only", "-F", "no-such-pkg", "--no-fail-if-no-match"])
             .assert()
             .success();
@@ -1353,7 +1356,7 @@ fn dedupe_check_detects_config_dependency_changes_when_root_is_unselected() {
         CommandTempCwd::init().add_mocked_registry();
     create_catalog_projects(&workspace);
     write_catalog_workspace(&workspace, false, "1.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1369,7 +1372,7 @@ fn dedupe_check_detects_config_dependency_changes_when_root_is_unselected() {
     yaml.push_str("\nconfigDependencies:\n  '@pnpm.e2e/foo': 100.0.0\n");
     fs::write(&workspace_path, yaml).unwrap();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["dedupe", "--check", "-F", "pkg-a"])
         .assert()
         .failure()
@@ -1398,7 +1401,7 @@ fn dedupe_check_reports_config_dependency_changes_when_the_filter_selects_nothin
         CommandTempCwd::init().add_mocked_registry();
     create_catalog_projects(&workspace);
     write_catalog_workspace(&workspace, true, "1.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1407,7 +1410,7 @@ fn dedupe_check_reports_config_dependency_changes_when_the_filter_selects_nothin
     yaml.push_str("\nconfigDependencies:\n  '@pnpm.e2e/foo': 100.0.0\n");
     fs::write(&workspace_path, yaml).unwrap();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["dedupe", "--check", "-F", "no-such-project", "--no-fail-if-no-match"])
         .assert()
         .failure()
@@ -1553,7 +1556,7 @@ fn dedupe_in_workspace_with_circular_peer_dependencies_terminates_promptly_and_d
     )
     .expect("write initial pkg-b manifest");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1586,19 +1589,19 @@ fn dedupe_in_workspace_with_circular_peer_dependencies_terminates_promptly_and_d
         "100.1.0",
     );
 
-    assert_cmd::Command::from_std(pacquet_at(&workspace))
+    assert_cmd::Command::from_std(pnpm_at(&workspace))
         .args(["dedupe", "--check", "--lockfile-only"])
         .timeout(std::time::Duration::from_mins(1))
         .assert()
         .code(1);
 
-    assert_cmd::Command::from_std(pacquet_at(&workspace))
+    assert_cmd::Command::from_std(pnpm_at(&workspace))
         .args(["dedupe", "--lockfile-only"])
         .timeout(std::time::Duration::from_mins(1))
         .assert()
         .success();
 
-    assert_cmd::Command::from_std(pacquet_at(&workspace))
+    assert_cmd::Command::from_std(pnpm_at(&workspace))
         .args(["dedupe", "--check", "--lockfile-only"])
         .timeout(std::time::Duration::from_mins(1))
         .assert()

@@ -135,41 +135,62 @@ fn runtime_platform_selector_reads_current_in_a_list_as_the_host() {
     assert_eq!(selector, host_platform_selector());
 }
 
-/// The lockfile names a Node.js archive's CPU as nodejs.org does, which
-/// for POWER is not the name the host selector uses.
-#[test]
-fn a_nodejs_archive_is_picked_for_the_platform_a_list_names() {
-    let key: PackageKey = "node@22.0.0".parse().expect("parse node key");
-    let archive = |name: &str| {
-        BinaryResolution {
+fn node_archive(name: &str) -> BinaryResolution {
+    BinaryResolution {
         url: format!("https://nodejs.org/dist/v22.0.0/node-v22.0.0-{name}.tar.gz"),
         integrity: "sha512-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa==".parse().expect("parse integrity"),
         bin: BinarySpec::Single("bin/node".to_string()),
         archive: BinaryArchive::Tarball,
         prefix: None,
     }
-    };
+}
+
+/// Node.js 22's Linux x64 and POWER musl archives, as the lockfile names
+/// their CPUs.
+fn node_linux_variations() -> VariationsResolution {
     let variant = |name: &str, cpu: &str, libc: Option<&str>| PlatformAssetResolution {
-        resolution: LockfileResolution::Binary(archive(name)),
+        resolution: LockfileResolution::Binary(node_archive(name)),
         targets: vec![PlatformAssetTarget {
             os: "linux".to_string(),
             cpu: cpu.to_string(),
             libc: libc.map(str::to_string),
         }],
     };
-    let variations = VariationsResolution {
+    VariationsResolution {
         variants: vec![
             variant("linux-x64", "x64", None),
             variant("linux-ppc64le-musl", "ppc64le", Some("musl")),
         ],
-    };
-    let supported = SupportedArchitectures::Platforms(vec!["linux-ppc64le-musl".parse().unwrap()]);
+    }
+}
 
-    let picked =
-        binary_variant_for_host(&variations, &key, &runtime_platform_selector(Some(&supported)))
-            .expect("a variant for linux-ppc64le-musl");
+fn node_for_listed_platform(platform: &str) -> Result<String, String> {
+    let key: PackageKey = "node@22.0.0".parse().expect("parse node key");
+    let supported = SupportedArchitectures::Platforms(vec![platform.parse().unwrap()]);
+    binary_variant_for_host(
+        &node_linux_variations(),
+        &key,
+        &runtime_platform_selector(Some(&supported)),
+    )
+    .map(|binary| binary.url.clone())
+    .map_err(|error| error.to_string())
+}
 
-    assert_eq!(picked.url, archive("linux-ppc64le-musl").url);
+/// The lockfile names a Node.js archive's CPU as nodejs.org does, which
+/// for POWER is not the name the host selector uses.
+#[test]
+fn a_nodejs_archive_is_picked_for_the_platform_a_list_names() {
+    assert_eq!(
+        node_for_listed_platform("linux-ppc64le-musl"),
+        Ok(node_archive("linux-ppc64le-musl").url),
+    );
+}
+
+/// nodejs.org publishes no big-endian POWER build, and a little-endian one
+/// cannot run there.
+#[test]
+fn no_nodejs_archive_is_picked_for_big_endian_power() {
+    assert!(node_for_listed_platform("linux-ppc64be-musl").is_err());
 }
 
 #[test]

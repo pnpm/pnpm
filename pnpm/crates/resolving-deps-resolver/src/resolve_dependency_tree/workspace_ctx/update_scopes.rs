@@ -1,4 +1,4 @@
-//! Which `pacquet update` scope each importer is judged against, and the
+//! Which `pnpm update` scope each importer is judged against, and the
 //! [`TargetDistances`] of that scope.
 
 use super::{

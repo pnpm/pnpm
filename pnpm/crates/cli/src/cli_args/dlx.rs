@@ -154,7 +154,7 @@ pub struct DlxArgs {
     pub libc: Vec<String>,
 }
 
-/// Errors from `pacquet dlx`.
+/// Errors from `pnpm dlx`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum DlxError {

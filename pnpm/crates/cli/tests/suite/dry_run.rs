@@ -1,6 +1,6 @@
-//! `--dry-run` coverage for `pacquet install`.
+//! `--dry-run` coverage for `pnpm install`.
 //!
-//! `pacquet install --dry-run` runs a full resolution and reports what a
+//! `pnpm install --dry-run` runs a full resolution and reports what a
 //! real install would change, but writes nothing to disk (no
 //! `pnpm-lock.yaml`, no `node_modules`) and exits 0 regardless of whether
 //! changes were found. Mirrors pnpm's `install --dry-run` (pnpm/pnpm#7340).
@@ -18,7 +18,7 @@ use std::{
 };
 
 /// A fresh `pacquet` command rooted at `workspace`.
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -97,7 +97,7 @@ fn dry_run_reports_added_dependency_without_touching_the_lockfile() {
     )
     .expect("rewrite package.json");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--dry-run"])
         .output()
         .expect("spawn pacquet");
@@ -143,7 +143,7 @@ fn dry_run_reports_no_changes_when_up_to_date() {
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--dry-run"])
         .output()
         .expect("spawn pacquet");

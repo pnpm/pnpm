@@ -1,4 +1,4 @@
-//! `pacquet store add`: fetch packages into the store without installing
+//! `pnpm store add`: fetch packages into the store without installing
 //! them anywhere.
 
 use crate::cli_args::registry_client::build_registry_client;

@@ -1,6 +1,6 @@
-//! End-to-end `pacquet add` / `pacquet update` auto-cataloging tests.
+//! End-to-end `pnpm add` / `pnpm update` auto-cataloging tests.
 
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 use pnpm_lockfile::PkgName;
 use pnpm_package_manifest::{
@@ -30,7 +30,7 @@ fn setup() -> (TempDir, std::path::PathBuf, AddMockedRegistry) {
 }
 
 fn pacquet(workspace: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_HOME", workspace.join(".config"))
         .with_args(args)
 }

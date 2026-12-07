@@ -6,7 +6,7 @@ use super::{
     configure_pnpr_auth,
     declare_pnpr_registries,
     fs,
-    pacquet_at,
+    pnpm_at,
     point_npmrc_registry_at,
     revision_fixture_tarball,
     revision_fixture_tarball_with_value,
@@ -69,7 +69,7 @@ fn revision_install_and_frozen_reinstall_work_through_pnpr() {
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     fs::remove_dir_all(&store_dir).expect("remove client store");
     fs::remove_dir_all(&cache_dir).expect("remove client cache");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -131,7 +131,7 @@ fn a_selected_revision_zero_is_recorded_and_fetched_by_revision() {
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     fs::remove_dir_all(&store_dir).expect("remove client store");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -198,7 +198,7 @@ fn update_patches_refreshes_a_pnpr_revision_without_changing_the_version() {
     assert!(initial.contains(r#""revision": 1"#), "{initial}");
 
     point_npmrc_registry_at(&npmrc_path, &second_registry);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["update", "--patches"])
         .assert()
         .success();
@@ -277,7 +277,7 @@ fn update_patches_refreshes_a_revision_through_the_pnpr_resolver() {
         .expect(1)
         .create();
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", upstream.url())
         .with_args(["update", "--patches", "--pnpr-server", &pnpr_url])
         .assert()

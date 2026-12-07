@@ -184,7 +184,7 @@ impl BundleWalk<'_> {
         let own = visible_free_slots.into_iter().next();
         if own.is_none() {
             tracing::warn!(
-                target: "pacquet::fs_packlist",
+                target: "pnpm::fs_packlist",
                 bundle_name = %name,
                 "bundled dependency is shadowed by a different package of the same name; skipping",
             );
@@ -245,7 +245,7 @@ fn packed_names(pkg_dir: &Path, dir: &Path) -> Option<Vec<String>> {
 fn admitted_bundle(task: &BundleTask, walk: &BundleWalk<'_>) -> Option<AdmittedBundle> {
     if task.depth > MAX_BUNDLE_DEPTH {
         tracing::warn!(
-            target: "pacquet::fs_packlist",
+            target: "pnpm::fs_packlist",
             bundle_name = %task.name,
             depth = task.depth,
             "bundleDependencies closure exceeded MAX_BUNDLE_DEPTH; refusing to descend further",
@@ -254,7 +254,7 @@ fn admitted_bundle(task: &BundleTask, walk: &BundleWalk<'_>) -> Option<AdmittedB
     }
     if !is_safe_bundle_name(&task.name) {
         tracing::warn!(
-            target: "pacquet::fs_packlist",
+            target: "pnpm::fs_packlist",
             bundle_name = %task.name,
             "rejecting bundleDependencies entry that is not a single path segment",
         );
@@ -263,7 +263,7 @@ fn admitted_bundle(task: &BundleTask, walk: &BundleWalk<'_>) -> Option<AdmittedB
     let from_dir = &walk.placed[task.parent].real_dir;
     let Some(dep_dir) = resolve_bundled_dependency(&task.name, from_dir, walk.boundary) else {
         tracing::debug!(
-            target: "pacquet::fs_packlist",
+            target: "pnpm::fs_packlist",
             bundle_name = %task.name,
             from_dir = %from_dir.display(),
             "bundleDependencies entry not resolvable under node_modules/; skipping",
@@ -277,7 +277,7 @@ fn admitted_bundle(task: &BundleTask, walk: &BundleWalk<'_>) -> Option<AdmittedB
         .filter(|real| real.starts_with(walk.boundary));
     let Some(real_dir) = real_dir else {
         tracing::warn!(
-            target: "pacquet::fs_packlist",
+            target: "pnpm::fs_packlist",
             bundle_name = %task.name,
             dep_dir = %dep_dir.display(),
             "bundled dependency resolves outside the package tree; refusing",

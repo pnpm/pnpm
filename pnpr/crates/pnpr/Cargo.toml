@@ -145,7 +145,6 @@ walkdir = { workspace = true }
 tar = { workspace = true }
 pipe-trait = { workspace = true }
 pnpm-testing-utils = { workspace = true }
-pnpr-auth = { workspace = true, features = ["testing"] }
 pnpr-fixtures = { workspace = true }
 pnpr-libsql = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }

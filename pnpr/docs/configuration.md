@@ -660,17 +660,18 @@ namespace again lifts the refusal.
 
 ## Replica reloads {#replica-reloads}
 
-The [stored registries](#registries-in-the-database) and the
-[SCIM directory](scim.md) reload when a request arrives after the replica's
-state is 10 seconds old. That request starts a background reload and can still
+The [stored registries](#registries-in-the-database), the
+[SCIM directory](scim.md), and the
+[browser sessions](oidc.md#browser-sign-in) reload when a request arrives after
+the replica's state is 10 seconds old. That request starts a background reload and can still
 use the existing state, so a change can take effect later than 10 seconds after
 it is made. The first request after startup waits for the initial reload.
 A request that arrives after the registries have gone 60 seconds without a
 reload also waits for one, at most five seconds. A change applies at once on the
 replica that made it.
 
-Each record read has a five-second deadline. The registries and the SCIM
-directory reload independently:
+Each record read has a five-second deadline. The registries, the SCIM
+directory, and the browser sessions reload independently:
 
 - If the stored registries cannot be read or loaded, the replica keeps
   serving the registries it loaded last. When it has not loaded them for
@@ -682,6 +683,8 @@ directory reload independently:
   answering, so an admin can restore a revision that loads. A replica whose
   stored registries cannot be loaded at startup still starts.
 - If the SCIM directory cannot be read, the replica refuses user credentials.
+- If the browser sessions cannot be read, the replica keeps the sessions it
+  loaded last.
 
 A successful read restores the stored state. After any failed read, pnpr
 retries on a request arriving at least one second after the reload finishes.

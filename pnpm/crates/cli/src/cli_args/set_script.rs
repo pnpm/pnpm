@@ -18,7 +18,7 @@ use std::path::Path;
 /// corrupt an object's prototype chain.
 const UNSAFE_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
 
-/// Errors from `pacquet set-script`.
+/// Errors from `pnpm set-script`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum SetScriptError {

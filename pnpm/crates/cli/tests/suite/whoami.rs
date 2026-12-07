@@ -1,4 +1,4 @@
-//! `pacquet whoami` resolves the default registry's auth token from config
+//! `pnpm whoami` resolves the default registry's auth token from config
 //! and prints the username returned by `GET <registry>-/whoami`.
 //!
 //! The registry is a `mockito` server the spawned `pacquet` connects to
@@ -18,7 +18,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -32,7 +32,7 @@ fn nerf(registry: &str) -> String {
     format!("//{}/", without_scheme.trim_end_matches('/'))
 }
 
-/// Point `pacquet whoami` at `registry`: the project `.npmrc` carries the
+/// Point `pnpm whoami` at `registry`: the project `.npmrc` carries the
 /// registry URL and a separate auth file (returned for `--npmrc-auth-file`)
 /// carries the token. Passing `None` leaves the user unauthenticated.
 fn configure(root: &Path, workspace: &Path, registry: &str, auth_token: Option<&str>) -> PathBuf {
@@ -49,7 +49,7 @@ fn configure(root: &Path, workspace: &Path, registry: &str, auth_token: Option<&
 }
 
 fn run_whoami(workspace: &Path, auth_file: &Path) -> std::process::Output {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("whoami")
@@ -210,7 +210,7 @@ fn overrides_registry_with_flag() {
     );
     fs::write(&auth_file, contents).expect("write auth .npmrc");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("whoami")

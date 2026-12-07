@@ -38,7 +38,7 @@ use std::{
 /// unrelated entries from scratch and lose their recorded pins; see
 /// <https://pnpm.io/settings#preferfrozenlockfile>.
 ///
-/// `pacquet update` withholds the pins for the names it is bumping so
+/// `pnpm update` withholds the pins for the names it is bumping so
 /// they re-resolve to highest-in-range, and every seed withholds the
 /// pins of [`stale_override_targets`]; everything else keeps its pin.
 /// Manifest preferences remain workspace-wide. Returns the workspace-wide
@@ -224,7 +224,7 @@ pub(super) fn merge_preferred_versions(
     }
 }
 /// Which lockfile pins are withheld from the seed, so the targets of a
-/// `pacquet update` or of a removed override re-resolve instead of settling
+/// `pnpm update` or of a removed override re-resolve instead of settling
 /// back on their recorded version. A target scoped to a version line
 /// withholds only that line's pins: the other lines are not part of the
 /// update and must keep resolving to what the lockfile recorded.

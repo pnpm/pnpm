@@ -81,6 +81,7 @@ pnpm-resolving-resolver-base = { workspace = true }
 pnpm-resolving-tarball-resolver = { workspace = true }
 pnpm-semver-include-prerelease = { workspace = true }
 pnpm-store-dir = { workspace = true }
+pnpm-strongly-connected-components = { workspace = true }
 pnpm-tarball = { workspace = true }
 pnpm-text-sanitize = { workspace = true }
 pnpm-text-section = { workspace = true }

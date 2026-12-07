@@ -54,7 +54,7 @@ pub(super) fn terminate_process(pid: u32, separate_process_group: bool, stop: St
 pub(super) fn signal(target: i32, stop: Stop) {
     let outcome = pnpm_ffi_signal::try_signal_target(kill_target(target), stop.signal());
     tracing::debug!(
-        target: "pacquet::process_tracker",
+        target: "pnpm::process_tracker",
         target_pid = target,
         signal = stop.signal(),
         sent = outcome.is_ok(),
@@ -151,7 +151,7 @@ impl Descendant {
         if let Some(pinned) = &self.pinned {
             let outcome = pinned.signal(stop.signal());
             tracing::debug!(
-                target: "pacquet::process_tracker",
+                target: "pnpm::process_tracker",
                 pid = self.pid,
                 signal = stop.signal(),
                 sent = outcome.is_ok(),

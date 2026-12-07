@@ -2,8 +2,15 @@ use super::resolve;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_preferred_versions::add_weight_to_version_selector;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Stage,
+    StageLog,
+};
 use pnpm_resolving_deps_resolver::{
     ResolveWorkspaceResult,
+    ResolvedWorkspaceDependencies,
     UpdateTargets,
 };
 use pnpm_resolving_resolver_base::{
@@ -157,12 +164,29 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, R
                     &mut dedupe,
                 )
             {
-                return result
-                    .resolve_peers(&*self.setup.chain.resolver)
-                    .await
-                    .map_err(resolve::resolve_error);
+                return self.resolve_peers(result).await;
             }
         }
+    }
+
+    /// Bracket the peer phase with stage events: it can run for seconds after
+    /// the last `resolved` progress event, with nothing else to report.
+    async fn resolve_peers(
+        &self,
+        dependencies: ResolvedWorkspaceDependencies,
+    ) -> Result<ResolveWorkspaceResult, super::InstallWithFreshLockfileError> {
+        self.emit_stage(Stage::PeerResolutionStarted);
+        let result = dependencies.resolve_peers(&*self.setup.chain.resolver).await;
+        self.emit_stage(Stage::PeerResolutionDone);
+        result.map_err(resolve::resolve_error)
+    }
+
+    pub(super) fn emit_stage(&self, stage: Stage) {
+        Reporter::emit(&LogEvent::Stage(StageLog {
+            level: LogLevel::Debug,
+            prefix: self.install.projects.lockfile_dir.display().to_string(),
+            stage,
+        }));
     }
 }
 

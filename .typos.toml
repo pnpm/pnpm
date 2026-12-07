@@ -1,5 +1,5 @@
 # https://github.com/crate-ci/typos
-# cargo install typos-cli
+# pnpm install:tools
 # typos
 
 [files]

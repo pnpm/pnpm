@@ -293,7 +293,7 @@ fn absolute_dirs(dirs: Vec<String>) -> Vec<std::path::PathBuf> {
             if !absolute {
                 let dir = dir.display();
                 tracing::warn!(
-                    target: "pacquet::config",
+                    target: "pnpm::config",
                     "Ignoring {dir} in symlinkedLockfileTargetDirs because it is not an absolute path.",
                 );
             }

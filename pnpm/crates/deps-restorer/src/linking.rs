@@ -290,7 +290,7 @@ fn relink_importer_tree<Reporter: self::Reporter>(
     }
     .run_claiming_bins::<Reporter>()
     .map_err(LinkPhaseError::SymlinkDirectDependencies)?;
-    tracing::info!(target: "pacquet::install::phase", phase = "link.symlink_direct_deps", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.symlink_direct_deps", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     // Bit "root components", a no-op unless an importer declared
     // `installConfig.hoistingLimits: "workspaces"`.
@@ -327,7 +327,7 @@ fn link_virtual_store_bins(
     }
     .run()
     .map_err(LinkPhaseError::LinkVirtualStoreBins)?;
-    tracing::info!(target: "pacquet::install::phase", phase = "link.virtual_store_bins", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.virtual_store_bins", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
     Ok(())
 }
 
@@ -349,7 +349,7 @@ fn write_project_links<Reporter: self::Reporter>(
         })
         .transpose()?
         .unwrap_or_else(HoistLinks::none);
-    tracing::info!(target: "pacquet::install::phase", phase = "link.write_hoist_links", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.write_hoist_links", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     write_project_sidecars(&inputs)?;
     finish_project_bins(&inputs, &bin_deps, &mut claimed_importer_bins)?;
@@ -426,7 +426,7 @@ fn write_project_sidecars(inputs: &LinkPhaseInputs<'_>) -> Result<(), LinkPhaseE
         crate::package_map::remove_package_map(&config.modules_dir);
     }
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "link.package_map",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",

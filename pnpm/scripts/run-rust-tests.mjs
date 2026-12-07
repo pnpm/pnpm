@@ -5,11 +5,28 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+const TOOLS_BIN_DIR = path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin')
+
+// The proxy variables pnpm reads, compared in lower case.
+const PROXY_VARIABLES = new Set(['http_proxy', 'https_proxy', 'proxy', 'no_proxy'])
+
+// Flags with which cargo downloads nothing.
+const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
+
 /**
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
  * pnpm configuration of the user's and writes nothing to the user's pnpm
  * cache: each run gets its own config and cache directories, removed after
- * it. Returns the exit code.
+ * it. The tools `pnpm install:tools` installs, cargo-nextest among them, come
+ * first on `PATH`. Returns the exit code.
+ *
+ * pnpm reads the proxy variables as configuration, so the tests run without
+ * them, but cargo downloads through them. So `cargo fetch` first downloads
+ * every crate the tests build, with the proxy variables kept. The tests run
+ * whether or not it succeeds: the fetch asks for the crates of every target,
+ * so an offline cargo fails it with a cache that holds what the tests build,
+ * and a crate the tests need but could not download fails them too. With
+ * `--offline` or `--frozen` it would download nothing, so it does not run.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
   const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
@@ -17,7 +34,7 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
   try {
     const env = Object.fromEntries(Object.entries(parentEnv).filter(([name]) => {
       const lowerName = name.toLowerCase()
-      return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_')
+      return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_') && !PROXY_VARIABLES.has(lowerName)
     }))
     const npmrcPath = path.join(configDir, 'npmrc')
     fs.writeFileSync(npmrcPath, '')
@@ -34,6 +51,16 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       XDG_CACHE_HOME: cacheDir,
       XDG_CONFIG_HOME: configDir,
     })
+    prependToPath(env, TOOLS_BIN_DIR)
+
+    if (!args.some((arg) => OFFLINE_FLAGS.has(arg))) {
+      const proxies = Object.entries(parentEnv).filter(([name]) => PROXY_VARIABLES.has(name.toLowerCase()))
+      const fetched = spawn('cargo', ['fetch', ...fetchArgs(args)], {
+        env: { ...env, ...Object.fromEntries(proxies) },
+        stdio: 'inherit',
+      })
+      if (fetched.error != null) throw fetched.error
+    }
 
     const result = spawn('cargo', ['nextest', 'run', ...args], {
       env,
@@ -45,6 +72,23 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     fs.rmSync(configDir, { recursive: true, force: true })
     fs.rmSync(cacheDir, { recursive: true, force: true })
   }
+}
+
+// The arguments of `cargo nextest run` that also shape what `cargo fetch`
+// downloads: `--locked`, and each `--config` with its value.
+function fetchArgs (args) {
+  return args.flatMap((arg, index) => {
+    if (arg === '--locked' || arg.startsWith('--config=')) return [arg]
+    if (arg === '--config' && index + 1 < args.length) return [arg, args[index + 1]]
+    return []
+  })
+}
+
+function prependToPath (env, dir) {
+  // Windows spells the variable `Path`, and a second spelling would leave
+  // which one the child reads up to the platform.
+  const key = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH'
+  env[key] = env[key] ? `${dir}${path.delimiter}${env[key]}` : dir
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {

@@ -23,6 +23,7 @@ use super::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlatformSelector {
     pub os: String,
+    /// Node.js's `process.arch` name, as [`selector_cpu`] spells it.
     pub cpu: String,
     pub libc: Option<String>,
 }
@@ -75,13 +76,40 @@ impl PlatformAssetTarget {
     }
 }
 
+/// The byte order of a machine, which Node.js's name for POWER leaves open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByteOrder {
+    Little,
+    Big,
+}
+
+impl ByteOrder {
+    /// The byte order of a machine Rust's target triple names `arch`, as
+    /// far as a [`PlatformSelector`] tells it: `powerpc64` is big-endian
+    /// POWER, and every other architecture counts as little-endian.
+    #[must_use]
+    pub fn of_target_arch(arch: &str) -> Self {
+        if arch == "powerpc64" { Self::Big } else { Self::Little }
+    }
+}
+
+/// The [`PlatformSelector::cpu`] of a machine Node.js names `os` and `cpu`.
+///
+/// Node.js names both POWER byte orders `ppc64`. Big-endian Linux POWER is
+/// `ppc64be`, as `supportedArchitectures` names it, so that it matches no
+/// `ppc64le` download. Other systems keep `ppc64`, which nodejs.org uses for
+/// its big-endian AIX archive.
+#[must_use]
+pub fn selector_cpu<'cpu>(os: &str, cpu: &'cpu str, byte_order: ByteOrder) -> &'cpu str {
+    match (os, cpu, byte_order) {
+        ("linux", "ppc64", ByteOrder::Big) => "ppc64be",
+        _ => cpu,
+    }
+}
+
 /// The CPU name of nodejs.org's archive for the Node.js `os` and `cpu`:
 /// `armv7l`, `x86` on Windows, and `ppc64le` on Linux. Node.js runtime
 /// variants name their targets' CPUs this way.
-///
-/// Node.js names both POWER byte orders `ppc64`, and a selector carries no
-/// byte order, so Linux `ppc64` is taken as little-endian, the only one
-/// nodejs.org publishes.
 #[must_use]
 pub fn node_archive_cpu<'cpu>(os: &str, cpu: &'cpu str) -> &'cpu str {
     match (os, cpu) {

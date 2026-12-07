@@ -95,7 +95,7 @@ Review the advisories selected by `--fix` and pick which ones to apply. Implies 
 
 ### --json
 
-Output audit report in JSON format.
+Output audit report in JSON format. With `--ignore` or `--ignore-unfixable`, the list of newly ignored IDs goes to stderr.
 
 `patched_versions` is `null` for an advisory with no published fix, so tooling can tell "no fix available" from "fix available at version X".
 
@@ -130,7 +130,7 @@ Their GHSA IDs are saved in `pnpm-workspace.yaml` the same way as with [`--ignor
 
 Ignore a vulnerability by its GitHub advisory ID (GHSA).
 
-The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and no audit report is printed. It is added to [`audit.ignore`](#auditignore). pnpm also removes an `auditConfig.ignoreGhsas` list. If the file has no `audit.ignore` list yet, the old list's IDs move to `audit.ignore`. If the running pnpm satisfies the project's pin, `auditConfig` fails the command before anything is saved. Move the list to `audit.ignore` by hand first.
+The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and the report then lists the advisories that remain. It is added to [`audit.ignore`](#auditignore). pnpm also removes an `auditConfig.ignoreGhsas` list. If the file has no `audit.ignore` list yet, the old list's IDs move to `audit.ignore`. If the running pnpm satisfies the project's pin, `auditConfig` fails the command before anything is saved. Move the list to `audit.ignore` by hand first.
 
 ## Configuration
 

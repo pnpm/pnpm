@@ -12,7 +12,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -94,11 +94,11 @@ fn accepts_script_names_with_dots_hyphens_and_quotes() {
         .with_args(["set-script", "my-build", "tsc -b"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["set-script", "pre.publish", "echo"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["set-script", r#"weird"name"#, "echo", "weird"])
         .assert()
         .success();
@@ -209,11 +209,11 @@ fn manifest_commands_edit_the_enclosing_npm_project() {
         fs::create_dir(&member).expect("create the member dir");
         fs::write(member.join(manifest), contents).expect("write the ecosystem manifest");
 
-        pacquet_at(&member)
+        pnpm_at(&member)
             .with_args(["set-script", "build", "tsc -b"])
             .assert()
             .success();
-        pacquet_at(&member)
+        pnpm_at(&member)
             .with_args(["pkg", "set", "description=set from the member"])
             .assert()
             .success();

@@ -147,7 +147,7 @@ pub(super) fn selector_matches_a_direct_dependency(
                 .any(|(name, _)| matcher.matches(name))
         })
 }
-/// `pacquet update <dep>@<version>` where `<dep>` matches no direct dependency
+/// `pnpm update <dep>@<version>` where `<dep>` matches no direct dependency
 /// has nowhere to record the version. An update resolves such a target the way
 /// a fresh install would (which a command-line version cannot influence) so
 /// honoring the request would mean writing a lockfile entry no manifest backs,

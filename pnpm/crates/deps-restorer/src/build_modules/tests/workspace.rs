@@ -29,7 +29,7 @@ use pnpm_reporter::SilentReporter;
 use std::collections::HashMap;
 use tempfile::tempdir;
 
-/// A `pacquet rebuild <pkg>` with a selection runs scripts ONLY for the
+/// A `pnpm rebuild <pkg>` with a selection runs scripts ONLY for the
 /// selected package, even with the side-effects cache disabled (so its
 /// `is_built` short-circuit cannot fire). Both packages are allowed to
 /// build, so without the rebuild-selection gate `zzz` would also run.

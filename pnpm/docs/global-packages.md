@@ -130,6 +130,25 @@ These cannot be installed globally:
 
 `pnpm add -g rust` installs a [Rust toolchain](./cargo.md#rust-toolchain), not the npm package named `rust`.
 
+## Tools from their publishers
+
+Added in: v12.28.0
+
+`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./package-sources.md#tools-from-their-publishers) and links their commands into the global bin directory.
+
+```sh
+pnpm add -g just@aqua:casey/just
+pnpm add -g cargo-insta@gh-release:mitsuhiko/insta
+pnpm update -g just
+pnpm remove -g just
+```
+
+* The group's `package.json` lists the tool under `devDependencies`, the only group a tool can be in.
+* Each command is an executable in the global bin directory, `<command>.exe` on Windows. Cargo can run it as a subcommand.
+* `pnpm update -g` stays inside the range the tool was added with. `--latest` moves it to the newest stable release.
+* `pnpm list -g` and `pnpm outdated -g` include the tool.
+* A tool whose release has no download for the host fails with `ERR_PNPM_PACKAGE_MANAGER_NO_MATCHING_PLATFORM_VARIANT`, which lists the platforms it has downloads for.
+
 ## Crates
 
 Added in: v12.25.0

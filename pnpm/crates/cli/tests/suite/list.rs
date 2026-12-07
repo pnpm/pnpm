@@ -363,7 +363,7 @@ fn setup_registry()
     (root, workspace, npmrc_info)
 }
 
-fn pacquet_in(dir: &Path, args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Command {
+fn pnpm_in(dir: &Path, args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>) -> Command {
     let mut command =
         Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(dir);
     command = command.with_args(args);
@@ -371,7 +371,7 @@ fn pacquet_in(dir: &Path, args: impl IntoIterator<Item = impl AsRef<std::ffi::Os
 }
 
 fn run_ok(dir: &Path, args: &[&str]) -> String {
-    let output = pacquet_in(dir, args).output().expect("run pacquet");
+    let output = pnpm_in(dir, args).output().expect("run pnpm");
     assert!(
         output.status.success(),
         "`pnpm {}` should succeed:\n{}",
@@ -622,11 +622,11 @@ fn list_styles_the_tree_without_corrupting_it() {
     .expect("write package.json");
     run_ok(&workspace, &["install", "--lockfile-only"]);
 
-    let plain = without_colors(pacquet_in(&workspace, ["list", "--lockfile-only", PKG]))
+    let plain = without_colors(pnpm_in(&workspace, ["list", "--lockfile-only", PKG]))
         .output()
         .expect("run pacquet list");
     assert!(plain.status.success(), "list should succeed: {plain:?}");
-    let colored = with_colors(pacquet_in(&workspace, ["list", "--lockfile-only", PKG]))
+    let colored = with_colors(pnpm_in(&workspace, ["list", "--lockfile-only", PKG]))
         .output()
         .expect("run pacquet list with colors");
     assert!(colored.status.success(), "colored list should succeed: {colored:?}");
@@ -712,7 +712,7 @@ function hasPeerA (context) {
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("configure pnpmfiles");
 
     let output =
-        pacquet_in(&workspace, ["list", "--find-by=hasPeerA"]).output().expect("run pacquet list");
+        pnpm_in(&workspace, ["list", "--find-by=hasPeerA"]).output().expect("run pnpm list");
     assert!(!output.status.success(), "duplicate finder should fail");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("ERR_PNPM_DUPLICATE_FINDER"), "stderr: {stderr}");
@@ -734,7 +734,7 @@ fn ls_with_unknown_finder_fails() {
     .expect("write package.json");
     run_ok(&workspace, &["install"]);
 
-    let output = pacquet_in(&workspace, ["list", "--find-by=no-such-finder"])
+    let output = pnpm_in(&workspace, ["list", "--find-by=no-such-finder"])
         .output()
         .expect("run pacquet list");
     assert!(!output.status.success(), "unknown finder should fail");

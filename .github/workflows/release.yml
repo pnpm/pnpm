@@ -403,6 +403,11 @@ jobs:
         with:
           container-build: 'true'
 
+      - name: Install cross
+        uses: $/.github/actions/dev-tools
+        with:
+          project: .config/ci-tools
+
       - name: Build with cross
         if: matrix.vm != 'netbsd'
         # windows-msvc links VCRUNTIME140.dll dynamically by default, and a
@@ -587,6 +592,11 @@ jobs:
         uses: $/.github/actions/install-crates
         with:
           container-build: 'true'
+
+      - name: Install cross
+        uses: $/.github/actions/dev-tools
+        with:
+          project: .config/ci-tools
 
       - name: Build NAPI addon with cross
         # musl targets enable `crt-static` by default, but a `cdylib` (the
@@ -1262,11 +1272,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install cross
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: cross
-
       - name: Install clang-cl for Windows ARM64
         if: matrix.target == 'aarch64-pc-windows-msvc'
         shell: pwsh
@@ -1325,6 +1330,11 @@ jobs:
         uses: $/.github/actions/install-crates
         with:
           container-build: 'true'
+
+      - name: Install cross
+        uses: $/.github/actions/dev-tools
+        with:
+          project: .config/ci-tools
 
       - name: Build with cross
         shell: bash

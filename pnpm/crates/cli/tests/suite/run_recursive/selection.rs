@@ -167,7 +167,7 @@ fn recursive_run_workspace_root_adds_the_root_to_a_filter_selection() {
     }
 }
 
-/// `pacquet -r --filter <name> run <script>` runs the script only in the
+/// `pnpm -r --filter <name> run <script>` runs the script only in the
 /// `--filter`-selected project, leaving the rest untouched. Threads
 /// `config.filter` through the recursive dispatch to build the selected
 /// projects graph.

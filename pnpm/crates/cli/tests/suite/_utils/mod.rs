@@ -96,7 +96,7 @@ pub fn write_fake_bin(bin_dir: &Path, name: &str, marker: &str) {
 /// the binary more than once (an `assert_cmd` command is consumed by
 /// its first `.assert()`).
 #[must_use]
-pub fn pacquet_in(workspace: &Path) -> Command {
+pub fn pnpm_in(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -1102,7 +1102,7 @@ pub fn write_conflicted_lockfile_fixture(workspace: &Path) -> String {
 /// moved the locked version do.
 fn locked_conflict_side(workspace: &Path, version: &str) -> String {
     write_manifest_value(workspace, &json!({ "dependencies": { CONFLICTED_DEPENDENCY: version } }));
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();

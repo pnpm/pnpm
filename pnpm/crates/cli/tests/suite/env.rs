@@ -364,7 +364,7 @@ fn env_list_use_and_remove_support_leading_v_and_prerelease_channels() {
     let _ = &npmrc_info;
 
     let run = |args: &[&str]| {
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_env("PNPM_HOME", &pnpm_home)
             .with_env("XDG_CONFIG_HOME", &config_home)
             .with_env("PATH", prepend_to_path(&global_bin))

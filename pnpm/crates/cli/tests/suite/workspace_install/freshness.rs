@@ -6,7 +6,7 @@ use super::{
     bump_mtime,
     fs,
     is_symlink_or_junction,
-    pacquet_at,
+    pnpm_at,
     two_project_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -19,7 +19,7 @@ fn changed_workspace_importer_invalidates_lockfile() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -37,7 +37,7 @@ fn changed_workspace_importer_invalidates_lockfile() {
 
     assert_frozen_outdated(&workspace);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -67,7 +67,7 @@ fn changed_registry_specifier_in_workspace_importer_invalidates_lockfile() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -83,7 +83,7 @@ fn changed_registry_specifier_in_workspace_importer_invalidates_lockfile() {
     .expect("update pkg-a/package.json");
 
     assert_frozen_outdated(&workspace);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -104,11 +104,11 @@ fn workspace_importer_dependencies_meta_is_checked() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -140,7 +140,7 @@ fn missing_workspace_importer_is_not_accepted_by_frozen_install() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -151,7 +151,7 @@ fn missing_workspace_importer_is_not_accepted_by_frozen_install() {
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("save lockfile without pkg-a importer");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
         .expect("run frozen install");
@@ -177,7 +177,7 @@ fn frozen_install_accepts_missing_dependency_free_workspace_importer() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -191,7 +191,7 @@ fn frozen_install_accepts_missing_dependency_free_workspace_importer() {
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove root node_modules");
     fs::remove_dir_all(workspace.join("pkg-a/node_modules")).expect("remove pkg-a node_modules");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -216,7 +216,7 @@ fn normal_install_records_missing_dependency_free_workspace_importer() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -227,7 +227,7 @@ fn normal_install_records_missing_dependency_free_workspace_importer() {
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("save lockfile without pkg-b importer");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -258,7 +258,7 @@ fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependenci
     workspace_yaml.push_str("autoDedupe: false\nignoredOptionalDependencies:\n  - is-positive\n");
     fs::write(&workspace_yaml_path, workspace_yaml).expect("write ignored optional config");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -269,7 +269,7 @@ fn normal_install_accepts_missing_importer_with_only_ignored_optional_dependenci
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
         .expect("save lockfile without pkg-a importer");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -298,13 +298,13 @@ fn frozen_install_rejects_a_workspace_project_without_a_manifest() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_file(workspace.join("pkg-b/package.json")).expect("remove pkg-b/package.json");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
         .expect("run frozen install");
@@ -315,7 +315,7 @@ fn frozen_install_rejects_a_workspace_project_without_a_manifest() {
         "pkg-b without a manifest returned the wrong error\nstderr:\n{stderr}",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["--filter", "pkg-a", "install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -339,7 +339,7 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_absent_until_it_r
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -349,7 +349,7 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_absent_until_it_r
         fs::read_to_string(workspace.join("pkg-b/package.json")).expect("read pkg-b/package.json");
     fs::remove_dir_all(workspace.join("pkg-b")).expect("remove pkg-b");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -364,7 +364,7 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_absent_until_it_r
     fs::write(workspace.join("pkg-b/package.json"), pkg_b_manifest)
         .expect("restore pkg-b/package.json");
     bump_mtime(&workspace.join("pkg-b/package.json"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -393,7 +393,7 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_empty() {
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -402,7 +402,7 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_empty() {
     fs::remove_dir_all(workspace.join("pkg-b")).expect("remove pkg-b");
     fs::create_dir(workspace.join("pkg-b")).expect("recreate pkg-b empty");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

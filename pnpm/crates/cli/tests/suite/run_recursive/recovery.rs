@@ -53,7 +53,7 @@ fn recursive_run_no_sort_makes_reverse_and_resume_no_ops() {
     drop(root);
 }
 
-/// `pacquet -r run --resume-from <pkg>` skips every chunk that sorts
+/// `pnpm -r run --resume-from <pkg>` skips every chunk that sorts
 /// before the chunk containing `<pkg>`. With `project-2` and `project-3`
 /// both depending on `project-1`, the sorted chunks are
 /// `[[project-1], [project-2, project-3]]`; resuming from `project-3`
@@ -290,7 +290,7 @@ fn recursive_run_resume_from_unknown_package_errors() {
     drop(root);
 }
 
-/// `pacquet -r run --report-summary` writes `pnpm-exec-summary.json`
+/// `pnpm -r run --report-summary` writes `pnpm-exec-summary.json`
 /// recording every package's status: `passed`, `failure`, or `skipped`
 /// (no matching script). With `--no-bail` every package runs even after
 /// a failure, and the overall run fails with `ERR_PNPM_RECURSIVE_FAIL`.

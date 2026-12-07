@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-/// `pacquet run <script>` looks up the named entry under
+/// `pnpm run <script>` looks up the named entry under
 /// `scripts` in the workspace's `package.json` and spawns it via
 /// the executor. A successful invocation should produce the side
 /// effect declared by the script (here, creating a marker file)
@@ -719,7 +719,7 @@ fn top_level_fallback_without_manifest_does_not_attempt_an_install() {
 }
 
 /// With a non-silent reporter (the default, or e.g. `--reporter=ndjson`),
-/// `pacquet run` echoes `$ <script>` to stderr before spawning the script,
+/// `pnpm run` echoes `$ <script>` to stderr before spawning the script,
 /// matching pnpm's `runLifecycleHook.ts:110`
 /// (`process.stderr.write(chalk.dim($ ${...})...)`). Only `--reporter=silent`
 /// suppresses it.
@@ -751,7 +751,7 @@ fn run_echoes_script_to_stderr_when_reporter_not_silent() {
     drop(root);
 }
 
-/// `pacquet run start` with no `start` script and a `server.js` file
+/// `pnpm run start` with no `start` script and a `server.js` file
 /// SUCCEEDS via the `node server.js` fallback. The fallback resolves
 /// `node` against the inherited `PATH`, so the test prepends a fake
 /// `node` shim (a shell script that writes a marker) to `PATH` and

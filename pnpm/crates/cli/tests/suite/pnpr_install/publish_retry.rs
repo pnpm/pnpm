@@ -4,7 +4,7 @@
 
 use super::{
     hosted::start_hosted_pnpr,
-    pacquet_at,
+    pnpm_at,
 };
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -36,7 +36,7 @@ fn write_package(workspace: &Path, registry: &str, token: &str) {
 }
 
 fn publish(workspace: &Path, args: &[&str]) -> Output {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .without_env("GITHUB_ACTIONS")
         .without_env("GITLAB_CI")
         .without_env("NPM_ID_TOKEN")
@@ -65,7 +65,7 @@ fn a_retried_publish_is_published_only_when_the_release_matches() {
     // The message wraps at the terminal's width, so its words are checked.
     assert!(stderr.contains("`next`") && stderr.contains("is not set"), "{stderr}");
 
-    let tagged = pacquet_at(&workspace)
+    let tagged = pnpm_at(&workspace)
         .with_args(["dist-tag", "add", "@acme/cli@1.0.0", "next"])
         .output()
         .expect("run dist-tag add");

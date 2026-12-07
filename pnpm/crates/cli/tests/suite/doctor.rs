@@ -1,4 +1,4 @@
-//! `pacquet doctor` end to end: the report on a fresh environment and on a
+//! `pnpm doctor` end to end: the report on a fresh environment and on a
 //! blocked store, and the lifecycle script whose `.bin` shim has to find
 //! `node`, both in a temporary project and in the project it is run from.
 

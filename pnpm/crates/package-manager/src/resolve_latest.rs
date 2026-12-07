@@ -1,6 +1,6 @@
 //! Maturity-aware resolution of a package's `latest` dist-tag.
 //!
-//! `pacquet add <name>` (no version) and `pacquet update --latest` write the
+//! `pnpm add <name>` (no version) and `pnpm update --latest` write the
 //! version behind the `latest` tag into `package.json`. Resolving that tag
 //! through the same picker the install uses means an active
 //! `minimumReleaseAge` repoints `latest` to the newest mature version instead

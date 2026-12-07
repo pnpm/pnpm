@@ -229,7 +229,7 @@ impl<'a> FrozenInputs<'a> {
             Some(install.projects.workspace_root),
         );
         tracing::info!(
-            target: "pacquet::install::phase",
+            target: "pnpm::install::phase",
             phase = "virtual_store_layout",
             elapsed_ms = phase_start.elapsed().as_millis() as u64,
             "phase complete",
@@ -379,7 +379,7 @@ pub(super) fn seed_skip_set(
         Ok(None) => SkippedSnapshots::new(),
         Err(error) => {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 "failed to read .modules.yaml for skipped seed; starting from empty",
             );

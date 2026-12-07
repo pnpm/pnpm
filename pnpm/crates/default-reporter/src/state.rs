@@ -243,6 +243,7 @@ struct DisplayState {
     config_deps_slot: BlockSlot,
     lockfile_verification_slot: BlockSlot,
     exec_slot: BlockSlot,
+    peer_resolution_slots: HashMap<String, BlockSlot>,
 }
 
 #[derive(Default)]
@@ -520,6 +521,8 @@ fn cached_verdict(verified_at: Option<&str>, now: Timestamp) -> String {
 mod tests;
 
 mod progress;
+
+mod peer_resolution;
 
 mod summary;
 

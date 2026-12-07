@@ -734,7 +734,7 @@ fn audit_filter_fails_when_a_selected_project_is_missing_from_the_lockfile() {
 /// Build a fresh single-shot `pacquet` command bound to `workspace`, for
 /// multi-step tests (install, then audit) that can't reuse the one-shot
 /// command from [`CommandTempCwd`].
-fn pacquet_cmd(workspace: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
+fn pnpm_cmd(workspace: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)

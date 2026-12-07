@@ -12,7 +12,7 @@ use super::{
     project,
     repository,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use sha2::{
@@ -41,7 +41,7 @@ async fn git_wheels_must_be_compatible_with_every_declared_target() {
     approve(root.path(), "fork");
     declare_platforms(root.path());
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "Python wheel is incompatible with this interpreter",
     );
     assert!(!root.path().join("pylock.toml").exists());
@@ -78,7 +78,7 @@ async fn equivalent_direct_wheel_hashes_merge_across_declared_targets() {
 }
 
 fn assert_single_wheel_replays(root: &Path) {
-    pacquet_in(root)
+    pnpm_in(root)
         .with_arg("install")
         .assert()
         .success();
@@ -91,7 +91,7 @@ fn assert_single_wheel_replays(root: &Path) {
             .count(),
         1,
     );
-    pacquet_in(root)
+    pnpm_in(root)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .assert()
         .success();

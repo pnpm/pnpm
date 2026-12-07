@@ -156,7 +156,7 @@ pub struct BinLinkSettings<'a> {
 pub fn sync_injected_deps(opts: &SyncInjectedDeps<'_>) -> Result<(), SyncInjectedDepsError> {
     if opts.pkg_name.is_none() {
         tracing::debug!(
-            target: "pacquet::sync_injected_deps",
+            target: "pnpm::sync_injected_deps",
             pkg_root_dir = ?opts.pkg_root_dir,
             "Skipping sync as an injected dependency because, without a name, it cannot be a dependency",
         );
@@ -168,7 +168,7 @@ pub fn sync_injected_deps(opts: &SyncInjectedDeps<'_>) -> Result<(), SyncInjecte
     // succeeded must not fail the run over it.
     let Some(workspace_dir) = opts.workspace_dir else {
         tracing::debug!(
-            target: "pacquet::sync_injected_deps",
+            target: "pnpm::sync_injected_deps",
             pkg_root_dir = ?opts.pkg_root_dir,
             "Skipping sync of injected dependencies because there is no workspace",
         );
@@ -316,7 +316,7 @@ pub fn injected_edit_sources(opts: &SyncInjectedDeps<'_>) -> Vec<InjectedEditSou
         Ok(records) => records,
         Err(error) => {
             tracing::debug!(
-                target: "pacquet::sync_injected_deps",
+                target: "pnpm::sync_injected_deps",
                 "Not publishing injected dependencies while the script is running: {error}",
             );
             return Vec::new();
@@ -408,7 +408,7 @@ fn publish_to_targets(
         Ok(source_files) => source_files,
         Err(error) => {
             tracing::debug!(
-                target: "pacquet::sync_injected_deps",
+                target: "pnpm::sync_injected_deps",
                 source = ?source,
                 "Failed to read an injected dependency while its script is running: {error}",
             );
@@ -418,7 +418,7 @@ fn publish_to_targets(
     for target in targets {
         if let Err(error) = dir_patcher::publish_edits(&source_files, target, edited_since) {
             tracing::debug!(
-                target: "pacquet::sync_injected_deps",
+                target: "pnpm::sync_injected_deps",
                 source = ?source,
                 target = ?target,
                 "Failed to publish an injected dependency while its script is running: {error}",
@@ -474,7 +474,7 @@ fn source_not_yet_built(source_dir: &Path) -> Result<bool, SyncInjectedDepsError
         return Ok(false);
     }
     tracing::debug!(
-        target: "pacquet::sync_injected_deps",
+        target: "pnpm::sync_injected_deps",
         source_dir = ?source_dir,
         "Skipping sync because the source directory does not exist yet",
     );

@@ -483,22 +483,22 @@ pub enum PrecomputedWorkspaceCycles<'a> {
 /// project's own mutation is a full install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectMutation {
-    /// pnpm's workspace-wide `mutation: 'install'`: `pacquet install`,
+    /// pnpm's workspace-wide `mutation: 'install'`: `pnpm install`,
     /// `dedupe`, `prune`. Every project the run materializes is
     /// installed in full and runs its own scripts.
     InstallWorkspace,
-    /// `pacquet deploy`. Deploys the project without running `prepare` scripts.
+    /// `pnpm deploy`. Deploys the project without running `prepare` scripts.
     Deploy,
     /// pnpm's `mutation: 'install'` narrowed to the projects the command
-    /// was pointed at: a selector-less `pacquet update`, which installs
+    /// was pointed at: a selector-less `pnpm update`, which installs
     /// those projects in full but leaves the rest of the workspace alone.
     InstallSelected,
-    /// pnpm's `mutation: 'installSome'`: `pacquet add`,
-    /// `pacquet update <selector>` and `pacquet update --latest`, which
+    /// pnpm's `mutation: 'installSome'`: `pnpm add`,
+    /// `pnpm update <selector>` and `pnpm update --latest`, which
     /// rewrite named dependencies rather than installing the project's
     /// whole manifest.
     InstallSome,
-    /// pnpm's `mutation: 'uninstallSome'`: `pacquet remove`, which
+    /// pnpm's `mutation: 'uninstallSome'`: `pnpm remove`, which
     /// deletes named dependencies from the manifest before the install
     /// runs. The edited projects run the uninstall stages, not the
     /// install stages.
@@ -532,9 +532,9 @@ impl ProjectMutation {
     }
 
     /// Whether the run may absorb its manifest drift by rewriting the
-    /// loaded lockfile instead of resolving. `pacquet remove` qualifies
+    /// loaded lockfile instead of resolving. `pnpm remove` qualifies
     /// because its only drift is the importer edges it deleted, and
-    /// `pacquet add` because it pins the manifest before the install runs,
+    /// `pnpm add` because it pins the manifest before the install runs,
     /// leaving the same importer-edge drift; one the rewrite absorbs only
     /// when the lockfile already holds a version satisfying it.
     #[must_use]
@@ -567,7 +567,7 @@ pub(crate) fn selected_project_indices(
     indices
 }
 
-/// This subroutine does everything `pacquet install` is supposed to do.
+/// This subroutine does everything `pnpm install` is supposed to do.
 #[must_use]
 pub struct Install<'a, DependencyGroupList>
 where
@@ -702,7 +702,7 @@ pub struct InstallProjects<DependencyGroupList> {
     pub supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
     /// In-memory catalogs to resolve against instead of reading
     /// `pnpm-workspace.yaml` from disk. `None` (every plain install) reads
-    /// the workspace manifest. `pacquet update` sets this so a `--latest`
+    /// the workspace manifest. `pnpm update` sets this so a `--latest`
     /// catalog bump drives resolution even under `--no-save`, where the
     /// bumped entry is intentionally not persisted to disk.
     pub catalogs_override: Option<Catalogs>,

@@ -113,7 +113,7 @@ fn open_repo_url<Sys: OpenUrlAndWait, Rep: Reporter>(url: &str, prefix: &str) {
     }
 }
 
-/// Errors specific to `pacquet repo`.
+/// Errors specific to `pnpm repo`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum RepoError {

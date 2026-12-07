@@ -173,10 +173,10 @@ fn same_index_file_contents() {
         .with_arg("install")
         .assert()
         .success();
-    let pacquet_index_file_contents = store_dir
+    let new_index_file_contents = store_dir
         .pipe_as_ref(index_file_contents)
         .pipe(serde_json::to_value)
-        .expect("serialize pacquet index file contents");
+        .expect("serialize the new pnpm index file contents");
 
     cleanup();
 
@@ -184,15 +184,15 @@ fn same_index_file_contents() {
     pnpm.with_args(["install", "--ignore-scripts"])
         .assert()
         .success();
-    let pnpm_index_file_contents = store_dir
+    let reference_index_file_contents = store_dir
         .pipe_as_ref(index_file_contents)
         .pipe(serde_json::to_value)
-        .expect("serialize pnpm index file contents");
+        .expect("serialize the reference pnpm index file contents");
 
     cleanup();
 
     eprintln!("Produce the same store dir structure");
-    assert_eq!(&pacquet_index_file_contents, &pnpm_index_file_contents);
+    assert_eq!(&new_index_file_contents, &reference_index_file_contents);
 
     drop((root, mock_instance));
 }
@@ -315,7 +315,7 @@ fn install_then_compare_gvs(
         .expect("pacquet command working dir")
         .to_path_buf();
     eprintln!("Converting pnpm's v9 lockfile to v13 before frozen GVS install...");
-    pacquet_in(&pacquet_dir)
+    pnpm_in(&pacquet_dir)
         .with_args([
             "install",
             "--lockfile-only",
@@ -735,18 +735,18 @@ fn check_differential_row(row: DifferentialRow) {
     let args = ["install", "--no-frozen-lockfile", "--ignore-scripts"];
     let run_gate_args = ["--config.verify-deps-before-run=error", "exec", "node", "-e", ""];
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(args)
         .assert()
         .success();
     let pacquet_snapshot = differential_snapshot(&workspace, row.shared_lockfile);
 
     if row.auto_dedupe {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(run_gate_args)
             .assert()
             .success();
@@ -757,7 +757,7 @@ fn check_differential_row(row: DifferentialRow) {
         );
 
         wipe_workspace_install_outputs(&workspace, &store_dir, &cache_dir, true);
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
             .assert()
             .success();
@@ -787,7 +787,7 @@ fn check_differential_row(row: DifferentialRow) {
 
     // Cross-CLI upgrade: pacquet converts v11's wanted lockfiles to v13 while
     // preserving the resolved graph, and a subsequent frozen install passes.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(args)
         .assert()
         .success();
@@ -797,7 +797,7 @@ fn check_differential_row(row: DifferentialRow) {
         pnpm_comparable,
         "v13 conversion of v11 lockfile diverged for {row:?}",
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -844,7 +844,7 @@ fn same_lockfiles_modules_and_tree_isolated_injected_and_dedicated() {
 }
 
 fn invoke_cli_in(workspace: &Path, use_pnpm: bool, args: &[&str]) {
-    let cmd = if use_pnpm { pnpm_command_in(workspace) } else { pacquet_in(workspace) };
+    let cmd = if use_pnpm { pnpm_command_in(workspace) } else { pnpm_in(workspace) };
     cmd.with_args(args).assert().success();
 }
 

@@ -1,4 +1,4 @@
-//! `pacquet pack`: create a tarball from a package.
+//! `pnpm pack`: create a tarball from a package.
 //!
 //! The single-project work lives in [`pnpm_pack::api`]; this module
 //! maps the resolved [`Config`] and CLI flags onto
@@ -13,6 +13,7 @@ use crate::cli_args::{
     install::resolve_bool_override,
     recursive::{
         AutoExcludeRoot,
+        check_workspace_requirements,
         discover_workspace_projects,
         filtered_projects_dependencies,
         select_recursive_projects,

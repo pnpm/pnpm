@@ -26,7 +26,7 @@ use std::{
     str::FromStr,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -92,7 +92,7 @@ fn catalog_workspace_protocol_links_survive_frozen_reinstall() {
             &serde_json::json!({ "name": "workspace-dep", "version": "1.0.0" }),
         );
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -109,7 +109,7 @@ fn catalog_workspace_protocol_links_survive_frozen_reinstall() {
         {
             fs::remove_dir_all(modules).expect("remove node_modules");
         }
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .success();
@@ -161,7 +161,7 @@ fn assert_frozen_install_relinks_excluded_workspace_link(spec: &str, catalog: Op
         &serde_json::json!({ "name": "workspace-dep", "version": "1.0.0" }),
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -187,13 +187,13 @@ fn assert_frozen_install_relinks_excluded_workspace_link(spec: &str, catalog: Op
             .unwrap(),
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
         .success();
     fs::remove_dir_all(&app_modules).expect("remove app node_modules");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .with_arg("--frozen-lockfile")
         .assert()
@@ -246,11 +246,11 @@ fn excluded_dependency_groups_do_not_materialize_plain_range_workspace_links() {
             fs::write(workspace.join(format!("packages/{name}/bin.js")), "").unwrap();
         }
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .with_args(args)
             .assert()

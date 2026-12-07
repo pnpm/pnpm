@@ -391,7 +391,7 @@ fn provide_wanted_pm<Reporter: self::Reporter>(
         Err(error) => {
             let name = wanted_pm.pm.name();
             tracing::warn!(
-                target: "pacquet::git_fetcher",
+                target: "pnpm::git_fetcher",
                 "could not provide {name} for the build: {error}",
             );
             Ok(None)

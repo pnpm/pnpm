@@ -357,7 +357,7 @@ fn frozen_install_warns_about_an_optional_dependency_that_cannot_be_fetched() {
     );
     fs::write(&lockfile_path, corrupted).expect("write the corrupted lockfile");
 
-    let assert = pacquet_in(&workspace)
+    let assert = pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--config.fetch-retries=0"])
         .assert()
         .success();
@@ -430,7 +430,7 @@ fn frozen_install_with_unresolved_optional_dependency(has_required_dependency: b
         }
         // The test environment pins `PNPM_CONFIG_CI=false`; the bare
         // `install` relies on `CI=true` turning the frozen default on.
-        let mut command = pacquet_in(&workspace)
+        let mut command = pnpm_in(&workspace)
             .without_env("PNPM_CONFIG_CI")
             .with_env("CI", "true")
             .with_args(frozen);
@@ -614,7 +614,7 @@ fn optional_subdependency_is_skipped() {
 
     // Recreate the lockfile: the skipped optional must be resolved back in.
     fs::remove_file(workspace.join(Lockfile::FILE_NAME)).expect("remove pnpm-lock.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -671,7 +671,7 @@ fn only_optional_only_and_not_installable_package_is_skipped() {
     );
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -707,7 +707,7 @@ fn headless_install_without_optional_deps() {
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--no-optional"])
         .assert()
         .success();
@@ -755,7 +755,7 @@ fn headless_install_include_filtering_excludes_production_group() {
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--dev"])
         .assert()
         .success();
@@ -825,7 +825,7 @@ fn headless_install_skips_unfetchable_optional_dependency() {
     fs::remove_dir_all(&npmrc_info.store_dir).expect("clear the store");
     fs::remove_dir_all(&npmrc_info.cache_dir).expect("clear the cache");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -894,7 +894,7 @@ fn optional_dependency_is_hardlinked_to_the_store_if_it_does_not_require_a_build
     assert_hardlinked();
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1062,7 +1062,7 @@ fn remove_optional_dependencies_that_are_not_used() {
     }
 
     write_arch_workspace_yaml(&workspace, "darwin", "x64", "modulesCacheMaxAge: 0\n");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1103,7 +1103,7 @@ fn remove_optional_dependencies_that_are_not_used_with_hoisted_linker() {
         .success();
 
     write_arch_workspace_yaml(&workspace, "darwin", "x64", "nodeLinker: hoisted\n");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1179,7 +1179,7 @@ fn optional_subdependency_stays_in_current_lockfile_when_new_dependency_added() 
         "the skipped optional's metadata must be in the current lockfile",
     );
 
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();

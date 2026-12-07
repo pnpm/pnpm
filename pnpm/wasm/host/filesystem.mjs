@@ -16,6 +16,8 @@ const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
 const linuxOPath = 0o10000000
 const fdReaddirRight = 1n << 14n
+// Node does not expose Darwin O_SEARCH through fs.constants.
+const darwinOSearch = 0x40000000 | fs.constants.O_DIRECTORY
 
 export function createWasiFilesystem (options, memory) {
   const locks = createFileLocks()
@@ -296,45 +298,30 @@ function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescrip
   }
   return {
     ...createOpenImports({ options, rootDescriptor, open }),
-    open_directory_nofollow_beneath (pointer, length, templatePointer, templateLength, output) {
-      try {
-        const directory = guestPath(pointer, length)
-        const template = guestPath(templatePointer, templateLength)
-        let current = template
-        for (const component of descendantComponents(directory, template)) {
-          current = path.join(current, component)
-          const metadata = fs.lstatSync(current)
-          if (metadata.isSymbolicLink()) return errno.ELOOP
-          if (!metadata.isDirectory()) return errno.ENOTDIR
-        }
-        return open([rootDescriptor, 0, pointer, length, 0, readRights, 0n, 4, output])
-      } catch (error) {
-        return errorNumber(error)
-      }
-    },
     grant_directory_mode_beneath (pointer, length, templatePointer, templateLength, extra) {
-      if ('webcontainer' in process.versions) return errno.ENOTSUP
-      if (process.platform !== 'linux' || !fs.existsSync('/proc/self/fd')) return errno.ENOTSUP
       if (extra < 0 || extra > 0o7777) return errno.EINVAL
       try {
         const directory = guestPath(pointer, length)
         const template = guestPath(templatePointer, templateLength)
         const components = descendantComponents(directory, template)
-        let descriptor = fs.openSync(template, linuxOPath | fs.constants.O_DIRECTORY)
-        try {
-          for (const component of components) {
-            const child = fs.openSync(`/proc/self/fd/${descriptor}/${component}`, linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW)
+        if (process.platform === 'linux' && !('webcontainer' in process.versions) && fs.existsSync('/proc/self/fd')) {
+          let descriptor = fs.openSync(template, linuxOPath | fs.constants.O_DIRECTORY)
+          try {
+            for (const component of components) {
+              const child = fs.openSync(`/proc/self/fd/${descriptor}/${component}`, linuxOPath | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW)
+              fs.closeSync(descriptor)
+              descriptor = child
+            }
+            const metadata = fs.fstatSync(descriptor)
+            if (metadata.uid !== process.getuid()) return errno.EACCES
+            const current = metadata.mode & 0o7777
+            if ((current | extra) !== current) fs.chmodSync(`/proc/self/fd/${descriptor}`, current | extra)
+            return 0
+          } finally {
             fs.closeSync(descriptor)
-            descriptor = child
           }
-          const metadata = fs.fstatSync(descriptor)
-          if (metadata.uid !== process.getuid()) return errno.EACCES
-          const current = metadata.mode & 0o7777
-          if ((current | extra) !== current) fs.chmodSync(`/proc/self/fd/${descriptor}`, current | extra)
-          return 0
-        } finally {
-          fs.closeSync(descriptor)
         }
+        return grantVerifiedDirectoryMode(template, components, extra)
       } catch (error) {
         return errorNumber(error)
       }
@@ -387,6 +374,97 @@ function secureDirectory (directory) {
   } finally {
     fs.closeSync(descriptor)
   }
+}
+
+function grantVerifiedDirectoryMode (template, components, extra) {
+  const walked = []
+  let current = template
+  for (const component of components) {
+    current = path.join(current, component)
+    const metadata = fs.lstatSync(current, { bigint: true })
+    if (metadata.isSymbolicLink()) return errno.ELOOP
+    if (!metadata.isDirectory()) return errno.ENOTDIR
+    walked.push({ path: current, dev: metadata.dev, ino: metadata.ino })
+  }
+  const target = walked[walked.length - 1]
+  const verified = fs.lstatSync(target.path, { bigint: true })
+  if (verified.isSymbolicLink() || verified.dev !== target.dev || verified.ino !== target.ino) return errno.ELOOP
+  if (!verified.isDirectory()) return errno.ENOTDIR
+  const uid = process.getuid?.()
+  if (uid !== undefined && Number(verified.uid) !== uid) return errno.EACCES
+  const mode = Number(verified.mode) & 0o7777
+  const merged = mode | extra
+  if (merged === mode) return walkedPathChanged(walked) ? errno.ELOOP : 0
+  let descriptor
+  try {
+    descriptor = openDirectoryHandle(target.path)
+    const opened = fs.fstatSync(descriptor, { bigint: true })
+    if (!opened.isDirectory()) return errno.ENOTDIR
+    if (opened.dev !== verified.dev || opened.ino !== verified.ino) return errno.ELOOP
+    if (uid !== undefined && Number(opened.uid) !== uid) return errno.EACCES
+    if (walkedPathChanged(walked)) return errno.ELOOP
+    const openedMode = Number(opened.mode) & 0o7777
+    const openedMerged = openedMode | extra
+    if (openedMerged === openedMode) return 0
+    fs.fchmodSync(descriptor, openedMerged)
+    let changedMode
+    try {
+      changedMode = Number(fs.fstatSync(descriptor, { bigint: true }).mode) & 0o7777
+    } catch (error) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errorNumber(error)
+    }
+    if (changedMode !== openedMerged) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errno.ENOTSUP
+    }
+    if (walkedPathChanged(walked)) {
+      restoreDirectoryMode(descriptor, openedMode)
+      return errno.ELOOP
+    }
+    return 0
+  } catch (error) {
+    if (error.code === 'EACCES') return walkedPathChanged(walked) ? errno.ELOOP : errno.ENOTSUP
+    return errorNumber(error)
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor)
+  }
+}
+
+// WebContainer's `O_PATH` needs no permission on the directory. `O_RDONLY`
+// needs read permission, so Darwin retries with `O_SEARCH`, which needs search.
+function openDirectoryHandle (directory) {
+  const flags = fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW
+  if (process.platform === 'linux' && 'webcontainer' in process.versions) {
+    return fs.openSync(directory, linuxOPath | flags)
+  }
+  try {
+    return fs.openSync(directory, fs.constants.O_RDONLY | flags)
+  } catch (error) {
+    if (error.code !== 'EACCES' || process.platform !== 'darwin') throw error
+    return fs.openSync(directory, darwinOSearch | flags)
+  }
+}
+
+function restoreDirectoryMode (descriptor, mode) {
+  try {
+    fs.fchmodSync(descriptor, mode)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function walkedPathChanged (walked) {
+  return walked.some(entry => {
+    let metadata
+    try {
+      metadata = fs.lstatSync(entry.path, { bigint: true })
+    } catch {
+      return true
+    }
+    return metadata.isSymbolicLink() || metadata.dev !== entry.dev || metadata.ino !== entry.ino
+  })
 }
 
 function createOpenImports ({ options, rootDescriptor, open }) {

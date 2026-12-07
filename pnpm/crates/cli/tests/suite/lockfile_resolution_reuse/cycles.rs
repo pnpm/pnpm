@@ -5,7 +5,7 @@ use super::{
     bump_mtime,
     dead_registry_url,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -30,7 +30,7 @@ fn adding_a_local_dependency_reuses_a_cyclic_subtree_without_the_registry() {
             .expect("write package.json");
     };
     manifest(serde_json::json!({ "@pnpm.e2e/circular-deps-1-of-2": "1.0.2" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -49,7 +49,7 @@ fn adding_a_local_dependency_reuses_a_cyclic_subtree_without_the_registry() {
     }));
     bump_mtime(&manifest_path);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -71,13 +71,13 @@ fn a_reused_cyclic_subtree_matches_a_fresh_resolve() {
     let reused_manifest = reused.workspace.join("package.json");
     fs::write(&reused_manifest, serde_json::json!({ "dependencies": cycle }).to_string())
         .expect("write the reuse scenario's initial manifest");
-    pacquet_at(&reused.workspace)
+    pnpm_at(&reused.workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::write(&reused_manifest, &both).expect("add the second dep to the reuse scenario");
     bump_mtime(&reused_manifest);
-    pacquet_at(&reused.workspace)
+    pnpm_at(&reused.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -86,7 +86,7 @@ fn a_reused_cyclic_subtree_matches_a_fresh_resolve() {
 
     let fresh = CommandTempCwd::init().add_mocked_registry();
     fs::write(fresh.workspace.join("package.json"), &both).expect("write the fresh manifest");
-    pacquet_at(&fresh.workspace)
+    pnpm_at(&fresh.workspace)
         .with_arg("install")
         .assert()
         .success();

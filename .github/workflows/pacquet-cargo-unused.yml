@@ -29,13 +29,8 @@ jobs:
       - name: Install crates
         uses: $/.github/actions/install-crates
 
-      - name: Install cargo-unused-features
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: cargo-unused-features
-
       - name: Run
-        run: unused-features analyze
+        run: pnx --package=crate:cargo-unused-features@0.2.0 unused-features analyze
 
   check-dependencies:
     name: Check Unused Dependencies
@@ -62,9 +57,9 @@ jobs:
 
       - name: Install cargo-udeps
         if: steps.filter.outputs.src == 'true'
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        uses: $/.github/actions/dev-tools
         with:
-          tool: cargo-udeps
+          project: .config/ci-tools
 
       - if: steps.filter.outputs.src == 'true'
         run: cargo udeps

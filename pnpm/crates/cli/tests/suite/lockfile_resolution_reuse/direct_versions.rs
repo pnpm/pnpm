@@ -3,7 +3,7 @@ use super::{
     CommandExtra,
     CommandTempCwd,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_lockfile::Lockfile;
@@ -31,14 +31,14 @@ fn assert_unrelated_change_keeps_versions(args: &[&str]) {
     fs::write(&yaml_path, format!("{yaml}packages:\n  - packages/*\n")).unwrap();
     write_member(&workspace, "a", &serde_json::json!({ DEP: "^2.0.0" }));
     write_member(&workspace, "c", &serde_json::json!({}));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(args)
         .assert()
         .success();
     assert_version(&workspace, "a", "^2.0.0", "2.0.1");
 
     write_member(&workspace, "b", &serde_json::json!({ DEP: "2.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(args)
         .assert()
         .success();
@@ -46,7 +46,7 @@ fn assert_unrelated_change_keeps_versions(args: &[&str]) {
     assert_version(&workspace, "b", "2.0.0", "2.0.0");
 
     write_member(&workspace, "c", &serde_json::json!({ "@pnpm.e2e/foo": "100.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(args)
         .assert()
         .success();
@@ -83,7 +83,7 @@ fn keeps_an_older_direct_version_until_update_or_dedupe() {
     assert_version(&workspace, "b", "2.0.1", "2.0.1");
 
     let locked = fs::read(workspace.join("pnpm-lock.yaml")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["--filter", "a", "update", DEP, "--lockfile-only"])
         .assert()
         .success();
@@ -91,7 +91,7 @@ fn keeps_an_older_direct_version_until_update_or_dedupe() {
 
     write_member(&workspace, "a", &serde_json::json!({ DEP: "^2.0.0" }));
     fs::write(workspace.join("pnpm-lock.yaml"), locked).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["dedupe", "--lockfile-only"])
         .assert()
         .success();
@@ -113,7 +113,7 @@ fn write_member(workspace: &Path, name: &str, dependencies: &serde_json::Value) 
 }
 
 fn install(workspace: &Path) {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();

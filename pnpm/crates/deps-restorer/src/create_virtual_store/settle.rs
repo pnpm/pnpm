@@ -32,7 +32,7 @@ impl CreateVirtualStore<'_> {
             PrefetchTask::Settled(prefetched) => *prefetched,
             PrefetchTask::Running(task) => task.await.unwrap_or_else(|error| {
                 tracing::warn!(
-                    target: "pacquet::install",
+                    target: "pnpm::install",
                     ?error,
                     "warm-cache prefetch task failed; treating every lookup as a miss",
                 );
@@ -79,7 +79,7 @@ impl CreateVirtualStore<'_> {
                 &verified_files_cache,
             );
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 rows = imported_keys.len(),
                 failed,
                 verify_ms = verify_start.elapsed().as_millis() as u64,
@@ -90,7 +90,7 @@ impl CreateVirtualStore<'_> {
         .await
         .unwrap_or_else(|error| {
             tracing::warn!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 "store-row verification task failed; treating every lookup as a miss",
             );

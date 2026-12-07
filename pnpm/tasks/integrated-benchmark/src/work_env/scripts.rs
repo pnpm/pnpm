@@ -269,11 +269,16 @@ pub(super) fn write_bench_script(
         writeln!(file, "source ./.pnpr-env").unwrap();
     }
     if capture_pacquet_metrics {
-        // pnpm targets cannot emit pacquet phase events, so diagnostics are
-        // pacquet/pnpr-only. This adds a small one-sided tracing + file-I/O
-        // cost to pnpm comparisons, but keeps materialization regressions
-        // visible in the benchmark report.
-        writeln!(file, r#"export TRACE="${{TRACE:-pacquet::install::phase=info}}""#).unwrap();
+        // TypeScript pnpm cannot emit install-phase events, so diagnostics are
+        // Rust-binary and pnpr only. This adds a small one-sided tracing and
+        // file-I/O cost to the TypeScript comparison, but keeps materialization
+        // regressions visible in the benchmark report. Both targets stay enabled
+        // so a comparison against an older revision still sees its events.
+        let trace_filter = super::PHASE_TRACE_TARGETS
+            .into_iter()
+            .map(|target| format!("{target}=info"))
+            .join(",");
+        writeln!(file, r#"export TRACE="${{TRACE:-{trace_filter}}}""#).unwrap();
         writeln!(file, r#"export TRACE_FORMAT="${{TRACE_FORMAT:-json}}""#).unwrap();
         writeln!(
             file,

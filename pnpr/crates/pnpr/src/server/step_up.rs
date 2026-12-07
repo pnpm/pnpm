@@ -23,6 +23,7 @@ use axum::{
 };
 use pnpr_registry::Ecosystem;
 use serde_json::json;
+use std::net::IpAddr;
 
 use super::{
     AppState,
@@ -44,37 +45,68 @@ mod tests;
 /// token its web login returned.
 const PROOF_HEADER: &str = "npm-otp";
 
-/// Refuse `request` when the browser session `raw` can only read and the
-/// request [needs a recent sign-in](needs_recent_sign_in). The refusal is the
-/// challenge. A request that proves a newer sign-in of the same account
-/// renews the session and passes. `Ok` then holds the account ID of the
-/// renewed session.
+/// A request that needs a recent sign-in, from a browser session that can
+/// only read.
+pub(super) struct StaleWrite {
+    session: String,
+    /// The [`PROOF_HEADER`] of the request.
+    proof: Option<String>,
+    client_ip: Option<IpAddr>,
+    peer_ip: Option<IpAddr>,
+}
+
+/// What [`require_recent_sign_in`] decides about `request`, made with the
+/// browser session `raw`. `None` when the request passes as it is: it is not
+/// one that [needs a recent sign-in](needs_recent_sign_in), or the session
+/// can still write.
 ///
 /// The path is checked first, so a read costs no session lookup here.
-pub(super) fn require_writable_session(
-    state: &AppState,
-    raw: &str,
-    request: &Request,
-) -> Result<Option<String>, Response> {
+pub(super) fn stale_write(state: &AppState, raw: &str, request: &Request) -> Option<StaleWrite> {
     if !needs_recent_sign_in(request.method(), request.uri().path()) {
-        return Ok(None);
+        return None;
     }
-    let oidc = &state.inner.identity.oidc;
-    let can_only_read =
-        oidc.session_limits(raw).is_some_and(|limits| limits.writes_until.is_none());
-    if !can_only_read {
-        return Ok(None);
+    let limits = state.inner.identity.oidc.session_limits(raw)?;
+    if limits.writes_until.is_some() {
+        return None;
     }
     let proof = request
         .headers()
         .get(PROOF_HEADER)
         .map(HeaderValue::to_str)
         .and_then(Result::ok)
-        .map(str::trim);
-    proof
-        .and_then(|proof| oidc.renew_session_writes(raw, proof))
-        .map(Some)
-        .ok_or_else(|| challenge(state, raw, request))
+        .map(str::trim)
+        .map(str::to_string);
+    let client_ip = request
+        .extensions()
+        .get::<ClientIp>()
+        .map(|ClientIp(ip)| *ip);
+    let peer_ip = request
+        .extensions()
+        .get::<ConnectInfo<PeerAddr>>()
+        .map(|info| info.0.0.ip());
+    Some(StaleWrite { session: raw.to_string(), proof, client_ip, peer_ip })
+}
+
+/// Refuse a [`StaleWrite`] with the challenge, unless it proves a newer
+/// sign-in of the same account, which renews the session. `Ok` then holds the
+/// account ID of the renewed session.
+pub(super) async fn require_recent_sign_in(
+    state: &AppState,
+    write: Option<StaleWrite>,
+) -> Result<Option<String>, Response> {
+    let Some(write) = write else {
+        return Ok(None);
+    };
+    let renewed = match &write.proof {
+        Some(proof) => super::session_store::renew_session(state, &write.session, proof)
+            .await
+            .map_err(IntoResponse::into_response)?,
+        None => None,
+    };
+    match renewed {
+        Some(account_id) => Ok(Some(account_id)),
+        None => Err(challenge(state, &write)),
+    }
 }
 
 /// Whether a session must have signed in recently to make the request: every
@@ -132,18 +164,11 @@ fn is_one_segment(tail: &str) -> bool {
     !tail.is_empty() && !tail.contains('/')
 }
 
-/// The `401` that starts a web login for the holder of the session `raw` to
-/// sign in again with.
-fn challenge(state: &AppState, raw: &str, request: &Request) -> Response {
-    let client_ip = request
-        .extensions()
-        .get::<ClientIp>()
-        .map(|ClientIp(ip)| *ip);
-    let peer_ip = request
-        .extensions()
-        .get::<ConnectInfo<PeerAddr>>()
-        .map(|info| info.0.0.ip());
-    let login = match start_web_login(state, None, Some(raw), (client_ip, peer_ip)) {
+/// The `401` that starts a web login for the holder of the session to sign
+/// in again with.
+fn challenge(state: &AppState, write: &StaleWrite) -> Response {
+    let ips = (write.client_ip, write.peer_ip);
+    let login = match start_web_login(state, None, Some(&write.session), ips) {
         Ok(login) => login,
         Err(refusal) => return refusal,
     };

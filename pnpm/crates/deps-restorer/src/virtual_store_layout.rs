@@ -702,7 +702,7 @@ fn load_cached_suffixes(
 ) -> Option<HashMap<PackageKey, String>> {
     let gvs_suffixes = gvs_layout_cache::load(cache_file?, expected)?;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "gvs.layout_cache_hit",
         entries = gvs_suffixes.len(),
         "phase complete",

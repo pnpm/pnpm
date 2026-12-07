@@ -227,7 +227,7 @@ pub struct BuildPhasePolicy<'a> {
     /// frozen path, which resolves it inside [`crate::resolve_snapshot_patches`].
     pub patch_groups: Option<&'a pnpm_patching::PatchGroupRecord>,
     pub allow_build_policy: &'a AllowBuildPolicy,
-    /// Forced-rebuild selection threaded from `pacquet rebuild` /
+    /// Forced-rebuild selection threaded from `pnpm rebuild` /
     /// `approve-builds`; `None` for a normal install. See
     /// [`crate::RebuildOptions`].
     pub rebuild: Option<&'a crate::RebuildOptions>,

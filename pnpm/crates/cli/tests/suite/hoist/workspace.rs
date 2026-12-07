@@ -7,7 +7,7 @@ use super::{
     fs,
     generate_lockfile,
     is_symlink_or_junction,
-    pacquet_in,
+    pnpm_in,
     repin_snapshot_dependency,
     write_workspace_yaml,
 };
@@ -222,7 +222,7 @@ pub(super) fn hoist_workspace_packages_links_projects_by_name() {
         assert_hoist_layout();
 
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove root node_modules");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .success();
@@ -279,7 +279,7 @@ fn isolated_linker_hoists_unselected_projects_on_a_filtered_first_install() {
     )
     .expect("write packages/other/package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "app", "install"])
         .assert()
         .success();
@@ -457,7 +457,7 @@ fn workspace_hoist_all_to_virtual_store_node_modules() {
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove root node_modules");
     fs::remove_dir_all(workspace.join("package/node_modules")).expect("remove member node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -510,7 +510,7 @@ fn workspace_hoist_when_updating_one_project() {
         member_manifest(serde_json::json!({ "@pnpm.e2e/foobarqar": "1.0.1" })),
     )
     .expect("update member package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -577,7 +577,7 @@ fn publicly_hoisted_workspace_package_bins_reach_the_root_bin_dir() {
     assert!(shim.exists(), "fresh: the publicly hoisted workspace bin must be shimmed at {shim:?}");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -658,7 +658,7 @@ fn direct_dep_bin_wins_over_a_publicly_hoisted_workspace_package() {
     assert_direct_wins("fresh");
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -723,7 +723,7 @@ fn a_workspace_project_added_by_a_later_install_is_hoisted() {
     )
     .expect("write packages/eslint-plugin-local/package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -790,7 +790,7 @@ fn workspace_projects_are_hoisted_without_any_registry_dependency() {
     )
     .expect("rename app package");
     fs::remove_dir_all(workspace.join("packages/plugin")).expect("remove plugin package");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -949,7 +949,7 @@ fn hoisted_node_linker_links_workspace_projects_into_root() {
         assert_layout();
 
         fs::remove_dir_all(workspace.join("node_modules")).expect("remove root node_modules");
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .success();
@@ -999,7 +999,7 @@ fn hoisted_node_linker_workspace_link_yields_to_a_new_dependency() {
     )
     .expect("write packages/project/package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install"])
         .assert()
         .success();
@@ -1010,7 +1010,7 @@ fn hoisted_node_linker_workspace_link_yields_to_a_new_dependency() {
     fs::create_dir_all(marker.parent().unwrap()).expect("mkdir marker");
     fs::write(&marker, "{}").expect("write marker");
     write_app_manifest(serde_json::json!({ "@pnpm.e2e/hello-world-js-bin": "1.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install"])
         .assert()
         .success();
@@ -1054,7 +1054,7 @@ fn hoisted_node_linker_links_a_filtered_project_into_root() {
     .expect("write packages/app/package.json");
     fs::write(app_dir.join("cli.js"), "#!/usr/bin/env node\n").expect("write packages/app/cli.js");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "app", "install"])
         .assert()
         .success();
@@ -1115,12 +1115,12 @@ fn hoisted_node_linker_keeps_unselected_projects_linked_into_root() {
             .expect("write packages/lib/cli.js");
 
         if install_first {
-            pacquet_in(&workspace)
+            pnpm_in(&workspace)
                 .with_args(["install"])
                 .assert()
                 .success();
         }
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["--filter", "app", "add", "@foo/no-deps@1.0.0"])
             .assert()
             .success();
@@ -1175,7 +1175,7 @@ fn hoisted_node_linker_leaves_a_name_to_a_root_link_dependency() {
     )
     .expect("write packages/bar/package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install"])
         .assert()
         .success();

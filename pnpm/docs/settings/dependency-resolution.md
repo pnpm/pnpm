@@ -261,7 +261,7 @@ Each field replaces one part of what pnpm finds on its own:
 | `format` | The archive format: `tar.gz`, `tar.xz`, `zip`, `gz`, or `raw` for a program released on its own. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format. |
 | `append_ext` | `false` keeps `asset` as written. Otherwise, when `format` is set, pnpm appends it to an asset name that has no archive extension. |
 | `complete_windows_ext` | `false` keeps the names of a Windows asset and its programs as written. Otherwise pnpm appends `.exe` to one that has no extension. |
-| `files` | The tool's commands. Each has a `name`, and a `src` template when its program is not at the top of the archive under that name. Without `files`, the command is the dependency's alias, and pnpm downloads each archive to find its program. |
+| `files` | The tool's commands. Each has a `name`, and a `src` template when its program is not at the top of the archive under that name. Without `files`, the command is the dependency's name, and pnpm downloads each archive to find its program. |
 | `replacements` | What `{{.OS}}` and `{{.Arch}}` render in place of `linux`, `darwin`, `windows`, `amd64`, and `arm64`. |
 | `overrides` | The fields above for single platforms. An item applies to the platforms its `goos` (`linux`, `darwin`, or `windows`) and `goarch` (`amd64` or `arm64`) name. The first item that applies is used. |
 | `supported_envs` | The platforms the tool is installed on: operating systems, architectures, `<system>/<architecture>` pairs, or `all`. |
@@ -409,7 +409,7 @@ supportedArchitectures:
 * `fetch` selects which optional dependencies to install and which available aqua tool binaries to cache locally. It defaults to `[current]`. pnpm links the host's tool binary.
 * `required` makes resolution fail if an aqua tool lacks a download for a listed platform. Optional dependencies stay optional.
 
-You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
+You can omit any list. Without `resolve`, pnpm keeps its default resolution coverage. With `resolve`, each named `fetch` or `required` platform must appear in it. When `fetch` includes `current` or is omitted, the host must be covered by `resolve` to install or fetch. An entry for the host's system, CPU, and C library covers it, even if the entry adds a floor such as `manylinux_2_28` or `macos_14_0`. You can still run `pnpm install --lockfile-only` on a host outside that list. A `resolve` entry of `current` records the host in the lockfile. Use named platforms for coverage shared across machines. Changing only `fetch` works with a frozen lockfile.
 
 ### optional
 

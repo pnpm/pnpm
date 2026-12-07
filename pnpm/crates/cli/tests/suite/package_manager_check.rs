@@ -328,7 +328,7 @@ fn adding_a_pin_to_an_up_to_date_project_records_the_package_manager() {
         }),
     );
     let pinned =
-        pacquet_at(&workspace).with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url());
+        pnpm_at(&workspace).with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url());
     let output = run(pinned, root.path(), &["install"]);
 
     assert_success(&output);
@@ -645,7 +645,7 @@ const EXEC_NODE_VERSION: [&str; 4] =
 
 /// A second command for a test that runs pacquet twice; the first one
 /// [`CommandTempCwd::init`] hands out is consumed by [`run`].
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)

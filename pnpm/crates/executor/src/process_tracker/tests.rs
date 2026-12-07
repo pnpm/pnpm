@@ -242,6 +242,41 @@ fn cancellation_leaves_untracked_children_alone() {
     let _ = untracked.wait();
 }
 
+/// A child registers only once its spawn returns, but it runs from the
+/// moment it is spawned. A cancellation in between finds a script that is
+/// already running, so it gets `SIGTERM` like the rest, not a `SIGKILL`.
+#[test]
+fn a_child_registered_after_the_cancellation_is_asked_to_stop() {
+    let dir = TempDir::new().expect("create a temporary directory");
+    let ready = dir.path().join("ready");
+    let terminated = dir.path().join("terminated");
+    let mut command = Command::new("sh");
+    command
+        .arg("-c")
+        .arg(r#"trap ': > "$TERMINATED"; exit 0' TERM; : > "$READY"; while :; do sleep 0.05; done"#)
+        .env("TERMINATED", &terminated)
+        .env("READY", &ready)
+        .stdin(Stdio::null())
+        .process_group(0);
+    let mut child = command.spawn().expect("spawn the child");
+    wait_for_marker(&mut child, &ready);
+    let mut child = KillGroupOnDrop(child);
+    let tracker = ProcessTracker::default();
+
+    tracker.cancel();
+    let registration = tracker.register(RunningExecution::Process {
+        pid: child.0.id(),
+        separate_process_group: true,
+    });
+
+    assert!(
+        exits_within(&mut child.0, Duration::from_secs(10)),
+        "the late registration should have stopped the child",
+    );
+    assert!(terminated.exists(), "the child should have been asked to stop with SIGTERM");
+    drop(registration);
+}
+
 /// The root shares the test's process group, so only the descendant scan
 /// can reach the `sleep` it started. The `sleep` holds the root's stdout,
 /// so the pipe reaches EOF only once both are gone.

@@ -15,6 +15,7 @@ use super::{
     Reporter,
     WorkspacePackageManifest,
     canonicalize_pack_dir,
+    check_workspace_requirements,
     configured_catalogs,
     discover_workspace_projects,
     filtered_projects_dependencies,
@@ -198,7 +199,7 @@ fn render_recursive_pack(
 ) -> miette::Result<String> {
     if packed.is_empty() {
         tracing::info!(
-            target: "pacquet::pack",
+            target: "pnpm::pack",
             prefix = %dir.display(),
             "There are no packages that should be packed",
         );
@@ -240,13 +241,14 @@ impl PackArgs {
         // `pack` is not in pnpm's root-auto-exclusion command set, so the
         // workspace root stays in the selection (its own name/version
         // eligibility check still applies below).
-        let (projects, _) =
-            discover_workspace_projects(config.workspace_dir.as_deref().unwrap_or(dir), config)?;
+        let workspace_root = config.workspace_dir.as_deref().unwrap_or(dir);
+        let (projects, _) = discover_workspace_projects(workspace_root, config)?;
         let workspace_packages = Arc::new(
             crate::cli_args::workspace_packages::build_workspace_package_manifest_map(&projects),
         );
         let selection =
             select_recursive_projects(&projects, config, dir, AutoExcludeRoot::Disabled)?;
+        check_workspace_requirements(&selection, config, workspace_root, Reporter::emit)?;
         let graph = &selection.selected;
         let mut project_dependencies = filtered_projects_dependencies(
             graph,

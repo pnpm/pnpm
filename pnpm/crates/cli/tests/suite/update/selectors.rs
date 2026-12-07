@@ -110,7 +110,7 @@ fn update_transitive_glob_mixed_with_direct_selector() {
     drop((root, anchor));
 }
 
-/// `pacquet update <pkg>@<version>` on a package that is only present as a
+/// `pnpm update <pkg>@<version>` on a package that is only present as a
 /// transitive dependency has no manifest entry to write the version into, and
 /// an update resolves the target the way a fresh install would, so the
 /// version could only reach the lockfile as an entry nothing backs. The
@@ -891,6 +891,23 @@ fn update_tag_selector_replaces_a_declared_tag() {
     assert_eq!(dep_spec(&workspace, FOO).as_deref(), Some("canary"));
     let packages = lockfile_package_keys(&workspace);
     assert!(packages.contains(&format!("{FOO}@100.0.0")), "{packages:?}");
+
+    drop((root, anchor));
+}
+
+/// A path after `<name>@` is saved under the `link:` protocol, so the next
+/// install accepts the lockfile the update wrote (pnpm/pnpm#18700).
+#[test]
+fn update_saves_a_path_selector_as_a_link() {
+    let (root, workspace, anchor) = setup();
+
+    write_manifest(&workspace, &format!(r#"{{ "{DEP}": "^100.0.0" }}"#));
+    pacquet(&workspace, ["install"]).assert().success();
+
+    pacquet(&workspace, ["update", &format!("{DEP}@latest missing/x")]).assert().success();
+
+    assert_eq!(dep_spec(&workspace, DEP).as_deref(), Some("link:latest missing/x"));
+    pacquet(&workspace, ["install", "--frozen-lockfile"]).assert().success();
 
     drop((root, anchor));
 }

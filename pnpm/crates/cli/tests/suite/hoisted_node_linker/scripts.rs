@@ -7,7 +7,7 @@ use super::{
     fs,
     node_major,
     package_map_contents,
-    pacquet_at,
+    pnpm_at,
     read_manifest,
     read_pkg_version,
     root_dependency_dir,
@@ -199,7 +199,7 @@ fn write_only_package_map_does_not_load_into_node() {
             .expect("parse map");
     assert!(contents["packages"]["."].is_object(), "map must describe the root");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["exec", "node", "-e", "process.stdout.write(process.env.NODE_OPTIONS || '')"])
         .output()
         .expect("run node through pnpm exec");
@@ -439,7 +439,7 @@ fn a_present_ignored_build_still_fails_a_strict_install() {
         .success();
 
     write_workspace_yaml(&workspace, "nodeLinker: hoisted\nstrictDepBuilds: true\n");
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["add", "ms@1.0.0"])
         .output()
         .expect("run pnpm add");

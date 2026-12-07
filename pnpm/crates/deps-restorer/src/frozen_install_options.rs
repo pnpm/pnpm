@@ -212,7 +212,7 @@ pub struct FrozenPlatformOptions<'a> {
 
 #[derive(Clone, Copy)]
 pub struct PriorMaterialization<'a> {
-    /// Forced-rebuild selection threaded from `pacquet rebuild` /
+    /// Forced-rebuild selection threaded from `pnpm rebuild` /
     /// `approve-builds`; `None` for a normal install. Forwarded to
     /// [`crate::run_build_phase`]'s [`crate::BuildPhaseInputs`]. See
     /// [`crate::RebuildOptions`].

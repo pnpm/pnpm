@@ -1,6 +1,6 @@
 use super::{
     mock_wheel_downloads,
-    pacquet_in,
+    pnpm_in,
     project,
     serve,
     wheel,
@@ -42,7 +42,7 @@ async fn identical_projects_share_one_fresh_registry_resolution() {
         for name in ["one", "two", "three"] {
             member(root.path(), name, &["demo"]);
         }
-        let mut command = pacquet_in(root.path())
+        let mut command = pnpm_in(root.path())
             .with_env("PNPM_CONFIG_WORKSPACE_CONCURRENCY", "3")
             .with_arg("install");
         if lockfile_only {
@@ -69,12 +69,12 @@ async fn identical_projects_share_one_fresh_registry_resolution() {
             );
         }
         index.assert_async().await;
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--lockfile-only", "--frozen-lockfile"])
             .assert()
             .success();
         fs::remove_file(root.path().join("two/pylock.toml")).unwrap();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--lockfile-only", "--frozen-lockfile"])
             .assert()
             .failure();
@@ -100,7 +100,7 @@ async fn project_preparation_replenishes_concurrent_slots() {
         let finished = Arc::new(AtomicBool::new(false));
         let downloads =
             mock_wheel_downloads(&mut server, archives, fail, &rendezvous, &finished).await;
-        let mut command = pacquet_in(root.path())
+        let mut command = pnpm_in(root.path())
             .with_env("PNPM_CONFIG_WORKSPACE_CONCURRENCY", "2")
             .with_args(["install", "--lockfile-only"]);
         if fail {
@@ -143,7 +143,7 @@ async fn different_resolution_inputs_do_not_share_a_fresh_lockfile() {
             _ => contents,
         };
         fs::write(&manifest, contents).unwrap();
-        pacquet_in(root.path())
+        pnpm_in(root.path())
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();

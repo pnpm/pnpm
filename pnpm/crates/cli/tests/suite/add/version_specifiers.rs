@@ -8,16 +8,16 @@ use super::{
     add_with_settings,
     assert_eq,
     bravo_dep_mature_up_to_1_0_1_minimum_release_age,
-    exec_pacquet_in_temp_cwd,
+    exec_pnpm_in_temp_cwd,
     prod_spec,
     set_minimum_release_age,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::assert::OutputAssertExt;
 
 #[test]
 fn save_prefix_defaults_to_caret() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin"]);
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "^1.0.0");
@@ -27,7 +27,7 @@ fn save_prefix_defaults_to_caret() {
 #[test]
 fn save_prefix_tilde_writes_tilde_range() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix=~"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix=~"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "~1.0.0");
@@ -37,7 +37,7 @@ fn save_prefix_tilde_writes_tilde_range() {
 #[test]
 fn tilde_flag_writes_tilde_range() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--tilde"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--tilde"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     assert_eq!(spec, "~1.0.0");
     drop((root, anchor)); // cleanup
@@ -45,7 +45,7 @@ fn tilde_flag_writes_tilde_range() {
 
 #[test]
 fn save_prefix_after_tilde_wins() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "@pnpm.e2e/hello-world-js-bin",
         "--tilde",
@@ -59,7 +59,7 @@ fn save_prefix_after_tilde_wins() {
 #[test]
 fn save_prefix_empty_writes_exact_version() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix="]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix="]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "1.0.0");
@@ -68,7 +68,7 @@ fn save_prefix_empty_writes_exact_version() {
 
 #[test]
 fn save_exact_overrides_save_prefix() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "@pnpm.e2e/hello-world-js-bin",
         "--save-prefix=~",
@@ -82,12 +82,8 @@ fn save_exact_overrides_save_prefix() {
 
 #[test]
 fn save_exact_overrides_tilde() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
-        "add",
-        "@pnpm.e2e/hello-world-js-bin",
-        "--tilde",
-        "--save-exact",
-    ]);
+    let (root, dir, anchor) =
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--tilde", "--save-exact"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     assert_eq!(spec, "1.0.0");
     drop((root, anchor)); // cleanup
@@ -96,7 +92,7 @@ fn save_exact_overrides_tilde() {
 #[test]
 fn save_exact_writes_exact_version() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-exact"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-exact"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "1.0.0");
@@ -108,14 +104,14 @@ fn add_prerelease_resolved_version_keeps_no_prefix() {
     // `@pnpm.e2e/beta-version`'s only published version is the prerelease
     // `1.0.0-beta.0`, so `latest` resolves to it. A prerelease range is
     // written verbatim, with no `^`, matching pnpm.
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/beta-version"]);
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/beta-version"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/beta-version");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "1.0.0-beta.0");
     drop((root, anchor)); // cleanup
 }
 
-/// `pacquet add <existing-dep>` without a version keeps the dependency's
+/// `pnpm add <existing-dep>` without a version keeps the dependency's
 /// declared range verbatim instead of bumping it to `^<latest>`, matching
 /// `pnpm add <existing>`. The latest published version is `101.0.0`, which a
 /// bump would have written.
@@ -175,7 +171,7 @@ fn add_existing_dependency_without_version_keeps_exact_pin() {
 /// manifest gets `^100.1.0`, not the verbatim `^100.0.0`.
 #[test]
 fn add_explicit_range_resolves_to_concrete_version() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0",
         "--lockfile-only",
@@ -189,7 +185,7 @@ fn add_explicit_range_resolves_to_concrete_version() {
 /// `latest` tag (`101.0.0`).
 #[test]
 fn add_explicit_tilde_range_is_not_widened_to_latest() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "@pnpm.e2e/dep-of-pkg-with-1-dep@~100.0.0",
         "--lockfile-only",
@@ -202,11 +198,8 @@ fn add_explicit_tilde_range_is_not_widened_to_latest() {
 /// caret (the tag carries no operator). `latest` is 101.0.0.
 #[test]
 fn add_explicit_dist_tag_resolves_with_caret() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
-        "add",
-        "@pnpm.e2e/dep-of-pkg-with-1-dep@latest",
-        "--lockfile-only",
-    ]);
+    let (root, dir, anchor) =
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/dep-of-pkg-with-1-dep@latest", "--lockfile-only"]);
     assert_eq!(prod_spec(&dir, "@pnpm.e2e/dep-of-pkg-with-1-dep"), "^101.0.0");
     drop((root, anchor)); // cleanup
 }
@@ -220,7 +213,7 @@ fn add_dist_tag_locks_the_tagged_version() {
     let name = "@pnpm.e2e/dep-of-pkg-with-1-dep";
     npmrc_info.set_dist_tag(name, "100.0.0", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &format!("{name}@dev"), "--lockfile-only"])
         .assert()
         .success();
@@ -232,7 +225,7 @@ fn add_dist_tag_locks_the_tagged_version() {
 
 #[test]
 fn add_bounded_range_locks_a_version_inside_it() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "@pnpm.e2e/dep-of-pkg-with-1-dep@>=100.0.0 <100.1.0",
         "--lockfile-only",
@@ -240,6 +233,25 @@ fn add_bounded_range_locks_a_version_inside_it() {
     assert_eq!(prod_spec(&dir, "@pnpm.e2e/dep-of-pkg-with-1-dep"), "^100.0.0");
     assert_eq!(locked_version(&dir, "@pnpm.e2e/dep-of-pkg-with-1-dep"), "100.0.0");
     drop((root, anchor)); // cleanup
+}
+
+/// A wildcard after an operator saves and locks what the bare wildcard `*`
+/// does. `node-semver` 2.2.0 panicked on `=*`, `~*` and `~>*`, which made
+/// `pnpm add` exit with status 101, and rejected `^*`.
+#[test]
+fn add_wildcard_after_an_operator_matches_the_bare_wildcard() {
+    let name = "@pnpm.e2e/dep-of-pkg-with-1-dep";
+    let add = |selector: &str| {
+        let (root, dir, anchor) =
+            exec_pnpm_in_temp_cwd(["add", &format!("{name}@{selector}"), "--lockfile-only"]);
+        let saved_and_locked = (prod_spec(&dir, name), locked_version(&dir, name));
+        drop((root, anchor)); // cleanup
+        saved_and_locked
+    };
+    let bare_wildcard = add("*");
+    for selector in ["=*", "~*", "~>*", "^*"] {
+        assert_eq!(add(selector), bare_wildcard, "for {selector:?}");
+    }
 }
 
 /// The specifier the add saves is the one already declared, so only the
@@ -266,7 +278,7 @@ fn readd_moves_the_lockfile_to_the_picked_version() {
         .success();
     assert_eq!(locked_version(&workspace, name), "100.1.0");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &format!("{name}@>=100.0.0 <100.1.0"), "--lockfile-only"])
         .assert()
         .success();
@@ -300,7 +312,7 @@ fn add_locks_the_picked_version_over_a_transitive_lock() {
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &format!("{name}@>=100.0.0 <100.1.0"), "--lockfile-only"])
         .assert()
         .success();
@@ -329,12 +341,12 @@ fn filtered_add_locks_the_picked_version_over_a_transitive_lock() {
             .to_string(),
     )
     .expect("write app/package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args([
             "--filter",
             "app",
@@ -382,7 +394,7 @@ fn readd_with_a_new_specifier_keeps_the_picked_version() {
         .success();
     assert_eq!(locked_version(&workspace, name), "100.0.0");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &format!("{name}@<100.1.0")])
         .assert()
         .success();
@@ -401,7 +413,7 @@ fn add_without_a_version_resolves_the_configured_tag() {
     npmrc_info.set_dist_tag(name, "100.0.0", "dev");
     crate::_utils::append_workspace_yaml_key(&workspace, "tag", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", name, "--lockfile-only"])
         .assert()
         .success();
@@ -418,7 +430,7 @@ fn add_without_a_version_resolves_the_tag_from_a_config_override() {
     let name = "@pnpm.e2e/dep-of-pkg-with-1-dep";
     npmrc_info.set_dist_tag(name, "100.0.0", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", name, "--lockfile-only", "--config.tag=dev"])
         .assert()
         .success();
@@ -442,7 +454,7 @@ fn install_resolves_a_versionless_npm_alias_to_the_configured_tag() {
     )
     .expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -460,7 +472,7 @@ fn add_with_an_empty_version_resolves_the_configured_tag() {
     npmrc_info.set_dist_tag(name, "100.0.0", "dev");
     crate::_utils::append_workspace_yaml_key(&workspace, "tag", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &format!("{name}@"), "--lockfile-only"])
         .assert()
         .success();
@@ -484,7 +496,7 @@ fn install_resolves_an_empty_specifier_to_the_configured_tag() {
     )
     .expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -500,7 +512,7 @@ fn add_without_a_version_resolves_the_tag_from_the_environment() {
     let name = "@pnpm.e2e/dep-of-pkg-with-1-dep";
     npmrc_info.set_dist_tag(name, "100.0.0", "dev");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_TAG", "dev")
         .with_args(["add", name, "--lockfile-only"])
         .assert()
@@ -582,7 +594,7 @@ fn add_explicit_range_honors_requested_operator() {
 /// as a plain registry specifier does.
 #[test]
 fn add_npm_alias_spec_records_the_resolved_range() {
-    let (root, dir, anchor) = exec_pacquet_in_temp_cwd([
+    let (root, dir, anchor) = exec_pnpm_in_temp_cwd([
         "add",
         "my-alias@npm:@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0",
         "--lockfile-only",
@@ -624,7 +636,7 @@ fn add_explicit_range_ignores_pin_from_non_registry_prev() {
 #[test]
 fn save_prefix_arbitrary_value_falls_back_to_caret() {
     let (root, dir, anchor) =
-        exec_pacquet_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix=foo"]);
+        exec_pnpm_in_temp_cwd(["add", "@pnpm.e2e/hello-world-js-bin", "--save-prefix=foo"]);
     let spec = prod_spec(&dir, "@pnpm.e2e/hello-world-js-bin");
     eprintln!("SPEC: {spec}");
     assert_eq!(spec, "^1.0.0");

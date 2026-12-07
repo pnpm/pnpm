@@ -1,13 +1,11 @@
-//! Single-package `pacquet publish` integration tests: drive the real binary
+//! Single-package `pnpm publish` integration tests: drive the real binary
 //! against a `mockito` registry. The pnpr `TestRegistry` runs in proxy mode and
 //! rejects path-less publishes ("routes to an upstream registry"), so a mocked
 //! `PUT` is the portable harness here; it exercises the whole
 //! pack → build-document → `PUT /:pkg` path, mirroring pnpm's
 //! `test/publish/publish.ts` scenarios that don't need OIDC / provenance / OTP.
 //!
-//! CI env is cleared on every spawn so the binary's OIDC id-token probe stays
-//! offline and deterministic (outside a supported CI it resolves to "no token"
-//! without a network request).
+//! The harness clears ambient CI credentials. OIDC tests supply their own mock endpoints.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -40,7 +38,7 @@ fn pacquet(workspace: &Path) -> Command {
         .without_ambient_pnpm_config()
 }
 
-/// Run `pacquet publish --no-git-checks` in `workspace` with `args` appended.
+/// Run `pnpm publish --no-git-checks` in `workspace` with `args` appended.
 fn publish(workspace: &Path, args: &[&str]) -> std::process::Output {
     pacquet(workspace)
         .with_arg("publish")
@@ -93,6 +91,64 @@ fn publish_puts_the_package_document_with_dist_tag_and_attachment() {
 
     assert_success(&publish(dir.path(), &[]));
     mock.assert();
+}
+
+#[test]
+fn skipped_oidc_is_only_reported_at_debug_level() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let registry = server.url();
+    write_project(dir.path(), &registry, &json!({ "name": "pkg", "version": "1.0.0" }));
+    let auth_file = tempfile::NamedTempFile::new().unwrap();
+    let host = registry.strip_prefix("http:").unwrap();
+    fs::write(auth_file.path(), format!("{host}/:_authToken=configured-token\n")).unwrap();
+    let identity = server
+        .mock("GET", "/identity")
+        .match_query(Matcher::Any)
+        .with_body(r#"{"value":"identity-token"}"#)
+        .expect(2)
+        .create();
+    let exchange = server
+        .mock("POST", "/-/npm/v1/oidc/token/exchange/package/pkg")
+        .with_status(404)
+        .expect(2)
+        .create();
+    let upload = server
+        .mock("PUT", "/pkg")
+        .match_header("authorization", "Bearer configured-token")
+        .with_status(201)
+        .expect(4)
+        .create();
+
+    for level in ["info", "debug"] {
+        for has_permissions in [false, true] {
+            let mut command = pacquet(dir.path())
+                .with_arg("--npmrc-auth-file")
+                .with_arg(auth_file.path())
+                .with_arg(format!("--loglevel={level}"))
+                .with_args(["publish", "--no-git-checks"])
+                .with_env("GITHUB_ACTIONS", "true");
+            let code = if has_permissions {
+                command = command
+                    .with_env("ACTIONS_ID_TOKEN_REQUEST_URL", format!("{registry}/identity"))
+                    .with_env("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token");
+                "ERR_PNPM_AUTH_TOKEN_EXCHANGE"
+            } else {
+                "ERR_PNPM_ID_TOKEN_GITHUB_WORKFLOW_INCORRECT_PERMISSIONS"
+            };
+            let output = command.output().unwrap();
+            assert_success(&output);
+            let log = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr),
+            );
+            assert_eq!(log.contains(&format!("Skipped OIDC: {code}")), level == "debug", "{log}");
+        }
+    }
+    identity.assert();
+    exchange.assert();
+    upload.assert();
 }
 
 #[test]
@@ -544,7 +600,7 @@ fn publish_a_directory_argument_publishes_that_package() {
     mock.assert();
 }
 
-/// A registry that rejects the `PUT` with a 5xx makes `pacquet publish` fail
+/// A registry that rejects the `PUT` with a 5xx makes `pnpm publish` fail
 /// with the failed-to-publish error, the response completed, so this is not a
 /// transport error.
 #[test]

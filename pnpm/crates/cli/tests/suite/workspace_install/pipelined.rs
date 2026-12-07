@@ -4,7 +4,7 @@ use super::{
     Path,
     assert_eq,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -91,7 +91,7 @@ module.exports = { hooks: { readPackage(pkg) {
     )
     .expect("write lib pnpmfile");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -145,7 +145,7 @@ module.exports = { hooks: { readPackage(pkg) {
     )
     .expect("write tail pnpmfile");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--workspace-concurrency=2", "--no-lockfile"])
         .assert()
         .success();
@@ -186,7 +186,7 @@ fn a_project_waiting_to_start_leaves_its_slot_to_ready_projects() {
         ],
     );
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--workspace-concurrency=2", "--no-lockfile"])
         .assert()
         .success();
@@ -211,7 +211,7 @@ fn a_project_with_a_pre_resolution_script_waits_for_its_workspace_dependencies(s
         }),
     );
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -264,7 +264,7 @@ fn a_failure_stops_the_projects_waiting_for_their_workspace_dependencies() {
         ],
     );
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -293,13 +293,13 @@ fn an_up_to_date_project_runs_its_scripts_after_its_workspace_dependencies() {
     let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&yaml_path, format!("{yaml}optimisticRepeatInstall: false\n"))
         .expect("write pnpm-workspace.yaml");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_file(workspace.join("lib-built")).expect("clear the first install's mark");
 
-    let output = pacquet_at(workspace)
+    let output = pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success()

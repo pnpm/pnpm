@@ -47,7 +47,7 @@ pub struct StarArgs {
     pub package_name: String,
 }
 
-/// Errors shared by `pacquet star` and `pacquet unstar`. `action` is
+/// Errors shared by `pnpm star` and `pnpm unstar`. `action` is
 /// `"star"` or `"unstar"` so a single set of variants renders the right verb
 /// for either command, matching the shared TypeScript `performStarAction`.
 #[derive(Debug, Display, Error, Diagnostic)]

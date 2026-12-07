@@ -77,11 +77,6 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: cargo-nextest,sccache@0.17.0
-
       # Same compiler cache as the Rust test jobs (see pacquet-ci.yml), in its own
       # entries because instrumented builds hash differently.
       - name: Use sccache
@@ -91,7 +86,7 @@ jobs:
             echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
             echo "SCCACHE_CACHE_SIZE=2G"
             echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=sccache"
+            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/sccache/sccache"
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
@@ -114,7 +109,7 @@ jobs:
         with:
           install: false
 
-      - name: Install cargo-llvm-cov
+      - name: Install dev tools
         uses: $/.github/actions/dev-tools
 
       - name: Cache pnpm
@@ -126,11 +121,6 @@ jobs:
             ${{ env.HOME }}/.local/share/pnpm/store/v11
         timeout-minutes: 1
         continue-on-error: true
-
-      - name: Install just
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just
 
       - name: Install dependencies
         run: just install

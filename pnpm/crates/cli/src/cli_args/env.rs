@@ -1,4 +1,4 @@
-//! `pacquet env`: the deprecated Node.js-only front end to
+//! `pnpm env`: the deprecated Node.js-only front end to
 //! [`super::runtime`], kept because pnpm still ships it.
 
 pub(crate) use remove::{
@@ -54,7 +54,7 @@ const DEPRECATION_WARNING: &str =
 const REMOVE_DEPRECATION_WARNING: &str =
     r#""pnpm env remove" is deprecated. Use "pnpm remove -g node" instead."#;
 
-/// Errors raised by `pacquet env`.
+/// Errors raised by `pnpm env`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum EnvError {

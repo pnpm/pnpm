@@ -101,7 +101,7 @@ if command -v taplo >/dev/null 2>&1; then
         failed=1
     fi
 else
-    yellow '! taplo not found on PATH — skipping TOML format check (install with `cargo binstall taplo-cli` or via `just init`).'
+    yellow '! taplo not found on PATH — skipping TOML format check (install with `pnpm install:tools` or `just init`).'
 fi
 
 if [ "$failed" -ne 0 ]; then

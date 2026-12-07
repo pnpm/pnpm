@@ -8,6 +8,7 @@ use crate::cli_args::{
     recursive::{
         AutoExcludeRoot,
         SelectedProjectDirs,
+        check_workspace_requirements,
         discover_workspace_projects,
         select_recursive_projects,
     },
@@ -27,6 +28,7 @@ use miette::{
 use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_publish::is_tarball_path;
+use pnpm_reporter::LogEvent;
 use pnpm_workspace::Project;
 use serde_json::Value;
 use std::{
@@ -102,15 +104,17 @@ impl PublishArgs {
         dir: &Path,
         workspace_root: &Path,
         config: &Config,
+        emit: fn(&LogEvent),
     ) -> miette::Result<(Vec<Project>, SelectedProjectDirs, Option<BumpedPackages>)> {
         // `publish` is not in pnpm's root-auto-exclusion command set
         // (`run` / `exec` / `add` / `test`), so the workspace root stays in the
         // selection; its own name/version/private eligibility check drops it
         // from publishing.
         let (mut projects, _patterns) = discover_workspace_projects(workspace_root, config)?;
-        let selected_dirs =
-            select_recursive_projects(&projects, config, dir, AutoExcludeRoot::Disabled)?
-                .selected_dirs();
+        let selection =
+            select_recursive_projects(&projects, config, dir, AutoExcludeRoot::Disabled)?;
+        check_workspace_requirements(&selection, config, workspace_root, emit)?;
+        let selected_dirs = selection.selected_dirs();
         let bumped = self
             .new_version()?
             .map(|new_version| set_projects_version(&mut projects, &selected_dirs, &new_version))

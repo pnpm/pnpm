@@ -1,4 +1,4 @@
-//! `pacquet publish --recursive`: publish every selected workspace package.
+//! `pnpm publish --recursive`: publish every selected workspace package.
 //!
 //! Selects the workspace projects the `--filter` selectors pick, drops the
 //! private / unnamed / already-published ones (unless `--force`), then
@@ -179,7 +179,7 @@ impl PublishArgs {
     ) -> miette::Result<Vec<PublishSummary>> {
         let workspace_root = config.workspace_dir.as_deref().unwrap_or(dir);
         let (projects, selected_dirs, bumped) =
-            self.select_and_bump_projects(dir, workspace_root, config)?;
+            self.select_and_bump_projects(dir, workspace_root, config, Reporter::emit)?;
         let selection = selected_dirs.select(&projects, config, dir)?;
         let graph = &selection.selected;
         if graph.is_empty() {

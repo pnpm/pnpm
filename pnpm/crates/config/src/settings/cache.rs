@@ -87,7 +87,7 @@ impl Config {
                     set_any = true;
                 }
                 Err(error) => tracing::warn!(
-                    target: "pacquet::config",
+                    target: "pnpm::config",
                     variable,
                     %error,
                     "remote side-effects environment variable is not a string-valued JSON object",
@@ -173,7 +173,7 @@ fn json_map(suffix: &str, value: &str) -> Option<BTreeMap<String, String>> {
     serde_json::from_str(value)
         .inspect_err(|error| {
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 variable = format!("PNPM_REMOTE_CACHE_{suffix}"),
                 %error,
                 "remote cache environment variable is not a string-valued JSON object",

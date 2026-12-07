@@ -560,6 +560,47 @@ fn install_resolves_catalog_protocol() {
     drop((root, mock_instance));
 }
 
+/// A dependency declared as a wildcard after an operator installs the
+/// version `*` would, as in npm. `node-semver` 2.2.0 panicked on `=*` and
+/// `~*`, which made `pnpm install` exit with status 101.
+#[test]
+fn install_resolves_a_wildcard_after_an_operator() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let manifest = serde_json::json!({
+        "dependencies": {
+            "@pnpm.e2e/dep-of-pkg-with-1-dep": "=*",
+            "@pnpm.e2e/hello-world-js-bin": "~*",
+        },
+    });
+    fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(importer_version(&lockfile, ".", "@pnpm.e2e/dep-of-pkg-with-1-dep"), "101.0.0");
+    assert_eq!(importer_version(&lockfile, ".", "@pnpm.e2e/hello-world-js-bin"), "1.0.0");
+    assert!(workspace.join("node_modules/@pnpm.e2e/dep-of-pkg-with-1-dep").exists());
+    assert!(workspace.join("node_modules/@pnpm.e2e/hello-world-js-bin").exists());
+
+    new_pacquet_command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    drop((root, mock_instance));
+}
+
 /// A misconfigured catalog (specifier points at a missing entry) must
 /// fail the install with the upstream `ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC`
 /// rather than the chain's `ERR_PNPM_SPEC_NOT_SUPPORTED_BY_ANY_RESOLVER`.
@@ -865,7 +906,7 @@ fn force_defeats_the_up_to_date_fast_path() {
     .expect("write package.json");
 
     let run_install = |args: &[&str]| {
-        let assert = pacquet_in(&workspace)
+        let assert = pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .assert()
@@ -943,7 +984,7 @@ fn force_install_repairs_tampered_store_blob_in_place() {
     fs::write(&installed, b"tampered").expect("tamper through the hard link");
     bump_mtime(&installed);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_PACKAGE_IMPORT_METHOD", "hardlink")
         .with_args(["install", "--force"])
@@ -980,7 +1021,7 @@ fn trust_policy_change_defeats_the_up_to_date_fast_path() {
     .expect("write package.json");
 
     let run_install = || {
-        let assert = pacquet_in(&workspace)
+        let assert = pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_arg("install")
             .assert()

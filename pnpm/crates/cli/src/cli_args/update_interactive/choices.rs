@@ -1,4 +1,4 @@
-//! The choice list `pacquet update --interactive` presents.
+//! The choice list `pnpm update --interactive` presents.
 //!
 //! Mirrors pnpm's `getUpdateChoices`: the outdated set is deduplicated,
 //! split into one group per dependency type, and each group is rendered

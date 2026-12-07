@@ -9,7 +9,7 @@ use super::{
     configure_pnpr_auth,
     configure_workspace,
     fs,
-    pacquet_at,
+    pnpm_at,
     read_workspace_lockfile,
     start_pnpr,
     workspace_importer,
@@ -51,7 +51,7 @@ fn install_via_pnpr(
     registry: &str,
     pnpr_url: &str,
 ) -> assert_cmd::assert::Assert {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
         .with_args(["install", "--pnpr-server", pnpr_url])
         .assert()
@@ -188,7 +188,7 @@ fn install_via_pnpr_updates_checksums() {
         .expect("write pnpm-lock.yaml");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--update-checksums", "--pnpr-server", &pnpr_url])
         .assert()
@@ -212,7 +212,7 @@ fn install_via_pnpr_rejects_update_checksums_with_frozen_lockfile() {
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
     install_via_pnpr(&workspace, mock_instance.url(), &pnpr_url).success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args([
             "install",
@@ -249,7 +249,7 @@ fn update_patches_via_pnpr_does_not_downgrade_a_v13_lockfile() {
             "dependencies": { WORKSPACE_HELLO: "1.0.0" },
         }),
     );
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -259,7 +259,7 @@ fn update_patches_via_pnpr_does_not_downgrade_a_v13_lockfile() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["update", "--patches", "--pnpr-server", &pnpr_url])
         .assert()

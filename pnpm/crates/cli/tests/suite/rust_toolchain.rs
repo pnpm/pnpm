@@ -5,7 +5,7 @@
 #[cfg(unix)]
 use crate::_utils::write_executable;
 use crate::_utils::{
-    pacquet_in,
+    pnpm_in,
     write_fake_bin,
 };
 use command_extra::CommandExtra;
@@ -52,7 +52,7 @@ fn a_toolchain_the_checkout_committed_is_not_put_on_the_path() {
         .unwrap();
     write_fake_bin(&workspace.join(".pnpm/rust/bin"), "cargo", MARKER);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["exec", "cargo", "--version"])
         .output()
         .unwrap();
@@ -70,7 +70,7 @@ fn scripts_and_commands_run_the_linked_toolchain() {
     fs::create_dir_all(&member).unwrap();
 
     for (dir, args) in [(&workspace, ["run", "build"]), (&member, ["exec", "cargo"])] {
-        let output = pacquet_in(dir)
+        let output = pnpm_in(dir)
             .with_args(args)
             .output()
             .unwrap();
@@ -100,7 +100,7 @@ fn dlx_runs_a_tool_of_the_release_it_names() {
         "#!/bin/sh\necho nightly-cargo \"$@\"\necho \"$RUSTUP_TOOLCHAIN\"\n",
     );
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_STORE_DIR", root.path().join("store"))
         .with_args([
             "dlx",
@@ -131,7 +131,7 @@ fn dlx_runs_a_tool_of_the_release_it_names() {
 fn the_toolchain_is_not_used_without_cargo_enabled() {
     let CommandTempCwd { workspace, root, .. } = workspace_with_linked_toolchain(false);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["exec", "cargo", "--version"])
         .output()
         .unwrap();
@@ -155,7 +155,7 @@ fn add_rust_pins_the_project_toolchain() {
     .unwrap();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - crates/*\n").unwrap();
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["add", "rust@1.95.0"])
         .output()
         .unwrap();
@@ -173,7 +173,7 @@ fn add_rust_pins_the_project_toolchain() {
     let member = workspace.join("crates/member");
     fs::create_dir_all(&member).unwrap();
     fs::write(member.join("package.json"), json!({ "name": "member" }).to_string()).unwrap();
-    let output = pacquet_in(&member)
+    let output = pnpm_in(&member)
         .with_args(["add", "rust@nightly-2026-01-01"])
         .output()
         .unwrap();
@@ -220,7 +220,7 @@ fn add_rust_links_the_toolchain_where_cargo_is_enabled() {
     let toolchain = pnpm_rust_toolchain::installation_dir(&config, &pinned, &request).unwrap();
     write_fake_bin(&toolchain.join("bin"), "cargo", MARKER);
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["add", "rust@1.95.0"])
         .output()
         .unwrap();
@@ -246,7 +246,7 @@ fn add_rust_through_a_filter_is_refused() {
     fs::create_dir_all(&member).unwrap();
     fs::write(member.join("package.json"), json!({ "name": "member" }).to_string()).unwrap();
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["--filter", "member", "add", "rust@1.95.0"])
         .output()
         .unwrap();
@@ -310,7 +310,7 @@ fn with_mirror(
     args: &[&str],
 ) -> std::process::Output {
     let tools = json!({ "rust": { "mirror": server.url() } }).to_string();
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_TOOLS", tools)
         .with_args(args)
         .output()

@@ -47,7 +47,7 @@ fn discover_fast_path_projects(
     listed: Option<Vec<pnpm_workspace::ProjectManifestPaths>>,
 ) -> Result<Option<Vec<pnpm_workspace::Project>>, &'static str> {
     let _span =
-        tracing::debug_span!(target: "pacquet::install", "discover_workspace_projects").entered();
+        tracing::debug_span!(target: "pnpm::install", "discover_workspace_projects").entered();
     crate::install::read_checked_workspace_projects(
         config,
         (context.workspace_root, context.workspace_manifest),

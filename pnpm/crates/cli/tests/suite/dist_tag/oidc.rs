@@ -2,7 +2,7 @@ use super::{
     configure,
     nerf,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 use mockito::Matcher;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -20,7 +20,7 @@ fn run_with_oidc(
     args: &[&str],
     env: &[(&str, &str)],
 ) -> Output {
-    let mut command = pacquet_in(workspace)
+    let mut command = pnpm_in(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("dist-tag")
@@ -180,7 +180,7 @@ fn github_oidc_uses_the_packages_scoped_registry() {
     )
     .expect("write scoped registry");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["dist-tag", "ls", "@scope/pkg"])

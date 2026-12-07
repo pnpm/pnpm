@@ -73,17 +73,14 @@ async fn update_password(
     };
     let user_id = identity.user_id().expect("authenticated caller");
     let auth = &state.inner.identity.auth;
-    let changed =
-        auth.change_password_if_current(user_id, &update.password.new, &verified_hash).await;
-    if let Err(error) = &changed {
-        state.inner.identity.oidc.revoke_committed_password_sessions(error);
-    }
-    if !changed? {
-        return Err(RegistryError::Unauthenticated {
-            resource: "the current password".to_string(),
-        });
-    }
-    state.inner.identity.oidc.revoke_user_sessions(user_id);
+    pnpr_auth::validate_password(&update.password.new)?;
+    let change = async {
+        if auth.change_password_if_current(user_id, &update.password.new, &verified_hash).await? {
+            return Ok(());
+        }
+        Err(RegistryError::Unauthenticated { resource: "the current password".to_string() })
+    };
+    crate::server::session_store::end_sessions_around(state, user_id, change).await?;
     let actor = crate::audit::Actor::of(identity);
     crate::audit!(
         actor,

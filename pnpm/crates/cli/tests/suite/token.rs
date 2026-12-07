@@ -10,7 +10,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -62,7 +62,7 @@ fn token_list_returns_tokens() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -102,7 +102,7 @@ fn token_list_json_format() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -153,7 +153,7 @@ fn token_revoke_deletes_token() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -193,7 +193,7 @@ fn token_create_posts_token() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let command = pacquet_at(&workspace)
+    let command = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -216,7 +216,7 @@ fn token_fails_when_unauthorized() {
     let registry = "https://unauthorized.registry/";
     let auth_file = configure(root.path(), &workspace, registry, None);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -235,7 +235,7 @@ fn token_revoke_requires_key_argument() {
     let registry = "https://example.test/";
     let auth_file = configure(root.path(), &workspace, registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("token")
@@ -281,7 +281,7 @@ fn token_list_follows_next_page() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "list", "--parseable"])
@@ -320,7 +320,7 @@ fn token_list_rejects_next_page_on_another_origin() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "list"])
@@ -358,7 +358,7 @@ fn token_revoke_removes_every_argument() {
         server.mock("DELETE", "/-/npm/v1/tokens/token/npm%5Fcdef%2F%2E%2E").create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "revoke", "aaaaaa", "npm_cdef/.."])
@@ -394,7 +394,7 @@ fn token_revoke_failure_does_not_print_the_full_token() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "revoke", full_token])
@@ -429,7 +429,7 @@ fn token_revoke_sends_one_delete_per_token() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "revoke", "aaaaaa", "aaaaaa1111"])
@@ -469,7 +469,7 @@ fn token_revoke_reports_tokens_revoked_before_a_failure() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "revoke", "aaaaaa", "bbbbbb"])
@@ -497,7 +497,7 @@ fn token_create_does_not_retry() {
         .create();
     let auth_file = configure(root.path(), &workspace, &registry, Some("test-token"));
 
-    let command = pacquet_at(&workspace)
+    let command = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_args(["token", "create"]);

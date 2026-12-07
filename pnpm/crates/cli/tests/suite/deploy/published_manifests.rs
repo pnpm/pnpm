@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     append_workspace_yaml_key,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     write_project,
 };
 use assert_cmd::assert::OutputAssertExt;
@@ -79,11 +79,11 @@ fn deploy_installs_workspace_packages_with_their_published_manifests() {
         let source_lib_manifest =
             fs::read_to_string(workspace.join("packages/lib/package.json")).unwrap();
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg("out")
@@ -149,11 +149,11 @@ fn deploy_keeps_the_manifest_of_a_workspace_package_it_cannot_publish() {
         write_workspace_with_publish_config(&workspace);
         write_project(&workspace, "util", &json!({ "name": "util" }));
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        let output = pacquet_cmd(&workspace)
+        let output = pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg("out")
@@ -210,7 +210,7 @@ fn install_keeps_the_manifests_of_injected_workspace_packages() {
         }),
     );
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -249,11 +249,11 @@ fn deploy_applies_the_packlist_rules_to_published_entry_points() {
             std::os::unix::fs::symlink(&outside, dir.join("linked")).unwrap();
         }
 
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_arg("install")
             .assert()
             .success();
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(deploy_args)
             .with_arg("out")

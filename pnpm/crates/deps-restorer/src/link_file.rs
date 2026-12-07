@@ -181,7 +181,7 @@ pub(crate) fn log_method_once<Reporter: self::Reporter>(
             WireImportMethod::Hardlink => "hardlink",
             WireImportMethod::Copy => "copy",
         };
-        tracing::info!(target: "pacquet::package_import_method", method = method_name, "selected package import method");
+        tracing::info!(target: "pnpm::package_import_method", method = method_name, "selected package import method");
         Reporter::emit(&LogEvent::PackageImportMethod(PackageImportMethodLog {
             level: LogLevel::Debug,
             method,

@@ -22,7 +22,7 @@ fn session(teams: &[&str]) -> SessionUser {
         .iter()
         .map(|team| OidcTeamGrant { group: "eng".to_string(), team_id: (*team).to_string() })
         .collect();
-    SessionUser { user_id: "bob".to_string(), teams }
+    SessionUser { user_id: "bob".to_string(), teams, binding: None }
 }
 
 #[tokio::test]

@@ -366,7 +366,7 @@ fn prune_link(path: &Path) {
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(
-            target: "pacquet::env_installer",
+            target: "pnpm::env_installer",
             ?path,
             %error,
             "failed to prune stale config-dependency link",

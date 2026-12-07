@@ -16,6 +16,10 @@ pub use archive_options::*;
 pub use archive_request::CacheHeaders;
 pub(crate) use body_hasher::BodyHasher;
 pub use bounded_reader::BoundedReader;
+pub use cas_manifest::{
+    read_cas_package_json,
+    read_subdir_manifest,
+};
 pub use download::*;
 pub use error::*;
 pub use extract::{
@@ -34,6 +38,7 @@ pub use extract::{
     tar_requires_build,
 };
 pub(crate) use extract::{
+    PLACEHOLDER_PACKAGE_JSON,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
@@ -83,6 +88,7 @@ mod archive_request;
 mod archive_retry;
 mod body_hasher;
 mod bounded_reader;
+mod cas_manifest;
 mod content_coding;
 mod download;
 mod error;
@@ -203,7 +209,7 @@ fn cas_write_pool() -> Option<&'static rayon::ThreadPool> {
             .build()
             .map_err(|error| {
                 tracing::warn!(
-                    target: "pacquet::download",
+                    target: "pnpm::download",
                     ?error,
                     "failed to build the dedicated CAS-write pool; falling back to the global rayon pool",
                 );
@@ -376,7 +382,7 @@ impl<'a> IngestTarballToStore<'a> {
         progress_key: Option<(&SharedReportedProgressKeys, &str)>,
     ) -> Arc<CachedTarball> {
         tracing::info!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             package_url = ?self.package.url,
             package_id = ?self.package.id,
             "Reusing prefetched CAFS entry, skipping download (warm-cache fast path)",

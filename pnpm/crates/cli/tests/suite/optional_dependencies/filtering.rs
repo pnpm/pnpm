@@ -1,7 +1,7 @@
 use super::{
     append_workspace_yaml_key,
     is_absent,
-    pacquet_in,
+    pnpm_in,
     read_wanted_lockfile,
     write_manifest,
 };
@@ -173,7 +173,7 @@ fn auto_installed_peer_is_installed_when_optionals_are_skipped() {
         .collect::<Vec<_>>();
     assert_eq!(peer_snapshots, [("@pnpm.e2e/peer-c@1.0.1".to_string(), false)]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile", "--no-optional"])
         .assert()
         .success();

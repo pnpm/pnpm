@@ -526,7 +526,7 @@ async fn load_pnpmfile(
         .await
         .map_err(|err| {
             tracing::error!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 "Failed to get custom resolvers from pnpmfile: {err}",
             );
             InstallWithFreshLockfileError::CustomResolverHook(err)
@@ -536,7 +536,7 @@ async fn load_pnpmfile(
         .await
         .map_err(|err| {
             tracing::error!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 "Failed to get custom fetchers from pnpmfile: {err}",
             );
             InstallWithFreshLockfileError::CustomFetcherHook(err)

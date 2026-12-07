@@ -2,7 +2,7 @@
 //!
 //! Each test sets up a workspace with a `package.json`, lets pnpm
 //! generate the lockfile against the registry mock, then runs
-//! `pacquet install --frozen-lockfile`. The frozen-lockfile path is
+//! `pnpm install --frozen-lockfile`. The frozen-lockfile path is
 //! the only path that runs the hoist algorithm, without-lockfile
 //! returns an empty `HoistedDependencies` map by design (no graph to
 //! walk; the lockfile is the source of the snapshot graph).
@@ -45,7 +45,7 @@ use std::{
 /// registry, without installing anything. Pacquet then consumes that
 /// lockfile via `--frozen-lockfile` to drive the hoist pass.
 fn generate_lockfile(workspace: &Path) {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .without_ambient_pnpm_config()
         .with_args(["install", "--lockfile-only", "--ignore-scripts"])
         .assert()
@@ -447,7 +447,7 @@ fn should_hoist_dependencies_repeat_install_preserves_map() {
     let manifest_bytes = fs::read(&manifest_path).expect("read package.json");
     fs::write(&manifest_path, manifest_bytes).expect("rewrite package.json");
     bump_mtime(&manifest_path);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -455,7 +455,7 @@ fn should_hoist_dependencies_repeat_install_preserves_map() {
     assert_eq!(hoisted_dependencies(&workspace), baseline);
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -486,7 +486,7 @@ fn should_remove_hoisted_dependencies() {
     let hoisted = workspace.join("node_modules/.pnpm/node_modules/@pnpm.e2e/dep-of-pkg-with-1-dep");
     assert!(is_symlink_or_junction(&hoisted).expect("check hoist link"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/pkg-with-1-dep"])
         .assert()
         .success();
@@ -519,7 +519,7 @@ fn should_not_override_root_packages_with_hoisted_deps() {
         .with_args(["add", "@pnpm.e2e/bar@100.1.0"])
         .assert()
         .success();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", "@pnpm.e2e/foobarqar@1.0.0"])
         .assert()
         .success();
@@ -553,7 +553,7 @@ fn should_rehoist_when_uninstalling_a_package() {
         "a root direct dep's alias must not be hoisted",
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["remove", "@pnpm.e2e/bar"])
         .assert()
         .success();
@@ -602,7 +602,7 @@ fn should_rehoist_after_running_a_general_install() {
     );
 
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/foobarqar": "1.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -661,7 +661,7 @@ fn modules_yaml_updated_on_prune_when_flattening() {
     assert!(workspace.join("node_modules/.pnpm/node_modules/dep").exists());
 
     write_manifest(&workspace, serde_json::json!({}));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -703,7 +703,7 @@ fn should_rehoist_after_pruning() {
         &workspace,
         serde_json::json!({ "@pnpm.e2e/foobarqar": "1.0.0", "is-positive": "1.0.0" }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -795,7 +795,7 @@ fn should_uninstall_correctly_peer_dependencies() {
 
     write_manifest(&workspace, serde_json::json!({}));
     generate_lockfile(&workspace);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -842,7 +842,7 @@ fn should_recreate_node_modules_with_hoisting() {
     assert_eq!(hoisted_dependencies(&workspace), serde_json::json!({}));
 
     write_workspace_yaml(&workspace, "");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -893,7 +893,7 @@ fn hoisted_packages_dont_override_direct_dep_bins() {
     assert_direct_bin_wins();
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1008,11 +1008,11 @@ fn rehoists_when_an_up_to_date_lockfile_removes_a_direct_dependency() {
     );
 
     write_manifest(&workspace, serde_json::json!({ "@pnpm.e2e/pkg-with-1-dep": "100.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1030,7 +1030,7 @@ fn rehoists_when_an_up_to_date_lockfile_removes_a_direct_dependency() {
     drop((root, mock_instance));
 }
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 

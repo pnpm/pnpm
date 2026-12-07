@@ -31,7 +31,7 @@ use tempfile::TempDir;
 
 const LONG_RESOLVER_ERROR_URL: &str = "https://example.com/merge#%7B%22destination%22%3A%22MyVersionSet%2Fdevelopment%22%2C%22options%22%3A%7B%22add%22%3A%5B%22some-package-1.0%22%5D%7D%7D";
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -217,7 +217,7 @@ fn should_refresh_resolution_forces_re_resolution_past_the_frozen_path() {
     // pinned version.
     fs::write(workspace.join(".pnpmfile.cjs"), overriding_pnpmfile(mock_instance.url(), "true"))
         .expect("rewrite pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -264,7 +264,7 @@ fn failing_should_refresh_resolution_aborts_the_install() {
     )
     .expect("rewrite pnpmfile");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -314,7 +314,7 @@ fn failing_custom_resolver_keeps_urls_intact_in_a_terminal() {
 
     write_failing_resolver(&workspace);
     let mut terminal = Terminal::open();
-    let mut child = terminal.spawn_foreground(pacquet_at(&workspace).with_arg("install"));
+    let mut child = terminal.spawn_foreground(pnpm_at(&workspace).with_arg("install"));
     let status = wait_for_child(&mut child);
     let output = terminal.captured_output();
 
@@ -382,7 +382,7 @@ module.exports = {
 ",
     )
     .expect("rewrite pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -490,7 +490,7 @@ module.exports = {{ resolvers: [{{
         .with_arg("install")
         .assert()
         .success();
-    pacquet_at(&workspace).with_args(["exec", "node", "-e",
+    pnpm_at(&workspace).with_args(["exec", "node", "-e",
         "console.log(require(require.resolve('@pnpm.e2e/dep-of-pkg-with-1-dep/package.json', { paths: [require.resolve('custom-local/package.json')] })).version)"])
         .assert().success().stdout("100.1.0\n");
     drop((root, mock_instance));
@@ -558,7 +558,7 @@ module.exports = {{
         .assert()
         .success();
     let dependency_version = |workspace: &Path| {
-        pacquet_at(workspace).with_args(["exec", "node", "-e",
+        pnpm_at(workspace).with_args(["exec", "node", "-e",
             "console.log(require(require.resolve('@pnpm.e2e/dep-of-pkg-with-1-dep/package.json', { paths: [require.resolve('custom-typed/package.json')] })).version)"])
             .assert().success().stdout("100.1.0\n");
     };
@@ -582,7 +582,7 @@ module.exports = {{
     // A frozen install has only the lockfile to work from, so an empty snapshot
     // recorded above would silently install the package without its dependency.
     fs::remove_dir_all(workspace.join("node_modules")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -643,7 +643,7 @@ module.exports = {{
         .assert()
         .success();
     let dependency_version = |workspace: &Path| {
-        pacquet_at(workspace).with_args(["exec", "node", "-e",
+        pnpm_at(workspace).with_args(["exec", "node", "-e",
             "console.log(require(require.resolve('@pnpm.e2e/dep-of-pkg-with-1-dep/package.json', { paths: [require.resolve('@pnpm.e2e/pkg-with-1-dep/package.json')] })).version)"])
             .assert().success().stdout("100.1.0\n");
     };
@@ -651,7 +651,7 @@ module.exports = {{
     assert_eq!(fetch_count(&workspace), 1);
 
     fs::remove_dir_all(workspace.join("node_modules")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile", "--ignore-scripts"])
         .assert()
         .success();
@@ -662,7 +662,7 @@ module.exports = {{
     // request is the hook's, which the setting does not govern.
     fs::remove_dir_all(workspace.join("node_modules")).unwrap();
     fs::remove_file(workspace.join("pnpm-lock.yaml")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--offline", "--ignore-scripts"])
         .assert()
         .success();
@@ -710,7 +710,7 @@ fn assert_git_subdirectory_install(fetch_body: &str) {
     assert_eq!(installed["name"], "custom-git");
     assert!(workspace.join("node_modules/custom-git/index.js").is_file());
     assert!(!workspace.join("node_modules/custom-git/excluded.txt").exists());
-    pacquet_at(&workspace).with_args(["exec", "node", "-e",
+    pnpm_at(&workspace).with_args(["exec", "node", "-e",
         "console.log(require(require.resolve('@pnpm.e2e/dep-of-pkg-with-1-dep/package.json', { paths: [require.resolve('custom-git/package.json')] })).version)"])
         .assert().success().stdout("100.1.0\n");
     assert_eq!(fetch_count(&workspace), 1);
@@ -848,7 +848,7 @@ module.exports = {
     assert_eq!(installed_payload(), "V1");
 
     serve_payload(b"V2");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--ignore-scripts"])
         .assert()
         .success();

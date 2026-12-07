@@ -26,7 +26,7 @@ use std::{
     },
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -517,7 +517,7 @@ fn store_add_reports_no_added_package_when_the_index_write_fails() {
         npmrc_info,
         ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add", "is-odd@3.0.1"])
         .assert()
         .success();
@@ -655,13 +655,13 @@ fn assert_downloaded_tarballs_warm_the_store_for_an_offline_install(
     if pinned == PinnedHash::Sha1 {
         pin_lockfile_to_sha1(&workspace.join("pnpm-lock.yaml"), &tarballs);
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add"])
         .with_args(&tarballs)
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -746,14 +746,14 @@ fn store_add_reads_a_relative_tarball_from_the_dir_option() {
         )
         .expect("copy the tarball");
     }
-    pacquet_at(root.path())
+    pnpm_at(root.path())
         .with_args(["--dir"])
         .with_arg(&workspace)
         .with_args(["store", "add", "./vendor/pkg.tgz"])
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -792,13 +792,13 @@ fn store_add_of_a_tarball_spoofing_a_package_does_not_serve_its_lockfile_entry()
         ("package/index.js", "module.exports = 'spoofed'"),
     ]);
     fs::write(&spoofed, tarball).expect("write the spoofed tarball");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add"])
         .with_arg(&spoofed)
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -896,13 +896,13 @@ fn install_offline_from_a_downloaded_tarball_url_entry(
 
     let downloaded_path = root.path().join("foo.tgz");
     fs::write(&downloaded_path, downloaded).expect("write the downloaded tarball");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add"])
         .with_arg(&downloaded_path)
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -1010,12 +1010,12 @@ fn store_add_of_a_tarball_directory_warms_the_store_recursively() {
     )
     .expect("copy bar tarball");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add", ".pnpm-tarballs"])
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -1047,7 +1047,7 @@ fn store_add_of_a_directory_without_tarballs_fails_after_adding_the_rest() {
     )
     .expect("copy the tarball");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "add", "./empty", "./foo-100.0.0.tgz"])
         .output()
         .expect("run store add");
@@ -1102,12 +1102,12 @@ fn store_add_of_a_directory_of_tarball_symlinks_warms_the_store() {
         std::os::unix::fs::symlink(&target, links_dir.join(&file_name)).expect("link the tarball");
     }
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add", "./links"])
         .assert()
         .success();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile"])
         .output()
         .expect("run the offline install");
@@ -1152,7 +1152,7 @@ fn sbom_lists_the_tarballs_an_offline_install_needs() {
         .assert()
         .success();
 
-    let sbom = pacquet_at(&workspace)
+    let sbom = pnpm_at(&workspace)
         .with_args(["sbom", "--sbom-format", "cyclonedx", "--lockfile-only"])
         .output()
         .expect("run pnpm sbom");
@@ -1194,11 +1194,11 @@ fn sbom_lists_the_tarballs_an_offline_install_needs() {
             fs::remove_dir_all(dir).expect("empty the directory");
         }
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add", ".pnpm-tarballs"])
         .assert()
         .success();
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--offline", "--frozen-lockfile", "--trust-lockfile"])
         .output()
         .expect("run the offline install");
@@ -1225,7 +1225,7 @@ fn store_add_waits_for_the_store_operation_lock() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let store_dir = pnpm_store_dir::StoreDir::from(npmrc_info.store_dir);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "add", "@pnpm.e2e/foo@100.0.0"])
         .assert()
         .success();
@@ -1427,7 +1427,7 @@ fn store_prune_removes_packages_left_unreferenced_by_remove() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0", "--package-import-method=hardlink"])
         .assert()
         .success();
@@ -1445,7 +1445,7 @@ fn store_prune_removes_packages_left_unreferenced_by_remove() {
             .any(|key| key.contains("is-positive@1.0.0")),
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["remove", "is-positive", "--package-import-method=hardlink"])
         .assert()
         .success();
@@ -1455,7 +1455,7 @@ fn store_prune_removes_packages_left_unreferenced_by_remove() {
             .any(|key| key.contains("is-positive@1.0.0")),
     );
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .output()
         .expect("run store prune");
@@ -1498,14 +1498,14 @@ fn store_prune_removes_the_metadata_cache() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["add", "is-positive@1.0.0"])
         .assert()
         .success();
     let metadata_dir = npmrc_info.cache_dir.join("v12/metadata");
     assert!(metadata_dir.exists(), "add must cache the metadata it resolved");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .output()
         .expect("run store prune");
@@ -1603,7 +1603,7 @@ fn store_prune_reclaims_packages_of_an_expired_dlx_cache_entry() {
         root: _root, workspace, npmrc_info, ..
     } = CommandTempCwd::init().add_mocked_registry();
     _utils::append_workspace_yaml_key(&workspace, "packageImportMethod", "hardlink");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
         .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
         .with_env("PNPM_CONFIG_PACKAGE_IMPORT_METHOD", "hardlink")
@@ -1625,7 +1625,7 @@ fn store_prune_reclaims_packages_of_an_expired_dlx_cache_entry() {
     );
 
     _utils::append_workspace_yaml_key(&workspace, "dlxCacheMaxAge", 0);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["store", "prune"])
         .assert()
         .success();
@@ -1684,7 +1684,7 @@ fn install_keeps_a_group_writable_store() {
         assert_eq!(meta.mode() & 0o777, 0o664, "{label} mode");
     };
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1708,7 +1708,7 @@ fn install_keeps_a_group_writable_store() {
         }
     }
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

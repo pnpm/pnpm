@@ -44,13 +44,10 @@ jobs:
       - name: Install crates
         uses: $/.github/actions/install-crates
 
-      - name: Install just and cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just,cargo-nextest
-
+      # The dev tools come from the pull request's `.config/tools`, installed
+      # below, so this runs what `just engine-size` runs.
       - name: Measure main
-        run: just engine-size --json "$RUNNER_TEMP/engine-size-main.json" > /dev/null
+        run: cargo run --quiet --bin=engine-size -- --json "$RUNNER_TEMP/engine-size-main.json" > /dev/null
 
       - name: Checkout pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +62,9 @@ jobs:
 
       - name: Install pull request crates
         run: pnpm install --frozen-lockfile --filter pnpm --filter @pnpm/esm-loader
+
+      - name: Install just and cargo-nextest
+        uses: $/.github/actions/dev-tools
 
       - name: Test reduced profile
         run: >-

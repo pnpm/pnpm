@@ -589,7 +589,7 @@ fn global_remove_unsticks_a_group_whose_node_modules_was_deleted() {
     drop(root);
 }
 
-/// `pacquet add -g pnpm` is rejected, pnpm is managed via `self-update`. An
+/// `pnpm add -g pnpm` is rejected, pnpm is managed via `self-update`. An
 /// `npm:` alias installs pnpm under another name, but the package still carries
 /// pnpm's own `pnpm` bin, so it is rejected the same way. A comma-separated
 /// group is a request to install each of its tokens, so pnpm hiding inside one

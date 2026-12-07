@@ -67,7 +67,7 @@ fn root_prints_a_custom_modules_dir() {
     }
 }
 
-/// `pacquet root -g` prints the global packages directory
+/// `pnpm root -g` prints the global packages directory
 /// (`<pnpm-home>/global/<layout-version>`). Like pnpm's config reader it
 /// creates and validates the global bin dir first, but without the
 /// writability requirement (`globalDirShouldAllowWrite` is false for

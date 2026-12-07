@@ -107,7 +107,7 @@ pub fn remove_package_map(modules_dir: &std::path::Path) {
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::debug!(
-            target: "pacquet::install",
+            target: "pnpm::install",
             ?path,
             ?error,
             "could not remove a stale package map",

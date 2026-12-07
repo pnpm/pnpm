@@ -145,7 +145,7 @@ fn recorded_projects(
 ) -> Result<Vec<(Project, ProjectRecord)>, &'static str> {
     let listed = {
         let _span =
-            tracing::debug_span!(target: "pacquet::install", "list_workspace_projects").entered();
+            tracing::debug_span!(target: "pnpm::install", "list_workspace_projects").entered();
         let opts = crate::install::checked_projects_opts(check.config, workspace.manifest);
         pnpm_workspace::find_workspace_project_manifests(workspace.root, &opts)
             .map_err(|_| "the workspace projects cannot be listed")?

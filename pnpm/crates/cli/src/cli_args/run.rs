@@ -121,7 +121,7 @@ pub struct RunArgs {
     pub workspace: super::recursive::RecursiveExecutionArgs,
 }
 
-/// Errors from `pacquet run`, including the hidden-script rejections from
+/// Errors from `pnpm run`, including the hidden-script rejections from
 /// the script filter.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]

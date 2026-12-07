@@ -72,10 +72,10 @@ pub(super) fn check_from_records(
         },
     );
     if let Err(reason) = checked {
-        tracing::debug!(target: "pacquet::install", reason, "the recorded manifests cannot decide");
+        tracing::debug!(target: "pnpm::install", reason, "the recorded manifests cannot decide");
         return RecordsCheck::Undecided(Some(listed));
     }
-    tracing::debug!(target: "pacquet::install", "the recorded manifests decided the install");
+    tracing::debug!(target: "pnpm::install", "the recorded manifests decided the install");
     RecordsCheck::UpToDate(CoveredProjects::of(
         Some(stand_ins.projects.len()),
         &project_manifests,
@@ -119,7 +119,7 @@ pub(super) fn list_stand_ins(workspace: &ListedWorkspace<'_>) -> Listing {
     };
     let listed = {
         let _span =
-            tracing::debug_span!(target: "pacquet::install", "list_workspace_projects").entered();
+            tracing::debug_span!(target: "pnpm::install", "list_workspace_projects").entered();
         let opts = crate::install::checked_projects_opts(workspace.config, workspace_manifest);
         pnpm_workspace::find_workspace_project_manifests(workspace.workspace_root, &opts)
     };

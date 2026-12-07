@@ -25,7 +25,7 @@ const WITH_PEERS: &str = "@pnpm.e2e/abc-optional-peers";
 const UNRELATED: &str = "@pnpm.e2e/foo@100.0.0";
 const NO_RELEASE_AGE: &str = "--config.minimum-release-age=0";
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -33,7 +33,7 @@ fn pacquet_at(workspace: &Path) -> Command {
 }
 
 fn run(workspace: &Path, args: &[&str]) {
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(args)
         .assert()
         .success();
@@ -114,7 +114,7 @@ fn assert_records_registry_metadata(workspace: &Path, step: &str) {
     assert!(!snapshot.optional, "{step}");
     assert_eq!(snapshot.optional_dependencies, None, "{step}");
     for args in [&["dedupe", "--check"][..], &["dedupe", "--check", NO_RELEASE_AGE]] {
-        pacquet_at(workspace)
+        pnpm_at(workspace)
             .with_args(args)
             .assert()
             .success();

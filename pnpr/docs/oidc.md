@@ -108,10 +108,17 @@ for example in your private user `.npmrc`:
 ```
 
 The browser session lasts for its [session lifetime](#session-lifetime), 30
-days by default, and `npm logout` revokes it. Sessions live in memory and
-disappear on restart,
-so a multi-replica deployment needs affinity for both the login flow and the
-authenticated requests that follow. They do not appear in `npm token list`. The
+days by default, and `npm logout` revokes it. pnpr keeps sessions in its
+database, so they outlive a restart. A change applies at once on the replica
+that made it. The other replicas accept a new session, and stop accepting an
+ended one, at their next [reload](configuration.md#replica-reloads). The
+login flow itself stays on the replica that started it, so a multi-replica
+deployment needs affinity for the login flow and for the requests that follow
+it until the other replicas have reloaded. A restart ends the sessions of a
+provider whose `issuer` changed and of a `users` binding that was removed
+from the config, and drops the team memberships of a removed `groups.teams`
+grant. Sessions do not appear in
+`npm token list`. The
 [web UI](web-ui.md) lists these providers on its sign-in screen and returns to
 the UI after sign-in.
 
@@ -162,8 +169,8 @@ auth:
   end no later than the session does.
 - pnpr does not ask the identity provider again during a session. A user the
   provider no longer signs in keeps reading until the session ends, unless
-  [SCIM deprovisioning](scim.md#what-deprovisioning-does), an admin deleting
-  the account, or a pnpr restart ends it first.
+  [SCIM deprovisioning](scim.md#what-deprovisioning-does) or an admin deleting
+  the account ends it first.
 - Once the session can no longer write, pnpr refuses the requests it refuses a
   read-only token, such as a publication, a dist-tag change, or a new token.
   The session can still sign out and
@@ -177,8 +184,8 @@ auth:
 - A non-interactive client cannot answer the web login. Give automation a
   [workload identity](#github-actions-keyless-publishing) or a personal
   access token.
-- An account holds at most 16 sessions on one pnpr process, and a process
-  16,384. A sign-in past either limit ends the session that expires first.
+- An account holds at most 16 sessions, and a pnpr instance 16,384. A sign-in
+  past either limit ends the session that expires first.
 
 ## GitHub Actions keyless publishing
 
@@ -311,7 +318,7 @@ invalid credential into anonymous access.
 
 Login state lives in a signed HttpOnly cookie for five minutes. Anonymous login
 starts reserve no server-side entries. Browser sessions are
-[limited per account and per process](#session-lifetime). Successful login
+[limited per account and per instance](#session-lifetime). Successful login
 replays are capped at 1,024 per process, and a separate 1,024-entry
 callback-attempt history rejects recent failed and concurrent replays before
 token exchange, evicting the oldest attempt when full. At most 16 browser

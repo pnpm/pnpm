@@ -193,15 +193,51 @@ fn local_protocol(bare: &str, kind: LocalSpecKind, injected: bool) -> &'static s
 }
 
 /// The path a local specifier fetches from, and the specifier the manifest
-/// records for it. A `~` specifier resolves against the home directory and is
-/// recorded verbatim; a relative one is recorded relative to the project.
+/// records for it. A `~` or absolute specifier is recorded verbatim, unless
+/// [`normalize_specifier`] would read that back as another path, as it reads
+/// `link:/./x` as the project's `./x`. Such a specifier is recorded as the
+/// path it resolves to when that form reads back correctly. A relative
+/// specifier is recorded relative to the project.
 fn fetched_and_normalized(spec: &str, project_dir: &Path, protocol: &str) -> (PathBuf, String) {
     let fetched = resolve_normalized_spec(spec, project_dir);
     if strip_tilde_prefix(spec).is_some() || is_absolute_specifier(spec) {
-        return (fetched, format!("{protocol}{spec}"));
+        let verbatim = format!("{protocol}{spec}");
+        let resolved = format!("{protocol}{}", forward_slashes(fetched.display().to_string()));
+        let recorded = if reads_back(&verbatim, spec, project_dir)
+            || !reads_back(&resolved, spec, project_dir)
+        {
+            verbatim
+        } else {
+            resolved
+        };
+        return (fetched, recorded);
     }
     let relative = forward_slashes(relative_path(project_dir, &fetched).display().to_string());
     (fetched, format!("{protocol}{relative}"))
+}
+
+/// The specifier the manifest records for `wanted` when the local resolver
+/// claims it by its path shape alone, such as `../lib`: the path relative to
+/// `project_dir`, under the `link:` protocol for a directory or `file:` for a
+/// tarball or an injected directory. `None` when the path shape does not
+/// claim it.
+///
+/// `None` as well when no such specifier reads back as the path `wanted`
+/// names, such as an absolute path whose first component opens with `.`.
+#[must_use]
+pub fn local_path_save_specifier(
+    wanted: &WantedLocalDependency,
+    project_dir: &Path,
+) -> Option<String> {
+    let spec = parse_local_path(wanted, project_dir, project_dir, ParseOptions::default())?;
+    reads_back(&spec.normalized_bare_specifier, &wanted.bare_specifier, project_dir)
+        .then_some(spec.normalized_bare_specifier)
+}
+
+/// Whether `recorded` and `spec` name the same path when the project in
+/// `project_dir` declares them.
+fn reads_back(recorded: &str, spec: &str, project_dir: &Path) -> bool {
+    local_spec_path(recorded, project_dir) == local_spec_path(spec, project_dir)
 }
 
 /// The path a local specifier names when the project in `project_dir`

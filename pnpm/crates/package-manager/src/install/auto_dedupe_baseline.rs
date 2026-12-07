@@ -90,7 +90,7 @@ impl AutoDedupeBaseline {
             .and_then(|()| pnpm_fs::write_atomic(&self.record, digest.as_bytes()));
         if let Err(error) = written {
             tracing::debug!(
-                target: "pacquet::install",
+                target: "pnpm::install",
                 ?error,
                 record = %self.record.display(),
                 "failed to record the autoDedupe baseline",

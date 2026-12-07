@@ -73,11 +73,11 @@ fn an_up_to_date_standalone_install_still_converts() {
         &workspace,
         r#"{"name":"converted","version":"1.0.0","private":true,"workspaces":["packages/*"]}"#,
     );
-    let standalone = run(pacquet_in(&workspace), root.path(), &["install", "--ignore-workspace"]);
+    let standalone = run(pnpm_in(&workspace), root.path(), &["install", "--ignore-workspace"]);
     assert_success(&standalone);
     assert!(!workspace.join("pnpm-workspace.yaml").exists());
 
-    let output = run(pacquet_in(&workspace), root.path(), &["install"]);
+    let output = run(pnpm_in(&workspace), root.path(), &["install"]);
 
     assert_success(&output);
     assert_contains(&stderr(&output), CREATED);
@@ -91,14 +91,14 @@ fn a_workspaces_field_edited_after_conversion_warns_about_the_difference() {
         &workspace,
         r#"{"name":"converted","version":"1.0.0","private":true,"workspaces":["packages/*"]}"#,
     );
-    let first = run(pacquet_in(&workspace), root.path(), &["install", "--lockfile-only"]);
+    let first = run(pnpm_in(&workspace), root.path(), &["install", "--lockfile-only"]);
     assert_success(&first);
     write_manifest(
         &workspace,
         r#"{"name":"converted","version":"1.0.0","private":true,"workspaces":["packages/*","tools/*"]}"#,
     );
 
-    let output = run(pacquet_in(&workspace), root.path(), &["install", "--lockfile-only"]);
+    let output = run(pnpm_in(&workspace), root.path(), &["install", "--lockfile-only"]);
 
     assert_success(&output);
     assert_contains(&stderr(&output), DIFFERS);
@@ -131,11 +131,11 @@ fn a_converted_repository_warns_once_then_stays_quiet() {
         r#"{"name":"converted","version":"1.0.0","private":true,"workspaces":["packages/*"]}"#,
     );
 
-    let first = run(pacquet_in(&workspace), root.path(), &["install", "--lockfile-only"]);
+    let first = run(pnpm_in(&workspace), root.path(), &["install", "--lockfile-only"]);
     assert_success(&first);
     assert_contains(&stderr(&first), CREATED);
 
-    let second = run(pacquet_in(&workspace), root.path(), &["install", "--lockfile-only"]);
+    let second = run(pnpm_in(&workspace), root.path(), &["install", "--lockfile-only"]);
     assert_success(&second);
     assert_quiet(&second);
 }
@@ -148,9 +148,9 @@ fn a_repeat_install_taking_the_up_to_date_path_stays_quiet() {
         r#"{"name":"converted","version":"1.0.0","private":true,"workspaces":["packages/*"]}"#,
     );
 
-    let first = run(pacquet_in(&workspace), root.path(), &["install"]);
+    let first = run(pnpm_in(&workspace), root.path(), &["install"]);
     assert_success(&first);
-    let second = run(pacquet_in(&workspace), root.path(), &["install"]);
+    let second = run(pnpm_in(&workspace), root.path(), &["install"]);
 
     assert_success(&second);
     let printed = format!("{}{}", stdout(&second), stderr(&second));
@@ -333,7 +333,7 @@ fn write_package_lock(workspace: &Path) {
     .expect("write package-lock.json");
 }
 
-fn pacquet_in(workspace: &Path) -> Command {
+fn pnpm_in(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)

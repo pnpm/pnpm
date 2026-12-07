@@ -58,7 +58,7 @@ pub(crate) struct DedicatedCaches {
     pub(crate) installed_states: Option<Arc<std::sync::Mutex<DedicatedWorkspaceStates>>>,
 }
 
-/// Application state when running `pacquet run` or `pacquet install`.
+/// Application state when running `pnpm run` or `pnpm install`.
 pub struct State {
     /// Shared cache that stores downloaded tarballs. Held behind
     /// [`Arc`] so the resolve-time prefetch

@@ -12,7 +12,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -36,7 +36,7 @@ fn profile_get_unauthorized_when_no_token() {
     let auth_file = empty_auth_file(root.path());
 
     // Keeps the developer's own `auth.ini` from logging the command in.
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("XDG_CONFIG_HOME", root.path().join("xdg-config"))
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
@@ -81,7 +81,7 @@ fn profile_get_renders_table_format() {
         .with_body(profile_data.to_string())
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("--registry")
@@ -122,7 +122,7 @@ fn profile_get_specific_property() {
         .with_body(profile_data.to_string())
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("--registry")
@@ -159,7 +159,7 @@ fn profile_get_json() {
         .with_body(profile_data.to_string())
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("--registry")
@@ -205,7 +205,7 @@ fn profile_set_property() {
         .with_body(json!({ "fullname": "New Name" }).to_string())
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("--registry")
@@ -239,7 +239,7 @@ fn profile_disable_2fa_when_not_enabled() {
         .with_body(json!({ "name": "testuser", "tfa": null }).to_string())
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(&auth_file)
         .with_arg("--registry")

@@ -6,7 +6,7 @@ use super::{
     assert_success,
     audit_mock,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     saved_ignored_ghsas,
     set_minimum_release_age,
     stderr,
@@ -334,7 +334,7 @@ fn audit_fix_override_writes_age_exclude_when_patched_version_is_within_the_wind
         "minimumReleaseAge: 10000000\nminimumReleaseAgeExclude: [existing@1.0.0]\n",
     );
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "--no-add-release-age-exclusions"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "--no-add-release-age-exclusions"])
         .output()
         .expect("run audit without adding age exclusions");
     assert_success(&output);
@@ -814,7 +814,12 @@ fn audit_ignore_writes_ghsa_to_audit_ignore() {
         .expect("run pacquet audit --ignore");
 
     assert_success(&output);
-    assert_eq!(stdout(&output), "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n");
+    assert_eq!(
+        stdout(&output),
+        "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n\
+         All found vulnerabilities were already reviewed and decided to be ignored\n\
+         1 ignored: 1 high\n",
+    );
     let manifest =
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
@@ -880,7 +885,12 @@ fn audit_ignore_unfixable_ignores_advisories_whose_inferred_fix_was_never_publis
         .expect("run pacquet audit --ignore-unfixable");
 
     assert_success(&output);
-    assert_eq!(stdout(&output), "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n");
+    assert_eq!(
+        stdout(&output),
+        "1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n\
+         All found vulnerabilities were already reviewed and decided to be ignored\n\
+         1 ignored: 1 high\n",
+    );
     assert_eq!(saved_ignored_ghsas(&workspace), vec!["GHSA-test-1111-2222".to_string()]);
     mock.assert();
     packument_mock.assert();
@@ -917,8 +927,8 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
 
 /// Run `pnpm audit <args>` against a registry serving one unfixable high
 /// advisory (`GHSA-test-1111-2222`) and one fixable low advisory
-/// (`GHSA-test-3333-4444`), returning the exit code.
-fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
+/// (`GHSA-test-3333-4444`).
+fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -946,7 +956,39 @@ fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) ->
         .expect("run pacquet audit");
 
     mock.assert();
-    output.status.code()
+    output
+}
+
+fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
+    audit_with_mixed_advisories(workspace_yaml, args).status.code()
+}
+
+#[test]
+fn audit_ignore_unfixable_reports_the_vulnerabilities_that_remain() {
+    let output = audit_with_mixed_advisories("", &["--ignore-unfixable"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let out = stdout(&output);
+    assert!(out.starts_with("1 new vulnerabilities were ignored:\nGHSA-test-1111-2222\n"), "{out}");
+    assert!(out.contains("fixable") && out.contains("moderate-pkg"), "{out}");
+    assert!(!out.contains("unfixable"), "the ignored advisory must not be reported:\n{out}");
+    assert!(out.contains("1 vulnerabilities found") && out.contains("1 ignored: 1 high"), "{out}");
+}
+
+#[test]
+fn audit_ignore_with_json_prints_the_remaining_report_as_json() {
+    let output = audit_with_mixed_advisories("", &["--ignore", "GHSA-test-1111-2222", "--json"]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let report: serde_json::Value =
+        serde_json::from_str(&stdout(&output)).expect("stdout should be the JSON report");
+    let advisories = report["advisories"].as_object().expect("advisories object");
+    assert_eq!(advisories.keys().collect::<Vec<_>>(), ["402"]);
+    assert!(
+        stderr(&output).contains("1 new vulnerabilities were ignored:\nGHSA-test-1111-2222"),
+        "{}",
+        stderr(&output),
+    );
 }
 
 #[test]
@@ -1021,7 +1063,7 @@ fn audit_fix_update_moves_to_a_non_vulnerable_version() {
 
     // Install against the pnpr fixture registry (the default registry the
     // harness wrote). The highest in-range version, 2.0.1, is installed.
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     assert!(
         workspace
             .join("node_modules/.pnpm")
@@ -1058,7 +1100,7 @@ fn audit_fix_update_moves_to_a_non_vulnerable_version() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 
@@ -1103,7 +1145,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let age =
         u64::try_from((jiff::Timestamp::now().as_second() - cutoff.as_second()) / 60).unwrap();
     set_minimum_release_age(&workspace, age);
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
 
     let mut audit_registry = mockito::Server::new();
     let mock = audit_mock(
@@ -1133,7 +1175,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let manifest = fs::read_to_string(&manifest_path).expect("read workspace manifest");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let output =
-        pacquet_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
+        pnpm_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
             .output()
             .expect("run audit without adding age exclusions");
     assert_eq!(output.status.code(), Some(1), "{}", stdout(&output));
@@ -1147,7 +1189,7 @@ fn audit_fix_update_skips_adding_release_age_exclusions() {
     let non_strict_manifest = format!("{manifest}\nminimumReleaseAgeStrict: false\n");
     fs::write(&manifest_path, &non_strict_manifest).expect("disable strict release age");
     let output =
-        pacquet_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
+        pnpm_cmd(&workspace, ["audit", "--fix", "update", "--no-add-release-age-exclusions"])
             .output()
             .expect("run audit without adding age exclusions in non-strict mode");
     assert_success(&output);
@@ -1177,7 +1219,7 @@ fn audit_fix_update_keeps_going_when_no_version_in_range_is_safe() {
         ),
     )
     .expect("write package.json");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     assert!(
         workspace
             .join("node_modules/.pnpm")
@@ -1215,7 +1257,7 @@ fn audit_fix_update_keeps_going_when_no_version_in_range_is_safe() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 
@@ -1260,7 +1302,7 @@ fn audit_fix_update_skips_age_exclude_when_patched_version_is_unpublished() {
         ),
     )
     .expect("write package.json");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     set_minimum_release_age(&workspace, 1440);
 
     let mut audit_registry = mockito::Server::new();
@@ -1287,7 +1329,7 @@ fn audit_fix_update_skips_age_exclude_when_patched_version_is_unpublished() {
     )
     .expect("rewrite .npmrc");
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
 

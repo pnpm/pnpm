@@ -76,7 +76,7 @@ pub(super) async fn build_lockfile_phase<'a, Reporter: self::Reporter + 'static>
     )
     .await?;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "build_fresh_lockfile",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",

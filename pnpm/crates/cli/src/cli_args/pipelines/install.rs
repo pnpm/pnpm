@@ -54,7 +54,7 @@ pub(crate) fn ensure_project_manifest(
     Err(NoPkgManifest { dir: dir.to_path_buf() })
 }
 
-/// The reporter-generic body of `pacquet install`: it threads one `Reporter`
+/// The reporter-generic body of `pnpm install`: it threads one `Reporter`
 /// type through config-dependency sync, the `updateConfig` hooks, and the
 /// install itself.
 pub(crate) struct InstallPipeline {
@@ -81,7 +81,7 @@ impl InstallPipeline {
             root_config,
             (self.frozen_lockfile, RuntimePolicy::Config(self.args.materialization.no_runtime)),
         )
-        .instrument(tracing::debug_span!(target: "pacquet::install", "prepare_config"))
+        .instrument(tracing::debug_span!(target: "pnpm::install", "prepare_config"))
         .await?;
         if self.args.finished_from_records_after_config(&self.prefix, self.cfg, Reporter::emit) {
             return Ok(self.cfg);
@@ -126,8 +126,8 @@ impl InstallPipeline {
         &self,
         certain_full_install: bool,
     ) -> miette::Result<InstallFamily> {
-        let _span = tracing::debug_span!(target: "pacquet::install", "discover_workspace_projects")
-            .entered();
+        let _span =
+            tracing::debug_span!(target: "pnpm::install", "discover_workspace_projects").entered();
         select_install_family::<Reporter>(
             self.cfg,
             &self.prefix,
@@ -145,7 +145,7 @@ impl InstallPipeline {
     ) -> miette::Result<&'static Config> {
         let http_client = {
             let _span =
-                tracing::debug_span!(target: "pacquet::install", "build_http_client").entered();
+                tracing::debug_span!(target: "pnpm::install", "build_http_client").entered();
             State::new_http_client(self.cfg).wrap_err("initialize the install network")?
         };
         if !ecosystem_install::is_enabled(self.cfg) {

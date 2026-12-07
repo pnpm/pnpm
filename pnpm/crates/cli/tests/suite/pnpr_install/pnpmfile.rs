@@ -7,7 +7,7 @@ use super::{
     configure_pnpr_auth,
     configure_workspace,
     fs,
-    pacquet_at,
+    pnpm_at,
     read_workspace_lockfile,
     start_pnpr,
     workspace_has_link,
@@ -36,7 +36,7 @@ fn workspace_install_via_pnpr_records_the_pnpmfile_checksum() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -46,7 +46,7 @@ fn workspace_install_via_pnpr_records_the_pnpmfile_checksum() {
     assert!(lockfile.pnpmfile_checksum.is_some(), "the lockfile records no pnpmfileChecksum");
     assert_eq!(workspace_importer_version(&lockfile, "packages/app", WORKSPACE_HELLO), "1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -75,7 +75,7 @@ fn workspace_install_via_pnpr_applies_the_read_package_hook() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -116,7 +116,7 @@ fn frozen_lockfile_only_install_via_pnpr_rejects_a_changed_pnpmfile() {
         .expect("write pnpmfile");
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()
@@ -126,7 +126,7 @@ fn frozen_lockfile_only_install_via_pnpr_rejects_a_changed_pnpmfile() {
     fs::write(&pnpmfile, "module.exports = { hooks: { filterLog: () => true } } // changed")
         .expect("change pnpmfile");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--frozen-lockfile", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()
@@ -153,7 +153,7 @@ fn workspace_install_via_pnpr_runs_the_pre_resolution_hook_locally() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -196,13 +196,13 @@ fn local_pnpr_frozen_install_rejects_exotic_subdep_added_by_pre_resolution_hook(
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()
         .success();
 
-    let failed = pacquet_at(&workspace)
+    let failed = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("INJECT_EXOTIC", "1")
         .with_args(["install", "--frozen-lockfile", "--pnpr-server", &pnpr_url])
@@ -238,7 +238,7 @@ fn pnpr_merge_git_branch_lockfiles_does_not_trust_cached_base_lockfile_stats() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .with_arg("--cache-dir")
@@ -286,7 +286,7 @@ fn pnpr_merge_git_branch_lockfiles_does_not_trust_cached_base_lockfile_stats() {
     let base_meta_after = fs::metadata(workspace.join("pnpm-lock.yaml")).expect("stat base after");
     assert_eq!(base_meta_before.len(), base_meta_after.len());
 
-    let failed = pacquet_at(&workspace)
+    let failed = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .with_arg("--cache-dir")
@@ -330,7 +330,7 @@ fn pnpr_detached_head_branch_candidate_does_not_trust_cached_shared_lockfile() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .with_arg("--cache-dir")
@@ -379,7 +379,7 @@ fn pnpr_detached_head_branch_candidate_does_not_trust_cached_shared_lockfile() {
     .expect("enable gitBranchLockfile");
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    let failed = pacquet_at(&workspace)
+    let failed = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .with_arg("--cache-dir")

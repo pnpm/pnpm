@@ -202,7 +202,7 @@ fn store_dir_override_resolves_from_workspace_root() {
     }
 
     let temp_dir = std::env::temp_dir();
-    let workspace_dir = temp_dir.join("pacquet-store-dir-workspace");
+    let workspace_dir = temp_dir.join("pnpm-store-dir-workspace");
     let package_dir = workspace_dir.join("packages/app");
     let mut config = Config { workspace_dir: Some(workspace_dir.clone()), ..Config::default() };
 
@@ -222,7 +222,7 @@ fn store_dir_override_expands_quoted_home_path() {
 
     impl GetHomeDir for FakeHome {
         fn home_dir() -> Option<PathBuf> {
-            Some(std::env::temp_dir().join("pacquet-store-dir-home"))
+            Some(std::env::temp_dir().join("pnpm-store-dir-home"))
         }
     }
 
@@ -254,7 +254,7 @@ fn store_dir_override_expands_quoted_home_path() {
 
     assert_eq!(
         config.store_dir.root(),
-        std::env::temp_dir().join("pacquet-store-dir-home/quoted-store").join(STORE_VERSION),
+        std::env::temp_dir().join("pnpm-store-dir-home/quoted-store").join(STORE_VERSION),
     );
     assert_eq!(
         config.explicit_settings.get("storeDir"),

@@ -10,11 +10,13 @@ use pnpm_graph_hasher::{
 use pnpm_lockfile::{
     BinaryArchive,
     BinaryResolution,
+    ByteOrder,
     LockfileResolution,
     PackageKey,
     PlatformSelector,
     Prefix,
     select_platform_variant,
+    selector_cpu,
 };
 use pnpm_package_is_installable::{
     SupportedArchitectures,
@@ -89,7 +91,12 @@ pub fn host_platform_selector() -> PlatformSelector {
         "unknown" => None,
         other => Some(other.to_string()),
     };
-    PlatformSelector { os: host_platform().to_string(), cpu: host_arch().to_string(), libc }
+    let byte_order = ByteOrder::of_target_arch(pnpm_detect_libc::host_target_arch());
+    PlatformSelector {
+        os: host_platform().to_string(),
+        cpu: selector_cpu(host_platform(), host_arch(), byte_order).to_string(),
+        libc,
+    }
 }
 /// Resolve the runtime archive selector from `supportedArchitectures`.
 ///
@@ -129,11 +136,7 @@ pub(super) fn runtime_platform_of(
     let mut first = None;
     for platform in platforms {
         let SupportedPlatform::Named(named) = platform else { return host };
-        let selector = PlatformSelector {
-            os: named.os().to_string(),
-            cpu: named.cpu().to_string(),
-            libc: named.libc().map(str::to_string),
-        };
+        let selector = pnpm_config::Config::platform_selector(named);
         if selector == host {
             return host;
         }

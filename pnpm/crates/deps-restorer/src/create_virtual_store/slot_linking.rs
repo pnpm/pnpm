@@ -183,7 +183,7 @@ pub(super) fn link_slots_parallel<Reporter: self::Reporter>(
         || groups.par_iter().try_for_each(|group| link_slot_group::<Reporter>(group, &opts));
     crate::block_in_place_if_multi_thread(|| crate::link_pool::in_link_pool(link_work))?;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "link_slots",
         batch = opts.batch,
         slots = opts.slots.len(),

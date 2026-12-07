@@ -469,17 +469,12 @@ jobs:
         timeout-minutes: 1
         continue-on-error: true
 
-      - name: Install hyperfine
+      - name: Install hyperfine and just
         uses: $/.github/actions/dev-tools
 
       # Every comparison also counts each install's syscalls under strace.
       - name: Install strace
         run: sudo apt-get update && sudo apt-get install --yes strace
-
-      - name: Install just
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
-        with:
-          tool: just
 
       - name: Prepare benchmark targets
         shell: bash

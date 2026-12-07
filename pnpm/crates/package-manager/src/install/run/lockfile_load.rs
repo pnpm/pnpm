@@ -145,7 +145,7 @@ pub(super) fn start_lockfile_load<'a, Reporter: self::Reporter>(
         (&workspace.dirs.workspace_root, &workspace.prefix),
     )?;
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "load_wanted_lockfile",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",
@@ -191,7 +191,7 @@ pub(super) async fn join_current_lockfile_load<Reporter: self::Reporter>(
         prefix,
     );
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "load_current_lockfile",
         elapsed_ms = phase_start.elapsed().as_millis() as u64,
         "phase complete",

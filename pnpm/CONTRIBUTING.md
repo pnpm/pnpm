@@ -58,7 +58,6 @@ You can run the same check locally with `just dylint`. It requires `cargo-dylint
 Install these first:
 
 - [`rustup`](https://rustup.rs)
-- [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall)
 - [`just`](https://just.systems)
 - Node.js
 - [`pnpm`](https://pnpm.io)
@@ -74,7 +73,7 @@ Install the project's task tools and the git pre-push hook:
 just init
 ```
 
-`just init` runs `pnpm install:tools` for the tools in [`.config/tools`](../.config/tools/package.json), invokes `cargo-binstall` to install `cargo-nextest`, `cargo-watch`, `cargo-insta`, `taplo-cli`, `wasm-pack`, and `cargo-llvm-cov`, then installs `cargo-fixit@0.1.15` from source with `cargo install ... --locked` and `cargo-dylint` and `dylint-link` with `pnpm add -g` (with `cargo install` on Windows). `cargo-fixit` backs the `just fix` task. It also installs the [pinned formatter](../CONTRIBUTING.md#rust-formatting). The repo-wide `pnpm install` wires up the git hooks in `.config/githooks/` (via `core.hooksPath`): the `pre-commit` hook formats the Rust files being committed and the `pre-push` hook runs `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks.
+`just init` runs `pnpm install:tools` for the tools in [`.config/tools`](../.config/tools/package.json), such as `cargo-nextest`, `cargo-insta`, and `taplo`, then installs `cargo-fixit`, `cargo-dylint`, and `dylint-link` with `pnpm add -g`. `cargo-fixit` backs the `just fix` task. It also installs the [pinned formatter](../CONTRIBUTING.md#rust-formatting). The repo-wide `pnpm install` wires up the git hooks in `.config/githooks/` (via `core.hooksPath`): the `pre-commit` hook formats the Rust files being committed and the `pre-push` hook runs `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks.
 
 Install the test dependencies:
 
@@ -150,13 +149,13 @@ TRACE=pnpm_tarball just cli add fastify
 ```
 
 An install that reports "Already up to date" slowly, or runs in full when
-nothing changed, explains itself under the `pacquet::install` target: why the
+nothing changed, explains itself under the `pnpm::install` target: why the
 repeat-install fast path was not taken, and how long loading the config,
 discovering the workspace projects, the up-to-date check, and the store
 registration took.
 
 ```sh
-TRACE='pacquet::install=debug' just cli install
+TRACE='pnpm::install=debug' just cli install
 ```
 
 ## Testing

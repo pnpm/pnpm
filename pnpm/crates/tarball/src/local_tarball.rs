@@ -184,54 +184,6 @@ pub(crate) fn is_unc_like_file_payload(path: &str) -> bool {
         || (path.starts_with("//") && !path.starts_with("///"))
 }
 
-/// Read `relative_path` out of extracted CAS paths and return the
-/// bundled-manifest subset. Missing or unparsable JSON is `None` so
-/// the caller can degrade rather than fail the resolve.
-pub async fn read_cas_package_json(
-    cas_paths: &pnpm_fs::CasPaths,
-    relative_path: &str,
-) -> Result<Option<serde_json::Value>, TarballError> {
-    let Some(cas_path) = cas_paths.get(relative_path) else { return Ok(None) };
-    let file_size = tokio::fs::metadata(cas_path).await
-        .map_err(|source| TarballError::ReadLocalTarball { path: cas_path.path.clone(), source })?
-        .len();
-    if file_size > MAX_UNTRUSTED_PREALLOC_BYTES as u64 {
-        return Err(oversized_manifest_error(file_size));
-    }
-    let bytes = tokio::fs::read(cas_path).await
-        .map_err(|source| TarballError::ReadLocalTarball { path: cas_path.path.clone(), source })?;
-    match parse_manifest_bytes(&bytes) {
-        Ok(parsed) => Ok(normalize_bundled_manifest(&parsed)),
-        Err(error) => {
-            tracing::debug!(
-                ?error,
-                relative_path,
-                "package.json in extracted archive failed to parse as JSON; bundled manifest cleared",
-            );
-            Ok(None)
-        }
-    }
-}
-
-/// Read `<subdir>/package.json` out of a freshly extracted archive.
-///
-/// Extraction only stashes the *root* `package.json` on the
-/// [`pnpm_store_dir::PackageFilesIndex`], so a package living in a subdirectory of the
-/// archive has to be read back from the CAS. Returns `None` when the
-/// subdirectory has no `package.json`, matching the root path's
-/// best-effort contract, the caller degrades rather than failing the
-/// resolve.
-pub async fn read_subdir_manifest(
-    cas_paths: &pnpm_fs::CasPaths,
-    subdir: &str,
-) -> Result<Option<serde_json::Value>, TarballError> {
-    // `cas_paths` is keyed by the archive-relative path left after the
-    // top-level prefix strip; the resolution's `path` keeps the leading
-    // slash it was written with (`#path:/packages/foo`).
-    let key = format!("{}/package.json", subdir.trim_matches('/'));
-    read_cas_package_json(cas_paths, &key).await
-}
-
 /// Outcome of [`read_local_tarball_metadata`]: the sha512 integrity
 /// computed from the tarball's bytes and the bundled manifest read from
 /// its root `package.json`.

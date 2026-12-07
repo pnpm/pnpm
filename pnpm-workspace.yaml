@@ -46,6 +46,10 @@ include:
 
 # Native workspace release management (consumed by `pnpm change` / `pnpm version -r`).
 versioning:
+  publishedPrivatePackages:
+    - pnpm
+    - '@pnpm/napi'
+    - '@pnpm/pnpr'
   # Groups that always release together at one shared version:
   #   - the Rust CLI wrapper and its NAPI addon;
   #   - the pnpr wrapper and the web UI it serves.

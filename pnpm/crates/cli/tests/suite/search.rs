@@ -1,4 +1,4 @@
-//! Tests for `pacquet search`.
+//! Tests for `pnpm search`.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -14,7 +14,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -33,7 +33,7 @@ fn run_search(
     fs::write(workspace.join("pnpm-workspace.yaml"), "fetchRetries: 0\nfetchRetryMintimeout: 0\n")
         .expect("write project pnpm-workspace.yaml");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("--npmrc-auth-file")
         .with_arg(auth_file)
         .with_arg("search")

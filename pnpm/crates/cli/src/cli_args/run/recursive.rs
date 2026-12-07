@@ -1,4 +1,4 @@
-//! Recursive `pacquet run`, run a package script across the
+//! Recursive `pnpm run`, run a package script across the
 //! `--filter`-selected workspace projects, scheduled over the task graph.
 //!
 //! `config.filter` / `config.filter_prod` (`--filter` / `--filter-prod`,

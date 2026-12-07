@@ -6,7 +6,7 @@ use super::{
     assert_failure,
     assert_success,
     fs,
-    pacquet_cmd,
+    pnpm_cmd,
     signatures::{
         keys_mock,
         packument_body,
@@ -81,7 +81,7 @@ fn audit_reports_vulnerabilities_after_installing_tarball_file_git_and_named_reg
     )
     .expect("write package.json");
 
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     tarball_mock.assert();
 
     let bulk_response = format!(
@@ -126,8 +126,7 @@ fn audit_reports_vulnerabilities_after_installing_tarball_file_git_and_named_reg
         .with_body(bulk_response)
         .create();
 
-    let output =
-        pacquet_cmd(&workspace, ["audit", "--json"]).output().expect("run pnpm audit --json");
+    let output = pnpm_cmd(&workspace, ["audit", "--json"]).output().expect("run pnpm audit --json");
     let out = stdout(&output);
     assert_eq!(output.status.code(), Some(1), "stdout:\n{out}");
 
@@ -174,9 +173,9 @@ fn audit_fix_update_re_resolves_vulnerable_named_registry_dependency() {
         .expect("write package.json");
     };
     write_pkg("work:2.0.0");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
     write_pkg("work:^2.0.0");
-    pacquet_cmd(&workspace, ["install"]).assert().success();
+    pnpm_cmd(&workspace, ["install"]).assert().success();
 
     let lockfile_before =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile before fix");
@@ -200,7 +199,7 @@ fn audit_fix_update_re_resolves_vulnerable_named_registry_dependency() {
         ))
         .create();
 
-    let output = pacquet_cmd(&workspace, ["audit", "--fix", "update"])
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
         .output()
         .expect("run audit --fix update");
     let out = stdout(&output);
@@ -541,10 +540,10 @@ fn audit_signatures_ties_tar_integrity_for_named_registry_packages() {
     )
     .expect("write package.json");
 
-    pacquet_cmd(&workspace, ["install", "--lockfile-only"]).assert().success();
+    pnpm_cmd(&workspace, ["install", "--lockfile-only"]).assert().success();
     fs::remove_dir_all(&store_dir).expect("clear store dir to force download_tie first");
 
-    let cold = pacquet_cmd(&workspace, ["audit", "signatures", "--json"])
+    let cold = pnpm_cmd(&workspace, ["audit", "signatures", "--json"])
         .output()
         .expect("run cold audit signatures");
     assert_success(&cold);
@@ -553,7 +552,7 @@ fn audit_signatures_ties_tar_integrity_for_named_registry_packages() {
 
     // Second run hits the store row `download_tie` wrote under `tar-work@work:1.0.0`
     // without downloading the archive again.
-    let warm = pacquet_cmd(&workspace, ["audit", "signatures", "--json"])
+    let warm = pnpm_cmd(&workspace, ["audit", "signatures", "--json"])
         .output()
         .expect("run warm audit signatures");
     assert_success(&warm);

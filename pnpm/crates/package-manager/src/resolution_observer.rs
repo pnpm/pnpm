@@ -86,7 +86,7 @@ pub trait ResolutionObserver: Send + Sync {
     }
 
     /// Extra `minimumReleaseAgeExclude` specs to merge into the resolve's
-    /// maturity-cutoff exclusions for this run. `pacquet audit --fix update`
+    /// maturity-cutoff exclusions for this run. `pnpm audit --fix update`
     /// returns the patched versions here so the resolver may install them
     /// even when `minimumReleaseAge` would otherwise block a fresh release.
     /// `None`/empty leaves the config value untouched.

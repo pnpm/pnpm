@@ -16,9 +16,9 @@ use pnpm_resolving_jsr_specifier_parser::{
 };
 use pnpm_workspace_spec::WorkspaceSpec;
 
-/// A `pacquet add` argument that spells its package name *inside* a
+/// A `pnpm add` argument that spells its package name *inside* a
 /// dependency protocol, so the manifest key cannot be read off the front of
-/// the argument: `pacquet add jsr:@scope/pkg` keys on `@scope/pkg`, not on
+/// the argument: `pnpm add jsr:@scope/pkg` keys on `@scope/pkg`, not on
 /// `jsr:`.
 ///
 /// `catalog:` has no variant. The text after it names a catalog, not a
@@ -86,7 +86,7 @@ pub(super) fn protocol_package_name(name: &str, selector: &str) -> Result<String
     Ok(name.to_string())
 }
 /// The `jsr:` specifier to save for `spec`, with the version the install
-/// will lock pinned into it: `pacquet add jsr:@scope/pkg` records
+/// will lock pinned into it: `pnpm add jsr:@scope/pkg` records
 /// `jsr:^1.2.3` and `jsr:@scope/pkg@0.1` records `jsr:~0.1.0`.
 ///
 /// JSR ships every package on npm under the `@jsr` scope, so the version is

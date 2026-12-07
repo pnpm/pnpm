@@ -75,7 +75,7 @@ fn wait_past_whole_second_rounding(workspace: &Path) {
 /// one takes that write, so the state is settled and its records trusted.
 pub(crate) fn trust_recorded_stats(workspace: &Path, registry: &str) {
     wait_past_whole_second_rounding(workspace);
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
         .with_arg("install")
         .assert()
@@ -84,9 +84,9 @@ pub(crate) fn trust_recorded_stats(workspace: &Path, registry: &str) {
 
 /// `pnpm install` with the fast path's trace, returning its output.
 pub(crate) fn traced_install(workspace: &Path, registry: &str) -> String {
-    let output = pacquet_in(workspace)
+    let output = pnpm_in(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
-        .with_env("TRACE", "pacquet::install=debug")
+        .with_env("TRACE", "pnpm::install=debug")
         .with_arg("install")
         .assert()
         .success()
@@ -335,7 +335,7 @@ fn the_run_gate_leaves_missing_records_to_the_install() {
     trust_recorded_stats(&workspace, mock_instance.url());
     remove_manifest_records(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["run", "noop"])
         .assert()
@@ -374,9 +374,9 @@ const LIST_PROJECTS_SPAN: &str = "list_workspace_projects";
 
 /// `pnpm run noop` with the gate's trace and the listing span.
 fn traced_run(workspace: &Path, registry: &str) -> std::process::Output {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
-        .with_env("TRACE", "pacquet::run=debug,pacquet::install=debug")
+        .with_env("TRACE", "pnpm::run=debug,pnpm::install=debug")
         .with_args(["run", "noop"])
         .output()
         .expect("run pnpm run")
@@ -554,7 +554,7 @@ fn a_filtered_install_with_a_pnpmfile_still_fails_on_no_match() {
         .success();
     trust_recorded_stats(&workspace, mock_instance.url());
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--filter", "no-such-project", "--fail-if-no-match"])
         .assert()
@@ -582,9 +582,9 @@ fn a_ci_install_with_a_pnpmfile_is_not_decided_from_the_records() {
         .success();
     trust_recorded_stats(&workspace, mock_instance.url());
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
-        .with_env("TRACE", "pacquet::install=debug")
+        .with_env("TRACE", "pnpm::install=debug")
         .with_env("CI", "true")
         // The test runner pins the `ci` setting off.
         .with_env("PNPM_CONFIG_CI", "true")
@@ -621,8 +621,7 @@ fn a_malformed_declaration_is_left_to_the_install() {
     )
     .expect("write .pnpmfile.cjs");
     let install = |repair: bool| {
-        let mut command =
-            pacquet_in(&workspace).with_env("PNPM_CONFIG_REGISTRY", mock_instance.url());
+        let mut command = pnpm_in(&workspace).with_env("PNPM_CONFIG_REGISTRY", mock_instance.url());
         if repair {
             command = command.with_env("REPAIR", "1");
         }
@@ -651,7 +650,7 @@ fn an_install_with_workspace_package_patterns_finds_a_new_project() {
     write_workspace(&workspace);
     fs::create_dir_all(workspace.join("extra")).expect("create extra");
     let install = || {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(["--workspace-packages", "packages/*", "--workspace-packages", "extra/*"])
             .with_arg("install")
@@ -764,9 +763,9 @@ fn a_trust_lockfile_flag_that_overrides_the_setting_runs_the_install() {
         .success();
     trust_recorded_stats(&workspace, mock_instance.url());
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
-        .with_env("TRACE", "pacquet::install=debug")
+        .with_env("TRACE", "pnpm::install=debug")
         .with_args(["install", "--no-trust-lockfile"])
         .output()
         .expect("run pnpm install");
@@ -966,7 +965,7 @@ fn a_workspace_with_project_lockfiles_verifies_patches_after_a_project_is_remove
     trust_recorded_stats(&workspace, mock_instance.url());
     fs::remove_dir_all(workspace.join("packages/patched")).expect("remove packages/patched");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_arg("install")
         .output()
@@ -996,7 +995,7 @@ fn write_gated_workspace_with_project_lockfiles(workspace: &Path) {
 }
 
 fn recursive_exec(workspace: &Path, registry: &str) -> std::process::Output {
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry)
         .with_args(["-r", "exec", "node", "-e", "0"])
         .output()

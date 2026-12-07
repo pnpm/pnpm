@@ -455,6 +455,8 @@ fn broken_modules_event_matches_pnpm_wire_shape() {
 fn stage_phases_serialize_in_pnpm_form() {
     let cases = [
         (Stage::ResolutionStarted, "resolution_started"),
+        (Stage::PeerResolutionStarted, "peer_resolution_started"),
+        (Stage::PeerResolutionDone, "peer_resolution_done"),
         (Stage::ResolutionDone, "resolution_done"),
         (Stage::ImportingStarted, "importing_started"),
         (Stage::ImportingDone, "importing_done"),

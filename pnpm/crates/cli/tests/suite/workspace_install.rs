@@ -1,4 +1,4 @@
-//! Multi-importer fresh-resolve coverage for `pacquet install` in a
+//! Multi-importer fresh-resolve coverage for `pnpm install` in a
 //! `pnpm-workspace.yaml` monorepo.
 //!
 //! Regression test for issue
@@ -34,7 +34,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -97,7 +97,7 @@ fn three_project_workspace(
 }
 
 fn assert_frozen_outdated(workspace: &Path) {
-    let output = pacquet_at(workspace)
+    let output = pnpm_at(workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
         .expect("run frozen install");
@@ -127,7 +127,7 @@ fn workspace_links_above_root_resolve() {
 fn assert_workspace_links_above_root_resolve(workspace_depth: &str, node_linker: &str) {
     use _utils::{
         ManifestDeps,
-        pacquet_in,
+        pnpm_in,
         write_project_manifest,
     };
 
@@ -158,7 +158,7 @@ fn assert_workspace_links_above_root_resolve(workspace_depth: &str, node_linker:
 
     for args in [vec!["install"], vec!["install", "--frozen-lockfile"], vec!["install", "--force"]]
     {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(args)
             .assert()
             .success();
@@ -208,7 +208,7 @@ fn normalized_workspace_patterns_select_install_list_and_script_projects() {
         .unwrap();
     }
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--ignore-scripts"])
         .assert()
         .success();
@@ -222,7 +222,7 @@ fn normalized_workspace_patterns_select_install_list_and_script_projects() {
     assert!(lockfile.importers.contains_key("pkg-a"));
     assert!(!lockfile.importers.contains_key("pkg-b"));
 
-    let output = pacquet_at(workspace)
+    let output = pnpm_at(workspace)
         .with_args(["ls", "-r", "--depth", "-1", "--json"])
         .output()
         .unwrap();
@@ -235,7 +235,7 @@ fn normalized_workspace_patterns_select_install_list_and_script_projects() {
     names.sort_unstable();
     assert_eq!(names, vec!["pkg-a", "root"]);
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["-r", "run", "probe"])
         .assert()
         .success();
@@ -298,7 +298,7 @@ fn recursive_install_false_selects_the_current_project_and_its_dependencies() {
         fs::write(project.join("package.json"), manifest.to_string()).expect("write manifest");
     }
 
-    pacquet_at(&workspace.join("packages/a"))
+    pnpm_at(&workspace.join("packages/a"))
         .with_arg("install")
         .assert()
         .success();
@@ -367,7 +367,7 @@ fn recursive_install_false_with_explicit_recursive_flag_installs_all_projects() 
         fs::write(project.join("package.json"), manifest.to_string()).expect("write manifest");
     }
 
-    pacquet_at(&workspace.join("packages/a"))
+    pnpm_at(&workspace.join("packages/a"))
         .with_args(["install", "-r"])
         .assert()
         .success();
@@ -523,7 +523,7 @@ fn workspace_caret_union_links_the_sibling() {
         );
         let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -531,7 +531,7 @@ fn workspace_caret_union_links_the_sibling() {
             is_symlink_or_junction(&workspace.join("pkg-b/node_modules/pkg-a")).unwrap(),
             "{field}: pkg-a is not linked",
         );
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--frozen-lockfile"])
             .assert()
             .success();
@@ -560,7 +560,7 @@ fn frozen_install_accepts_auto_installed_workspace_peer() {
 
     // Fresh resolve auto-installs the unmet peer into pkg-a's importer
     // `dependencies`.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -582,7 +582,7 @@ fn frozen_install_accepts_auto_installed_workspace_peer() {
     );
 
     // The materialized peer must not read as lockfile drift.
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -614,7 +614,7 @@ fn removal_override_prevents_optional_peer_resolution_from_a_sibling_workspace_p
         );
         fs::write(&workspace_yaml_path, workspace_yaml).expect("write pnpm-workspace.yaml");
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -674,7 +674,7 @@ fn install_optional_peer_user_next_to_sibling(
         .expect("write root package.json");
     }
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -748,7 +748,7 @@ fn optional_peer_is_not_supplied_when_root_hoists_incompatible_peer_in_same_wave
     });
     fs::write(workspace.join("package.json"), root_pkg.to_string())
         .expect("write root package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -792,7 +792,7 @@ fn install_optional_peer_carrier_next_to_sibling(pkg_a_y: &str) -> String {
         }),
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -834,7 +834,7 @@ fn variant_that_left_a_rejected_optional_peer_unbound_does_not_collapse_into_a_s
         }),
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -870,7 +870,7 @@ fn optional_peer_is_not_supplied_when_the_required_peers_it_brings_in_conflict_o
         }),
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -899,7 +899,7 @@ fn install_optional_range_peer_carrier_next_to_sibling(carrier: &str, pkg_a_y: &
         }),
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -943,7 +943,7 @@ fn optional_peer_is_not_supplied_from_the_lockfile_by_a_package_whose_peers_the_
         }),
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -968,7 +968,7 @@ fn optional_peer_is_not_supplied_from_the_lockfile_by_a_package_whose_peers_the_
         .to_string(),
     )
     .expect("write pkg-b/package.json");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1011,7 +1011,7 @@ fn optional_peer_stays_out_of_the_importer_without_auto_install_peers() {
     workspace_yaml.push_str("autoInstallPeers: false\n");
     fs::write(&workspace_yaml_path, workspace_yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1041,7 +1041,7 @@ fn optional_peer_stays_out_of_the_importer_without_auto_install_peers() {
     // unbound.
     assert_eq!(importer_version(&lockfile, "pkg-a", "@pnpm.e2e/abc-optional-peers"), "1.0.0");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1076,7 +1076,7 @@ fn no_peer_is_hoisted_when_auto_install_peers_and_dedupe_peer_dependents_are_off
     workspace_yaml.push_str("autoInstallPeers: false\ndedupePeerDependents: false\n");
     fs::write(&workspace_yaml_path, workspace_yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1091,7 +1091,7 @@ fn no_peer_is_hoisted_when_auto_install_peers_and_dedupe_peer_dependents_are_off
         "optional peer linked into pkg-a with both hoist settings off",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1460,7 +1460,7 @@ fn a_circular_peers_optional_peer_stays_with_the_importer_that_installs_it() {
     workspace_yaml.push_str("autoInstallPeers: false\n");
     fs::write(&workspace_yaml_path, workspace_yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1572,7 +1572,7 @@ fn shared_workspace_lockfile_false_symlinks_workspace_dependencies() {
     )
     .expect("write pkg-b package.json");
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1604,7 +1604,7 @@ fn shared_workspace_lockfile_false_symlinks_workspace_dependencies() {
 
     fs::remove_dir_all(pkg_a_dir.join("node_modules")).expect("rm node_modules");
     fs::remove_file(pkg_a_dir.join("pnpm-lock.yaml")).expect("rm pkg-a pnpm-lock.yaml");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .with_arg("--filter")
         .with_arg("pkg-a")
@@ -1673,7 +1673,7 @@ fn shared_workspace_lockfile_false_installs_dependencies_before_dependents() {
         .expect("write project package.json");
     }
 
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1726,7 +1726,7 @@ fn shared_workspace_lockfile_false_installs_independent_projects_concurrently() 
 
     // One runtime worker: a project blocked in its lifecycle script must not
     // hold the only thread the other project's install can run on.
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_env("TOKIO_WORKER_THREADS", "1")
         .with_arg("install")
         .assert()
@@ -1776,7 +1776,7 @@ fn a_project_under_a_symlinked_directory_links_its_dependencies_from_the_real_di
     std::os::unix::fs::symlink(&external, workspace.join("packages")).expect("symlink packages");
 
     for args in [vec!["install"], vec!["install", "--frozen-lockfile"]] {
-        pacquet_at(workspace)
+        pnpm_at(workspace)
             .with_args(args)
             .assert()
             .success();

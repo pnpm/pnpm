@@ -40,7 +40,7 @@ pub(super) fn link_workspace_in(
             .into_diagnostic()
             .wrap_err_with(|| format!("link cargo package {name}"))?;
         if let Some(warning) = outcome.warning {
-            tracing::warn!(target: "pacquet::cargo", ?warning, "cargo package link warning");
+            tracing::warn!(target: "pnpm::cargo", ?warning, "cargo package link warning");
         }
     }
     Ok(())

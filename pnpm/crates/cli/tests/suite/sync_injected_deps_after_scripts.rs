@@ -6,7 +6,7 @@
 //! the scripts after which those copies are refreshed.
 
 use crate::_utils::{
-    pacquet_in,
+    pnpm_in,
     wait_for_child_output,
 };
 use assert_cmd::prelude::*;
@@ -114,7 +114,7 @@ fn a_listed_script_refreshes_every_injected_copy() {
     let copies = injected_copies(&workspace);
     assert!(!copies.is_empty(), "the install should have injected project-1 somewhere");
 
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["run", "build"])
         .assert()
         .success();
@@ -161,7 +161,7 @@ fn a_listed_script_refreshes_only_the_files_the_manifest_lists() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["run", "build"])
         .assert()
         .success();
@@ -197,7 +197,7 @@ fn an_unlisted_script_leaves_the_injected_copies_alone() {
     let copies = injected_copies(&workspace);
     assert!(!copies.is_empty(), "the install should have injected project-1 somewhere");
 
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["run", "build"])
         .assert()
         .success();
@@ -254,7 +254,7 @@ fn a_listed_script_publishes_injected_edits_before_it_exits() {
     assert!(!copies.is_empty(), "the install should have injected project-1 somewhere");
 
     let mut child = StopChild(Some(
-        pacquet_in(&workspace.join("project-1"))
+        pnpm_in(&workspace.join("project-1"))
             .with_args(["run", "dev"])
             .spawn()
             .expect("spawn the dev script"),
@@ -317,7 +317,7 @@ fn a_copy_no_project_reaches_is_not_recorded_for_the_sync() {
         )
         .expect("write the lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -337,7 +337,7 @@ fn a_copy_no_project_reaches_is_not_recorded_for_the_sync() {
         assert!(workspace.join(target).is_dir(), "the recorded copy {target:?} should exist");
     }
 
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["run", "build"])
         .assert()
         .success();
@@ -465,7 +465,7 @@ fn a_listed_script_removes_the_link_of_a_bin_it_dropped() {
         "the install should have linked the bin somewhere",
     );
 
-    pacquet_in(&workspace.join("project-1"))
+    pnpm_in(&workspace.join("project-1"))
         .with_args(["run", "build"])
         .assert()
         .success();
@@ -558,7 +558,7 @@ fn a_listed_script_syncs_the_copies_of_a_package_that_publishes_from_a_directory
     assert_eq!(fs::read_to_string(copy.join("index.js")).expect("read the copy"), "v1");
 
     fs::write(workspace.join("lib/src.js"), "v2").expect("edit the source");
-    pacquet_in(&workspace.join("lib"))
+    pnpm_in(&workspace.join("lib"))
         .with_args(["run", "build"])
         .assert()
         .success();

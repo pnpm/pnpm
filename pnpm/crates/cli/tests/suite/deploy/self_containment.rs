@@ -7,7 +7,7 @@ use super::{
     dangling_links,
     fs,
     pack_pnpmfile_with_project,
-    pacquet_cmd,
+    pnpm_cmd,
     write_peer_workspace,
     write_project,
     write_reachability_workspace,
@@ -23,14 +23,14 @@ use assert_cmd::assert::OutputAssertExt;
 ///    `pnpm --dir <deploy_dir> install --frozen-lockfile` succeeds with no
 ///    dangling symlinks and `verifyDepsBeforeRun: error` passes again.
 fn assert_deployed_project_is_self_contained(deploy_dir: &Path, npmrc_path: &Path) {
-    pacquet_cmd(deploy_dir)
+    pnpm_cmd(deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .assert()
         .success();
 
     fs::copy(npmrc_path, deploy_dir.join(".npmrc")).unwrap();
     fs::remove_dir_all(deploy_dir.join("node_modules")).unwrap();
-    pacquet_cmd(deploy_dir)
+    pnpm_cmd(deploy_dir)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -40,7 +40,7 @@ fn assert_deployed_project_is_self_contained(deploy_dir: &Path, npmrc_path: &Pat
         "post-deploy frozen install must not leave dangling symlinks: {dangling:#?}",
     );
 
-    pacquet_cmd(deploy_dir)
+    pnpm_cmd(deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .assert()
         .success();
@@ -88,7 +88,7 @@ fn deployed_project_is_self_contained_when_pnpmfile_is_packed_and_source_uses_ho
         .assert()
         .success();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -132,7 +132,7 @@ fn deployed_project_is_self_contained_with_include_resolution_settings() {
         .assert()
         .success();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -182,7 +182,7 @@ fn deployed_project_is_self_contained_when_workspace_deps_use_catalogs_overrides
             .assert()
             .success();
         let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
             .assert()
             .success();
@@ -211,7 +211,7 @@ fn deployed_project_is_self_contained_when_workspace_dep_binds_singleton_peers()
         .assert()
         .success();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -260,7 +260,7 @@ fn deploy_prunes_unused_patched_dependencies_and_remains_self_contained() {
         .assert()
         .success();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -334,7 +334,7 @@ fn deployed_project_preserves_v13_lockfile_format_for_dedupe_check() {
         .assert()
         .success();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -355,12 +355,12 @@ fn deployed_project_preserves_v13_lockfile_format_for_dedupe_check() {
 
     assert_deployed_project_is_self_contained(&deploy_dir, &npmrc_path);
 
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["dedupe", "--check"])
         .assert()
         .success();
 
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["install", "--no-prefer-frozen-lockfile"])
         .assert()
         .success();
@@ -392,7 +392,7 @@ fn deployed_workspace_dependencies_preserve_v13_lockfile_format() {
             .assert()
             .success();
         let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deploy");
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", deploy_dir.to_str().unwrap()])
             .assert()
             .success();
@@ -411,7 +411,7 @@ fn deployed_workspace_dependencies_preserve_v13_lockfile_format() {
 
         assert_deployed_project_is_self_contained(&deploy_dir, &npmrc_path);
 
-        pacquet_cmd(&deploy_dir)
+        pnpm_cmd(&deploy_dir)
             .with_arg("install")
             .assert()
             .success();

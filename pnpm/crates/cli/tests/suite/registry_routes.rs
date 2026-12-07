@@ -5,7 +5,7 @@
 
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
 };
 use assert_cmd::prelude::*;
@@ -85,7 +85,7 @@ fn moving_a_scope_re_resolves_its_plain_keyed_packages_from_the_new_registry() {
         format!(r#"{{ "name": "test-registry-routes", "version": "1.0.0", "dependencies": {{ "{PARENT}": "100.0.0" }} }}"#),
     )
     .expect("write package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -99,7 +99,7 @@ fn moving_a_scope_re_resolves_its_plain_keyed_packages_from_the_new_registry() {
     );
 
     route_scope(&workspace, new.url());
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -130,19 +130,19 @@ fn a_frozen_install_keeps_the_moved_packages_and_the_recorded_routes() {
         format!(r#"{{ "name": "test-registry-routes", "version": "1.0.0", "dependencies": {{ "{PARENT}": "100.0.0" }} }}"#),
     )
     .expect("write package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let written = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
 
     route_scope(&workspace, new.url());
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_CI", "true")
         .with_args(["--config.verify-deps-before-run=error", "exec", "node", "--version"])
         .assert()
@@ -179,13 +179,13 @@ fn a_filtered_install_handles_moved_routes_for_its_selected_project() {
         )
         .unwrap();
     }
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     route_scope(&workspace, new.url());
     let check = |project: &str| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args([
                 "--filter",
                 project,
@@ -197,13 +197,13 @@ fn a_filtered_install_handles_moved_routes_for_its_selected_project() {
             .assert()
     };
     check("first").failure();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "first", "install"])
         .assert()
         .success();
     check("first").success();
     check("second").failure();
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args([
             "--filter",
             "second",

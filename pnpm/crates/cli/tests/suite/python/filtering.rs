@@ -6,7 +6,7 @@ use super::{
     serve_backends,
     wheel,
 };
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use std::{
@@ -57,7 +57,7 @@ async fn a_filter_selects_python_projects_by_the_distribution_they_declare() {
     requirements_project(root.path(), "a", &["alpha"]);
     requirements_project(root.path(), "b", &["beta"]);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "a", "--fail-if-no-match"])
         .assert()
         .success();
@@ -82,7 +82,7 @@ async fn a_recursive_install_without_a_filter_installs_every_python_project() {
     requirements_project(root.path(), "a", &["alpha"]);
     requirements_project(root.path(), "b", &["beta"]);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--recursive"])
         .assert()
         .success();
@@ -101,7 +101,7 @@ async fn a_filter_that_selects_no_project_at_all_ends_the_install() {
     requirements_project(root.path(), "a", &["alpha"]);
 
     assert_no_projects_matched(
-        &mut pacquet_in(root.path())
+        &mut pnpm_in(root.path())
             .with_args(["install", "--filter", "missing", "--fail-if-no-match"]),
     );
     assert!(!installed(root.path(), "a"));
@@ -132,7 +132,7 @@ async fn a_filter_scopes_a_python_project_by_the_npm_project_in_its_directory() 
     )
     .unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "web"])
         .assert()
         .success();
@@ -143,11 +143,11 @@ async fn a_filter_scopes_a_python_project_by_the_npm_project_in_its_directory() 
     // The distribution the project declares does not name that directory:
     // the npm project in it does.
     assert_no_projects_matched(
-        &mut pacquet_in(root.path())
+        &mut pnpm_in(root.path())
             .with_args(["install", "--filter", "webapp", "--fail-if-no-match"]),
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "api"])
         .assert()
         .success();
@@ -171,7 +171,7 @@ async fn a_filtered_install_links_the_workspace_sources_the_selected_project_dec
         "dependencies = ['mylib']\n\n[tool.uv.sources]\nmylib = { workspace = true }\n",
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "app"])
         .assert()
         .success();
@@ -184,7 +184,7 @@ async fn a_filtered_install_links_the_workspace_sources_the_selected_project_dec
         .success()
         .stdout(if cfg!(windows) { "workspace mylib\r\n" } else { "workspace mylib\n" });
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "app..."])
         .assert()
         .success();
@@ -201,7 +201,7 @@ async fn a_filtered_add_writes_the_requirement_to_the_selected_project_only() {
     requirements_project(root.path(), "a", &[]);
     requirements_project(root.path(), "b", &[]);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", "--filter", "a", "pypi:alpha"])
         .assert()
         .success();
@@ -233,7 +233,7 @@ async fn a_production_filter_does_not_follow_a_development_source() {
          [tool.uv.sources]\ntool = { workspace = true }\n",
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter-prod", "app..."])
         .assert()
         .success();
@@ -241,7 +241,7 @@ async fn a_production_filter_does_not_follow_a_development_source() {
     assert!(installed(root.path(), "packages/app"));
     assert!(!installed(root.path(), "packages/tool"), "only a dependency group requires it");
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "app..."])
         .assert()
         .success();
@@ -268,7 +268,7 @@ async fn a_production_filter_follows_a_source_a_backend_may_require() {
     );
     fs::write(root.path().join("packages/app/requirements.txt"), "tool\n").unwrap();
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter-prod", "app..."])
         .assert()
         .success();
@@ -293,7 +293,7 @@ async fn a_recursive_add_leaves_the_workspace_root_alone() {
     .unwrap();
     requirements_project(root.path(), "a", &[]);
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["add", "--recursive", "pypi:alpha"])
         .assert()
         .success();
@@ -329,7 +329,7 @@ async fn a_filter_follows_the_source_a_project_declares_over_its_roots() {
         "dependencies = ['mylib']\n\n[tool.uv.sources]\nmylib = { path = '../mylib' }\n",
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "app..."])
         .assert()
         .success();
@@ -360,7 +360,7 @@ async fn a_filter_does_not_reach_a_project_outside_the_declared_workspace() {
         "dependencies = []\n\n[tool.uv.sources]\nexcluded = { workspace = true }\n",
     );
 
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--filter", "app..."])
         .assert()
         .success();
@@ -381,7 +381,7 @@ async fn update_and_remove_select_a_standalone_python_member() {
     fs::remove_file(root.path().join("pyproject.toml")).unwrap();
     requirements_project(root.path(), "one", &["Alpha>=1"]);
     requirements_project(root.path(), "two", &["alpha>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args([
             "--filter",
             "one",
@@ -394,12 +394,12 @@ async fn update_and_remove_select_a_standalone_python_member() {
         .success();
     assert!(installed(root.path(), "one"));
     assert!(!installed(root.path(), "two"));
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "-r", "Alp*", "--lockfile-only"])
         .assert()
         .success();
     assert!(installed(root.path(), "two"));
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["--filter", "one", "remove", "pkg:pypi/ALPHA", "--lockfile-only"])
         .assert()
         .success();
@@ -419,7 +419,7 @@ fn failed_python_remove_restores_the_manifest() {
         (["pypi:some.name", "pypi:missing-example"], "cannot remove missing-example"),
         (["pypi:some.name", "!pypi:some-name"], "exclusions"),
     ] {
-        let failure = pacquet_in(root.path())
+        let failure = pnpm_in(root.path())
             .with_args(["remove", "--lockfile-only"])
             .with_args(selectors)
             .assert()
@@ -449,11 +449,11 @@ async fn dedicated_recursive_update_validates_explicit_requests_across_projects(
     fs::write(config, format!("{settings}\nsharedWorkspaceLockfile: false\n")).unwrap();
     requirements_project(root.path(), "one", &["alpha>=1"]);
     requirements_project(root.path(), "two", &["beta>=1"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "-r", "pypi:missing", "--lockfile-only"])
         .assert()
         .failure();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["update", "-r", "pypi:alpha", "--lockfile-only"])
         .assert()
         .success();
@@ -467,7 +467,7 @@ fn interactive_update_checks_the_selected_standalone_project() {
     project(root.path(), "https://example.invalid", &[]);
     fs::remove_file(root.path().join("pyproject.toml")).unwrap();
     requirements_project(root.path(), "one", &["alpha>=1"]);
-    let failure = pacquet_in(root.path())
+    let failure = pnpm_in(root.path())
         .with_args(["--filter", "one", "update", "--interactive", "pypi:alpha"])
         .assert()
         .failure();

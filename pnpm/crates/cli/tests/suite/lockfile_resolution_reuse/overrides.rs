@@ -4,7 +4,7 @@ use super::{
     CommandTempCwd,
     dead_registry_url,
     fs,
-    pacquet_at,
+    pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
 
@@ -53,7 +53,7 @@ fn check_catalog_range_update(configured_trust: bool, trust_flag: Option<&str>, 
         ),
     )
     .expect("write initial catalog");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -82,7 +82,7 @@ fn check_catalog_range_update(configured_trust: bool, trust_flag: Option<&str>, 
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    let mut command = pacquet_at(&workspace).with_arg("install");
+    let mut command = pnpm_at(&workspace).with_arg("install");
     if let Some(flag) = trust_flag {
         command = command.with_arg(flag);
     }
@@ -127,7 +127,7 @@ fn exact_override_update_reuses_the_locked_children() {
         format!("{workspace_yaml}overrides:\n  '@pnpm.e2e/pkg-with-1-dep': 100.0.0\n"),
     )
     .expect("write initial override");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -154,7 +154,7 @@ fn exact_override_update_reuses_the_locked_children() {
         ),
     )
     .expect("update exact override");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -208,7 +208,7 @@ fn dependency_removal_override_prunes_the_locked_subtree_without_resolving() {
         fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
     fs::write(&workspace_yaml_path, format!("{workspace_yaml}trustLockfile: true\n"))
         .expect("enable trusted lockfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -227,7 +227,7 @@ fn dependency_removal_override_prunes_the_locked_subtree_without_resolving() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -307,7 +307,7 @@ fn removal_override_composes_with_a_settled_catalog_override() {
         ),
     )
     .expect("write the settled catalog override");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -326,7 +326,7 @@ fn removal_override_composes_with_a_settled_catalog_override() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -373,7 +373,7 @@ fn an_override_on_a_cataloged_package_drops_the_catalog_entry() {
         format!("{workspace_yaml}catalog:\n  '@pnpm.e2e/pkg-with-1-dep': 100.0.0\n"),
     )
     .expect("write initial catalog");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -384,7 +384,7 @@ fn an_override_on_a_cataloged_package_drops_the_catalog_entry() {
         format!("{workspace_yaml}overrides:\n  '@pnpm.e2e/pkg-with-1-dep': 100.1.0\n"),
     )
     .expect("add the override");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -430,7 +430,7 @@ fn a_catalog_edit_and_a_removal_override_are_absorbed_in_one_pass() {
         ),
     )
     .expect("write initial catalog");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -457,7 +457,7 @@ fn a_catalog_edit_and_a_removal_override_are_absorbed_in_one_pass() {
     fs::write(&npmrc_path, format!("registry={dead_registry}\n{npmrc}\n"))
         .expect("rewrite .npmrc with a dead registry");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -527,7 +527,7 @@ fn config_drift_full_resolve_keeps_still_satisfied_pins() {
         serde_json::json!({ "@pnpm.e2e/foobar": "100.0.0", "@pnpm.e2e/foo": "100.0.0" }),
     );
     write_member("b", serde_json::json!({ "@pnpm.e2e/foo": "100.1.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -550,7 +550,7 @@ fn config_drift_full_resolve_keeps_still_satisfied_pins() {
     // Drop `a`'s direct foo while `b`'s 100.1.0 stays unchanged; foobar's
     // subtree is untouched and keeps its recorded 100.0.0 child.
     write_member("a", serde_json::json!({ "@pnpm.e2e/foobar": "100.0.0" }));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -572,7 +572,7 @@ fn config_drift_full_resolve_keeps_still_satisfied_pins() {
         ),
     )
     .expect("add a package extension");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -627,7 +627,7 @@ fn an_aliasing_override_survives_a_re_resolve_of_the_locked_child() {
         ),
     )
     .expect("write aliasing override");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -635,7 +635,7 @@ fn an_aliasing_override_survives_a_re_resolve_of_the_locked_child() {
     // The aliased package depends on the bumped direct dependency, so its
     // locked subtree cannot be reused and the child resolves again.
     write_manifest("100.1.0");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -682,7 +682,7 @@ fn assert_adding_a_dependency_reuses_the_lockfile(
         format!("{workspace_yaml}trustLockfile: true\n{workspace_yaml_extra}"),
     )
     .expect("write the catalog");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -706,7 +706,7 @@ fn assert_adding_a_dependency_reuses_the_lockfile(
     manifest["dependencies"]["local"] = "file:./local".into();
     fs::write(&manifest_path, manifest.to_string()).expect("add the local dependency");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -775,7 +775,7 @@ fn a_version_selector_override_applies_to_a_catalog_dependency() {
         ),
     )
     .expect("write catalog and version-selector overrides");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -793,11 +793,11 @@ fn a_version_selector_override_applies_to_a_catalog_dependency() {
 
     // Frozen lockfile and update both respect the version-selector override on
     // the catalog dependency while preserving `catalog:` in package.json.
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("update")
         .assert()
         .success();
@@ -817,7 +817,7 @@ fn a_version_selector_override_applies_to_a_catalog_dependency() {
         ),
     )
     .expect("write catalog before latest update");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -828,7 +828,7 @@ fn a_version_selector_override_applies_to_a_catalog_dependency() {
         wanted_before_latest.importers["."].dependencies.as_ref().expect("dependencies");
     assert_eq!(deps_before_latest[&bar_name].specifier, "catalog:legacy");
     assert_eq!(deps_before_latest[&bar_name].version.to_string(), "100.0.0");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["update", "--latest", "@pnpm.e2e/bar"])
         .assert()
         .success();
@@ -844,7 +844,7 @@ fn a_version_selector_override_applies_to_a_catalog_dependency() {
         wanted_after_latest.importers["."].dependencies.as_ref().expect("dependencies");
     assert_eq!(deps_after_latest[&bar_name].specifier, "100.0.0");
     assert_eq!(deps_after_latest[&bar_name].version.to_string(), "100.0.0");
-    pacquet_at(&fixture.workspace)
+    pnpm_at(&fixture.workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();

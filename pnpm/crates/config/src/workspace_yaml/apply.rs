@@ -330,7 +330,7 @@ impl WorkspaceSettings {
             match super::validation::parse_reference_time(&value) {
                 Ok(time) => config.reference_time = Some(time),
                 Err(reason) => tracing::warn!(
-                    target: "pacquet::config",
+                    target: "pnpm::config",
                     "Ignoring referenceTime: {value:?} {reason}",
                 ),
             }

@@ -2,7 +2,7 @@ use crate::_utils::{
     append_line_script,
     has_link,
     importer_has_group_dependency,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
     set_minimum_release_age,
 };
@@ -168,7 +168,7 @@ fn prune_with_prod_only_and_no_lockfile_unlinks_dev_deps() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "lockfile: false\n")
         .expect("write pnpm-workspace.yaml");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -176,7 +176,7 @@ fn prune_with_prod_only_and_no_lockfile_unlinks_dev_deps() {
     assert!(has_link(&workspace, PROD));
     assert!(has_link(&workspace, FILTERED));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["prune", "--prod"])
         .assert()
         .success();
@@ -243,7 +243,7 @@ fn prune_with_prod_only_does_not_run_prepare_scripts() {
             .collect::<Vec<_>>()
     };
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -253,7 +253,7 @@ fn prune_with_prod_only_does_not_run_prepare_scripts() {
     );
     fs::remove_file(&order_path).expect("remove order.txt");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["prune", "--prod"])
         .assert()
         .success();
@@ -292,13 +292,13 @@ fn prune_offline_honors_trust_lockfile() {
     )
     .expect("write package.json");
     set_minimum_release_age(&workspace, 1);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--ignore-scripts"])
         .assert()
         .success();
     fs::remove_dir_all(&cache_dir).expect("drop the metadata cache");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["prune", "--prod", "--offline"])
         .output()
         .expect("spawn pacquet prune");
@@ -307,7 +307,7 @@ fn prune_offline_honors_trust_lockfile() {
     assert!(!output.status.success());
     assert!(stderr.contains("ERR_PNPM_NO_OFFLINE_META"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["prune", "--prod", "--offline", "--config.trust-lockfile=true"])
         .assert()
         .success();
@@ -326,7 +326,7 @@ fn warm_hoisted_install_and_prune_remove_extraneous_links() {
     let settings = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&settings).unwrap();
     fs::write(&settings, format!("{yaml}\nnodeLinker: hoisted\n")).unwrap();
-    pacquet_in(workspace)
+    pnpm_in(workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -338,7 +338,7 @@ fn warm_hoisted_install_and_prune_remove_extraneous_links() {
     fs::create_dir(&target).unwrap();
     for command in ["prune", "install"] {
         pnpm_fs::symlink_dir(&target, &link).unwrap();
-        let mut cmd = pacquet_in(workspace).with_arg(command);
+        let mut cmd = pnpm_in(workspace).with_arg(command);
         if command == "install" {
             cmd = cmd.with_arg("--config.prune-direct-dependencies=true");
         }
@@ -365,7 +365,7 @@ fn prune_removes_extraneous_direct_packages_when_lockfile_is_up_to_date() {
     )
     .expect("write package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -409,7 +409,7 @@ fn prune_removes_extraneous_direct_packages_when_lockfile_is_up_to_date() {
     let non_package_dir = workspace.join("node_modules").join("_tmp");
     fs::create_dir_all(&non_package_dir).expect("create _tmp dir");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("prune")
         .assert()
         .success();
@@ -434,7 +434,7 @@ fn prune_removes_extraneous_direct_packages_when_lockfile_is_up_to_date() {
     // Also verify pruning extraneous direct packages when the project has zero dependencies.
     fs::write(workspace.join("package.json"), r#"{"name":"empty-project","version":"1.0.0"}"#)
         .expect("write empty package.json");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -446,7 +446,7 @@ fn prune_removes_extraneous_direct_packages_when_lockfile_is_up_to_date() {
     )
     .expect("write extraneous package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("prune")
         .assert()
         .success();
@@ -465,7 +465,7 @@ fn prune_removes_extraneous_direct_packages_when_lockfile_is_up_to_date() {
     }
     pnpm_fs::symlink_dir(&workspace.join("src"), &modules_dir)
         .expect("symlink node_modules -> src");
-    let _ = pacquet_in(&workspace).with_arg("prune").output();
+    let _ = pnpm_in(&workspace).with_arg("prune").output();
     assert!(
         src_subdir.exists(),
         "in-workspace node_modules symlink must not delete src/components",
@@ -521,7 +521,7 @@ fn prune_respects_workspace_filter() {
     )
     .expect("write pkg-b package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -537,7 +537,7 @@ fn prune_respects_workspace_filter() {
     assert!(has_link(&pkg_b, "is-positive"));
     assert!(has_link(&pkg_b, "is-negative"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "pkg-a", "prune", "--prod"])
         .assert()
         .success();
@@ -592,7 +592,7 @@ fn prune_supports_dedicated_workspace_lockfiles() {
         .expect("write member package.json");
     }
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -601,7 +601,7 @@ fn prune_supports_dedicated_workspace_lockfiles() {
     assert!(has_link(&pkg_b, "is-negative"));
 
     // Filtered prune with sharedWorkspaceLockfile: false prunes only pkg-a.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--filter", "pkg-a", "prune", "--prod"])
         .assert()
         .success();
@@ -612,7 +612,7 @@ fn prune_supports_dedicated_workspace_lockfiles() {
     assert!(has_link(&pkg_b, "is-negative"));
 
     // Unfiltered prune at the workspace root prunes all workspace projects.
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["prune", "--prod"])
         .assert()
         .success();
@@ -630,7 +630,7 @@ fn prune_supports_dedicated_workspace_lockfiles() {
     )
     .expect("write pnpm-workspace.yaml with relative external modulesDir");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("prune")
         .output()
         .expect("run recursive prune with external modulesDir");

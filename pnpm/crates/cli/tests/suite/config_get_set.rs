@@ -18,7 +18,7 @@ use std::{
     },
 };
 
-fn pacquet_in(workspace: &std::path::Path) -> Command {
+fn pnpm_in(workspace: &std::path::Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -35,14 +35,14 @@ fn set_writes_the_setting_and_get_reads_it_back() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages: []\n")
         .expect("write pnpm-workspace.yaml");
 
-    let set = pacquet_in(&workspace)
+    let set = pnpm_in(&workspace)
         .with_args(["set", "node-linker", "hoisted", "--location", "project"])
         .output()
         .expect("run pacquet set");
     eprintln!("set stderr={}", String::from_utf8_lossy(&set.stderr));
     assert!(set.status.success());
 
-    let get = pacquet_in(&workspace)
+    let get = pnpm_in(&workspace)
         .with_args(["get", "node-linker"])
         .output()
         .expect("run pacquet get");
@@ -60,12 +60,12 @@ fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
     fs::write(&path, "\u{feff}nodeVersion: \"22.0.0\"\npackages: []\n")
         .expect("write BOM-prefixed workspace manifest");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["config", "set", "--location=project", "nodeVersion", "24.0.0"])
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["config", "get", "--location=project", "nodeVersion"])
         .assert()
         .success()
@@ -82,7 +82,7 @@ fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
     let path = workspace.join("pnpm-workspace.yaml");
     fs::write(&path, "\u{feff}packages: []\n").expect("write BOM-prefixed workspace manifest");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["config", "set", "--location=project", "allowBuilds.fixture", "true"])
         .assert()
         .success();
@@ -108,7 +108,7 @@ fn set_with_location_project_from_a_sub_package_writes_the_workspace_root() {
     fs::write(sub_package.join("package.json"), r#"{ "name": "a", "version": "1.0.0" }"#)
         .expect("write package.json");
 
-    let set = pacquet_in(&sub_package)
+    let set = pnpm_in(&sub_package)
         .with_args(["config", "set", "--location=project", "node-linker", "hoisted"])
         .output()
         .expect("run pacquet config set");
@@ -215,7 +215,7 @@ fn config_set_preserves_repeated_ca_and_comments_in_npmrc() {
     )
     .expect("write .npmrc");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "config",
             "set",
@@ -245,7 +245,7 @@ fn config_get_ca_prints_every_ca_in_npmrc() {
     fs::write(workspace.join(".npmrc"), "ca[]=certificate-A\nca=certificate-B\n")
         .expect("write .npmrc");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["config", "get", "ca"])
         .output()
         .expect("run pacquet config get");
@@ -269,7 +269,7 @@ fn config_delete_preserves_repeated_ca_and_comments_in_npmrc() {
     )
     .expect("write .npmrc");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["config", "delete", "--location=project", "registry"])
         .output()
         .expect("run pacquet config delete");
@@ -293,7 +293,7 @@ fn config_set_ca_array_json_writes_unbracketed_ca_keys_to_clean_file() {
     fs::write(&npmrc_path, "# Existing comment\nregistry=https://registry.npmjs.org/\n")
         .expect("write .npmrc");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args([
             "config",
             "set",
@@ -391,7 +391,7 @@ fn global_get_and_list_ignore_the_project_settings() {
     let pnpm_home = root.path().join("pnpm-home");
     fs::create_dir_all(&pnpm_home).expect("create pnpm home");
     let run = |args: &[&str]| {
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_env("XDG_CONFIG_HOME", &config_home)
             .with_env("PNPM_HOME", &pnpm_home)
             .with_args(args)
@@ -419,7 +419,7 @@ fn global_get_and_list_ignore_the_project_settings() {
     assert!(!list.contains("//project.test/"));
     assert!(list.contains(r#""fetchRetries": 5"#));
 
-    let from_env_workspace = pacquet_in(root.path())
+    let from_env_workspace = pnpm_in(root.path())
         .with_env("XDG_CONFIG_HOME", &config_home)
         .with_env("PNPM_HOME", &pnpm_home)
         .with_env("PNPM_CONFIG_WORKSPACE_DIR", &workspace)
@@ -444,7 +444,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
     )
     .expect("write flow pnpm-workspace.yaml");
 
-    let registry_out = pacquet_in(&workspace)
+    let registry_out = pnpm_in(&workspace)
         .with_env("DEMO_REG_VAR", "subpath")
         .with_args(["config", "get", "registry"])
         .output()
@@ -460,7 +460,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
         "{httpsProxy: http://127.0.0.1:8080/${DEMO_REG_VAR}, shamefullyHoist: ${DEMO_HOIST}}\n",
     )
     .expect("write flow proxy pnpm-workspace.yaml");
-    let proxy_get = pacquet_in(&workspace)
+    let proxy_get = pnpm_in(&workspace)
         .with_env("DEMO_REG_VAR", "subpath")
         .with_env("DEMO_HOIST", "true")
         .with_args(["config", "get", "httpsProxy"])
@@ -469,7 +469,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
     assert!(proxy_get.status.success(), "stderr={}", String::from_utf8_lossy(&proxy_get.stderr));
     assert_eq!(String::from_utf8_lossy(&proxy_get.stdout).trim_end(), "undefined");
 
-    let proxy_list = pacquet_in(&workspace)
+    let proxy_list = pnpm_in(&workspace)
         .with_env("DEMO_REG_VAR", "subpath")
         .with_env("DEMO_HOIST", "true")
         .with_args(["config", "list"])
@@ -491,7 +491,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
     .expect("write global config.yaml");
     let pnpm_home = root.path().join("pnpm-home");
     fs::create_dir_all(&pnpm_home).expect("create pnpm home");
-    let global_out = pacquet_in(&workspace)
+    let global_out = pnpm_in(&workspace)
         .with_env("XDG_CONFIG_HOME", &config_home)
         .with_env("PNPM_HOME", &pnpm_home)
         .with_env("DEMO_REG_VAR", "subpath")
@@ -510,7 +510,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
     )
     .expect("write root include flow pnpm-workspace.yaml");
     fs::write(workspace.join("shared.yaml"), "shamefullyHoist: true\n").expect("write shared.yaml");
-    let include_get = pacquet_in(&workspace)
+    let include_get = pnpm_in(&workspace)
         .with_args(["config", "get", "shamefully-hoist"])
         .output()
         .expect("run config get shamefully-hoist with include");
@@ -521,7 +521,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
     );
     assert_eq!(String::from_utf8_lossy(&include_get.stdout).trim_end(), "true");
 
-    let include_list = pacquet_in(&workspace)
+    let include_list = pnpm_in(&workspace)
         .with_args(["config", "list"])
         .output()
         .expect("run config list with include");
@@ -541,7 +541,7 @@ fn flow_mapping_workspace_yaml_rejects_registry_env_and_drops_proxy_env() {
         "{registry: https://example.invalid/${DEMO_REG_VAR}/}\n",
     )
     .expect("write flow registry shared.yaml");
-    let include_reg = pacquet_in(&workspace)
+    let include_reg = pnpm_in(&workspace)
         .with_env("DEMO_REG_VAR", "subpath")
         .with_args(["config", "get", "registry"])
         .output()
@@ -570,7 +570,7 @@ fn global_tools_and_resolution_keys_round_trip_through_cli() {
     let pnpm_home = root.path().join("pnpm-home");
 
     let run = |args: &[&str]| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("XDG_CONFIG_HOME", &config_home)
             .with_env("PNPM_HOME", &pnpm_home)
             .with_args(args)
@@ -643,7 +643,7 @@ fn camel_case_dotted_state_dir_supports_values_and_empty_reset_on_cli() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages: []\n")
         .expect("write pnpm-workspace.yaml");
 
-    let custom = pacquet_in(&workspace)
+    let custom = pnpm_in(&workspace)
         .with_args(["--config.stateDir=custom-state", "config", "get", "state-dir"])
         .output()
         .expect("run pnpm config get state-dir with --config.stateDir");
@@ -651,7 +651,7 @@ fn camel_case_dotted_state_dir_supports_values_and_empty_reset_on_cli() {
     assert_eq!(String::from_utf8_lossy(&custom.stdout).trim_end(), "custom-state");
 
     for flag in ["--state-dir=", "--config.state-dir=", "--config.stateDir="] {
-        let reset = pacquet_in(&workspace)
+        let reset = pnpm_in(&workspace)
             .with_args([flag, "config", "get", "state-dir"])
             .output()
             .expect("run pnpm config get state-dir with empty state-dir override");
@@ -674,7 +674,7 @@ fn global_dotted_set_round_trips_one_field_and_keeps_its_sibling() {
         "globalPackagesConfig:\n  trustPolicy: no-downgrade\n",
     )
     .unwrap();
-    let command = || pacquet_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
     command()
         .with_args(["config", "set", "-g", "globalPackagesConfig.virtualStoreType", "project"])
         .assert()
@@ -703,7 +703,7 @@ fn global_dotted_delete_removes_one_field_and_ignores_an_absent_one() {
         "globalPackagesConfig:\n  trustPolicy: no-downgrade\n  virtualStoreType: project\n",
     )
     .unwrap();
-    let command = || pacquet_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
     command()
         .with_args(["config", "delete", "-g", "globalPackagesConfig.virtualStoreType"])
         .assert()
@@ -727,7 +727,7 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "catalog:\n  example: foo\n  keep: bar\n")
         .expect("write pnpm-workspace.yaml");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["config", "delete", "--location=project", "catalog.example"])
         .output()
         .expect("run pacquet config delete");
@@ -749,7 +749,7 @@ fn relative_global_store_dir_is_rejected() {
     let config_home = root.path().join("config-home");
     let global_config = config_home.join("config.yaml");
     let pnpm = |args: &[&str]| {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_HOME", &config_home)
             .with_args(args)
             .output()

@@ -23,7 +23,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
@@ -92,7 +92,7 @@ fn custom_fetcher_delegates_a_custom_typed_resolution_on_fresh_and_frozen_instal
     write_manifest(&workspace, "^100.0.0");
     fs::write(workspace.join(".pnpmfile.cjs"), custom_type_pnpmfile(mock_instance.url(), true))
         .expect("write pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -105,7 +105,7 @@ fn custom_fetcher_delegates_a_custom_typed_resolution_on_fresh_and_frozen_instal
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     fs::remove_dir_all(&cache_dir).expect("remove cache_dir");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -152,7 +152,7 @@ module.exports = {{
     );
     fs::write(workspace.join(".pnpmfile.cjs"), pnpmfile).expect("write pnpmfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -207,7 +207,7 @@ module.exports = {{
     );
     fs::write(workspace.join(".pnpmfile.cjs"), pnpmfile).expect("write pnpmfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -229,7 +229,7 @@ fn custom_typed_resolution_without_a_fetcher_fails_the_install() {
     fs::write(workspace.join(".pnpmfile.cjs"), custom_type_pnpmfile(mock_instance.url(), false))
         .expect("write pnpmfile");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -251,13 +251,13 @@ fn ignore_pnpmfile_skips_the_custom_fetcher_on_fetch() {
     write_manifest(&workspace, "100.0.0");
     fs::write(workspace.join(".pnpmfile.cjs"), custom_type_pnpmfile(mock_instance.url(), true))
         .expect("write pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["fetch", "--ignore-pnpmfile"])
         .assert()
         .failure();
@@ -267,7 +267,7 @@ fn ignore_pnpmfile_skips_the_custom_fetcher_on_fetch() {
         "stderr: {stderr}",
     );
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("fetch")
         .assert()
         .success();
@@ -285,7 +285,7 @@ fn ignore_pnpmfile_skips_the_custom_resolver_on_install() {
     fs::write(workspace.join(".pnpmfile.cjs"), custom_type_pnpmfile(mock_instance.url(), true))
         .expect("write pnpmfile");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--ignore-pnpmfile"])
         .assert()
         .success();
@@ -298,7 +298,7 @@ fn ignore_pnpmfile_skips_the_custom_resolver_on_install() {
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -318,7 +318,7 @@ fn a_configured_pnpmfile_that_is_missing_names_itself() {
     let (metadata, original) = mock_fetcher_package(&mut registry, None);
     configure_fetcher_project(&workspace, &registry.url(), Some("absent.cjs"));
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -344,7 +344,7 @@ fn an_extensionless_configured_pnpmfile_is_not_reported_as_missing() {
     fs::write(workspace.join("hooks/custom.cjs"), "module.exports = { hooks: {} };\n")
         .expect("write pnpmfile");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -375,7 +375,7 @@ fn a_project_without_a_pnpmfile_installs() {
         assert!(!workspace.join(".pnpmfile.mjs").exists());
         assert!(!workspace.join(".pnpmfile.cjs").exists());
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -552,7 +552,7 @@ module.exports = { fetchers: [{
 
         for frozen in [false, true] {
             reset_before_frozen_install(frozen, root.path(), &workspace);
-            pacquet_at(&workspace)
+            pnpm_at(&workspace)
                 .with_args(install_args(frozen))
                 .assert()
                 .success();
@@ -607,7 +607,7 @@ fn assert_offline_install_reuses_archive(
         return;
     }
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_args(["install", "--frozen-lockfile", "--offline"])
         .assert()
         .success();
@@ -664,7 +664,7 @@ fn declining_fetcher_rewrites_the_builtin_tarball_url() {
 }] };",
     )
     .expect("write declining fetcher");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -703,7 +703,7 @@ fn a_declining_fetcher_cannot_swap_a_locked_archive_for_a_directory() {
     )
     .expect("write declining fetcher");
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .failure();
@@ -787,7 +787,7 @@ fn custom_fetchers_cannot_replace_locked_integrity_or_return_unverified_files() 
         fs::write(workspace.join("configured.cjs"), fetcher_pnpmfile(&body))
             .expect("write rejecting fetcher");
 
-        let output = pacquet_at(&workspace).with_arg("install").assert().failure();
+        let output = pnpm_at(&workspace).with_arg("install").assert().failure();
         let stderr = String::from_utf8_lossy(&output.get_output().stderr);
         eprintln!("{name}");
         assert_diagnostic_contains(&stderr.to_ascii_lowercase(), error);
@@ -832,7 +832,7 @@ fn native_git_hosted_tarball_and_binary_fetchers_install_the_locked_archive() {
 
         for frozen in [false, true] {
             reset_before_frozen_install(frozen, root.path(), &workspace);
-            pacquet_at(&workspace)
+            pnpm_at(&workspace)
                 .with_args(install_args(frozen))
                 .assert()
                 .success();
@@ -865,7 +865,7 @@ fn native_git_fetch_at_resolution_is_reused_by_the_install_pass() {
     fs::write(workspace.join("configured.cjs"), fetcher_pnpmfile(&body))
         .expect("write git fetcher");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -953,7 +953,7 @@ fn assert_native_git_fetcher_ignores_a_hook_supplied_store_index_key(
         .expect("write victim manifest");
     fs::write(workspace.join("configured.cjs"), "module.exports = { fetchers: [] };\n")
         .expect("write empty pnpmfile");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -992,7 +992,7 @@ fn assert_native_git_fetcher_ignores_a_hook_supplied_store_index_key(
     fs::write(workspace.join("configured.cjs"), fetcher_pnpmfile(&format!("return {fetcher};")))
         .expect("write native fetcher");
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

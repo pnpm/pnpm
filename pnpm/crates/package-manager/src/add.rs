@@ -1,3 +1,5 @@
+pub(crate) use specifier::path_save_specifier;
+
 mod install;
 use install::{
     add_install,
@@ -220,7 +222,7 @@ pub enum AddError {
 
     /// A `jsr:` add selector that names no package, an unscoped one, or
     /// one npm would reject. Kept as the diagnostic the parser raised, so
-    /// `pacquet add jsr:foo` reports the same code an install of the same
+    /// `pnpm add jsr:foo` reports the same code an install of the same
     /// specifier does.
     #[diagnostic(transparent)]
     ParseJsrSpecifier(#[error(source)] ParseJsrSpecifierError),

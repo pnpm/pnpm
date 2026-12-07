@@ -267,28 +267,28 @@ impl DroppedKeys {
         if !movable.is_empty() {
             let movable = movable.join(", ");
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"The following settings cannot be set in the global config file ("{path}") and were ignored: {movable}. Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
             );
         }
         if !unrecognized.is_empty() {
             let unrecognized = unrecognized.join(", ");
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"The following settings in the global config file ("{path}") are not recognized by this version of pnpm and were ignored: {unrecognized}."#,
             );
         }
         if !nowhere.is_empty() {
             let nowhere = nowhere.join(", ");
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"The following settings cannot be set in the global config file ("{path}") and were ignored: {nowhere}."#,
             );
         }
         if !kebab_case.is_empty() {
             let kebab_case = kebab_case.join(", ");
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"The following settings in the global config file ("{path}") were ignored because they are not written in camelCase: {kebab_case}."#,
             );
         }

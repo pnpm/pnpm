@@ -26,6 +26,7 @@ mod records;
 mod registry_graph;
 mod schema;
 mod schema_monitor;
+mod sessions;
 mod staged_failure;
 #[cfg(any(feature = "backend-postgres", feature = "backend-mysql"))]
 mod startup_timeout;

@@ -14,7 +14,7 @@ use std::{
     path::Path,
 };
 
-/// Regression test for the user-reported gap: `pacquet add <pkg>`
+/// Regression test for the user-reported gap: `pnpm add <pkg>`
 /// takes the fresh-lockfile path, which never ran the build phase,
 /// so a blocked dependency build script was silently ignored, and
 /// the install exited 0, unlike `pnpm add`. Under the default
@@ -73,7 +73,7 @@ fn add_fails_under_strict_dep_builds_when_a_build_is_ignored() {
     drop((root, mock_instance));
 }
 
-/// `pacquet install --ignore-scripts` must exit 0 even under the
+/// `pnpm install --ignore-scripts` must exit 0 even under the
 /// default `strictDepBuilds`, with no `allowBuilds`: `--ignore-scripts`
 /// suppresses every dependency build, so nothing is reported as an
 /// ignored build and the strict gate never fires. The dependency is

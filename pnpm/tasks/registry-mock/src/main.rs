@@ -29,8 +29,8 @@ async fn main() {
 }
 
 async fn launch() {
-    let stdout = temp_dir().join("pacquet-registry-mock-prepared.stdout.log");
-    let stderr = temp_dir().join("pacquet-registry-mock-prepared.stderr.log");
+    let stdout = temp_dir().join("pnpm-registry-mock-prepared.stdout.log");
+    let stderr = temp_dir().join("pnpm-registry-mock-prepared.stderr.log");
     let options = MockInstanceOptions {
         client: &Client::new(),
         port: pick_unused_port().expect("pick an unused port"),

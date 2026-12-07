@@ -121,7 +121,7 @@ fn dependency_options_to_dependency_groups() {
 
 /// Helper test wrapper so the `--node-linker` parser tests can
 /// drive `clap::Parser::try_parse_from` against `InstallArgs`
-/// without needing the full `pacquet install` CLI surface.
+/// without needing the full `pnpm install` CLI surface.
 #[derive(Debug, clap::Parser)]
 struct InstallArgsHarness {
     #[clap(flatten)]

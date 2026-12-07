@@ -137,7 +137,7 @@ impl WorkspaceSettings {
             })
         {
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"The "allowBuilds" setting is deprecated. Use "permissions.<package>.build" instead."#,
             );
         }
@@ -145,7 +145,7 @@ impl WorkspaceSettings {
         if !duplicated.is_empty() {
             let duplicated = duplicated.join(", ");
             tracing::warn!(
-                target: "pacquet::config",
+                target: "pnpm::config",
                 r#"These packages are listed in both "allowBuilds" and "permissions": {duplicated}. Their "allowBuilds" entries are ignored in favor of "permissions"."#,
             );
         }

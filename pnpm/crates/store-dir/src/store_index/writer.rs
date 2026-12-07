@@ -211,12 +211,12 @@ impl StoreIndexWriter {
         match writer_task.await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => tracing::warn!(
-                target: "pacquet::store_index",
+                target: "pnpm::store_index",
                 ?error,
                 "store-index writer task returned an error{}", outcome,
             ),
             Err(error) => tracing::warn!(
-                target: "pacquet::store_index",
+                target: "pnpm::store_index",
                 ?error,
                 "store-index writer task panicked{}", outcome,
             ),
@@ -263,7 +263,7 @@ fn handle_batch_write_error(
         // of the install's entries; the next install cache-misses those rows
         // and re-populates them.
         WriteErrorPolicy::Continue => {
-            tracing::warn!(target: "pacquet::store_index", ?error, "batched store-index write failed; dropping this batch and continuing");
+            tracing::warn!(target: "pnpm::store_index", ?error, "batched store-index write failed; dropping this batch and continuing");
             Ok(())
         }
     }
@@ -411,7 +411,7 @@ impl StoreIndexWriter {
             && self.warn_on_send_failure.swap(false, Ordering::Relaxed)
         {
             tracing::warn!(
-                target: "pacquet::store_index",
+                target: "pnpm::store_index",
                 ?error,
                 "store-index writer channel closed; dropping queued row (further failures silenced)",
             );

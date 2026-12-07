@@ -14,7 +14,7 @@ use super::{
     fs,
     is_preserved_key,
     mock_filtered_repair_response,
-    pacquet_at,
+    pnpm_at,
     pnpr_done_frame,
     read_workspace_lockfile,
     replace_workspace_dependency,
@@ -55,7 +55,7 @@ fn workspace_install_via_pnpr_resolves_catalog_references() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -83,7 +83,7 @@ fn workspace_install_via_pnpr_names_importers_relative_to_a_pinned_lockfile_dir(
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -127,7 +127,7 @@ fn workspace_install_via_pnpr_links_publish_directory() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -168,7 +168,7 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
         let settings = lockfile.settings.as_ref().expect("lockfile settings");
         (settings.auto_install_peers, settings.dedupe_peers, settings.exclude_links_from_lockfile)
     };
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "true")
         .with_env("PNPM_CONFIG_DEDUPE_PEERS", "false")
@@ -182,7 +182,7 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "false")
         .with_env("PNPM_CONFIG_DEDUPE_PEERS", "true")
@@ -205,7 +205,7 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
     assert_eq!(workspace_importer_version(&updated, "packages/app", MISSING_PEERS_PARENT), "1.0.0");
     let before_frozen = fs::read(workspace.join("pnpm-lock.yaml")).expect("read updated lockfile");
 
-    pacquet_at(&workspace.join("packages/app"))
+    pnpm_at(&workspace.join("packages/app"))
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "false")
         .with_env("PNPM_CONFIG_DEDUPE_PEERS", "true")
@@ -246,7 +246,7 @@ fn filtered_pnpr_install_refuses_lost_missing_project_override() {
     let config = workspace.join("pnpm-workspace.yaml");
     let base = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{base}\noverrides:\n  '{WORKSPACE_PARENT}': 100.0.0\n")).unwrap();
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -263,7 +263,7 @@ fn filtered_pnpr_install_refuses_lost_missing_project_override() {
     fs::write(config, base).unwrap();
     let mut server = mockito::Server::new();
     let (handshake, resolve) = mock_filtered_repair_response(&mut server, &fresh, &[]);
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args([
             "--filter",
@@ -327,7 +327,7 @@ fn filtered_pnpr_repair_preserves_unselected_metadata() {
     let mut server = mockito::Server::new();
     let (handshake_mock, resolve_mock) = mock_filtered_repair_response(&mut server, &fresh, &[]);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args([
             "--filter",
@@ -399,7 +399,7 @@ fn filtered_pnpr_repair_verifies_the_merged_lockfile_before_writing() {
     let mut server = mockito::Server::new();
     let (handshake_mock, resolve_mock) = mock_filtered_repair_response(&mut server, &fresh, &[]);
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args([
             "--filter",
@@ -440,7 +440,7 @@ fn filtered_pnpr_repair_verifies_server_allowed_release_age_picks() {
     set_minimum_release_age(&workspace, minimum_release_age);
     append_workspace_yaml_key(&workspace, "minimumReleaseAgeStrict", false);
     append_workspace_yaml_key(&workspace, "trustLockfile", false);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -456,7 +456,7 @@ fn filtered_pnpr_repair_verifies_server_allowed_release_age_picks() {
     // Build a realistic immature fallback from the registry while preserving the
     // original mature lockfile as the repair input.
     replace_workspace_dependency(&workspace, "selected", (BRAVO_DEP, "1.1.0"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -477,7 +477,7 @@ fn filtered_pnpr_repair_verifies_server_allowed_release_age_picks() {
     let (handshake_mock, resolve_mock) =
         mock_filtered_repair_response(&mut server, &fresh, &allowed_picks);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args([
             "--filter",
@@ -535,7 +535,7 @@ fn filtered_workspace_pnpr_reports_a_missing_selected_importer_without_panicking
         .expect(1)
         .create();
 
-    let output = pacquet_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["--filter", "selected", "install", "--pnpr-server", &server.url()])
         .output()
@@ -566,7 +566,7 @@ fn filtered_workspace_pnpr_resolves_workspace_protocol_from_project_identity() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["--filter", "app", "install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -595,7 +595,7 @@ fn workspace_install_via_pnpr_deduplicates_like_a_local_install() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
 
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -618,7 +618,7 @@ fn workspace_install_via_pnpr_deduplicates_like_a_local_install() {
     assert_eq!(linked["version"], "100.0.0");
 
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove pnpm-lock.yaml");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -641,7 +641,7 @@ fn workspace_install_via_pnpr_records_a_new_project_without_dependencies() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
     let install = || {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(["install", "--pnpr-server", &pnpr_url])
             .assert()

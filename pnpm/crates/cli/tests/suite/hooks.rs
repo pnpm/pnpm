@@ -1,4 +1,4 @@
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
@@ -25,7 +25,7 @@ fn filter_log_is_ignored_with_a_warning() {
     .expect("write filterLog hook");
     fs::write(workspace.join("pnpm-lock.yaml"), "not: [valid").expect("write broken lockfile");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -46,7 +46,7 @@ fn import_package_is_ignored_with_a_warning() {
     )
     .expect("write importPackage hook");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -68,7 +68,7 @@ fn a_pnpmfile_without_ignored_hooks_prints_no_ignored_hook_warning() {
     )
     .expect("write readPackage hook");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -115,7 +115,7 @@ module.exports = { hooks: { updateConfig (config) {
             .expect("write pnpm-workspace.yaml");
         fs::write(workspace.join("pnpmfile.js"), source).expect("write pnpmfile");
 
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_arg("install")
             .assert()
             .success();
@@ -171,7 +171,7 @@ fn update_config_catalog_applies_to_link() {
     fs::write(target.join("package.json"), r#"{ "name": "other-pkg", "version": "1.0.0" }"#)
         .expect("write link target manifest");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["link", "../other-pkg"])
         .assert()
         .success();
@@ -186,11 +186,11 @@ fn update_config_catalog_applies_to_outdated() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_catalog_hook_project(&workspace);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("outdated")
         .output()
         .expect("run outdated");
@@ -226,7 +226,7 @@ fn update_config_version_selector_override_applies_to_catalog_dependency() {
     )
     .expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -313,11 +313,11 @@ fn assert_peers_check_resolves_hook_catalog(
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_linked_peer_workspace(&workspace, link_workspace_packages, publish_config);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_args(["peers", "check"])
         .output()
         .expect("run peers check");
@@ -420,7 +420,7 @@ fn clear_hook_marker(workspace: &Path) {
 /// output once the marker shows the command ran the hook exactly once.
 fn run_with_marker_hook(workspace: &Path, args: &[&str]) -> std::process::Output {
     clear_hook_marker(workspace);
-    let output = pacquet_in(workspace)
+    let output = pnpm_in(workspace)
         .with_args(args)
         .output()
         .expect("run the command");
@@ -454,7 +454,7 @@ fn run_after_install_with_marker_hook(args: &[&str]) -> std::process::Output {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_marker_hook_project(&workspace, &serde_json::json!({ (CATALOG_DEP): "catalog:" }));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -519,19 +519,19 @@ fn assert_patch_commit_and_remove_apply_the_patch(project: PatchProject) {
         if hooked {
             run_with_marker_hook(&workspace, args)
         } else {
-            pacquet_in(root.path())
+            pnpm_in(root.path())
                 .with_args(["--dir", workspace.to_str().expect("utf8 workspace")])
                 .with_args(args)
                 .output()
                 .expect("run the command")
         }
     };
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let patched = format!("{PATCHABLE_DEP}@1.0.0");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["patch", &patched])
         .assert()
         .success();
@@ -584,7 +584,7 @@ fn update_config_applies_to_approve_builds() {
     );
     fs::write(workspace.join("pnpm-workspace.yaml"), "strictDepBuilds: false\n")
         .expect("write pnpm-workspace.yaml");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -621,7 +621,7 @@ fn fetch_ignore_pnpmfile_skips_update_config() {
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_marker_hook_project(&workspace, &serde_json::json!({ (PATCHABLE_DEP): "1.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -630,7 +630,7 @@ fn fetch_ignore_pnpmfile_skips_update_config() {
     let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     assert!(lockfile.contains(r#""pnpmfileChecksum":"#), "the install records the pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["fetch", "--ignore-pnpmfile"])
         .assert()
         .success();
@@ -719,7 +719,7 @@ fn update_config_catalog_applies_to_import() {
     )
     .expect("write package-lock.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", workspace.join(".npmrc"))
         .with_arg("import")
         .assert()
@@ -750,7 +750,7 @@ fn update_config_catalog_applies_to_import() {
         lockfile.contains("@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"),
         "the imported lockfile should resolve the hook-provided catalog entry:\n{lockfile}",
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", workspace.join(".npmrc"))
         .with_args(["install", "--frozen-lockfile"])
         .assert()
@@ -774,7 +774,7 @@ fn update_config_applies_to_run() {
     fs::write(workspace.join("package.json"), manifest).expect("write package.json");
     fs::write(workspace.join(".pnpmfile.cjs"), EXTRA_ENV_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("run")
         .with_arg("write-marker")
         .assert()
@@ -794,7 +794,7 @@ fn update_config_applies_to_exec() {
         .expect("write package.json");
     fs::write(workspace.join(".pnpmfile.cjs"), EXTRA_ENV_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("exec")
         .with_arg("node")
         .with_arg("-e")
@@ -827,7 +827,7 @@ fn update_config_applies_to_recursive_run() {
     .to_string();
     fs::write(project.join("package.json"), manifest).expect("write project package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("--recursive")
         .with_arg("run")
         .with_arg("write-marker")
@@ -884,7 +884,7 @@ fn update_config_applies_to_recursive_run_defaults() {
     )
     .expect("write next project package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["--recursive", "run", "check"])
         .assert()
         .failure();
@@ -911,13 +911,13 @@ fn update_config_applies_to_rebuild() {
     fs::write(workspace.join(".pnpmfile.cjs"), EXTRA_ENV_PNPMFILE).expect("write pnpmfile");
     let marker = workspace.join("marker.txt");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--ignore-scripts"])
         .assert()
         .success();
     assert!(!marker.exists(), "--ignore-scripts must leave the install script for rebuild");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["rebuild", "--pending"])
         .assert()
         .success();
@@ -950,11 +950,11 @@ fn update_config_applies_before_the_verify_deps_check() {
     )
     .expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("run")
         .with_arg("foo")
         .assert()
@@ -987,7 +987,7 @@ fn update_config_sees_npmrc_scoped_registries() {
         .expect("write .npmrc");
     fs::write(workspace.join(".pnpmfile.cjs"), DUMP_CONFIG_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1018,7 +1018,7 @@ fn update_config_sees_cli_flags_and_resolved_defaults() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     fs::write(workspace.join(".pnpmfile.cjs"), DUMP_CONFIG_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--registry=https://cli.example.com/"])
         .assert()
         .success();
@@ -1044,7 +1044,7 @@ fn update_config_omits_the_settings_nothing_set() {
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
     fs::write(workspace.join(".pnpmfile.cjs"), DUMP_CONFIG_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1097,7 +1097,7 @@ fn update_config_sees_registry_credentials() {
     .expect("write .npmrc");
     fs::write(workspace.join(".pnpmfile.cjs"), DUMP_CONFIG_PNPMFILE).expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1156,7 +1156,7 @@ fn update_config_can_rewrite_registry_routing() {
     )
     .expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
@@ -1179,7 +1179,7 @@ fn engine_strict_respects_read_package_hook_relaxing_engines() {
     .expect("write package.json");
 
     // Without a hook, install fails under --engine-strict because @pnpm.e2e/for-legacy-node requires node 0.10
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .assert()
         .failure();
@@ -1201,7 +1201,7 @@ fn engine_strict_respects_read_package_hook_relaxing_engines() {
     )
     .expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .assert()
         .success();
@@ -1239,7 +1239,7 @@ fn read_package_rejects_a_non_string_dependency_range() {
         )
         .expect("write pnpmfile");
 
-        let output = pacquet_in(&workspace)
+        let output = pnpm_in(&workspace)
             .with_arg("install")
             .output()
             .expect("run install");
@@ -1290,7 +1290,7 @@ fn read_package_rejects_non_object_manifest() {
     )
     .expect("write pnpmfile");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run install");
@@ -1332,7 +1332,7 @@ fn read_package_throw_reports_pnpmfile_fail() {
     )
     .expect("write pnpmfile");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run install");
@@ -1373,7 +1373,7 @@ fn read_package_accepts_a_deleted_dependency() {
     )
     .expect("write pnpmfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1432,7 +1432,7 @@ patchedDependencies:
     );
     fs::write(&workspace_yaml, yaml).expect("write workspace yaml");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--engine-strict"])
         .assert()
         .success();
@@ -1494,7 +1494,7 @@ patchedDependencies:
         workspace.join("node_modules/.store/node_modules/@pnpm.e2e/for-legacy-node"),
     ];
     for _ in 0..2 {
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--engine-strict"])
             .assert()
             .success();
@@ -1551,7 +1551,7 @@ fn root_pnpmfile_applies_to_a_project_with_its_own_lockfile() {
         )],
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1587,7 +1587,7 @@ fn frozen_install_accepts_an_injected_project_the_root_pnpmfile_rewrites() {
         ],
     );
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -1598,7 +1598,7 @@ fn frozen_install_accepts_an_injected_project_the_root_pnpmfile_rewrites() {
     for dir in ["node_modules", "packages/lib/node_modules", "packages/app/node_modules"] {
         let _ = fs::remove_dir_all(workspace.join(dir));
     }
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -1619,7 +1619,7 @@ fn update_config_returning_undefined_reports_config_is_undefined() {
     )
     .expect("write pnpmfile");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run install");
@@ -1648,7 +1648,7 @@ fn after_all_resolved_returning_undefined_reports_bad_after_all_resolved_return(
     )
     .expect("write pnpmfile");
 
-    let output = pacquet_in(&workspace)
+    let output = pnpm_in(&workspace)
         .with_arg("install")
         .output()
         .expect("run install");

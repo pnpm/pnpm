@@ -207,7 +207,7 @@ pub enum BuildModulesError {
 }
 
 /// Drives a forced rebuild of already-installed packages. Constructed by
-/// `pacquet rebuild` and `pacquet approve-builds`; absent (`None`) for a
+/// `pnpm rebuild` and `pnpm approve-builds`; absent (`None`) for a
 /// normal install.
 ///
 /// Effect on [`BuildModules`]: a selected package is built even when the
@@ -348,7 +348,7 @@ pub struct BuildModules<'a> {
 
     /// Forced-rebuild selection. `None` for a normal install; every
     /// package follows the standard `requires_build` + allow-policy +
-    /// side-effects-cache gates. `Some` (a `pacquet rebuild` /
+    /// side-effects-cache gates. `Some` (a `pnpm rebuild` /
     /// `approve-builds`) restricts the inspection and the build to the
     /// selected names and forces them past the side-effects `is_built`
     /// gate. See [`RebuildOptions`].

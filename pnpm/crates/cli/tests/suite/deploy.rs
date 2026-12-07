@@ -43,7 +43,7 @@ fn deploy_from_shared_lockfile_installs_selected_project() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -165,7 +165,7 @@ fn deployed_project_passes_dependency_verification() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -196,7 +196,7 @@ fn deployed_project_passes_dependency_verification() {
             },
         }),
     );
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .assert()
         .success();
@@ -230,7 +230,7 @@ fn deployed_project_gets_no_deprecation_warning() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -242,7 +242,7 @@ fn deployed_project_gets_no_deprecation_warning() {
             "deploy wrote the default {key}:\n{workspace_manifest}",
         );
     }
-    let output = pacquet_cmd(&deploy_dir)
+    let output = pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])
         .output()
         .unwrap();
@@ -289,7 +289,7 @@ fn deploy_records_its_own_resolution_settings() {
     assert!(source_lockfile.contains(r#""dedupeInjectedDeps": true"#), "{source_lockfile}");
     assert!(source_lockfile.contains(r#""dedupePeerDependents": true"#), "{source_lockfile}");
     assert!(source_lockfile.contains(r#""linkWorkspacePackages": "deep""#), "{source_lockfile}");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
         .assert()
         .success();
@@ -354,7 +354,7 @@ fn deploy_writes_dependencies_and_permissions_sorted_by_name() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -430,7 +430,7 @@ fn deploy_links_workspace_dependency_bins() {
     for (deploy_dir, extra_args) in
         [("deploy", [].as_slice()), ("legacy-deploy", ["--legacy"].as_slice())]
     {
-        pacquet_cmd(&workspace)
+        pnpm_cmd(&workspace)
             .with_args(["--filter", "app", "deploy", "--prod"])
             .with_args(extra_args)
             .with_arg(deploy_dir)
@@ -491,7 +491,7 @@ fn deploy_from_shared_lockfile_follows_a_pinned_lockfile_dir() {
         "the install must have written the lockfile at the pin",
     );
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .output()
         .expect("spawn pacquet deploy");
@@ -539,7 +539,7 @@ fn deploy_falls_back_when_the_pinned_lockfile_dir_does_not_contain_the_workspace
         .assert()
         .success();
 
-    let output = pacquet_cmd(&workspace)
+    let output = pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .output()
         .expect("spawn pacquet deploy");
@@ -583,7 +583,7 @@ fn deploy_from_shared_lockfile_supports_catalog_dependencies() {
         .with_arg("install")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -632,7 +632,7 @@ fn shared_lockfile_deploy_supports_non_injected_workspace() {
         .assert()
         .success();
     let deploy_dir = root.path().join("deploy");
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod"])
         .with_arg(&deploy_dir)
         .assert()
@@ -679,7 +679,7 @@ fn shared_lockfile_deploy_supports_non_injected_workspace() {
 
     fs::copy(&npmrc_path, deploy_dir.join(".npmrc")).unwrap();
     fs::remove_dir_all(deploy_dir.join("node_modules")).unwrap();
-    pacquet_cmd(&deploy_dir)
+    pnpm_cmd(&deploy_dir)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -777,7 +777,7 @@ fn deploy_from_shared_lockfile_installs_the_workspace_root_without_its_nested_pr
         .assert()
         .success();
     let workspace_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", ".", "deploy", "--prod", "deploy"])
         .assert()
         .success();
@@ -886,7 +886,7 @@ fn workspace_project_key(workspace: &Path, dirname: &str) -> String {
     format!("{dirname}@{url}")
 }
 
-fn pacquet_cmd(workspace: &Path) -> Command {
+fn pnpm_cmd(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -983,7 +983,7 @@ fn shared_lockfile_deploy_ignores_the_pnpmfile_copied_into_the_deploy_dir() {
         .assert()
         .success();
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "deploy"])
         .assert()
         .success();
@@ -1022,7 +1022,7 @@ fn shared_lockfile_deploy_runs_the_source_workspace_pnpmfile() {
         .success();
     fs::remove_file(workspace.join(PNPMFILE_SENTINEL)).expect("the install ran the pnpmfile");
 
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "deploy"])
         .assert()
         .success();
@@ -1188,7 +1188,7 @@ fn deploy_does_not_run_prepare_scripts() {
         .with_arg("--ignore-scripts")
         .assert()
         .success();
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", "deploy-prod"])
         .assert()
         .success();
@@ -1196,7 +1196,7 @@ fn deploy_does_not_run_prepare_scripts() {
         fs::read_to_string(workspace.join("deploy-prod/ran-stages.txt")).unwrap(),
         "preinstall\ninstall\npostinstall\n",
     );
-    pacquet_cmd(&workspace)
+    pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "deploy-dev"])
         .assert()
         .success();

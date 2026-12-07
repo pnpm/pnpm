@@ -118,6 +118,14 @@ describe('platformPackageName', () => {
     assert.throws(() => platformPackageName(target({ platform: 'darwin', arch: 'x64' })), /Intel macOS/)
     assert.equal(platformPackageName(target({ major: 10, platform: 'darwin', arch: 'x64' })), '@pnpm/macos-x64')
   })
+
+  test('points arm64 musl Linux users away from the majors with no working binary on npm', () => {
+    assert.throws(() => platformPackageName(target({ arch: 'arm64', musl: true })), /pnpm v11 does not provide a working binary.*linux-arm64-musl.*npx get-pnpm 12/s)
+    assert.throws(() => platformPackageName(target({ major: 10, arch: 'arm64', musl: true })), /pnpm v10 does not publish.*to npm.*npx get-pnpm 12/s)
+    assert.throws(() => platformPackageName(target({ arch: 'arm64', musl: true })), (err: Error) => !err.message.includes('npm install'))
+    assert.equal(platformPackageName(target({ major: 12, arch: 'arm64', musl: true })), '@pnpm/exe.linux-arm64-musl')
+    assert.equal(platformPackageName(target({ arch: 'arm64' })), '@pnpm/linux-arm64')
+  })
 })
 
 describe('verifyRegistrySignature', () => {

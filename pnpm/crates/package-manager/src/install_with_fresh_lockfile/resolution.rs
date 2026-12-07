@@ -34,11 +34,8 @@ use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
     Reporter,
     Stage,
-    StageLog,
 };
 use pnpm_resolving_deps_resolver::UpdateTargets;
 use std::{
@@ -206,22 +203,7 @@ impl<'a, Reporter: self::Reporter + 'static> ResolutionContext<'a, Reporter> {
             workspace_packages: self.setup.workspace_packages.clone(),
             update_checksums: self.install.update_checksums,
             update_behavior: resolver_update_behavior(&self.owned.resolution.update_seed_policy),
-            metadata: pnpm_resolving_resolver_base::MetadataRefresh::always_when(
-                self.refreshes_metadata(),
-            ),
         }
-    }
-
-    /// Whether the resolve revalidates the cached metadata of locked
-    /// versions: a deduplication that writes a lockfile recording
-    /// `deprecated` notices. A check run writes none, and its caller ignores
-    /// a difference in registry metadata.
-    fn refreshes_metadata(&self) -> bool {
-        matches!(
-            self.owned.resolution.update_seed_policy,
-            super::UpdateSeedPolicy::KeepAllResolveAll,
-        ) && self.owned.lockfile.check_sink.is_none()
-            && self.install.drivers.config.lockfile_format.records_deprecations()
     }
 
     /// The `pnpmfileChecksum` this install would record, for the reuse
@@ -436,11 +418,7 @@ pub(super) async fn run_prepared_resolve<'m, Reporter: self::Reporter + 'static>
             context.preferred_versions_seeds(&importer_manifests, &stale_override_targets);
     }
     let phase_start = std::time::Instant::now();
-    Reporter::emit(&LogEvent::Stage(StageLog {
-        level: LogLevel::Debug,
-        prefix: context.install.projects.lockfile_dir.display().to_string(),
-        stage: Stage::ResolutionStarted,
-    }));
+    context.emit_stage(Stage::ResolutionStarted);
     let workspace_result = context.resolve_rounds(
         &importer_manifests,
         lockfile_reuse_seed.clone(),

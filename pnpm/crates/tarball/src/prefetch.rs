@@ -194,7 +194,7 @@ impl PrefetchResult {
             .collect();
         for cache_key in &failed {
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?cache_key,
                 "store-index entry failed integrity check; leaving it to the per-snapshot lookup",
             );
@@ -263,7 +263,7 @@ pub async fn prefetch_cas_paths(
     .await;
     result.unwrap_or_else(|error| {
         tracing::warn!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             ?error,
             "store-index prefetch task failed; falling back to per-snapshot lookups",
         );
@@ -292,7 +292,7 @@ fn prefetch_cas_paths_blocking(
         })
         .collect();
     tracing::debug!(
-        target: "pacquet::download",
+        target: "pnpm::download",
         rows = decoded.len(),
         read_ms,
         decode_verify_ms = decode_start.elapsed().as_millis() as u64,
@@ -352,7 +352,7 @@ fn decode_matching_prefetch_entry(cache_key: &str, bytes: &[u8]) -> Option<Packa
         Ok(entry) => entry,
         Err(error) => {
             tracing::debug!(
-                target: "pacquet::download",
+                target: "pnpm::download",
                 ?cache_key,
                 ?error,
                 "skipping undecodable package_index row at prefetch",
@@ -363,7 +363,7 @@ fn decode_matching_prefetch_entry(cache_key: &str, bytes: &[u8]) -> Option<Packa
     if let Some(mismatch) = pnpm_store_dir::pkg_content_mismatch(entry.manifest.as_ref(), cache_key)
     {
         tracing::debug!(
-            target: "pacquet::download",
+            target: "pnpm::download",
             ?cache_key,
             expected = mismatch.expected,
             actual = mismatch.actual,

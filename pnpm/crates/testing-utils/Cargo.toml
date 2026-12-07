@@ -1,7 +1,7 @@
 [package]
 name = "pnpm-testing-utils"
 version = "0.0.0"
-description = "Common utilities to test pacquet code"
+description = "Common utilities to test pnpm code"
 publish = false
 authors.workspace = true
 edition.workspace = true

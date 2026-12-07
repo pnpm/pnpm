@@ -225,7 +225,7 @@ pub(super) fn partition_snapshots<'a>(
         }
     }
     tracing::info!(
-        target: "pacquet::install::phase",
+        target: "pnpm::install::phase",
         phase = "create_virtual_store_partition",
         warm = warm.len(),
         cold = cold.len(),

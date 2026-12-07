@@ -1,4 +1,4 @@
-//! `pacquet pack-app`.
+//! `pnpm pack-app`.
 //!
 //! Packs a `CommonJS` entry file into a standalone executable for one or
 //! more target platforms, embedding a Node.js binary through the Node.js
@@ -131,7 +131,7 @@ pub struct PackAppArgs {
     pub output_name: Option<String>,
 }
 
-/// Errors raised by `pacquet pack-app`.
+/// Errors raised by `pnpm pack-app`.
 ///
 /// The codes mirror pnpm's `PnpmError('PACK_APP_*', …)` (which prepends
 /// `ERR_PNPM_`) so log consumers parse identical strings.
@@ -349,7 +349,7 @@ impl PackAppArgs {
         };
         let build = SeaBuild {
             builder_bin: resolve_builder_binary(&runtime)?,
-            pacquet_bin: pnpm_executor::current_executable()
+            pnpm_bin: pnpm_executor::current_executable()
                 .into_diagnostic()
                 .wrap_err("resolving the pnpm executable path")?,
             runtime,
@@ -488,7 +488,7 @@ impl SeaBuild<'_> {
     /// Build one target's executable and describe it for the summary.
     fn build_target(&self, target: &ParsedTarget) -> miette::Result<String> {
         let embedded_node_bin = ensure_node_runtime(
-            &self.pacquet_bin,
+            &self.pnpm_bin,
             &self.runtime,
             &target.platform,
             &target.arch,

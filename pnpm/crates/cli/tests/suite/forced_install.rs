@@ -1,4 +1,4 @@
-use crate::_utils::pacquet_in;
+use crate::_utils::pnpm_in;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
@@ -48,13 +48,13 @@ fn forced_install_removes_obsolete_child_links() {
         }
         fs::write(&config, "virtualStoreType: project\n").unwrap();
         if frozen {
-            pacquet_in(&workspace)
+            pnpm_in(&workspace)
                 .with_args(["install", "--lockfile-only"])
                 .assert()
                 .success();
         }
         let mode = if frozen { "--frozen-lockfile" } else { "--no-frozen-lockfile" };
-        pacquet_in(&workspace)
+        pnpm_in(&workspace)
             .with_args(["install", "--force", mode])
             .assert()
             .success();

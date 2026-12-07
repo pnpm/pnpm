@@ -6,7 +6,7 @@ use super::{
     add_python_registry,
     add_python_settings,
     assert_failure_contains,
-    pacquet_in,
+    pnpm_in,
     project,
     python,
     python_project,
@@ -53,7 +53,7 @@ async fn package_routes_cover_transitive_dependencies_and_offline_resolution() {
     .unwrap();
     add_python_registry(root.path(), &format!("{}/simple/", extra.url()), &["alpha"]);
     write_index_credentials(root.path(), &extra.url(), "extra-user:extra-secret");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -66,18 +66,18 @@ async fn package_routes_cover_transitive_dependencies_and_offline_resolution() {
     assert!(lock.contains("registry-packages"));
     assert!(!lock.contains("extra-secret"));
     fs::remove_file(root.path().join("pylock.toml")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .assert()
         .success();
     unused.assert_async().await;
     add_python_settings(root.path(), "  constraints: ['alpha>=2']\n");
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--frozen-lockfile"]),
         "overrides or constraints changed",
     );
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "Python dependency resolution failed",
     );
 }
@@ -100,7 +100,7 @@ async fn selected_registry_errors_do_not_fall_back_to_another_index() {
         .await;
     project(root.path(), &primary.url(), &["alpha"]);
     add_python_registry(root.path(), &format!("{}/simple/", extra.url()), &["alpha"]);
-    assert_failure_contains(&mut pacquet_in(root.path()).with_arg("install"), "403 Forbidden");
+    assert_failure_contains(&mut pnpm_in(root.path()).with_arg("install"), "403 Forbidden");
     unused.assert_async().await;
     denied.assert_async().await;
 }
@@ -122,7 +122,7 @@ async fn an_index_credential_does_not_travel_to_an_index_on_another_origin() {
     project(root.path(), &primary.url(), &["alpha"]);
     add_python_registry(root.path(), &format!("{}/simple/", extra.url()), &["beta"]);
     write_index_credentials(root.path(), &primary.url(), "parent:secret");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -157,7 +157,7 @@ async fn authenticated_index_caches_do_not_cross_credential_identities() {
     project(root.path(), &primary.url(), &["alpha"]);
     add_python_registry(root.path(), &format!("{}/simple/", extra.url()), &["alpha"]);
     write_index_credentials(root.path(), &extra.url(), "user:alice-secret");
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -165,10 +165,10 @@ async fn authenticated_index_caches_do_not_cross_credential_identities() {
     write_index_credentials(root.path(), &extra.url(), "user:bob-secret");
     fs::remove_file(root.path().join("pylock.toml")).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
         "not cached for offline resolution",
     );
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -177,13 +177,13 @@ async fn authenticated_index_caches_do_not_cross_credential_identities() {
         .assert()
         .success();
     fs::remove_file(root.path().join("pylock.toml")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .assert()
         .success();
     fs::write(root.path().join(".npmrc"), &alice_npmrc).unwrap();
     fs::remove_file(root.path().join("pylock.toml")).unwrap();
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_args(["install", "--offline"])
         .assert()
         .success();
@@ -198,7 +198,7 @@ fn an_index_may_not_carry_its_own_credentials() {
     let root = tempfile::tempdir().unwrap();
     project(root.path(), "http://localhost:1", &["alpha"]);
     add_python_registry(root.path(), "http://alice:private-secret@localhost:1/simple/", &["alpha"]);
-    let output = pacquet_in(root.path())
+    let output = pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .failure()
@@ -252,11 +252,11 @@ async fn missing_private_packages_never_fall_back_to_the_default_index() {
         project(root.path(), &public.url(), &[if transitive { "alpha" } else { "beta" }]);
         add_python_registry(root.path(), &format!("{}/simple/", private.url()), &["beta"]);
         assert_failure_contains(
-            &mut pacquet_in(root.path()).with_arg("install"),
+            &mut pnpm_in(root.path()).with_arg("install"),
             "Python dependency resolution failed",
         );
         assert_failure_contains(
-            &mut pacquet_in(root.path()).with_args(["install", "--offline"]),
+            &mut pnpm_in(root.path()).with_args(["install", "--offline"]),
             "Python dependency resolution failed",
         );
         missing.assert_async().await;
@@ -278,7 +278,7 @@ async fn incompatible_private_versions_never_fall_back_to_the_default_index() {
     project(root.path(), &public.url(), &["alpha>=2"]);
     add_python_registry(root.path(), &format!("{}/simple/", private.url()), &["alpha"]);
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_arg("install"),
+        &mut pnpm_in(root.path()).with_arg("install"),
         "Python dependency resolution failed",
     );
     unused.assert_async().await;
@@ -292,7 +292,7 @@ async fn package_route_changes_invalidate_frozen_lockfiles() {
     let _private = serve(&mut private, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
     project(root.path(), &public.url(), &["alpha"]);
     add_python_registry(root.path(), &format!("{}/simple/", private.url()), &["alpha"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();
@@ -300,7 +300,7 @@ async fn package_route_changes_invalidate_frozen_lockfiles() {
     let yaml = fs::read_to_string(&path).unwrap();
     fs::write(path, yaml.replace(r#"packages: ["alpha"]"#, r#"packages: ["beta"]"#)).unwrap();
     assert_failure_contains(
-        &mut pacquet_in(root.path()).with_args(["install", "--frozen-lockfile"]),
+        &mut pnpm_in(root.path()).with_args(["install", "--frozen-lockfile"]),
         "Python index changed",
     );
 }
@@ -324,7 +324,7 @@ async fn isolated_build_dependencies_use_registry_claims() {
     project(root.path(), &public.url(), &[]);
     python_project(root.path(), "app", "dependencies = []");
     add_python_registry(root.path(), &format!("{}/simple/", private.url()), &["tinybackend"]);
-    pacquet_in(root.path())
+    pnpm_in(root.path())
         .with_arg("install")
         .assert()
         .success();

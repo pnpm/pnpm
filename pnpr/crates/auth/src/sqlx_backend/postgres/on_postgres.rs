@@ -14,11 +14,12 @@ async fn auth_writes_keep_the_request_pool_deadline() {
 async fn user_and_token_writes_share_one_connection() {
     let mut settings = super::super::tests::saturated_pool_settings("PNPR_TEST_POSTGRES_URL");
     settings.timeout = std::time::Duration::from_secs(2);
-    let admin = pnpr_sql::postgres_pool(&settings).unwrap();
+    // Without the statement deadline the backend under test gets.
+    let admin = sqlx::PgPool::connect(&settings.url).await.unwrap();
     let directory = tempfile::TempDir::new().unwrap();
     let database = super::super::tests::test_database_name(&directory);
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {database}")))
-        .execute(&*admin)
+        .execute(&admin)
         .await
         .unwrap();
     settings.url = format!("{}/{database}", settings.url.rsplit_once('/').unwrap().0);
@@ -33,7 +34,7 @@ async fn user_and_token_writes_share_one_connection() {
     super::super::tests::assert_network_auth_roundtrip(auth).await;
     pool.close().await;
     sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE {database}")))
-        .execute(&*admin)
+        .execute(&admin)
         .await
         .unwrap();
 }

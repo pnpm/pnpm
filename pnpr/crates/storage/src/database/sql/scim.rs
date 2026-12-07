@@ -7,6 +7,7 @@ use super::{
     },
     batch::WriteTransaction,
     records::advance_record_generation,
+    sessions::remove_account_sessions,
     to_column,
     to_generation,
     transactions::Freshness,
@@ -188,6 +189,9 @@ fn replace_user(
     if expected_generation.is_some_and(|expected| expected != existing.generation) {
         return Ok(ScimUserWrite::Conflict);
     }
+    if deprovisions != existing.deprovisions || rebinds(&*transaction, user)? {
+        remove_account_sessions(&*transaction, &user.user_id)?;
+    }
     let generation = advance_record_generation(&*transaction)?;
     transaction.execute(
         "UPDATE scim_users SET active = ?2, deprovisions = ?3, attributes = ?4, generation = ?5
@@ -228,6 +232,7 @@ fn remove_user(connection: &dyn Connection, user_id: &str) -> Result<ScimUserRem
         ScimLifecycle::Active => existing.deprovisions + 1,
         ScimLifecycle::Inactive => existing.deprovisions,
     };
+    remove_account_sessions(&*transaction, user_id)?;
     let generation = advance_record_generation(&*transaction)?;
     transaction.execute(
         "UPDATE scim_users
@@ -300,11 +305,48 @@ fn status_from_row(mut row: Row) -> Result<ScimStatus> {
     };
     let attributes_raw: String = row.get(5)?;
     let attributes = decode_attributes(&user_id, &attributes_raw)?;
-    let external_id = attributes
-        .get("externalId")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let external_id = external_id(&attributes).map(str::to_owned);
     Ok(ScimStatus { external_id, user_id, active, deprovisions, generation })
+}
+
+/// The OIDC subject a SCIM user's sessions are bound through.
+fn external_id(attributes: &Map<String, Value>) -> Option<&str> {
+    attributes.get("externalId").and_then(Value::as_str)
+}
+
+/// Whether the directory binds `subject` to the account `user_id` and the
+/// account is active.
+pub(super) fn binds_active_user(
+    connection: &dyn Connection,
+    user_id: &str,
+    subject: &str,
+) -> Result<bool> {
+    let Some(mut row) = connection.query_optional(
+        "SELECT attributes FROM scim_users WHERE user_id = ?1 AND active = 1 AND removed = 0",
+        params![user_id],
+    )?
+    else {
+        return Ok(false);
+    };
+    let stored_raw: String = row.get(0)?;
+    let stored = decode_attributes(user_id, &stored_raw)?;
+    Ok(external_id(&stored) == Some(subject))
+}
+
+/// Whether writing `user` moves it off the [`external_id`] it is stored
+/// with. A session ends with the binding that issued it, so such a write
+/// removes the user's sessions.
+fn rebinds(connection: &dyn Connection, user: &NewScimUser) -> Result<bool> {
+    let Some(mut row) = connection.query_optional(
+        "SELECT attributes FROM scim_users WHERE user_id = ?1",
+        params![&user.user_id],
+    )?
+    else {
+        return Ok(false);
+    };
+    let stored_raw: String = row.get(0)?;
+    let stored = decode_attributes(&user.user_id, &stored_raw)?;
+    Ok(external_id(&stored).is_some_and(|bound| Some(bound) != external_id(&user.attributes)))
 }
 
 fn decode_status_columns(row: &mut Row) -> Result<DecodedStatusRow> {

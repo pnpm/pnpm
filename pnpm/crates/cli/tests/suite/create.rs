@@ -3,7 +3,7 @@ use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 
-/// `pacquet create` with no template name is an error, mirroring pnpm's
+/// `pnpm create` with no template name is an error, mirroring pnpm's
 /// `create`, which throws `ERR_PNPM_MISSING_ARGS` when given no arguments.
 #[test]
 fn create_errors_when_no_name_given() {
@@ -32,7 +32,7 @@ fn create_errors_when_no_name_given() {
     }
 }
 
-/// `pacquet create <name>` converts the name to `create-<name>` and
+/// `pnpm create <name>` converts the name to `create-<name>` and
 /// delegates to dlx. Uses the mocked registry with a test package
 /// whose bin writes a file on execution.
 #[cfg(unix)]
@@ -67,7 +67,7 @@ fn create_converts_name_and_runs_via_dlx() {
     drop(root);
 }
 
-/// `pacquet create` passes remaining arguments through to the package.
+/// `pnpm create` passes remaining arguments through to the package.
 #[cfg(unix)]
 #[test]
 fn create_forwards_args_to_package() {
@@ -89,7 +89,7 @@ fn create_forwards_args_to_package() {
     drop(root);
 }
 
-/// `pacquet create --allow-build <name>` passes the flag to dlx.
+/// `pnpm create --allow-build <name>` passes the flag to dlx.
 /// Options must precede the `<name>` positional to be parsed by create;
 /// anything after `<name>` is forwarded opaquely (matching pnpm's
 /// `escapeArgs` semantics).
@@ -193,7 +193,7 @@ fn create_forwards_env_file_after_name_to_starter() {
     drop(root);
 }
 
-/// `pacquet create` with `-c` (shell mode) flag works.
+/// `pnpm create` with `-c` (shell mode) flag works.
 #[cfg(unix)]
 #[test]
 fn create_accepts_shell_mode_flag() {

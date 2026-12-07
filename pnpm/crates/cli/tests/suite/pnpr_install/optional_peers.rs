@@ -5,7 +5,7 @@ use super::{
     configure_pnpr_auth,
     configure_workspace,
     fs,
-    pacquet_at,
+    pnpm_at,
     read_workspace_lockfile,
     start_pnpr,
     workspace_importer_version,
@@ -34,7 +34,7 @@ fn optional_peers_stay_project_scoped_via_pnpr() {
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
     let install = |args: &[&str]| {
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_args(args)
             .with_args(["--pnpr-server", &pnpr_url])

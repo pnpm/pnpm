@@ -1,4 +1,4 @@
-//! Interactive selection for `pacquet update --interactive`.
+//! Interactive selection for `pnpm update --interactive`.
 //!
 //! The data-gathering half: find the direct dependencies that have a newer
 //! version available (within the current range, or the `latest` tag under
@@ -7,7 +7,7 @@
 //!
 //! The outdated set is computed by the shared
 //! [`collect_outdated_for_importer`], whose root-importer wrapper also backs
-//! `pacquet outdated`. The two
+//! `pnpm outdated`. The two
 //! callers differ only in
 //! the [`TargetVersion`] they compare against: `update` targets the
 //! version a bump would move to (the `latest` tag under `--latest`,

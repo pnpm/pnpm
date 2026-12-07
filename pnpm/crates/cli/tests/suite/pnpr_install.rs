@@ -1,4 +1,4 @@
-//! End-to-end test for `pacquet install --pnpr-server <url>`.
+//! End-to-end test for `pnpm install --pnpr-server <url>`.
 //!
 //! Runs the real `pacquet` binary against a mocked fixtures registry,
 //! with an in-process `pnpr` hosting the fast-path endpoints. The pnpr
@@ -233,7 +233,7 @@ fn wait_until_ready(addr: SocketAddr) {
     panic!("pnpr server never became ready at {addr}");
 }
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -475,7 +475,7 @@ fn assert_standard_workspace_pnpr_from(project: Option<&str>) {
     let cwd = project
         .map(|project| workspace.join(project))
         .unwrap_or_else(|| workspace.clone());
-    pacquet_at(&cwd)
+    pnpm_at(&cwd)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])
         .assert()
@@ -517,7 +517,7 @@ fn assert_filtered_workspace_pnpr(lockfile_only: bool) {
     .expect("write workspace root manifest");
     write_workspace_project(&workspace, "selected", "selected", (WORKSPACE_HELLO, "0.0.0"));
     write_workspace_project(&workspace, "unselected", "unselected", (WORKSPACE_PARENT, "100.0.0"));
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -551,7 +551,7 @@ fn assert_filtered_workspace_pnpr(lockfile_only: bool) {
     if lockfile_only {
         args.push("--lockfile-only");
     }
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(args)
         .assert()
@@ -605,7 +605,7 @@ fn seed_filtered_repair_workspace(workspace: &Path, registry_url: &str) {
     configure_workspace(workspace);
     write_workspace_project(workspace, "selected", "selected", (WORKSPACE_HELLO, "0.0.0"));
     write_workspace_project(workspace, "unselected", "unselected", (WORKSPACE_PARENT, "100.0.0"));
-    pacquet_at(workspace)
+    pnpm_at(workspace)
         .with_env("PNPM_CONFIG_REGISTRY", registry_url)
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -735,7 +735,7 @@ fn cargo_install_uses_a_configured_pnpr_registry_and_accelerator() {
     )
     .expect("configure pnpr authentication");
 
-    pacquet_at(root.path())
+    pnpm_at(root.path())
         .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
         .with_env("PNPM_CONFIG_STORE_DIR", root.path().join("store"))
         .with_arg("install")

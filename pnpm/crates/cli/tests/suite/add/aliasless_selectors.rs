@@ -5,7 +5,7 @@ use super::{
 };
 use crate::_utils::{
     append_workspace_yaml_key,
-    pacquet_in,
+    pnpm_in,
     read_lockfile,
 };
 use assert_cmd::prelude::*;
@@ -250,14 +250,14 @@ fn assert_unnamed_tarball_replacement(new_version: &str) {
             .to_string()
     };
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &old_tarball])
         .assert()
         .success();
     assert_eq!(installed_version(), "1.0.0");
     let old_package_dir = fs::canonicalize(workspace.join("node_modules/is-positive"))
         .expect("resolve installed package directory");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["add", &new_tarball])
         .assert()
         .success();
@@ -284,7 +284,7 @@ fn assert_unnamed_tarball_replacement(new_version: &str) {
     assert_eq!(dbg!(package_keys), [format!("is-positive@{new_tarball}")]);
 
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -361,6 +361,35 @@ fn a_directory_declaring_no_name_is_refused() {
         fs::read_to_string(workspace.join("package.json")).expect("reread manifest"),
         manifest_before,
     );
+
+    drop((root, npmrc_info));
+}
+
+/// A path after `<name>@` saves under the same `link:` protocol as the
+/// path alone. The bare form can fail the lockfile check of the next
+/// install when the directory is missing (pnpm/pnpm#18700).
+#[test]
+fn a_named_relative_directory_path_saves_as_a_link() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    write_local_package(&workspace);
+
+    pacquet
+        .with_args(["add", "localpkg@./localpkg", "missing@missing dir/x"])
+        .assert()
+        .success();
+
+    assert_eq!(prod_spec(&workspace, "localpkg"), "link:localpkg");
+    assert_eq!(prod_spec(&workspace, "missing"), "link:missing dir/x");
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
 
     drop((root, npmrc_info));
 }

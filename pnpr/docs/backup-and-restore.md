@@ -12,7 +12,7 @@ A pnpr instance stores two categories of data:
 1. **Authoritative data (required)**:
    - **Hosted storage (`storage`)**: Contains package archives stored by content digest, staged publish bodies (`.staged/`), and transparency log tiles, entry bundles, and checkpoints (`.transparency-log/`). Back this up regularly.
    - **[Database](storage.md#database) (`storage.database`)**: Holds package metadata, former maintainers, unpublished versions, and transparency log entries. It also stores the [registries kept in the database](configuration.md#registries-in-the-database) with their revisions, SCIM users, and staged-publish approval records in SQLite, libSQL, PostgreSQL, or MySQL.
-   - **Accounts and tokens** live in the database too, so its backup covers them. The database holds password and token hashes, so keep its backups readable only by the operator.
+   - **Accounts, tokens, and browser sessions** live in the database too, so its backup covers them. The database holds password, token, and session hashes, so keep its backups readable only by the operator.
 2. **Disposable cache (`cache` / `.pnpr-cache`) (optional)**:
    - Upstream proxy packument and tarball cache.
    - Resolver query cache.

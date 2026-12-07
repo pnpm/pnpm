@@ -88,7 +88,7 @@ fn a_branch_without_a_lockfile_starts_from_the_shared_one() {
         &workspace,
         &serde_json::json!({ "@pnpm.e2e/foo": "1.0.0", "@pnpm.e2e/bar": "100.0.0" }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -130,14 +130,14 @@ fn merging_folds_the_branch_lockfiles_into_the_shared_one_and_deletes_them() {
         &workspace,
         &serde_json::json!({ "@pnpm.e2e/foo": "1.0.0", "@pnpm.e2e/bar": "100.0.0" }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     assert!(workspace.join("pnpm-lock.other.yaml").exists());
 
     set_branch(&workspace, "main");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles"])
         .assert()
         .success();
@@ -178,14 +178,14 @@ fn the_branch_pattern_merges_without_the_flag() {
         &workspace,
         &serde_json::json!({ "@pnpm.e2e/foo": "1.0.0", "@pnpm.e2e/bar": "100.0.0" }),
     );
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     set_branch(&workspace, "main");
     append_workspace_yaml_key(&workspace, "mergeGitBranchLockfilesBranchPattern", "[main]");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -223,7 +223,7 @@ fn merging_keeps_the_branch_lockfiles_when_lockfiles_are_disabled() {
 
     set_branch(&workspace, "main");
     append_workspace_yaml_key(&workspace, "lockfile", false);
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles"])
         .assert()
         .success();
@@ -262,7 +262,7 @@ fn merging_keeps_the_branch_lockfiles_on_a_check_only_dedupe() {
     fs::write(&branch_lockfile, "lockfileVersion: '9.0'\n").unwrap();
     append_workspace_yaml_key(&workspace, "mergeGitBranchLockfiles", true);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["dedupe", "--check"])
         .assert()
         .success();
@@ -315,12 +315,12 @@ fn merging_drops_a_dependency_the_manifest_no_longer_declares() {
     fs::copy(workspace.join("pnpm-lock.yaml"), &branch_lockfile).expect("seed a branch lockfile");
 
     write_manifest(serde_json::json!({ "@pnpm.e2e/foo": "1.0.0" }));
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .success();
@@ -370,7 +370,7 @@ fn merging_with_nothing_to_merge_still_rejects_an_outdated_lockfile() {
                 .expect("write branch lockfile");
         }
 
-        let assert = pacquet_in(&workspace)
+        let assert = pnpm_in(&workspace)
             .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
             .assert()
             .failure();
@@ -436,7 +436,7 @@ fn a_detached_head_reads_the_lockfile_of_the_branch_containing_the_commit() {
 
     git(&workspace, &["checkout", "-q", "--detach"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -487,7 +487,7 @@ fn a_detached_head_reads_the_lockfile_of_the_remote_tracking_branch_containing_t
     git(&workspace, &["checkout", "-q", "--detach"]);
     git(&workspace, &["branch", "-q", "-D", "feature"]);
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .assert()
         .success();
@@ -559,7 +559,7 @@ fn merging_under_auto_dedupe_needs_a_resolving_install() {
     let branch_lockfile = workspace.join("pnpm-lock.feature.yaml");
     fs::copy(workspace.join("pnpm-lock.yaml"), &branch_lockfile).expect("copy branch lockfile");
 
-    let frozen = pacquet_in(&workspace)
+    let frozen = pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .failure();
@@ -567,7 +567,7 @@ fn merging_under_auto_dedupe_needs_a_resolving_install() {
     assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{stderr}");
     assert!(stderr.contains("settings.autoDedupe"), "{stderr}");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles"])
         .assert()
         .success();
@@ -629,7 +629,7 @@ fn merging_preserves_importer_publish_config_and_dependencies_meta_on_frozen_ins
     let branch_lockfile = workspace.join("pnpm-lock.feature.yaml");
     fs::copy(workspace.join("pnpm-lock.yaml"), &branch_lockfile).expect("copy branch lockfile");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .success();
@@ -707,12 +707,12 @@ fn merging_drops_removed_importer_publish_config_and_dependencies_meta_on_frozen
     )
     .expect("write updated package.json");
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .success();
@@ -777,14 +777,14 @@ fn merging_reconciles_injected_and_link_resolutions_across_stale_branch_lockfile
 
     fs::write(workspace.join("app/package.json"), injected_app.to_string())
         .expect("write injected app");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let _ = fs::remove_dir_all(workspace.join("node_modules"));
     let _ = fs::remove_dir_all(workspace.join("app/node_modules"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .success();
@@ -797,14 +797,14 @@ fn merging_reconciles_injected_and_link_resolutions_across_stale_branch_lockfile
     fs::copy(workspace.join("pnpm-lock.yaml"), &branch_lockfile).expect("seed injected lockfile");
     fs::write(workspace.join("app/package.json"), linked_app.to_string())
         .expect("write linked app again");
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_arg("install")
         .assert()
         .success();
     let _ = fs::remove_dir_all(workspace.join("node_modules"));
     let _ = fs::remove_dir_all(workspace.join("app/node_modules"));
 
-    pacquet_in(&workspace)
+    pnpm_in(&workspace)
         .with_args(["install", "--merge-git-branch-lockfiles", "--frozen-lockfile"])
         .assert()
         .success();

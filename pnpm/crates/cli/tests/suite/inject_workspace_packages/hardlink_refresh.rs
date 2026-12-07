@@ -31,7 +31,7 @@ fn frozen_injected_installs_reuse_unchanged_hardlinks_and_refresh_replacements()
         let target = fs::canonicalize(workspace.join("node_modules/library")).unwrap();
         assert_ne!(target, fs::canonicalize(&source).unwrap());
         let original = same_file::Handle::from_path(&target).unwrap();
-        let repeated = crate::_utils::pacquet_in(&workspace)
+        let repeated = crate::_utils::pnpm_in(&workspace)
             .with_args(["install", "--offline", "--frozen-lockfile", "--reporter=ndjson"])
             .assert()
             .success();
@@ -49,7 +49,7 @@ fn frozen_injected_installs_reuse_unchanged_hardlinks_and_refresh_replacements()
         fs::write(source.join("replacement.js"), "modified").unwrap();
         fs::rename(source.join("replacement.js"), source.join("index.js")).unwrap();
         assert_eq!(fs::read_to_string(target.join("index.js")).unwrap(), "original");
-        crate::_utils::pacquet_in(&workspace)
+        crate::_utils::pnpm_in(&workspace)
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .assert()
             .success();

@@ -19,7 +19,7 @@ use std::{
     process::Command,
 };
 
-fn pacquet_at(workspace: &Path) -> Command {
+fn pnpm_at(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(workspace)
 }
 
@@ -51,7 +51,7 @@ fn refreshes_stale_transitive_pin_to_higher_direct_dep_version() {
     // First install pins the direct dep at 100.0.0, so the transitive
     // `^100.0.0` edge prefers it: only 100.0.0 is recorded.
     write_manifest(&manifest_path, "100.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -71,7 +71,7 @@ fn refreshes_stale_transitive_pin_to_higher_direct_dep_version() {
     // stale 100.0.0 must be pruned.
     write_manifest(&manifest_path, "100.1.0");
     bump_mtime(&manifest_path);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -103,14 +103,14 @@ fn refreshes_stale_transitive_pin_for_caret_range_direct_dep() {
     let lockfile_path = workspace.join("pnpm-lock.yaml");
 
     write_manifest(&manifest_path, "100.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     write_manifest(&manifest_path, "^100.1.0");
     bump_mtime(&manifest_path);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -157,14 +157,14 @@ fn does_not_refresh_an_aliased_transitive_dependency() {
     };
 
     write("100.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
     write("100.1.0");
     bump_mtime(&manifest_path);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();
@@ -208,7 +208,7 @@ fn dedupe_does_not_refresh_a_pin_onto_an_aliased_direct_dependency() {
         )
         .expect("write package.json");
 
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()
             .success();
@@ -226,14 +226,14 @@ fn dedupe_does_not_refresh_a_pin_onto_an_aliased_direct_dependency() {
         let installed = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
 
         for _ in 0..2 {
-            pacquet_at(&workspace)
+            pnpm_at(&workspace)
                 .with_args(["dedupe", "--lockfile-only"])
                 .assert()
                 .success();
             let deduped = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
             assert_eq!(deduped, installed, "direct_spec = {direct_spec}");
         }
-        pacquet_at(&workspace)
+        pnpm_at(&workspace)
             .with_args(["dedupe", "--check", "--lockfile-only"])
             .assert()
             .success();
@@ -286,7 +286,7 @@ fn direct_dep_bump_in_one_importer_converges_another_importers_transitive_pin() 
     };
 
     write_b("100.0.0");
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_args(["install", "--auto-dedupe"])
         .assert()
         .success();
@@ -299,7 +299,7 @@ fn direct_dep_bump_in_one_importer_converges_another_importers_transitive_pin() 
 
     write_b("100.1.0");
     bump_mtime(&b_manifest);
-    pacquet_at(&workspace)
+    pnpm_at(&workspace)
         .with_arg("install")
         .assert()
         .success();

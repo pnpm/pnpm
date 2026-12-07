@@ -30,7 +30,7 @@ const V12_ONLY_TARGETS = new Set([
  *
  * @throws if pnpm publishes no binary for the host: because the host is not
  * built for at all, because the binary arrived in v12 and an older major was
- * asked for, or because of the v11-only Intel macOS gap.
+ * asked for, or because of the Intel macOS and arm64 musl Linux gaps.
  */
 export function platformPackageName ({ major, platform, arch, musl }: Target): string {
   const target = `${platform}-${arch}`
@@ -40,7 +40,7 @@ export function platformPackageName ({ major, platform, arch, musl }: Target): s
 
   npx get-pnpm 12`)
   }
-  assertBinaryIsPublished({ major, platform, arch })
+  assertBinaryIsPublished({ major, platform, arch, musl })
   const linuxMusl = platform === 'linux' && musl
   if (major >= 12) {
     return `@pnpm/exe.${platform}-${arch}${linuxMusl ? '-musl' : ''}`
@@ -49,7 +49,7 @@ export function platformPackageName ({ major, platform, arch, musl }: Target): s
 }
 
 /** Throws for the hosts outside v12's own targets that a release leaves out. */
-function assertBinaryIsPublished ({ major, platform, arch }: Omit<Target, 'musl'>): void {
+function assertBinaryIsPublished ({ major, platform, arch, musl }: Target): void {
   const target = `${platform}-${arch}`
   if ((arch !== 'x64' && arch !== 'arm64') ||
     (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32')) {
@@ -64,6 +64,16 @@ Install pnpm a different way instead:
   brew install pnpm      # via Homebrew
 
 More context: https://github.com/pnpm/pnpm/issues/11423`)
+  }
+  if (platform === 'linux' && arch === 'arm64' && musl && major < 12) {
+    const problem = major === 11
+      ? 'does not provide a working binary for arm64 musl Linux (linux-arm64-musl)'
+      : 'does not publish a binary for arm64 musl Linux (linux-arm64-musl) to npm'
+    throw new Error(`pnpm v${major} ${problem}. pnpm 12 does:
+
+  npx get-pnpm 12
+
+More context: https://github.com/pnpm/pnpm/issues/10443`)
   }
 }
 

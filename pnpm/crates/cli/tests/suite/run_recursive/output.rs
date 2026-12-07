@@ -19,7 +19,7 @@ use crate::_utils::{
 use assert_cmd::assert::OutputAssertExt;
 use std::process::Output;
 
-/// `pacquet -r run` with no script name surfaces the
+/// `pnpm -r run` with no script name surfaces the
 /// `ERR_PNPM_SCRIPT_NAME_IS_REQUIRED` typed error variant.
 #[test]
 fn recursive_run_without_script_name_errors_with_script_name_is_required() {
