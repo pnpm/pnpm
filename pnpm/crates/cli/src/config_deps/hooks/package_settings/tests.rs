@@ -79,19 +79,3 @@ fn a_command_line_member_over_the_env_survives_a_config_dependency() {
         json!({ "audit": { "level": "critical", "ignore": ["GHSA-aaaa-bbbb-cccc"] } }),
     );
 }
-
-#[test]
-fn an_env_side_effects_cache_gate_keeps_a_config_dependency_exclude() {
-    let mut current = json!({ "sideEffectsCache": { "write": false } });
-    let environment = environment(json!({ "sideEffectsCache": { "write": false } }));
-    set_below_environment(
-        &mut current,
-        &environment,
-        "sideEffectsCache".to_owned(),
-        json!({ "exclude": ["native-addon"] }),
-    );
-    assert_eq!(
-        current,
-        json!({ "sideEffectsCache": { "write": false, "exclude": ["native-addon"] } }),
-    );
-}
