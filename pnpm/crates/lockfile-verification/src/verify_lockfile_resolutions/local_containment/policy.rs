@@ -106,9 +106,19 @@ pub struct ImporterLocalDep {
     /// The specifier the importer records.
     pub specifier: String,
     pub optional: bool,
+    pub source: LocalDepSource,
     /// The local path the lockfile resolves it to, relative to the lockfile
     /// directory unless absolute.
     pub target: String,
+}
+
+/// How the lockfile materializes an [`ImporterLocalDep`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LocalDepSource {
+    /// An importer `link:` version.
+    Link,
+    /// A package with a `directory` resolution.
+    Directory,
 }
 
 impl LocalResolutionPolicy {

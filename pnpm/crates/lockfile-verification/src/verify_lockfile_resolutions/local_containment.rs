@@ -8,6 +8,7 @@ pub(super) mod roots;
 pub use policy::{
     ImporterLocalDep,
     LocalDepField,
+    LocalDepSource,
     LocalResolutionPolicy,
     PristineDeclaredSpecs,
 };

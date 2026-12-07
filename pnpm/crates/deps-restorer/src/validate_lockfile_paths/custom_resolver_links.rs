@@ -23,6 +23,7 @@ use pnpm_hooks::{
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_verification::{
     ImporterLocalDep,
+    LocalDepSource,
     LocalResolutionPolicy,
     unauthorized_importer_local_deps,
 };
@@ -85,43 +86,38 @@ async fn resolver_names_locked_target(
         });
         let result = resolver.resolve(wanted.clone(), opts).await?;
         let locked = pnpm_fs::lexical_normalize(&lockfile_dir.join(&dep.target));
-        return Ok(named_local_dirs(&result, (&project_dir, lockfile_dir)).contains(&locked));
+        let resolved = resolved_local_dir(&result, dep.source, (&project_dir, lockfile_dir));
+        return Ok(resolved == Some(locked));
     }
     Ok(false)
 }
 
-/// The local directories a resolver result names: the path of a `link:` or
-/// `file:` id, against the project, and a `directory` resolution, against the
+/// The directory a resolver result places the dependency in, when a fresh
+/// install would record it as `source`: a `link:` id's path, against the
+/// project, or a non-link result's `directory` resolution, against the
 /// lockfile directory.
-fn named_local_dirs(result: &Value, (project_dir, lockfile_dir): (&Path, &Path)) -> Vec<PathBuf> {
-    let id_path = result
+fn resolved_local_dir(
+    result: &Value,
+    source: LocalDepSource,
+    (project_dir, lockfile_dir): (&Path, &Path),
+) -> Option<PathBuf> {
+    let link_target = result
         .get("id")
-        .and_then(Value::as_str)
-        .and_then(local_id_path)
-        .map(|path| project_dir.join(path));
-    let resolution = result.get("resolution");
-    let directory = resolution
-        .filter(|resolution| resolution.get("type").and_then(Value::as_str) == Some("directory"))
-        .and_then(|resolution| resolution.get("directory"))
-        .and_then(Value::as_str)
-        .map(|directory| lockfile_dir.join(directory));
-    id_path
-        .into_iter()
-        .chain(directory)
-        .map(|dir| pnpm_fs::lexical_normalize(&dir))
-        .collect()
-}
-
-/// The path of a `link:<path>`, `file:<path>`, or `<name>@file:<path>` id.
-fn local_id_path(id: &str) -> Option<&str> {
-    if let Some(path) = id
-        .strip_prefix("link:")
-        .or_else(|| id.strip_prefix("file:"))
-    {
-        return Some(path);
-    }
-    let (_, version) = id.get(1..)?.split_once('@')?;
-    version.strip_prefix("file:")
+        .and_then(Value::as_str)?
+        .strip_prefix("link:");
+    let dir = match (source, link_target) {
+        (LocalDepSource::Link, Some(target)) => project_dir.join(target),
+        (LocalDepSource::Directory, None) => {
+            let resolution = result
+                .get("resolution")
+                .filter(|resolution| {
+                    resolution.get("type").and_then(Value::as_str) == Some("directory")
+                })?;
+            lockfile_dir.join(resolution.get("directory").and_then(Value::as_str)?)
+        }
+        _ => return None,
+    };
+    Some(pnpm_fs::lexical_normalize(&dir))
 }
 
 #[cfg(test)]

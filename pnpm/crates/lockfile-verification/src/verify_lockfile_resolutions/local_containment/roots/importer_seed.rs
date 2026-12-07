@@ -6,6 +6,7 @@ use std::collections::{
 use pnpm_lockfile::{
     ImporterDepVersion,
     Lockfile,
+    LockfileResolution,
     PackageMetadata,
     PkgName,
     PkgNameVerPeer,
@@ -21,6 +22,7 @@ use super::{
             local_git_shape::is_local_git_package,
         },
         ImporterLocalDep,
+        LocalDepSource,
         LocalResolutionPolicy,
         is_deploy_entry,
         is_workspace_directory_entry,
@@ -114,23 +116,33 @@ struct ImporterDepEntry<'a> {
     optional: bool,
 }
 
+impl ImporterDepEntry<'_> {
+    fn local_dep(
+        &self,
+        ctx: &ImporterSeedCtx<'_>,
+        (source, target): (LocalDepSource, String),
+    ) -> ImporterLocalDep {
+        ImporterLocalDep {
+            importer_id: ctx.importer_id.to_string(),
+            alias: self.alias.to_string(),
+            specifier: self.spec.specifier.clone(),
+            optional: self.optional,
+            source,
+            target,
+        }
+    }
+}
+
 fn seed_single_importer_dep(
     ctx: &ImporterSeedCtx<'_>,
     entry: &ImporterDepEntry<'_>,
     bufs: &mut ImporterSeedBuffers,
 ) {
-    let ImporterDepEntry { alias, spec: dep_spec, optional } = *entry;
+    let ImporterDepEntry { alias, spec: dep_spec, .. } = *entry;
     let alias_str = alias.to_string();
-    let local_dep = |target: String| ImporterLocalDep {
-        importer_id: ctx.importer_id.to_string(),
-        alias: alias_str.clone(),
-        specifier: dep_spec.specifier.clone(),
-        optional,
-        target,
-    };
     if let ImporterDepVersion::Link(target) = &dep_spec.version {
         let anchored = anchor_importer_link(ctx.importer_id, target);
-        let dep = local_dep(anchored.clone());
+        let dep = entry.local_dep(ctx, (LocalDepSource::Link, anchored.clone()));
         if importer_link_is_trusted(ctx, &alias_str, &dep_spec.specifier, &anchored)
             || ctx.policy.custom_resolver_authorizes(&dep)
         {
@@ -152,19 +164,12 @@ fn seed_single_importer_dep(
     };
     let base_key = full_key.without_peer();
     bufs.all_seed.push(full_key.clone());
-    classify_importer_resolved_package(
-        ctx,
-        (&alias_str, &dep_spec.specifier),
-        &local_dep,
-        (full_key, base_key),
-        bufs,
-    );
+    classify_importer_resolved_package(ctx, entry, (full_key, base_key), bufs);
 }
 
 fn classify_importer_resolved_package(
     ctx: &ImporterSeedCtx<'_>,
-    (alias_str, specifier): (&str, &str),
-    local_dep: &dyn Fn(String) -> ImporterLocalDep,
+    entry: &ImporterDepEntry<'_>,
     (full_key, base_key): (PkgNameVerPeer, PkgNameVerPeer),
     bufs: &mut ImporterSeedBuffers,
 ) {
@@ -178,13 +183,12 @@ fn classify_importer_resolved_package(
     if !is_local_fs && !is_local_git {
         return;
     }
-    let dep = extract_local_package_target(&base_key, meta).map(local_dep);
+    let dep = directory_dep(ctx, entry, meta);
     let trusted_by_resolver = dep
         .as_ref()
         .is_some_and(|dep| ctx.policy.custom_resolver_authorizes(dep));
-    if !trusted_by_resolver
-        && !importer_pkg_is_trusted(ctx, (alias_str, specifier), &base_key, meta)
-    {
+    let alias_and_spec = (&*entry.alias.to_string(), &*entry.spec.specifier);
+    if !trusted_by_resolver && !importer_pkg_is_trusted(ctx, alias_and_spec, &base_key, meta) {
         bufs.unauthorized.extend(dep);
         bufs.violations.push(package_violation(
             &base_key,
@@ -201,6 +205,18 @@ fn classify_importer_resolved_package(
         bufs.local_git_packages.insert(base_key);
         bufs.local_git_seed.push(full_key);
     }
+}
+
+/// The [`ImporterLocalDep`] of a package the lockfile resolves to a directory.
+fn directory_dep(
+    ctx: &ImporterSeedCtx<'_>,
+    entry: &ImporterDepEntry<'_>,
+    meta: Option<&PackageMetadata>,
+) -> Option<ImporterLocalDep> {
+    let Some(LockfileResolution::Directory(dir)) = meta.map(|pkg| &pkg.resolution) else {
+        return None;
+    };
+    Some(entry.local_dep(ctx, (LocalDepSource::Directory, dir.directory.clone())))
 }
 
 fn importer_link_is_trusted(

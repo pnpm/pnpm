@@ -15,6 +15,7 @@ pub use exotic_subdeps::{
 pub use local_containment::{
     ImporterLocalDep,
     LocalDepField,
+    LocalDepSource,
     LocalResolutionPolicy,
     LocalResolutionProbeParent,
     PristineDeclaredSpecs,

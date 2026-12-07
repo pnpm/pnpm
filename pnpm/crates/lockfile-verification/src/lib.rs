@@ -43,6 +43,7 @@ pub use verify_lockfile_resolutions::{
     ImporterLocalDep,
     LOCAL_SUBDEP_NOT_ALLOWED_VIOLATION_CODE,
     LocalDepField,
+    LocalDepSource,
     LocalResolutionPolicy,
     LocalResolutionProbeParent,
     PristineDeclaredSpecs,
