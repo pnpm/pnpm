@@ -252,6 +252,7 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'run-script alias', command: 'node', args: [entry, 'run-script', 'verify'], expectOutput: 'wasm-script-ok' },
     { name: 'dispatch an external package script', command: 'node', args: [entry, 'wasm-external'], expectOutput: 'wasm-external-script-ok' },
     { name: 'run an overriding script for a built-in command', command: 'node', args: [entry, '--dir', 'packages/local', 'rebuild'], expectOutput: 'wasm-rebuild-script-override' },
+    { name: 'propagate a failing script that overrides a built-in command', command: 'node', args: [entry, '--dir', 'packages/local', 'rebuild'], env: { PNPM_WASM_OVERRIDE_EXIT_CODE: '17' }, expectExitCode: 17, expectOutput: 'wasm-rebuild-script-override' },
     { name: 'force a built-in through pnpm pm', command: 'node', args: [entry, '--dir', 'packages/local', 'pm', 'rebuild'], expectNoOutput: 'wasm-rebuild-script-override' },
     { name: 'run filtered workspace script', command: 'node', args: [entry, '--filter', '@fixture/local', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
     { name: 'run scripts recursively', command: 'node', args: [entry, '-r', 'run', 'build'], expectOutput: 'wasm-filter-ok' },
