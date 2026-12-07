@@ -434,3 +434,35 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_empty() {
 
     drop((root, mock_instance));
 }
+
+#[test]
+fn frozen_install_accepts_a_workspace_project_linked_from_outside_the_workspace() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } = two_project_workspace(
+        &serde_json::json!({
+            "name": "pkg-a",
+            "version": "1.0.0",
+            "dependencies": { "pkg-b": "workspace:*" },
+        }),
+        &serde_json::json!({ "name": "pkg-b", "version": "1.0.0" }),
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let outside = root.path().join("outside-pkg-b");
+    fs::rename(workspace.join("pkg-b"), &outside).expect("move pkg-b outside the workspace");
+    pnpm_fs::symlink_dir(&outside, &workspace.join("pkg-b"))
+        .expect("link pkg-b into the workspace");
+
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert!(
+        workspace.join("pkg-a/node_modules/pkg-b/package.json").exists(),
+        "pkg-b was not linked into pkg-a",
+    );
+
+    drop((root, mock_instance));
+}

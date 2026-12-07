@@ -132,12 +132,13 @@ fn project_or_disk_manifest<'a>(
 ) -> Option<Cow<'a, serde_json::Value>> {
     let normalized = pnpm_fs::lexical_normalize(target_dir);
     if let Some(manifest) = dirs.manifests_by_dir.get(&normalized) {
-        let canonical_root = loaded_project_boundary(dirs, &normalized, target_dir)?;
-        // A project passed in memory may have no manifest file. One whose
-        // manifest file links outside its boundary is not trusted, as the
-        // disk read below does not trust it.
+        // A workspace project is trusted wherever its directory resolves, as
+        // resolution reads it there. A project passed in memory may have no
+        // manifest file. One whose manifest file links outside the project's
+        // directory is not trusted, as the disk read below does not trust it.
+        let canonical_dir = dirs.canonical_paths.canonicalize(target_dir).ok()?;
         let escapes = match manifest_file(dirs.canonical_paths, target_dir) {
-            Ok(Some(file)) => !pnpm_fs::is_subdir(&canonical_root, &file.canonical),
+            Ok(Some(file)) => !pnpm_fs::is_subdir(&canonical_dir, &file.canonical),
             Ok(None) => false,
             Err(_) => true,
         };
@@ -178,24 +179,6 @@ fn manifest_file(
     Ok(None)
 }
 
-fn loaded_project_boundary(
-    dirs: &super::spec::SpecDirs<'_>,
-    normalized_target: &Path,
-    target_dir: &Path,
-) -> Option<PathBuf> {
-    if pnpm_fs::is_subdir(dirs.workspace_root, normalized_target) {
-        return target_dir_within_workspace(dirs.canonical_paths, dirs.workspace_root, target_dir)
-            .ok();
-    }
-    if std::fs::symlink_metadata(normalized_target)
-        .map(|metadata| metadata.file_type())
-        .is_ok_and(|file_type| file_type.is_symlink())
-    {
-        return None;
-    }
-    target_dir_within_workspace(dirs.canonical_paths, normalized_target, target_dir).ok()
-}
-
 pub(super) fn publishing_project_manifest<'a>(
     dirs: &super::spec::SpecDirs<'a>,
     normalized_target: &Path,
@@ -227,8 +210,7 @@ pub(super) fn publishing_project_manifest<'a>(
 }
 
 /// The canonical workspace root, when `target_dir` lies inside it both as
-/// written and with symlinks resolved. A loaded project is held to this too,
-/// so a project directory that links outside the workspace is not trusted.
+/// written and with symlinks resolved.
 fn target_dir_within_workspace(
     canonical_paths: &pnpm_fs::CanonicalPaths,
     workspace_root: &Path,
