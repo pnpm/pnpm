@@ -444,7 +444,7 @@ fn audit_signatures_redacts_credentials_from_tarball_urls_in_issues() {
 
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!("fetchRetries: 0\nregistries:\n  http://{host_port}/: {{ prefix: secret }}\n",),
+        format!("fetchRetries: 0\nregistries:\n  http://{host_port}/: {{ prefix: secret }}\n"),
     )
     .expect("write pnpm-workspace.yaml");
     write_minimal_manifest(&workspace);
