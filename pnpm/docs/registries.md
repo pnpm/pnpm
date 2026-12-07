@@ -74,7 +74,7 @@ registries:
 
 Two entries cannot declare the same prefix.
 
-The built-in `gh:` and `npmjs:` aliases can be overridden by declaring their prefix on your own URL, [reserved names](./settings/dependency-resolution.md#reserved-alias-names) are rejected, and packages resolved from a registry that declares a prefix get [registry-qualified lockfile keys](./settings/dependency-resolution.md#named-registries-in-the-lockfile), whether a dependency names the prefix or a `scopes` entry routes it there.
+The built-in `gh:` and `npmjs:` aliases can be overridden by declaring their prefix on your own URL, [reserved names](./settings/dependency-resolution.md#reserved-alias-names) are rejected, and packages resolved from a registry other than the default that declares a prefix get [registry-qualified lockfile keys](./settings/dependency-resolution.md#named-registries-in-the-lockfile), whether a dependency names the prefix or a `scopes` entry routes it there.
 
 ## Describing the server
 

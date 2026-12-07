@@ -721,7 +721,7 @@ The key names the registry a package resolved from, not the way its dependency w
 
 Packages from the default registry, the one the `registry` setting names, keep plain keys. That includes packages installed through a prefix that points at the default registry, such as `npmjs` pointed at the npm mirror your `registry` setting uses. A plain range and such a prefixed specifier share the plain entry. The exception is a package whose scope `registries` routes to another registry: `npmjs:@work/util` is keyed `@work/util@npmjs:<version>` when `@work` routes elsewhere.
 
-When a registry declares several prefixes, its packages are keyed by the lexicographically smallest one, so with `prefix: [work, zeta]` both `work:^1.0.0` and `zeta:^1.0.0` record `foo@work:1.0.0`. The specifier in `package.json` is left as written.
+When a registry other than the default declares several prefixes, its packages are keyed by the lexicographically smallest one, so with `prefix: [work, zeta]` both `work:^1.0.0` and `zeta:^1.0.0` record `foo@work:1.0.0`. The specifier in `package.json` is left as written.
 
 :::caution
 
