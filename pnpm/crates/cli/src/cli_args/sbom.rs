@@ -392,11 +392,14 @@ impl SbomArgs {
         state: &State,
         lockfile: Option<&Lockfile>,
     ) -> miette::Result<Vec<VirtualStoreLayout>> {
-        match (self.metadata_source(), lockfile) {
-            (MetadataSource::InstalledPackages, Some(lockfile)) => {
+        let Some(lockfile) = lockfile else {
+            return Ok(Vec::new());
+        };
+        match self.metadata_source() {
+            MetadataSource::InstalledPackages => {
                 Ok(vec![lockfile_layout(state.config, state.lockfile_dir(), lockfile)?])
             }
-            (MetadataSource::Lockfile, _) | (_, None) => Ok(Vec::new()),
+            MetadataSource::Lockfile => Ok(Vec::new()),
         }
     }
 

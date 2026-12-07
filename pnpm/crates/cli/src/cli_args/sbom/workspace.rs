@@ -191,8 +191,11 @@ pub(super) fn merged_dedicated_lockfile_state(
         else {
             continue;
         };
-        if metadata_source == MetadataSource::InstalledPackages {
-            layouts.push(anchored_layout(state.config, selected_dir, &lockfile)?);
+        match metadata_source {
+            MetadataSource::InstalledPackages => {
+                layouts.push(anchored_layout(state.config, selected_dir, &lockfile)?);
+            }
+            MetadataSource::Lockfile => {}
         }
         rekey_importers(&mut lockfile, selected_dir, workspace_root)?;
         if let Some(current) = &mut merged {
