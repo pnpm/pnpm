@@ -1419,8 +1419,9 @@ async fn resolve_pnpm_version_forces_full_metadata_for_no_downgrade_despite_regi
         .await;
     let cache_dir = tempfile::TempDir::new().expect("cache tempdir");
     let mut config = no_downgrade_config(format!("{}/", server.url()), cache_dir.path());
+    config.registry = config.package_manager_bootstrap.registry.clone();
     config.registry_options_by_url.insert(
-        config.package_manager_bootstrap.registry.clone(),
+        config.registry.clone(),
         pnpm_lockfile::RegistryOptions { supports_time_field: Some(true), ..Default::default() },
     );
 
