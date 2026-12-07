@@ -599,19 +599,27 @@ fn a_recorded_local_path_is_not_read_as_a_drive() {
 }
 
 #[test]
-fn a_publish_directory_linking_outside_its_loaded_project_is_not_trusted() {
-    for linked in [false, true] {
+fn a_publish_directory_is_trusted_inside_the_workspace_or_its_loaded_project() {
+    for (layout, trusted) in [("real", true), ("linked inside", true), ("linked outside", false)] {
         let (_fixture, workspace_root, outside) = loaded_link_fixture();
         let project_dir = workspace_root.join("packages/pkg");
         std::fs::create_dir_all(&project_dir).unwrap();
         let publish_dir = project_dir.join("dist");
-        if linked {
+        let link_target = match layout {
+            "real" => None,
+            "linked inside" => {
+                let build_dir = workspace_root.join("build/pkg");
+                std::fs::create_dir_all(&build_dir).unwrap();
+                Some(build_dir)
+            }
+            _ => Some(outside),
+        };
+        match link_target {
+            None => std::fs::create_dir(&publish_dir).unwrap(),
             #[cfg(unix)]
-            std::os::unix::fs::symlink(&outside, &publish_dir).unwrap();
+            Some(target) => std::os::unix::fs::symlink(target, &publish_dir).unwrap(),
             #[cfg(windows)]
-            std::os::windows::fs::symlink_dir(&outside, &publish_dir).unwrap();
-        } else {
-            std::fs::create_dir(&publish_dir).unwrap();
+            Some(target) => std::os::windows::fs::symlink_dir(target, &publish_dir).unwrap(),
         }
         let manifest = pnpm_package_manifest::PackageManifest::from_value(
             project_dir.join("package.json"),
@@ -637,8 +645,8 @@ fn a_publish_directory_linking_outside_its_loaded_project_is_not_trusted() {
                 "workspace:*",
                 "packages/pkg/dist",
             ),
-            !linked,
-            "linked: {linked}",
+            trusted,
+            "{layout}",
         );
     }
 }

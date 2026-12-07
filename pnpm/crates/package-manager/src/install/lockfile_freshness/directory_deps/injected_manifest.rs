@@ -207,17 +207,19 @@ pub(super) fn publishing_project_manifest<'a>(
     None
 }
 
-/// Whether an existing publish target stays inside the directory that vouches
-/// for it: a loaded project's own directory, as [`project_or_disk_manifest`]
-/// holds its manifest file there, else the workspace.
+/// Whether an existing publish target stays inside the workspace or, when
+/// `candidate` is a loaded project, inside that project's own directory, as
+/// [`project_or_disk_manifest`] trusts a loaded project wherever it resolves.
 fn existing_target_stays_inside(
     dirs: &super::spec::SpecDirs<'_>,
     candidate: &Path,
     normalized_target: &Path,
 ) -> bool {
-    let boundary =
-        if dirs.manifests_by_dir.contains_key(candidate) { candidate } else { dirs.workspace_root };
-    target_dir_within_workspace(dirs.canonical_paths, boundary, normalized_target).is_ok()
+    let within = |boundary| {
+        target_dir_within_workspace(dirs.canonical_paths, boundary, normalized_target).is_ok()
+    };
+    within(dirs.workspace_root)
+        || (dirs.manifests_by_dir.contains_key(candidate) && within(candidate))
 }
 
 /// The canonical `workspace_root`, when `target_dir` lies inside it both as
