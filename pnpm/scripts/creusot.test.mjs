@@ -27,6 +27,38 @@ test('ignores creusot-std taken under any other condition', () => {
   assert.deepEqual(verifiedPackages(metadata), [])
 })
 
+test('runs a member after a verified member it depends on', () => {
+  const metadata = {
+    packages: [
+      member('pnpm-models', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),
+      member('pnpm-checks', [{ name: 'pnpm-models', target: null }, { name: 'creusot-std', target: 'cfg(creusot)' }]),
+      member('pnpm-alpha', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),
+    ],
+  }
+  assert.deepEqual(verifiedPackages(metadata), ['pnpm-alpha', 'pnpm-models', 'pnpm-checks'])
+})
+
+test('runs a member after a verified member it reaches through an unverified one', () => {
+  const metadata = {
+    packages: [
+      member('pnpm-models', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),
+      member('pnpm-plain', [{ name: 'pnpm-models', target: null }]),
+      member('pnpm-checks', [{ name: 'pnpm-plain', target: null }, { name: 'creusot-std', target: 'cfg(creusot)' }]),
+    ],
+  }
+  assert.deepEqual(verifiedPackages(metadata), ['pnpm-models', 'pnpm-checks'])
+})
+
+test('orders no member by a dev-dependency', () => {
+  const metadata = {
+    packages: [
+      member('pnpm-models', [{ name: 'creusot-std', target: 'cfg(creusot)' }]),
+      member('pnpm-checks', [{ name: 'pnpm-models', target: null, kind: 'dev' }, { name: 'creusot-std', target: 'cfg(creusot)' }]),
+    ],
+  }
+  assert.deepEqual(verifiedPackages(metadata), ['pnpm-checks', 'pnpm-models'])
+})
+
 test('reads the number of proved files from the why3find summary', () => {
   assert.equal(provedFileCount('    Finished `dev` profile\nProved (23 files) ✔\n'), 23)
   assert.equal(provedFileCount('Proved (1 file) ✔\n'), 1)
