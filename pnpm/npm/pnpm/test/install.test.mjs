@@ -20,6 +20,8 @@ const REAL_ENDIANNESS = Object.getOwnPropertyDescriptor(os, 'endianness')
 const wrapperDir = path.resolve(fileURLToPath(import.meta.url), '../..')
 const wrapperManifest = JSON.parse(fs.readFileSync(path.join(wrapperDir, 'package.json'), 'utf8'))
 const NO_SH = process.platform === 'win32' && 'Windows has no sh'
+const IS_WINDOWS = process.platform === 'win32'
+const CMD_PLACEHOLDERS = Object.keys(wrapperManifest.bin).map(name => `${name}.cmd`)
 
 test('npm installs a shim that runs the native pnpm binary', (t) => {
   assert.equal(wrapperManifest.bin.pnpm, 'pnpm')
@@ -89,6 +91,22 @@ test('the shim runs pnpm through Node.js when npm skipped the install scripts', 
   assert.equal(fs.readFileSync(installedPlaceholder, 'utf8'), placeholder)
 })
 
+// cmd.exe cannot run the extensionless placeholder a skipped install leaves, so
+// the shim npm writes for it reaches the `.cmd` placeholder beside it.
+test('the Windows shim runs pnpm through Node.js when npm skipped the install scripts', {
+  skip: !IS_WINDOWS,
+}, (t) => {
+  const { prefix } = installFixtureWithNpm(t, ['--ignore-scripts'])
+  assertCmdShimsRunPlaceholder(prefix)
+})
+
+test('the Windows shim runs pnpm through Node.js when pnpm skipped the build scripts', {
+  skip: !IS_WINDOWS,
+}, (t) => {
+  const { projectDir } = installFixtureWithPnpm(t, [])
+  assertCmdShimsRunPlaceholder(path.join(projectDir, 'node_modules', '.bin'))
+})
+
 // pnpm blocks a dependency's build scripts by default, so this is what an older
 // pnpm leaves behind when a `packageManager` pin sends it to fetch a newer one.
 // Its two bin-link shapes are covered separately: a shim that execs the target,
@@ -120,6 +138,15 @@ test('pnpm links a symlink that runs the placeholder when executables are symlin
 test('every bin is shebang-less', () => {
   for (const file of Object.values(wrapperManifest.bin)) {
     assert.doesNotMatch(fs.readFileSync(path.join(wrapperDir, file), 'utf8'), /^#!/, `${file} must not carry a shebang`)
+  }
+})
+
+// Windows bin shims run the extensionless bin, which cmd.exe resolves to the
+// `.cmd` beside it.
+test('every bin has a published .cmd placeholder', () => {
+  for (const file of CMD_PLACEHOLDERS) {
+    assert.ok(wrapperManifest.files.includes(file), `${file} must be in package.json#files`)
+    assert.ok(fs.existsSync(path.join(wrapperDir, file)), `${file} must exist`)
   }
 })
 
@@ -331,7 +358,7 @@ function writeFixture (t) {
 
   const fixtureDir = path.join(tempDir, 'wrapper')
   fs.mkdirSync(path.join(fixtureDir, 'bin'), { recursive: true })
-  for (const file of ['install.js', 'native-binary.mjs', 'bin/pnpm.mjs', 'bin/pnpx.mjs', ...Object.values(wrapperManifest.bin)]) {
+  for (const file of ['install.js', 'native-binary.mjs', 'bin/pnpm.mjs', 'bin/pnpx.mjs', ...Object.values(wrapperManifest.bin), ...CMD_PLACEHOLDERS]) {
     fs.copyFileSync(path.join(wrapperDir, file), path.join(fixtureDir, file))
   }
   fs.writeFileSync(path.join(fixtureDir, 'package.json'), JSON.stringify({
@@ -360,6 +387,22 @@ function assertPnpmNativeAliases (projectDir) {
     assert.equal(execFileSync(bin, ['works'], {
       encoding: 'utf8', env: { ...process.env, PATH: `${decoys}${path.delimiter}${process.env.PATH}` },
     }), 'fixture:works\n')
+  }
+}
+
+/**
+ * Run the `pnpm` and `pn` cmd shims in `binDirectory` through cmd.exe. The
+ * host's platform package is a copy of Node.js, so `--version` prints its
+ * version once the placeholder has handed over to it. `pnpx` and `pnx` add
+ * `dlx`, which that stand-in cannot run.
+ *
+ * @param {string} binDirectory The directory the package manager wrote the shims to.
+ */
+function assertCmdShimsRunPlaceholder (binDirectory) {
+  for (const name of ['pnpm', 'pn']) {
+    const cmdShim = path.join(binDirectory, `${name}.cmd`)
+    assert.doesNotMatch(fs.readFileSync(cmdShim, 'utf8'), /\.exe/)
+    assert.match(execFileSync('cmd.exe', ['/d', '/s', '/c', 'call', cmdShim, '--version'], { encoding: 'utf8' }), /^v\d+/)
   }
 }
 
