@@ -261,12 +261,10 @@ impl SettingsComparison<'_> {
             "hoistWorkspacePackages",
             recorded.hoist_workspace_packages != live.hoist_workspace_packages,
         );
-        return_drift_if!(
-            self,
-            "ignoredOptionalDependencies",
+        let ignored_optional_dependencies_drift =
             recorded.ignored_optional_dependencies.as_deref().unwrap_or_default()
-                != live.ignored_optional_dependencies.as_deref().unwrap_or_default(),
-        );
+                != live.ignored_optional_dependencies.as_deref().unwrap_or_default();
+        return_drift_if!(self, "ignoredOptionalDependencies", ignored_optional_dependencies_drift);
         return_drift_if!(
             self,
             "injectWorkspacePackages",

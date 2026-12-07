@@ -367,19 +367,27 @@ fn insert_set_fields(
             serde_json::Value::Object(members)
                 if SECTIONS_SET_BY_MEMBER.contains(&key.as_str()) =>
             {
-                let set_members = members
-                    .into_iter()
-                    .filter(|(_, member)| !member.is_null());
-                match target.get_mut(&key) {
-                    Some(serde_json::Value::Object(recorded)) => recorded.extend(set_members),
-                    _ => {
-                        target.insert(key, serde_json::Value::Object(set_members.collect()));
-                    }
-                }
+                record_section_members(target, key, members);
             }
             value => {
                 target.insert(key, value);
             }
+        }
+    }
+}
+
+fn record_section_members(
+    target: &mut serde_json::Map<String, serde_json::Value>,
+    key: String,
+    members: serde_json::Map<String, serde_json::Value>,
+) {
+    let set_members = members
+        .into_iter()
+        .filter(|(_, member)| !member.is_null());
+    match target.get_mut(&key) {
+        Some(serde_json::Value::Object(recorded)) => recorded.extend(set_members),
+        _ => {
+            target.insert(key, serde_json::Value::Object(set_members.collect()));
         }
     }
 }
