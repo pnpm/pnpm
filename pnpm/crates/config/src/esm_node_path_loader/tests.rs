@@ -230,8 +230,8 @@ export async function load (url, context, nextLoad) {
 
 /// Node.js stops its search for the package scope at a `node_modules`
 /// directory, so an entry point under `node_modules` without a manifest of
-/// its own is not in the outer `"type": "module"` package, and a CommonJS
-/// require hook still loads it.
+/// its own is not in the outer `"type": "module"` package, and a
+/// `require.extensions` hook still loads it.
 #[test]
 fn the_module_package_search_stops_at_node_modules() {
     let dir = tempfile::tempdir().expect("create temp dir");
