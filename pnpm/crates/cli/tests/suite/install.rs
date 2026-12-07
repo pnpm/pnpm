@@ -561,7 +561,7 @@ fn install_resolves_catalog_protocol() {
 
 /// A dependency declared as a wildcard after an operator installs the
 /// version `*` would, as in npm. `node-semver` 2.2.0 panicked on `=*` and
-/// `~*`, which aborted the install while it read the manifest.
+/// `~*`, which made `pnpm install` exit with status 101.
 #[test]
 fn install_resolves_a_wildcard_after_an_operator() {
     let CommandTempCwd {
