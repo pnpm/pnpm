@@ -322,7 +322,7 @@ async fn a_publication_statement_is_withheld_when_a_member_is_not_readable() {
             .as_array()
             .unwrap()
             .len(),
-        1
+        1,
     );
 
     let publisher = get(&app, "/npm/@acme%2Fwidget/1.0.0+r0/evidence", Some(&token)).await;
@@ -333,7 +333,7 @@ async fn a_publication_statement_is_withheld_when_a_member_is_not_readable() {
             .as_array()
             .unwrap()
             .len(),
-        2
+        2,
     );
 }
 
