@@ -141,20 +141,16 @@ fn first_control_char_override<'a>(entries: &[(&'a str, &'a str)]) -> Option<&'a
         .find(|value| has_control_char(value))
 }
 
-/// Set `dir`'s `pnpm-workspace.yaml` audit ignore list to `ghsas` (the
-/// complete desired list), targeting whichever spelling the manifest uses
-/// (the canonical `audit.ignore` wins over the deprecated
-/// `auditConfig.ignoreGhsas`, matching the reader's precedence, and the
-/// shadowed deprecated list is removed when both are present) creating the
-/// file plus an `auditConfig:` block when neither is present.
-/// Preserves the rest of the document's formatting and writes the file back
-/// only when something actually changed. Used by `pnpm audit --ignore` /
-/// `--ignore-unfixable` and the `audit.ignorePrune` cleanup to persist
-/// suppressed advisories.
+/// Set `dir`'s `pnpm-workspace.yaml` `audit.ignore` list to `ghsas` (the
+/// complete desired list), creating the file when absent. A legacy
+/// `auditConfig.ignoreGhsas` list is removed. When it was the only list,
+/// its ids move to `audit.ignore` ahead of `ghsas`. Preserves the rest of the
+/// document's formatting and writes the file back only when something
+/// changed. Returns the list now saved, which includes any moved legacy ids.
 pub fn set_audit_ignore_ghsas(
     dir: &Path,
     ghsas: &[String],
-) -> Result<(), UpdateWorkspaceManifestError> {
+) -> Result<Vec<String>, UpdateWorkspaceManifestError> {
     let (target, mut manifest) = read_owning_manifest(dir, "audit")?;
     let path = target.path.clone();
 
@@ -174,11 +170,11 @@ pub fn set_audit_ignore_ghsas(
 
     let changed = edit::set_audit_ignore_ghsas(&mut manifest, ghsas)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    if !changed {
-        return Ok(());
+    let saved = manifest.exceptions.audit.clone().unwrap_or_default();
+    if changed {
+        write_or_remove_manifest(&target, manifest)?;
     }
-
-    write_or_remove_manifest(&target, manifest)
+    Ok(saved)
 }
 
 /// Set `dir`'s `pnpm-workspace.yaml` top-level `minimumReleaseAgeExclude:` to

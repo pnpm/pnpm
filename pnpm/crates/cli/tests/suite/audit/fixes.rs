@@ -974,6 +974,15 @@ fn audit_ignore_succeeds_when_the_remaining_vulnerabilities_were_ignored_before(
 }
 
 #[test]
+fn audit_ignore_succeeds_when_the_remaining_vulnerabilities_were_in_the_legacy_list() {
+    let code = audit_exit_code_with_mixed_advisories(
+        "auditConfig:\n  ignoreGhsas:\n    - GHSA-test-3333-4444\n",
+        &["--ignore", "GHSA-test-1111-2222"],
+    );
+    assert_eq!(code, Some(0));
+}
+
+#[test]
 fn audit_ignore_unfixable_fails_when_a_fixable_vulnerability_remains() {
     let code = audit_exit_code_with_mixed_advisories("", &["--ignore-unfixable"]);
     assert_eq!(code, Some(1));

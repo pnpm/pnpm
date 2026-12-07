@@ -407,7 +407,7 @@ pub(crate) fn write_age_excludes(
 pub(crate) struct IgnoredVulnerabilities {
     /// The user-facing summary of the newly ignored GHSA ids.
     pub summary: String,
-    /// The merged `audit.ignore` list that was written.
+    /// The `audit.ignore` list now saved.
     pub ignore_ghsas: Vec<String>,
 }
 
@@ -446,12 +446,12 @@ pub(crate) fn ignore_vulnerabilities(
         }
     }
 
-    pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &ordered)
+    let saved = pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &ordered)
         .map_err(|err| {
             miette::Report::new(err).wrap_err("write audit.ignore to pnpm-workspace.yaml")
         })?;
 
-    Ok(IgnoredVulnerabilities { summary: ignored_summary(&new_ignores), ignore_ghsas: ordered })
+    Ok(IgnoredVulnerabilities { summary: ignored_summary(&new_ignores), ignore_ghsas: saved })
 }
 
 fn ignored_summary(new_ignores: &[String]) -> String {

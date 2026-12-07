@@ -121,8 +121,9 @@ fn ignore_ghsas_move_out_of_an_inline_flow_audit_config() {
     fs::write(&path, "auditConfig: { other: keep, ignoreGhsas: [GHSA-aaaa-bbbb-cccc] }\n")
         .expect("seed");
 
-    crate::set_audit_ignore_ghsas(dir.path(), &["GHSA-dddd-eeee-ffff".to_string()])
+    let saved = crate::set_audit_ignore_ghsas(dir.path(), &["GHSA-dddd-eeee-ffff".to_string()])
         .expect("set_audit_ignore_ghsas succeeds");
+    assert_eq!(saved, ["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"]);
 
     let after = fs::read_to_string(&path).expect("read manifest");
     assert_eq!(

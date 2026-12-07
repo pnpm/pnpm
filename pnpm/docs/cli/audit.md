@@ -130,7 +130,7 @@ Their GHSA IDs are saved in `pnpm-workspace.yaml` the same way as with [`--ignor
 
 Ignore a vulnerability by its GitHub advisory ID (GHSA).
 
-The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and no audit report is printed. It is added to [`audit.ignore`](#auditignore). IDs in an `auditConfig.ignoreGhsas` list move to `audit.ignore`.
+The ID is saved in `pnpm-workspace.yaml`, which is created if missing, and no audit report is printed. It is added to [`audit.ignore`](#auditignore). pnpm also removes an `auditConfig.ignoreGhsas` list. If the file has no `audit.ignore` list yet, the old list's IDs move to `audit.ignore`. If the running pnpm satisfies the project's pin, `auditConfig` fails the command before anything is saved. Move the list to `audit.ignore` by hand first.
 
 ## Configuration
 
