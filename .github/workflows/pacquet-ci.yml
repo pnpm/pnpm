@@ -1030,18 +1030,13 @@ jobs:
         with:
           install: false
 
-      # At least the `dylint_linting` version the pinned perfectionist
-      # revision builds against (6.0.4): cargo-dylint refuses a library
-      # built by a newer one. 6.3.0 is the first release whose driver
-      # build clones rust-clippy's `main` branch. The repository renamed
-      # its default branch from `master`, so an older driver build fails
-      # whenever the driver cache misses.
-      #
-      # A project lockfile cannot hold a global crate. The versions are exact,
-      # and each build uses the crate's own `Cargo.lock`.
+      # `.config/ci-tools` pins cargo-dylint and dylint-link at a release
+      # that builds the pinned perfectionist revision's `dylint_linting`
+      # (6.0.4) and clones rust-clippy's `main` branch for a driver build.
       - name: Install cargo-dylint and dylint-link
-        shell: bash
-        run: pnpm add -g crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0 # zizmor: ignore[adhoc-packages]
+        uses: $/.github/actions/dev-tools
+        with:
+          project: .config/ci-tools
 
       - name: Run dylint
         # `-D warnings` must come in via `RUSTFLAGS`, not as a trailing
