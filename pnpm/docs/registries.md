@@ -25,7 +25,7 @@ An entry may carry:
 | [`scopes`](#scopes)                       | `string[]` | The package scopes routed to this registry.                          |
 | [`ecosystem`](#ecosystem)                 | `string`   | The package ecosystem, `npm`, `cargo`, or `pypi`.                    |
 | [`packages`](#packages)                   | `string[]` | The Python package names or prefixes routed to this registry.       |
-| [`prefix`](#prefix)                       | `string`   | The bare-specifier prefix this registry answers to.                  |
+| [`prefix`](#prefix)                       | `string \| string[]` | The bare-specifier prefixes this registry answers to.           |
 | [`serverType`](#servertype)               | `string`   | How the server lays out tarball URLs: `npm`, `artifactory`, or `pnpr`. |
 | [`supportsTimeField`](#supportstimefield) | `boolean`  | Whether the server's abbreviated metadata carries the `time` field.  |
 | [`networkConcurrency`](#networkconcurrency) | `number` | The most requests pnpm keeps in flight to this registry's origin.    |
@@ -64,7 +64,15 @@ registries:
 pnpm add work:@corp/lib@^2.0.0
 ```
 
-Each entry declares at most one prefix, and two entries cannot declare the same one: the prefix is the registry's identity in a lockfile package key (`foo@work:1.0.0`), so a second spelling would key the same package from the same registry twice.
+A registry that several prefixes address lists them all:
+
+```yaml title="pnpm-workspace.yaml"
+registries:
+  https://npm.work.example.com/:
+    prefix: [work, zeta]
+```
+
+Two entries cannot declare the same prefix. A package resolved from a registry with several prefixes is keyed in the lockfile by the alphabetically first one (`foo@work:1.0.0`), whichever prefix the dependency spells.
 
 Prefixes declared here follow the same rules as the deprecated [`namedRegistries`](./settings/dependency-resolution.md#namedregistries) setting they replace: the built-in `gh:` and `npmjs:` aliases can be overridden by declaring their prefix on your own URL, [reserved names](./settings/dependency-resolution.md#reserved-alias-names) are rejected, and packages resolved from a registry that declares a prefix get [registry-qualified lockfile keys](./settings/dependency-resolution.md#named-registries-in-the-lockfile), whether a dependency names the prefix or a `scopes` entry routes it there.
 

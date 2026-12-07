@@ -117,7 +117,7 @@ mod lockfile;
 
 mod authorization;
 
-mod registry_aliases;
+mod registry_prefix_lists;
 
 mod registry_ecosystems;
 

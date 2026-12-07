@@ -75,7 +75,6 @@ pub use registries::{
     NeedsFullMetadataFn,
     NeedsFullMetadataFor,
     RegistryDeclaration,
-    RegistryPrefixes,
 };
 pub use release_tool::{
     ReleaseToolArchitecture,

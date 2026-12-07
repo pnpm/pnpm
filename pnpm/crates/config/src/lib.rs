@@ -189,7 +189,6 @@ pub use workspace_yaml::{
         RegistryDeclaration,
         RegistryEntry,
         RegistryLookups,
-        RegistryPrefixes,
     },
     render_yaml_top_level_field,
     validate_nested_setting,

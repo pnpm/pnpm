@@ -91,8 +91,15 @@ pub struct RegistryDeclaration {
     /// default registry, the one the `registry` setting names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scopes: Option<Vec<String>>,
-    #[serde(flatten)]
-    pub prefixes: RegistryPrefixes,
+    /// The bare-specifier prefixes this registry answers to, as in
+    /// `"foo": "work:^1.0.0"`. Written as one string or as a list.
+    #[serde(
+        rename = "prefix",
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        with = "prefix_list"
+    )]
+    pub prefixes: Vec<String>,
     /// Which ecosystem's packages this registry serves. Absent is
     /// [`Ecosystem::Npm`], so every entry written before there was anything
     /// else to serve means what it did.
@@ -108,27 +115,59 @@ pub struct RegistryDeclaration {
 
 impl Eq for RegistryDeclaration {}
 
-/// The bare-specifier prefixes that address a registry.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
-pub struct RegistryPrefixes {
-    /// The bare-specifier prefix this registry answers to, as in
-    /// `"foo": "work:^1.0.0"`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prefix: Option<String>,
-    /// The other prefixes routed to this registry. A pnpr request carries
-    /// them, `pnpm-workspace.yaml` refuses them: the request names every
-    /// prefix the client resolves, while `prefix` holds the smallest, the one
-    /// lockfile keys carry.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub aliases: Vec<String>,
-}
+/// `prefix` as one string, or as a list when a registry answers to several.
+mod prefix_list {
+    use serde::{
+        Deserializer,
+        Serialize,
+        Serializer,
+        de::{
+            self,
+            SeqAccess,
+            Visitor,
+        },
+    };
+    use std::fmt;
 
-impl RegistryPrefixes {
-    pub fn iter(&self) -> impl Iterator<Item = &str> {
-        self.prefix
-            .as_deref()
-            .into_iter()
-            .chain(self.aliases.iter().map(String::as_str))
+    struct PrefixesVisitor;
+
+    impl<'de> Visitor<'de> for PrefixesVisitor {
+        type Value = Vec<String>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("a prefix or a non-empty list of prefixes")
+        }
+
+        fn visit_str<Err: de::Error>(self, prefix: &str) -> Result<Self::Value, Err> {
+            Ok(vec![prefix.to_owned()])
+        }
+
+        fn visit_seq<Seq: SeqAccess<'de>>(self, mut seq: Seq) -> Result<Self::Value, Seq::Error> {
+            let mut prefixes = Vec::new();
+            while let Some(prefix) = seq.next_element::<String>()? {
+                prefixes.push(prefix);
+            }
+            if prefixes.is_empty() {
+                return Err(de::Error::invalid_length(0, &self));
+            }
+            Ok(prefixes)
+        }
+    }
+
+    pub(super) fn deserialize<'de, De: Deserializer<'de>>(
+        deserializer: De,
+    ) -> Result<Vec<String>, De::Error> {
+        deserializer.deserialize_any(PrefixesVisitor)
+    }
+
+    pub(super) fn serialize<Ser: Serializer>(
+        prefixes: &[String],
+        serializer: Ser,
+    ) -> Result<Ser::Ok, Ser::Error> {
+        match prefixes {
+            [prefix] => prefix.serialize(serializer),
+            _ => prefixes.serialize(serializer),
+        }
     }
 }
 
