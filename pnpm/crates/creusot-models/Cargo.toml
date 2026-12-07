@@ -12,6 +12,7 @@ repository.workspace = true
 
 [target.'cfg(creusot)'.dependencies]
 creusot-std = { workspace = true }
+httpdate = { workspace = true }
 jiff = { workspace = true }
 node-semver = { workspace = true }
 num_cpus = { workspace = true }

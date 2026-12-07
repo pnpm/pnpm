@@ -5254,6 +5254,7 @@ name = "pnpm-creusot-models"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
+ "httpdate",
  "jiff 1.1.0",
  "node-semver",
  "num_cpus",
@@ -6001,6 +6002,16 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "pnpm-http-date"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "httpdate",
+ "jiff 1.1.0",
+ "pnpm-creusot-models",
 ]
 
 [[package]]
@@ -7040,6 +7051,7 @@ dependencies = [
  "pnpm-deps-path",
  "pnpm-ffi-process",
  "pnpm-http",
+ "pnpm-http-date",
  "pnpm-lockfile",
  "pnpm-network",
  "pnpm-package-manifest",

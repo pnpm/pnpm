@@ -24,11 +24,15 @@
 #![cfg_attr(creusot, feature(pattern))]
 
 #[cfg(creusot)]
+pub mod httpdate_model;
+#[cfg(creusot)]
 pub mod jiff_model;
 #[cfg(creusot)]
 pub mod node_semver_model;
 #[cfg(creusot)]
 pub mod str_model;
+#[cfg(creusot)]
+pub mod system_time_model;
 #[cfg(creusot)]
 pub mod utf8;
 

@@ -118,6 +118,7 @@ jobs:
             creusot:
               - 'pnpm/crates/creusot-models/**'
               - 'pnpm/crates/env-placeholders/**'
+              - 'pnpm/crates/http-date/**'
               - 'pnpm/crates/intervals/**'
               - 'pnpm/crates/pkg-name-split/**'
               - 'pnpm/crates/reachability/**'

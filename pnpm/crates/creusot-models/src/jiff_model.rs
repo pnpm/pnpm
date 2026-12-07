@@ -16,6 +16,7 @@
 //! and the ones that parse or print text. A contract for a parser would
 //! have to state its grammar.
 
+use crate::system_time_model::system_time_nanos;
 use creusot_std::{
     logic::Int,
     macros::{
@@ -33,6 +34,7 @@ use jiff::{
     TimestampArithmetic,
     civil::Date,
 };
+use std::time::SystemTime;
 
 /// The nanoseconds from 1970-01-01T00:00:00Z to `timestamp`, negative
 /// before it.
@@ -255,6 +257,18 @@ extern_spec! {
         #[ensures(duration_nanos(result)
             == if duration_nanos(self) < 0 { -duration_nanos(self) } else { duration_nanos(self) })]
         fn abs(self) -> SignedDuration;
+    }
+
+    // A platform's `SystemTime` may count in units coarser than a
+    // nanosecond, as Windows' 100 ns do, so the conversion rounds toward the
+    // epoch.
+    impl TryFrom<Timestamp> for SystemTime {
+        #[ensures(match result {
+            Ok(system_time) => 0 <= timestamp_nanos(time) ==> 0 <= system_time_nanos(system_time)
+                && system_time_nanos(system_time) <= timestamp_nanos(time),
+            Err(_) => timestamp_nanos(time) < 0,
+        })]
+        fn try_from(time: Timestamp) -> Result<SystemTime, Error>;
     }
 
     impl Date {

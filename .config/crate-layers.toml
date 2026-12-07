@@ -33,6 +33,7 @@ crates = [
   "pnpm-github-releases",
   "pnpm-graph-hasher",
   "pnpm-http",
+  "pnpm-http-date",
   "pnpm-install-coordinator",
   "pnpm-intervals",
   "pnpm-matcher",
@@ -105,7 +106,7 @@ crates = [
 [[layer]]
 name = "service"
 description = "One capability each: resolve, fetch, link, patch, run scripts, talk to a registry. Takes its settings as values and never reads the configuration."
-max_transitive_dependencies = 48
+max_transitive_dependencies = 49
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
@@ -383,7 +384,7 @@ pnpm-resolving-deps-resolver = 22
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
-pnpm-resolving-npm-resolver = 16
+pnpm-resolving-npm-resolver = 17
 pnpm-resolving-parse-wanted-dependency = 2
 pnpm-resolving-resolver-base = 6
 pnpm-resolving-tarball-resolver = 9
