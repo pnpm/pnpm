@@ -27,9 +27,9 @@ use super::{
     ensure_osv_allowed,
     ensure_upstream_version_allowed,
     expected_tarball_dist,
+    expected_timed_tarball_dist,
     load_upstream_packument,
     not_found,
-    published_in,
     reload_upstream_packument_lacking_version,
     streaming,
     tarball_response,
@@ -271,15 +271,12 @@ async fn parse_tarball_dist(
 ) -> Result<Option<TarballDist>, RegistryError> {
     let name = name.clone();
     let filename = filename.to_string();
-    let reads_published = upstream_policy(state, upstream.name()).is_some();
-    state.inner.packuments.workers.run(move || {
-        let mut dist = expected_tarball_dist(&packument, &name, &filename)?;
-        if reads_published && let Some(dist) = &mut dist {
-            dist.published = published_in(&packument, &dist.version);
-        }
-        Ok(dist)
-    })
-    .await?
+    let bind = if upstream_policy(state, upstream.name()).is_some() {
+        expected_timed_tarball_dist
+    } else {
+        expected_tarball_dist
+    };
+    state.inner.packuments.workers.run(move || bind(&packument, &name, &filename)).await?
 }
 
 /// Screen the version a canonical filename declares, so an advisory-blocked
@@ -305,7 +302,7 @@ async fn screen_bound_version(
     parsed_version: Option<&str>,
 ) -> Result<(), RegistryError> {
     recheck_osv(state, bound.2, &dist.version, parsed_version)?;
-    ensure_upstream_version_allowed(state, bound, &dist.version, dist.published.as_deref()).await
+    ensure_upstream_version_allowed(state, bound, &dist.version, &dist.published).await
 }
 
 /// Screen the packument-resolved version when the filename declared a

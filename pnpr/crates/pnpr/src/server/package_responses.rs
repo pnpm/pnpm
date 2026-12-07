@@ -1,6 +1,8 @@
 pub(super) mod processing;
 
 use pnpr_config::PackageDocumentsConfig;
+use serde::de::IgnoredAny;
+use serde_json::value::RawValue;
 
 use super::{
     ABBREVIATED_CONTENT_TYPE,
@@ -19,6 +21,10 @@ use super::{
     abbreviate_packument,
     conditional_requests::is_not_modified,
     header,
+    release_age::{
+        PublishTime,
+        time_entry,
+    },
     streaming,
     tarball_basename_for_package,
 };
@@ -36,7 +42,7 @@ pub(super) struct TarballDist {
     pub(super) unpacked_size: Option<u64>,
     /// The version's `time` entry, read only for an upstream with a
     /// `minimumReleaseAge`.
-    pub(super) published: Option<String>,
+    pub(super) published: PublishTime,
 }
 
 /// The `versions[v].dist` subset the tarball serve path reads. A tarball
@@ -44,10 +50,33 @@ pub(super) struct TarballDist {
 /// packument to bind the filename to a declared version and integrity;
 /// deserializing into this projection instead of a full `serde_json::Value`
 /// skips building (and allocating) the rest of the document on that hot path.
+///
+/// `Time` is how the projection reads `time`: skipped by default, or kept
+/// unparsed as `Option<Box<RawValue>>` so one version's entry can be read.
 #[derive(serde::Deserialize)]
-pub(super) struct PackumentDists {
+pub(super) struct PackumentDists<Time = IgnoredAny> {
     #[serde(default)]
     pub(super) versions: IndexMap<String, VersionDist>,
+    #[serde(default)]
+    pub(super) time: Time,
+}
+
+/// What a [`PackumentDists`] projection can say about a version's publish
+/// time.
+pub(super) trait PublishTimes {
+    fn publish_time(&self, version: &str) -> PublishTime;
+}
+
+impl PublishTimes for IgnoredAny {
+    fn publish_time(&self, _version: &str) -> PublishTime {
+        PublishTime::Unread
+    }
+}
+
+impl PublishTimes for Option<Box<RawValue>> {
+    fn publish_time(&self, version: &str) -> PublishTime {
+        PublishTime::Read(self.as_deref().and_then(|time| time_entry(time, version)))
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -74,7 +103,27 @@ pub(super) fn expected_tarball_dist(
     name: &CanonicalPackageName,
     filename: &str,
 ) -> Result<Option<TarballDist>, RegistryError> {
-    let packument: PackumentDists = serde_json::from_slice(packument)?;
+    bind_tarball_dist::<IgnoredAny>(packument, name, filename)
+}
+
+/// [`expected_tarball_dist`] with the version's publish time.
+pub(super) fn expected_timed_tarball_dist(
+    packument: &[u8],
+    name: &CanonicalPackageName,
+    filename: &str,
+) -> Result<Option<TarballDist>, RegistryError> {
+    bind_tarball_dist::<Option<Box<RawValue>>>(packument, name, filename)
+}
+
+fn bind_tarball_dist<Time>(
+    packument: &[u8],
+    name: &CanonicalPackageName,
+    filename: &str,
+) -> Result<Option<TarballDist>, RegistryError>
+where
+    Time: PublishTimes + Default + for<'de> serde::Deserialize<'de>,
+{
+    let packument: PackumentDists<Time> = serde_json::from_slice(packument)?;
     let mut matches = packument.versions
         .iter()
         .filter_map(|(version, manifest)| {
@@ -106,7 +155,7 @@ pub(super) fn expected_tarball_dist(
         route,
         integrity,
         unpacked_size: dist.unpacked_size,
-        published: None,
+        published: packument.time.publish_time(version),
     }))
 }
 

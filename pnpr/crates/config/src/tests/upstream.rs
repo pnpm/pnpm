@@ -256,6 +256,20 @@ registries:
 }
 
 #[test]
+fn a_zero_minimum_release_age_turns_the_policy_off() {
+    let yaml = r"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    minimumReleaseAge: 0s
+";
+    let config = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap();
+    assert!(config.routing.upstreams["npmjs"].release_age.is_none());
+}
+
+#[test]
 fn upstream_minimum_release_age_exclude_needs_an_age() {
     let yaml = r"
 registries:

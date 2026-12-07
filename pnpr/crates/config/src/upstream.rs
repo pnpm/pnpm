@@ -378,7 +378,8 @@ fn resolve_release_age(
         })?;
     let policy =
         super::ReleaseAgePolicy::new(name, minimum_age, file.minimum_release_age_exclude.clone())?;
-    Ok(Some(Arc::new(policy)))
+    // A zero age holds nothing back, not even a version without a publish time.
+    Ok((!minimum_age.is_zero()).then(|| Arc::new(policy)))
 }
 
 /// The upstream's request headers: the resolved auth header, then the

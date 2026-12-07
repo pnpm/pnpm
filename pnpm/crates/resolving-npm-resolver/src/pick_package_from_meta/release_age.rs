@@ -188,7 +188,9 @@ pub(super) fn repopulate_dist_tags(
         let candidates = candidates.get_or_insert_with(|| {
             DistTagCandidates::new(filtered_versions.keys().map(String::as_str))
         });
-        let best = candidates.repoint(tag, version, bound_dist_tags, |candidate| {
+        let reach =
+            if bound_dist_tags { DistTagReach::UpToTarget } else { DistTagReach::AnyVersion };
+        let best = candidates.repoint(tag, version, reach, |candidate| {
             filtered_versions.is_deprecated(candidate)
         });
         if let Some(best) = best {
@@ -207,6 +209,25 @@ pub(super) fn repopulate_dist_tags(
 /// agree on where a tag points.
 pub struct DistTagCandidates<'a> {
     candidates: Vec<TagCandidate<'a>>,
+}
+
+/// How far [`DistTagCandidates::repoint`] may move a dist-tag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DistTagReach {
+    /// To versions no newer than the tag's target.
+    UpToTarget,
+    /// To any version, newer than the target included.
+    AnyVersion,
+}
+
+impl DistTagReach {
+    /// Whether a tag pointing at `target` may move to `candidate`.
+    fn admits(self, candidate: &Version, target: &Version) -> bool {
+        match self {
+            DistTagReach::UpToTarget => candidate <= target,
+            DistTagReach::AnyVersion => true,
+        }
+    }
 }
 
 /// A kept version, its raw spelling, and its deprecation flag once
@@ -230,7 +251,7 @@ impl<'a> DistTagCandidates<'a> {
     /// version may move to a prerelease of its major that precedes it, which
     /// ranks above any stable version of a lower major: when `1.0.0` is too
     /// new, `1.0.0-beta.4` is what `latest` named before it, not `0.0.1`.
-    /// `bound_to_target` keeps the tag from moving forward past `target`.
+    /// `reach` says whether the tag may move forward past `target`.
     ///
     /// `is_deprecated` is asked at most once per candidate per instance.
     /// `None` when `target` is not valid semver or no candidate qualifies.
@@ -238,7 +259,7 @@ impl<'a> DistTagCandidates<'a> {
         &self,
         tag: &str,
         target: &str,
-        bound_to_target: bool,
+        reach: DistTagReach,
         is_deprecated: impl Fn(&str) -> bool,
     ) -> Option<&'a str> {
         let original = Version::parse(target).ok()?;
@@ -248,7 +269,7 @@ impl<'a> DistTagCandidates<'a> {
             .iter()
             .filter_map(|slot| {
                 let candidate = &slot.0;
-                if bound_to_target && *candidate > original {
+                if !reach.admits(candidate, &original) {
                     return None;
                 }
                 Some((slot, tag_candidate_tier(tag, &original, candidate)?))

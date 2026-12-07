@@ -25,7 +25,7 @@ fn dist(version: &str) -> TarballDist {
         route: pnpr_upstream::UpstreamTarballRoute::Archive,
         integrity: ssri::Integrity::from(version.as_bytes()),
         unpacked_size: None,
-        published: None,
+        published: crate::server::PublishTime::Unread,
     }
 }
 

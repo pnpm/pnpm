@@ -99,12 +99,12 @@ use package_search::{
 
 mod release_age;
 use release_age::{
+    PublishTime,
     ReleaseAgeFilter,
     ensure_packument_version_allowed,
-    ensure_served_version_allowed,
     ensure_upstream_version_allowed,
     filter_source_packument,
-    published_in,
+    needs_publish_time,
     record_dist_tags,
     upstream_policy,
 };
@@ -164,9 +164,11 @@ mod split_packuments;
 use package_responses::{
     DistBlock,
     PackumentDists,
+    PublishTimes,
     TarballDist,
     declared_tarball_integrity,
     expected_tarball_dist,
+    expected_timed_tarball_dist,
     packument_bytes_response,
     packument_response,
     tarball_integrity_error,

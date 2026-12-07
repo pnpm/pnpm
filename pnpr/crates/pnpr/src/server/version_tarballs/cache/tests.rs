@@ -2,6 +2,7 @@ use super::{
     CAPACITY,
     CanonicalPackageName,
     DistOrigin,
+    PublishTime,
     VersionTgz,
     VersionTgzCache,
 };
@@ -25,7 +26,7 @@ fn tgz() -> Arc<VersionTgz> {
         integrity_key: None,
         manifest_generation: None,
         packument_generation: None,
-        published: None,
+        published: PublishTime::Unread,
     })
 }
 

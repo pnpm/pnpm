@@ -8,6 +8,11 @@ use std::{
 use jiff::Timestamp;
 use serde_json::Value;
 
+use crate::server::upstream_packuments::{
+    CommitMark,
+    Currency,
+};
+
 use super::{
     AppState,
     CanonicalPackageName,
@@ -75,20 +80,21 @@ impl Observation {
         // A fetch that finished first can reach this lock after a later one
         // stored newer tags. Its tags are then no longer what the upstream has.
         let writes = &state.inner.proxy.packument_writes;
-        if !writes.is_current(namespace.clone(), &name, fetch_seq) {
+        let Currency::Current(mark) = writes.currency(namespace.clone(), &name, fetch_seq) else {
             return Ok(());
-        }
-        append_to_history(state, (&namespace, &name), &tags, at).await
+        };
+        append_to_history(state, (&namespace, &name), &tags, (at, mark)).await
     }
 }
 
-/// Add an observation of `tags` at `at` to the stored history. The caller
-/// holds the package lock.
+/// Add an observation of `tags` at an instant, from the stored document a
+/// [`CommitMark`] names, to the stored history. The caller holds the package
+/// lock.
 async fn append_to_history(
     state: &AppState,
     (namespace, name): (&str, &CanonicalPackageName),
     tags: &BTreeMap<String, String>,
-    at: Timestamp,
+    observed: (Timestamp, Option<CommitMark>),
 ) -> Result<(), RegistryError> {
     let storage = &state.inner.storage;
     let stored = storage.read_dist_tag_history(namespace, name).await?;
@@ -100,7 +106,7 @@ async fn append_to_history(
     history.observe(
         tags.iter()
             .map(|(tag, version)| (tag.as_str(), version.as_str())),
-        at,
+        observed,
     );
     storage.write_dist_tag_history(namespace, name, &serde_json::to_vec(&history)?).await
 }

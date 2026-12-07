@@ -10,6 +10,8 @@ pub(super) use missing_versions::{
 pub(super) use purge::cache_upstream_packument;
 pub(super) use serving::serve_packument_via_upstream;
 pub(super) use write_order::{
+    CommitMark,
+    Currency,
     PackumentWriteOrder,
     PurgeRemoval,
     WriteVerdict,

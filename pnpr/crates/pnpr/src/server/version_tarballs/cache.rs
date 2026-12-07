@@ -2,12 +2,16 @@ use super::{
     CanonicalPackageName,
     DistBlock,
     PackumentDists,
+    PublishTime,
+    PublishTimes,
     UpstreamTarballRoute,
     Value,
     tarball_basename_for_package,
     tgz_integrity_key,
 };
 use pnpr_storage::DocumentStamp;
+use serde::de::IgnoredAny;
+use serde_json::value::RawValue;
 use std::{
     collections::HashMap,
     sync::{
@@ -29,7 +33,7 @@ pub(super) struct VersionTgz {
     pub(super) packument_generation: Option<u64>,
     /// The version's `time` entry, read from the packument only for an
     /// upstream with a `minimumReleaseAge`.
-    pub(super) published: Option<String>,
+    pub(super) published: PublishTime,
 }
 
 impl VersionTgz {
@@ -45,8 +49,29 @@ pub(super) fn version_tgz(
     name: &CanonicalPackageName,
     version: &str,
 ) -> Option<VersionTgz> {
-    let mut packument: PackumentDists = serde_json::from_slice(packument).ok()?;
-    let tgz = dist_tgz(name, packument.versions.shift_remove(version)?.dist?)?;
+    read_version_tgz::<IgnoredAny>(packument, name, version)
+}
+
+/// [`version_tgz`] with the version's publish time.
+pub(super) fn timed_version_tgz(
+    packument: &[u8],
+    name: &CanonicalPackageName,
+    version: &str,
+) -> Option<VersionTgz> {
+    read_version_tgz::<Option<Box<RawValue>>>(packument, name, version)
+}
+
+fn read_version_tgz<Time>(
+    packument: &[u8],
+    name: &CanonicalPackageName,
+    version: &str,
+) -> Option<VersionTgz>
+where
+    Time: PublishTimes + Default + for<'de> serde::Deserialize<'de>,
+{
+    let mut packument: PackumentDists<Time> = serde_json::from_slice(packument).ok()?;
+    let mut tgz = dist_tgz(name, packument.versions.shift_remove(version)?.dist?)?;
+    tgz.published = packument.time.publish_time(version);
     let shared_filename = packument.versions
         .values()
         .filter_map(|manifest| manifest.dist.as_ref()?.tarball.as_deref())
@@ -97,7 +122,7 @@ fn dist_tgz(name: &CanonicalPackageName, dist: DistBlock) -> Option<VersionTgz> 
         dist,
         manifest_generation: None,
         packument_generation: None,
-        published: None,
+        published: PublishTime::Unread,
     })
 }
 

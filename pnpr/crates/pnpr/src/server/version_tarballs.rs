@@ -24,6 +24,8 @@ use super::{
     HeaderMap,
     Identity,
     PackumentDists,
+    PublishTime,
+    PublishTimes,
     RegistryError,
     RegistrySource,
     Response,
@@ -296,10 +298,9 @@ impl VersionRequest<'_> {
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };
         let namespace = upstream_cache_namespace(self.state, upstream_name);
-        let published = tgz.published.as_deref();
         let bound = (&upstream, namespace.as_str(), name);
         if let Err(err) =
-            ensure_upstream_version_allowed(self.state, bound, self.version, published).await
+            ensure_upstream_version_allowed(self.state, bound, self.version, &tgz.published).await
         {
             return (err.into_response(), TgzTrust::Verified);
         }

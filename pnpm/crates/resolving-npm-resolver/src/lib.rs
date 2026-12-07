@@ -131,6 +131,7 @@ pub use pick_package::{
 };
 pub use pick_package_from_meta::{
     DistTagCandidates,
+    DistTagReach,
     PickPackageFromMetaError,
     PickPackageFromMetaOptions,
     PickVersionByVersionRangeOptions,

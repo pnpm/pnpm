@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
 use jiff::Timestamp;
+
+use crate::server::upstream_packuments::CommitMark;
 use serde::{
     Deserialize,
     Serialize,
@@ -24,9 +26,24 @@ const MAX_FIELD_BYTES: usize = 128;
 /// A run says the tag pointed to its version at every instant from its
 /// first to its last observation. Between two runs the history knows
 /// nothing, so [`Self::target_at`] answers only inside a run.
+///
+/// A run extends only across consecutive stored documents of the package.
+/// A document that was stored but never recorded, as when its recording was
+/// skipped, could have moved the tag and back, so the next observation
+/// starts a new run.
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(in crate::server) struct DistTagHistory {
     tags: BTreeMap<String, Vec<TagRun>>,
+    #[serde(default)]
+    last_commit: Option<RecordedCommit>,
+}
+
+/// The [`CommitMark`] of the last observation recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct RecordedCommit {
+    process: u64,
+    seq: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -40,13 +57,16 @@ struct TagRun {
 }
 
 impl DistTagHistory {
-    /// Record the dist-tags an upstream answered with at `now`. A tag the
-    /// upstream no longer has is forgotten.
+    /// Record the dist-tags of the stored document `mark` names, observed at
+    /// `now`. A tag the upstream no longer has is forgotten.
     pub(in crate::server) fn observe<'tags>(
         &mut self,
         tags: impl IntoIterator<Item = (&'tags str, &'tags str)>,
-        now: Timestamp,
+        (now, mark): (Timestamp, Option<CommitMark>),
     ) {
+        let continuity =
+            if self.follows(mark) { Continuity::Continuous } else { Continuity::Broken };
+        self.last_commit = mark.map(|mark| RecordedCommit { process: mark.process, seq: mark.seq });
         let mut current: BTreeMap<&str, &str> = tags
             .into_iter()
             .filter(|(tag, version)| {
@@ -60,7 +80,7 @@ impl DistTagHistory {
         let now = now.as_millisecond();
         for (tag, version) in current {
             let runs = self.tags.entry(tag.to_string()).or_default();
-            record_observation(runs, version, now);
+            record_observation(runs, version, now, continuity);
         }
     }
 
@@ -76,6 +96,15 @@ impl DistTagHistory {
             .map(|run| run.version.as_str())
     }
 
+    /// Whether the document `mark` names is the one last recorded or the one
+    /// stored right after it.
+    fn follows(&self, mark: Option<CommitMark>) -> bool {
+        let (Some(last), Some(mark)) = (self.last_commit, mark) else {
+            return false;
+        };
+        last.process == mark.process && (mark.seq == last.seq || mark.previous == Some(last.seq))
+    }
+
     /// The instants at which [`Self::target_at`] for `tag` can change its
     /// answer.
     pub(in crate::server) fn boundaries(&self, tag: &str) -> impl Iterator<Item = Timestamp> {
@@ -89,14 +118,30 @@ impl DistTagHistory {
     }
 }
 
-/// Extend the last run when it has the same target, else start a new one. A
-/// clock that went backwards never makes runs overlap.
-fn record_observation(runs: &mut Vec<TagRun>, version: &str, now: i64) {
+/// Whether an observation's document directly follows the last one recorded.
+#[derive(Clone, Copy)]
+enum Continuity {
+    Continuous,
+    /// A document stored in between was not recorded, or the history cannot
+    /// tell.
+    Broken,
+}
+
+/// Extend the last run when the observation continues it and has the same
+/// target, else start a new one. A clock that went backwards never makes
+/// runs overlap.
+fn record_observation(runs: &mut Vec<TagRun>, version: &str, now: i64, continuity: Continuity) {
     let now = runs
         .last()
         .map_or(now, |last| now.max(last.last_seen));
+    let extends = match continuity {
+        Continuity::Continuous => runs
+            .last()
+            .is_some_and(|last| last.version == version),
+        Continuity::Broken => false,
+    };
     match runs.last_mut() {
-        Some(last) if last.version == version => last.last_seen = now,
+        Some(last) if extends => last.last_seen = now,
         _ => {
             runs.push(TagRun { version: version.to_string(), first_seen: now, last_seen: now });
             if runs.len() > MAX_RUNS_PER_TAG {

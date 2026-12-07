@@ -37,6 +37,7 @@ pub(crate) use release_age::{
 
 pub use release_age::{
     DistTagCandidates,
+    DistTagReach,
     filter_pkg_metadata_by_publish_date,
     filter_pkg_metadata_versions,
 };

@@ -27,7 +27,10 @@ use jiff::{
     SignedDuration,
     Timestamp,
 };
-use pnpm_resolving_npm_resolver::DistTagCandidates;
+use pnpm_resolving_npm_resolver::{
+    DistTagCandidates,
+    DistTagReach,
+};
 use pnpr_config::ReleaseAgePolicy;
 use pnpr_osv::OsvIndex;
 use serde_json::{
@@ -251,7 +254,7 @@ impl<'doc> TagMover<'doc> {
         if let Some(pick) = self.picks.borrow().get(&key) {
             return *pick;
         }
-        let pick = self.candidates.repoint(tag, target, true, |version| {
+        let pick = self.candidates.repoint(tag, target, DistTagReach::UpToTarget, |version| {
             self.versions
                 .and_then(|versions| versions.get(version))
                 .is_some_and(is_deprecated_manifest)
@@ -312,18 +315,45 @@ fn ensure_release_age_allowed(
     })
 }
 
+/// What a dist read knows about its version's publish time.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(super) enum PublishTime {
+    /// The read did not look, because no `minimumReleaseAge` applied then.
+    #[default]
+    Unread,
+    /// The packument's `time` entry for the version, `None` when it has none.
+    Read(Option<String>),
+}
+
+/// Whether serving `version` of `name` from `upstream` depends on its publish
+/// time: the upstream has a `minimumReleaseAge` that does not exempt it.
+pub(super) fn needs_publish_time(
+    state: &AppState,
+    (upstream, name): (&str, &CanonicalPackageName),
+    version: &str,
+) -> bool {
+    let Some(policy) = upstream_policy(state, upstream) else {
+        return false;
+    };
+    Exemptions::of(&policy, name, state.inner.osv_index.as_ref())
+        .is_some_and(|exempt| !exempt.covers(version))
+}
+
 /// [`ensure_release_age_allowed`] for a version served from `upstream`. When
-/// `published` is unknown, as in a dist read before the policy was set, the
-/// version's `time` entry is read from the upstream's packument.
+/// the dist was read without its publish time, as before the policy was set,
+/// the version's `time` entry is read from the upstream's packument.
 pub(super) async fn ensure_upstream_version_allowed(
     state: &AppState,
     (upstream, namespace, name): (&Upstream, &str, &CanonicalPackageName),
     version: &str,
-    published: Option<&str>,
+    published: &PublishTime,
 ) -> Result<(), RegistryError> {
-    let verdict = ensure_served_version_allowed(state, (upstream.name(), name), version, published);
-    if verdict.is_ok() || published.is_some() {
-        return verdict;
+    let bound = (upstream.name(), name);
+    if let PublishTime::Read(published) = published {
+        return ensure_served_version_allowed(state, bound, version, published.as_deref());
+    }
+    if !needs_publish_time(state, bound, version) {
+        return Ok(());
     }
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     let packument = load_upstream_packument(state, namespace, upstream, name, ttl).await?;
@@ -332,15 +362,15 @@ pub(super) async fn ensure_upstream_version_allowed(
 }
 
 /// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
-/// version of `packument`. The publish time is read only when a policy
-/// applies.
+/// version of `packument`. The publish time is read only when
+/// [`needs_publish_time`].
 pub(super) fn ensure_packument_version_allowed(
     state: &AppState,
     (upstream, name): (&str, &CanonicalPackageName),
     version: &str,
     packument: &[u8],
 ) -> Result<(), RegistryError> {
-    if upstream_policy(state, upstream).is_none() {
+    if !needs_publish_time(state, (upstream, name), version) {
         return Ok(());
     }
     let published = published_in(packument, version);
@@ -349,7 +379,7 @@ pub(super) fn ensure_packument_version_allowed(
 
 /// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
 /// version whose `time` entry is `published`.
-pub(super) fn ensure_served_version_allowed(
+fn ensure_served_version_allowed(
     state: &AppState,
     (upstream, name): (&str, &CanonicalPackageName),
     version: &str,
@@ -362,7 +392,7 @@ pub(super) fn ensure_served_version_allowed(
 }
 
 /// The `time` entry of `version` in a packument.
-pub(super) fn published_in(packument: &[u8], version: &str) -> Option<String> {
+fn published_in(packument: &[u8], version: &str) -> Option<String> {
     #[derive(serde::Deserialize)]
     struct Times {
         #[serde(default)]

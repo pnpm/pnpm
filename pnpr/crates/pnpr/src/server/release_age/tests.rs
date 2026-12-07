@@ -21,6 +21,7 @@ use super::{
     ensure_release_age_allowed,
     published_in,
 };
+use crate::server::upstream_packuments::CommitMark;
 use pnpr_error::RegistryError;
 
 const DAY: Duration = Duration::from_hours(24);
@@ -197,13 +198,18 @@ fn a_tag_never_moves_onto_a_version_an_advisory_covers() {
     assert_eq!(doc["dist-tags"]["latest"], "1.0.0");
 }
 
+/// The mark of the `seq`th of consecutive stored documents.
+fn commit(seq: u64) -> Option<CommitMark> {
+    Some(CommitMark { process: 1, seq, previous: seq.checked_sub(1) })
+}
+
 fn history(observations: &[(&str, &str, i64)]) -> Vec<u8> {
     let mut history = DistTagHistory::default();
-    for (tag, version, days) in observations {
+    for (seq, (tag, version, days)) in (1..).zip(observations) {
         let at = now()
             .checked_sub(SignedDuration::from_hours(24 * days))
             .unwrap();
-        history.observe([(*tag, *version)], at);
+        history.observe([(*tag, *version)], (at, commit(seq)));
     }
     serde_json::to_vec(&history).unwrap()
 }
@@ -263,8 +269,8 @@ fn the_cache_context_follows_the_policy_and_the_history() {
 #[test]
 fn the_newer_run_answers_where_two_runs_meet() {
     let mut history = DistTagHistory::default();
-    history.observe([("latest", "1.0.0")], now());
-    history.observe([("latest", "2.0.0")], now());
+    history.observe([("latest", "1.0.0")], (now(), commit(1)));
+    history.observe([("latest", "2.0.0")], (now(), commit(2)));
 
     assert_eq!(history.target_at("latest", now()), Some("2.0.0"));
 }
@@ -275,7 +281,7 @@ fn history_skips_oversized_upstream_strings() {
     let long = "x".repeat(200);
     history.observe(
         [("latest", "1.0.0"), (long.as_str(), "1.0.0"), ("next", long.as_str())],
-        now(),
+        (now(), commit(1)),
     );
 
     assert_eq!(history.target_at("latest", now()), Some("1.0.0"));
@@ -313,17 +319,45 @@ fn history_runs_extend_while_the_target_stays() {
             .checked_sub(SignedDuration::from_hours(24 * days))
             .unwrap()
     };
-    history.observe([("latest", "1.0.0")], at(10));
-    history.observe([("latest", "1.0.0")], at(5));
-    history.observe([("latest", "2.0.0")], at(2));
+    history.observe([("latest", "1.0.0")], (at(10), commit(1)));
+    history.observe([("latest", "1.0.0")], (at(5), commit(2)));
+    history.observe([("latest", "2.0.0")], (at(2), commit(3)));
 
     assert_eq!(history.target_at("latest", at(7)), Some("1.0.0"));
     assert_eq!(history.target_at("latest", at(3)), None);
     assert_eq!(history.target_at("latest", at(2)), Some("2.0.0"));
     assert_eq!(history.target_at("latest", at(11)), None);
 
-    history.observe([("next", "3.0.0-rc.0")], at(1));
+    history.observe([("next", "3.0.0-rc.0")], (at(1), commit(4)));
     assert_eq!(history.target_at("latest", at(7)), None, "a removed tag is forgotten");
+}
+
+#[test]
+fn an_unrecorded_document_breaks_the_run() {
+    let mut history = DistTagHistory::default();
+    let at = |days: i64| {
+        now()
+            .checked_sub(SignedDuration::from_hours(24 * days))
+            .unwrap()
+    };
+    history.observe([("latest", "1.0.0")], (at(10), commit(1)));
+    // The document stored as commit 2, which may have moved `latest`, was
+    // never recorded.
+    history.observe([("latest", "1.0.0")], (at(5), commit(3)));
+
+    assert_eq!(history.target_at("latest", at(7)), None);
+    assert_eq!(history.target_at("latest", at(5)), Some("1.0.0"));
+
+    history.observe([("latest", "1.0.0")], (at(4), commit(3)));
+    assert_eq!(history.target_at("latest", at(4)), Some("1.0.0"), "the same document again");
+    history.observe([("latest", "1.0.0")], (at(3), None));
+    assert_eq!(history.target_at("latest", at(3)), Some("1.0.0"));
+    assert_eq!(history.target_at("latest", at(4)), Some("1.0.0"));
+    assert_eq!(
+        history.target_at("latest", at(3) - SignedDuration::from_hours(12)),
+        None,
+        "an untracked document starts a new run",
+    );
 }
 
 #[test]
