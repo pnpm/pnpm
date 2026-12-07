@@ -34,7 +34,8 @@ use std::{
 /// all versions in a single packument response.
 const MAX_PACKUMENT_BINS_BYTES: usize = 64 * 1024;
 
-/// How a served document describes each version's tarball.
+/// Which versions a served document lists, and how it describes each
+/// version's tarball.
 #[derive(Clone, Copy)]
 pub(super) struct DistView<'a> {
     pub(super) hosted: bool,
@@ -46,6 +47,8 @@ pub(super) struct DistView<'a> {
     pub(super) tar_integrities: Option<&'a Arc<BTreeMap<String, DerivedTar>>>,
     /// Whether the addressed registry declares `tarballs: tar`.
     pub(super) tar_registry: bool,
+    /// The upstream's `minimumReleaseAge`, which hides young versions.
+    pub(super) release_age: Option<&'a Arc<super::ReleaseAgeFilter>>,
 }
 
 /// The tar-integrity table of `name` when `source` can serve the package.
@@ -81,6 +84,7 @@ pub(super) fn dist_view<'a>(
         revision_registry,
         tar_integrities,
         tar_registry: is_tar_registry(state, registry),
+        release_age: None,
     }
 }
 

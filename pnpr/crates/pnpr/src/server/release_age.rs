@@ -1,0 +1,467 @@
+//! An npm upstream's `minimumReleaseAge`.
+//!
+//! The documents pnpr serves for the upstream list only versions published
+//! at least the minimum age ago, and their tarballs are refused. Exempt from
+//! the age are the versions `minimumReleaseAgeExclude` names and, with OSV
+//! checks on, the exact versions an advisory names as its fix.
+//!
+//! A dist-tag whose target is hidden moves to what the tag pointed to at the
+//! cutoff, when the [`DistTagHistory`] pnpr recorded while proxying the
+//! package spans the cutoff. Otherwise it moves by
+//! [`DistTagCandidates::repoint`], the rule the pnpm CLI applies to its own
+//! `minimumReleaseAge`.
+
+pub(super) use history::DistTagHistory;
+
+use std::{
+    collections::HashSet,
+    sync::Arc,
+};
+
+use jiff::{
+    SignedDuration,
+    Timestamp,
+};
+use pnpm_resolving_npm_resolver::DistTagCandidates;
+use pnpr_config::ReleaseAgePolicy;
+use pnpr_osv::OsvIndex;
+use serde_json::{
+    Map,
+    Value,
+    value::RawValue,
+};
+
+use super::{
+    AppState,
+    CanonicalPackageName,
+    Identity,
+    RegistryError,
+    RegistrySource,
+    ecosystem::sha256_hex,
+    upstream_cache_namespace,
+    upstream_packuments::{
+        load_upstream_packument_for,
+        lock_upstream_package,
+    },
+};
+
+mod history;
+
+/// An upstream's policy, with the dist-tag history of one of its packages.
+pub(super) struct ReleaseAgeFilter {
+    policy: Arc<ReleaseAgePolicy>,
+    history: DistTagHistory,
+    history_digest: String,
+}
+
+impl ReleaseAgeFilter {
+    /// The filter for `name` served from `upstream`, or `None` when the
+    /// upstream has no `minimumReleaseAge`.
+    pub(super) async fn load(
+        state: &AppState,
+        upstream: &str,
+        name: &CanonicalPackageName,
+    ) -> Result<Option<Arc<Self>>, RegistryError> {
+        let Some(policy) = upstream_policy(state, upstream) else {
+            return Ok(None);
+        };
+        let namespace = upstream_cache_namespace(state, upstream);
+        let bytes = state.inner.storage.read_dist_tag_history(&namespace, name).await?;
+        Ok(Some(Arc::new(Self::new(policy, bytes.as_deref()))))
+    }
+
+    /// The filter for a stored history. A history that does not parse is
+    /// treated as empty: the tags then move by the shared rule.
+    pub(super) fn new(policy: Arc<ReleaseAgePolicy>, history: Option<&[u8]>) -> Self {
+        let parsed = history.and_then(|bytes| {
+            serde_json::from_slice(bytes)
+                .inspect_err(
+                    |err| tracing::warn!(error = %err, "ignoring unreadable dist-tag history"),
+                )
+                .ok()
+        });
+        Self {
+            policy,
+            history: parsed.unwrap_or_default(),
+            history_digest: sha256_hex(history.unwrap_or_default()),
+        }
+    }
+
+    /// Everything besides the document and the clock that the filtered
+    /// document depends on.
+    pub(super) fn cache_context(&self) -> String {
+        format!("{}\0{}", self.policy.fingerprint(), self.history_digest)
+    }
+
+    /// Hide the versions of `doc` that are too young, with their `time`
+    /// entries, and move the dist-tags that pointed to them. Returns the
+    /// next instant at which the result would differ.
+    pub(super) fn apply(
+        &self,
+        doc: &mut Value,
+        name: &CanonicalPackageName,
+        osv_index: Option<&Arc<OsvIndex>>,
+        now: Timestamp,
+    ) -> Option<Timestamp> {
+        let exempt = Exemptions::of(&self.policy, name, osv_index)?;
+        let cutoff = cutoff(&self.policy, now);
+        let (hidden, next_maturity) = young_versions(doc, &exempt, cutoff);
+        if hidden.is_empty() {
+            return None;
+        }
+        let (tags, next_tag_change) = self.moved_dist_tags(doc, &hidden, cutoff, now);
+        remove_versions(doc, &hidden);
+        doc["dist-tags"] = Value::Object(tags);
+        [next_maturity, next_tag_change]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    /// The dist-tags with each tag that pointed to a hidden version moved,
+    /// and the next instant a moved tag's history answer changes.
+    fn moved_dist_tags(
+        &self,
+        doc: &Value,
+        hidden: &HashSet<String>,
+        cutoff: Timestamp,
+        now: Timestamp,
+    ) -> (Map<String, Value>, Option<Timestamp>) {
+        let mover = TagMover::new(doc, hidden);
+        let mut tags = Map::new();
+        let mut next_change: Option<Timestamp> = None;
+        for (tag, target) in dist_tags(doc) {
+            let moved = if hidden.contains(target) {
+                next_change = self
+                    .next_history_change(tag, now)
+                    .into_iter()
+                    .chain(next_change)
+                    .min();
+                let recorded = self.history.target_at(tag, cutoff);
+                mover.moved(tag, target, recorded)
+            } else {
+                Some(target)
+            };
+            if let Some(moved) = moved {
+                tags.insert(tag.to_string(), Value::String(moved.to_string()));
+            }
+        }
+        (tags, next_change)
+    }
+
+    /// The next instant after `now` at which the cutoff crosses a boundary
+    /// of the history of `tag`.
+    fn next_history_change(&self, tag: &str, now: Timestamp) -> Option<Timestamp> {
+        let shift =
+            SignedDuration::try_from(self.policy.minimum_age).unwrap_or(SignedDuration::MAX);
+        self.history
+            .boundaries(tag)
+            .map(|boundary| boundary.checked_add(shift))
+            .filter_map(Result::ok)
+            .filter(|change| *change > now)
+            .min()
+    }
+}
+
+/// Where a dist-tag whose target is hidden moves.
+struct TagMover<'doc> {
+    versions: Option<&'doc Map<String, Value>>,
+    hidden: &'doc HashSet<String>,
+    candidates: DistTagCandidates<'doc>,
+}
+
+impl<'doc> TagMover<'doc> {
+    fn new(doc: &'doc Value, hidden: &'doc HashSet<String>) -> Self {
+        let versions = doc.get("versions").and_then(Value::as_object);
+        let kept = versions
+            .into_iter()
+            .flat_map(Map::keys)
+            .filter(|version| !hidden.contains(*version))
+            .map(String::as_str);
+        Self { versions, hidden, candidates: DistTagCandidates::new(kept) }
+    }
+
+    /// `recorded` when it is a version still served, else the shared rule's
+    /// pick.
+    fn moved<'out>(
+        &'out self,
+        tag: &str,
+        target: &str,
+        recorded: Option<&'out str>,
+    ) -> Option<&'out str> {
+        let served = |version: &&str| !self.hidden.contains(*version) && self.lists(version);
+        if let Some(recorded) = recorded.filter(served) {
+            return Some(recorded);
+        }
+        self.candidates.repoint(tag, target, true, |version| {
+            self.versions
+                .and_then(|versions| versions.get(version))
+                .is_some_and(is_deprecated_manifest)
+        })
+    }
+
+    fn lists(&self, version: &str) -> bool {
+        self.versions.is_some_and(|versions| versions.contains_key(version))
+    }
+}
+
+/// Apply the `minimumReleaseAge` of the upstream `source` resolves to, if
+/// any, to a packument read for a client.
+pub(super) async fn filter_source_packument(
+    state: &AppState,
+    source: &RegistrySource,
+    name: &CanonicalPackageName,
+    doc: &mut Value,
+) -> Result<(), RegistryError> {
+    let RegistrySource::Upstream(upstream) = source else {
+        return Ok(());
+    };
+    if let Some(filter) = ReleaseAgeFilter::load(state, upstream, name).await? {
+        filter.apply(doc, name, state.inner.osv_index.as_ref(), Timestamp::now());
+    }
+    Ok(())
+}
+
+/// Refuse a version of an upstream package that the upstream's policy holds
+/// back. `published` is the version's `time` entry.
+fn ensure_release_age_allowed(
+    policy: &ReleaseAgePolicy,
+    name: &CanonicalPackageName,
+    version: &str,
+    published: Option<&str>,
+    osv_index: Option<&Arc<OsvIndex>>,
+) -> Result<(), RegistryError> {
+    let Some(exempt) = Exemptions::of(policy, name, osv_index) else {
+        return Ok(());
+    };
+    if exempt.covers(version) {
+        return Ok(());
+    }
+    let published = published.map(pnpm_time::parse_rfc3339).and_then(Result::ok);
+    if published.is_some_and(|published| published <= cutoff(policy, Timestamp::now())) {
+        return Ok(());
+    }
+    let detail = match published.and_then(|published| maturity(policy, published)) {
+        Some(matures) => format!("it is served from {matures}"),
+        None => "the upstream records no publish time for it".to_string(),
+    };
+    Err(RegistryError::ImmatureVersion {
+        package: name.as_str().to_string(),
+        version: version.to_string(),
+        detail,
+    })
+}
+
+/// [`ensure_release_age_allowed`] for a version served from `upstream`. When
+/// `published` is unknown, the version's `time` entry is read from the
+/// upstream's packument.
+pub(super) async fn ensure_upstream_version_allowed(
+    state: &AppState,
+    identity: &Identity,
+    (upstream, name): (&str, &CanonicalPackageName),
+    version: &str,
+    published: Option<&str>,
+) -> Result<(), RegistryError> {
+    let verdict = ensure_served_version_allowed(state, (upstream, name), version, published);
+    if verdict.is_ok() || published.is_some() {
+        return verdict;
+    }
+    let packument = load_upstream_packument_for(state, identity, upstream, name).await?;
+    let published = packument.and_then(|packument| published_in(&packument.bytes, version));
+    ensure_served_version_allowed(state, (upstream, name), version, published.as_deref())
+}
+
+/// [`ensure_release_age_allowed`] under the policy of `upstream`, for a
+/// version whose `time` entry is `published`.
+pub(super) fn ensure_served_version_allowed(
+    state: &AppState,
+    (upstream, name): (&str, &CanonicalPackageName),
+    version: &str,
+    published: Option<&str>,
+) -> Result<(), RegistryError> {
+    let Some(policy) = upstream_policy(state, upstream) else {
+        return Ok(());
+    };
+    ensure_release_age_allowed(&policy, name, version, published, state.inner.osv_index.as_ref())
+}
+
+/// The `time` entry of `version` in a packument.
+pub(super) fn published_in(packument: &[u8], version: &str) -> Option<String> {
+    #[derive(serde::Deserialize)]
+    struct Times {
+        #[serde(default)]
+        time: Option<Box<RawValue>>,
+    }
+    let times: Times = serde_json::from_slice(packument).ok()?;
+    time_entry(times.time.as_deref()?, version)
+}
+
+/// The entry of `version` in a packument's unparsed `time` object.
+pub(super) fn time_entry(time: &RawValue, version: &str) -> Option<String> {
+    let time: std::collections::HashMap<String, &RawValue> = serde_json::from_str(time.get()).ok()?;
+    serde_json::from_str(time.get(version)?.get()).ok()
+}
+
+/// The `minimumReleaseAge` of `upstream`.
+pub(super) fn upstream_policy(state: &AppState, upstream: &str) -> Option<Arc<ReleaseAgePolicy>> {
+    state
+        .routing()
+        .upstreams
+        .get(upstream)?
+        .release_age
+        .clone()
+}
+
+/// Record the dist-tags of a packument just fetched from `upstream` into the
+/// history cached in `namespace`. Failing to record leaves the history with a
+/// gap, which the shared rule covers, so a failure is logged and not returned.
+pub(super) async fn record_dist_tags(
+    state: &AppState,
+    (upstream, namespace): (&str, &str),
+    name: &CanonicalPackageName,
+    packument: &[u8],
+) {
+    if upstream_policy(state, upstream).is_none() {
+        return;
+    }
+    if let Err(err) = record_dist_tags_now(state, namespace, name, packument).await {
+        tracing::warn!(
+            error = %err.log_message(),
+            package = %name.as_str(),
+            "could not record dist-tag history",
+        );
+    }
+}
+
+async fn record_dist_tags_now(
+    state: &AppState,
+    namespace: &str,
+    name: &CanonicalPackageName,
+    packument: &[u8],
+) -> Result<(), RegistryError> {
+    #[derive(serde::Deserialize)]
+    struct DistTags {
+        #[serde(default, rename = "dist-tags")]
+        dist_tags: std::collections::BTreeMap<String, Value>,
+    }
+    let fetched: DistTags = serde_json::from_slice(packument)?;
+    let tags = fetched.dist_tags
+        .iter()
+        .filter_map(|(tag, version)| Some((tag.as_str(), version.as_str()?)));
+    let storage = &state.inner.storage;
+    let _guard = lock_upstream_package(state, namespace, name).await;
+    let stored = storage.read_dist_tag_history(namespace, name).await?;
+    let mut history: DistTagHistory = stored
+        .as_deref()
+        .map(serde_json::from_slice)
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    history.observe(tags, Timestamp::now());
+    storage.write_dist_tag_history(namespace, name, &serde_json::to_vec(&history)?).await
+}
+
+/// The versions of one package the age does not apply to: the ones the
+/// policy excludes, and the advisory fixes.
+struct Exemptions<'a> {
+    policy: &'a ReleaseAgePolicy,
+    package: &'a str,
+    fixes: Vec<String>,
+}
+
+impl<'a> Exemptions<'a> {
+    /// `None` when the policy exempts every version of the package.
+    fn of(
+        policy: &'a ReleaseAgePolicy,
+        name: &'a CanonicalPackageName,
+        osv_index: Option<&Arc<OsvIndex>>,
+    ) -> Option<Self> {
+        let package = name.as_str();
+        if policy.exempts_package(package) {
+            return None;
+        }
+        let fixes = osv_index
+            .map(|osv_index| osv_index.fixed_versions(package))
+            .unwrap_or_default();
+        Some(Self { policy, package, fixes })
+    }
+
+    fn covers(&self, version: &str) -> bool {
+        let release = version.split_once('+').map_or(version, |(release, _)| release);
+        self.fixes
+            .iter()
+            .any(|fix| fix == release)
+            || self.policy.exempts(self.package, version)
+    }
+}
+
+/// The latest publish time a served version may have.
+fn cutoff(policy: &ReleaseAgePolicy, now: Timestamp) -> Timestamp {
+    SignedDuration::try_from(policy.minimum_age)
+        .ok()
+        .and_then(|age| now.checked_sub(age).ok())
+        .unwrap_or(Timestamp::MIN)
+}
+
+/// When a version published at `published` is first served.
+fn maturity(policy: &ReleaseAgePolicy, published: Timestamp) -> Option<Timestamp> {
+    let age = SignedDuration::try_from(policy.minimum_age).ok()?;
+    published.checked_add(age).ok()
+}
+
+/// The versions of `doc` too young to serve, and when the first of them
+/// matures. A version without a parsable `time` entry is too young.
+fn young_versions(
+    doc: &Value,
+    exempt: &Exemptions<'_>,
+    cutoff: Timestamp,
+) -> (HashSet<String>, Option<Timestamp>) {
+    let time = doc.get("time").and_then(Value::as_object);
+    let mut hidden = HashSet::new();
+    let mut next_maturity: Option<Timestamp> = None;
+    let versions = doc
+        .get("versions")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(Map::keys);
+    for version in versions {
+        let published = time
+            .and_then(|time| time.get(version))
+            .and_then(Value::as_str)
+            .map(pnpm_time::parse_rfc3339)
+            .and_then(Result::ok);
+        if published.is_some_and(|published| published <= cutoff) || exempt.covers(version) {
+            continue;
+        }
+        hidden.insert(version.clone());
+        if let Some(matures) = published.and_then(|published| maturity(exempt.policy, published)) {
+            next_maturity = Some(next_maturity.map_or(matures, |next| next.min(matures)));
+        }
+    }
+    (hidden, next_maturity)
+}
+
+fn remove_versions(doc: &mut Value, hidden: &HashSet<String>) {
+    if let Some(versions) = doc.get_mut("versions").and_then(Value::as_object_mut) {
+        versions.retain(|version, _| !hidden.contains(version));
+    }
+    if let Some(time) = doc.get_mut("time").and_then(Value::as_object_mut) {
+        time.retain(|version, _| !hidden.contains(version));
+    }
+}
+
+fn dist_tags(doc: &Value) -> impl Iterator<Item = (&str, &str)> {
+    doc.get("dist-tags")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(tag, target)| Some((tag.as_str(), target.as_str()?)))
+}
+
+/// The npm registry marks a deprecated version with a reason string, and some
+/// registries with `true`.
+fn is_deprecated_manifest(manifest: &Value) -> bool {
+    matches!(manifest.get("deprecated"), Some(Value::String(_) | Value::Bool(true)))
+}
+
+#[cfg(test)]
+mod tests;

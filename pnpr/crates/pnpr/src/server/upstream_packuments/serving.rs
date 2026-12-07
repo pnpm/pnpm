@@ -40,6 +40,11 @@ pub(in crate::server) async fn serve_packument_via_upstream(
         .iter()
         .any(requests_revalidation);
     let ttl = client.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
+    let release_age = match crate::server::ReleaseAgeFilter::load(state, upstream, name).await {
+        Ok(filter) => filter,
+        Err(err) => return err.into_response(),
+    };
+    let view = DistView { release_age: release_age.as_ref(), ..view };
     let document = UpstreamDocument {
         state,
         upstream: &client,

@@ -57,6 +57,40 @@ fn loads_directory_and_matches_semver_ranges() {
 }
 
 #[test]
+fn fixed_versions_lists_each_range_fix_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for (id, introduced, fixed) in [
+        ("GHSA-one", "1.0.0", "1.2.0"),
+        ("GHSA-two", "2.0.0", "2.0.1"),
+        ("GHSA-dup", "1.1.0", "1.2.0"),
+    ] {
+        fs::write(
+            dir.path().join(format!("{id}.json")),
+            format!(
+                r#"{{
+                  "id": "{id}",
+                  "affected": [{{
+                    "package": {{ "ecosystem": "npm", "name": "acme" }},
+                    "ranges": [{{
+                      "type": "SEMVER",
+                      "events": [{{ "introduced": "{introduced}" }}, {{ "fixed": "{fixed}" }}]
+                    }}]
+                  }}]
+                }}"#,
+            ),
+        )
+        .expect("write record");
+    }
+
+    let index = OsvIndex::load_from_path(dir.path()).expect("load index");
+
+    let mut fixed = index.fixed_versions("acme");
+    fixed.sort();
+    assert_eq!(fixed, ["1.2.0", "2.0.1"]);
+    assert!(index.fixed_versions("other").is_empty());
+}
+
+#[test]
 fn explicit_versions_match_even_without_semver() {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(

@@ -219,6 +219,72 @@ registries:
 }
 
 #[test]
+fn upstream_minimum_release_age_resolves_with_exclusions() {
+    let yaml = r"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    minimumReleaseAge: 3d
+    minimumReleaseAgeExclude:
+      - '@acme/*'
+      - lodash@4.17.21
+";
+    let config = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap();
+    let policy = config.routing.upstreams["npmjs"].release_age.as_ref().unwrap();
+    assert_eq!(policy.minimum_age, std::time::Duration::from_hours(72));
+    assert!(policy.exempts_package("@acme/tools"));
+    assert!(!policy.exempts_package("lodash"));
+    assert!(policy.exempts("lodash", "4.17.21"));
+    assert!(!policy.exempts("lodash", "4.17.22"));
+    assert!(!policy.exempts("react", "19.0.0"));
+}
+
+#[test]
+fn upstream_minimum_release_age_needs_a_unit() {
+    let yaml = r"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    minimumReleaseAge: 1440
+";
+    let err = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("give it a unit"), "{err}");
+}
+
+#[test]
+fn upstream_minimum_release_age_exclude_needs_an_age() {
+    let yaml = r"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    minimumReleaseAgeExclude: [react]
+";
+    let err = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("without minimumReleaseAge"), "{err}");
+}
+
+#[test]
+fn upstream_minimum_release_age_is_npm_only() {
+    let yaml = r"
+registries:
+  crates:
+    type: upstream
+    ecosystem: cargo
+    url: https://index.crates.io/
+    public: true
+    minimumReleaseAge: 3d
+";
+    let err = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only npm registries"), "{err}");
+}
+
+#[test]
 fn parses_cors_origins_and_upstream_search() {
     let yaml = r"
 cors:
@@ -331,12 +397,12 @@ fn resolve_upstream_config_defaults_knobs_to_verdaccio_values() {
     let upstream = resolve_upstream("npmjs", upstream_config_file(None, IndexMap::new())).unwrap();
     // An unset `packument_ttl` defers to the global packument TTL (`None` here),
     // while the rest fall back to verdaccio's documented defaults.
-    assert_eq!(upstream.packument_ttl, None);
+    assert_eq!(upstream.caching.packument_ttl, None);
     assert_eq!(upstream.requests.timeout, UpstreamConfig::DEFAULT_TIMEOUT);
     assert_eq!(upstream.requests.max_packument_size, UpstreamConfig::DEFAULT_MAX_PACKUMENT_SIZE);
     assert_eq!(upstream.requests.max_fails, UpstreamConfig::DEFAULT_MAX_FAILS);
     assert_eq!(upstream.requests.fail_timeout, UpstreamConfig::DEFAULT_FAIL_TIMEOUT);
-    assert!(upstream.cache);
+    assert!(upstream.caching.tarballs);
     assert!(!upstream.search);
 }
 
@@ -351,11 +417,11 @@ fn resolve_upstream_config_parses_explicit_knobs() {
     file.cache = Some(false);
     file.search = true;
     let upstream = resolve_upstream("npmjs", file).unwrap();
-    assert_eq!(upstream.packument_ttl, Some(Duration::from_mins(10)));
+    assert_eq!(upstream.caching.packument_ttl, Some(Duration::from_mins(10)));
     assert_eq!(upstream.requests.timeout, Duration::from_secs(45));
     assert_eq!(upstream.requests.max_fails, 5);
     assert_eq!(upstream.requests.fail_timeout, Duration::from_mins(1));
-    assert!(!upstream.cache);
+    assert!(!upstream.caching.tarballs);
     assert!(upstream.search);
 }
 

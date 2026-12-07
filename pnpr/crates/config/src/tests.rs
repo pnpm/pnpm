@@ -239,6 +239,8 @@ fn upstream_config_file(
         cache: None,
         search: false,
         public: true,
+        minimum_release_age: None,
+        minimum_release_age_exclude: Vec::new(),
     }
 }
 

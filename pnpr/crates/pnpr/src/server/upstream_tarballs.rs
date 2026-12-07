@@ -25,6 +25,7 @@ use super::{
     UpstreamTarballRoute,
     authorized_upstream,
     ensure_osv_allowed,
+    ensure_served_version_allowed,
     expected_tarball_dist,
     load_upstream_packument,
     not_found,
@@ -101,19 +102,15 @@ pub(super) async fn serve_authorized_upstream_tarball(
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     let dist =
         Box::pin(bind_tarball_to_packument(state, upstream, namespace, name, filename, ttl)).await;
-    let TarballDist {
-        version,
-        route,
-        integrity,
-        unpacked_size,
-    } = match dist {
+    let dist = match dist {
         Ok(Some(dist)) => dist,
         Ok(None) => return not_found(),
         Err(err) => return err.into_response(),
     };
-    if let Err(err) = recheck_osv(state, name, &version, parsed_version) {
+    if let Err(err) = screen_bound_version(state, (upstream, name), &dist, parsed_version) {
         return err.into_response();
     }
+    let TarballDist { route, integrity, unpacked_size, .. } = dist;
     let tarball = UpstreamTarball {
         namespace,
         name,
@@ -283,6 +280,20 @@ pub(super) fn screen_parsed_version(
         return Ok(());
     };
     ensure_osv_allowed(state, name, version)
+}
+
+/// Screen the version a tarball request bound to: against OSV advisories,
+/// unless [`screen_parsed_version`] already did, and against the upstream's
+/// `minimumReleaseAge`.
+fn screen_bound_version(
+    state: &AppState,
+    (upstream, name): (&Upstream, &CanonicalPackageName),
+    dist: &TarballDist,
+    parsed_version: Option<&str>,
+) -> Result<(), RegistryError> {
+    recheck_osv(state, name, &dist.version, parsed_version)?;
+    let published = dist.published.as_deref();
+    ensure_served_version_allowed(state, (upstream.name(), name), &dist.version, published)
 }
 
 /// Screen the packument-resolved version when the filename declared a

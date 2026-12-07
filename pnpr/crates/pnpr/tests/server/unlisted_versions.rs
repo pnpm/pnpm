@@ -50,7 +50,7 @@ fn packument(upstream: &str, versions: &[(&str, &[u8])]) -> String {
 
 fn app(upstream: &str, storage: &Path) -> axum::Router {
     let mut config = config_for(upstream, storage.to_path_buf());
-    config.routing.upstreams.get_mut("npmjs").unwrap().packument_ttl = Some(TTL);
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(TTL);
     router(config)
 }
 

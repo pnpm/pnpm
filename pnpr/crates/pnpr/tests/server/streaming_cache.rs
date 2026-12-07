@@ -389,8 +389,11 @@ async fn per_upstream_maxage_overrides_global_packument_ttl() {
     // Global TTL stays generous (a minute); the per-upstream packument_ttl of zero
     // is what must take effect and make every read stale.
     config.http.packument_ttl = Duration::from_mins(1);
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").packument_ttl =
-        Some(Duration::from_millis(0));
+    config.routing.upstreams
+        .get_mut("npmjs")
+        .expect("default `npmjs` upstream")
+        .caching
+        .packument_ttl = Some(Duration::from_millis(0));
     let app = router(config);
 
     let r1 = app
@@ -439,7 +442,8 @@ async fn cache_false_upstream_streams_tarball_without_mirroring() {
     let tmp = TempDir::new().unwrap();
     let cache_dir = tmp.path().to_path_buf();
     let mut config = config_for(&upstream.url(), cache_dir.clone());
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").cache = false;
+    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").caching.tarballs =
+        false;
     let app = router(config);
 
     for _ in 0..2 {

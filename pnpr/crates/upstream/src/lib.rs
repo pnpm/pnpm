@@ -113,12 +113,7 @@ pub struct Upstream {
     /// client-facing errors so an open circuit names the upstream rather
     /// than leaking its upstream URL.
     name: String,
-    /// Per-upstream packument freshness window (verdaccio's `packument_ttl`), or
-    /// `None` to defer to the global [`pnpr_config::HttpConfig::packument_ttl`].
-    packument_ttl: Option<Duration>,
-    /// Whether tarballs from this upstream are written to the local mirror
-    /// (verdaccio's `cache`).
-    cache: bool,
+    caching: pnpr_config::UpstreamCaching,
     /// Shared failure tracker implementing verdaccio's
     /// `max_fails`/`fail_timeout` circuit breaker. Behind an [`Arc`] so
     /// every clone of this `Upstream` (the registry holds one per upstream
@@ -141,8 +136,7 @@ impl fmt::Debug for Upstream {
             .field("name", &self.name)
             .field("headers", &RedactedHeaders(&self.http.headers))
             .field("timeout", &self.http.timeout)
-            .field("packument_ttl", &self.packument_ttl)
-            .field("cache", &self.cache)
+            .field("caching", &self.caching)
             .field("breaker", &self.breaker)
             .finish_non_exhaustive()
     }
@@ -213,8 +207,7 @@ impl Upstream {
             http: UpstreamHttp::new(config),
             base: config.url.clone(),
             name,
-            packument_ttl: config.packument_ttl,
-            cache: config.cache,
+            caching: config.caching,
             breaker: Arc::new(CircuitBreaker::new(
                 config.requests.max_fails,
                 config.requests.fail_timeout,
@@ -278,6 +271,12 @@ impl Upstream {
         same_origin(&self.base, url)
     }
 
+    /// The configured upstream name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The configured upstream request deadline.
     #[must_use]
     pub fn timeout(&self) -> Duration {
@@ -291,14 +290,14 @@ impl Upstream {
         if self.cached_only.is_some() {
             return Some(Duration::MAX);
         }
-        self.packument_ttl
+        self.caching.packument_ttl
     }
 
     /// The configured freshness window to advertise to HTTP caches, which
     /// [`Self::cached_only`] does not lengthen.
     #[must_use]
     pub fn response_ttl(&self) -> Option<Duration> {
-        self.packument_ttl
+        self.caching.packument_ttl
     }
 
     /// This upstream for `user`, who may read what the cache holds and no
@@ -315,7 +314,7 @@ impl Upstream {
     /// straight through without caching it.
     #[must_use]
     pub fn caches(&self) -> bool {
-        self.cache
+        self.caching.tarballs
     }
 
     /// Fetch a package's packument, conditionally when `validators`

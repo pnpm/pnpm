@@ -9,10 +9,7 @@ use axum::{
         Response,
     },
 };
-use serde_json::{
-    Value,
-    json,
-};
+use serde_json::json;
 
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
@@ -56,14 +53,10 @@ pub(crate) async fn get_dist_tags(
         Ok(n) => n,
         Err(err) => return err.into_response(),
     };
-    let bytes = match load_packument_for_read(state, identity, registry, &name).await {
-        Ok(Some(bytes)) => bytes,
+    let packument = match load_packument_for_read(state, identity, registry, &name).await {
+        Ok(Some(packument)) => packument,
         Ok(None) => return not_found(),
         Err(err) => return err.into_response(),
-    };
-    let packument: Value = match serde_json::from_slice(&bytes) {
-        Ok(v) => v,
-        Err(err) => return RegistryError::Json(err).into_response(),
     };
     let mut tags = packument
         .get("dist-tags")

@@ -27,11 +27,13 @@ use super::{
     authorize,
     authorized_upstream,
     ensure_osv_allowed,
+    ensure_served_version_allowed,
     extract_upstream_revision_integrity,
     header,
     hosted_read_namespace,
     not_found,
     private_no_cache,
+    published_in,
     read_source_packument,
     resolve_registry_source,
     revision_source_registry,
@@ -178,6 +180,9 @@ async fn load_upstream_revision_target(
         Ok(None) => return Ok(None),
         Err(err) => return Err(err.into_response()),
     };
+    let published = published_in(&bytes.bytes, version);
+    ensure_served_version_allowed(state, (source, name), version, published.as_deref())
+        .map_err(IntoResponse::into_response)?;
     match extract_upstream_revision_integrity(
         &bytes.bytes,
         name,

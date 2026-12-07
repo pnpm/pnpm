@@ -266,6 +266,8 @@ registries:
 | `failTimeout` | Cooldown before an open circuit is probed again. Defaults to `5m`. |
 | `tarballs` | The format this registry serves tarballs in: `tgz` (default) or `tar`. See [Tar registries](#tar-registries). |
 | `search` | Opts this upstream into browser-facing search and organization discovery. Defaults to `false`. See [Browsing and discovery](discovery.md). |
+| `minimumReleaseAge` | Hides npm versions published more recently than this interval, such as `3d` or `12h`. A unit is required. See [Minimum release age](#minimum-release-age). |
+| `minimumReleaseAgeExclude` | Packages, or exact versions of them, that `minimumReleaseAge` does not hold back. Uses the syntax of pnpm's [`minimumReleaseAgeExclude`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude). |
 | `cache` | Whether tarballs fetched from this registry are cached locally. Defaults to `true`; `false` streams verified tarballs through a temporary file. With caching on, pnpr computes missing SHA-512 `dist.integrity` values in the background for up to 64 versions per fetched packument. It reuses cached tarballs and retains matching integrities across refreshes. Initial metadata responses may omit these integrities until the work completes. Downloads that need a computed integrity wait for scheduled backfill, up to the upstream `timeout`. Failed pins are retried on the next metadata refresh. Backfill work waits for capacity and retries when metadata changes during a download. At most 256 package jobs can be queued or active. When that limit is reached, metadata still responds, but downloads that need a computed integrity return HTTP 429 until capacity is available. Computing integrities does not extend metadata freshness. |
 
 Tarball requests refresh stale package metadata before serving cached bytes.
@@ -301,6 +303,49 @@ is keyed by an HMAC of the registry and its credential, so rotating the
 upstream token automatically moves to a fresh namespace, and a private
 registry's content can never be served on a public path or through another
 registry.
+
+### Minimum release age
+
+`minimumReleaseAge` on an npm upstream registry holds back versions until they
+are old enough. It applies to every client that installs through pnpr, whatever
+its own settings:
+
+```yaml title="registries.yaml"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    minimumReleaseAge: 3d
+    minimumReleaseAgeExclude:
+      - '@mycompany/*'
+      - webpack@5.98.0
+```
+
+A version is too young when its entry in the package's `time` field is less
+than `minimumReleaseAge` old, or when it has no entry. A too-young version:
+
+- is missing from the package metadata, abbreviated or full, and from its `time` field;
+- answers `404` at its version manifest URL;
+- answers `403` at its tarball URLs, so a lockfile that pins it fails to install.
+
+A dist-tag that points to a too-young version is moved to an older version:
+
+1. pnpr records the dist-tags of a package each time it fetches it from the
+   upstream. If those records show what the tag pointed to at the cutoff,
+   the tag points there.
+2. Otherwise the tag moves to the highest remaining version below its target,
+   by the rule pnpm applies for its own
+   [`minimumReleaseAge`](https://pnpm.io/settings/dependency-resolution#minimumreleaseage).
+   A tag pointing to a stable version stays on its major version, or moves to
+   a prerelease of that major. `latest` may move to a lower major. A tag pointing
+   to a prerelease moves to another prerelease of its major.
+
+pnpr records dist-tags only while `minimumReleaseAge` is set, and keeps them
+with the cached package. Cache eviction removes them.
+
+With [OSV checks](#osv) on, the exact version an advisory names as its fix is
+served at any age. A later version in the advisory's fixed range is not.
 
 ### Routers
 

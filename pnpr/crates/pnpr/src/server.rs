@@ -97,6 +97,17 @@ use package_search::{
     serve_search,
 };
 
+mod release_age;
+use release_age::{
+    ReleaseAgeFilter,
+    ensure_served_version_allowed,
+    ensure_upstream_version_allowed,
+    filter_source_packument,
+    published_in,
+    record_dist_tags,
+    upstream_policy,
+};
+
 mod osv_filtering;
 use osv_filtering::{
     ensure_osv_allowed,

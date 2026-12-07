@@ -48,7 +48,13 @@ fn state(tmp: &TempDir) -> AppState {
 }
 
 fn view() -> DistView<'static> {
-    DistView { revision_registry: None, tar_integrities: None, tar_registry: false, hosted: false }
+    DistView {
+        revision_registry: None,
+        tar_integrities: None,
+        tar_registry: false,
+        hosted: false,
+        release_age: None,
+    }
 }
 
 fn document() -> Vec<u8> {
@@ -89,6 +95,7 @@ fn render_input(
             tar_integrities: view.tar_integrities.cloned(),
             tar_registry: view.tar_registry,
             hosted: view.hosted,
+            release_age: view.release_age.cloned(),
         },
         representation,
     }

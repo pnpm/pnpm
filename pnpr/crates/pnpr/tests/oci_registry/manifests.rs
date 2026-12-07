@@ -802,7 +802,7 @@ async fn cold_manifest_head_forwards_headers_without_getting_or_caching_a_body()
         let mut config = oci_config(tmp.path().to_path_buf(), "$all");
         let source = config.routing.upstreams.get_mut("dockerhub").unwrap();
         source.url = format!("{}/", upstream.url());
-        source.cache = cache;
+        source.caching.tarballs = cache;
         let app = router_with_auth(config, AuthState::in_memory());
         for _ in 0..2 {
             let response = app

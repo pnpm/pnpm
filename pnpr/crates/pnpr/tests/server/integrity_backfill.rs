@@ -261,8 +261,11 @@ async fn pins_land_even_when_the_cached_packument_went_stale_meanwhile() {
 
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").packument_ttl =
-        Some(Duration::ZERO);
+    config.routing.upstreams
+        .get_mut("npmjs")
+        .expect("default `npmjs` upstream")
+        .caching
+        .packument_ttl = Some(Duration::ZERO);
     let response = router(config)
         .oneshot(
             Request::get("/npm/foo")
@@ -308,8 +311,11 @@ async fn a_refresh_that_cannot_reconcile_the_cache_fails_closed() {
     let tmp = TempDir::new().unwrap();
     let storage = tmp.path().to_path_buf();
     let mut config = config_for(&upstream.url(), storage.clone());
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").packument_ttl =
-        Some(Duration::ZERO);
+    config.routing.upstreams
+        .get_mut("npmjs")
+        .expect("default `npmjs` upstream")
+        .caching
+        .packument_ttl = Some(Duration::ZERO);
     let app = router(config);
     let resolve = || {
         app.clone()
@@ -493,7 +499,8 @@ async fn cache_disabled_upstream_serves_the_packument_it_declared() {
         .await;
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").cache = false;
+    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").caching.tarballs =
+        false;
 
     let app = router(config);
     let response = app
