@@ -795,8 +795,7 @@ snapshots:
         packages: None,
         dep_types: &dep_types,
         registries: SanitizedRegistries::new(config.registry_context()),
-        virtual_store_dirs: &[],
-        virtual_store_dir_max_length: 120,
+        virtual_store_layouts: &[],
         transitive: TransitiveEdges { include_optional: true, skipped_peer_edges: None },
         installability: InstallabilityOptions::default(),
     };

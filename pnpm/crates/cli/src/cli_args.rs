@@ -50,6 +50,7 @@ pub mod link;
 pub mod list;
 pub(crate) mod listed_projects;
 pub mod lockfile_dir;
+pub(crate) mod lockfile_layout;
 pub mod login;
 pub mod logout;
 pub mod outdated;

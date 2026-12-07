@@ -887,6 +887,69 @@ fn sbom_component_repository_shorthand_is_expanded_to_github_url() {
     drop((root, mock_instance));
 }
 
+/// The build policy shapes only global virtual store slots, so a rule it
+/// cannot parse does not keep metadata out of a project-local install's SBOM.
+#[test]
+fn sbom_reads_local_store_metadata_despite_an_invalid_build_rule() {
+    let tmp = copy_fixture("simple-sbom");
+    set_dependency_author(tmp.path(), "Dep Author");
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  is-positive@not-a-version: true\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+
+    let cyclonedx = run_sbom_json_from_store(tmp.path(), "cyclonedx");
+    assert_eq!(
+        cyclonedx_component(&cyclonedx, "is-positive")["description"],
+        "sbom author fixture",
+    );
+}
+
+#[test]
+fn sbom_reads_component_metadata_from_the_global_virtual_store() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::enable_gvs_in_workspace_yaml(&workspace, "");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "sbom-global-virtual-store",
+            "version": "1.0.0",
+            "dependencies": { "@pnpm.e2e/sbom-shorthand-repo": "1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(
+        !workspace.join("node_modules/.pnpm/@pnpm.e2e+sbom-shorthand-repo@1.0.0").exists(),
+        "the package must be installed in the global virtual store only",
+    );
+
+    let cyclonedx = run_sbom_json_from_store(&workspace, "cyclonedx");
+    let component = cyclonedx_component(&cyclonedx, "sbom-shorthand-repo");
+    assert_eq!(component["licenses"], serde_json::json!([{ "license": { "id": "MIT" } }]));
+    assert_eq!(
+        component["description"],
+        "SBOM test fixture whose repository field is an npm org/repo shorthand",
+    );
+
+    let spdx = run_sbom_json_from_store(&workspace, "spdx");
+    assert_eq!(spdx_package(&spdx, "@pnpm.e2e/sbom-shorthand-repo")["licenseConcluded"], "MIT");
+
+    drop((root, mock_instance));
+}
+
 /// Gives the root manifest the string form of the `author` field.
 fn set_root_author(workspace: &Path, author: &str) {
     let manifest_path = workspace.join("package.json");

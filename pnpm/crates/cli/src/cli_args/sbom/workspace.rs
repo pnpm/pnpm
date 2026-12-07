@@ -8,13 +8,16 @@ use super::{
     HashSet,
     LazyLockfile,
     Lockfile,
+    MetadataSource,
     PackageKey,
     Path,
     PathBuf,
     SnapshotEntry,
     State,
+    VirtualStoreLayout,
     discover_workspace_projects,
     importer_root_dir,
+    lockfile_layout,
     print_no_projects_matched,
     select_recursive_projects,
     selected_workspace_importer_ids,
@@ -161,9 +164,13 @@ fn selected_and_reachable_project_dirs(
     project_dirs
 }
 
+/// Merges the dedicated lockfiles of the selected projects and the projects
+/// they reach. For [`MetadataSource::InstalledPackages`], also returns the
+/// virtual store layout each of those lockfiles was installed with.
 pub(super) fn merged_dedicated_lockfile_state(
     mut state: State,
-) -> miette::Result<(State, Vec<PathBuf>)> {
+    metadata_source: MetadataSource,
+) -> miette::Result<(State, Vec<VirtualStoreLayout>)> {
     let project_dir = state.project_dir();
     let workspace_root = state.config.workspace_dir.as_deref().unwrap_or(project_dir);
     let (projects, _) = discover_workspace_projects(workspace_root, state.config)?;
@@ -176,16 +183,20 @@ pub(super) fn merged_dedicated_lockfile_state(
         .iter()
         .map(|project_dir| pnpm_workspace::importer_id_from_root_dir(workspace_root, project_dir))
         .collect();
-    let mut virtual_store_dirs = Vec::with_capacity(project_dirs.len());
+    let mut layouts = Vec::new();
     for selected_dir in &project_dirs {
-        virtual_store_dirs.push(anchored_virtual_store_dir(state.config, selected_dir));
-
         let Some(mut lockfile) =
             Lockfile::load_wanted(selected_dir, &state.config.wanted_lockfile_selection())
                 .map_err(miette::Report::new)?
         else {
             continue;
         };
+        match metadata_source {
+            MetadataSource::InstalledPackages => {
+                layouts.push(anchored_layout(state.config, selected_dir, &lockfile)?);
+            }
+            MetadataSource::Lockfile => {}
+        }
         rekey_importers(&mut lockfile, selected_dir, workspace_root)?;
         if let Some(current) = &mut merged {
             extend_dedicated_lockfile(current, lockfile, selected_dir)?;
@@ -196,21 +207,23 @@ pub(super) fn merged_dedicated_lockfile_state(
 
     assert_required_importers(merged.as_ref(), &required_importer_ids)?;
 
-    virtual_store_dirs.sort_unstable();
-    virtual_store_dirs.dedup();
     let mut config = state.config.clone();
     config.configured_lockfile_dir = None;
     config.lockfile_dir = Some(workspace_root.to_path_buf());
     state.config = Config::leak(config);
     state.lockfile = LazyLockfile::preloaded(merged);
-    Ok((state, virtual_store_dirs))
+    Ok((state, layouts))
 }
 
-/// The virtual store dir the project's own lockfile anchors at.
-fn anchored_virtual_store_dir(config: &Config, project_dir: &Path) -> PathBuf {
+/// The virtual store layout the project's own lockfile was installed with.
+fn anchored_layout(
+    config: &Config,
+    project_dir: &Path,
+    lockfile: &Lockfile,
+) -> miette::Result<VirtualStoreLayout> {
     let mut project_config = config.clone();
     project_config.anchor_lockfile_paths(project_dir);
-    project_config.virtual_store_dir().to_path_buf()
+    lockfile_layout(&project_config, project_dir, lockfile)
 }
 
 /// Re-key a dedicated lockfile's importers from its own root to the
