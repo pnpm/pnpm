@@ -110,9 +110,9 @@ pub(crate) struct CommittedLockfiles<'a> {
     pub(crate) materialized: Option<&'a Lockfile>,
     pub(crate) selected: Option<&'a Lockfile>,
     pub(crate) wanted: Option<&'a Lockfile>,
-    /// `false` for a rejected tree that must not be recorded; see
-    /// [`crate::StrictPeerFailure::record_installed`].
-    pub(crate) record_materialized: bool,
+    /// `strictPeerDependencies` rejected `materialized`; see
+    /// [`pnpm_modules_yaml::Modules::rejected_by_strict_peers`].
+    pub(crate) rejected: bool,
 }
 
 pub(crate) struct CommittedBuildState<'a> {

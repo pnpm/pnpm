@@ -30,17 +30,11 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
     async fn reject_linked_tree(
         &mut self,
         built_lockfile: &Lockfile,
-    ) -> Option<crate::StrictPeerFailure> {
+    ) -> Option<Box<crate::InstallError>> {
         let state_root = self.strict_peers.as_ref()?.workspace.lockfile_dir;
         let error = self.strict_peer_failure(built_lockfile).await?;
-        let config = self.install.drivers.config;
-        crate::install::forget_installed_state::<Reporter>(state_root, config);
-        let wanted_lockfile =
-            self.install.projects.lockfile_dir.join(config.wanted_lockfile_name());
-        Some(crate::StrictPeerFailure {
-            error,
-            record_installed: config.lockfile && wanted_lockfile.is_file(),
-        })
+        crate::install::forget_installed_state::<Reporter>(state_root, self.install.drivers.config);
+        Some(error)
     }
 
     pub(super) async fn persist_result(

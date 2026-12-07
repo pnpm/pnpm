@@ -204,8 +204,9 @@ pub enum InstallError {
     /// on, an install whose resolution left unmet peers behind links
     /// `node_modules` and then fails, the same way `IgnoredBuilds` does.
     /// It saves no `pnpm-lock.yaml` and drops the workspace state, so the
-    /// next install resolves again; see [`crate::StrictPeerFailure`]. `rendered` carries the block deferred to the CLI; `None` means
-    /// the selected reporter has already handled it.
+    /// next install resolves again. `rendered` carries the block deferred
+    /// to the CLI; `None` means the selected reporter has already handled
+    /// it.
     #[display("Unmet peer dependencies")]
     #[diagnostic(code(ERR_PNPM_PEER_DEP_ISSUES))]
     PeerDependencyIssues {

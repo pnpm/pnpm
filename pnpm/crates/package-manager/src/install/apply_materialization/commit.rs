@@ -54,15 +54,14 @@ pub(super) fn commit_modules_state(
     // A skills failure fails the install only once the rest of the state is
     // written, so the next install starts from what this one materialized.
     let pending_skills = record_agent_skills(&inputs, &mut next_modules);
+    next_modules.rejected_by_strict_peers = inputs.lockfiles.rejected.then_some(true);
     let phase_start = std::time::Instant::now();
     write_modules_manifest::<Host>(&inputs.tree.config.modules_dir, next_modules)
         .map_err(InstallError::WriteModules)?;
     tracing::info!(target: "pnpm::install::phase", phase = "apply.modules_yaml", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
 
     let phase_start = std::time::Instant::now();
-    if inputs.lockfiles.record_materialized {
-        save_current_lockfile(inputs.tree.config, inputs.lockfiles.materialized)?;
-    }
+    save_current_lockfile(inputs.tree.config, inputs.lockfiles.materialized)?;
     tracing::info!(target: "pnpm::install::phase", phase = "apply.current_lockfile", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
     if inputs.materialized.frozen {
         save_relinked_wanted_lockfile(&RelinkedLockfileSave {
@@ -86,9 +85,7 @@ pub(super) fn committed_lockfiles<'a>(
         materialized: state.current_lockfile.as_ref(),
         selected: state.selected_current_lockfile.as_ref(),
         wanted: inputs.resolution.loaded,
-        record_materialized: inputs.materialized.peer_issues.strict_failure
-            .as_ref()
-            .is_none_or(|failure| failure.record_installed),
+        rejected: inputs.materialized.peer_issues.strict_failure.is_some(),
     }
 }
 

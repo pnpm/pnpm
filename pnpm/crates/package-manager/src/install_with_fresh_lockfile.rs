@@ -516,18 +516,10 @@ pub struct ResolvedPeerIssues {
     /// the resolved versions the resolver's parent chains leave out) but
     /// walks only these importers.
     pub importer_ids: HashSet<String>,
-    pub strict_failure: Option<StrictPeerFailure>,
-}
-
-/// A `strictPeerDependencies` failure, taken after `node_modules` was linked
-/// and before `pnpm-lock.yaml` was saved. The install saves no lockfile and
-/// fails with [`Self::error`] at its end.
-pub struct StrictPeerFailure {
-    pub error: Box<crate::InstallError>,
-    /// Whether the current lockfile may record the linked tree. Not when no
-    /// `pnpm-lock.yaml` remains, since a retry would turn the current
-    /// lockfile into a wanted one and pass.
-    pub record_installed: bool,
+    /// The `strictPeerDependencies` failure, taken after `node_modules` was
+    /// linked and before `pnpm-lock.yaml` was saved. The install saves no
+    /// lockfile and fails with this at its end.
+    pub strict_failure: Option<Box<crate::InstallError>>,
 }
 
 /// Output of [`InstallWithFreshLockfile::run`].

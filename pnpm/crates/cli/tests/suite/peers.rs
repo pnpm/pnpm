@@ -229,9 +229,13 @@ fn strict_peer_dependencies_fails_a_resolving_install() {
     assert!(!stderr.contains("autoInstallPeers: true"), "stderr:\n{stderr}");
     assert!(workspace.join("node_modules").exists(), "the install must still have materialized");
     assert!(!workspace.join("pnpm-lock.yaml").exists(), "the rejected graph must not be saved");
-    assert!(
-        !workspace.join("node_modules/.pnpm/lock.yaml").exists(),
-        "the rejected graph must not be recorded as installed",
+    let modules_yaml = fs::read_to_string(workspace.join("node_modules/.modules.yaml"))
+        .expect("read .modules.yaml");
+    let modules: Value = serde_json::from_str(&modules_yaml).expect("parse .modules.yaml");
+    assert_eq!(
+        modules["rejectedByStrictPeers"],
+        Value::Bool(true),
+        "the linked tree must be marked as rejected:\n{modules_yaml}",
     );
 
     let retry = Command::cargo_bin("pnpm")
@@ -320,6 +324,12 @@ fn strict_peer_dependencies_saves_no_lockfile_for_a_rejected_graph() {
     assert!(current_lockfile.contains("foo@2.0.0"), "current lockfile:\n{current_lockfile}");
     let output = install(&["install", "--frozen-lockfile"]);
     assert!(!output.status.success(), "a frozen install must fail: {output:?}");
+
+    // Without `pnpm-lock.yaml`, the rejected tree must not stand in for it.
+    fs::remove_file(&lockfile_path).expect("delete the lockfile");
+    let output = install(&["install"]);
+    assert!(!output.status.success(), "an install without a lockfile must fail: {output:?}");
+    assert!(!lockfile_path.exists(), "it must not save the rejected graph either");
 
     write_manifest("100.0.0");
     let output = install(&["install"]);
