@@ -292,10 +292,12 @@ async fn resolve_upstream_sha(
     artifact_rel_path: &str,
 ) -> Result<Option<Integrity>, RegistryError> {
     let mode = artifact_cache_mode(ctx);
-    if matches!(mode, CacheMode::Cached)
-        && let Some(cached) = read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await?
-    {
-        return Ok(Some(cached));
+    let cached = match mode {
+        CacheMode::Cached => read_cached_upstream_sha(state, ctx, key, artifact_rel_path).await?,
+        CacheMode::NetworkOnly => None,
+    };
+    if let Some(integrity) = cached {
+        return Ok(Some(integrity));
     }
     let mut last_err = None;
     for alg in SHA_ALGORITHMS {
