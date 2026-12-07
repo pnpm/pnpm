@@ -295,14 +295,11 @@ impl VersionRequest<'_> {
             Ok(upstream) => upstream,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };
-        if let Err(err) = ensure_upstream_version_allowed(
-            self.state,
-            self.identity,
-            (upstream_name, name),
-            self.version,
-            tgz.published.as_deref(),
-        )
-        .await
+        let namespace = upstream_cache_namespace(self.state, upstream_name);
+        let published = tgz.published.as_deref();
+        let bound = (&upstream, namespace.as_str(), name);
+        if let Err(err) =
+            ensure_upstream_version_allowed(self.state, bound, self.version, published).await
         {
             return (err.into_response(), TgzTrust::Verified);
         }
@@ -314,7 +311,6 @@ impl VersionRequest<'_> {
             Ok(integrity) => integrity,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };
-        let namespace = upstream_cache_namespace(self.state, upstream_name);
         let tarball = UpstreamTarball {
             namespace: &namespace,
             name,

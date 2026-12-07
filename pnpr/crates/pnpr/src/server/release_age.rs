@@ -39,14 +39,14 @@ use serde_json::{
 use super::{
     AppState,
     CanonicalPackageName,
-    Identity,
     RegistryError,
     RegistrySource,
+    Upstream,
     ecosystem::sha256_hex,
     osv_filtering::version_is_vulnerable,
     upstream_cache_namespace,
     upstream_packuments::{
-        load_upstream_packument_for,
+        load_upstream_packument,
         lock_upstream_package,
     },
 };
@@ -313,22 +313,22 @@ fn ensure_release_age_allowed(
 }
 
 /// [`ensure_release_age_allowed`] for a version served from `upstream`. When
-/// `published` is unknown, the version's `time` entry is read from the
-/// upstream's packument.
+/// `published` is unknown, as in a dist read before the policy was set, the
+/// version's `time` entry is read from the upstream's packument.
 pub(super) async fn ensure_upstream_version_allowed(
     state: &AppState,
-    identity: &Identity,
-    (upstream, name): (&str, &CanonicalPackageName),
+    (upstream, namespace, name): (&Upstream, &str, &CanonicalPackageName),
     version: &str,
     published: Option<&str>,
 ) -> Result<(), RegistryError> {
-    let verdict = ensure_served_version_allowed(state, (upstream, name), version, published);
+    let verdict = ensure_served_version_allowed(state, (upstream.name(), name), version, published);
     if verdict.is_ok() || published.is_some() {
         return verdict;
     }
-    let packument = load_upstream_packument_for(state, identity, upstream, name).await?;
+    let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
+    let packument = load_upstream_packument(state, namespace, upstream, name, ttl).await?;
     let published = packument.and_then(|packument| published_in(&packument.bytes, version));
-    ensure_served_version_allowed(state, (upstream, name), version, published.as_deref())
+    ensure_served_version_allowed(state, (upstream.name(), name), version, published.as_deref())
 }
 
 /// [`ensure_release_age_allowed`] under the policy of `upstream`, for a

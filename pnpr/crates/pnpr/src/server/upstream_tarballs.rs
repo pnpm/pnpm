@@ -25,7 +25,7 @@ use super::{
     UpstreamTarballRoute,
     authorized_upstream,
     ensure_osv_allowed,
-    ensure_served_version_allowed,
+    ensure_upstream_version_allowed,
     expected_tarball_dist,
     load_upstream_packument,
     not_found,
@@ -109,7 +109,9 @@ pub(super) async fn serve_authorized_upstream_tarball(
         Ok(None) => return not_found(),
         Err(err) => return err.into_response(),
     };
-    if let Err(err) = screen_bound_version(state, (upstream, name), &dist, parsed_version) {
+    if let Err(err) =
+        screen_bound_version(state, (upstream, namespace, name), &dist, parsed_version).await
+    {
         return err.into_response();
     }
     let TarballDist { route, integrity, unpacked_size, .. } = dist;
@@ -296,15 +298,14 @@ pub(super) fn screen_parsed_version(
 /// Screen the version a tarball request bound to: against OSV advisories,
 /// unless [`screen_parsed_version`] already did, and against the upstream's
 /// `minimumReleaseAge`.
-fn screen_bound_version(
+async fn screen_bound_version(
     state: &AppState,
-    (upstream, name): (&Upstream, &CanonicalPackageName),
+    bound: (&Upstream, &str, &CanonicalPackageName),
     dist: &TarballDist,
     parsed_version: Option<&str>,
 ) -> Result<(), RegistryError> {
-    recheck_osv(state, name, &dist.version, parsed_version)?;
-    let published = dist.published.as_deref();
-    ensure_served_version_allowed(state, (upstream.name(), name), &dist.version, published)
+    recheck_osv(state, bound.2, &dist.version, parsed_version)?;
+    ensure_upstream_version_allowed(state, bound, &dist.version, dist.published.as_deref()).await
 }
 
 /// Screen the packument-resolved version when the filename declared a

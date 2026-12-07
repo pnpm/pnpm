@@ -43,6 +43,8 @@ pub(crate) struct PackumentProcessing {
     cache_budget: usize,
     contexts: TarContexts,
     in_flight: RenderFlight,
+    /// Background dist-tag recordings that may hold a document copy at once.
+    pub(crate) history_recordings: Arc<tokio::sync::Semaphore>,
 }
 
 impl Default for PackumentProcessing {
@@ -57,6 +59,7 @@ impl Default for PackumentProcessing {
             cache_budget: CACHE_BUDGET,
             contexts: TarContexts::default(),
             in_flight: RenderFlight::new(),
+            history_recordings: Arc::new(tokio::sync::Semaphore::new(workers)),
         }
     }
 }

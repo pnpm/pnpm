@@ -1,6 +1,9 @@
 //! Recording what an upstream's dist-tags point to, for [`DistTagHistory`].
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -16,8 +19,10 @@ use super::{
 
 /// Record, in the background, the dist-tags of a packument just fetched from
 /// `upstream` into the history cached in `namespace`. The fetch's waiters do
-/// not wait for it. Failing to record leaves the history with a gap, which
-/// the shared rule covers, so a failure is logged.
+/// not wait for it. A recording that would exceed
+/// [`history_recordings`](crate::server::package_responses::processing::PackumentProcessing::history_recordings)
+/// is skipped. A skipped or failed recording leaves the history with a gap,
+/// which the shared rule covers.
 pub(in crate::server) fn record_dist_tags(
     state: &AppState,
     (upstream, namespace): (&str, &str),
@@ -27,6 +32,10 @@ pub(in crate::server) fn record_dist_tags(
     if upstream_policy(state, upstream).is_none() {
         return;
     }
+    let recordings = Arc::clone(&state.inner.packuments.history_recordings);
+    let Ok(slot) = recordings.try_acquire_owned() else {
+        return;
+    };
     let observation = Observation {
         namespace: namespace.to_owned(),
         name: name.clone(),
@@ -39,6 +48,7 @@ pub(in crate::server) fn record_dist_tags(
         if let Err(err) = observation.record(&state).await {
             tracing::warn!(error = %err.log_message(), "could not record dist-tag history");
         }
+        drop(slot);
     });
 }
 
