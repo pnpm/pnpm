@@ -437,15 +437,34 @@ fn frozen_install_skips_a_workspace_project_whose_directory_is_empty() {
 
 #[test]
 fn frozen_install_accepts_a_workspace_project_linked_from_outside_the_workspace() {
+    for publish_directory in [None, Some("dist")] {
+        assert_frozen_install_accepts_linked_project(publish_directory);
+    }
+}
+
+fn assert_frozen_install_accepts_linked_project(publish_directory: Option<&str>) {
+    let mut pkg_b = serde_json::json!({ "name": "pkg-b", "version": "1.0.0" });
+    if let Some(directory) = publish_directory {
+        pkg_b["publishConfig"] = serde_json::json!({ "directory": directory });
+    }
     let CommandTempCwd { root, workspace, npmrc_info, .. } = two_project_workspace(
         &serde_json::json!({
             "name": "pkg-a",
             "version": "1.0.0",
             "dependencies": { "pkg-b": "workspace:*" },
         }),
-        &serde_json::json!({ "name": "pkg-b", "version": "1.0.0" }),
+        &pkg_b,
     );
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    if let Some(directory) = publish_directory {
+        let published = workspace.join("pkg-b").join(directory);
+        fs::create_dir(&published).expect("create the publish directory");
+        fs::write(
+            published.join("package.json"),
+            serde_json::json!({ "name": "pkg-b", "version": "1.0.0" }).to_string(),
+        )
+        .expect("write the published manifest");
+    }
     let outside = root.path().join("outside-pkg-b");
     fs::rename(workspace.join("pkg-b"), &outside).expect("move pkg-b outside the workspace");
     pnpm_fs::symlink_dir(&outside, &workspace.join("pkg-b"))
@@ -455,13 +474,18 @@ fn frozen_install_accepts_a_workspace_project_linked_from_outside_the_workspace(
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
-    pnpm_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
-        .assert()
-        .success();
+        .output()
+        .expect("run frozen install");
+    assert!(
+        output.status.success(),
+        "publish directory {publish_directory:?}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stderr),
+    );
     assert!(
         workspace.join("pkg-a/node_modules/pkg-b/package.json").exists(),
-        "pkg-b was not linked into pkg-a",
+        "pkg-b was not linked into pkg-a (publish directory {publish_directory:?})",
     );
 
     drop((root, mock_instance));

@@ -186,15 +186,24 @@ pub(super) fn publishing_project_manifest<'a>(
     if !pnpm_fs::is_subdir(dirs.workspace_root, normalized_target) {
         return None;
     }
-    if std::fs::symlink_metadata(normalized_target).is_ok()
-        && target_dir_within_workspace(dirs.canonical_paths, dirs.workspace_root, normalized_target)
-            .is_err()
-    {
-        return None;
-    }
+    let target_exists = std::fs::symlink_metadata(normalized_target).is_ok();
     for candidate in normalized_target.ancestors().skip(1) {
         if !pnpm_fs::is_subdir(dirs.workspace_root, candidate) {
             return None;
+        }
+        // An existing target stays inside the directory that vouches for it:
+        // a loaded project's own directory, as `project_or_disk_manifest`
+        // holds its manifest file there, else the workspace.
+        let boundary = if dirs.manifests_by_dir.contains_key(candidate) {
+            candidate
+        } else {
+            dirs.workspace_root
+        };
+        if target_exists
+            && target_dir_within_workspace(dirs.canonical_paths, boundary, normalized_target)
+                .is_err()
+        {
+            continue;
         }
         if let Some(manifest) = project_or_disk_manifest(dirs, candidate)
             && pnpm_package_manifest::publishes_from_directory(
@@ -209,7 +218,7 @@ pub(super) fn publishing_project_manifest<'a>(
     None
 }
 
-/// The canonical workspace root, when `target_dir` lies inside it both as
+/// The canonical `workspace_root`, when `target_dir` lies inside it both as
 /// written and with symlinks resolved.
 fn target_dir_within_workspace(
     canonical_paths: &pnpm_fs::CanonicalPaths,
