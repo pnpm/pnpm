@@ -115,8 +115,9 @@ fn environment_settings() -> Result<serde_json::Map<String, Value>> {
 }
 
 /// Set `key` to `value` unless the environment sets it. In a
-/// [`SECTIONS_SET_BY_MEMBER`] section the environment keeps only the members
-/// it sets, such as `audit.level` from `PNPM_CONFIG_AUDIT_LEVEL`. Any other
+/// [`SECTIONS_SET_BY_MEMBER`] section only the members the environment sets,
+/// such as `audit.level` from `PNPM_CONFIG_AUDIT_LEVEL`, keep their value in
+/// `current`, which has the command line on top of the environment. Any other
 /// setting the environment gives, such as an `allowBuilds` map, keeps the
 /// environment's value whole.
 fn set_below_environment(
@@ -140,8 +141,9 @@ fn set_below_environment(
         _ => serde_json::Map::new(),
     };
     for (member, member_value) in environment_members {
-        if !member_value.is_null() {
-            section.insert(member.clone(), member_value.clone());
+        let resolved = &current[&key][member];
+        if !member_value.is_null() && !resolved.is_null() {
+            section.insert(member.clone(), resolved.clone());
         }
     }
     current[key] = Value::Object(section);
