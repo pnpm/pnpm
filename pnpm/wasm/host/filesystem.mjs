@@ -12,8 +12,7 @@ import { hasExecutableMode } from './executable-mode.mjs'
 import { createPoll } from './poll.mjs'
 import { errno } from './wasi-errno.mjs'
 
-const wasiFileType = { unknown: 0, blockDevice: 1, characterDevice: 2, directory: 3, regularFile: 4, socketStream: 6, symbolicLink: 7 }
-const seekAndTellRights = 4n | 32n
+const wasiFileType = { unknown: 0, blockDevice: 1, directory: 3, regularFile: 4, socketStream: 6, symbolicLink: 7 }
 const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
@@ -32,7 +31,7 @@ export function createWasiFilesystem (options, memory) {
   const wasi = new WASI({ ...options, fs: createFilesystemAdapter(state) })
   const polling = createPoll(memory)
   wasi.wasiImport.poll_oneoff = polling.poll
-  reportStandardStreamTypes(wasi, memory)
+  reportStandardStreamTypes(wasi, { memory, descriptors })
   state.constructing = false
   const open = trackPathOpens(wasi, state, memory)
   trackAbsoluteSymlinks(wasi, state, { options, memory })
@@ -54,33 +53,28 @@ export function createWasiFilesystem (options, memory) {
 }
 
 // The WASI table registers descriptors 0 to 2 as terminals, so the guest's
-// `isatty` would be true for a pipe or a file. Report what the host stream is.
-function reportStandardStreamTypes (wasi, memory) {
+// `isatty` would be true for a pipe or a file. Report what the host stream is
+// while the guest descriptor still holds its original host stream.
+function reportStandardStreamTypes (wasi, { memory, descriptors }) {
   const fdstatGet = wasi.wasiImport.fd_fdstat_get
   wasi.wasiImport.fd_fdstat_get = (descriptor, output) => {
     const result = fdstatGet(descriptor, output)
-    if (result !== 0 || descriptor < 0 || descriptor > 2 || isatty(descriptor)) return result
+    if (result !== 0 || descriptor < 0 || descriptor > 2 || descriptors.get(descriptor) !== descriptor || isatty(descriptor)) return result
     let metadata
     try {
       metadata = fs.fstatSync(descriptor)
     } catch {
       return result
     }
-    const view = new DataView(memory.buffer)
-    const address = output >>> 0
-    const fileType = standardStreamFileType(metadata)
-    view.setUint8(address, fileType)
-    // A character device that is not a terminal, such as /dev/null, has seek and tell rights.
-    if (fileType === wasiFileType.characterDevice) {
-      view.setBigUint64(address + 8, view.getBigUint64(address + 8, true) | seekAndTellRights, true)
-    }
+    new DataView(memory.buffer).setUint8(output >>> 0, standardStreamFileType(metadata))
     return result
   }
 }
 
+// A character device that is not a terminal, such as /dev/null, is reported
+// as unknown: `isatty` would otherwise need seek and tell rights the table lacks.
 function standardStreamFileType (metadata) {
   if (metadata.isFile()) return wasiFileType.regularFile
-  if (metadata.isCharacterDevice()) return wasiFileType.characterDevice
   if (metadata.isBlockDevice()) return wasiFileType.blockDevice
   if (metadata.isDirectory()) return wasiFileType.directory
   if (metadata.isSocket()) return wasiFileType.socketStream

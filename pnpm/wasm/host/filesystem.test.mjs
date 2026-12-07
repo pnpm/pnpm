@@ -571,9 +571,39 @@ test('standard streams that are not terminals are not reported as terminals', co
   })
   assert.equal(child.status, 0, fs.readFileSync(path.join(directory, 'stderr'), 'utf8'))
   const [stdin, stdout, stderr] = JSON.parse(child.stdout)
-  // /dev/null: a character device with seek and tell rights, which `isatty` rejects.
-  assert.deepEqual(stdin, { result: 0, type: 2, seekAndTell: 36 })
+  // /dev/null keeps its runtime rights, which lack seek and tell.
+  assert.deepEqual(stdin, { result: 0, type: 0, seekAndTell: 0 })
   assert.equal(stdout.result, 0)
   assert.notEqual(stdout.type, 2)
   assert.deepEqual(stderr, { result: 0, type: 4, seekAndTell: 0 })
+})
+
+test('a descriptor renumbered onto a standard stream keeps its runtime file type', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'file'), '')
+  const script = `
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const { wasi } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    function open (file, flags) {
+      const bytes = new TextEncoder().encode(file.slice(1))
+      new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+      const result = wasi.wasiImport.path_open(3, 1, 256, bytes.length, flags, 0n, 0n, 0, 16)
+      if (result !== 0) throw new Error('path_open failed: ' + result)
+      return view.getUint32(16, true)
+    }
+    wasi.wasiImport.fd_renumber(open(${JSON.stringify(directory)}, 2), 0)
+    open(${JSON.stringify(path.join(directory, 'file'))}, 0)
+    wasi.wasiImport.fd_fdstat_get(0, 64)
+    process.stdout.write(String(view.getUint8(64)))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, child.stderr)
+  assert.equal(child.stdout, '3')
 })
