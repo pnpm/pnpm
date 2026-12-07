@@ -214,4 +214,9 @@ pub(super) fn create_npmrc(dir: &Path, registry: &str, scenario: BenchmarkScenar
     writeln!(file, "auto-install-peers=true").unwrap();
     writeln!(file, "ignore-scripts=true").unwrap();
     writeln!(file, "{}", scenario.npmrc_lockfile_setting()).unwrap();
+    if scenario.enables_gvs() {
+        // pnpm 10 targets read only this spelling, and only from `.npmrc`.
+        // Newer targets read `virtualStoreType` from the workspace file.
+        writeln!(file, "enable-global-virtual-store=true").unwrap();
+    }
 }

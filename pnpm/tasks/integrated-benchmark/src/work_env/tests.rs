@@ -13,6 +13,7 @@ use super::{
     collect_pnpr_direct_ratios,
     create_generated_projects,
     create_install_script,
+    create_npmrc,
     create_package_json,
     create_pnpm_workspace,
     fixtures::peer_heavy_package_name,
@@ -913,4 +914,23 @@ fn pnpr_restart_listener_ignores_a_request_that_names_no_server() {
     );
 
     assert_eq!(*restarted.lock().unwrap(), [0]);
+}
+
+/// Every target generation reads one of the two spellings: pnpm 10 only
+/// the `.npmrc` one, newer targets only `virtualStoreType`.
+#[test]
+fn gvs_scenario_enables_the_global_virtual_store_in_both_spellings() {
+    let scenario = BenchmarkScenario::GvsFreshRestoreHotCacheHotStore;
+    let dir = std::env::temp_dir()
+        .join(format!("pacquet-integrated-benchmark-gvs-spellings-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("create gvs test dir");
+
+    create_pnpm_workspace(&dir, None, "http://localhost:4873/".to_owned(), scenario);
+    create_npmrc(&dir, "http://localhost:4873/", scenario);
+
+    let workspace = fs::read_to_string(dir.join("pnpm-workspace.yaml")).expect("read workspace");
+    let npmrc = fs::read_to_string(dir.join(".npmrc")).expect("read .npmrc");
+    let _ = fs::remove_dir_all(&dir);
+    assert!(workspace.contains("virtualStoreType: global"), "{workspace}");
+    assert!(npmrc.contains("enable-global-virtual-store=true"), "{npmrc}");
 }
