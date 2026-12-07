@@ -90,6 +90,19 @@ impl PackumentWriteOrder {
         }
     }
 
+    /// Whether no fetch started after `fetch_seq` has committed an outcome for
+    /// `(namespace, name)`, so the document `fetch_seq` stored or confirmed is
+    /// still the current one. Call under [`super::lock_upstream_package`].
+    pub(in crate::server) fn is_current(
+        &self,
+        namespace: String,
+        name: &CanonicalPackageName,
+        fetch_seq: u64,
+    ) -> bool {
+        let state = self.state.lock().expect("packument write-order lock poisoned");
+        latest_seq(&state, &(namespace, name.clone())) <= fetch_seq
+    }
+
     /// Whether the latest committed outcome for `(namespace, name)` is an
     /// authoritative `404` purge.
     pub(in crate::server) fn is_purged(
@@ -188,3 +201,6 @@ fn latest_seq(state: &OrderState, key: &(String, CanonicalPackageName)) -> u64 {
         .unwrap_or(0);
     accepted.max(unresolved)
 }
+
+#[cfg(test)]
+mod tests;

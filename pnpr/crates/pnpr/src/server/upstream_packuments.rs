@@ -273,7 +273,7 @@ async fn fetch_and_cache_upstream_packument(
         .await
         .map_err(Arc::new)?;
     if let Some(bytes) = &cached {
-        record_dist_tags(state, (upstream.name(), namespace), name, bytes).await;
+        record_dist_tags(state, (upstream.name(), namespace), name, (bytes, fetch_seq)).await;
     }
     Ok(cached)
 }

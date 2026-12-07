@@ -118,11 +118,15 @@ impl ReleaseAgeFilter {
         if hidden.is_empty() {
             return None;
         }
-        let unservable = unservable_versions(doc, name, osv_index, &hidden);
-        let (tags, next_tag_change) =
-            self.moved_dist_tags(doc, (&hidden, &unservable), cutoff, now);
+        let mut next_tag_change = None;
+        if dist_tags(doc).any(|(_, target)| hidden.contains(target)) {
+            let unservable = unservable_versions(doc, name, osv_index, &hidden);
+            let (tags, next_change) =
+                self.moved_dist_tags(doc, (&hidden, &unservable), cutoff, now);
+            doc["dist-tags"] = Value::Object(tags);
+            next_tag_change = next_change;
+        }
         remove_versions(doc, &hidden);
-        doc["dist-tags"] = Value::Object(tags);
         [next_maturity, next_tag_change]
             .into_iter()
             .flatten()
@@ -355,12 +359,12 @@ pub(super) async fn record_dist_tags(
     state: &AppState,
     (upstream, namespace): (&str, &str),
     name: &CanonicalPackageName,
-    packument: &[u8],
+    fetched: (&[u8], u64),
 ) {
     if upstream_policy(state, upstream).is_none() {
         return;
     }
-    if let Err(err) = record_dist_tags_now(state, namespace, name, packument).await {
+    if let Err(err) = record_dist_tags_now(state, namespace, name, fetched).await {
         tracing::warn!(
             error = %err.log_message(),
             package = %name.as_str(),
@@ -373,15 +377,15 @@ async fn record_dist_tags_now(
     state: &AppState,
     namespace: &str,
     name: &CanonicalPackageName,
-    packument: &[u8],
+    (packument, fetch_seq): (&[u8], u64),
 ) -> Result<(), RegistryError> {
     let fetched = dist_tags_of(packument)?;
     let storage = &state.inner.storage;
     let _guard = lock_upstream_package(state, namespace, name).await;
     // A fetch that finished first can reach this lock after a later one
     // stored newer tags. Its tags are then no longer what the upstream has.
-    let current = storage.read_upstream_document_any(namespace, name).await?;
-    if current.map(|bytes| dist_tags_of(&bytes)).transpose()? != Some(fetched.clone()) {
+    let writes = &state.inner.proxy.packument_writes;
+    if !writes.is_current(namespace.to_owned(), name, fetch_seq) {
         return Ok(());
     }
     let tags = fetched
