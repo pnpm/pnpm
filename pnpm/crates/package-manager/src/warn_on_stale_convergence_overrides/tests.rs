@@ -17,7 +17,6 @@ use std::{
     sync::{
         Arc,
         atomic::{
-            AtomicBool,
             AtomicUsize,
             Ordering,
         },
@@ -161,50 +160,37 @@ async fn resolves_every_override_concurrently() {
     assert_eq!(names, ["bar", "baz", "foo"]);
 }
 
-/// The first range of an override resolves alone, so its pick can warm
-/// the packument cache. The remaining ranges then resolve concurrently:
-/// they park on a barrier sized to their count.
+/// The ranges of one override resolve one after another: each resolution
+/// yields while it counts as in flight, so overlapping resolutions would
+/// raise the peak above one.
 #[tokio::test]
-async fn resolves_the_first_range_alone_then_the_rest_concurrently() {
+async fn resolves_the_ranges_of_one_override_one_after_another() {
     let overrides = converge_override("foo", "1.0.0");
     let declared = ranges("foo", &["^1.0.0", "^1.1.0", "^1.2.0", "^1.3.0"]);
-    let started = Arc::new(AtomicUsize::new(0));
-    let first_done = Arc::new(AtomicBool::new(false));
-    let barrier = Arc::new(tokio::sync::Barrier::new(3));
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
     let resolve_range = |_name: String, _range: String| {
-        let call_index = started.fetch_add(1, Ordering::SeqCst);
-        let first_done = Arc::clone(&first_done);
-        let barrier = Arc::clone(&barrier);
+        let in_flight = Arc::clone(&in_flight);
+        let peak = Arc::clone(&peak);
         async move {
-            if call_index == 0 {
-                yield_then_mark_done(&first_done).await;
-            } else {
-                assert!(
-                    first_done.load(Ordering::SeqCst),
-                    "a range started before the first one resolved",
-                );
-                barrier.wait().await;
-            }
+            let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            peak.fetch_max(current, Ordering::SeqCst);
+            yield_a_few_times().await;
+            in_flight.fetch_sub(1, Ordering::SeqCst);
             Some(Version::parse("1.5.0").unwrap())
         }
     };
 
-    let stale = tokio::time::timeout(
-        Duration::from_secs(10),
-        find_stale_convergence_overrides(&overrides, &declared, resolve_range),
-    )
-    .await
-    .expect("the remaining ranges were resolved one after another");
+    let stale = find_stale_convergence_overrides(&overrides, &declared, resolve_range).await;
 
-    assert_eq!(started.load(Ordering::SeqCst), 4);
+    assert_eq!(peak.load(Ordering::SeqCst), 1);
     assert_eq!(stale.len(), 1);
 }
 
-async fn yield_then_mark_done(done: &AtomicBool) {
+async fn yield_a_few_times() {
     for _ in 0..10 {
         tokio::task::yield_now().await;
     }
-    done.store(true, Ordering::SeqCst);
 }
 
 /// The warnings print in override order, so a result must land at its
