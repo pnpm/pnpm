@@ -1,5 +1,4 @@
 use super::{
-    duration_minutes,
     format_millis,
     format_rfc3339,
     format_seconds,
@@ -65,12 +64,6 @@ fn packument_timestamps_accept_only_documented_coarsened_forms() {
 }
 
 #[test]
-fn release_age_duration_rejects_overflow() {
-    assert_eq!(duration_minutes(60).unwrap().as_secs(), 3600);
-    assert_eq!(duration_minutes(i64::MAX), None);
-}
-
-#[test]
 fn long_fractions_keep_nanosecond_precision() {
     assert_eq!(
         parse_rfc3339("2024-01-01T00:00:00.123456789123Z").unwrap(),
@@ -84,12 +77,6 @@ fn leap_seconds_do_not_move_a_release_earlier() {
         parse_rfc3339("2016-12-31T23:59:60.123Z").unwrap(),
         parse_rfc3339("2017-01-01T00:00:00.123Z").unwrap(),
     );
-}
-
-#[test]
-fn unix_milliseconds_round_down_before_the_epoch() {
-    assert_eq!(super::unix_millis(parse_rfc3339("1969-12-31T23:59:59.999999999Z").unwrap()), -1);
-    assert_eq!(super::unix_millis(parse_rfc3339("1970-01-01T00:00:00.000000001Z").unwrap()), 0);
 }
 
 #[test]

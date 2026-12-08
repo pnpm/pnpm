@@ -30,8 +30,8 @@ use pnpm_transparency_log::{
     BundleRange,
     Hash,
     HashReader,
+    HashTile,
     NoteSigner,
-    TILE_HEIGHT,
     TilePath,
     TreeHead,
     encode_bundle,
@@ -52,7 +52,6 @@ use std::{
         PoisonError,
     },
 };
-use tlog_tiles::Tile;
 
 /// The hosted-store record directory of the logs' tiles and checkpoints. A
 /// leading `.` keeps it apart from every namespace and package name.
@@ -353,8 +352,8 @@ impl TileReader {
         Self { storage, log, size, runtime, tiles: Mutex::new(HashMap::new()) }
     }
 
-    fn tile_data(&self, tile: Tile) -> std::result::Result<Arc<Vec<u8>>, tlog_tiles::Error> {
-        let path = TilePath::of_tile(&tile).ok_or(tlog_tiles::Error::InvalidTile)?;
+    fn tile_data(&self, tile: HashTile) -> std::result::Result<Arc<Vec<u8>>, tlog_tiles::Error> {
+        let path = TilePath::from(tile);
         if let Some(data) = self.tiles
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -383,11 +382,10 @@ impl HashReader for TileReader {
         indexes
             .iter()
             .map(|&index| {
-                // The tile the tree of `size` entries stores the hash in.
-                let tile = Tile::from_index(TILE_HEIGHT, index)
-                    .parent(0, self.size)
-                    .ok_or(tlog_tiles::Error::IndexesNotInTree)?;
-                tile.hash_at_index(&self.tile_data(tile)?, index)
+                let tile =
+                    HashTile::storing(index, self.size).ok_or(tlog_tiles::Error::IndexesNotInTree)?;
+                tile.tile()
+                    .hash_at_index(&self.tile_data(tile)?, index)
             })
             .collect()
     }

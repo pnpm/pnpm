@@ -32,7 +32,9 @@ crates = [
   "pnpm-git-utils",
   "pnpm-github-releases",
   "pnpm-graph-hasher",
+  "pnpm-hash-tiles",
   "pnpm-http",
+  "pnpm-http-date",
   "pnpm-install-coordinator",
   "pnpm-intervals",
   "pnpm-matcher",
@@ -43,13 +45,16 @@ crates = [
   "pnpm-reachability",
   "pnpm-reporter",
   "pnpm-semver-include-prerelease",
+  "pnpm-semver-increment",
   "pnpm-shell-quote",
   "pnpm-signal-registry",
   "pnpm-star-glob",
   "pnpm-strongly-connected-components",
   "pnpm-text-sanitize",
   "pnpm-text-section",
+  "pnpm-tile-path",
   "pnpm-time",
+  "pnpm-time-arithmetic",
   "pnpm-transparency-log",
   "pnpm-wasm-host",
   "pnpm-webcontainer-sys",
@@ -103,7 +108,7 @@ crates = [
 [[layer]]
 name = "service"
 description = "One capability each: resolve, fetch, link, patch, run scripts, talk to a registry. Takes its settings as values and never reads the configuration."
-max_transitive_dependencies = 48
+max_transitive_dependencies = 50
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
@@ -308,7 +313,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 86
+pnpm-cli = 87
 pnpm-cmd-shim = 4
 pnpm-config = 21
 pnpm-config-parse-overrides = 3
@@ -316,7 +321,7 @@ pnpm-crate-layers = 1
 pnpm-crypto-shasums-file = 4
 pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
-pnpm-deps-inspection-peers = 12
+pnpm-deps-inspection-peers = 13
 pnpm-deps-path = 3
 pnpm-deps-restorer = 37
 pnpm-detect-libc = 1
@@ -381,7 +386,7 @@ pnpm-resolving-deps-resolver = 22
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
-pnpm-resolving-npm-resolver = 16
+pnpm-resolving-npm-resolver = 17
 pnpm-resolving-parse-wanted-dependency = 2
 pnpm-resolving-resolver-base = 6
 pnpm-resolving-tarball-resolver = 9
@@ -389,9 +394,12 @@ pnpm-rust-toolchain = 10
 pnpm-store-dir = 9
 pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
+pnpm-tile-path = 1
+pnpm-time = 1
 pnpm-tool-registry-resolver = 9
+pnpm-transparency-log = 2
 pnpm-version-policy = 2
-pnpm-versioning = 4
+pnpm-versioning = 5
 pnpm-wasm-host = 1
 pnpm-which = 1
 pnpm-workspace = 6

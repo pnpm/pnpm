@@ -11,7 +11,7 @@ use crate::{
     bundle::MAX_ENTRY_SIZE,
     proof::LogError,
     tiles::{
-        TILE_HEIGHT,
+        HashTile,
         TILE_WIDTH,
         TilePath,
     },
@@ -23,7 +23,6 @@ use std::{
 use tlog_tiles::{
     Hash,
     HashReader,
-    Tile,
     stored_hash_index,
     stored_hashes,
     tree_hash,
@@ -94,7 +93,9 @@ pub fn integrate<Store: HashReader, Entry: AsRef<[u8]>>(
 
 impl Integration {
     /// The hash tiles to publish for this integration, with their contents.
-    /// Hashes not stored by this integration are read from `store`.
+    /// Hashes not stored by this integration are read from `store`. A tree of
+    /// 2⁵⁶ entries or more is a [`LogError::TreeTooLarge`], because
+    /// [`HashTile::new_tiles`] lists no tiles for it.
     pub fn tiles<Store: HashReader>(
         &self,
         store: &Store,
@@ -104,11 +105,15 @@ impl Integration {
             .map(|stored| (stored.index, stored.hash))
             .collect();
         let overlay = Overlay { store, pending };
-        Tile::new_tiles(TILE_HEIGHT, self.previous_size, self.size)
-            .iter()
+        HashTile::new_tiles(self.previous_size, self.size)
+            .ok_or(LogError::TreeTooLarge { size: self.size })?
+            .into_iter()
             .map(|tile| {
-                let path = TilePath::of_tile(tile).ok_or(LogError::InvalidTile)?;
-                Ok((path, tile.read_data(&overlay).map_err(LogError::from)?))
+                let data = tile
+                    .tile()
+                    .read_data(&overlay)
+                    .map_err(LogError::from)?;
+                Ok((TilePath::from(tile), data))
             })
             .collect()
     }

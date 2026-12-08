@@ -1,0 +1,22 @@
+[package]
+name = "pnpm-http-date"
+description = "Conversions to the HTTP date that If-Modified-Since carries"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+httpdate = { workspace = true }
+jiff = { workspace = true }
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std = { workspace = true }
+pnpm-creusot-models = { workspace = true }
+
+[lints]
+workspace = true

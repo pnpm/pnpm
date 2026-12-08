@@ -1,5 +1,13 @@
-//! Each test runs the real function and checks the postcondition its model
-//! states, written as Rust.
+//! Each test runs the real function on inputs its model's precondition
+//! admits and checks the postcondition the model states, written as Rust.
+//! The tests of a third-party crate's model are in a submodule named after
+//! the model.
+
+mod httpdate_model;
+mod jiff_model;
+mod node_semver_model;
+mod ssri_model;
+mod tlog_tiles_model;
 
 use pipe_trait::Pipe;
 use proptest::{
@@ -8,6 +16,10 @@ use proptest::{
     test_runner::RngSeed,
 };
 use split_first_char::SplitFirstChar;
+use std::time::{
+    SystemTime,
+    UNIX_EPOCH,
+};
 
 fn config() -> ProptestConfig {
     let from_env = ProptestConfig::default();
@@ -17,6 +29,15 @@ fn config() -> ProptestConfig {
         seed @ RngSeed::Fixed(_) => seed,
     };
     ProptestConfig { cases, rng_seed, failure_persistence: None, ..from_env }
+}
+
+/// `system_time_model::system_time_nanos`: the nanoseconds from
+/// 1970-01-01T00:00:00Z to `time`, negative before it.
+fn system_time_nanos(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(after) => i128::try_from(after.as_nanos()).unwrap(),
+        Err(before) => -i128::try_from(before.duration().as_nanos()).unwrap(),
+    }
 }
 
 /// `utf8::is_boundary(text@, offset)`: some count of `text`'s first

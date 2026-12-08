@@ -1,5 +1,10 @@
 //! Timestamp formats shared by pnpm and pnpr.
 
+pub use pnpm_time_arithmetic::{
+    release_cutoff,
+    unix_millis,
+};
+
 use jiff::{
     Timestamp,
     civil::{
@@ -123,18 +128,6 @@ pub fn format_rfc3339(timestamp: Timestamp) -> String {
     text.pop();
     text.push_str("+00:00");
     text
-}
-
-/// Convert a release age in minutes without overflowing its duration.
-pub fn duration_minutes(minutes: i64) -> Option<jiff::SignedDuration> {
-    minutes.checked_mul(60_000).map(jiff::SignedDuration::from_millis)
-}
-
-/// Milliseconds since the Unix epoch, rounding down for dates before it.
-#[must_use]
-pub fn unix_millis(timestamp: Timestamp) -> i64 {
-    i64::try_from(timestamp.as_nanosecond().div_euclid(1_000_000))
-        .expect("timestamp milliseconds fit in i64")
 }
 
 #[cfg(test)]

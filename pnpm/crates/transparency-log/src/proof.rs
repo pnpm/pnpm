@@ -33,8 +33,8 @@ pub enum LogError {
     EntryTooLarge { size: usize },
     #[display("adding the entries would overflow the tree size")]
     TreeSizeOverflow,
-    #[display("tile is not a C2SP hash tile")]
-    InvalidTile,
+    #[display("cannot list the hash tiles of a tree of {size} entries, which is 2^56 or more")]
+    TreeTooLarge { size: u64 },
     #[display("entry {index} is not in a tree of {size} entries")]
     IndexOutOfRange { index: u64, size: u64 },
     #[display("tree of {old} entries is larger than the tree of {new} entries it should precede")]

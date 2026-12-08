@@ -15,6 +15,7 @@ pnpm-fs = { workspace = true }
 pnpm-matcher = { workspace = true }
 pnpm-package-manifest = { workspace = true }
 pnpm-semver-include-prerelease = { workspace = true }
+pnpm-semver-increment = { workspace = true }
 
 derive_more = { workspace = true }
 getrandom = { workspace = true }

@@ -116,15 +116,21 @@ jobs:
             # What the Creusot proofs read: every crate `pnpm/scripts/creusot.mjs`
             # proves, the models they rely on, and the pinned toolchain.
             creusot:
+              - 'pnpm/crates/checkable-integrity/**'
               - 'pnpm/crates/creusot-models/**'
               - 'pnpm/crates/env-placeholders/**'
+              - 'pnpm/crates/hash-tiles/**'
+              - 'pnpm/crates/http-date/**'
               - 'pnpm/crates/intervals/**'
               - 'pnpm/crates/pkg-name-split/**'
               - 'pnpm/crates/reachability/**'
               - 'pnpm/crates/relative-path/**'
+              - 'pnpm/crates/semver-increment/**'
               - 'pnpm/crates/shell-quote/**'
               - 'pnpm/crates/star-glob/**'
               - 'pnpm/crates/strongly-connected-components/**'
+              - 'pnpm/crates/tile-path/**'
+              - 'pnpm/crates/time-arithmetic/**'
               - 'pnpm/scripts/creusot.mjs'
               - 'pnpm/scripts/install-creusot.mjs'
               - 'pnpr/crates/package-pattern/**'

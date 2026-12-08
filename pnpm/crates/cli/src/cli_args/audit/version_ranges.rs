@@ -1,5 +1,7 @@
 //! Semver questions the audit asks of advisory ranges.
 
+use pnpm_semver_increment::ParsedVersion;
+
 use super::{
     Range,
     RangeSpecStyle,
@@ -50,19 +52,10 @@ pub(crate) fn comparator_operator_and_version(comparator: &str) -> (&str, &str) 
 
 pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
     let (operator, version) = last_upper_bound(vulnerable_range.trim())?;
-    let version = version.parse::<Version>().ok()?;
+    let version = version.parse::<ParsedVersion>().ok()?;
     match operator {
-        "<" => Some(format!(">={version}")),
-        "<=" => {
-            let next = Version {
-                major: version.major,
-                minor: version.minor,
-                patch: version.patch + 1,
-                pre_release: Vec::new(),
-                build: Vec::new(),
-            };
-            Some(format!(">={next}"))
-        }
+        "<" => Some(format!(">={}", version.version())),
+        "<=" => Some(format!(">={}", version.next_patch())),
         _ => None,
     }
 }

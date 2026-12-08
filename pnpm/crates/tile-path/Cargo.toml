@@ -1,0 +1,26 @@
+[package]
+name = "pnpm-tile-path"
+description = "Parser and printer of the resource paths of a tiled transparency log"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+pnpm-hash-tiles = { workspace = true }
+split-first-char = { workspace = true }
+tlog_tiles = { workspace = true }
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std = { workspace = true }
+pnpm-creusot-models = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true
