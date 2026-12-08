@@ -170,7 +170,7 @@ mod pipeline_remote_cache;
 mod pipeline_selection;
 mod pipeline_watch;
 mod pkg_recursive;
-mod pnpm_cli_cmd_shim;
+mod pnpm_cli_shim;
 mod pnpm_compatibility;
 mod pnpm_shims;
 mod pnpr_install;
