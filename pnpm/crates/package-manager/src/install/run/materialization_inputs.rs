@@ -218,7 +218,7 @@ impl super::RunExecution<'_> {
             metadata: modules.previous_modules_metadata,
             is_inconsistent: modules.is_inconsistent,
             tree_moved: modules.prior_changes.moved,
-            proven_importer_ids: modules.proven_importer_ids,
+            workspace_state: modules.workspace_state,
             prune_direct_dependencies: self.prune_direct_dependencies(),
         }
     }

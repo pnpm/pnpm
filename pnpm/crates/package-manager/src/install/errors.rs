@@ -333,6 +333,17 @@ pub enum InstallError {
     #[display("Failed to remove the git branch lockfiles: {_0}")]
     CleanGitBranchLockfiles(#[error(source)] std::io::Error),
 
+    /// The workspace state at `path` could not be removed before the install
+    /// changed `node_modules`. Left in place, it would vouch for a tree the
+    /// install may not finish.
+    #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_REMOVE_WORKSPACE_STATE))]
+    #[display("Failed to remove {}: {error}", dunce::simplified(path).display())]
+    RemoveWorkspaceState {
+        path: PathBuf,
+        #[error(source)]
+        error: std::io::Error,
+    },
+
     /// An entry could not be removed while the install was clearing the
     /// modules directory. `path` is that entry: the file or directory
     /// the user has to act on.

@@ -402,9 +402,10 @@ fn new_projects(
     let importers = &inputs.projects.importers;
     let had_previous_install = |importer_id: &str| match &inputs.prior.lockfile {
         Some(previous) => previous.importers.contains_key(importer_id),
-        None => inputs.prior.proven_importer_ids
+        None => inputs.prior.workspace_state
             .as_ref()
-            .is_some_and(|proven| proven.contains(importer_id)),
+            .and_then(|state| state.validation.as_ref())
+            .is_some_and(|validation| validation.manifests.contains_key(importer_id)),
     };
     let new_projects = importers.manifests
         .iter()
@@ -467,13 +468,15 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
     let phase_start = std::time::Instant::now();
     let config = inputs.completion.config;
     let modules_dir = config.workspace_state_modules_dir(&inputs.projects.workspace_root);
-    let previous = CarriedSettings::previous_state(config, &modules_dir, materialized_dirs);
+    let previous = CarriedSettings::previous_state(
+        config,
+        inputs.prior.workspace_state.as_deref(),
+        materialized_dirs,
+    );
     let carried = applied_carried_settings(inputs)
-        .after_partial_install(config, previous.as_ref(), materialized_dirs.is_some());
-    let vouched = materialized_dirs.map_or(Vouched::All, |dirs| Vouched::Projects {
-        dirs,
-        previous: previous.as_ref(),
-    });
+        .after_partial_install(config, previous, materialized_dirs.is_some());
+    let vouched =
+        materialized_dirs.map_or(Vouched::All, |dirs| Vouched::Projects { dirs, previous });
     let state = recorded_workspace_state(&StateWrite {
         workspace_root: &inputs.projects.workspace_root,
         config,

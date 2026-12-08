@@ -7,6 +7,7 @@ use super::{
         PackageManifest,
         PathBuf,
         Reporter,
+        StateInvalidation,
         apply_materialization_result,
         materialize,
     },
@@ -137,6 +138,12 @@ impl<'a> RunExecution<'a> {
                 .await?;
             return Ok(self.take_settled_outcome());
         };
+        StateInvalidation {
+            workspace_root: &self.workspace.dirs.workspace_root,
+            config: self.install.context.config,
+            enabled: !self.mode.resolve_only && self.options.save.workspace_state,
+        }
+        .before_tree_change()?;
         let materialized = materialize::<Reporter>(self.materialization_inputs(
             (scope, project_manifests),
             loaded,

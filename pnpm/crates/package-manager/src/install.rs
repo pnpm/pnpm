@@ -66,6 +66,7 @@ pub(crate) use run::{
 };
 pub(crate) use workspace_state::{
     CarriedSettings,
+    StateInvalidation,
     StateProjects,
     StateWrite,
     build_project_manifests_list,
@@ -286,6 +287,7 @@ use modules_state::{
 };
 use prepare_modules_state::{
     PrepareModulesStateInputs,
+    PrepareRunMode,
     PreparedModulesState,
     prepare_modules_state,
     prior_hoisted_dependencies,

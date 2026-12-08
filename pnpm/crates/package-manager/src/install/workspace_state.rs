@@ -26,6 +26,7 @@ use super::{
     Catalogs,
     Clock,
     Config,
+    InstallError,
     NodeLinker,
     PackageManifest,
     Path,
@@ -157,20 +158,59 @@ pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
 ) {
     let paths = [
         config.install_state_dir.join(pnpm_lockfile::Lockfile::CURRENT_FILE_NAME),
-        config
-            .workspace_state_modules_dir(workspace_root)
-            .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME),
+        workspace_state_path(workspace_root, config),
     ];
     for path in paths {
-        match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                pnpm_reporter::emit_global_warning::<Reporter>(&format!(
-                    "Failed to remove {}, delete it before the next install: {error}",
-                    path.display(),
-                ));
-            }
-            _ => {}
+        if let Err(error) = remove_if_present(&path) {
+            pnpm_reporter::emit_global_warning::<Reporter>(&format!(
+                "Failed to remove {}, delete it before the next install: {error}",
+                path.display(),
+            ));
         }
+    }
+}
+
+/// Removes `.pnpm-workspace-state-v1.json` before a run changes
+/// `node_modules`. A run that stops before it records the tree again leaves
+/// no state behind, so the next install links the whole tree instead of
+/// reporting it up to date. Every pass that changes the tree calls
+/// [`Self::before_tree_change`] first; once the file is gone, the call finds
+/// nothing to remove.
+#[derive(Clone, Copy)]
+pub(crate) struct StateInvalidation<'a> {
+    pub(crate) workspace_root: &'a Path,
+    pub(crate) config: &'a Config,
+    /// `false` for a run that changes no tree or does not record the
+    /// workspace state.
+    pub(crate) enabled: bool,
+}
+
+impl StateInvalidation<'_> {
+    pub(crate) fn before_tree_change(self) -> Result<(), InstallError> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let path = workspace_state_path(self.workspace_root, self.config);
+        let Err(error) = remove_if_present(&path) else { return Ok(()) };
+        match std::fs::metadata(&path) {
+            Err(missing) if missing.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            // Readers load only a file, so anything else in its place vouches for nothing.
+            Ok(metadata) if !metadata.is_file() => Ok(()),
+            _ => Err(InstallError::RemoveWorkspaceState { path, error }),
+        }
+    }
+}
+
+fn workspace_state_path(workspace_root: &Path, config: &Config) -> PathBuf {
+    config
+        .workspace_state_modules_dir(workspace_root)
+        .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME)
+}
+
+fn remove_if_present(path: &Path) -> std::io::Result<()> {
+    match pnpm_fs::remove_file_with_retry(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

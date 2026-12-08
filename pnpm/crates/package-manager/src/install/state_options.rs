@@ -32,9 +32,9 @@ pub(crate) struct ApplyPriorState {
     pub(crate) is_inconsistent: bool,
     /// See [`RecordedWorkspace::moved`].
     pub(crate) tree_moved: bool,
-    /// The importer ids the workspace state of the previous install proved
-    /// installed, if it left one.
-    pub(crate) proven_importer_ids: Option<HashSet<String>>,
+    /// The workspace state the previous install left, read before this
+    /// install removed it from disk.
+    pub(crate) workspace_state: Option<Box<WorkspaceState>>,
     pub(crate) prune_direct_dependencies: bool,
 }
 
