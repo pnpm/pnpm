@@ -27,6 +27,7 @@ fn a_filter_matching_every_on_disk_project_still_sets_requested_importer_ids() {
         install_dirs: &install_dirs,
         active_manifest_is_standin: false,
         workspace_cycles: crate::PrecomputedWorkspaceCycles::Unknown,
+        direct_dependency_filter: None,
     };
     let result =
         ImporterSelection::select(Some(&selection), true, workspace_root, &project_manifests);

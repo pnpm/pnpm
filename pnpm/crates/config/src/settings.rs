@@ -1488,6 +1488,11 @@ pub struct Config {
     /// them.
     pub filter_order: Vec<FilterSource>,
 
+    /// The `--filter` selectors that name direct dependencies
+    /// (`<project>><dependency>`), as written. [`Self::filter`] holds their
+    /// project parts.
+    pub dependency_filters: Vec<String>,
+
     /// `--workspace-root` / `-w`: run the command on the root workspace
     /// project. CLI-only, like [`Self::filter`].
     pub workspace_root: bool,

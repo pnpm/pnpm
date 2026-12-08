@@ -19,6 +19,13 @@
 
 pub(crate) use pnpm_process as process;
 
+pub use dependency_selector::{
+    DependencyGroupSelector,
+    DependencySelector,
+    InvalidDependencySelector,
+    SplitSelector,
+    split_dependency_selector,
+};
 pub use filter::{
     FilterError,
     FilterProjectsOptions,
@@ -48,6 +55,7 @@ pub use pnpm_workspace_projects_graph::{
     ProjectGraphNode,
 };
 
+mod dependency_selector;
 mod filter;
 mod get_changed_projects;
 mod glob;

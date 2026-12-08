@@ -80,6 +80,29 @@ impl ProjectSnapshot {
         }
     }
 
+    /// Keep the direct dependencies, and their `specifiers`, for which
+    /// `keep` holds.
+    pub fn retain_dependencies(&mut self, mut keep: impl FnMut(DependencyGroup, &PkgName) -> bool) {
+        for (group, map) in [
+            (DependencyGroup::Prod, &mut self.dependencies),
+            (DependencyGroup::Dev, &mut self.dev_dependencies),
+            (DependencyGroup::Optional, &mut self.optional_dependencies),
+        ] {
+            if let Some(map) = map {
+                map.retain(|name, _| keep(group, name));
+            }
+        }
+        let Some(specifiers) = &mut self.specifiers else { return };
+        let kept: std::collections::HashSet<String> =
+            [&self.dependencies, &self.dev_dependencies, &self.optional_dependencies]
+                .into_iter()
+                .flatten()
+                .flat_map(HashMap::keys)
+                .map(PkgName::to_string)
+                .collect();
+        specifiers.retain(|alias, _| kept.contains(alias));
+    }
+
     /// Iterate over combination of dependency maps according to groups.
     pub fn dependencies_by_groups(
         &self,

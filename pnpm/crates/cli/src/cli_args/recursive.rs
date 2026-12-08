@@ -12,6 +12,10 @@ pub use dependencies::{
     projects_to_verify,
     sequence_graph,
 };
+pub(crate) use direct_dependencies::{
+    NarrowedInstall,
+    direct_dependency_filter,
+};
 pub use execution_args::RecursiveExecutionArgs;
 pub(crate) use filter_graphs::overridden_project_dependencies;
 pub use importer_selection::{
@@ -503,4 +507,5 @@ pub fn recursive_filter_options(config: &Config, prefix: &Path) -> FilterWorkspa
     }
 }
 
+mod direct_dependencies;
 mod summary;

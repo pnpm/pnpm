@@ -269,8 +269,36 @@ impl InstallArgs {
         self.configured_frozen_lockfile(config).unwrap_or(false)
     }
 
+    /// A `--filter` selector that names dependencies installs only from the
+    /// lockfile, so it makes the install frozen.
     fn configured_frozen_lockfile(&self, config: &pnpm_config::Config) -> Option<bool> {
+        if !config.dependency_filters.is_empty() {
+            return Some(true);
+        }
         self.frozen_lockfile_flag().or(config.frozen_lockfile)
+    }
+
+    /// Reject the flags that would resolve or skip the install a
+    /// [`pnpm_config::Config::dependency_filters`] selector narrows.
+    fn check_dependency_filters(&self, config: &pnpm_config::Config) -> miette::Result<()> {
+        let Some(selector) = config.dependency_filters.first() else { return Ok(()) };
+        let conflict = if self.lockfile.fix {
+            Some("--fix-lockfile")
+        } else if self.lockfile.only {
+            Some("--lockfile-only")
+        } else if self.frozen_lockfile_flag() == Some(false) {
+            Some("--no-frozen-lockfile")
+        } else if config.pnpr_server.is_some() {
+            Some("a pnpr server")
+        } else {
+            None
+        };
+        match conflict {
+            Some(conflict) => {
+                Err(DependencySelectorConflict { selector: selector.clone(), conflict }.into())
+            }
+            None => Ok(()),
+        }
     }
 
     /// `--frozen-lockfile` / `--no-frozen-lockfile` as typed on the command
@@ -312,6 +340,7 @@ impl InstallArgs {
         prepared: Option<pnpm_package_manager::PreparedFrozenInstall>,
     ) -> miette::Result<()> {
         state.http_client.set_warning_handler(pnpm_reporter::emit_global_warning::<Reporter>);
+        self.check_dependency_filters(state.config)?;
         let frozen_lockfile = self.resolve_frozen_lockfile(&state)?;
         let lockfile_path = state.lockfile_path();
         let link = self.resolve_link_options(state.config, &lockfile_path, frozen_lockfile);
@@ -411,7 +440,8 @@ impl InstallArgs {
         // an install whose flag overrides the setting. `pnpm ci` cleans
         // before installing, so it never takes the repeat check either.
         base_install.lockfile_policy.disable_optimistic_repeat =
-            self.materialization.entry_mode.is_clean_install()
+            !state.config.dependency_filters.is_empty()
+                || self.materialization.entry_mode.is_clean_install()
                 || self.materialization.verify_deps_before_run_install
                 || link.lockfile.trust != state.config.trust_lockfile;
         base_install.execution.skip_runtimes = link.skip_runtimes;
@@ -493,7 +523,23 @@ pub(crate) fn workspace_install_selection(
                     (!cycles.is_empty()).then_some(cycles.as_slice()),
                 )
             }),
+        direct_dependency_filter: selection.direct_dependency_filter.as_ref(),
     }
+}
+
+/// A `--filter` selector that names dependencies, combined with a flag or
+/// setting that does not install from the lockfile as it is.
+#[derive(Debug, Display, Error, Diagnostic)]
+#[display(r#"The "{selector}" selector cannot be combined with {conflict}"#)]
+#[diagnostic(
+    code(ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT),
+    help("A --filter selector that names dependencies installs them from the lockfile as it is")
+)]
+struct DependencySelectorConflict {
+    #[error(not(source))]
+    selector: String,
+    #[error(not(source))]
+    conflict: &'static str,
 }
 
 /// `--prefer-frozen-lockfile` / `--no-prefer-frozen-lockfile` map to

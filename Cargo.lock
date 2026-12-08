@@ -7522,6 +7522,7 @@ dependencies = [
  "pnpm-catalogs-config",
  "pnpm-catalogs-protocol-parser",
  "pnpm-catalogs-types",
+ "pnpm-config-parse-overrides",
  "pnpm-matcher",
  "pnpm-process",
  "pnpm-testing-utils",

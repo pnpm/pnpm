@@ -1,0 +1,98 @@
+//! The `<project>><dependency>` form of a `--filter` selector, which narrows
+//! an install of the selected projects to some of their direct
+//! dependencies. The grammar is the `parent>child` form and the `:prod` /
+//! `:optional` pseudo-selectors of `overrides`, with `:dev` added and the
+//! dependency name optional when a pseudo-selector is given.
+
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_config_parse_overrides::{
+    split_parent_selector,
+    strip_pseudo_selector,
+};
+
+/// The dependency group a `:prod`, `:dev`, or `:optional` pseudo-selector
+/// names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DependencyGroupSelector {
+    Prod,
+    Dev,
+    Optional,
+}
+
+/// The direct dependencies one `--filter` selector keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DependencySelector {
+    /// Name or glob the dependency's alias matches. `None` matches every
+    /// name.
+    pub name_pattern: Option<String>,
+    /// `None` matches every group.
+    pub group: Option<DependencyGroupSelector>,
+}
+
+/// A `--filter` selector split into its project part and the dependency
+/// selector after the `>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SplitSelector<'selector> {
+    pub project: &'selector str,
+    pub dependencies: Option<DependencySelector>,
+}
+
+#[derive(Debug, Display, Error, Diagnostic, PartialEq, Eq)]
+#[display(r#"Invalid dependency selector "{selector}": {reason}"#)]
+#[diagnostic(
+    code(ERR_PNPM_INVALID_DEPENDENCY_SELECTOR),
+    help(
+        "Write <project>><dependency>, where <dependency> is a name or glob, optionally followed by :prod, :dev, or :optional"
+    )
+)]
+pub struct InvalidDependencySelector {
+    #[error(not(source))]
+    pub selector: String,
+    #[error(not(source))]
+    pub reason: &'static str,
+}
+
+/// Split `raw` at its `>`. A selector without one has no dependency part.
+pub fn split_dependency_selector(
+    raw: &str,
+) -> Result<SplitSelector<'_>, InvalidDependencySelector> {
+    let invalid = |reason| InvalidDependencySelector { selector: raw.to_string(), reason };
+    if raw.starts_with('>') {
+        return Err(invalid("it names no project"));
+    }
+    let Some((project, dependency)) = split_parent_selector(raw) else {
+        return Ok(SplitSelector { project: raw, dependencies: None });
+    };
+    if project.starts_with('!') {
+        return Err(invalid("an excluding selector cannot select dependencies"));
+    }
+    let (name, group) = strip_pseudo_selector(
+        dependency,
+        &[
+            (":prod", DependencyGroupSelector::Prod),
+            (":dev", DependencyGroupSelector::Dev),
+            (":optional", DependencyGroupSelector::Optional),
+        ],
+    );
+    if name.is_empty() && group.is_none() {
+        return Err(invalid("it names no dependency"));
+    }
+    let unscoped = name.strip_prefix('@').unwrap_or(name);
+    if unscoped.contains(['>', '@', ':']) {
+        return Err(invalid("a dependency is selected by its name only"));
+    }
+    Ok(SplitSelector {
+        project,
+        dependencies: Some(DependencySelector {
+            name_pattern: (!name.is_empty()).then(|| name.to_string()),
+            group,
+        }),
+    })
+}
+
+#[cfg(test)]
+mod tests;

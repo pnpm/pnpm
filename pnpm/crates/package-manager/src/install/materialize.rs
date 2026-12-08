@@ -66,6 +66,7 @@ pub(super) struct MaterializationWorkspace<'a> {
     pub(super) lockfile_specifier_project_manifests: Option<Vec<(PathBuf, PackageManifest)>>,
     pub(super) workspace_packages: WorkspacePackageSource<'a>,
     pub(super) requested_importer_ids: Option<&'a HashSet<String>>,
+    pub(super) direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
     pub(super) real_importer_ids: &'a HashSet<String>,
     pub(super) workspace_root: &'a Path,
     pub(super) catalogs: &'a Catalogs,

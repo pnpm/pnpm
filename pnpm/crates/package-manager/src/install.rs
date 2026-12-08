@@ -453,6 +453,9 @@ pub struct WorkspaceInstallSelection<'a> {
     pub install_dirs: &'a HashSet<PathBuf>,
     pub active_manifest_is_standin: bool,
     pub workspace_cycles: PrecomputedWorkspaceCycles<'a>,
+    /// Set for a frozen install whose `--filter` selectors narrow it to
+    /// some direct dependencies of [`Self::install_dirs`].
+    pub direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
 }
 
 /// Whether the caller of a selected install already looked for

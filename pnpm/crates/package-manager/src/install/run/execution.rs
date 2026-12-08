@@ -291,6 +291,9 @@ impl<'a> RunExecution<'a> {
                     ),
                 ),
                 scope,
+                self.options.selection
+                    .as_ref()
+                    .and_then(|selection| selection.direct_dependency_filter),
             ),
             modules: dispatched.materialization_modules(
                 (self.mode.included, self.options.rebuild.as_ref()),
@@ -341,7 +344,12 @@ impl<'a> RunExecution<'a> {
             catalog_context_present: self.workspace.catalog_context_present,
             verified_file_integrity_baseline: self.mode.verified_file_integrity_baseline,
             config: self.install.context.config,
-            save_workspace_state: self.options.save.workspace_state,
+            // A state recorded for a tree narrowed to some direct
+            // dependencies would report the next full install up to date.
+            save_workspace_state: self.options.save.workspace_state
+                && self.options.selection
+                    .as_ref()
+                    .is_none_or(|selection| selection.direct_dependency_filter.is_none()),
             can_prompt: self.mode.can_prompt,
         }
     }

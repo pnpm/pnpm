@@ -130,7 +130,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             self.hoisted_prior(),
             self.groups(lockfile),
             self.install.lockfile_policy.ignore_manifest_check,
-        );
+        )?;
         assert_supported_lockfile_major(scope.lockfile());
 
         let verification = &self.lockfiles.verification;
@@ -177,8 +177,13 @@ impl<'a> MaterializationWorkspace<'a> {
         hoisted_prior: Option<&Lockfile>,
         groups: crate::GroupSelection,
         ignore_manifest_check: bool,
-    ) -> FrozenScope<'a> {
+    ) -> Result<FrozenScope<'a>, InstallError> {
         let skipped = crate::SkippedSnapshots::new();
+        let narrowed = self.direct_dependency_filter
+            .map(|filter| filter.narrow(lockfile))
+            .transpose()
+            .map_err(InstallError::UnmatchedDependencySelector)?;
+        let lockfile = narrowed.as_ref().unwrap_or(lockfile);
         let closure = if let Some(selected) = self.requested_importer_ids {
             crate::selected_materialization_closure(
                 lockfile,
@@ -212,7 +217,7 @@ impl<'a> MaterializationWorkspace<'a> {
         } else {
             groups.clone()
         };
-        FrozenScope { closure, project_manifests, groups, installer_groups }
+        Ok(FrozenScope { closure, project_manifests, groups, installer_groups })
     }
 }
 

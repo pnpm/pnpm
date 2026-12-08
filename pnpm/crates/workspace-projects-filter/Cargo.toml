@@ -14,6 +14,7 @@ repository.workspace = true
 pnpm-catalogs-config = { workspace = true }
 pnpm-catalogs-protocol-parser = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-config-parse-overrides = { workspace = true }
 pnpm-matcher = { workspace = true }
 pnpm-process = { path = "../process" }
 pnpm-workspace = { workspace = true }

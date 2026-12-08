@@ -331,6 +331,9 @@ allowBuilds:
 
 [Read more about filtering.](../filtering.md)
 
+A selector can also name direct dependencies to install, such as
+`--filter ".>eslint"`. See [installing some dependencies](../filtering.md#dependency-selectors).
+
 import CpuFlag from '../settings/_cpuFlag.mdx'
 
 <CpuFlag />

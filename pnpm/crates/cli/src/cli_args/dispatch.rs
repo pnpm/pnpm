@@ -58,6 +58,7 @@ use configuration::{
     StoreUse,
     apply_project_selectors,
     apply_run_output_config,
+    check_dependency_filters,
     warn_fast_path_config,
 };
 use context::take_preloaded_config;
@@ -402,6 +403,7 @@ impl CliArgs {
         // whichever CLI runs them. This map is what every script-spawning site
         // reads.
         config.extra_env.insert("npm_command".to_string(), npm_command.to_string());
+        check_dependency_filters(config, npm_command)?;
         Ok(config)
     }
 
@@ -438,7 +440,7 @@ impl CliArgs {
                 filter_order: &self.workspace.selection.filter_order,
                 workspace_root: self.workspace.selection.workspace_root,
             },
-        );
+        )?;
         apply_run_output_config(self, &mut cfg);
         let reporter = self.effective_reporter_with_config(cfg.loglevel, cfg.reporter);
         select_reporter(reporter);

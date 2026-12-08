@@ -122,6 +122,8 @@ pub(crate) struct InstallFamilySelection {
     /// empty means the projects are orderable. `None`, the install
     /// searches itself.
     pub(crate) workspace_cycles: Option<Vec<Vec<PathBuf>>>,
+    /// See [`pnpm_package_manager::WorkspaceInstallSelection::direct_dependency_filter`].
+    pub(crate) direct_dependency_filter: Option<pnpm_package_manager::DirectDependencyFilter>,
 }
 
 impl InstallFamilySelection {

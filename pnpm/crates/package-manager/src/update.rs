@@ -500,6 +500,7 @@ impl SelectedProjects<'_> {
             install_dirs: self.install_dirs,
             active_manifest_is_standin: self.active_manifest_is_standin,
             workspace_cycles: crate::PrecomputedWorkspaceCycles::Unknown,
+            direct_dependency_filter: None,
         }
     }
 }

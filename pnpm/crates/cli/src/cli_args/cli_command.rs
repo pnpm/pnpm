@@ -319,7 +319,9 @@ pub struct WorkspaceSelectionArgs {
     /// Select which workspace projects to run on. Repeat to add more.
     /// Each selector can be a name pattern (`@scope/*`), a path (`./pkg`),
     /// a dependency query (`foo...`), an exclusion (`!bar`), a directory
-    /// (`{dir}`), or a changed-since query (`[since]`).
+    /// (`{dir}`), or a changed-since query (`[since]`). With `install`, a
+    /// selector can also name the direct dependencies to install, such as
+    /// `app>eslint` or `app>:prod`.
     #[clap(short = 'F', long, global = true)]
     pub filter: Vec<String>,
     /// Like `--filter`, but follow only production dependencies when

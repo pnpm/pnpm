@@ -25,6 +25,10 @@ use crate::{
 };
 use pnpm_config::CommandTarget;
 use pnpm_hooks::PnpmfileHooks;
+use pnpm_workspace_projects_filter::{
+    InvalidDependencySelector,
+    split_dependency_selector,
+};
 use std::sync::Arc;
 
 /// The directories a run is anchored at.
@@ -237,10 +241,14 @@ pub(super) struct ProjectSelectors<'a> {
     pub(super) workspace_root: bool,
 }
 
-pub(super) fn apply_project_selectors(cfg: &mut Config, selectors: &ProjectSelectors<'_>) {
+pub(super) fn apply_project_selectors(
+    cfg: &mut Config,
+    selectors: &ProjectSelectors<'_>,
+) -> Result<(), InvalidDependencySelector> {
     cfg.recursive = selectors.recursive;
-    cfg.filter = selectors.filter.to_vec();
-    cfg.filter_prod = selectors.filter_prod.to_vec();
+    cfg.dependency_filters.clear();
+    cfg.filter = project_parts(selectors.filter, Some(&mut cfg.dependency_filters))?;
+    cfg.filter_prod = project_parts(selectors.filter_prod, None)?;
     cfg.filter_order = selectors.filter_order.to_vec();
     if selectors.recursive_from_command_line || selectors.no_recursive_from_command_line {
         cfg.cli_settings.insert("recursive".to_string());
@@ -262,6 +270,56 @@ pub(super) fn apply_project_selectors(cfg: &mut Config, selectors: &ProjectSelec
         cfg.filter.push("{.}...".to_string());
     }
     cfg.workspace_root = selectors.workspace_root;
+    Ok(())
+}
+
+/// A `<project>><dependency>` selector given to a command other than
+/// `install`.
+#[derive(Debug, derive_more::Display, derive_more::Error, miette::Diagnostic)]
+#[display(r#"Only "pnpm install" accepts a --filter selector that names dependencies, such as "{selector}""#)]
+#[diagnostic(code(ERR_PNPM_DEPENDENCY_SELECTOR_UNSUPPORTED))]
+pub(super) struct DependencySelectorUnsupported {
+    #[error(not(source))]
+    selector: String,
+}
+
+/// Reject [`Config::dependency_filters`] for any command but `install`,
+/// named by its [`CliCommand::npm_command_name`].
+pub(super) fn check_dependency_filters(
+    cfg: &Config,
+    npm_command: &str,
+) -> Result<(), DependencySelectorUnsupported> {
+    match cfg.dependency_filters.first() {
+        Some(selector) if npm_command != "install" => {
+            Err(DependencySelectorUnsupported { selector: selector.clone() })
+        }
+        _ => Ok(()),
+    }
+}
+
+/// The project part of each of `selectors`, with the selectors that name
+/// dependencies appended to `dependency_filters`. `None` rejects them, as
+/// `--filter-prod` does.
+fn project_parts(
+    selectors: &[String],
+    mut dependency_filters: Option<&mut Vec<String>>,
+) -> Result<Vec<String>, InvalidDependencySelector> {
+    selectors
+        .iter()
+        .map(|selector| {
+            let split = split_dependency_selector(selector)?;
+            if split.dependencies.is_some() {
+                let Some(dependency_filters) = dependency_filters.as_deref_mut() else {
+                    return Err(InvalidDependencySelector {
+                        selector: selector.clone(),
+                        reason: "only --filter selects dependencies",
+                    });
+                };
+                dependency_filters.push(selector.clone());
+            }
+            Ok(split.project.to_string())
+        })
+        .collect()
 }
 
 /// The CLI flags that shape what the command prints and how much of it

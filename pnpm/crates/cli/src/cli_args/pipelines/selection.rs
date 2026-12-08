@@ -19,8 +19,10 @@ use crate::{
         },
         recursive::{
             AutoExcludeRoot,
+            NarrowedInstall,
             RecursiveSelection,
             UnmatchedFilters,
+            direct_dependency_filter,
             discover_workspace_projects,
             select_recursive_projects_deferring_no_match,
         },
@@ -163,6 +165,11 @@ pub(super) fn select_install_family<Reporter: self::Reporter>(
     );
     let plan = if cfg.shares_one_lockfile() {
         InstallFamilyPlan::Shared(Box::new(selection))
+    } else if let Some(selector) = cfg.dependency_filters.first() {
+        miette::bail!(
+            code = "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT",
+            r#"The "{selector}" selector cannot be combined with sharedWorkspaceLockfile: false"#,
+        );
     } else {
         InstallFamilyPlan::PerProject(Box::new(DedicatedProjects::new(cfg, selection)))
     };
@@ -275,6 +282,19 @@ fn select_workspace_projects_with_cycles(
     let active_manifest_is_standin =
         configuration::active_manifest_is_standin(active_dir, &projects)?;
     let install_dirs = install_dirs(&resolved.selected_dirs, &projects, &workspace_root, cfg);
+    let direct_dependency_filter = (!cfg.dependency_filters.is_empty())
+        .then(|| {
+            direct_dependency_filter(
+                &NarrowedInstall {
+                    projects: &projects,
+                    workspace_root: &workspace_root,
+                    install_dirs: &install_dirs,
+                },
+                cfg,
+                prefix,
+            )
+        })
+        .transpose()?;
 
     Ok(Some(NarrowedWorkspace {
         selection: InstallFamilySelection {
@@ -286,6 +306,7 @@ fn select_workspace_projects_with_cycles(
             install_dirs: Arc::new(install_dirs),
             active_manifest_is_standin,
             workspace_cycles: resolved.workspace_cycles,
+            direct_dependency_filter,
         },
         unmatched: resolved.unmatched,
         root_selector: resolved.root_selector,
