@@ -200,7 +200,6 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     }
     assert!(!lockfile.contains("fake-dep"), "{lockfile}");
 
-    // A repeat install keeps the locked release.
     succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
     assert_eq!(fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap(), lockfile);
 
@@ -215,7 +214,6 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     assert_eq!(build_dirs(&store), builds);
     assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
 
-    // ignoreScripts refuses even a build the store holds.
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
     let output =
         fail(&pnpm(&root, &["install", "--frozen-lockfile", "--offline", "--ignore-scripts"]));

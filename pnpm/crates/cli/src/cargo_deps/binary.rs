@@ -150,8 +150,9 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     let build_dir = dunce::canonicalize(build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
-    if lock == ShippedLock::Required {
-        require_shipped_lock(&build_dir, release)?;
+    match lock {
+        ShippedLock::Optional => {}
+        ShippedLock::Required => require_shipped_lock(&build_dir, release)?,
     }
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;

@@ -781,3 +781,45 @@ fn a_variations_resolution_is_identified_by_the_selected_archive() {
     assert_eq!(identified_on("x64"), format!("node@22.0.0:{x64}"));
     assert_eq!(identified_on("arm64"), format!("node@22.0.0:{arm64}"));
 }
+
+#[test]
+fn a_crate_tool_slot_is_named_after_its_build_inputs() {
+    use pnpm_lockfile::{
+        PkgIdWithPatchHash,
+        PlatformSelector,
+    };
+
+    struct FakeBuilder;
+    impl pnpm_crate_tool::CrateToolBuilder for FakeBuilder {
+        fn resolve<'a>(
+            &'a self,
+            _name: &'a str,
+            _requirement: &'a str,
+        ) -> pnpm_crate_tool::BuilderFuture<'a, pnpm_crate_tool::ResolvedCrateTool> {
+            Box::pin(async { unreachable!("the slot identity resolves nothing") })
+        }
+
+        fn build<'a>(
+            &'a self,
+            _tool: pnpm_crate_tool::LockedCrateTool<'a>,
+        ) -> pnpm_crate_tool::BuilderFuture<'a, std::path::PathBuf> {
+            Box::pin(async { unreachable!("the slot identity builds nothing") })
+        }
+
+        fn build_inputs(&self) -> String {
+            "fake-inputs".to_string()
+        }
+    }
+    pnpm_crate_tool::set_builder(std::sync::Arc::new(FakeBuilder));
+    let integrity: ssri::Integrity =
+        "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap();
+    let resolution =
+        LockfileResolution::Crate(pnpm_lockfile::CrateResolution { integrity: integrity.clone() });
+    let id = PkgIdWithPatchHash::from("fake-tool@crate:1.0.0".to_string());
+    let platform = PlatformSelector { os: "linux".into(), cpu: "x64".into(), libc: None };
+
+    assert_eq!(
+        super::super::graph_hash::create_full_pkg_id(&id, Some(&resolution), &platform),
+        format!("fake-tool@crate:1.0.0:{integrity}:fake-inputs"),
+    );
+}

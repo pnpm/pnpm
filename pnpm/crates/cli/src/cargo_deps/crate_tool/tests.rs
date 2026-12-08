@@ -99,7 +99,7 @@ fn the_build_environment_holds_the_variables_that_change_a_build() {
         ("CARGO_TARGET_DIR", "/tmp/target"),
         ("HOME", "/home/someone"),
     ]
-    .map(|(name, value)| (name.to_string(), value.to_string()));
+    .map(|(name, value)| (name.into(), value.into()));
     assert_eq!(
         build_environment(environment.into_iter()),
         "CARGO_BUILD_TARGET=aarch64-unknown-linux-gnu\0CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=cc\0RUSTFLAGS=-C target-cpu=native",

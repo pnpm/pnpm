@@ -75,6 +75,11 @@ pub trait CrateToolBuilder: Send + Sync {
     /// [`MANIFEST_FILE`] that names them. Builds the crate unless an earlier
     /// install already did.
     fn build<'a>(&'a self, tool: LockedCrateTool<'a>) -> BuilderFuture<'a, PathBuf>;
+
+    /// What a build depends on besides the crate's release, such as the
+    /// machine and the Cargo configuration. Builds of a release with other
+    /// inputs are other builds.
+    fn build_inputs(&self) -> String;
 }
 
 static BUILDER: RwLock<Option<Arc<dyn CrateToolBuilder>>> = RwLock::new(None);

@@ -42,6 +42,7 @@ use ssri::{
     Integrity,
 };
 use std::{
+    ffi::OsString,
     fs,
     path::{
         Path,
@@ -71,6 +72,10 @@ impl CrateToolBuilder for Builder {
 
     fn build<'a>(&'a self, tool: LockedCrateTool<'a>) -> BuilderFuture<'a, PathBuf> {
         Box::pin(self.build_tool(tool))
+    }
+
+    fn build_inputs(&self) -> String {
+        pnpm_crypto_hash::create_short_hash(&build_platform())
     }
 }
 
@@ -241,11 +246,13 @@ fn affects_build(name: &str) -> bool {
     (configured || flags) && !name.ends_with("TARGET_DIR")
 }
 
-/// The variables of `environment` that [`affects_build`], sorted.
-fn build_environment(environment: impl Iterator<Item = (String, String)>) -> String {
+/// The variables of `environment` that [`affects_build`], sorted. A value
+/// that is not Unicode is kept byte for byte, escaped.
+fn build_environment(environment: impl Iterator<Item = (OsString, OsString)>) -> String {
     let mut variables: Vec<String> = environment
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value)))
         .filter(|(name, _)| affects_build(name))
-        .map(|(name, value)| format!("{name}={value}"))
+        .map(|(name, value)| format!("{name}={}", value.as_encoded_bytes().escape_ascii()))
         .collect();
     variables.sort();
     variables.join("\0")
@@ -268,8 +275,8 @@ fn build_platform() -> String {
         "{}\0{}\0{libc}\0{}\0{}",
         std::env::consts::OS,
         std::env::consts::ARCH,
-        String::from_utf8_lossy(&cargo_config),
-        build_environment(std::env::vars()),
+        cargo_config.escape_ascii(),
+        build_environment(std::env::vars_os()),
     )
 }
 
