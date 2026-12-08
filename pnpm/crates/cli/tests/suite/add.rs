@@ -1307,7 +1307,7 @@ fn add_pins_the_shasum_when_the_registry_integrity_is_empty() {
     let lockfile =
         std::fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(
-        lockfile.contains(&format!("resolution: {{integrity: {integrity}}}")),
+        lockfile.contains(&format!(r#""integrity": "{integrity}""#)),
         "the lockfile must record the shasum's integrity:\n{lockfile}",
     );
     drop(root);
