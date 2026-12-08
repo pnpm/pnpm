@@ -65,11 +65,27 @@ pub(super) struct MaterializationWorkspace<'a> {
     pub(super) project_manifests: &'a [(PathBuf, &'a PackageManifest)],
     pub(super) lockfile_specifier_project_manifests: Option<Vec<(PathBuf, PackageManifest)>>,
     pub(super) workspace_packages: WorkspacePackageSource<'a>,
-    pub(super) requested_importer_ids: Option<&'a HashSet<String>>,
-    pub(super) direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
-    pub(super) real_importer_ids: &'a HashSet<String>,
+    pub(super) importers: MaterializationImporters<'a>,
     pub(super) workspace_root: &'a Path,
     pub(super) catalogs: &'a Catalogs,
+}
+
+/// The importers a materialization installs.
+pub(super) struct MaterializationImporters<'a> {
+    pub(super) requested_ids: Option<&'a HashSet<String>>,
+    pub(super) real_ids: &'a HashSet<String>,
+    pub(super) direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
+}
+
+impl MaterializationImporters<'_> {
+    /// `lockfile` narrowed by [`Self::direct_dependency_filter`]. `None`
+    /// without a filter.
+    fn narrow(&self, lockfile: &Lockfile) -> Result<Option<Lockfile>, InstallError> {
+        self.direct_dependency_filter
+            .map(|filter| filter.narrow(lockfile))
+            .transpose()
+            .map_err(InstallError::UnmatchedDependencySelector)
+    }
 }
 
 /// Where a fresh resolve takes its workspace-package index from.
@@ -278,10 +294,10 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 lockfile_dir: self.workspace.workspace_root,
                 supported_architectures: self.execution.supported_architectures,
                 is_full_install: self.install.execution.mutation.is_full_install(),
-                real_ids: self.workspace.requested_importer_ids.map(|_| {
-                    self.workspace.real_importer_ids
+                real_ids: self.workspace.importers.requested_ids.map(|_| {
+                    self.workspace.importers.real_ids
                 }),
-                selected_ids: self.workspace.requested_importer_ids,
+                selected_ids: self.workspace.importers.requested_ids,
             },
             execution: self.fresh_execution(),
             manifests: crate::install_with_fresh_lockfile::FreshManifestOptions {
@@ -390,7 +406,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
     ) -> Option<crate::LockfileVerificationGate> {
         let replaced = self.resolution.inputs.update_seed_policy.replaced_fresh_lockfile_entries(
             &loaded_lockfile,
-            self.workspace.requested_importer_ids,
+            self.workspace.importers.requested_ids,
             self.install.context.config,
             self.lockfiles.locked_registries,
         );

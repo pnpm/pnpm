@@ -40,7 +40,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             source: self.lockfiles.verification.cache_source(),
             current: self.lockfiles.current,
             current_entries: LockfileEntries::of_previous_install(self.lockfiles.current),
-            resolution_verifiers: self.workspace.requested_importer_ids
+            resolution_verifiers: self.workspace.importers.requested_ids
                 .map(|_| &[][..])
                 .unwrap_or(self.lockfiles.verification.resolution_verifiers.as_slice()),
             policies: pnpm_deps_restorer::FrozenVerificationPolicies {
@@ -135,7 +135,7 @@ impl<'a> MaterializationInputs<'a, '_> {
 
         let verification = &self.lockfiles.verification;
         let frozen_verification_override = settle_frozen_verification::<Reporter>(
-            self.workspace.requested_importer_ids,
+            self.workspace.importers.requested_ids,
             self.lockfiles.verification_override.take(),
             lockfile,
             &verification.resolution_verifiers,
@@ -179,23 +179,20 @@ impl<'a> MaterializationWorkspace<'a> {
         ignore_manifest_check: bool,
     ) -> Result<FrozenScope<'a>, InstallError> {
         let skipped = crate::SkippedSnapshots::new();
-        let narrowed = self.direct_dependency_filter
-            .map(|filter| filter.narrow(lockfile))
-            .transpose()
-            .map_err(InstallError::UnmatchedDependencySelector)?;
+        let narrowed = self.importers.narrow(lockfile)?;
         let lockfile = narrowed.as_ref().unwrap_or(lockfile);
-        let closure = if let Some(selected) = self.requested_importer_ids {
+        let closure = if let Some(selected) = self.importers.requested_ids {
             crate::selected_materialization_closure(
                 lockfile,
                 self.workspace_root,
                 selected,
-                Some(self.real_importer_ids),
+                Some(self.importers.real_ids),
                 hoisted_prior,
                 &groups,
                 &skipped,
             )
         } else {
-            let ids = (!ignore_manifest_check).then_some(self.real_importer_ids);
+            let ids = (!ignore_manifest_check).then_some(self.importers.real_ids);
             let initial = initial_materialization_ids(lockfile, ids, None, None);
             crate::materialization_closure(
                 lockfile,
@@ -206,13 +203,14 @@ impl<'a> MaterializationWorkspace<'a> {
             )
         };
         let anchors = frozen_project_anchor_ids(
-            self.requested_importer_ids,
-            self.real_importer_ids,
+            self.importers.requested_ids,
+            self.importers.real_ids,
             &closure,
         );
         let project_manifests =
             anchored_project_manifests(self.project_manifests, self.workspace_root, &anchors);
-        let installer_groups = if self.requested_importer_ids.is_some() && hoisted_prior.is_some() {
+        let installer_groups = if self.importers.requested_ids.is_some() && hoisted_prior.is_some()
+        {
             crate::GroupSelection::all()
         } else {
             groups.clone()

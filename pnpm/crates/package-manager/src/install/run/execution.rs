@@ -291,9 +291,7 @@ impl<'a> RunExecution<'a> {
                     ),
                 ),
                 scope,
-                self.options.selection
-                    .as_ref()
-                    .and_then(|selection| selection.direct_dependency_filter),
+                self.direct_dependency_filter(),
             ),
             modules: dispatched.materialization_modules(
                 (self.mode.included, self.options.rebuild.as_ref()),
@@ -334,6 +332,12 @@ impl<'a> RunExecution<'a> {
         }
     }
 
+    fn direct_dependency_filter(&self) -> Option<&'a crate::DirectDependencyFilter> {
+        self.options.selection
+            .as_ref()
+            .and_then(|selection| selection.install.direct_dependency_filter)
+    }
+
     fn take_completion_context(
         &mut self,
     ) -> crate::install::state_options::ApplyCompletionContext<'a> {
@@ -347,9 +351,7 @@ impl<'a> RunExecution<'a> {
             // A state recorded for a tree narrowed to some direct
             // dependencies would report the next full install up to date.
             save_workspace_state: self.options.save.workspace_state
-                && self.options.selection
-                    .as_ref()
-                    .is_none_or(|selection| selection.direct_dependency_filter.is_none()),
+                && self.direct_dependency_filter().is_none(),
             can_prompt: self.mode.can_prompt,
         }
     }

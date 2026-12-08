@@ -115,15 +115,29 @@ pub(crate) struct InstallFamilySelection {
     pub(crate) project_dependencies: IndexMap<PathBuf, Vec<PathBuf>>,
     pub(crate) ordered_dirs: Vec<PathBuf>,
     pub(crate) selected_dirs: Arc<HashSet<PathBuf>>,
-    pub(crate) install_dirs: Arc<HashSet<PathBuf>>,
+    pub(crate) install: InstallFamilyTargets,
     pub(crate) active_manifest_is_standin: bool,
     /// `Some` when the plan already ran the install's cycle search over
     /// the same graph the install would rebuild (the unnarrowed case);
     /// empty means the projects are orderable. `None`, the install
     /// searches itself.
     pub(crate) workspace_cycles: Option<Vec<Vec<PathBuf>>>,
-    /// See [`pnpm_package_manager::WorkspaceInstallSelection::direct_dependency_filter`].
+}
+
+/// What an install-family selection materializes. See
+/// [`pnpm_package_manager::InstallTargets`].
+pub(crate) struct InstallFamilyTargets {
+    pub(crate) dirs: Arc<HashSet<PathBuf>>,
     pub(crate) direct_dependency_filter: Option<pnpm_package_manager::DirectDependencyFilter>,
+}
+
+impl InstallFamilyTargets {
+    pub(crate) fn as_install_targets(&self) -> pnpm_package_manager::InstallTargets<'_> {
+        pnpm_package_manager::InstallTargets {
+            dirs: self.dirs.as_ref(),
+            direct_dependency_filter: self.direct_dependency_filter.as_ref(),
+        }
+    }
 }
 
 impl InstallFamilySelection {
@@ -133,7 +147,7 @@ impl InstallFamilySelection {
             project_dependencies: &self.project_dependencies,
             ordered_dirs: &self.ordered_dirs,
             selected_dirs: self.selected_dirs.as_ref(),
-            install_dirs: self.install_dirs.as_ref(),
+            install_dirs: self.install.dirs.as_ref(),
             active_manifest_is_standin: self.active_manifest_is_standin,
         }
     }

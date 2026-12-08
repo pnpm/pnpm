@@ -87,9 +87,11 @@ impl super::InstallWorkspace<'_> {
                 .unwrap_or(crate::install::materialize::WorkspacePackageSource::Projects(
                     workspace_projects,
                 )),
-            requested_importer_ids: scope.importers.requested_importer_ids.as_ref(),
-            direct_dependency_filter,
-            real_importer_ids: &scope.importers.real_importer_ids,
+            importers: crate::install::materialize::MaterializationImporters {
+                requested_ids: scope.importers.requested_importer_ids.as_ref(),
+                real_ids: &scope.importers.real_importer_ids,
+                direct_dependency_filter,
+            },
             workspace_root: &self.dirs.workspace_root,
             catalogs: &self.catalogs,
         }

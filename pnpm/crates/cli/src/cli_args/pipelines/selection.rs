@@ -5,6 +5,7 @@ use super::{
     DedicatedProjects,
     InstallFamilyPlan,
     InstallFamilySelection,
+    InstallFamilyTargets,
     configuration,
     nested_workspace_manifests::report_nested_workspace_manifests,
     precomputed_workspace_cycles,
@@ -281,20 +282,8 @@ fn select_workspace_projects_with_cycles(
     let active_dir = manifest_path.parent().expect("manifest path always has a parent dir");
     let active_manifest_is_standin =
         configuration::active_manifest_is_standin(active_dir, &projects)?;
-    let install_dirs = install_dirs(&resolved.selected_dirs, &projects, &workspace_root, cfg);
-    let direct_dependency_filter = (!cfg.dependency_filters.is_empty())
-        .then(|| {
-            direct_dependency_filter(
-                &NarrowedInstall {
-                    projects: &projects,
-                    workspace_root: &workspace_root,
-                    install_dirs: &install_dirs,
-                },
-                cfg,
-                prefix,
-            )
-        })
-        .transpose()?;
+    let install =
+        install_targets(&resolved.selected_dirs, &projects, &workspace_root, (cfg, prefix))?;
 
     Ok(Some(NarrowedWorkspace {
         selection: InstallFamilySelection {
@@ -303,10 +292,9 @@ fn select_workspace_projects_with_cycles(
             project_dependencies: resolved.project_dependencies,
             ordered_dirs: resolved.ordered_dirs,
             selected_dirs: resolved.selected_dirs,
-            install_dirs: Arc::new(install_dirs),
+            install,
             active_manifest_is_standin,
             workspace_cycles: resolved.workspace_cycles,
-            direct_dependency_filter,
         },
         unmatched: resolved.unmatched,
         root_selector: resolved.root_selector,
@@ -359,6 +347,27 @@ fn selected_project_dirs(selection: &RecursiveSelection<'_>) -> Arc<HashSet<Path
             .cloned()
             .collect(),
     )
+}
+
+/// The projects an install materializes, per [`install_dirs`], and the
+/// direct dependencies of them it keeps.
+fn install_targets(
+    selected_dirs: &HashSet<PathBuf>,
+    projects: &[pnpm_workspace::Project],
+    workspace_root: &Path,
+    (cfg, prefix): (&Config, &Path),
+) -> miette::Result<InstallFamilyTargets> {
+    let dirs = install_dirs(selected_dirs, projects, workspace_root, cfg);
+    let direct_dependency_filter = (!cfg.dependency_filters.is_empty())
+        .then(|| {
+            direct_dependency_filter(
+                &NarrowedInstall { projects, workspace_root, install_dirs: &dirs },
+                cfg,
+                prefix,
+            )
+        })
+        .transpose()?;
+    Ok(InstallFamilyTargets { dirs: Arc::new(dirs), direct_dependency_filter })
 }
 
 /// The selected projects plus the workspace root project, when the

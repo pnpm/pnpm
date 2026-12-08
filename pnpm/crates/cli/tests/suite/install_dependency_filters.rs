@@ -98,7 +98,7 @@ fn installs_only_the_named_dependency_with_the_hoisted_linker() {
             .join("node_modules")
             .join(HELLO)
             .is_dir(),
-        "{HELLO} must be installed"
+        "{HELLO} must be installed",
     );
     assert!(
         !fixture.workspace

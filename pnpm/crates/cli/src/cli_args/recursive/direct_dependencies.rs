@@ -22,6 +22,7 @@ use pnpm_package_manager::{
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_workspace_projects_filter::{
     DependencyGroupSelector,
+    FilterWorkspaceProjectsOptions,
     split_dependency_selector,
 };
 use std::{
@@ -54,44 +55,17 @@ pub(crate) fn direct_dependency_filter(
     config: &Config,
     prefix: &Path,
 ) -> miette::Result<DirectDependencyFilter> {
-    let FilterGraphs { all, prod_all } = build_filter_graphs(install.projects, config, prefix)?;
-    let mut dependency_selectors = Vec::with_capacity(config.dependency_filters.len());
-    for raw in &config.dependency_filters {
-        let split = split_dependency_selector(raw)?;
-        let dependencies = split.dependencies.expect("only dependency selectors are recorded");
-        let rule = DirectDependencyRule::new(
-            Arc::from(raw.as_str()),
-            dependencies.name_pattern.as_deref(),
-            dependencies.group.map(dependency_group),
-        );
-        dependency_selectors.push((parse_project_selector(split.project, prefix), rule));
-    }
+    let graphs = build_filter_graphs(install.projects, config, prefix)?;
+    let rules = dependency_rules(config, prefix)?;
     let whole_selectors = whole_project_selectors(config, &config.dependency_filters, prefix);
     let every_selector: Vec<ProjectSelector> = whole_selectors
         .iter()
-        .chain(dependency_selectors.iter().map(|(selector, _)| selector))
+        .chain(rules.iter().map(|(selector, _)| selector))
         .cloned()
         .collect();
-    let walk_opts = selector_filter_options(&all, &every_selector, config, prefix)?;
-    let keeps_everything: HashSet<PathBuf> =
-        if whole_selectors.iter().any(|selector| !selector.exclude) {
-            filter_graphs(&all, prod_all.as_ref(), &whole_selectors, &walk_opts)?
-                .selected_projects
-                .into_iter()
-                .collect()
-        } else {
-            HashSet::new()
-        };
-    let mut rules_by_dir: HashMap<PathBuf, Vec<DirectDependencyRule>> = HashMap::new();
-    for (selector, rule) in dependency_selectors {
-        let selected = filter_graphs(&all, prod_all.as_ref(), &[selector], &walk_opts)?;
-        for dir in selected.selected_projects {
-            rules_by_dir
-                .entry(dir)
-                .or_default()
-                .push(rule.clone());
-        }
-    }
+    let walk_opts = selector_filter_options(&graphs.all, &every_selector, config, prefix)?;
+    let keeps_everything = whole_project_dirs(&graphs, &whole_selectors, &walk_opts)?;
+    let mut rules_by_dir = rules_by_dir(&graphs, rules, &walk_opts)?;
     let mut filter = DirectDependencyFilter::default();
     for dir in install.install_dirs
         .iter()
@@ -105,6 +79,60 @@ pub(crate) fn direct_dependency_filter(
     Ok(filter)
 }
 
+/// Each of [`Config::dependency_filters`] as its project selector and the
+/// rule it applies to the projects that selector selects.
+fn dependency_rules(
+    config: &Config,
+    prefix: &Path,
+) -> miette::Result<Vec<(ProjectSelector, DirectDependencyRule)>> {
+    let mut rules = Vec::with_capacity(config.dependency_filters.len());
+    for raw in &config.dependency_filters {
+        let split = split_dependency_selector(raw)?;
+        let dependencies = split.dependencies.expect("only dependency selectors are recorded");
+        let rule = DirectDependencyRule::new(
+            Arc::from(raw.as_str()),
+            dependencies.name_pattern.as_deref(),
+            dependencies.group.map(dependency_group),
+        );
+        rules.push((parse_project_selector(split.project, prefix), rule));
+    }
+    Ok(rules)
+}
+
+/// The projects `whole_selectors` select. A list of exclusions alone
+/// selects none, rather than every project but the excluded ones.
+fn whole_project_dirs(
+    graphs: &FilterGraphs<'_>,
+    whole_selectors: &[ProjectSelector],
+    walk_opts: &FilterWorkspaceProjectsOptions,
+) -> miette::Result<HashSet<PathBuf>> {
+    if whole_selectors.iter().all(|selector| selector.exclude) {
+        return Ok(HashSet::new());
+    }
+    let selected =
+        filter_graphs(&graphs.all, graphs.prod_all.as_ref(), whole_selectors, walk_opts)?;
+    Ok(selected.selected_projects.into_iter().collect())
+}
+
+fn rules_by_dir(
+    graphs: &FilterGraphs<'_>,
+    rules: Vec<(ProjectSelector, DirectDependencyRule)>,
+    walk_opts: &FilterWorkspaceProjectsOptions,
+) -> miette::Result<HashMap<PathBuf, Vec<DirectDependencyRule>>> {
+    let mut by_dir: HashMap<PathBuf, Vec<DirectDependencyRule>> = HashMap::new();
+    for (selector, rule) in rules {
+        let selected =
+            filter_graphs(&graphs.all, graphs.prod_all.as_ref(), &[selector], walk_opts)?;
+        for dir in selected.selected_projects {
+            by_dir
+                .entry(dir)
+                .or_default()
+                .push(rule.clone());
+        }
+    }
+    Ok(by_dir)
+}
+
 /// The `--filter` / `--filter-prod` selectors that name no dependencies.
 /// The project parts of `dependency_filters` are the `--filter` entries
 /// left out, one entry each.
@@ -115,7 +143,8 @@ fn whole_project_selectors(
 ) -> Vec<ProjectSelector> {
     let mut project_parts: Vec<&str> = dependency_filters
         .iter()
-        .filter_map(|raw| split_dependency_selector(raw).ok())
+        .map(|raw| split_dependency_selector(raw))
+        .filter_map(Result::ok)
         .map(|split| split.project)
         .collect();
     config

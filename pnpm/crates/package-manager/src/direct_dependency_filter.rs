@@ -66,7 +66,7 @@ pub struct UnmatchedDependencySelector {
 /// The direct dependencies each importer of a dependency-filtered install
 /// keeps. An importer the filter has no entry for keeps every direct
 /// dependency. One with an empty rule list keeps none.
-#[derive(Clone, Default)]
+#[derive(Default, Clone)]
 pub struct DirectDependencyFilter {
     importers: HashMap<String, Vec<DirectDependencyRule>>,
 }

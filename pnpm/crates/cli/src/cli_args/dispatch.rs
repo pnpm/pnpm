@@ -58,10 +58,10 @@ use configuration::{
     StoreUse,
     apply_project_selectors,
     apply_run_output_config,
-    check_dependency_filters,
     warn_fast_path_config,
 };
 use context::take_preloaded_config;
+use dependency_filters::check_dependency_filters;
 use miette::{
     Context,
     IntoDiagnostic,
@@ -455,6 +455,8 @@ mod tests;
 mod routing;
 
 mod configuration;
+
+mod dependency_filters;
 
 mod config_scope;
 

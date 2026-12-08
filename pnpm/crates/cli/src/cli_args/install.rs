@@ -286,7 +286,7 @@ impl InstallArgs {
             Some("--fix-lockfile")
         } else if self.lockfile.only {
             Some("--lockfile-only")
-        } else if self.frozen_lockfile_flag() == Some(false) {
+        } else if !self.frozen_lockfile_flag().unwrap_or(true) {
             Some("--no-frozen-lockfile")
         } else if config.pnpr_server.is_some() {
             Some("a pnpr server")
@@ -514,7 +514,7 @@ pub(crate) fn workspace_install_selection(
         ordered_dirs: &selection.ordered_dirs,
         selected_dirs: selection.selected_dirs.as_ref(),
         edited_dirs: None,
-        install_dirs: selection.install_dirs.as_ref(),
+        install: selection.install.as_install_targets(),
         active_manifest_is_standin: selection.active_manifest_is_standin,
         workspace_cycles: selection.workspace_cycles
             .as_ref()
@@ -523,7 +523,6 @@ pub(crate) fn workspace_install_selection(
                     (!cycles.is_empty()).then_some(cycles.as_slice()),
                 )
             }),
-        direct_dependency_filter: selection.direct_dependency_filter.as_ref(),
     }
 }
 

@@ -266,7 +266,10 @@ pub(crate) async fn run_rebuild<Reporter: self::Reporter + 'static>(
         Some(selection) => {
             install.run_selected_rebuild::<Reporter>(
                 pnpm_package_manager::WorkspaceInstallSelection {
-                    install_dirs: selection.selected_dirs.as_ref(),
+                    install: pnpm_package_manager::InstallTargets {
+                        dirs: selection.selected_dirs.as_ref(),
+                        direct_dependency_filter: None,
+                    },
                     workspace_cycles: pnpm_package_manager::PrecomputedWorkspaceCycles::Unknown,
                     ..super::install::workspace_install_selection(selection)
                 },
