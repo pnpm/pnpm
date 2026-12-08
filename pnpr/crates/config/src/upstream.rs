@@ -1,5 +1,6 @@
 use std::{
     fmt,
+    sync::Arc,
     time::Duration,
 };
 
@@ -36,16 +37,7 @@ pub struct UpstreamConfig {
     /// Auth + custom headers, fully resolved and ready to attach to
     /// every request pnpr makes to this upstream.
     pub headers: HeaderMap,
-    /// Per-upstream packument freshness window (`packumentTtl`).
-    /// `None` when the YAML omits it, the proxy then falls back to the
-    /// global [`super::HttpConfig::packument_ttl`], so the existing
-    /// `--packument-ttl` flag still governs upstreams that don't set
-    /// their own.
-    pub packument_ttl: Option<Duration>,
-    /// Whether tarballs fetched from this upstream are written to the local
-    /// mirror (verdaccio's `cache`). `false` streams them through
-    /// uncached. Defaults to `true`.
-    pub cache: bool,
+    pub caching: UpstreamCaching,
     /// Whether browser-facing discovery endpoints may query this upstream.
     /// Disabled by default to preserve local-only search behavior.
     pub search: bool,
@@ -55,7 +47,25 @@ pub struct UpstreamConfig {
     /// The patterns the registry claims and the grants that cover it.
     pub rules: PackageRules,
     pub requests: UpstreamRequestPolicy,
+    /// The `minimumReleaseAge` of an npm upstream. `None` serves every
+    /// version.
+    pub release_age: Option<Arc<super::ReleaseAgePolicy>>,
 }
+/// What pnpr keeps of an upstream's responses, and for how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpstreamCaching {
+    /// Per-upstream packument freshness window (`packumentTtl`).
+    /// `None` when the YAML omits it, the proxy then falls back to the
+    /// global [`super::HttpConfig::packument_ttl`], so the existing
+    /// `--packument-ttl` flag still governs upstreams that don't set
+    /// their own.
+    pub packument_ttl: Option<Duration>,
+    /// Whether tarballs fetched from this upstream are written to the local
+    /// mirror (verdaccio's `cache`). `false` streams them through
+    /// uncached. Defaults to `true`.
+    pub tarballs: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct UpstreamRequestPolicy {
     /// How long a fetch from this upstream may wait for a response, and for
@@ -92,17 +102,17 @@ impl UpstreamConfig {
         Self {
             url,
             headers,
-            packument_ttl: None,
+            caching: UpstreamCaching { packument_ttl: None, tarballs: true },
             requests: UpstreamRequestPolicy {
                 timeout: Self::DEFAULT_TIMEOUT,
                 max_packument_size: Self::DEFAULT_MAX_PACKUMENT_SIZE,
                 max_fails: Self::DEFAULT_MAX_FAILS,
                 fail_timeout: Self::DEFAULT_FAIL_TIMEOUT,
             },
-            cache: true,
             search: false,
             public: true,
             rules: PackageRules::default(),
+            release_age: None,
         }
     }
 }
@@ -122,14 +132,14 @@ impl fmt::Debug for UpstreamConfig {
         f.debug_struct("UpstreamConfig")
             .field("url", &self.url)
             .field("headers", &RedactedHeaders(&self.headers))
-            .field("packument_ttl", &self.packument_ttl)
+            .field("caching", &self.caching)
             .field("timeout", &self.requests.timeout)
             .field("max_fails", &self.requests.max_fails)
             .field("fail_timeout", &self.requests.fail_timeout)
-            .field("cache", &self.cache)
             .field("search", &self.search)
             .field("public", &self.public)
             .field("rules", &self.rules)
+            .field("release_age", &self.release_age)
             .finish()
     }
 }
@@ -182,6 +192,8 @@ pub(super) struct UpstreamConfigFile {
     pub(super) search: bool,
     /// See [`UpstreamConfig::public`].
     pub(super) public: bool,
+    pub(super) minimum_release_age: Option<Interval>,
+    pub(super) minimum_release_age_exclude: Vec<String>,
 }
 
 /// A verdaccio interval scalar as written in YAML: either a string
@@ -314,25 +326,60 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
     let timeout = parse_field("timeout", &file.timeout)?.unwrap_or(UpstreamConfig::DEFAULT_TIMEOUT);
     let fail_timeout = parse_field("failTimeout", &file.fail_timeout)?
         .unwrap_or(UpstreamConfig::DEFAULT_FAIL_TIMEOUT);
+    let release_age = resolve_release_age(name, &file)?;
 
     Ok(UpstreamConfig {
         url: file.url,
         headers,
-        packument_ttl,
+        caching: UpstreamCaching { packument_ttl, tarballs: file.cache.unwrap_or(true) },
         requests: UpstreamRequestPolicy {
             timeout,
             max_packument_size: resolve_packument_limit(name, file.max_packument_size.as_ref())?,
             max_fails: file.max_fails.unwrap_or(UpstreamConfig::DEFAULT_MAX_FAILS),
             fail_timeout,
         },
-        cache: file.cache.unwrap_or(true),
         search: file.search,
         public: file.public,
         // The claimed patterns are attached by the caller
         // (`build_registries`); this resolver only handles the serving
         // knobs shared with programmatic construction.
         rules: PackageRules::default(),
+        release_age,
     })
+}
+
+/// The `minimumReleaseAge` policy an upstream declares. The age needs a unit:
+/// pnpm reads a bare number as minutes and every other pnpr interval as
+/// seconds, so a bare number is refused rather than read either way.
+fn resolve_release_age(
+    name: &str,
+    file: &UpstreamConfigFile,
+) -> Result<Option<Arc<super::ReleaseAgePolicy>>, RegistryError> {
+    let Some(Interval(raw)) = &file.minimum_release_age else {
+        if file.minimum_release_age_exclude.is_empty() {
+            return Ok(None);
+        }
+        return Err(RegistryError::InvalidConfig {
+            reason: format!(
+                "upstream {name:?} declares minimumReleaseAgeExclude without minimumReleaseAge",
+            ),
+        });
+    };
+    let minimum_age = raw
+        .trim()
+        .parse::<f64>()
+        .is_err()
+        .then(|| parse_interval(raw))
+        .flatten()
+        .ok_or_else(|| RegistryError::InvalidConfig {
+            reason: format!(
+                r#"upstream {name:?} has an invalid minimumReleaseAge {raw:?}; give it a unit, such as "3d" or "12h""#,
+            ),
+        })?;
+    let policy =
+        super::ReleaseAgePolicy::new(name, minimum_age, file.minimum_release_age_exclude.clone())?;
+    // A zero age holds nothing back, not even a version without a publish time.
+    Ok((!minimum_age.is_zero()).then(|| Arc::new(policy)))
 }
 
 /// The upstream's request headers: the resolved auth header, then the

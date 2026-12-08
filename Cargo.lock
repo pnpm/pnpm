@@ -7771,6 +7771,7 @@ dependencies = [
  "pnpm-network",
  "pnpm-testing-utils",
  "pnpm-transparency-log",
+ "pnpm-version-policy",
  "pnpr-error",
  "pnpr-package-name",
  "pnpr-policy",

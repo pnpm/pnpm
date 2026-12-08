@@ -353,6 +353,10 @@ When OSV checks are enabled, vulnerable versions are removed from packuments
 and dist-tags. Version manifests and tarballs for vulnerable versions are
 denied.
 
+An upstream with [`minimumReleaseAge`](configuration.md#minimum-release-age)
+removes its too-young versions the same way, and moves the dist-tags that
+pointed to them.
+
 The `/{name}@{version}+r{revision}` route answers
 [registry revisions](https://pnpm.io/registry-revisions). Each revision's
 `dist.integrity` is the SHA-512 of the uncompressed tar, on every registry,

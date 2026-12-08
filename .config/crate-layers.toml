@@ -250,6 +250,7 @@ crates = [
   "pnpm-testing-utils",
   "pnpm-time",
   "pnpm-transparency-log",
+  "pnpm-version-policy",
   # pnpr crates that pnpm depends on.
   "pnpr",
   "pnpr-fixtures",
@@ -404,7 +405,7 @@ pnpm-workspace-task-scheduler = 3
 pnpr = 43
 pnpr-auth = 6
 pnpr-cargo = 2
-pnpr-config = 9
+pnpr-config = 10
 pnpr-fixtures = 5
 pnpr-libsql = 3
 pnpr-maven = 1

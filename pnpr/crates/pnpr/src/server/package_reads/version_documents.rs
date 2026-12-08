@@ -62,11 +62,16 @@ async fn serve_registry_version_manifest(
         Err(err) => return err.into_response(),
     };
     let resolved_source = resolve_registry_source(state, registry, name.as_str());
-    let (packument, version_or_tag, revision) =
+    let (mut packument, version_or_tag, revision) =
         match read_version_document(state, identity, &resolved_source, &name, requested).await {
             Ok(document) => document,
             Err(response) => return response,
         };
+    if let Err(err) =
+        crate::server::filter_source_packument(state, &resolved_source, &name, &mut packument).await
+    {
+        return err.into_response();
+    }
     if osv_hides_version(state, &packument, name.as_str(), version_or_tag) {
         return not_found();
     }

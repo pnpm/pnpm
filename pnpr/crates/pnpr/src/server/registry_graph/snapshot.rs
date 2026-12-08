@@ -85,8 +85,7 @@ impl Deref for RoutingSnapshot {
 struct UpstreamClientKey {
     url: String,
     headers: HeaderMap,
-    packument_ttl: Option<Duration>,
-    cache: bool,
+    caching: pnpr_config::UpstreamCaching,
     timeout: Duration,
     max_packument_size: usize,
     max_fails: u32,
@@ -98,8 +97,7 @@ impl UpstreamClientKey {
         Self {
             url: upstream.url.clone(),
             headers: upstream.headers.clone(),
-            packument_ttl: upstream.packument_ttl,
-            cache: upstream.cache,
+            caching: upstream.caching,
             timeout: upstream.requests.timeout,
             max_packument_size: upstream.requests.max_packument_size,
             max_fails: upstream.requests.max_fails,

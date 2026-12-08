@@ -45,6 +45,9 @@ mod tarball_proxy;
 #[path = "server/packuments.rs"]
 mod packuments;
 
+#[path = "server/release_age.rs"]
+mod release_age;
+
 #[path = "server/tar_registry.rs"]
 mod tar_registry;
 

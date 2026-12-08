@@ -27,6 +27,7 @@ use super::{
     authorize,
     authorized_upstream,
     ensure_osv_allowed,
+    ensure_packument_version_allowed,
     extract_upstream_revision_integrity,
     header,
     hosted_read_namespace,
@@ -193,7 +194,11 @@ async fn load_upstream_revision_target(
         revision,
         &source_registry,
     ) {
-        Ok(Some(integrity)) => Ok(Some((upstream, integrity))),
+        Ok(Some(integrity)) => {
+            ensure_packument_version_allowed(state, (source, name), version, &bytes.bytes)
+                .map_err(IntoResponse::into_response)?;
+            Ok(Some((upstream, integrity)))
+        }
         Ok(None) => match bytes.stale_error {
             Some(err) => Err(RegistryError::Shared(err).into_response()),
             None => Ok(None),

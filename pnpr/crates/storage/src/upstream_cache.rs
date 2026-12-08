@@ -25,6 +25,7 @@ use std::time::{
 use tokio::fs;
 
 const FETCH_TIME_FILE: &str = "fetched-at.json";
+const DIST_TAG_HISTORY_FILE: &str = "dist-tag-history.json";
 
 impl Storage {
     pub async fn read_upstream_document(
@@ -138,6 +139,44 @@ impl Storage {
             Err(err) => return Err(err),
         }
         store.write_document(name, bytes).await
+    }
+
+    /// The dist-tag history pnpr recorded for a cached upstream package, as
+    /// [`Self::write_dist_tag_history`] stored it.
+    pub async fn read_dist_tag_history(
+        &self,
+        namespace: &str,
+        name: &CanonicalPackageName,
+    ) -> Result<Option<Vec<u8>>> {
+        let path = self.cached
+            .namespaced(namespace)
+            .package_dir(name)
+            .join(DIST_TAG_HISTORY_FILE);
+        match fs::read(path).await {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Store the dist-tag history of a cached upstream package beside its
+    /// document. The history is removed with the package, and is written
+    /// only while its document is cached, so it never recreates a removed
+    /// package. The caller serializes this with refreshes and removals.
+    pub async fn write_dist_tag_history(
+        &self,
+        namespace: &str,
+        name: &CanonicalPackageName,
+        bytes: &[u8],
+    ) -> Result<()> {
+        if self.upstream_document_stamp(namespace, name).await?.is_none() {
+            return Ok(());
+        }
+        let path = self.cached
+            .namespaced(namespace)
+            .package_dir(name)
+            .join(DIST_TAG_HISTORY_FILE);
+        write_atomic(&path, bytes).await
     }
 
     pub async fn remove_upstream_package(

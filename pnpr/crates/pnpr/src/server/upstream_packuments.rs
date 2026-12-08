@@ -10,6 +10,8 @@ pub(super) use missing_versions::{
 pub(super) use purge::cache_upstream_packument;
 pub(super) use serving::serve_packument_via_upstream;
 pub(super) use write_order::{
+    CommitMark,
+    Currency,
     PackumentWriteOrder,
     PurgeRemoval,
     WriteVerdict,
@@ -34,6 +36,7 @@ use super::{
     authorize,
     authorized_upstream,
     default_registry_target,
+    filter_source_packument,
     hosted_gate,
     hosted_read_namespace,
     not_found,
@@ -42,6 +45,7 @@ use super::{
         SourceAdmission,
     },
     packument_response,
+    record_dist_tags,
     resolve_registry_source,
     timed,
     upstream_cache_namespace,
@@ -267,9 +271,17 @@ async fn fetch_and_cache_upstream_packument(
         }
     })
     .await?;
-    cache_upstream_packument(state, namespace, upstream, name, fetched, fetch_seq)
+    let cached = cache_upstream_packument(state, namespace, upstream, name, fetched, fetch_seq)
         .await
-        .map_err(Arc::new)
+        .map_err(Arc::new)?;
+    // An upstream that caches nothing stores no document for the history to
+    // follow.
+    if upstream.caches()
+        && let Some(bytes) = &cached
+    {
+        record_dist_tags(state, (upstream.name(), namespace), name, (bytes, fetch_seq));
+    }
+    Ok(cached)
 }
 
 /// Serializes the writes to one upstream package's cached packument: a refresh,
@@ -351,9 +363,10 @@ pub(super) async fn load_upstream_packument_for(
     load_upstream_packument(state, &namespace, &upstream, name, ttl).await
 }
 
-/// Load a package's packument bytes through the addressed `/~<name>/` (or,
+/// Load a package's packument through the addressed `/~<name>/` (or,
 /// path-less, the default-target registry), resolving to one concrete origin and
-/// reading there, with no fall-through. `Ok(None)` is a definitive not-found
+/// reading there, with no fall-through, then hide what the origin's
+/// `minimumReleaseAge` holds back. `Ok(None)` is a definitive not-found
 /// (unknown package, no route, no default target, or an unauthorized private
 /// hosted registry). Used by the readers that aren't
 /// packument/tarball/version-manifest (e.g. `dist-tags`).
@@ -362,7 +375,7 @@ pub(super) async fn load_packument_for_read(
     identity: &Identity,
     registry: Option<&str>,
     name: &CanonicalPackageName,
-) -> Result<Option<Vec<u8>>, RegistryError> {
+) -> Result<Option<serde_json::Value>, RegistryError> {
     let target = match registry {
         Some(registry) => registry.to_string(),
         None => match default_registry_target(state, Ecosystem::Npm) {
@@ -370,15 +383,30 @@ pub(super) async fn load_packument_for_read(
             None => return Ok(None),
         },
     };
+    let resolved_source = resolve_registry_source(state, &target, name.as_str());
+    let Some(bytes) = load_source_packument_bytes(state, identity, &resolved_source, name).await?
+    else {
+        return Ok(None);
+    };
+    let mut packument = serde_json::from_slice(&bytes)?;
+    filter_source_packument(state, &resolved_source, name, &mut packument).await?;
+    Ok(Some(packument))
+}
+
+async fn load_source_packument_bytes(
+    state: &AppState,
+    identity: &Identity,
+    resolved_source: &RegistrySource,
+    name: &CanonicalPackageName,
+) -> Result<Option<Vec<u8>>, RegistryError> {
     // The resolved registry's per-package rules apply to every served read,
     // upstream or hosted; otherwise a restricted package would leak (e.g.
     // its dist-tags) through these path-less readers. A hosted denial is a
     // not-found mask rather than a 401/403 that reveals existence (see
     // `serve_registry_packument`).
-    let resolved_source = resolve_registry_source(state, &target, name.as_str());
-    match &resolved_source {
+    match resolved_source {
         RegistrySource::Upstream(source) => {
-            authorize(state, identity, &resolved_source, name.as_str(), Action::Read)?;
+            authorize(state, identity, resolved_source, name.as_str(), Action::Read)?;
             load_upstream_packument_for(state, identity, source, name).await
                 .map(|doc| doc.map(|doc| doc.bytes))
         }

@@ -2,6 +2,7 @@ pub(crate) mod admission;
 
 use super::{
     super::{
+        ReleaseAgeFilter,
         describe_tars,
         filter_osv_vulnerable_versions,
         rewrite_tarball_urls,
@@ -42,6 +43,8 @@ pub(crate) struct PackumentProcessing {
     cache_budget: usize,
     contexts: TarContexts,
     in_flight: RenderFlight,
+    /// Background dist-tag recordings that may hold a document copy at once.
+    pub(crate) history_recordings: Arc<tokio::sync::Semaphore>,
 }
 
 impl Default for PackumentProcessing {
@@ -56,6 +59,7 @@ impl Default for PackumentProcessing {
             cache_budget: CACHE_BUDGET,
             contexts: TarContexts::default(),
             in_flight: RenderFlight::new(),
+            history_recordings: Arc::new(tokio::sync::Semaphore::new(workers)),
         }
     }
 }
@@ -75,6 +79,7 @@ struct OwnedView {
     tar_integrities: Option<Arc<std::collections::BTreeMap<String, pnpr_storage::DerivedTar>>>,
     tar_registry: bool,
     hosted: bool,
+    release_age: Option<Arc<ReleaseAgeFilter>>,
 }
 
 impl OwnedView {
@@ -84,6 +89,7 @@ impl OwnedView {
             tar_integrities: self.tar_integrities.as_ref(),
             tar_registry: self.tar_registry,
             hosted: self.hosted,
+            release_age: self.release_age.as_ref(),
         }
     }
 }
@@ -122,6 +128,7 @@ pub(super) async fn render(
             tar_integrities: view.tar_integrities.cloned(),
             tar_registry: view.tar_registry,
             hosted: view.hosted,
+            release_age: view.release_age.cloned(),
         },
         representation,
     };
@@ -231,6 +238,7 @@ fn cache_key(
         tar_context.as_deref(),
         view.tar_registry,
         view.hosted,
+        view.release_age.map(|filter| filter.cache_context()),
         representation as u8,
     ))?;
     Ok(CacheKey {
@@ -252,10 +260,11 @@ fn render_document(
     if view.hosted && matches!(representation, Representation::Full | Representation::Write) {
         doc["_rev"] = Value::String(super::super::package_mutation::revisions::revision(&doc));
     }
-    let osv_index = state.inner.osv_index.as_ref();
-    if representation != Representation::Write {
-        filter_osv_vulnerable_versions(&mut doc, name, osv_index);
-    }
+    let next_release = if representation == Representation::Write {
+        None
+    } else {
+        hide_withheld_versions(&mut doc, name, (view, state), now)
+    };
     match view.revision_registry {
         Some(source) => rewrite_upstream_tarball_urls(&mut doc, name, source, tarball_base),
         None => rewrite_tarball_urls(&mut doc, name, tarball_base),
@@ -263,12 +272,16 @@ fn render_document(
     if let Some(table) = view.tar_integrities {
         describe_tars(&mut doc, table, view.tar_registry);
     }
-    let last_modified = if osv_index.is_some() || representation != Representation::Full {
+    let filtered = state.inner.osv_index.is_some() || view.release_age.is_some();
+    let last_modified = if filtered || representation != Representation::Full {
         None
     } else {
         super::packument_last_modified(&doc)
     };
-    let expires = cache_expiry(representation, &doc, now);
+    let expires = [cache_expiry(representation, &doc, now), next_release]
+        .into_iter()
+        .flatten()
+        .min();
     let (body, content_type) =
         representation.render(doc, &state.inner.config.http.package_documents, now, view)?;
     let etag = format!(r#""{}""#, super::super::ecosystem::sha256_hex(&body));
@@ -280,6 +293,20 @@ fn render_document(
         rendered_at: now,
         expires,
     })
+}
+
+/// Hide the versions an upstream's `minimumReleaseAge` holds back and those
+/// an OSV advisory covers. Returns when the first held-back version is served.
+fn hide_withheld_versions(
+    doc: &mut Value,
+    name: &CanonicalPackageName,
+    (view, state): (DistView<'_>, &AppState),
+    now: Timestamp,
+) -> Option<Timestamp> {
+    let osv_index = state.inner.osv_index.as_ref();
+    let next_release = view.release_age.and_then(|filter| filter.apply(doc, name, osv_index, now));
+    filter_osv_vulnerable_versions(doc, name, osv_index);
+    next_release
 }
 
 fn cache_expiry(representation: Representation, doc: &Value, now: Timestamp) -> Option<Timestamp> {

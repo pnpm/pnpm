@@ -130,6 +130,8 @@ pub use pick_package::{
     shared_picked_manifest_cache,
 };
 pub use pick_package_from_meta::{
+    DistTagCandidates,
+    DistTagReach,
     PickPackageFromMetaError,
     PickPackageFromMetaOptions,
     PickVersionByVersionRangeOptions,

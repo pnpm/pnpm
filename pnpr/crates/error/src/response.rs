@@ -108,6 +108,7 @@ impl RegistryError {
             RegistryError::BlobUploadConflict { .. } => "blob_upload_conflict",
             RegistryError::StagedApprovalInFlight { .. } => "staged_approval_in_flight",
             RegistryError::OsvVulnerability { .. } => "osv_vulnerability",
+            RegistryError::ImmatureVersion { .. } => "immature_version",
             RegistryError::RegistrationDisabled => "registration_disabled",
             RegistryError::TooManyUsers { .. } => "too_many_users",
             RegistryError::TooManyRequests { .. } => "too_many_requests",
@@ -282,6 +283,7 @@ impl RegistryError {
             RegistryError::Forbidden { .. }
             | RegistryError::PublishRejected { .. }
             | RegistryError::OsvVulnerability { .. }
+            | RegistryError::ImmatureVersion { .. }
             | RegistryError::RegistrationDisabled
             | RegistryError::TooManyUsers { .. }
             | RegistryError::NotPackageMaintainer { .. }
