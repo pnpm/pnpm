@@ -351,10 +351,6 @@ fn wide(path: &OsStr) -> io::Result<Vec<u16>> {
 pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) -> io::Result<()> {
     use windows_sys::{
         Wdk::Storage::FileSystem::{
-            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
-            FILE_RENAME_INFORMATION,
-            FILE_RENAME_POSIX_SEMANTICS,
-            FILE_RENAME_REPLACE_IF_EXISTS,
             FileRenameInformationEx,
             NtSetInformationFile,
         },
@@ -365,34 +361,17 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
     };
     // `SetFileInformationByHandle` converts the name as a DOS path, which
     // rejects a name relative to `RootDirectory`. The native call takes it as is.
-    let name = child_name_units(name)?;
-    let bytes = size_of_val(name.as_slice());
-    let end_of_name = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName) + bytes;
-    let length = end_of_name.max(size_of::<FILE_RENAME_INFORMATION>());
-    // The native struct ends in a variable-length UTF-16 name. Use pointer-sized
-    // storage for the alignment of its directory handle.
-    let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
-    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+    let mut info = RenameInfo::new(parent, name)?;
     let mut status_block = IO_STATUS_BLOCK::default();
-    // SAFETY: storage has room and alignment for the header and the full name.
-    // Both handles, the status block, and the buffer live through this
+    // SAFETY: `info` holds a complete, aligned rename record of `info.length`
+    // bytes. Both handles, the status block, and the record live through this
     // synchronous call.
     let status = unsafe {
-        (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
-            | FILE_RENAME_POSIX_SEMANTICS
-            | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
-        (*info).RootDirectory = parent.as_raw_handle();
-        (*info).FileNameLength = bytes as u32;
-        std::ptr::copy_nonoverlapping(
-            name.as_ptr(),
-            (&raw mut (*info).FileName).cast(),
-            name.len(),
-        );
         NtSetInformationFile(
             replacement.as_raw_handle(),
             &raw mut status_block,
-            info.cast(),
-            length as u32,
+            info.as_mut_ptr().cast(),
+            info.length,
             FileRenameInformationEx,
         )
     };
@@ -402,6 +381,49 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
         return Err(io::Error::from_raw_os_error(code as i32));
     }
     Ok(())
+}
+
+/// A `FILE_RENAME_INFORMATION` record that replaces `name` beneath `parent`.
+/// The native struct ends in a variable-length UTF-16 name, so it lives in
+/// pointer-sized storage for the alignment of its directory handle.
+struct RenameInfo {
+    storage: Vec<usize>,
+    length: u32,
+}
+
+impl RenameInfo {
+    fn new(parent: &File, name: &Path) -> io::Result<Self> {
+        use windows_sys::Wdk::Storage::FileSystem::{
+            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
+            FILE_RENAME_INFORMATION,
+            FILE_RENAME_POSIX_SEMANTICS,
+            FILE_RENAME_REPLACE_IF_EXISTS,
+        };
+        let name = child_name_units(name)?;
+        let bytes = size_of_val(name.as_slice());
+        let end_of_name = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName) + bytes;
+        let length = end_of_name.max(size_of::<FILE_RENAME_INFORMATION>());
+        let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
+        let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+        // SAFETY: storage has room and alignment for the header and the full name.
+        unsafe {
+            (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
+                | FILE_RENAME_POSIX_SEMANTICS
+                | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
+            (*info).RootDirectory = parent.as_raw_handle();
+            (*info).FileNameLength = bytes as u32;
+            std::ptr::copy_nonoverlapping(
+                name.as_ptr(),
+                (&raw mut (*info).FileName).cast(),
+                name.len(),
+            );
+        }
+        Ok(Self { storage, length: length as u32 })
+    }
+
+    fn as_mut_ptr(&mut self) -> *mut usize {
+        self.storage.as_mut_ptr()
+    }
 }
 
 fn child_name_units(name: &Path) -> io::Result<Vec<u16>> {
