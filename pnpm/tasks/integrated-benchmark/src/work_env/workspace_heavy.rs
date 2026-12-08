@@ -115,14 +115,13 @@ pub(super) fn heavy_packument() -> Value {
 }
 
 /// The npm publish document of the heavy package. The server requires a
-/// tarball attachment per new version, so every version gets its own
-/// attachment file; they all carry the same archive, the one built from the
-/// pinned [`WORKSPACE_HEAVY_VERSION`]'s manifest, since the scenario never
-/// fetches tarballs.
+/// tarball attachment per new version and checks each archive's
+/// `package.json` version against its publication slot, so every attachment
+/// carries the archive built from that same version's manifest.
 fn heavy_publish_document() -> Value {
-    let archive = peer_heavy::tarball(&heavy_package_json());
     let attachments: Map<String, Value> = version_ids()
         .map(|version| {
+            let archive = version_archive(&version);
             let file = archive_file_for_version(&version);
             (
                 file,
@@ -144,15 +143,15 @@ fn heavy_publish_document() -> Value {
 }
 
 /// Every version's manifest, `dist` included, each pointing at its own
-/// attachment file.
+/// attachment file with the integrity of that file's own archive.
 fn version_manifests() -> Map<String, Value> {
-    let archive = peer_heavy::tarball(&heavy_package_json());
-    let integrity = ssri::IntegrityOpts::new()
-        .algorithm(ssri::Algorithm::Sha512)
-        .chain(&archive)
-        .result();
     version_ids()
         .map(|version| {
+            let archive = version_archive(&version);
+            let integrity = ssri::IntegrityOpts::new()
+                .algorithm(ssri::Algorithm::Sha512)
+                .chain(&archive)
+                .result();
             let dist = json!({
                 "tarball": format!(
                     "http://example.test/{WORKSPACE_HEAVY_PACKAGE}/-/{}",
@@ -187,12 +186,19 @@ fn archive_file_for_version(version: &str) -> String {
     format!("heavy-packument-{version}.tgz")
 }
 
-/// The `package.json` the heavy package's archive holds: the pinned version's
+/// The archive publishing `version`: built from that version's own manifest,
+/// since the registry rejects an archive whose `package.json` version does
+/// not match its publication slot.
+fn version_archive(version: &str) -> Vec<u8> {
+    peer_heavy::tarball(&heavy_package_json(version))
+}
+
+/// The `package.json` the heavy package's archive holds for `version`: its
 /// manifest without its `dist`.
-fn heavy_package_json() -> Value {
+fn heavy_package_json(version: &str) -> Value {
     peer_heavy::package_json(&json!({
         "name": WORKSPACE_HEAVY_PACKAGE,
-        "version": WORKSPACE_HEAVY_VERSION,
+        "version": version,
         "directories": { "lib": padding() },
     }))
 }
