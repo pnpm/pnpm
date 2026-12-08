@@ -164,7 +164,7 @@ fn check_settings_returns_drift_on_overrides_value_change() {
 
 fn check_overrides(recorded: &str, configured: &str) -> Result<(), StalenessReason> {
     let lockfile: Lockfile = serde_saphyr::from_str(&format!(
-        "lockfileVersion: '9.0'\noverrides:\n  foo: '{recorded}'\n"
+        "lockfileVersion: '9.0'\noverrides:\n  foo: '{recorded}'\n",
     ))
     .expect("parse lockfile with overrides");
     let config = std::collections::HashMap::from([("foo".to_string(), configured.to_string())]);
