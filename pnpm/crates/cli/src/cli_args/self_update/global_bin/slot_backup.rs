@@ -155,7 +155,7 @@ fn restore_symlink(link: &KeptLink) -> io::Result<()> {
     if fs::read_link(path).is_ok_and(|current| current == *target) {
         return Ok(());
     }
-    remove_if_exists(path)?;
+    remove_link(path)?;
     #[cfg(unix)]
     {
         let _ = file_type;
@@ -175,6 +175,19 @@ fn restore_symlink(link: &KeptLink) -> io::Result<()> {
         let _ = (file_type, target);
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
+}
+
+/// Remove the link at `path`, which Windows removes as a directory when it
+/// points at one.
+fn remove_link(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt as _;
+        if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink_dir()) {
+            return fs::remove_dir(path);
+        }
+    }
+    remove_if_exists(path)
 }
 
 fn remove_if_exists(path: &Path) -> io::Result<()> {

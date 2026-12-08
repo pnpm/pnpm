@@ -464,6 +464,29 @@ fn a_rollback_keeps_a_link_the_update_did_not_change() {
     assert_eq!(after.ino(), before.ino());
 }
 
+/// The relative target resolves from the bin directory only, not from the
+/// working directory of the test.
+#[cfg(windows)]
+#[test]
+fn a_rollback_restores_a_windows_directory_link_as_one() {
+    use std::os::windows::fs::FileTypeExt as _;
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(bin_dir.join("engine-dir")).unwrap();
+    fs::create_dir_all(bin_dir.join("other-dir")).unwrap();
+    std::os::windows::fs::symlink_dir("engine-dir", bin_dir.join("pnpm")).unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+    fs::remove_dir(bin_dir.join("pnpm")).unwrap();
+    std::os::windows::fs::symlink_dir("other-dir", bin_dir.join("pnpm")).unwrap();
+    kept.finish(Err(miette::miette!("link failed")))
+        .unwrap_err();
+
+    let restored = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
+    assert!(restored.file_type().is_symlink_dir());
+    assert_eq!(fs::read_link(bin_dir.join("pnpm")).unwrap(), Path::new("engine-dir"));
+}
+
 #[test]
 fn self_update_to_a_pnpm_that_cannot_serve_its_shims_replaces_them_with_bins() {
     let root = tempfile::tempdir().unwrap();
