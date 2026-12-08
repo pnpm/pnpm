@@ -52,6 +52,7 @@ crates = [
   "pnpm-strongly-connected-components",
   "pnpm-text-sanitize",
   "pnpm-text-section",
+  "pnpm-tile-path",
   "pnpm-time",
   "pnpm-time-arithmetic",
   "pnpm-transparency-log",
@@ -393,9 +394,10 @@ pnpm-rust-toolchain = 10
 pnpm-store-dir = 9
 pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
+pnpm-tile-path = 1
 pnpm-time = 1
 pnpm-tool-registry-resolver = 9
-pnpm-transparency-log = 1
+pnpm-transparency-log = 2
 pnpm-version-policy = 2
 pnpm-versioning = 5
 pnpm-wasm-host = 1

@@ -15,6 +15,7 @@ base64 = { workspace = true }
 derive_more = { workspace = true }
 ed25519-dalek = { workspace = true }
 pnpm-hash-tiles = { workspace = true }
+pnpm-tile-path = { workspace = true }
 signed_note = { workspace = true }
 tlog_tiles = { workspace = true }
 zeroize = { workspace = true }

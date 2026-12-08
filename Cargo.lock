@@ -7367,6 +7367,18 @@ name = "pnpm-text-section"
 version = "0.0.1"
 
 [[package]]
+name = "pnpm-tile-path"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pnpm-hash-tiles",
+ "pretty_assertions",
+ "split-first-char",
+ "tlog_tiles",
+]
+
+[[package]]
 name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
@@ -7432,6 +7444,7 @@ dependencies = [
  "derive_more",
  "ed25519-dalek 2.2.0",
  "pnpm-hash-tiles",
+ "pnpm-tile-path",
  "pretty_assertions",
  "serde",
  "serde_json",
