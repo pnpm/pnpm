@@ -330,7 +330,7 @@ async fn uncached_upstream_serves_fresh_snapshot_artifact_and_checksum_sidecar()
 
     cached_config.routing.upstreams
         .values_mut()
-        .for_each(|cfg| cfg.cache = false);
+        .for_each(|cfg| cfg.caching.tarballs = false);
     let uncached_app = router_with_auth(cached_config, AuthState::in_memory());
 
     let resp_sum2 = uncached_app
