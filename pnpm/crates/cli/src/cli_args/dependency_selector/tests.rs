@@ -2,6 +2,7 @@ use crate::cli_args::dependency_selector::{
     DependencyGroupSelector,
     DependencySelector,
     SplitSelector,
+    protect_dependency_delimiter,
     split_dependency_selector,
 };
 
@@ -67,4 +68,14 @@ fn an_invalid_dependency_part_is_rejected() {
     for raw in ["app>", ">eslint", "!app>eslint", "app>eslint@9", "app>a>b", "app>:peer"] {
         assert!(split_dependency_selector(raw).is_err(), "{raw} should be rejected");
     }
+}
+
+#[test]
+fn a_directory_with_a_delimiter_is_enclosed() {
+    assert_eq!(protect_dependency_delimiter("./packages/app"), "./packages/app");
+    assert_eq!(protect_dependency_delimiter("./packages/a>b"), "{./packages/a>b}");
+    assert_eq!(protect_dependency_delimiter("./packages/a>b..."), "{./packages/a>b}...");
+    assert_eq!(protect_dependency_delimiter("{./packages/a>b}"), "{./packages/a>b}");
+    let recorded = format!("{}>vale", protect_dependency_delimiter("./packages/a>b"));
+    assert_eq!(split(&recorded), selector("{./packages/a>b}", Some("vale"), None));
 }

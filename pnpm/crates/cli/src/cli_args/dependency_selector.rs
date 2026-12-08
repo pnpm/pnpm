@@ -93,6 +93,25 @@ pub(crate) fn split_dependency_selector(
     })
 }
 
+/// `project`, a project selector, with a directory that contains a `>`
+/// enclosed in `{...}`, so the `>` does not split a selector it starts.
+pub(crate) fn protect_dependency_delimiter(project: &str) -> String {
+    if dependency_delimiter(project).is_none() {
+        return project.to_string();
+    }
+    let leading = ["...^", "..."]
+        .into_iter()
+        .find(|modifier| project.starts_with(modifier))
+        .unwrap_or_default();
+    let rest = &project[leading.len()..];
+    let trailing = ["^...", "..."]
+        .into_iter()
+        .find(|modifier| rest.ends_with(modifier))
+        .unwrap_or_default();
+    let location = &rest[..rest.len() - trailing.len()];
+    format!("{leading}{{{location}}}{trailing}")
+}
+
 /// The byte offset of the first `>` that no `{...}` or `[...]` group
 /// encloses.
 fn dependency_delimiter(raw: &str) -> Option<usize> {

@@ -282,21 +282,20 @@ impl InstallArgs {
     /// [`pnpm_config::Config::dependency_filters`] selector narrows.
     fn check_dependency_filters(&self, config: &pnpm_config::Config) -> miette::Result<()> {
         let Some(selector) = config.dependency_selector() else { return Ok(()) };
-        let conflict = if self.lockfile.fix {
-            Some("--fix-lockfile")
-        } else if self.lockfile.only {
-            Some("--lockfile-only")
-        } else if !self.frozen_lockfile_flag().unwrap_or(true) {
-            Some("--no-frozen-lockfile")
-        } else if self.materialization.dry_run {
-            Some("--dry-run")
-        } else if !config.enable_modules_dir && !config.enable_global_virtual_store {
-            Some("enableModulesDir: false")
-        } else if config.pnpr_server.is_some() {
-            Some("a pnpr server")
-        } else {
-            None
-        };
+        let conflict = [
+            (self.lockfile.fix, "--fix-lockfile"),
+            (self.lockfile.only, "--lockfile-only"),
+            (!self.frozen_lockfile_flag().unwrap_or(true), "--no-frozen-lockfile"),
+            (self.materialization.dry_run, "--dry-run"),
+            (
+                !config.enable_modules_dir && !config.enable_global_virtual_store,
+                "enableModulesDir: false",
+            ),
+            (config.virtual_store_only, "virtualStoreOnly"),
+            (config.pnpr_server.is_some(), "a pnpr server"),
+        ]
+        .into_iter()
+        .find_map(|(conflicts, setting)| conflicts.then_some(setting));
         match conflict {
             Some(conflict) => {
                 Err(DependencySelectorConflict { selector: selector.to_string(), conflict }.into())

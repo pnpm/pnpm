@@ -23,7 +23,6 @@ pub(super) struct SelectMaterializedStateInputs<'a> {
     pub(super) is_inconsistent: bool,
 }
 pub(super) struct MaterializedState<'a> {
-    pub(super) wanted_lockfile: Option<&'a Lockfile>,
     pub(super) selected_current_lockfile: Option<Lockfile>,
     pub(super) current_lockfile: Option<Lockfile>,
     pub(super) project_manifests: Vec<(PathBuf, &'a PackageManifest)>,
@@ -57,12 +56,7 @@ pub(super) fn select_materialized_state<'a>(
         .cloned()
         .collect();
 
-    MaterializedState {
-        wanted_lockfile,
-        selected_current_lockfile,
-        current_lockfile,
-        project_manifests,
-    }
+    MaterializedState { selected_current_lockfile, current_lockfile, project_manifests }
 }
 pub(super) fn project_anchor_importers(
     inputs: &SelectMaterializedStateInputs<'_>,
@@ -220,5 +214,13 @@ pub(super) async fn package_map_engine_name(config: &Config, current: &Lockfile)
         .ok()
         .flatten(),
         None => None,
+    }
+}
+
+impl super::ApplyMaterializationInputs<'_, '_> {
+    /// The lockfile the fresh path resolved, or else the wanted lockfile the
+    /// install loaded, before any dependency selector narrowed it.
+    pub(super) fn wanted_lockfile(&self) -> Option<&Lockfile> {
+        self.materialized.fresh_lockfile.as_ref().or(self.resolution.loaded)
     }
 }

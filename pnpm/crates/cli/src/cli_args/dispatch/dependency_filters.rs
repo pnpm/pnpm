@@ -7,6 +7,7 @@ use super::{
 };
 use crate::cli_args::dependency_selector::{
     InvalidDependencySelector,
+    protect_dependency_delimiter,
     split_dependency_selector,
 };
 use pnpm_config::DependencyFilter;
@@ -59,8 +60,11 @@ pub(super) fn project_parts(
         match dependency_filters.as_deref_mut() {
             Some(dependency_filters) => {
                 let dependency_part = &selector[split.project.len()..];
-                let project =
-                    rebase_project_selector(split.project, base.prefix, base.workspace_root);
+                let project = protect_dependency_delimiter(&rebase_project_selector(
+                    split.project,
+                    base.prefix,
+                    base.workspace_root,
+                ));
                 dependency_filters.push(DependencyFilter {
                     selector: selector.clone(),
                     from_workspace_root: format!("{project}{dependency_part}"),

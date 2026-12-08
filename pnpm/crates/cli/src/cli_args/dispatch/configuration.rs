@@ -257,6 +257,12 @@ pub(super) fn apply_project_selectors(
     cfg.dependency_filters.clear();
     cfg.filter = project_parts(selectors.filter, Some(&mut cfg.dependency_filters), &base)?;
     cfg.filter_prod = project_parts(selectors.filter_prod, None, &base)?;
+    if let (Some(selector), Some(_)) = (cfg.dependency_selector(), cfg.filter_prod.first()) {
+        return Err(InvalidDependencySelector {
+            selector: selector.to_string(),
+            reason: "it cannot be combined with --filter-prod",
+        });
+    }
     cfg.filter_order = selectors.filter_order.to_vec();
     if selectors.recursive_from_command_line || selectors.no_recursive_from_command_line {
         cfg.cli_settings.insert("recursive".to_string());

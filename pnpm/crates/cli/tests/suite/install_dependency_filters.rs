@@ -366,3 +366,44 @@ fn the_workspace_state_records_every_selector_of_the_install() {
     assert_links(&app, &[NO_DEPS], &[]);
     assert_links(&fixture.workspace, &[HELLO, PARENT], &[]);
 }
+
+#[test]
+fn does_not_link_a_local_dependency_the_selector_leaves_out() {
+    let fixture = WorkspaceFixture::new();
+    let local = fixture.workspace.join("local");
+    write_project_manifest(&local, "local", ManifestDeps::default());
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps { prod: &[(HELLO, "1.0.0"), ("local", "link:./local")], ..Default::default() },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+
+    assert_links(&fixture.workspace, &[HELLO], &["local"]);
+}
+
+#[test]
+fn filter_prod_rejects_being_combined_with_a_dependency_selector() {
+    let (fixture, _) = locked_workspace();
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", &format!(".>{HELLO}"), "--filter-prod", "app", "install"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_INVALID_DEPENDENCY_SELECTOR");
+}
+
+#[test]
+fn virtual_store_only_rejects_a_dependency_selector() {
+    let (fixture, _) = locked_workspace();
+    fixture.append_workspace_yaml("virtualStoreOnly: true\n");
+
+    let output =
+        fixture.command_at(&fixture.workspace, ["--filter", &format!(".>{HELLO}"), "install"]);
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT");
+}
