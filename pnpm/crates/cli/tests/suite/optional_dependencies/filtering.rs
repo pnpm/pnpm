@@ -262,12 +262,20 @@ fn a_lockfile_that_records_ignored_optional_dependencies_is_outdated() {
         &workspace,
         &serde_json::json!({ "dependencies": { "@pnpm.e2e/pkg-with-good-optional": "1.0.0" } }),
     );
+    // Resolve without the optional dependency, as the old setting did, then
+    // record the list in place of the override that left it out.
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    append_workspace_yaml_key(&workspace, "overrides", "\n  'is-positive:optional': '-'");
     pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
+    fs::write(&yaml_path, yaml).expect("drop the override");
     let lockfile_path = workspace.join(Lockfile::FILE_NAME);
     let mut lockfile = read_wanted_lockfile(&workspace);
+    assert!(!locks_is_positive(&lockfile), "the optional dependency was left out");
+    lockfile.overrides = None;
     lockfile.ignored_optional_dependencies = Some(vec!["is-positive".to_string()]);
     lockfile
         .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
@@ -288,9 +296,26 @@ fn a_lockfile_that_records_ignored_optional_dependencies_is_outdated() {
         .success();
     let lockfile = read_wanted_lockfile(&workspace);
     assert_eq!(lockfile.ignored_optional_dependencies, None);
-    let text = fs::read_to_string(&lockfile_path).unwrap();
-    assert!(text.contains("is-positive"), "the optional dependency is back:\n{text}");
+    assert!(locks_is_positive(&lockfile), "the optional dependency is back");
+    assert!(
+        workspace
+            .join(
+                "node_modules/.pnpm/@pnpm.e2e+pkg-with-good-optional@1.0.0/node_modules/is-positive"
+            )
+            .exists(),
+        "the optional dependency is installed again",
+    );
     drop((root, npmrc_info));
+}
+
+fn locks_is_positive(lockfile: &Lockfile) -> bool {
+    lockfile.packages
+        .as_ref()
+        .is_some_and(|packages| {
+            packages
+                .keys()
+                .any(|key| key.to_string().starts_with("is-positive@"))
+        })
 }
 
 /// A package that is both a required dependency of the root and an optional

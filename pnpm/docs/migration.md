@@ -56,7 +56,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `catalogPrune`, `cleanupUnusedCatalogs` | [`unused: prune`](./settings/other.md#catalogentries-and-catalogunused) in each catalog to prune, with the catalog's packages under `entries`. If the setting was `false`, or the file also sets `catalog.unused`, remove it. |
 | `dedupePeers` | None. Delete it. A frozen install fails on a lockfile resolved with `dedupePeers: true`. Run `pnpm install` to resolve it again. |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
-| `ignoredOptionalDependencies` | [`overrides`](./settings/dependency-resolution.md#dependency-type-selectors) with `"<name>:optional": "-"` for each entry. A frozen install fails on a lockfile that still records the setting. Run `pnpm install` to resolve it again. |
+| `ignoredOptionalDependencies` | [`overrides`](./settings/dependency-resolution.md#dependency-type-selectors) with `"<name>:optional": "-"` for each name or glob. An override has no `!` exception, so replace a `!` entry by listing the packages its glob should still remove. A frozen install fails on a lockfile that still records the setting. Run `pnpm install` to resolve it again. |
 | `namedRegistries` | [`prefix`](./registries.md#prefix) in the registry's `registries` entry, as a list if several prefixes name one registry |
 | `nodeExperimentalPackageMap` | [`nodePackageMap.mode`](./settings/node-modules.md#nodepackagemapmode): `load` for `true`, `off` for `false`. The `--node-experimental-package-map` flag is removed too. |
 | `nodePackageMapType` | [`nodePackageMap.type`](./settings/node-modules.md#nodepackagemaptype) |
