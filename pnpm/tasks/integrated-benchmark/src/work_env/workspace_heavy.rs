@@ -31,15 +31,12 @@ use std::{
 
 const PUBLISHED_AT: &str = "2020-01-01T00:00:00.000Z";
 
-// The workspace-heavy fixture: this many projects each resolving one shared
-// registry package whose packument is tens of MB (the shape of
-// pnpm/pnpm#13077, where concurrent importers each re-serialized it and
-// exhausted the heap).
+// This many projects, each resolving the one shared heavy packument.
 pub(super) const WORKSPACE_HEAVY_PACKAGE: &str = "@pnpmtest/heavy-packument";
 pub(super) const WORKSPACE_HEAVY_VERSION: &str = "1.0.0";
 pub(super) const WORKSPACE_HEAVY_PROJECT_COUNT: usize = 25;
-// 20,000 versions with a ~1.4 KB padded description each land the packument
-// at ~33 MB, like the ~31 MB packument of a popular package.
+// 20,000 versions with a ~1.4 KB padded `directories` entry each land the
+// packument at ~33 MB, like the ~31 MB packument of a popular package.
 pub(super) const WORKSPACE_HEAVY_VERSION_COUNT: usize = 20_000;
 pub(super) const WORKSPACE_HEAVY_PADDING_BYTES: usize = 1_400;
 
@@ -163,7 +160,10 @@ fn version_manifests() -> Map<String, Value> {
             let manifest = json!({
                 "name": WORKSPACE_HEAVY_PACKAGE,
                 "version": version,
-                "description": padding(),
+                // `description` is stripped from the abbreviated install
+                // metadata the client requests, so the padding lives in
+                // `directories`, which survives abbreviation verbatim.
+                "directories": { "lib": padding() },
                 "dist": dist,
             });
             (version, manifest)
@@ -177,7 +177,7 @@ fn heavy_package_json() -> Value {
     peer_heavy::package_json(&json!({
         "name": WORKSPACE_HEAVY_PACKAGE,
         "version": WORKSPACE_HEAVY_VERSION,
-        "description": padding(),
+        "directories": { "lib": padding() },
     }))
 }
 
