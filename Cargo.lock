@@ -6191,6 +6191,7 @@ dependencies = [
  "pnpm-tool-protocol",
  "pretty_assertions",
  "rayon",
+ "rustc-hash 2.1.4",
  "serde",
  "serde-saphyr",
  "serde_json",

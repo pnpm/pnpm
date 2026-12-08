@@ -246,6 +246,12 @@ fn parse_optional<Section: DeserializeOwned>(
     if text.is_empty() {
         return Some(None);
     }
+    // The fast path covers the lockfile emitter's regular block style;
+    // anything else falls back to serde_saphyr, which also reports the
+    // error for malformed input.
+    if let Some(section) = crate::fast_yaml::from_str::<Section>(text) {
+        return Some(Some(section));
+    }
     serde_saphyr::from_str_with_options(text, options(text.len())).ok().map(Some)
 }
 

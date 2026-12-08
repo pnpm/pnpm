@@ -48,6 +48,7 @@ pub use yaml_documents::*;
 mod catalog_snapshots;
 mod comver;
 mod env_lockfile;
+mod fast_yaml;
 mod filter_by_importers;
 mod freshness;
 mod git_branch_lockfile;

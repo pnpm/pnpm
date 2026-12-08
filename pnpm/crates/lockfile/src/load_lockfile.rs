@@ -56,7 +56,7 @@ const DEFAULT_YAML_MAX_READER_INPUT_BYTES: usize = 256 * 1024 * 1024;
 // Not raised to the document's length: the scanner buffers tokens while a
 // key in a flow collection is pending, so a malformed flow collection would
 // buffer them to the end of the document.
-const YAML_SIMPLE_KEY_MAX_LOOKAHEAD: usize = 1024 * 1024;
+pub(crate) const YAML_SIMPLE_KEY_MAX_LOOKAHEAD: usize = 1024 * 1024;
 
 /// The parsing budgets for a lockfile document of `document_len` bytes.
 ///
