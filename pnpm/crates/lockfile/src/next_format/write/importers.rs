@@ -57,7 +57,8 @@ pub(super) fn next_importer(
 fn meta_flag(recorded: Option<&serde_json::Value>, alias: &PkgName, flag: &str) -> bool {
     recorded
         .and_then(|recorded| recorded.get(alias.to_string()))
-        .is_some_and(|entry| entry.get(flag).is_some())
+        .and_then(|entry| entry.get(flag))
+        .is_some()
 }
 
 fn next_dep(
