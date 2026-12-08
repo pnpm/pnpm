@@ -201,8 +201,8 @@ pub(crate) fn hand_over_to_pnpm(command: Command, held: Vec<PrivateInstall>) -> 
 }
 
 #[cfg(windows)]
-fn leave_interrupts_to_a_native_program(mut command: Command) -> Command {
-    if Path::new(command.as_std_mut().get_program())
+fn leave_interrupts_to_a_native_program(command: Command) -> Command {
+    if Path::new(command.get_program())
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
     {
@@ -225,6 +225,9 @@ fn hand_over(mut command: Command, held: Vec<PrivateInstall>) -> std::io::Error 
     if held.is_empty() {
         return command.exec();
     }
+    // A shim hands over before the CLI arms the cleanup that ties what pnpm
+    // starts to its lifetime.
+    pnpm_executor::arm_process_tree_cleanup();
     match pnpm_executor::spawn_child(&mut command, None).and_then(|mut child| child.wait()) {
         Ok(status) => {
             drop(held);

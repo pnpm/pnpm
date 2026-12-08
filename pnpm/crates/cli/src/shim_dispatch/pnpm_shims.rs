@@ -10,6 +10,7 @@
 use super::{
     ShimInvocation,
     ShimTarget,
+    identity::provider_of_target,
     native_shim::{
         install_native_shim_from,
         native_shim_target as read_native_shim_target,
@@ -101,31 +102,55 @@ fn has_executable_magic(magic: [u8; 4]) -> bool {
     magic == *b"\x7fELF" || magic.starts_with(b"MZ") || MACH_O.contains(&magic)
 }
 
-/// Remove pnpm's own shims, for an installed pnpm that cannot serve them. A
-/// shim of another package under one of those names stays.
+/// Remove pnpm's own shims, with their `.cmd` siblings, for an installed
+/// pnpm that cannot serve them. A shim of another package under one of those
+/// names stays.
 pub(crate) fn remove_pnpm_shims(bin_dir: &Path) -> io::Result<()> {
     for name in PNPM_SHIM_NAMES {
         if read_native_shim_target(bin_dir, name)?.as_ref().is_some_and(targets_pnpm) {
             remove_native_shim(bin_dir, name)?;
+            if cfg!(windows) {
+                remove_if_exists(&bin_dir.join(format!("{name}.cmd")))?;
+            }
         }
     }
     Ok(())
 }
 
-/// Whether `target` is a pnpm executable, which only pnpm's own shims record.
+/// Whether the slot `name` in `bin_dir` is free for pnpm's own shim: empty,
+/// or not a shim of another package. A sidecar that cannot be read counts as
+/// free, so pnpm can repair its own shim.
+pub(crate) fn pnpm_may_take_slot(bin_dir: &Path, name: &str) -> bool {
+    read_native_shim_target(bin_dir, name)
+        .map_or(true, |target| target.as_ref().is_none_or(targets_pnpm))
+}
+
+/// Whether `target` is an executable of the pnpm package, which only pnpm's
+/// own shims record. An executable the package has gone from counts by its
+/// file name.
 fn targets_pnpm(target: &ShimTarget) -> bool {
     let ShimTarget::Installed(engine) = target else {
         return false;
     };
-    engine
-        .file_stem()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case("pnpm"))
+    match provider_of_target(engine) {
+        Some(provider) => provider.name == "pnpm",
+        None => engine
+            .file_stem()
+            .is_some_and(|stem| stem.eq_ignore_ascii_case("pnpm")),
+    }
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }
 
 /// The pnpm executable behind the shim `name`, when it is one of pnpm's
-/// own. The target has to be a native pnpm executable, so a global package
-/// that provides a `pn` command, or a script named `pnpm`, keeps its
-/// ordinary dispatch.
+/// own. The target has to be a native executable of the pnpm package,
+/// whatever its file name, so a global package that provides a `pn`
+/// command, or a script of the pnpm package, keeps its ordinary dispatch.
 pub(super) fn pnpm_shim_engine<'target>(
     name: &str,
     target: &'target ShimTarget,
@@ -133,8 +158,10 @@ pub(super) fn pnpm_shim_engine<'target>(
     let ShimTarget::Installed(engine) = target else {
         return None;
     };
-    (PNPM_SHIM_NAMES.contains(&name) && targets_pnpm(target) && is_native_executable(engine))
-        .then_some(engine.as_path())
+    (PNPM_SHIM_NAMES.contains(&name)
+        && is_native_executable(engine)
+        && provider_of_target(engine).is_some_and(|provider| provider.name == "pnpm"))
+    .then_some(engine.as_path())
 }
 
 /// Hand the command line to the installed pnpm, as `pnpm dlx` for the

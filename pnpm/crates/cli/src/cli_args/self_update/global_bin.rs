@@ -46,14 +46,16 @@ pub(super) fn link_into_global_bin(
     let global_pkg_dir = config.global_pkg_dir.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let _global_bin_lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(&global_bin)?;
 
+    // A shim of another package under one of pnpm's names stays as it is.
+    let pnpm_slots: Vec<&str> = crate::shim_dispatch::PNPM_SHIM_NAMES
+        .into_iter()
+        .filter(|name| crate::shim_dispatch::pnpm_may_take_slot(&global_bin, name))
+        .collect();
     // The update may run from one of these, as a shim waiting for the engine.
-    let retired = if cfg!(windows) {
-        retire_executables(&global_bin, &crate::shim_dispatch::PNPM_SHIM_NAMES)?
-    } else {
-        Vec::new()
-    };
+    let retired =
+        if cfg!(windows) { retire_executables(&global_bin, &pnpm_slots)? } else { Vec::new() };
     let linked = refresh_global_shims(&global_bin, installed, version)
-        .and_then(|()| link_pnpm_commands(installed, &global_bin, version));
+        .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots));
     finish_retirement(retired, linked)?;
 
     let aliases = vec![installed.package_name.to_string()];
@@ -118,6 +120,7 @@ fn link_pnpm_commands(
     installed: &install_pnpm::InstallPnpmResult,
     global_bin: &Path,
     version: &str,
+    pnpm_slots: &[&str],
 ) -> miette::Result<()> {
     if serves_pnpm_shims(version) {
         let executable =
@@ -125,7 +128,7 @@ fn link_pnpm_commands(
         return crate::shim_dispatch::link_pnpm_shims(
             global_bin,
             &executable,
-            crate::shim_dispatch::PNPM_SHIM_NAMES,
+            pnpm_slots.iter().copied(),
         )
         .into_diagnostic()
         .wrap_err("link the pnpm shims");

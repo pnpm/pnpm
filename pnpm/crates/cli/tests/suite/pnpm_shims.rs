@@ -38,13 +38,13 @@ fn isolated(shim: &Path, root: &TempDir) -> Command {
         .with_env("XDG_CONFIG_HOME", root.path().join("config"))
 }
 
-/// A copy of the pnpm under test, as the installed pnpm the shims run.
+/// A copy of the pnpm under test in a `pnpm` package, as the installed pnpm
+/// the shims run.
 fn installed_pnpm(root: &TempDir) -> PathBuf {
-    let engine = root
-        .path()
-        .join("engine")
-        .join(format!("pnpm{EXE_SUFFIX}"));
-    fs::create_dir_all(engine.parent().unwrap()).unwrap();
+    let package_dir = root.path().join("engine");
+    fs::create_dir_all(&package_dir).unwrap();
+    fs::write(package_dir.join("package.json"), r#"{"name":"pnpm"}"#).unwrap();
+    let engine = package_dir.join(format!("pnpm{EXE_SUFFIX}"));
     fs::copy(assert_cmd::cargo::cargo_bin("pnpm"), &engine).unwrap();
     engine
 }

@@ -41,6 +41,7 @@ pub(crate) use pnpm_shims::{
     PNPM_SHIM_NAMES,
     is_native_executable,
     link_pnpm_shims,
+    pnpm_may_take_slot,
     remove_pnpm_shims,
 };
 pub(crate) use run_program::hand_over_to_pnpm;

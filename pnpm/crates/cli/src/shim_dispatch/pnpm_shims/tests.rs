@@ -1,6 +1,7 @@
 use super::{
     ShimTarget,
     cmd_shim,
+    pnpm_may_take_slot,
     pnpm_shim_engine,
     remove_pnpm_shims,
 };
@@ -8,7 +9,13 @@ use pnpm_cmd_shim::{
     read_native_shim_target,
     write_native_shim_target,
 };
-use std::fs;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 #[test]
 fn the_cmd_sibling_ends_its_batch_and_runs_pnpx_as_dlx() {
@@ -63,19 +70,48 @@ fn removing_the_pnpm_shims_keeps_a_shim_of_another_package() {
     );
 }
 
-#[test]
-fn only_a_native_pnpm_takes_the_pnpm_shim_shortcut() {
-    let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("script").join("pnpm");
-    fs::create_dir_all(script.parent().unwrap()).unwrap();
-    fs::write(&script, "#!/bin/sh\n").unwrap();
-    let native = dir.path().join("native").join("pnpm");
-    fs::create_dir_all(native.parent().unwrap()).unwrap();
-    fs::write(&native, b"\x7fELF and the rest").unwrap();
+/// A package directory holding `executable` with `contents`, under the
+/// package name `package`.
+fn package_with(dir: &Path, package: &str, executable: &str, contents: &[u8]) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join("package.json"), format!(r#"{{"name":"{package}"}}"#)).unwrap();
+    let executable = dir.join(executable);
+    fs::write(&executable, contents).unwrap();
+    executable
+}
 
-    let script_target = ShimTarget::Installed(script);
+#[test]
+fn only_a_native_executable_of_pnpm_takes_the_pnpm_shim_shortcut() {
+    let dir = tempfile::tempdir().unwrap();
+    let native = package_with(&dir.path().join("native"), "pnpm", "pnpm", b"\x7fELF and the rest");
+    let renamed = package_with(
+        &dir.path().join("renamed"),
+        "pnpm",
+        "pnpm-linux-x64",
+        b"\x7fELF and the rest",
+    );
+    let script = package_with(&dir.path().join("script"), "pnpm", "pnpm", b"#!/bin/sh\n");
+    let foreign = package_with(&dir.path().join("foreign"), "pn", "pn", b"\x7fELF and the rest");
+
     let native_target = ShimTarget::Installed(native.clone());
-    assert_eq!(pnpm_shim_engine("pnpm", &script_target), None);
+    let renamed_target = ShimTarget::Installed(renamed.clone());
     assert_eq!(pnpm_shim_engine("pnx", &native_target), Some(native.as_path()));
+    assert_eq!(pnpm_shim_engine("pnx", &renamed_target), Some(renamed.as_path()));
     assert_eq!(pnpm_shim_engine("tsc", &native_target), None);
+    assert_eq!(pnpm_shim_engine("pnpm", &ShimTarget::Installed(script)), None);
+    assert_eq!(pnpm_shim_engine("pn", &ShimTarget::Installed(foreign)), None);
+}
+
+#[test]
+fn pnpm_takes_only_slots_that_are_free_or_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin_dir = dir.path().join("bin");
+    let engine = package_with(&dir.path().join("engine"), "pnpm", "pnpm", b"\x7fELF");
+    let other = package_with(&dir.path().join("other"), "pn", "cli.js", b"");
+    write_native_shim_target(&bin_dir, "pnpm", &ShimTarget::Installed(engine)).unwrap();
+    write_native_shim_target(&bin_dir, "pn", &ShimTarget::Installed(other)).unwrap();
+
+    assert!(pnpm_may_take_slot(&bin_dir, "pnpm"));
+    assert!(!pnpm_may_take_slot(&bin_dir, "pn"));
+    assert!(pnpm_may_take_slot(&bin_dir, "pnx"));
 }
