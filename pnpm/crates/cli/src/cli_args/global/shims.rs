@@ -66,13 +66,13 @@ pub(super) fn link_global_bins(
     let newly_enabled = record_package_manager_shims(config, names)?;
 
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
-    let (pnpm_bins, pkgs) = link_pnpm_cli(pkgs, global_bin_dir, bins_to_skip)?;
+    let pnpm_bins = link_pnpm_cli(pkgs, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
         .union(&pnpm_bins)
         .cloned()
         .collect();
     let (tool_bins, packages) =
-        link_registry_tool_commands(&pkgs, dependencies, global_bin_dir, bins_to_skip)?;
+        link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
         .union(&tool_bins)
         .cloned()
@@ -107,21 +107,19 @@ pub(super) fn link_global_bins(
 }
 
 /// Link pnpm's own commands as shims of the pnpm executable that `pnpm
-/// setup` installs. Returns the names linked, and the other packages of
-/// `pkgs`. A command gets a shim when the package declares it and it wins the
-/// bin selection. A package named `pnpm` whose `pnpm` bin is a script links
-/// its bins like any other.
+/// setup` installs, and return the names linked, for the rest of the bin
+/// selection to leave alone. A command gets a shim when the package declares
+/// it and it wins the bin selection. A package named `pnpm` whose `pnpm` bin
+/// is a script gets none.
 fn link_pnpm_cli(
     pkgs: &[PackageBinSource],
     global_bin_dir: &Path,
     bins_to_skip: &HashSet<String>,
-) -> miette::Result<(HashSet<String>, Vec<PackageBinSource>)> {
+) -> miette::Result<HashSet<String>> {
     let chosen = choose_bins::<CmdShimHost>(pkgs, bins_to_skip);
     let mut linked = HashSet::new();
-    let mut others = Vec::with_capacity(pkgs.len());
     for pkg in pkgs {
         let Some(executable) = pnpm_cli_executable(pkg) else {
-            others.push(pkg.clone());
             continue;
         };
         let names: Vec<&str> = chosen
@@ -136,7 +134,7 @@ fn link_pnpm_cli(
             .wrap_err("link the pnpm shims")?;
         linked.extend(names.into_iter().map(str::to_string));
     }
-    Ok((linked, others))
+    Ok(linked)
 }
 
 /// The native executable behind the `pnpm` bin of `pkg`, when `pkg` is the

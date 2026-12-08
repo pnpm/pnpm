@@ -176,6 +176,41 @@ fn node_executable() -> &'static std::path::Path {
     })
 }
 
+/// `pacquet` launched through pnpm's own `pnpm` shim, as `pnpm setup`
+/// installs it: the shim in a bin directory of its own, with the installed
+/// pnpm, a `pnpm` package under `root`, recorded as its target.
+fn through_pnpm_shim(pacquet: &Command, root: &Path) -> Command {
+    let package_dir = root.join("installed-pnpm");
+    let bin_dir = root.join("global-bin");
+    fs::create_dir_all(&package_dir).expect("create the installed pnpm package");
+    fs::create_dir_all(&bin_dir).expect("create the global bin dir");
+    fs::write(package_dir.join("package.json"), r#"{"name":"pnpm"}"#)
+        .expect("write the installed pnpm manifest");
+    let file_name = format!("pnpm{}", std::env::consts::EXE_SUFFIX);
+    let engine = package_dir.join(&file_name);
+    let shim = bin_dir.join(&file_name);
+    for copy in [&engine, &shim] {
+        fs::copy(pacquet.get_program(), copy).expect("copy the pnpm executable");
+    }
+    pnpm_cmd_shim::write_native_shim_target(
+        &bin_dir,
+        "pnpm",
+        &pnpm_cmd_shim::ShimTarget::Installed(engine),
+    )
+    .expect("record the shim target");
+    let mut command = Command::new(shim).with_args(pacquet.get_args());
+    if let Some(dir) = pacquet.get_current_dir() {
+        command = command.with_current_dir(dir);
+    }
+    for (name, value) in pacquet.get_envs() {
+        command = match value {
+            Some(value) => command.with_env(name, value),
+            None => command.without_env(name),
+        };
+    }
+    command
+}
+
 /// Launch `pacquet` the way `nr` from `@antfu/ni` does: as a direct child of
 /// Node without a shell, which places it in libuv's Job Object. `on_close` is
 /// the JavaScript run with pacquet's exit `code` once it exits.

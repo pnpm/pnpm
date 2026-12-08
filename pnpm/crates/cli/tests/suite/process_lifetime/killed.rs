@@ -5,7 +5,10 @@
 //! group.
 #![cfg(windows)]
 
-use super::node_launching_pacquet;
+use super::{
+    node_launching_pacquet,
+    through_pnpm_shim,
+};
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::{
@@ -156,6 +159,37 @@ fn exec_ends_a_detached_process_when_the_node_launching_pnpm_is_killed() {
     let connection = accept_detached_connection(&listener, &mut node_process);
     node_process.kill().expect("kill node");
     let _ = node_process.wait();
+    assert_connection_closes(connection);
+
+    drop(root);
+}
+
+/// Killing pnpm's own `pnpm` shim ends the installed pnpm it handed the
+/// command to, and with it the command's tree, as killing pnpm itself does.
+#[test]
+fn exec_ends_a_detached_process_when_the_pnpm_shim_is_killed() {
+    use std::net::TcpListener;
+
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let ready_path = workspace.join("detached-ready.txt");
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("listen for detached child");
+    listener.set_nonblocking(true).expect("set listener nonblocking");
+    let port = listener
+        .local_addr()
+        .expect("read listener address")
+        .port();
+    let pacquet = pacquet
+        .with_arg("exec")
+        .with_arg(super::node_executable())
+        .with_arg("-e")
+        .with_arg(make_connected_detached_node_script(&ready_path, port));
+
+    let mut shim_process =
+        through_pnpm_shim(&pacquet, root.path()).spawn().expect("spawn the pnpm shim");
+
+    let connection = accept_detached_connection(&listener, &mut shim_process);
+    shim_process.kill().expect("kill the pnpm shim");
+    let _ = shim_process.wait();
     assert_connection_closes(connection);
 
     drop(root);

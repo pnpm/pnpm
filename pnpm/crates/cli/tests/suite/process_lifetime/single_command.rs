@@ -31,6 +31,8 @@ enum Launch {
     /// `pnpm exec`, with pnpm launched by Node.
     #[cfg(windows)]
     ExecFromNode,
+    /// `pnpm exec`, through pnpm's own `pnpm` shim.
+    ExecThroughShim,
 }
 
 const LEFTOVERS: [Leftover; 2] = [Leftover::Detached, Leftover::Attached];
@@ -80,6 +82,10 @@ impl Launch {
                     .chain(args.iter().map(String::as_str))
                     .collect();
                 super::node_launching_pacquet(&pacquet, &args, "process.exit(code)")
+            }
+            Self::ExecThroughShim => {
+                let root = dir.parent().expect("the workspace has a parent directory");
+                super::through_pnpm_shim(&Self::Exec.command(pacquet, dir, args), root)
             }
         }
     }
@@ -175,4 +181,14 @@ fn leftovers_outlive_a_successful_exec_when_node_launches_pnpm() {
 #[test]
 fn leftovers_outlive_a_failed_exec_when_node_launches_pnpm() {
     assert_survive_as_without_pnpm(Launch::ExecFromNode, 1);
+}
+
+#[test]
+fn leftovers_outlive_a_successful_exec_through_the_pnpm_shim() {
+    assert_survive_as_without_pnpm(Launch::ExecThroughShim, 0);
+}
+
+#[test]
+fn leftovers_outlive_a_failed_exec_through_the_pnpm_shim() {
+    assert_survive_as_without_pnpm(Launch::ExecThroughShim, 1);
 }
