@@ -64,6 +64,7 @@ use super::{
     Action,
     AppState,
     AuthedCaller,
+    Credential,
     Identity,
     JsonObject,
     RegistrySource,
@@ -225,11 +226,20 @@ pub(super) async fn reject_staged(
 pub(super) async fn approve_staged(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
+    credential: Option<axum::Extension<Credential>>,
     TargetRegistry(registry): TargetRegistry,
     Path(path): Path<StageIdPath>,
     body: axum::body::Bytes,
 ) -> Response {
-    serve_staged_approve(&state, &identity, registry.as_deref(), &path.id, &body).await
+    serve_staged_approve(
+        &state,
+        &identity,
+        credential.as_deref(),
+        registry.as_deref(),
+        &path.id,
+        &body,
+    )
+    .await
 }
 
 pub(super) async fn get_staged_tarball(

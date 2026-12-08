@@ -54,7 +54,7 @@ async fn legacy_name_retries_return_the_recorded_outcome() {
             Some(_) => document.clone(),
             None => json!({ "packages": [document] }),
         };
-        let request = publication_request(&identity, &body, None, None, target);
+        let request = publication_request(&identity, None, &body, None, None, target);
         let committed = state.inner.storage
             .sql_database()
             .commit_publication(
@@ -75,11 +75,12 @@ async fn legacy_name_retries_return_the_recorded_outcome() {
             .unwrap();
         let bytes = Bytes::from(serde_json::to_vec(&body).unwrap());
         let response = match target {
-            Some(_) => publish_package(&state, &identity, None, "Upper", bytes).await,
+            Some(_) => publish_package(&state, &identity, None, None, "Upper", bytes).await,
             None => {
                 serve_ecosystem_publish(
                     State(state),
                     AuthedCaller(identity),
+                    None,
                     None,
                     HeaderMap::new(),
                     bytes,

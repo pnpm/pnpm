@@ -203,18 +203,33 @@ async fn a_record_is_proven_by_its_evidence() {
         let index = evidence["inclusion"]["index"].as_u64().unwrap();
         verify_inclusion(&proof, &tree_head, index, &entry).unwrap();
         let statements = evidence["statements"].as_array().unwrap();
-        assert_eq!(statements.len(), 1);
-        let envelope: Envelope = serde_json::from_value(statements[0].clone()).unwrap();
+        assert_eq!(statements.len(), 2);
         let keys = KeySet::new(vec![statement_signer().verifier_key().clone()], 1).unwrap();
         let stored = StoredRecord::parse(record.clone()).unwrap();
+        let acceptance: Envelope = serde_json::from_value(statements[0].clone()).unwrap();
         let statement =
-            verify_statement(&envelope, &keys, &stored, PredicateType::Acceptance).unwrap();
+            verify_statement(&acceptance, &keys, &stored, PredicateType::Acceptance).unwrap();
         assert_eq!(statement.predicate["interpretation"], "npm-install-manifest/1");
-        signed.push(envelope);
+        // The publish went through with a user token, so the publication
+        // statement says so, beside the introducing publication's fields.
+        let publication: Envelope = serde_json::from_value(statements[1].clone()).unwrap();
+        let statement =
+            verify_statement(&publication, &keys, &stored, PredicateType::Publication).unwrap();
+        assert_eq!(statement.predicate["principalKind"], "user-token");
+        assert_eq!(statement.predicate["staged"], false);
+        assert!(statement.predicate.get("workload").is_none());
+        assert!(statement.predicate.get("approver").is_none());
+        // The introducing publication's fields are flattened into the predicate.
+        assert!(statement.predicate["publisher"].is_string());
+        assert!(statement.predicate["id"].is_u64());
+        assert!(statement.predicate["committedAt"].is_string());
+        assert!(statement.predicate["members"].is_array());
+        signed.push((acceptance, publication));
     }
     // A statement is signed again on every read, and the same key signs the
     // same envelope.
-    assert_eq!(signed[0], signed[1]);
+    assert_eq!(signed[0].0, signed[1].0);
+    assert_eq!(signed[0].1, signed[1].1);
     for missing in [
         "/npm/@acme%2Fwidget/1.0.0+r1/evidence",
         "/npm/@acme%2Fwidget/2.0.0+r0/evidence",
@@ -242,6 +257,83 @@ async fn a_record_is_proven_by_its_evidence() {
     assert_eq!(
         capabilities["pnpr"]["protocols"]["records"]["manifestProfiles"],
         serde_json::json!(["npm-install-manifest/1"]),
+    );
+}
+
+/// A publication recorded before the evidence columns existed signs no
+/// publication statement: its evidence carries the acceptance statement alone.
+#[tokio::test]
+async fn a_legacy_publication_gets_no_publication_statement() {
+    let (tmp, app, token) = setup(Vec::new()).await;
+    publish(&app, &token, "@acme/widget", "1.0.0").await;
+    // Roll the publication back to its pre-step-5 shape: NULL evidence.
+    let database = rusqlite::Connection::open(tmp.path().join("metadata.sqlite")).unwrap();
+    database
+        .execute(
+            "UPDATE publications SET principal_kind = NULL, workload = NULL, staged = NULL, approver = NULL",
+            [],
+        )
+        .unwrap();
+    drop(database);
+    let response = get(&app, "/npm/@acme%2Fwidget/1.0.0+r0/evidence", None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let evidence = body_json(response.into_body()).await;
+    let statements = evidence["statements"].as_array().unwrap();
+    assert_eq!(statements.len(), 1);
+    let record =
+        body_bytes(get(&app, "/npm/~acme/@acme%2Fwidget/1.0.0+r0", None).await.into_body()).await;
+    let stored = StoredRecord::parse(record).unwrap();
+    let keys = KeySet::new(vec![statement_signer().verifier_key().clone()], 1).unwrap();
+    let envelope: Envelope = serde_json::from_value(statements[0].clone()).unwrap();
+    verify_statement(&envelope, &keys, &stored, PredicateType::Acceptance).unwrap();
+}
+
+/// A publication statement names every member of the introducing publication,
+/// so a caller who may not read one of them gets no publication statement,
+/// while a caller who may read every member gets the full one.
+#[tokio::test]
+async fn a_publication_statement_is_withheld_when_a_member_is_not_readable() {
+    let (_tmp, app, token) = setup(vec![access_rule("@acme/secret", "$authenticated")]).await;
+    let doc = |name: &str| {
+        let manifest = format!(r#"{{"name":"{name}","version":"1.0.0"}}"#);
+        let tar = tar_of(&[("package/package.json", manifest.as_bytes())]);
+        crate::npm::publish_doc(name, "1.0.0", &super::gzip(&tar))
+    };
+    let batch = serde_json::json!({ "packages": [doc("@acme/widget"), doc("@acme/secret")] });
+    let request = Request::put("/npm/~acme/-/pnpr/v0/publish")
+        .header("content-type", "application/json")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::from(serde_json::to_vec(&batch).unwrap()))
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    let status = response.status();
+    let text = String::from_utf8_lossy(&body_bytes(response.into_body()).await).into_owned();
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    let anonymous = get(&app, "/npm/@acme%2Fwidget/1.0.0+r0/evidence", None).await;
+    assert_eq!(anonymous.status(), StatusCode::OK);
+    let evidence = body_json(anonymous.into_body()).await;
+    assert_eq!(
+        evidence["statements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+    );
+
+    let publisher = get(&app, "/npm/@acme%2Fwidget/1.0.0+r0/evidence", Some(&token)).await;
+    assert_eq!(publisher.status(), StatusCode::OK);
+    let evidence = body_json(publisher.into_body()).await;
+    assert_eq!(
+        evidence["statements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2,
     );
 }
 

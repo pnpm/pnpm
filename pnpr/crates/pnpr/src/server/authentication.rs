@@ -59,6 +59,30 @@ use super::{
 #[derive(Clone)]
 pub(super) struct InvalidToken;
 
+/// How a request's caller authenticated, recorded with the publications it
+/// makes so its publication statements can say. Attached as a request
+/// extension alongside [`AuthedCaller`]; absent for anonymous callers.
+#[derive(Debug, Clone)]
+pub(crate) enum Credential {
+    /// An interactive login session.
+    Session,
+    /// A long-lived user token.
+    Token,
+    /// An OIDC workload: the issuer, subject, and claims the token verified.
+    Workload(pnpm_release_record::Workload),
+}
+
+impl Credential {
+    /// The principal kind the credential is, as `PrincipalKind` spells it.
+    pub(crate) fn principal_kind(&self) -> pnpm_release_record::PrincipalKind {
+        match self {
+            Credential::Session => pnpm_release_record::PrincipalKind::InteractiveSession,
+            Credential::Token => pnpm_release_record::PrincipalKind::UserToken,
+            Credential::Workload(_) => pnpm_release_record::PrincipalKind::OidcWorkload,
+        }
+    }
+}
+
 /// A password login authenticates independently of the Authorization header.
 #[derive(Clone)]
 pub(super) struct PasswordAuthentication;
@@ -180,6 +204,7 @@ async fn authenticate_caller(
                 let caller = AuthedCaller(identity);
                 record_user_on_span(&caller.0);
                 request.extensions_mut().insert(caller.clone());
+                request.extensions_mut().insert(Credential::Token);
                 let mut response = next.run(request).await;
                 response.extensions_mut().insert(caller);
                 return token_failure_response(response, header.as_deref());
@@ -271,16 +296,20 @@ fn token_failure_response(mut response: Response, header: Option<&str>) -> Respo
     response
 }
 
-/// Record the resolved caller, and a workload's scope, on `request`.
+/// Record the resolved caller, its credential, and a workload's scope, on
+/// `request`.
 fn attach_caller(
     request: &mut Request,
-    (identity, workload): (Identity, Option<WorkloadScope>),
+    (identity, workload, credential): (Identity, Option<WorkloadScope>, Option<Credential>),
 ) -> AuthedCaller {
     let caller = AuthedCaller(identity);
     record_user_on_span(&caller.0);
     request.extensions_mut().insert(caller.clone());
     if let Some(workload) = workload {
         request.extensions_mut().insert(workload);
+    }
+    if let Some(credential) = credential {
+        request.extensions_mut().insert(credential);
     }
     caller
 }
@@ -400,31 +429,15 @@ async fn resolve_caller(
     method: &Method,
     path: &str,
     client_ip: Option<IpAddr>,
-) -> Result<(Identity, Option<WorkloadScope>), RegistryError> {
+) -> Result<(Identity, Option<WorkloadScope>, Option<Credential>), RegistryError> {
     if let Some(raw_token) = header.and_then(token_credentials) {
         if let Some(user) = state.inner.identity.oidc.session(&raw_token)? {
             let name = active_account_name(state, &user.user_id).await?;
-            return Ok((super::team_directory::session_identity(state, user, name), None));
+            let identity = super::team_directory::session_identity(state, user, name);
+            return Ok((identity, None, Some(Credential::Session)));
         }
         if let Some(jwt) = raw_token.strip_prefix("pnpr_workload_") {
-            let workload = state.inner.identity.oidc
-                .workload(jwt)
-                .await?
-                .ok_or_else(|| RegistryError::Unauthenticated {
-                    resource: "OIDC workload credentials".to_string(),
-                })?;
-            super::oidc::check_workload_request(&workload, method, path)?;
-            let scope = WorkloadScope::new(&state.routing(), &workload);
-            let identity = account_identity(state, &workload.identity.user_id).await?;
-            let actor = crate::audit::Actor::of(&identity);
-            crate::audit!(
-                actor,
-                "auth.workload_use",
-                subject = %workload.identity.subject,
-                registry = %workload.registry,
-                "workload credentials used",
-            );
-            return Ok((identity, Some(scope)));
+            return resolve_workload(state, jwt, method, path).await;
         }
         if let Some(record) = state.inner.identity.auth.tokens.lookup_record(&raw_token).await? {
             check_token_restrictions(&record, method, path, client_ip)?;
@@ -433,12 +446,49 @@ async fn resolve_caller(
                 Some(name) => super::team_directory::account_identity(state, record.user_id, name),
                 None => account_identity(state, &record.user_id).await?,
             };
-            return Ok((identity, None));
+            return Ok((identity, None, Some(Credential::Token)));
         }
     }
     // Anything that is not a pnpr token, a user:password Basic pair, another
     // scheme, or no credentials, carries no request identity. Going through
     // `identify` here would re-run the token lookup and bypass the
     // restriction checks above, so resolve straight to anonymous.
-    Ok((Identity::Anonymous, None))
+    Ok((Identity::Anonymous, None, None))
+}
+
+/// Resolve an OIDC workload credential: the identity its binding maps to, the
+/// scope its packages, and the credential recorded with its publications.
+async fn resolve_workload(
+    state: &AppState,
+    jwt: &str,
+    method: &Method,
+    path: &str,
+) -> Result<(Identity, Option<WorkloadScope>, Option<Credential>), RegistryError> {
+    let verified = state.inner.identity.oidc
+        .workload(jwt)
+        .await?
+        .ok_or_else(|| RegistryError::Unauthenticated {
+            resource: "OIDC workload credentials".to_string(),
+        })?;
+    let workload = &verified.workload;
+    super::oidc::check_workload_request(workload, method, path)?;
+    let scope = WorkloadScope::new(&state.routing(), workload);
+    let identity = account_identity(state, &workload.identity.user_id).await?;
+    let actor = crate::audit::Actor::of(&identity);
+    crate::audit!(
+        actor,
+        "auth.workload_use",
+        subject = %workload.identity.subject,
+        registry = %workload.registry,
+        "workload credentials used",
+    );
+    let credential = Credential::Workload(pnpm_release_record::Workload {
+        issuer: verified.issuer,
+        subject: workload.identity.subject.clone(),
+        claims: workload.identity.claims
+            .iter()
+            .map(|(claim, value)| (claim.clone(), serde_json::Value::String(value.clone())))
+            .collect(),
+    });
+    Ok((identity, Some(scope), Some(credential)))
 }

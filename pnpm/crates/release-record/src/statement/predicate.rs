@@ -92,6 +92,29 @@ pub enum PrincipalKind {
     OidcWorkload,
 }
 
+impl PrincipalKind {
+    /// The kebab-case spelling its serde form uses, as a database records it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            PrincipalKind::UserToken => "user-token",
+            PrincipalKind::InteractiveSession => "interactive-session",
+            PrincipalKind::OidcWorkload => "oidc-workload",
+        }
+    }
+
+    /// The principal kind its serde spelling names.
+    #[must_use]
+    pub fn from_spelling(spelling: &str) -> Option<Self> {
+        match spelling {
+            "user-token" => Some(PrincipalKind::UserToken),
+            "interactive-session" => Some(PrincipalKind::InteractiveSession),
+            "oidc-workload" => Some(PrincipalKind::OidcWorkload),
+            _ => None,
+        }
+    }
+}
+
 /// The OIDC workload that published an artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Workload {
