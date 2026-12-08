@@ -94,8 +94,8 @@ fn scripts_prepend_node_path_is_rejected_under_a_satisfied_pin() {
     assert_contains(&stderr, r#""scriptsPrependNodePath""#);
 }
 
-/// A setting pnpm 13 removed is rejected under a satisfied pin, and the error
-/// names what to use instead.
+/// A setting pnpm 13 no longer recognizes is rejected under a satisfied pin,
+/// and the error names what to use instead.
 #[test]
 fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
     for (yaml, reported) in [
@@ -123,6 +123,10 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
         (
             "sideEffectsCacheReadonly: true\n",
             r#""sideEffectsCacheReadonly" (a pnpm v12 setting, remove it, and set "sideEffectsCache.write: false" if it is true)"#,
+        ),
+        (
+            "onlyBuiltDependencies:\n  - esbuild\n",
+            r#""onlyBuiltDependencies" (a pnpm v10 setting, use "allowBuilds")"#,
         ),
         (
             "warnUnusedOverrides: false\n",

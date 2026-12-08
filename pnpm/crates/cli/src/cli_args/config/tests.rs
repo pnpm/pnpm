@@ -1207,7 +1207,6 @@ fn list_merges_the_default_catalog_into_catalogs() {
             ("packages", json!(["."])),
             ("catalog", json!({ "react": "^19.0.0" })),
             ("catalogs", json!({ "react17": { "react": "^17.0.0" } })),
-            ("onlyBuiltDependencies", json!(["esbuild"])),
         ],
         &[],
     );
@@ -1221,7 +1220,6 @@ fn list_merges_the_default_catalog_into_catalogs() {
             "react17": { "react": "^17.0.0" },
         }),
     );
-    assert_eq!(listed["onlyBuiltDependencies"], json!(["esbuild"]));
 }
 
 /// The resolved `catalogs` view answers whichever spelling declared a

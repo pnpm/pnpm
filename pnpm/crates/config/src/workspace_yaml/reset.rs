@@ -320,12 +320,7 @@ impl WorkspaceSettings {
             "runtime" => config.skip_runtimes = defaults.skip_runtimes,
             // Shapes only a file has, whose resolved form lives under the
             // keys above, or one nothing resolves from: nothing to restore.
-            "registries"
-            | "catalog"
-            | "onlyBuiltDependencies"
-            | "neverBuiltDependencies"
-            | "ignoredBuiltDependencies"
-            | "_auth" => {}
+            "registries" | "catalog" | "_auth" => {}
             _ => return Self::reset_permission_setting_to_default(config, defaults, key),
         }
         true

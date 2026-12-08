@@ -104,13 +104,7 @@ const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
 ];
 
 /// Mirror of the same-named list in `unknownSettings.ts`.
-const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &[
-    "executionEnv",
-    "ignoredBuiltDependencies",
-    "neverBuiltDependencies",
-    "onlyBuiltDependencies",
-    "onlyBuiltDependenciesFile",
-];
+const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &["executionEnv"];
 
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
     &[("confirmModulesPurge", "pnpm v11"), ("projectScopedOptionalPeers", "pnpm v12")];
@@ -118,6 +112,14 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
 /// Without `entries`, a catalog key named `unused` is a package.
 const CATALOG_PRUNE_ADVICE: &str =
     r#"set "unused: prune" in each catalog to prune, with the catalog's packages under "entries""#;
+
+/// pnpm 10 build settings that `allowBuilds` replaced in pnpm 11.
+const PNPM_10_BUILD_SETTINGS: &[&str] = &[
+    "ignoredBuiltDependencies",
+    "neverBuiltDependencies",
+    "onlyBuiltDependencies",
+    "onlyBuiltDependenciesFile",
+];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
@@ -203,6 +205,9 @@ pub fn annotate_unknown_setting(key: &str) -> String {
         .find(|(setting, _)| *setting == camel)
     {
         return format!(r#""{key}" (a {version} setting)"#);
+    }
+    if PNPM_10_BUILD_SETTINGS.contains(&camel.as_str()) {
+        return format!(r#""{key}" (a pnpm v10 setting, use "allowBuilds")"#);
     }
     if let Some((_, advice)) = REMOVED_SETTINGS
         .iter()

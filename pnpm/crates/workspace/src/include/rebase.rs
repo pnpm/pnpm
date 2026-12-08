@@ -20,7 +20,6 @@ const PATH_SETTINGS: &[&str] = &[
     "lockfileDir",
     "modulesDir",
     "npmrcAuthFile",
-    "onlyBuiltDependenciesFile",
     "patchesDir",
     "stateDir",
     "storeDir",

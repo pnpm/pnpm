@@ -47,9 +47,6 @@ catalog:
 catalogs:
   react17:
     react: ^17.0.0
-onlyBuiltDependencies: [esbuild]
-neverBuiltDependencies: [fsevents]
-ignoredBuiltDependencies: [core-js]
 ";
     let mut settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     assert_eq!(settings.packages.as_deref(), Some(&[".".to_owned()][..]));
@@ -70,9 +67,6 @@ ignoredBuiltDependencies: [core-js]
             .map(String::as_str),
         Some("^17.0.0"),
     );
-    assert_eq!(settings.only_built_dependencies.as_deref(), Some(&["esbuild".to_owned()][..]));
-    assert_eq!(settings.never_built_dependencies.as_deref(), Some(&["fsevents".to_owned()][..]));
-    assert_eq!(settings.ignored_built_dependencies.as_deref(), Some(&["core-js".to_owned()][..]));
 
     settings.clear_workspace_only_fields();
     assert_eq!(settings, WorkspaceSettings::default());

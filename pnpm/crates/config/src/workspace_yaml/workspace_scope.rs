@@ -60,9 +60,6 @@ define_workspace_only_groups! {
         // `ignorePnpmfile` globally would drop a repository's hooks on one
         // machine and resolve a different graph.
         ignore_pnpmfile,
-        only_built_dependencies,
-        never_built_dependencies,
-        ignored_built_dependencies,
     }
     clear_workspace_layout_fields {
         hoist,

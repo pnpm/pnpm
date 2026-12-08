@@ -390,12 +390,6 @@ pub struct WorkspaceSettings {
     pub catalogs: Option<
         IndexMap<String, pnpm_workspace::map_settings::NamedCatalog<IndexMap<String, String>>>,
     >,
-    /// See [`Self::packages`].
-    pub only_built_dependencies: Option<Vec<String>>,
-    /// See [`Self::packages`].
-    pub never_built_dependencies: Option<Vec<String>>,
-    /// See [`Self::packages`].
-    pub ignored_built_dependencies: Option<Vec<String>>,
 
     /// Bypass the [`allow_builds`] gate entirely; every package may
     /// run lifecycle scripts. Same `pnpm-workspace.yaml` migration
