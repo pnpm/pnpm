@@ -29,6 +29,7 @@ use crate::install_state::settings::GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY;
 /// whatever keys the lockfile records. Only an install acts on store location
 /// changes, re-keys the lockfile, or applies a change to lockfile verification.
 const RUN_IGNORED_SETTINGS: &[&str] = &[
+    "dependencyFilters",
     "dev",
     "optional",
     "production",
@@ -227,6 +228,9 @@ pub(crate) fn install_args_from_state(state: &WorkspaceState) -> Vec<String> {
     }
     if !settings.optional.unwrap_or(false) {
         args.push("--no-optional".to_string());
+    }
+    for selector in settings.dependency_filters.iter().flatten() {
+        args.extend(["--filter".to_string(), selector.clone()]);
     }
     args
 }

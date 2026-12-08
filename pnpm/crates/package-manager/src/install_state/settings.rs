@@ -333,6 +333,11 @@ impl SettingsComparison<'_> {
         return_drift_if!(self, "production", recorded.production != live.production);
         return_drift_if!(
             self,
+            "dependencyFilters",
+            recorded.dependency_filters != live.dependency_filters,
+        );
+        return_drift_if!(
+            self,
             "publicHoistPattern",
             recorded.public_hoist_pattern != live.public_hoist_pattern,
         );
@@ -424,6 +429,9 @@ fn recorded_allow_builds(
 fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
     WorkspaceStateSettings {
         block_exotic_subdeps: Some(config.block_exotic_subdeps),
+        dependency_filters: (!config.dependency_filters.is_empty()).then(|| {
+            config.dependency_filters.clone()
+        }),
         lockfile_format: (config.lockfile_format == pnpm_lockfile::LockfileFormat::V13).then(
             || "v13".to_string(),
         ),

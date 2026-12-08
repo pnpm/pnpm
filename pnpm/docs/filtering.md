@@ -210,6 +210,9 @@ date, or if a selector matches no direct dependency.
   the dependencies a selector names for it.
 * Dependencies that are not selected are removed from `node_modules`. The next
   `pnpm install` without such a selector installs them again.
+* [`verifyDepsBeforeRun`](./settings/build.md#verifydepsbeforerun)
+  checks the installed dependencies against the same selectors. When it
+  installs, it repeats them.
 
 Quote the selector, because `>` redirects output in a shell. Only `--filter`
 accepts this form, and only `pnpm install` runs it. It cannot be combined with

@@ -348,10 +348,7 @@ impl<'a> RunExecution<'a> {
             catalog_context_present: self.workspace.catalog_context_present,
             verified_file_integrity_baseline: self.mode.verified_file_integrity_baseline,
             config: self.install.context.config,
-            // A state recorded for a tree narrowed to some direct
-            // dependencies would report the next full install up to date.
-            save_workspace_state: self.options.save.workspace_state
-                && self.direct_dependency_filter().is_none(),
+            save_workspace_state: self.options.save.workspace_state,
             can_prompt: self.mode.can_prompt,
         }
     }

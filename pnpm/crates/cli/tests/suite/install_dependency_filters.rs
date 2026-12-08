@@ -194,3 +194,54 @@ fn an_invalid_dependency_selector_fails() {
     assert_failure(&output);
     assert_eq!(error_code(&output), "ERR_PNPM_INVALID_DEPENDENCY_SELECTOR");
 }
+
+fn add_script(fixture: &WorkspaceFixture) {
+    let manifest_path = fixture.workspace.join("package.json");
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest_path).expect("read package.json"))
+            .expect("parse package.json");
+    manifest["scripts"] = serde_json::json!({ "hello": "echo hello" });
+    std::fs::write(&manifest_path, manifest.to_string()).expect("write package.json");
+}
+
+#[test]
+fn verify_deps_before_run_accepts_a_dependency_filtered_install() {
+    let (fixture, _) = locked_workspace();
+    fixture.append_workspace_yaml("verifyDepsBeforeRun: error\n");
+    add_script(&fixture);
+    fixture.run(["install", "--lockfile-only"]);
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+
+    fixture.run(["run", "hello"]);
+
+    assert_links(&fixture.workspace, &[HELLO], &[PARENT]);
+}
+
+#[test]
+fn verify_deps_before_run_repeats_the_dependency_filters() {
+    let (fixture, _) = locked_workspace();
+    fixture.append_workspace_yaml("verifyDepsBeforeRun: install\n");
+    add_script(&fixture);
+    fixture.run(["install", "--lockfile-only"]);
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps {
+            prod: &[(HELLO, "1.0.0"), (NO_DEPS, "1.0.0")],
+            dev: &[(PARENT, "100.0.0")],
+            ..Default::default()
+        },
+    );
+    add_script(&fixture);
+    fixture.run(["install", "--lockfile-only"]);
+
+    let records = fixture.run(["run", "hello"]);
+
+    assert!(
+        records
+            .iter()
+            .any(|record| record["name"] == "pnpm:stage"),
+        "the outdated lockfile must make the run install first",
+    );
+    assert_links(&fixture.workspace, &[HELLO], &[PARENT, NO_DEPS]);
+}

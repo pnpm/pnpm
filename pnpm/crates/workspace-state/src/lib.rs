@@ -293,6 +293,10 @@ pub struct WorkspaceStateSettings {
     pub auto_dedupe: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev: Option<bool>,
+    /// The `--filter` selectors that narrowed the install to some direct
+    /// dependencies, as written. `None` for an install of every dependency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependency_filters: Option<Vec<String>>,
     /// `None` and `Some(false)` both mean "global virtual store off",
     /// pnpm omits the key for its `undefined` default and only writes a
     /// concrete value when `--global` (always `true`) or CI (`false`)
