@@ -216,7 +216,7 @@ After:
 
 The npm wrapper packages of the Rust products are workspace packages with committed versions. Target:
 
-- `pnpm` — the Rust pnpm CLI (also published as `@pnpm/exe`). `@pnpm/napi` is a `versioning.fixed` group with it and bumps with it automatically.
+- `pnpm` — the Rust pnpm CLI. `@pnpm/napi` is a `versioning.fixed` group with it and bumps with it automatically.
 - `@pnpm/napi` — the Node.js addon bindings for the Rust engine.
 - `@pnpm/pnpr` — the pnpr registry server (published as `@pnpm/pnpr` and its platform packages, plus the `ghcr.io/pnpm/pnpr` Docker image).
 - `get-pnpm` — the installer package. A change to it that the pnpm npm package ships needs a `pnpm` entry as well, since the wrapper bundles get-pnpm's source.

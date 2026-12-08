@@ -749,7 +749,7 @@ jobs:
         run: |
           set -euo pipefail
           release_tarballs=$(mktemp -d)
-          for package in pnpm/npm/pacquet-* pnpm/npm/napi.* pnpm/npm/wasm pnpm/npm/napi pnpm/npm/pnpm-exe pnpm/npm/pnpm; do
+          for package in pnpm/npm/pacquet-* pnpm/npm/napi.* pnpm/npm/wasm pnpm/npm/napi pnpm/npm/pnpm; do
             package_tarballs="$release_tarballs/${package//\//_}"
             mkdir "$package_tarballs"
             (
@@ -1107,7 +1107,7 @@ jobs:
           node pnpm/npm/napi/scripts/generate-packages.mjs
 
       # Every generated package uses stage-only OIDC. CI stages the native
-      # packages and `@pnpm/wasm`, the `@pnpm/napi` / `@pnpm/exe` wrappers, and
+      # packages and `@pnpm/wasm`, the `@pnpm/napi` wrapper, and
       # `pnpm`, then finishes without publishing any of them. A maintainer
       # approves those layers later with interactive 2FA in the same dependency
       # order. The `pnpm` wrapper is approved last because the plan job uses it
@@ -1119,13 +1119,13 @@ jobs:
           .github/scripts/npm-staged-publication.sh stage
           'Rust native packages' "$TAG"
           pnpm/npm/pacquet-* pnpm/npm/napi.* pnpm/npm/wasm
-      - name: Stage Rust wrapper packages (OIDC)
+      - name: Stage Rust NAPI wrapper package (OIDC)
         env:
           TAG: ${{ needs.plan.outputs.rust_tag }}
         run: >-
           .github/scripts/npm-staged-publication.sh stage
-          'Rust wrapper packages' "$TAG"
-          pnpm/npm/napi pnpm/npm/pnpm-exe
+          'Rust NAPI wrapper package' "$TAG"
+          pnpm/npm/napi
       - name: Stage Rust pnpm package (OIDC)
         env:
           TAG: ${{ needs.plan.outputs.rust_tag }}

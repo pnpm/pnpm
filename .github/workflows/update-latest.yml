@@ -151,10 +151,15 @@ jobs:
         fi
         echo "Upgrading from v${FROM} to v${VERSION}"
 
-        # Both wrappers are exercised: self-update reinstalls the package it is
-        # running from, so `pnpm` and `@pnpm/exe` resolve different published
-        # manifests and a broken one surfaces on only that wrapper.
-        for package in pnpm @pnpm/exe; do
+        # Every wrapper the starting version is published as is exercised:
+        # self-update reinstalls the package it is running from, so `pnpm` and
+        # `@pnpm/exe` resolve different published manifests and a broken one
+        # surfaces on only that wrapper. `@pnpm/exe` was last published for v12.
+        from_packages=(pnpm)
+        if [ "${FROM%%.*}" -lt 13 ]; then
+          from_packages+=(@pnpm/exe)
+        fi
+        for package in "${from_packages[@]}"; do
           work=$(mktemp -d)
           # Isolate the whole pnpm environment so the upgrade resolves and
           # installs for real instead of reusing a warm store or global dir.
@@ -244,7 +249,11 @@ jobs:
         pn config set "//registry.npmjs.org/:_authToken" "${NPM_TOKEN}"
 
         MAJOR="${VERSION%%.*}"
-        packages=(pnpm @pnpm/exe)
+        packages=(pnpm)
+        # `@pnpm/exe` was last published for pnpm 12.
+        if [ "$MAJOR" -lt 13 ]; then
+          packages+=(@pnpm/exe)
+        fi
         # The Node.js addon first shipped with pnpm 12.
         if [ "$MAJOR" -ge 12 ]; then
           packages+=(@pnpm/napi)
