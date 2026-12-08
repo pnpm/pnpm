@@ -256,18 +256,26 @@ fn a_closing_terminal_leaves_the_same_processes_running_as_without_pnpm() {
 #[cfg(windows)]
 #[test]
 fn repeated_ctrl_c_ends_a_command_that_ignores_it_but_not_its_leftovers() {
-    assert_repeated_ctrl_c_ends_only_the_command(false);
+    assert_repeated_ctrl_c_ends_only_the_command(PnpmLaunch::Direct);
 }
 
 /// The `pnpm` shim leaves both interrupts to the pnpm it runs.
 #[cfg(windows)]
 #[test]
 fn repeated_ctrl_c_through_the_pnpm_shim_ends_the_command_but_not_its_leftovers() {
-    assert_repeated_ctrl_c_ends_only_the_command(true);
+    assert_repeated_ctrl_c_ends_only_the_command(PnpmLaunch::ThroughShim);
+}
+
+/// How a test starts pnpm.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy)]
+enum PnpmLaunch {
+    Direct,
+    ThroughShim,
 }
 
 #[cfg(windows)]
-fn assert_repeated_ctrl_c_ends_only_the_command(through_shim: bool) {
+fn assert_repeated_ctrl_c_ends_only_the_command(launch: PnpmLaunch) {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     write_fixture(&workspace);
     let leftovers = [Leftover::Detached];
@@ -278,7 +286,10 @@ fn assert_repeated_ctrl_c_ends_only_the_command(through_shim: bool) {
         .with_arg(super::node_executable())
         .with_arg("launcher.js")
         .with_args(launcher_args("hold", &leftovers));
-    let pnpm = if through_shim { super::through_pnpm_shim(&pnpm, root.path()) } else { pnpm };
+    let pnpm = match launch {
+        PnpmLaunch::Direct => pnpm,
+        PnpmLaunch::ThroughShim => super::through_pnpm_shim(&pnpm, root.path()),
+    };
     let mut process = pnpm
         .with_stdin(Stdio::null())
         .with_stdout(Stdio::null())
