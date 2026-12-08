@@ -100,7 +100,11 @@ use tempfile::{
 };
 
 fn tarball_manifest(bytes: &[u8]) -> crate::SynthesizedManifest<'_> {
-    crate::SynthesizedManifest { bytes, archive: pnpm_lockfile::BinaryArchive::Tarball }
+    crate::SynthesizedManifest {
+        bytes,
+        archive: pnpm_lockfile::BinaryArchive::Tarball,
+        links: crate::ArchiveLinks::Skip,
+    }
 }
 
 /// The store file each name maps to, without the modes the install read.

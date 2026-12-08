@@ -157,6 +157,7 @@ pub use validate_lockfile_paths::*;
 pub use version_policy::*;
 pub use virtual_store_layout::*;
 
+mod archive_links;
 mod custom_fetcher;
 mod installed_hoisted_state;
 mod link_pool;

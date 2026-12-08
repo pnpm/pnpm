@@ -24,6 +24,7 @@ pub use download::*;
 pub use error::*;
 pub use extract::{
     ArchiveLimit,
+    ArchiveLinks,
     DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
     MAX_PUBLICATION_ARCHIVE_ENTRIES,
     MAX_PUBLICATION_MANIFEST_BYTES,

@@ -847,7 +847,11 @@ fn the_store_index_key_of_a_synthesized_manifest_names_the_layout() {
     let manifest = br#"{"name":"tool"}"#;
     let key_of = |archive| {
         ArchiveStoreProjection::Package {
-            append_manifest: Some(crate::SynthesizedManifest { bytes: manifest, archive }),
+            append_manifest: Some(crate::SynthesizedManifest {
+                bytes: manifest,
+                archive,
+                links: crate::ArchiveLinks::Skip,
+            }),
         }
         .store_index_key("sha256-AAAA", "tool@1.0.0")
     };

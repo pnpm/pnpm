@@ -9,6 +9,7 @@ use super::{
     GZIP_MAGIC,
     HashMap,
     IgnoreEntryFilter,
+    LinkEntries,
     PackageBin,
     PackageFilesIndex,
     PendingFile,
@@ -361,10 +362,13 @@ fn walk_tar_stream(
     let mut archive = Archive::new(reader);
     archive.set_max_metadata_size(Some(crate::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
-    let mut extract = StreamingExtract::new(store_dir);
+    let mut extract = StreamingExtract::new(store_dir, budget.link_entries(ignore_file_pattern));
 
     for entry in archive.entries().map_err(TarballError::ReadTarballEntries)? {
         let mut entry = entry.map_err(TarballError::ReadTarballEntries)?;
+        if extract.links.record_tar_entry(&entry)? {
+            continue;
+        }
         if !entry.header().entry_type().is_file() {
             continue;
         }
@@ -372,6 +376,7 @@ fn walk_tar_stream(
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
         };
+        extract.links.replace_with_file(&meta.cleaned_path);
         extract.triggers.add_file(&meta.cleaned_path);
         extract.add_entry(&mut entry, meta)?;
     }
@@ -424,6 +429,7 @@ pub(super) struct StreamingExtract<'a> {
     pub(super) manifest: Option<serde_json::Value>,
     pub(super) triggers: BuildTriggers,
     pub(super) shebangs: HashMap<String, ScriptRuntime>,
+    pub(super) links: LinkEntries<'a>,
 }
 
 pub(super) fn truncated_entry_error() -> TarballError {
