@@ -23,6 +23,7 @@ use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
     SnapshotEntry,
+    VariationsResolution,
 };
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::{
@@ -60,7 +61,7 @@ pub(super) struct CustomFetched {
     source_exists: bool,
 }
 pub(super) struct SnapshotFetch<'f> {
-    package_key: &'f PackageKey,
+    pub(super) package_key: &'f PackageKey,
     package_id: &'f str,
     /// The effective resolution, which a custom fetcher's `delegate`
     /// may have replaced.
@@ -96,7 +97,7 @@ pub(super) struct ExtractedPackageMetadata {
 
 /// A package's CAS paths, the metadata its archive carried, and whether
 /// its source existed. See [`crate::SlotImportSource::source_exists`].
-type FetchedCasPaths = (Arc<pnpm_fs::CasPaths>, ExtractedPackageMetadata, bool);
+pub(super) type FetchedCasPaths = (Arc<pnpm_fs::CasPaths>, ExtractedPackageMetadata, bool);
 
 /// A fetch whose source carries no archive metadata.
 fn without_metadata(cas_paths: pnpm_fs::CasPaths, source_exists: bool) -> FetchedCasPaths {
@@ -353,17 +354,12 @@ impl InstallPackageBySnapshot<'_> {
                 self.fetch_binary::<Reporter>(binary, fetch.package_key).await
                     .map(|cas_paths| without_metadata(cas_paths, true))
             }
-            LockfileResolution::Variations(variations) => self
-                .fetch_binary::<Reporter>(
-                    binary_variant_for_host(
-                        variations,
-                        fetch.package_key,
-                        self.runtime_platform_selector,
-                    )?,
-                    fetch.package_key,
-                )
-                .await
-                .map(|cas_paths| without_metadata(cas_paths, true)),
+            LockfileResolution::Variations(variations) => {
+                self.fetch_host_variant::<Reporter>(variations, fetch.package_key).await
+            }
+            LockfileResolution::Crate(resolution) => {
+                self.fetch_crate_tool(&fetch, resolution).await
+            }
             LockfileResolution::Git(git_resolution) => self
                 .fetch_git::<Reporter>(&fetch, git_resolution, &allow_build)
                 .await
@@ -376,6 +372,17 @@ impl InstallPackageBySnapshot<'_> {
                 })
             }
         }
+    }
+
+    async fn fetch_host_variant<Reporter: self::Reporter>(
+        &self,
+        variations: &VariationsResolution,
+        package_key: &PackageKey,
+    ) -> Result<FetchedCasPaths, InstallPackageBySnapshotError> {
+        let binary =
+            binary_variant_for_host(variations, package_key, self.runtime_platform_selector)?;
+        self.fetch_binary::<Reporter>(binary, package_key).await
+            .map(|cas_paths| without_metadata(cas_paths, true))
     }
 
     async fn fetch_snapshot_tarball<Reporter: self::Reporter>(

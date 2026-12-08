@@ -12,6 +12,7 @@ use pnpm_lockfile::{
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
 use pnpm_tool_protocol::{
+    CrateToolRequest,
     RegistryToolRequest,
     strip_tool_protocol,
 };
@@ -28,6 +29,9 @@ pub(super) fn admits_locked_version(
     let ver_peer = spec.version.ver_peer()?;
     if let Some((_, version)) = ver_peer.registry_tool() {
         return Some(tool_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
+    }
+    if let Some(version) = ver_peer.crate_version() {
+        return Some(crate_keeps_locked_version(&spec.specifier, bare_specifier, (key, version)));
     }
     if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
@@ -74,6 +78,40 @@ fn runtime_selector_keeps_locked_version(
         Some(range) => locked_channel == wanted_channel && range.satisfies(locked_version),
         None => locked == wanted,
     }
+}
+
+/// Whether a `crate:` dependency keeps its locked release: its requirement is
+/// unchanged, names the locked crate, and admits the locked version. A crate
+/// is resolved again whenever its requirement changes.
+fn crate_keeps_locked_version(
+    locked_specifier: &str,
+    bare_specifier: &str,
+    (key, locked_version): (&PkgNameVerPeer, &str),
+) -> bool {
+    let Some(request) = CrateToolRequest::parse(bare_specifier) else {
+        return false;
+    };
+    locked_specifier == bare_specifier
+        && key.name.to_string() == request.name
+        && crate_requirement_admits(request.requirement, locked_version)
+}
+
+/// Whether a `crate:` requirement admits `version`, as the release picker
+/// reads it. A complete version admits that release alone, whatever its
+/// build metadata, as `cargo install` does. An empty requirement admits any
+/// release, since the picker takes a prerelease when the crate has no other.
+fn crate_requirement_admits(requirement: &str, version: &str) -> bool {
+    let Ok(version) = semver::Version::parse(version) else {
+        return false;
+    };
+    if requirement.is_empty() {
+        return true;
+    }
+    let requirement = match semver::Version::parse(requirement) {
+        Ok(exact) => semver::VersionReq::parse(&format!("={exact}")),
+        Err(_) => semver::VersionReq::parse(requirement),
+    };
+    requirement.is_ok_and(|requirement| requirement.matches(&version))
 }
 
 /// Whether an `aqua:` or `gh-release:` dependency keeps its locked version:

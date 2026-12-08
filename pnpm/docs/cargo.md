@@ -56,11 +56,11 @@ pnpm writes the dependency into `Cargo.toml` without reformatting anything else 
 
 A crate that an earlier install unpacked into the store is linked as it is, without comparing its files with the store again. [`verifyStoreIntegrity`](./settings/store.md#verifystoreintegrity) applies when a crate is unpacked. `pnpm install --force` unpacks every crate again.
 
-`cargo build` then compiles offline against the vendored sources. An install of a project does not compile anything. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate) and [`pnpm add -g crate:<name>`](./global-packages.md#crates). Cargo 1.95 and later read the include.
+`cargo build` then compiles offline against the vendored sources. An install of a project does not compile the workspace. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](./global-packages.md#crates), and an install of a project that lists a [`crate:` development dependency](./package-sources.md#tools-built-from-crates) in `package.json`. Cargo 1.95 and later read the include.
 
 Without `.pnpm`, for example in a fresh clone, Cargo skips the include and fetches crates from their registry as usual.
 
-Crates are recorded in `Cargo.lock`, never in `pnpm-lock.yaml`. The two lockfiles stay independent.
+The crates of the Cargo workspace are recorded in `Cargo.lock`, never in `pnpm-lock.yaml`. The two lockfiles stay independent.
 
 `--lockfile-only`, `--frozen-lockfile`, and `--offline` mean for crates what they mean for npm packages: resolve without materializing, fail rather than change the lockfile, and refuse the network.
 

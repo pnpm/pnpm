@@ -211,6 +211,7 @@ fn metadata_store_index_keys(pkg_id: &str, metadata: &PackageMetadata) -> Vec<St
         // shape, which isn't recoverable from the lockfile entry.
         LockfileResolution::Directory(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => Vec::new(),
     }
 }

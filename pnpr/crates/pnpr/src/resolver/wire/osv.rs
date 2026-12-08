@@ -163,6 +163,7 @@ pub(in crate::resolver) fn is_osv_checkable_resolution(resolution: &LockfileReso
         | LockfileResolution::Git(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => false,
     }
 }

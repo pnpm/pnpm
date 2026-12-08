@@ -637,7 +637,7 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         let expected = format!(
-            "The {field} field named 'tool' of package 'app' asks for an aqua: or gh-release: tool",
+            "The {field} field named 'tool' of package 'app' asks for an aqua:, gh-release:, or crate: tool",
         );
         assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
         assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
@@ -683,7 +683,7 @@ fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua: or gh-release: tool";
+    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua:, gh-release:, or crate: tool";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
 }
 
@@ -713,7 +713,7 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             stderr.contains(
-                "depends on an aqua: or gh-release: tool: 'tool@aqua:acme/tool@^1.2.0'"
+                "depends on an aqua:, gh-release:, or crate: tool: 'tool@aqua:acme/tool@^1.2.0'"
             ),
             "{field}: stderr was:\n{stderr}",
         );

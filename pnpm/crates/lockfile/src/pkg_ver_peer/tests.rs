@@ -176,6 +176,24 @@ fn a_github_release_tool_names_its_repository_in_the_version_part() {
     assert_eq!(parsed.to_string(), "gh-release:mitsuhiko/insta@1.49.0");
 }
 
+#[test]
+fn a_crate_tool_keeps_its_version_as_cargo_spells_it() {
+    let parsed: PkgVerPeer = "crate:0.9.100".parse().expect("parse tool version");
+    assert_eq!(parsed.prefix(), Prefix::Crate);
+    assert!(parsed.prefix().is_tool());
+    assert_eq!(parsed.crate_version(), Some("0.9.100"));
+    assert_eq!(parsed.version_semver(), None);
+    assert!(!parsed.version().is_registry());
+    assert_eq!(parsed.to_string(), "crate:0.9.100");
+    let with_build: PkgVerPeer = "crate:1.0.0+001".parse().expect("parse tool version");
+    assert_eq!(with_build.crate_version(), Some("1.0.0+001"));
+    assert_eq!(with_build.to_string(), "crate:1.0.0+001");
+    for other in ["0.9.100", "runtime:0.9.100", "aqua:jqlang/jq@1.8.2"] {
+        let parsed: PkgVerPeer = other.parse().expect("parse version");
+        assert_eq!(parsed.crate_version(), None, "{other}");
+    }
+}
+
 /// The `runtime:` prefix composes with the peer-dependency suffix.
 /// In real lockfiles a runtime entry never carries a peer (pnpm
 /// doesn't write one), but pacquet's parser doesn't need to make

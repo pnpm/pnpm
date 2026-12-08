@@ -157,6 +157,32 @@ Everything else works as for `aqua:`. The tool can only be a development depende
 
 Added in: v12.27.0
 
+### Tools built from crates
+
+Added in: v12.29.0 (pnpm v12 only)
+
+A `crate:` entry of `devDependencies` builds the executables of a crate from its sources and links them into `node_modules/.bin`:
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "cargo-nextest": "crate:cargo-nextest@0.9.100"
+  }
+}
+```
+
+The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>` is a Cargo version requirement. A complete version, such as `0.9.100`, selects that release alone, as `cargo install` does. Without a requirement, pnpm takes the newest stable release. The crate is not added to `Cargo.toml`, and `cargo.enabled` does not need to be set. [`pnpm add crate:<name>`](./cargo.md#adding-a-crate) adds a crate to `Cargo.toml`, so write the entry into `package.json` yourself.
+
+pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo install --locked` does. A crate published without a `Cargo.lock` fails the install.
+
+* The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, and refuses with `ignoreScripts`. An approval of an npm package of the same name does not approve the crate. [`dangerouslyAllowAllBuilds`](./settings/build.md#dangerouslyallowallbuilds) approves every crate that no rule denies. `ignoreScripts` also refuses a build that an earlier install left in the store.
+* The crate can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
+* The build uses the stable Rust toolchain, which pnpm installs unless [`runtimeOnFail`](./settings/cli.md#runtimeonfail) leaves it to rustup.
+
+`pnpm-lock.yaml` records the crate as `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, with the checksum of its archive. The archive holds the published `Cargo.lock`, which lists the checksum of every crate the build compiles, so the checksum in `pnpm-lock.yaml` pins them all. An install from the lockfile reads no index file and checks each archive against its checksum. It works with `--offline` once the store holds the build, or the archives and the Rust toolchain.
+
+pnpm keeps each build in the store, so another project that installs the same release links it without building again. `pnpm install --force` builds it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the build.
+
 ### Named registries
 
 A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:

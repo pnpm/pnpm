@@ -70,6 +70,7 @@ pub(super) fn binary_variant_for_host<'a>(
                 LockfileResolution::Directory(_) => "directory",
                 LockfileResolution::Git(_) => "git",
                 LockfileResolution::Variations(_) => "variations",
+                LockfileResolution::Crate(_) => "crate",
                 LockfileResolution::Custom(_) => "custom",
                 // Already matched above; reach is unreachable.
                 LockfileResolution::Binary(_) => "binary",

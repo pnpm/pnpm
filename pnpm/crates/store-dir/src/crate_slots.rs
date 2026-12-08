@@ -40,6 +40,11 @@ impl StoreDir {
         self.root().join("crates")
     }
 
+    /// The builds of the `crate:` tools of projects, one directory each.
+    pub fn crate_tools(&self) -> PathBuf {
+        self.root().join("crate-tools")
+    }
+
     /// The registry of the Cargo workspaces installed from the store.
     pub fn cargo_workspaces(&self) -> PathBuf {
         self.root().join("cargo-workspaces")

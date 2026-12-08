@@ -38,6 +38,7 @@ pnpm-catalogs-resolver = { workspace = true }
 pnpm-checkable-integrity = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
+pnpm-crate-tool = { workspace = true }
 pnpm-crypto-hash = { workspace = true }
 pnpm-deps-path = { workspace = true }
 pnpm-deps-restorer = { workspace = true }

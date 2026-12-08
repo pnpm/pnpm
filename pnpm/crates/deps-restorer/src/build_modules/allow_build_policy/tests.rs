@@ -66,3 +66,23 @@ fn handles_multibyte_utf8_package_names() {
     assert_eq!(short_package_label("ä@https://example.invalid/a.tgz"), "ä (tarball)");
     assert_eq!(super::allow_build_key_from_ignored_build("ä@1.0.0"), "ä");
 }
+
+#[test]
+fn a_crate_tool_is_approved_by_its_exact_key_only() {
+    let approvals = |entries: &[(&str, bool)]| {
+        let approvals = entries
+            .iter()
+            .map(|(key, allowed)| ((*key).to_string(), *allowed))
+            .collect();
+        super::AllowBuildPolicy::from_approvals(&approvals, false).unwrap()
+    };
+    let key = "fake-tool@crate:1.0.0";
+    assert_eq!(approvals(&[(key, true)]).check(key), Some(true));
+    assert_eq!(approvals(&[("fake-tool@crate:2.0.0", true)]).check(key), None);
+    // An approval of the npm package of the same name is not one of the crate.
+    assert_eq!(approvals(&[("fake-tool", true)]).check(key), None);
+    assert_eq!(approvals(&[("fake-tool@1.0.0", true)]).check(key), None);
+    assert_eq!(approvals(&[("fake-tool", false)]).check(key), Some(false));
+    assert_eq!(approvals(&[("fake-tool@1.0.0", false)]).check(key), Some(false));
+    assert_eq!(approvals(&[]).check(key), None);
+}

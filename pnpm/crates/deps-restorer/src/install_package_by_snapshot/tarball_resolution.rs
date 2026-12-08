@@ -74,6 +74,7 @@ pub fn tarball_url_and_integrity<'a>(
         | LockfileResolution::Git(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => {
             unreachable!("tarball_url_and_integrity called with non-tarball resolution");
         }

@@ -370,6 +370,7 @@ pub(super) fn real_name(result: &ResolveResult) -> Option<String> {
     //   dep's host archive URL also is,
     // - a runtime dep (`<name>@runtime:<ver>`, a Variations resolution ->
     //   `version: runtime:<ver>`),
+    // - a crate tool (`<name>@crate:<ver>` -> `version: crate:<ver>`),
     // - a git dep with no host archive (`<name>@git+<repo>#<commit>` ->
     //   `version: git+<repo>#<commit>`), the shape every non-host repo
     //   resolves to (ssh, self-hosted, `file:`).
@@ -377,7 +378,9 @@ pub(super) fn real_name(result: &ResolveResult) -> Option<String> {
     // their `<name>@` prefix from the parsed dep path instead, via
     // [`self_aliased_file_ver`].
     let reads_name_from_manifest = match &result.resolution {
-        LockfileResolution::Variations(_) | LockfileResolution::Git(_) => true,
+        LockfileResolution::Variations(_)
+        | LockfileResolution::Git(_)
+        | LockfileResolution::Crate(_) => true,
         LockfileResolution::Tarball(tarball) => is_remote_http_tarball(&tarball.tarball),
         _ => false,
     };

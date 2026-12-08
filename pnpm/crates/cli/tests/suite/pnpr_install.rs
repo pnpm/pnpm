@@ -71,7 +71,7 @@ const IS_POSITIVE_PATCH: &str = include_str!("../fixtures/patches/is-positive@1.
 /// resolve against it (off-allowlist registries are rejected at the request
 /// boundary); returns its base URL and a pre-seeded bearer token, whose
 /// owner is a pre-seeded account because pnpr honors only such tokens.
-fn start_pnpr(registry_url: &str) -> (String, String) {
+pub(crate) fn start_pnpr(registry_url: &str) -> (String, String) {
     start_pnpr_for(&[registry_url])
 }
 
@@ -212,7 +212,7 @@ impl PnprServer {
     }
 }
 
-fn configure_pnpr_auth(npmrc_path: &std::path::Path, pnpr_url: &str, token: &str) {
+pub(crate) fn configure_pnpr_auth(npmrc_path: &std::path::Path, pnpr_url: &str, token: &str) {
     let authority = pnpr_url
         .strip_prefix("http://")
         .expect("test pnpr URL uses http")

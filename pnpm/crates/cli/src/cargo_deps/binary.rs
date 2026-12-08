@@ -100,6 +100,15 @@ fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver:
     }
 }
 
+/// Whether a crate must ship the `Cargo.lock` its build compiles against.
+/// A build uses the shipped one, as `cargo install --locked` does. Without
+/// one, the crate's dependencies are resolved when it is built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShippedLock {
+    Optional,
+    Required,
+}
+
 /// Build `release` and put its executables into [`BIN_DIR`] of `out_dir`.
 /// Returns their names, without the executable suffix.
 ///
@@ -108,7 +117,7 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    out_dir: &Path,
+    (out_dir, lock): (&Path, ShippedLock),
 ) -> Result<Vec<String>> {
     if config.ignore_scripts {
         return Err(miette::miette!(
@@ -117,9 +126,14 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
         ));
     }
     let build_dir = out_dir.join("build");
-    let built =
-        build_in::<Reporter>(config, http_client, release, &build_dir, &out_dir.join(BIN_DIR))
-            .await;
+    let built = build_in::<Reporter>(
+        config,
+        http_client,
+        release,
+        (&build_dir, lock),
+        &out_dir.join(BIN_DIR),
+    )
+    .await;
     // The target directory of a build is far larger than what it produces.
     let _ = fs::remove_dir_all(&build_dir);
     built
@@ -129,13 +143,17 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    build_dir: &Path,
+    (build_dir, lock): (&Path, ShippedLock),
     bin_dir: &Path,
 ) -> Result<Vec<String>> {
     unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, build_dir).await?;
     let build_dir = dunce::canonicalize(build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
+    match lock {
+        ShippedLock::Optional => {}
+        ShippedLock::Required => require_shipped_lock(&build_dir, release)?,
+    }
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;
     let cargo = toolchain::program("cargo", &build_dir, Some(&build_dir));
@@ -151,6 +169,34 @@ async fn build_in<Reporter: self::Reporter + 'static>(
         return Err(miette::miette!("crate {} has no executables", release.name));
     }
     collect_executables(&executables, bin_dir)
+}
+
+/// Check that `release` ships the `Cargo.lock` a build with
+/// [`ShippedLock::Required`] needs. Works in `work_dir`, which is removed
+/// afterwards. The download stays in the store for the build.
+pub(crate) async fn check_shipped_lock<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: Arc<ThrottledClient>,
+    release: &CrateRelease,
+    work_dir: &Path,
+) -> Result<()> {
+    let build_dir = work_dir.join("build");
+    let checked = unpack_sources::<Reporter>(config, http_client, release, &build_dir)
+        .await
+        .and_then(|()| require_shipped_lock(&build_dir, release));
+    let _ = fs::remove_dir_all(work_dir);
+    checked
+}
+
+fn require_shipped_lock(build_dir: &Path, release: &CrateRelease) -> Result<()> {
+    if build_dir.join("Cargo.lock").is_file() {
+        return Ok(());
+    }
+    Err(miette::miette!(
+        "crate {} {} is published without a Cargo.lock, so pnpm cannot lock the crates its build compiles",
+        release.name,
+        release.version,
+    ))
 }
 
 /// Install the toolchain the build directory names and the dependencies of
@@ -322,7 +368,7 @@ fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
 /// The configuration file in the user's Cargo home, if there is one: the
 /// one Cargo reads where both names exist. The path is absolute, since
 /// Cargo runs in the build directory.
-fn user_cargo_config() -> Option<PathBuf> {
+pub(super) fn user_cargo_config() -> Option<PathBuf> {
     let cargo_home = registry_auth::cargo_home::<pnpm_config::Host>()?;
     let cargo_home = std::path::absolute(cargo_home).ok()?;
     ["config", "config.toml"]

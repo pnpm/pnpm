@@ -24,6 +24,7 @@ rustc-hash = { workspace = true }
 pnpm-checkable-integrity = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
 pnpm-config = { workspace = true }
+pnpm-crate-tool = { workspace = true }
 pnpm-deps-path = { workspace = true }
 pnpm-detect-libc = { workspace = true }
 pnpm-directory-fetcher = { workspace = true }

@@ -225,7 +225,8 @@ pub(super) fn is_registry_shaped_resolution(resolution: &LockfileResolution) -> 
         LockfileResolution::Custom(_) => true,
         LockfileResolution::Directory(_)
         | LockfileResolution::Git(_)
-        | LockfileResolution::Binary(_) => false,
+        | LockfileResolution::Binary(_)
+        | LockfileResolution::Crate(_) => false,
     }
 }
 
@@ -306,7 +307,8 @@ pub(super) fn has_local_filesystem_resolution(resolution: &LockfileResolution) -
         LockfileResolution::Registry(_)
         | LockfileResolution::Custom(_)
         | LockfileResolution::Git(_)
-        | LockfileResolution::Binary(_) => false,
+        | LockfileResolution::Binary(_)
+        | LockfileResolution::Crate(_) => false,
     }
 }
 
@@ -325,7 +327,8 @@ pub(super) fn is_purely_local_filesystem_resolution(resolution: &LockfileResolut
         LockfileResolution::Registry(_)
         | LockfileResolution::Custom(_)
         | LockfileResolution::Git(_)
-        | LockfileResolution::Binary(_) => false,
+        | LockfileResolution::Binary(_)
+        | LockfileResolution::Crate(_) => false,
     }
 }
 

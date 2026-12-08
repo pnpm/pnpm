@@ -112,6 +112,7 @@ max_transitive_dependencies = 50
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
+  "pnpm-crate-tool",
   "pnpm-directory-fetcher",
   "pnpm-engine-pm-yarn-resolver",
   "pnpm-engine-runtime-bun-resolver",
@@ -313,8 +314,9 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 87
+pnpm-cli = 88
 pnpm-cmd-shim = 4
+pnpm-crate-tool = 3
 pnpm-config = 21
 pnpm-config-parse-overrides = 3
 pnpm-crate-layers = 1
@@ -323,7 +325,7 @@ pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
 pnpm-deps-inspection-peers = 13
 pnpm-deps-path = 3
-pnpm-deps-restorer = 37
+pnpm-deps-restorer = 38
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
 pnpm-engine-pm-yarn-resolver = 7
@@ -365,7 +367,7 @@ pnpm-network-web-auth-testing = 3
 pnpm-pack = 14
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 65
+pnpm-package-manager = 66
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5

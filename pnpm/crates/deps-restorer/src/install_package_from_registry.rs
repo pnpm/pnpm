@@ -299,6 +299,7 @@ pub fn extract_tarball(
         | LockfileResolution::Git(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => {
             Err(InstallPackageFromRegistryError::UnsupportedResolution {
                 detail: format!("{resolution:?}"),
