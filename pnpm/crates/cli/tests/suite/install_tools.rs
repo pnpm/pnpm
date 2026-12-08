@@ -249,7 +249,8 @@ fn a_command_that_the_archive_links_to_its_program_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
-/// A `.tar.zst` archive compressed as `zstd --long=27` writes it.
+/// A `.tar.zst` archive compressed as `zstd --long=27` writes it, whose
+/// command is a link to its program.
 #[cfg(unix)]
 #[test]
 fn a_zstd_release_archive_installs_from_the_lockfile_and_runs() {
@@ -259,7 +260,11 @@ fn a_zstd_release_archive_installs_from_the_lockfile_and_runs() {
     header.set_size(SCRIPT.len() as u64);
     header.set_mode(0o755);
     header.set_cksum();
-    tar.append_data(&mut header, "kit-2.0.0/bin/kit-cli", SCRIPT.as_bytes()).unwrap();
+    tar.append_data(&mut header, "kit-2.0.0/bin/kit-2", SCRIPT.as_bytes()).unwrap();
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    tar.append_link(&mut link, "kit-2.0.0/bin/kit-cli", "kit-2").unwrap();
     let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 19).unwrap();
     encoder.long_distance_matching(true).unwrap();
     encoder.window_log(27).unwrap();

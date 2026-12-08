@@ -16,7 +16,7 @@ pub(crate) fn archive_links(package_key: &PackageKey, binary: &BinaryResolution)
         matches!(package_key.without_peer().suffix.prefix(), Prefix::Aqua | Prefix::GhRelease);
     let is_archive = matches!(
         binary.archive,
-        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz,
+        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz | BinaryArchive::TarZst,
     );
     if is_tool && is_archive { ArchiveLinks::Copy } else { ArchiveLinks::Skip }
 }
