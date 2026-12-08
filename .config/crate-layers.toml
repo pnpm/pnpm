@@ -37,11 +37,13 @@ crates = [
   "pnpm-http-date",
   "pnpm-install-coordinator",
   "pnpm-intervals",
+  "pnpm-iso-timestamp",
   "pnpm-matcher",
   "pnpm-network",
   "pnpm-network-web-auth",
   "pnpm-platform-tags",
   "pnpm-process",
+  "pnpm-ranking",
   "pnpm-reachability",
   "pnpm-reporter",
   "pnpm-semver-include-prerelease",
@@ -380,7 +382,7 @@ pnpm-publish = 11
 pnpm-python-installer = 20
 pnpm-python-resolver = 2
 pnpm-real-hoist = 2
-pnpm-registry = 4
+pnpm-registry = 5
 pnpm-registry-mock = 2
 pnpm-release-notes = 1
 pnpm-release-record = 2

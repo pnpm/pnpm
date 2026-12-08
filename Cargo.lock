@@ -7138,7 +7138,6 @@ dependencies = [
  "pnpm-network",
  "pnpm-package-manifest",
  "pnpm-package-name",
- "pnpm-ranking",
  "pnpm-registry",
  "pnpm-resolving-default-resolver",
  "pnpm-resolving-jsr-specifier-parser",

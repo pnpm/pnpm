@@ -13,12 +13,10 @@ use derive_more::{
     AddAssign,
 };
 use pipe_trait::Pipe;
-use pnpm_ranking::{
-    Ranking,
-    Row,
-};
 use pnpm_registry::{
     PackageVersions,
+    Ranking,
+    Row,
     VersionIndex,
 };
 use pnpm_resolving_resolver_base::RESOLVED_VERSION_SELECTOR_WEIGHT;

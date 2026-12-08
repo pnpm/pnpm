@@ -15,7 +15,6 @@ pnpm-ffi-process = { workspace = true }
 pnpm-http-date = { workspace = true }
 pnpm-package-manifest = { workspace = true }
 pnpm-package-name = { workspace = true }
-pnpm-ranking = { workspace = true }
 pnpm-deps-path = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }

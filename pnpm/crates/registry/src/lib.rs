@@ -37,6 +37,10 @@ pub use package_versions::{
     VersionIndex,
     read_exact_at,
 };
+pub use pnpm_ranking::{
+    Ranking,
+    Row,
+};
 pub use range_spec_style::{
     RangeSpecGranularity,
     RangeSpecStyle,
