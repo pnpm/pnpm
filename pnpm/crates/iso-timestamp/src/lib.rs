@@ -131,6 +131,10 @@ const UNIX_EPOCH_DAY: i64 = 865_565;
 /// no quantity is negative.
 #[cfg_attr(creusot, requires(year@ <= 9999 && logic::is_date(year@, month@, day@)))]
 #[cfg_attr(creusot, ensures(result@ == logic::days_since_unix_epoch(year@, month@, day@)))]
+// The function computes the count in a `u32`, which gives this bound. It lets
+// the overflow checks in `unix_millis` hold without the divisions of the logic
+// function.
+#[cfg_attr(creusot, ensures(-UNIX_EPOCH_DAY@ <= result@ && result@ <= u32::MAX@ - UNIX_EPOCH_DAY@))]
 fn days_since_unix_epoch(year: u32, month: u32, day: u32) -> i64 {
     let march_year = if month <= 2 { year + 399 } else { year + 400 };
     let year_of_era = march_year % 400;
