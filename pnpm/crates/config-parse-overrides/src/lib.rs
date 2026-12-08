@@ -119,6 +119,20 @@ pub enum ParseOverridesError {
         #[error(not(source))]
         value: String,
     },
+
+    /// An override value starts with `$`, the syntax that copied the
+    /// specifier the root manifest declares for a dependency.
+    #[display(r#"The value "{value}" of the "{selector}" override references a dependency with "$", which is no longer supported"#)]
+    #[diagnostic(
+        code(ERR_PNPM_OVERRIDE_VERSION_REFERENCE),
+        help(r#"Define the version in a catalog and reference it with the "catalog:" protocol. See https://pnpm.io/catalogs"#)
+    )]
+    VersionReference {
+        #[error(not(source))]
+        selector: String,
+        #[error(not(source))]
+        value: String,
+    },
 }
 
 /// Parse the `pnpm.overrides` map into structured [`VersionOverride`] entries.
@@ -150,6 +164,12 @@ where
     let mut out = Vec::with_capacity(lower_bound);
     for (selector, new_bare_specifier) in iter {
         let trimmed_selector = selector.trim();
+        if new_bare_specifier.starts_with('$') {
+            return Err(ParseOverridesError::VersionReference {
+                selector: trimmed_selector.to_string(),
+                value: new_bare_specifier.clone(),
+            });
+        }
         let (parent_pkg, target_pkg) = parse_pkg_and_parent_selector(trimmed_selector)?;
         let resolved_specifier =
             resolve_catalog_in_value(catalogs, target_pkg.name.clone(), new_bare_specifier)?;

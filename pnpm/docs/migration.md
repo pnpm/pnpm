@@ -57,6 +57,25 @@ A lockfile from pnpm 12 keeps peers that another project supplied until pnpm res
 
 `pnpm runtime unset node -g` takes no version. It removes the global Node.js and every Node.js version that older pnpm versions installed.
 
+### `overrides` values no longer reference dependencies with `$`
+
+An `overrides` value such as `"$foo"`, which copied the specifier the root `package.json` declares for `foo`, fails with `ERR_PNPM_OVERRIDE_VERSION_REFERENCE`. pnpm 12 warned about it. Define the version in a [catalog](./catalogs.md), and reference it with `catalog:` from both the dependency and the override:
+
+```yaml title="pnpm-workspace.yaml"
+catalog:
+  foo: ^1.0.0
+overrides:
+  foo: "catalog:"
+```
+
+```json title="package.json"
+{
+  "dependencies": {
+    "foo": "catalog:"
+  }
+}
+```
+
 ### `scriptsPrependNodePath` is no longer recognized
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.

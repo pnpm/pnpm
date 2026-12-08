@@ -138,9 +138,6 @@ impl Config {
         if let Some(release_mirror) = release_mirror {
             self.node_download_mirrors.insert("release".to_string(), release_mirror);
         }
-        if !is_dlx {
-            self.finish_project_workspace_settings(base_dir)?;
-        }
         Ok(())
     }
 
@@ -158,16 +155,6 @@ impl Config {
         if let Some(permissions) = &settings.permissions {
             self.workspace_permission_selectors.extend(permissions.rules().keys().cloned());
         }
-    }
-
-    fn finish_project_workspace_settings(
-        &mut self,
-        base_dir: &Path,
-    ) -> Result<(), LoadWorkspaceYamlError> {
-        if let Some(overrides) = self.overrides.as_mut() {
-            crate::override_version_references::resolve_version_references(overrides, base_dir)?;
-        }
-        Ok(())
     }
 
     /// Apply the global layer without changing the discovered workspace directory.

@@ -1,19 +1,18 @@
-//! `$dep-name` self-references in `overrides` end to end: the reference
-//! resolves against the root manifest's direct dependencies, and the
-//! resolved specifier (not the raw `$dep-name`) is what the lockfile
-//! records and what a later frozen install compares against.
+//! `overrides` values end to end.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    diagnostics::assert_diagnostic_contains,
 };
 use pretty_assertions::assert_eq;
 use std::{
     fs,
     path::Path,
-    process::Command,
 };
 
 const DEP: &str = "@pnpm.e2e/dep-of-pkg-with-1-dep";
@@ -54,7 +53,7 @@ fn lockfile_overrides(workspace: &Path) -> Vec<(String, String)> {
 }
 
 #[test]
-fn install_resolves_a_reference_and_a_frozen_install_accepts_the_lockfile() {
+fn install_rejects_a_dependency_reference_value() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -70,67 +69,18 @@ fn install_resolves_a_reference_and_a_frozen_install_accepts_the_lockfile() {
     let output = pacquet
         .with_arg("install")
         .assert()
-        .success();
-    let stdout = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
-    eprintln!("STDOUT:\n{stdout}\n");
-
-    assert_eq!(lockfile_overrides(&workspace), vec![(DEP.to_string(), "^100.0.0".to_string())]);
-    assert!(
-        stdout.contains(&format!(
-            "The \"$\" version reference syntax in overrides is deprecated (used by: {DEP}). \
-             Define the version in a catalog and reference it with the \"catalog:\" protocol \
-             instead. See https://pnpm.io/catalogs"
-        )),
-        "{stdout}",
-    );
-
-    // The freshness check compares the lockfile's `overrides` against
-    // the configured ones, so an unresolved `$dep-name` here would fail
-    // the install as outdated.
-    Command::cargo_bin("pnpm")
-        .expect("find the pnpm binary")
-        .with_current_dir(&workspace)
-        .with_args(["install", "--frozen-lockfile"])
-        .assert()
-        .success();
-
-    drop((root, mock_instance));
-}
-
-#[test]
-fn install_rejects_a_reference_to_a_package_that_is_not_a_direct_dependency() {
-    let CommandTempCwd {
-        pacquet,
-        root,
-        workspace,
-        npmrc_info,
-        ..
-    } = CommandTempCwd::init().add_mocked_registry();
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-
-    write_manifest(&workspace, "^100.0.0");
-    add_overrides(&workspace, &format!("overrides:\n  \"{DEP}\": $is-odd\n"));
-
-    let output = pacquet
-        .with_arg("install")
-        .assert()
         .failure();
     let stderr = String::from_utf8_lossy(&output.get_output().stderr).into_owned();
     eprintln!("STDERR:\n{stderr}\n");
 
-    assert!(stderr.contains("ERR_PNPM_CANNOT_RESOLVE_OVERRIDE_VERSION"), "{stderr}");
-    // miette wraps the message across terminal-width lines, so compare
-    // against a whitespace-collapsed rendering.
-    let unwrapped = stderr
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    assert!(
-        unwrapped.contains(
-            r#"Cannot resolve version $is-odd in overrides. The direct dependencies don't have dependency "is-odd"."#
+    assert!(stderr.contains("ERR_PNPM_OVERRIDE_VERSION_REFERENCE"), "{stderr}");
+    assert_diagnostic_contains(
+        &stderr,
+        &format!(
+            r#"The value "${DEP}" of the "{DEP}" override references a dependency with "$", which is no longer supported"#,
         ),
-        "{stderr}",
     );
+    assert!(!workspace.join("pnpm-lock.yaml").exists());
 
     drop((root, mock_instance));
 }

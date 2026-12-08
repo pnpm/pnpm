@@ -860,12 +860,12 @@ fn outdated_recursive_applies_project_overrides_without_lockfile() {
 }
 
 #[test]
-fn outdated_recursive_resolves_project_override_references_without_lockfile() {
+fn outdated_recursive_checks_project_override_ranges_without_lockfile() {
     let (root, workspace, anchor) = setup();
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\noverrides:\n  '{DEP}': 'npm:{FOO}@100.1.0'\npackageConfigs:\n  app:\n    overrides:\n      '{DEP}': '${DEP}'\n",
+            "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\noverrides:\n  '{DEP}': 'npm:{FOO}@100.1.0'\npackageConfigs:\n  app:\n    overrides:\n      '{DEP}': '^100.0.0'\n",
         ),
     )
     .expect("write workspace manifest");
@@ -888,20 +888,20 @@ fn outdated_recursive_resolves_project_override_references_without_lockfile() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stdout.contains(DEP),
-        "the project override reference should resolve: stdout={stdout}, stderr={stderr}",
+        "the project override should replace the root override: stdout={stdout}, stderr={stderr}",
     );
-    assert!(stdout.contains("101.0.0"), "the resolved range should be checked: {stdout}");
+    assert!(stdout.contains("101.0.0"), "the project override range should be checked: {stdout}");
 
     drop((root, anchor));
 }
 
 #[test]
-fn outdated_resolves_project_override_references_enabled_by_env() {
+fn outdated_checks_project_override_ranges_enabled_by_env() {
     let (root, workspace, anchor) = setup();
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "packages:\n  - packages/*\noverrides:\n  '{DEP}': 'npm:{FOO}@100.1.0'\npackageConfigs:\n  app:\n    overrides:\n      '{DEP}': '${DEP}'\n",
+            "packages:\n  - packages/*\noverrides:\n  '{DEP}': 'npm:{FOO}@100.1.0'\npackageConfigs:\n  app:\n    overrides:\n      '{DEP}': '^100.0.0'\n",
         ),
     )
     .expect("write workspace manifest");
@@ -923,7 +923,7 @@ fn outdated_resolves_project_override_references_enabled_by_env() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "stdout={stdout}, stderr={stderr}");
-    assert!(stdout.contains("101.0.0"), "the resolved range should be checked: {stdout}");
+    assert!(stdout.contains("101.0.0"), "the project override range should be checked: {stdout}");
 
     drop((root, anchor));
 }

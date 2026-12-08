@@ -63,11 +63,6 @@ use crate::{
             warn_unmatched_registry_options,
         },
         legacy_pnpm_field::warn_ignored_pnpm_manifest_fields,
-        override_version_references::warn_deprecated_override_version_references,
-        reporter::{
-            ReporterType,
-            reporter_emit,
-        },
     },
     config_deps,
     ecosystem_add,

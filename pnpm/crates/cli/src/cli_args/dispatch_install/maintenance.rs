@@ -34,10 +34,7 @@ use super::{
     resolve_bool_override,
     warn_about_config_root,
 };
-use crate::cli_args::reporter::{
-    CliReporter,
-    selected_reporter,
-};
+use crate::cli_args::reporter::CliReporter;
 
 pub(in super::super) fn deploy<'a>(
     ctx: &RunCtx<'a>,
@@ -45,7 +42,6 @@ pub(in super::super) fn deploy<'a>(
 ) -> miette::Result<CommandFuture<'a>> {
     let dir = ctx.locations.dir;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     // Ahead of the target validation, so a project with a `deploy` script
     // never has to name a target it does not deploy to.
     let script_args = args.target_dirs
@@ -58,7 +54,7 @@ pub(in super::super) fn deploy<'a>(
     }
     apply_install_cli_config(cfg, &args.install_args);
     Ok(Box::pin(async move {
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let pipeline = DeployPipeline { args, cfg, config_root };
         Box::pin(pipeline.run::<CliReporter>(dir)).await?;
@@ -73,10 +69,9 @@ pub(in super::super) fn dedupe<'a>(
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     Ok(Box::pin(async move {
         args.apply_cli_config(cfg);
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let recursive_sort = cfg.sort;
         let dedupe = DedupePipeline {
@@ -99,9 +94,8 @@ pub(in super::super) fn prune<'a>(
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     Ok(Box::pin(async move {
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let recursive_sort = cfg.sort;
         let pipeline = PrunePipeline {
@@ -139,8 +133,7 @@ pub(in super::super) fn import<'a>(
     let command_state = ctx.prepared_state(false);
     Ok(Box::pin(async move {
         let command_state = command_state.await?;
-        let reporter = selected_reporter();
-        warn_about_config_root(command_state.config, dir, reporter)?;
+        warn_about_config_root(command_state.config, dir)?;
         args.run::<CliReporter>(command_state).await
     }))
 }
@@ -166,7 +159,6 @@ pub(in super::super) fn unlink<'a>(
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     Ok(Box::pin(async move {
         let recursive_sort = cfg.sort;
         args.apply_cli_config(cfg);
@@ -178,7 +170,7 @@ pub(in super::super) fn unlink<'a>(
         // selection and per-project lockfiles apply. The reinstall forces a
         // fresh resolution so the removed `link:` overrides re-resolve from
         // the registry.
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let pipeline = InstallPipeline {
             args: InstallArgs::for_reresolving_install(),

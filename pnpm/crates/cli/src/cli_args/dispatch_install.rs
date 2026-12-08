@@ -128,7 +128,7 @@ pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<Com
     let reporter = selected_reporter();
     Ok(Box::pin(async move {
         let (config_root, recursive_sort) =
-            prepare_add_config(&args, cfg, dir, cli_dir, reporter, config_dependencies.is_none())?;
+            prepare_add_config(&args, cfg, dir, cli_dir, config_dependencies.is_none())?;
         let update_check = update_notifier::spawn(cfg, reporter_emit(reporter));
         let pipeline = AddPipeline {
             args,
@@ -168,7 +168,6 @@ fn prepare_add_config(
     cfg: &mut Config,
     dir: &Path,
     cli_dir: &Path,
-    reporter: ReporterType,
     plain_dependencies: bool,
 ) -> miette::Result<(PathBuf, bool)> {
     // Before `apply_allow_build` persists anything: a `--workspace` add
@@ -180,7 +179,7 @@ fn prepare_add_config(
     }
     args.install.lockfile_dir.apply_to(cfg, dir);
     args.apply_cli_config(cfg);
-    let config_root = derive_config_root(&mut *cfg, dir, reporter)
+    let config_root = derive_config_root(&mut *cfg, dir)
         .wrap_err("derive workspace root and package manager policy")?;
     // `permissions` is persisted to `pnpm-workspace.yaml`, which stays
     // at the workspace root even when `lockfileDir` moved the config
@@ -265,12 +264,11 @@ pub(super) fn update<'a>(ctx: &RunCtx<'a>, args: UpdateArgs) -> miette::Result<C
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     Ok(Box::pin(async move {
         let recursive_sort = cfg.sort;
         args.install.lockfile_dir.apply_to(cfg, dir);
         args.apply_cli_config(cfg);
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let pipeline = UpdatePipeline {
             args,
@@ -293,12 +291,11 @@ pub(super) fn remove<'a>(ctx: &RunCtx<'a>, args: RemoveArgs) -> miette::Result<C
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    let reporter = selected_reporter();
     Ok(Box::pin(async move {
         let recursive_sort = cfg.sort;
         args.lockfile_dir.apply_to(cfg, dir);
         args.apply_cli_config(cfg);
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let pipeline = RemovePipeline {
             args,
@@ -366,7 +363,7 @@ fn install_with_config<'a>(
         // `pnpm-workspace.yaml` is found), falling back to `--dir`
         // for a single-package repo. Owned so it doesn't hold a
         // borrow of `cfg` across the `&mut` `updateConfig` pass.
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
+        let config_root = derive_config_root(&mut *cfg, dir)
             .wrap_err("derive workspace root and package manager policy")?;
         let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| config_root.clone());
         apply_allow_build(cfg, args.allow_build(), ApprovalStore::Workspace(&allow_build_root))?;

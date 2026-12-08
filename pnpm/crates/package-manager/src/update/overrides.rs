@@ -222,7 +222,7 @@ pub(super) async fn override_owned_latest_rewrite<Reporter: self::Reporter>(
     Ok(MatchedRewrite::Target(None))
 }
 
-/// Whether the range a `catalog:` or `$` reference resolves to already admits
+/// Whether the range a `catalog:` reference resolves to already admits
 /// the version `--latest` picks, so the reference is not in the way. A value
 /// that still names a dependency of its own once resolved is never asked about.
 async fn resolved_range_admits_latest(
@@ -245,10 +245,9 @@ async fn resolved_range_admits_latest(
 
 /// Whether an override value names a dependency of its own rather than
 /// pinning a version of the one it overrides: a protocol reference
-/// (`npm:`, `link:`, `workspace:`, a named registry, ...) or a `$` reference
-/// to another dependency's specifier.
+/// (`npm:`, `link:`, `workspace:`, a named registry, ...).
 fn names_another_dependency(value: &str) -> bool {
-    value.contains(':') || value.starts_with('$')
+    value.contains(':')
 }
 
 /// Whether `override_value`'s range already admits `version`, so the update
