@@ -174,23 +174,13 @@ impl<'a> CreateVirtualStore<'a> {
         }
         let [kept, host_skipped] =
             tool_variant_downloads(wanted, self.selection.skipped, (materialized, &foreign));
-        let kept = kept
-            .into_iter()
-            .map(|(key, binary)| installer.fetch_binary::<Reporter>(binary, key));
-        let host_skipped = host_skipped
-            .into_iter()
-            .map(|(key, binary)| {
-                installer
-                    .fetch_binary::<Reporter>(binary, key)
-                    .map(move |result| (key, result))
-            });
-        let (fetched, skipped_results) = futures_util::future::join(
-            futures_util::future::try_join_all(kept),
-            futures_util::future::join_all(host_skipped),
-        )
-        .await;
-        report_skipped_tool_failures::<Reporter, _>(skipped_results, installer.ctx.requester);
-        fetched.map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
+        let kept = futures_util::future::try_join_all(
+            kept.into_iter()
+                .map(|(key, binary)| installer.fetch_binary::<Reporter>(binary, key)),
+        );
+        let host_skipped = fetch_host_skipped_variants::<Reporter>(installer, host_skipped);
+        futures_util::future::try_join(kept, host_skipped).await
+            .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
         Ok(())
     }
 
@@ -227,18 +217,22 @@ impl<'a> CreateVirtualStore<'a> {
     }
 }
 
-/// Report each failed archive fetch of a tool the install skips, which leaves
-/// the install going.
-fn report_skipped_tool_failures<Reporter: self::Reporter, Fetched>(
-    results: Vec<(&PackageKey, Result<Fetched, crate::InstallPackageBySnapshotError>)>,
-    prefix: &str,
-) {
-    for (key, error) in results
+/// Fetch the archives of tools the install skips because the host cannot
+/// install them, reporting each failure instead of failing the install.
+async fn fetch_host_skipped_variants<Reporter: self::Reporter>(
+    installer: &InstallPackageBySnapshot<'_>,
+    downloads: Vec<ToolDownload<'_>>,
+) -> Result<(), crate::InstallPackageBySnapshotError> {
+    let prefix = installer.ctx.requester;
+    let fetches = downloads
         .into_iter()
-        .filter_map(|(key, result)| result.err().map(|error| (key, error)))
-    {
-        super::super::cold::report_optional_fetch_failure::<Reporter>(key, &error, prefix);
-    }
+        .map(|(key, binary)| async move {
+            if let Err(error) = installer.fetch_binary::<Reporter>(binary, key).await {
+                super::super::cold::report_optional_fetch_failure::<Reporter>(key, &error, prefix);
+            }
+        });
+    futures_util::future::join_all(fetches).await;
+    Ok(())
 }
 
 /// A tool archive to fetch, with the tool it belongs to.

@@ -691,11 +691,9 @@ fn write_tool_project_for(
             "tool": { "specifier": "aqua:acme/tool@^1.2.0", "version": "aqua:acme/tool@1.2.3" },
         },
     });
-    let mut snapshot = json!({});
     if let Some(meta) = meta {
         manifest["dependenciesMeta"] = meta.clone();
         importer["dependenciesMeta"] = meta.clone();
-        snapshot["optional"] = json!(true);
     }
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let lockfile = json!({
@@ -720,7 +718,7 @@ fn write_tool_project_for(
                 },
             },
         },
-        "snapshots": { "tool@aqua:acme/tool@1.2.3": snapshot },
+        "snapshots": { "tool@aqua:acme/tool@1.2.3": {} },
     });
     fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
         .unwrap();
