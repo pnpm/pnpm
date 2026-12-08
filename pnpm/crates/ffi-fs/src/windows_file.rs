@@ -363,9 +363,11 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
     // rejects a name relative to `RootDirectory`. The native call takes it as is.
     let mut info = RenameInfo::new(parent, name)?;
     let mut status_block = IO_STATUS_BLOCK::default();
-    // SAFETY: `info` holds a complete, aligned rename record of `info.length`
-    // bytes. Both handles, the status block, and the record live through this
-    // synchronous call.
+    // SAFETY: the call reads `info.length` bytes of the record, which
+    // `RenameInfo::new` filled and which `info` keeps alive. `replacement` and
+    // `parent`, the record's `RootDirectory`, are open handles borrowed for the
+    // call. It writes only the local `status_block`. Missing DELETE access is
+    // reported as an error, not undefined behaviour.
     let status = unsafe {
         NtSetInformationFile(
             replacement.as_raw_handle(),
@@ -405,7 +407,11 @@ impl RenameInfo {
         let length = end_of_name.max(size_of::<FILE_RENAME_INFORMATION>());
         let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
         let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
-        // SAFETY: storage has room and alignment for the header and the full name.
+        // SAFETY: `storage` holds at least `length` bytes, and `length` is at
+        // least the offset of `FileName` plus the name's `bytes`, so the header
+        // writes and the `name.len()` units copied from `FileName` stay inside
+        // it. `Vec<usize>` gives the struct's pointer alignment. `name` is a
+        // separate allocation, so the copy does not overlap.
         unsafe {
             (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
                 | FILE_RENAME_POSIX_SEMANTICS
