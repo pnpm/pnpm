@@ -5028,6 +5028,7 @@ dependencies = [
  "pnpm-cmd-shim",
  "pnpm-config",
  "pnpm-config-parse-overrides",
+ "pnpm-crate-tool",
  "pnpm-crypto-hash",
  "pnpm-default-reporter",
  "pnpm-deps-inspection",
@@ -5252,6 +5253,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-crate-tool"
+version = "0.0.1"
+dependencies = [
+ "derive_more",
+ "miette 7.6.0",
+ "pnpm-lockfile",
+ "pnpm-resolving-resolver-base",
+ "pnpm-tool-protocol",
+ "pretty_assertions",
+ "serde_json",
+ "ssri",
+ "tokio",
+]
+
+[[package]]
 name = "pnpm-creusot-models"
 version = "0.0.1"
 dependencies = [
@@ -5405,6 +5421,7 @@ dependencies = [
  "pnpm-checkable-integrity",
  "pnpm-cmd-shim",
  "pnpm-config",
+ "pnpm-crate-tool",
  "pnpm-deps-path",
  "pnpm-detect-libc",
  "pnpm-directory-fetcher",
@@ -6482,6 +6499,7 @@ dependencies = [
  "pnpm-cmd-shim",
  "pnpm-config",
  "pnpm-config-parse-overrides",
+ "pnpm-crate-tool",
  "pnpm-crypto-hash",
  "pnpm-deps-inspection-peers",
  "pnpm-deps-path",

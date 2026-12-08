@@ -29,6 +29,10 @@ pub(super) fn admits_locked_version(
     if let Some((_, version)) = ver_peer.registry_tool() {
         return Some(tool_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
     }
+    // A crate is resolved again whenever its requirement changes.
+    if ver_peer.crate_tool().is_some() {
+        return Some(spec.specifier == bare_specifier);
+    }
     if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
             &spec.specifier,

@@ -102,6 +102,7 @@ mod injected_copy_symlinks;
 mod injected_deps_with_dedicated_lockfiles;
 mod injected_freshness_matrix;
 mod install;
+mod install_crate_tool;
 mod install_dependency_filters;
 mod install_filters;
 mod install_project_requirements;

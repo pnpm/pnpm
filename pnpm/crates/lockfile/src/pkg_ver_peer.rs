@@ -112,6 +112,9 @@ pub enum Prefix {
     /// `gh-release:`: a tool installed from a repository's GitHub release
     /// assets (`cargo-insta@gh-release:mitsuhiko/insta@1.49.0`).
     GhRelease,
+    /// `crate:`: a tool built from the sources of a crate
+    /// (`cargo-nextest@crate:cargo-nextest@0.9.100`).
+    Crate,
 }
 
 impl Prefix {
@@ -124,14 +127,15 @@ impl Prefix {
             Prefix::Runtime => "runtime:",
             Prefix::Aqua => "aqua:",
             Prefix::GhRelease => "gh-release:",
+            Prefix::Crate => "crate:",
         }
     }
 
-    /// Whether pnpm downloads the package from its publisher's releases and
-    /// not from a package registry.
+    /// Whether the package is a tool pnpm provisions and not an npm
+    /// package.
     #[must_use]
     pub const fn is_tool(self) -> bool {
-        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease)
+        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
     }
 }
 
@@ -160,6 +164,17 @@ impl PkgVerPeer {
         };
         let (name, version) = text.rsplit_once('@')?;
         matches!(self.prefix, Prefix::Aqua | Prefix::GhRelease).then_some((name, version))
+    }
+
+    /// The name and the version of a `crate:` tool:
+    /// `crate:cargo-nextest@0.9.100`.
+    #[must_use]
+    pub fn crate_tool(&self) -> Option<(&'_ str, &'_ str)> {
+        let VersionPart::NonSemver(text) = &self.version else {
+            return None;
+        };
+        let (name, version) = text.rsplit_once('@')?;
+        (self.prefix == Prefix::Crate).then_some((name, version))
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -319,6 +334,7 @@ impl FromStr for PkgVerPeer {
             (Prefix::Runtime, pnpm_tool_protocol::TOOL_PROTOCOL),
             (Prefix::Aqua, Prefix::Aqua.as_str()),
             (Prefix::GhRelease, Prefix::GhRelease.as_str()),
+            (Prefix::Crate, Prefix::Crate.as_str()),
         ]
         .into_iter()
         .find_map(|(prefix, spelling)| Some((prefix, value.strip_prefix(spelling)?)));

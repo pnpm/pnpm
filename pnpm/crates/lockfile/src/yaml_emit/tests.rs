@@ -74,6 +74,14 @@ fn variations_resolution_renders_block_not_flow() {
 }
 
 #[test]
+fn crate_resolution_renders_block_not_flow() {
+    let yaml = to_string(json!({
+        "resolution": { "type": "crate", "crates": { "fake-dep@1.0.0": "sha256-abc" } },
+    }));
+    assert_eq!(yaml, "resolution:\n  type: crate\n  crates:\n    fake-dep@1.0.0: sha256-abc\n");
+}
+
+#[test]
 fn nan_resolves_as_float() {
     assert!(resolves_float(".nan"));
     assert!(resolves_float("-.inf"));

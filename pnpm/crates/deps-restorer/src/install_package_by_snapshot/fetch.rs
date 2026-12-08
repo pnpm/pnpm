@@ -96,7 +96,7 @@ pub(super) struct ExtractedPackageMetadata {
 
 /// A package's CAS paths, the metadata its archive carried, and whether
 /// its source existed. See [`crate::SlotImportSource::source_exists`].
-type FetchedCasPaths = (Arc<pnpm_fs::CasPaths>, ExtractedPackageMetadata, bool);
+pub(super) type FetchedCasPaths = (Arc<pnpm_fs::CasPaths>, ExtractedPackageMetadata, bool);
 
 /// A fetch whose source carries no archive metadata.
 fn without_metadata(cas_paths: pnpm_fs::CasPaths, source_exists: bool) -> FetchedCasPaths {
@@ -364,6 +364,9 @@ impl InstallPackageBySnapshot<'_> {
                 )
                 .await
                 .map(|cas_paths| without_metadata(cas_paths, true)),
+            LockfileResolution::Crate(resolution) => {
+                self.fetch_crate_tool(fetch.package_key, resolution).await
+            }
             LockfileResolution::Git(git_resolution) => self
                 .fetch_git::<Reporter>(&fetch, git_resolution, &allow_build)
                 .await

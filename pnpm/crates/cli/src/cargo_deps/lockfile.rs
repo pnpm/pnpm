@@ -334,7 +334,7 @@ async fn read_cargo_metadata(root_dir: &Path, checkout: Option<&Path>) -> Result
     with_path_packages(&document, &cargo).await
 }
 
-async fn read_cargo_metadata_for_manifest(
+pub(super) async fn read_cargo_metadata_for_manifest(
     manifest_path: &Path,
     checkout: Option<&Path>,
 ) -> Result<String> {
@@ -448,7 +448,7 @@ fn locked_crate_from_package(
 
 /// Both names reach the filesystem as the `<name>-<version>` directory a
 /// Cargo source is linked under.
-fn validate_package_identity(name: &str, version: &str) -> Result<()> {
+pub(super) fn validate_package_identity(name: &str, version: &str) -> Result<()> {
     validate_package_field("crate name", name, |byte| {
         byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
     })?;

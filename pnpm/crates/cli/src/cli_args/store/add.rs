@@ -130,6 +130,7 @@ fn archive_to_fetch(
         | LockfileResolution::Directory(_)
         | LockfileResolution::Git(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => None,
     }
 }

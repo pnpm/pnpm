@@ -157,6 +157,30 @@ Everything else works as for `aqua:`. The tool can only be a development depende
 
 Added in: v12.27.0
 
+### Tools built from crates
+
+Added in: v12.29.0 (pnpm v12 only)
+
+A `crate:` entry of `devDependencies` builds the executables of a crate from its sources and links them into `node_modules/.bin`:
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "cargo-nextest": "crate:cargo-nextest@0.9.100"
+  }
+}
+```
+
+The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>` is a Cargo version requirement. A complete version, such as `0.9.100`, selects that release alone, as `cargo install` does. Without a requirement, pnpm takes the newest stable release. The crate is not added to `Cargo.toml`, and `cargo.enabled` does not need to be set. [`pnpm add crate:<name>`](./cargo.md#adding-a-crate) adds a crate to `Cargo.toml`, so write the entry into `package.json` yourself.
+
+* The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves its name, and refuses with `ignoreScripts`.
+* The crate can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
+* The build uses the stable Rust toolchain, which pnpm installs unless [`runtimeOnFail`](./settings/cli.md#runtimeonfail) leaves it to rustup.
+
+`pnpm-lock.yaml` records the crate as `<name>@crate:<name>@<version>`, such as `cargo-nextest@crate:cargo-nextest@0.9.100`. The entry lists the crate's executables, the checksum of its archive, and every crate the build compiles with the checksum of its archive. pnpm takes those crates from the `Cargo.lock` the crate is published with, or else resolves them as for a [Cargo workspace](./cargo.md). An install from the lockfile reads no index file, checks each archive against its checksum, and works with `--offline` once the archives are in the store.
+
+pnpm keeps each build in the store, so another project that locks the same crates links it without building again.
+
 ### Named registries
 
 A [named registry](./settings/dependency-resolution.md#namedregistries) alias resolves a package against a specific registry, regardless of the default one:

@@ -434,6 +434,7 @@ fn reusable_resolution(resolution: &LockfileResolution) -> Option<ReusableResolu
         | LockfileResolution::Directory(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => return None,
     };
     Some(reusable)

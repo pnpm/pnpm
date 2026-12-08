@@ -20,7 +20,7 @@ use pnpm_package_manifest::{
     meta_optional_dependencies,
 };
 use pnpm_resolving_resolver_base::is_acceptable_peer_spec;
-use pnpm_tool_protocol::RegistryToolRequest;
+use pnpm_tool_protocol::is_project_tool_specifier;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -229,7 +229,7 @@ fn validate_registry_tools(
                         .unwrap_or(Cow::Borrowed(range)),
                 )
             })
-            .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
+            .find(|(_, specifier)| is_project_tool_specifier(specifier));
         if let Some((dep_name, specifier)) = listed {
             return Err(ResolveDependencyTreeError::RegistryToolOutsideDevDependencies {
                 dep_name: dep_name.to_string(),

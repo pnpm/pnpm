@@ -155,6 +155,9 @@ pub fn resolution_cache_key(
         // delegated resolution (unknowable here) determines the row
         // that gets written.
         LockfileResolution::Custom(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
+        // The fetch of a crate reads the build that an earlier install left
+        // in the store, so it has no store index row.
+        LockfileResolution::Crate(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
     }
 }
 #[derive(Clone)]

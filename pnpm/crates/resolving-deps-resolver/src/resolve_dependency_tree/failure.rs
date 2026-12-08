@@ -266,14 +266,15 @@ pub enum ResolveDependencyTreeError {
         specifier: String,
     },
 
-    /// An importer lists an `aqua:` or `gh-release:` tool outside `devDependencies`.
+    /// An importer lists an `aqua:`, `gh-release:`, or `crate:` tool outside
+    /// `devDependencies`.
     #[display(
-        "The {field} field named '{dep_name}' of package '{project_id}' asks for an aqua: or gh-release: tool: '{specifier}'"
+        "The {field} field named '{dep_name}' of package '{project_id}' asks for an aqua:, gh-release:, or crate: tool: '{specifier}'"
     )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "An aqua: or gh-release: tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know these protocols."
+            "An aqua:, gh-release:, or crate: tool can only be listed in devDependencies. A package's consumers would install any other field, and npm and Yarn do not know these protocols."
         )
     )]
     RegistryToolOutsideDevDependencies {
@@ -284,12 +285,12 @@ pub enum ResolveDependencyTreeError {
         specifier: String,
     },
 
-    /// A dependency's manifest asks for an `aqua:` or `gh-release:` tool.
-    #[display("{parent} depends on an aqua: or gh-release: tool: '{alias}@{specifier}'")]
+    /// A dependency's manifest asks for an `aqua:`, `gh-release:`, or `crate:` tool.
+    #[display("{parent} depends on an aqua:, gh-release:, or crate: tool: '{alias}@{specifier}'")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_IN_DEPENDENCY),
         help(
-            "Only a project of the workspace can list an aqua: or gh-release: tool, in its devDependencies."
+            "Only a project of the workspace can list an aqua:, gh-release:, or crate: tool, in its devDependencies."
         )
     )]
     RegistryToolInDependency {

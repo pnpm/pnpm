@@ -32,6 +32,7 @@ pnpm-catalogs-resolver = { path = "pnpm/crates/catalogs-resolver" }
 pnpm-catalogs-types = { path = "pnpm/crates/catalogs-types" }
 pnpm-cmd-shim = { path = "pnpm/crates/cmd-shim" }
 pnpm-creusot-models = { path = "pnpm/crates/creusot-models" }
+pnpm-crate-tool = { path = "pnpm/crates/crate-tool" }
 pnpm-crypto-hash = { path = "pnpm/crates/crypto-hash" }
 pnpm-crypto-shasums-file = { path = "pnpm/crates/crypto-shasums-file" }
 pnpm-engine-pm-yarn-resolver = { path = "pnpm/crates/engine-pm-yarn-resolver" }

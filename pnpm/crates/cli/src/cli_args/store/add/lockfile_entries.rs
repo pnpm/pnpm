@@ -92,6 +92,7 @@ fn pinned_integrity(resolution: &LockfileResolution) -> Option<&Integrity> {
         | LockfileResolution::Directory(_)
         | LockfileResolution::Git(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => None,
     }
 }

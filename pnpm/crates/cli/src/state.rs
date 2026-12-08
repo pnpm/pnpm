@@ -244,6 +244,7 @@ impl State {
         http_client: Arc<ThrottledClient>,
     ) -> Result<Self, InitStateError> {
         let manifest = load_or_create_manifest(manifest_path, config)?;
+        crate::cargo_deps::crate_tool::register(config, Arc::clone(&http_client));
         Ok(State {
             config,
             manifest,

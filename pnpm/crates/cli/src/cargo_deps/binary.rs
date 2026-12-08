@@ -38,6 +38,10 @@ use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
 use serde::Deserialize;
 use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     fs,
     io::Read as _,
     path::{
@@ -100,6 +104,18 @@ fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver:
     }
 }
 
+/// The `Cargo.lock` a build of a crate compiles against. Without one, the
+/// build uses the crate's own `Cargo.lock`, as `cargo install --locked`
+/// does, or resolves the crate's dependencies when it has none.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum BuildLock<'a> {
+    Shipped,
+    /// A `Cargo.lock` that lists the crates the build may compile, but not
+    /// which of them depends on which. Cargo resolves the build offline
+    /// from those crates alone.
+    Pinned(&'a str),
+}
+
 /// Build `release` and put its executables into [`BIN_DIR`] of `out_dir`.
 /// Returns their names, without the executable suffix.
 ///
@@ -108,7 +124,7 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    out_dir: &Path,
+    (out_dir, lock): (&Path, BuildLock<'_>),
 ) -> Result<Vec<String>> {
     if config.ignore_scripts {
         return Err(miette::miette!(
@@ -117,9 +133,14 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
         ));
     }
     let build_dir = out_dir.join("build");
-    let built =
-        build_in::<Reporter>(config, http_client, release, &build_dir, &out_dir.join(BIN_DIR))
-            .await;
+    let built = build_in::<Reporter>(
+        config,
+        http_client,
+        release,
+        (&build_dir, lock),
+        &out_dir.join(BIN_DIR),
+    )
+    .await;
     // The target directory of a build is far larger than what it produces.
     let _ = fs::remove_dir_all(&build_dir);
     built
@@ -129,19 +150,26 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    build_dir: &Path,
+    (build_dir, lock): (&Path, BuildLock<'_>),
     bin_dir: &Path,
 ) -> Result<Vec<String>> {
     unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, build_dir).await?;
     let build_dir = dunce::canonicalize(build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
+    if let BuildLock::Pinned(cargo_lock) = lock {
+        let path = build_dir.join("Cargo.lock");
+        fs::write(&path, cargo_lock)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("write {}", path.display()))?;
+    }
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;
     let cargo = toolchain::program("cargo", &build_dir, Some(&build_dir));
     let crate_name = release.name.clone();
+    let locked = matches!(lock, BuildLock::Shipped);
     let executables = tokio::task::spawn_blocking(move || {
-        let artifacts = compile(&cargo, &build_dir, &crate_name)?;
+        let artifacts = compile(&cargo, (&build_dir, locked), &crate_name)?;
         Ok::<_, miette::Report>(built_executables(&artifacts, &manifest))
     })
     .await
@@ -153,6 +181,136 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     collect_executables(&executables, bin_dir)
 }
 
+/// What a build of a crate compiles, which [`resolve_build`] settles.
+pub(crate) struct ResolvedBuild {
+    /// The `Cargo.lock` of the build.
+    pub(crate) cargo_lock: String,
+    /// The executables `cargo build --bins` builds with the crate's default
+    /// features, without the executable suffix.
+    pub(crate) bins: Vec<String>,
+}
+
+/// Settle what [`build_executables`] would compile for `release` with
+/// [`BuildLock::Shipped`], without building it. Works in `work_dir`, which
+/// is removed afterwards.
+pub(crate) async fn resolve_build<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: Arc<ThrottledClient>,
+    release: &CrateRelease,
+    work_dir: &Path,
+) -> Result<ResolvedBuild> {
+    let resolved = resolve_build_in::<Reporter>(config, http_client, release, work_dir).await;
+    let _ = fs::remove_dir_all(work_dir);
+    resolved
+}
+
+async fn resolve_build_in<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: Arc<ThrottledClient>,
+    release: &CrateRelease,
+    work_dir: &Path,
+) -> Result<ResolvedBuild> {
+    let build_dir = work_dir.join("build");
+    unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, &build_dir).await?;
+    let build_dir = dunce::canonicalize(&build_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
+    let manifest = build_dir.join("Cargo.toml");
+    provision_toolchain::<Reporter>(config, &http_client, &build_dir, &manifest).await?;
+    let context =
+        InstallContext { config, http_client, lockfile_only: true, frozen_lockfile: false };
+    let prepared = prepare::<Reporter>(
+        context,
+        vec![build_dir.clone()],
+        Some(build_dir.clone()),
+        CargoLockfilePolicy::UseExisting,
+    )
+    .await?;
+    let cargo_lock = prepared
+        .into_iter()
+        .next()
+        .expect("one workspace was prepared")
+        .lock;
+    let metadata =
+        super::lockfile::read_cargo_metadata_for_manifest(&manifest, Some(&build_dir)).await?;
+    let bins = default_bins(&metadata, &release.name)?;
+    if bins.is_empty() {
+        return Err(miette::miette!("crate {} has no executables", release.name));
+    }
+    Ok(ResolvedBuild { cargo_lock, bins })
+}
+
+/// What `cargo metadata` reports about a package.
+#[derive(Deserialize)]
+struct MetadataDocument {
+    packages: Vec<MetadataPackage>,
+}
+
+#[derive(Deserialize)]
+struct MetadataPackage {
+    name: String,
+    targets: Vec<MetadataTarget>,
+    #[serde(default)]
+    features: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct MetadataTarget {
+    name: String,
+    kind: Vec<String>,
+    #[serde(default, rename = "required-features")]
+    required_features: Vec<String>,
+}
+
+/// The executables of the crate `crate_name` in `metadata`, the output of
+/// `cargo metadata`, that its default features build.
+fn default_bins(metadata: &str, crate_name: &str) -> Result<Vec<String>> {
+    let document: MetadataDocument = serde_json::from_str(metadata)
+        .into_diagnostic()
+        .wrap_err("parse the output of cargo metadata")?;
+    let package = document.packages
+        .into_iter()
+        .find(|package| package.name == crate_name)
+        .ok_or_else(|| miette::miette!("cargo metadata does not list crate {crate_name}"))?;
+    let enabled = default_features(&package.features);
+    let mut bins: Vec<String> = package.targets
+        .into_iter()
+        .filter(|target| {
+            target.kind
+                .iter()
+                .any(|kind| kind == "bin")
+        })
+        .filter(|target| {
+            target.required_features
+                .iter()
+                .all(|feature| enabled.contains(feature.as_str()))
+        })
+        .map(|target| target.name)
+        .collect();
+    bins.sort();
+    Ok(bins)
+}
+
+/// The features `default` enables, directly or through other features.
+fn default_features(features: &BTreeMap<String, Vec<String>>) -> BTreeSet<&str> {
+    let mut enabled = BTreeSet::new();
+    let mut pending = vec!["default"];
+    while let Some(feature) = pending.pop() {
+        let Some(enables) = features.get(feature) else { continue };
+        for enabled_feature in enables {
+            // `dep:<name>` and `<dependency>/<feature>` enable no feature of
+            // the crate itself.
+            if enabled_feature.contains([':', '/']) {
+                continue;
+            }
+            if enabled.insert(enabled_feature.as_str()) {
+                pending.push(enabled_feature);
+            }
+        }
+    }
+    enabled
+}
+
 /// Install the toolchain the build directory names and the dependencies of
 /// the crate in it, as an install of a Cargo workspace does.
 async fn install_dependencies<Reporter: self::Reporter + 'static>(
@@ -161,14 +319,7 @@ async fn install_dependencies<Reporter: self::Reporter + 'static>(
     build_dir: &Path,
     manifest: &Path,
 ) -> Result<()> {
-    toolchain::provision_for_command::<Reporter>(
-        config,
-        &http_client,
-        &[manifest.to_path_buf()],
-        Some(build_dir),
-        ToolchainLink::Preserve,
-    )
-    .await?;
+    provision_toolchain::<Reporter>(config, &http_client, build_dir, manifest).await?;
     let context =
         InstallContext { config, http_client, lockfile_only: false, frozen_lockfile: false };
     let prepared = prepare::<Reporter>(
@@ -182,6 +333,22 @@ async fn install_dependencies<Reporter: self::Reporter + 'static>(
         workspace.publish()?;
     }
     Ok(())
+}
+
+async fn provision_toolchain<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: &Arc<ThrottledClient>,
+    build_dir: &Path,
+    manifest: &Path,
+) -> Result<()> {
+    toolchain::provision_for_command::<Reporter>(
+        config,
+        http_client,
+        &[manifest.to_path_buf()],
+        Some(build_dir),
+        ToolchainLink::Preserve,
+    )
+    .await
 }
 
 /// Unpack the sources of `release` into `build_dir`, with the toolchain
@@ -280,9 +447,15 @@ fn built_executables(messages: &str, manifest: &Path) -> Vec<PathBuf> {
 /// tell a registry build from a checkout by that, as the one of `dylint`
 /// does. The configuration in the user's Cargo home, which names such
 /// things as the linker, is passed on by path.
-fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
+///
+/// Without `locked`, Cargo completes the `Cargo.lock` in the build
+/// directory from the vendored crates.
+fn compile(cargo: &Path, (build_dir, locked): (&Path, bool), crate_name: &str) -> Result<String> {
     let mut command = Command::new(cargo);
-    command.args(["build", "--release", "--locked", "--offline", "--bins"]);
+    command.args(["build", "--release", "--offline", "--bins"]);
+    if locked {
+        command.arg("--locked");
+    }
     command.arg("--message-format=json-render-diagnostics");
     command
         .arg("--target-dir")
