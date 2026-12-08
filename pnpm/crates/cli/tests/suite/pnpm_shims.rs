@@ -3,6 +3,10 @@
 //! pnpm recorded beside them as the target.
 
 use command_extra::CommandExtra;
+use pnpm_cmd_shim::{
+    ShimTarget,
+    write_native_shim_target,
+};
 use pnpm_testing_utils_registry::command_env::CommandTestExt;
 use std::{
     env::consts::EXE_SUFFIX,
@@ -21,8 +25,7 @@ fn install_pnpm_shim(bin_dir: &Path, name: &str, engine: &Path) -> PathBuf {
     fs::create_dir_all(bin_dir).unwrap();
     let shim = bin_dir.join(format!("{name}{EXE_SUFFIX}"));
     fs::copy(assert_cmd::cargo::cargo_bin("pnpm"), &shim).unwrap();
-    fs::write(bin_dir.join(format!(".pnpm-shim-v1-{name}-target")), engine.to_str().unwrap())
-        .unwrap();
+    write_native_shim_target(bin_dir, name, &ShimTarget::Installed(engine.to_path_buf())).unwrap();
     shim
 }
 

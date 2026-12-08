@@ -16,6 +16,10 @@ use crate::_utils::console::{
 };
 use assert_cmd::cargo::CommandCargoExt;
 use command_extra::CommandExtra;
+use pnpm_cmd_shim::{
+    ShimTarget,
+    read_native_shim_target,
+};
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,
     command_env::CommandTestExt,
@@ -119,9 +123,11 @@ impl GlobalCli {
 
     /// The installed `pnpm.exe` the shim hands over to, as its sidecar
     /// records it.
-    fn shim_target(&self) -> String {
-        fs::read_to_string(self.pnpm_home.join("bin").join(".pnpm-shim-v1-pnpm-target"))
-            .expect("read the pnpm shim target")
+    fn shim_target(&self) -> PathBuf {
+        match read_native_shim_target(&self.pnpm_home.join("bin"), "pnpm") {
+            Ok(Some(ShimTarget::Installed(target))) => target,
+            other => panic!("the pnpm shim must record the installed pnpm.exe: {other:?}"),
+        }
     }
 
     fn isolated(&self, command: Command) -> Command {
@@ -334,8 +340,11 @@ fn stdin_reaches_the_command_pnpm_runs() {
 fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     let cli = GlobalCli::install();
     let batch_kept_shim = cli.pnpm_home.join("bin").join("pnpm.cmd");
-    fs::write(&batch_kept_shim, format!("@SETLOCAL\r\n@\"{}\"  %*\r\n", cli.shim_target()))
-        .expect("write the batch-kept shim");
+    fs::write(
+        &batch_kept_shim,
+        format!("@SETLOCAL\r\n@\"{}\"  %*\r\n", cli.shim_target().display()),
+    )
+    .expect("write the batch-kept shim");
 
     let update = cli.root.path().join("cli-update");
     write_cli_package(&update, "12.0.1");
