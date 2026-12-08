@@ -346,6 +346,73 @@ fn a_failed_downgrade_puts_the_pnpm_executables_back() {
 }
 
 #[test]
+fn a_self_update_that_cannot_link_its_global_package_leaves_the_pnpm_shims_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let global_dir = root.path().join("global");
+    let global_bin = root.path().join("bin");
+    fs::create_dir_all(&global_bin).unwrap();
+    let config = Config {
+        global_bin: Some(global_bin.clone()),
+        global_pkg_dir: Some(global_dir.clone()),
+        ..Config::default()
+    };
+    let linked = engine_at(&global_dir, "13.0.0");
+    link_into_global_bin(&config, &linked, "13.0.0").unwrap();
+    let newer = engine_at(&root.path().join("elsewhere"), "13.1.0");
+    let unusable_global_dir = root.path().join("not-a-dir");
+    fs::write(&unusable_global_dir, b"").unwrap();
+    let config = Config { global_pkg_dir: Some(unusable_global_dir), ..config };
+
+    link_into_global_bin(&config, &newer, "13.1.0").unwrap_err();
+
+    let engine = install_pnpm::pnpm_executable_path(&linked.install_dir, "pnpm");
+    for name in PNPM_SHIM_NAMES {
+        assert_eq!(
+            native_shim_target(&global_bin, name).unwrap(),
+            Some(ShimTarget::Installed(engine.clone())),
+            "{name}",
+        );
+    }
+}
+
+#[test]
+fn a_restored_executable_leaves_no_copy_behind() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join("pnpm"), [b"\x7fELF".as_slice(), b"shim"].concat()).unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+    kept.finish(Err(miette::miette!("link failed")))
+        .unwrap_err();
+
+    let files: Vec<_> = fs::read_dir(&bin_dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(files, ["pnpm"]);
+}
+
+#[test]
+fn an_update_removes_only_the_copies_it_kept() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join(".pnpx.cmd.12.retired"), b"kept by an earlier update").unwrap();
+    fs::write(bin_dir.join(".pnpx.tools.retired"), b"another command").unwrap();
+
+    retire_executables(&bin_dir, &PNPM_SHIM_NAMES).unwrap();
+
+    let files: Vec<_> = fs::read_dir(&bin_dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
+        .collect();
+    assert_eq!(files, [".pnpx.tools.retired"]);
+}
+
+#[test]
 fn self_update_to_a_pnpm_that_cannot_serve_its_shims_replaces_them_with_bins() {
     let root = tempfile::tempdir().unwrap();
     let global_dir = root.path().join("global");

@@ -58,16 +58,18 @@ pub(super) fn link_into_global_bin(
         Ok(kept) => kept,
         Err(error) => return Err(restore_retired(retired, error)),
     };
-    let linked = refresh_global_shims(&global_bin, installed, version)
-        .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots));
-    finish_retirement(retired, kept.finish(linked))?;
-
     let aliases = vec![installed.package_name.to_string()];
     let cache_hash = create_global_cache_key(&aliases, &registries_for_cache_key(config));
     let hash_link = get_hash_link(&global_pkg_dir, &cache_hash);
-    force_symlink_dir(&installed.install_dir, &hash_link)
-        .into_diagnostic()
-        .wrap_err("link the global pnpm install directory")?;
+    let linked = refresh_global_shims(&global_bin, installed, version)
+        .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots))
+        .and_then(|()| {
+            force_symlink_dir(&installed.install_dir, &hash_link)
+                .into_diagnostic()
+                .wrap_err("link the global pnpm install directory")
+                .map(drop)
+        });
+    finish_retirement(retired, kept.finish(linked))?;
     unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)
 }
 
@@ -361,6 +363,9 @@ pub(super) fn finish_retirement(
 /// that cannot be restored.
 fn restore_retired(retired: Vec<RetiredExecutable>, mut error: miette::Report) -> miette::Report {
     for RetiredExecutable { executable, retired } in retired {
+        // A hard-linked copy renamed over another name of its own file
+        // would stay beside it.
+        let _ = remove_retired_executable(&executable);
         if let Err(restore_error) = fs::rename(&retired, &executable) {
             error = error.wrap_err(format!(
                 "restore the old pnpm executable at {} from {}: {restore_error}",
@@ -394,16 +399,26 @@ fn remove_retired_executables(dir: &Path, names: &[&str]) -> io::Result<()> {
 /// Whether `file_name` in `dir` is a slot file of one of `names` that an
 /// update kept aside.
 fn is_kept_slot_file(dir: &Path, names: &[&str], file_name: &str) -> bool {
-    file_name.ends_with(RETIRED_EXECUTABLE_SUFFIX)
-        && names
-            .iter()
-            .flat_map(|name| slot_files(dir, name))
-            .any(|path| {
-                path.file_name()
-                    .is_some_and(|slot_file| {
-                        file_name.starts_with(&format!(".{}.", slot_file.to_string_lossy()))
-                    })
-            })
+    let Some(kept) = file_name.strip_suffix(RETIRED_EXECUTABLE_SUFFIX) else {
+        return false;
+    };
+    names
+        .iter()
+        .flat_map(|name| slot_files(dir, name))
+        .any(|path| {
+            path.file_name()
+                .is_some_and(|slot_file| is_kept_copy_of(kept, &slot_file.to_string_lossy()))
+        })
+}
+
+/// Whether `kept`, a file name without its suffix, is `.<slot_file>.<pid>`.
+fn is_kept_copy_of(kept: &str, slot_file: &str) -> bool {
+    kept.strip_prefix('.')
+        .and_then(|rest| rest.strip_prefix(slot_file))
+        .and_then(|rest| rest.strip_prefix('.'))
+        .is_some_and(|process_id| {
+            !process_id.is_empty() && process_id.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// Windows reports a retired executable that is still running as access
