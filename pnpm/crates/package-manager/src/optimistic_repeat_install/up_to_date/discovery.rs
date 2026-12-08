@@ -229,13 +229,18 @@ fn gate_config<'a>(
     }
     Cow::Owned(project_config)
 }
-/// [`cannot_check_deps`], keeping the dependency selectors `workspace_state`
-/// recorded for the install to repeat.
+/// [`cannot_check_deps`], keeping the dependency groups and selectors
+/// `workspace_state` recorded for the install to repeat.
 fn cannot_check_recorded_deps(
     workspace_state: &pnpm_workspace_state::WorkspaceState,
 ) -> Option<crate::RunDepsStatus> {
     let mut status = cannot_check_deps();
-    if let Some(crate::RunDepsStatus::Outdated { dependency_filters, .. }) = &mut status {
+    if let Some(crate::RunDepsStatus::Outdated {
+        install_args, dependency_filters, ..
+    }) = &mut status
+    {
+        *install_args =
+            crate::optimistic_repeat_install::deps_status::install_args_from_state(workspace_state);
         dependency_filters.clone_from(
             workspace_state.settings.dependency_filters
                 .as_ref()

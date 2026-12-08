@@ -370,7 +370,7 @@ impl<'a> RunExecution<'a> {
                 (loaded, &lockfiles, &verification),
                 (scope, project_manifests),
             );
-            verify_settled_frozen_path(settled).await?
+            verify_settled_frozen_path(settled, self.direct_dependency_filter()).await?
         };
         let verified_policy =
             (!self.install.lockfile_policy.trust && lockfile_verified).then(|| {

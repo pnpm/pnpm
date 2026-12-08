@@ -94,7 +94,13 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
             .await?;
 
     let take_frozen_path = take_frozen_path
-        && super::frozen_local_tarballs::local_tarballs_keep_frozen_path(settled).await?;
+        && super::frozen_local_tarballs::local_tarballs_keep_frozen_path(
+            settled,
+            options.selection
+                .as_ref()
+                .and_then(|selection| selection.install.direct_dependency_filter),
+        )
+        .await?;
     super::auto_dedupe::suggest_recording_auto_dedupe::<Reporter>(settled, take_frozen_path);
 
     if take_frozen_path && mode.lockfile_only {

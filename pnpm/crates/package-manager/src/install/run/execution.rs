@@ -332,7 +332,7 @@ impl<'a> RunExecution<'a> {
         }
     }
 
-    fn direct_dependency_filter(&self) -> Option<&'a crate::DirectDependencyFilter> {
+    pub(super) fn direct_dependency_filter(&self) -> Option<&'a crate::DirectDependencyFilter> {
         self.options.selection
             .as_ref()
             .and_then(|selection| selection.install.direct_dependency_filter)

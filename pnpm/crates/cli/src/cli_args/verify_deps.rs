@@ -12,10 +12,7 @@ use super::{
         quiet_loglevel_arg,
     },
 };
-use crate::{
-    cli_args::dependency_selector::split_dependency_selector,
-    process::Command,
-};
+use crate::process::Command;
 use derive_more::{
     Display,
     Error,
@@ -36,7 +33,6 @@ use pnpm_package_manager::{
     check_deps_status_before_run_at,
     deps_install_root,
 };
-use pnpm_workspace_projects_filter::rebase_project_selector;
 use std::{
     collections::HashSet,
     io::{
@@ -386,8 +382,8 @@ fn prompt_install(
         refuse_install_dropping_ignored_settings(dir, config)?;
         return Err(VerifyDepsError::CannotPrompt { issue }.into());
     }
-    let command = std::iter::once("install")
-        .chain(install_args.iter().map(String::as_str))
+    let command = std::iter::once("install".to_string())
+        .chain(install_args.iter().map(|arg| quote_for_shell(arg)))
         .collect::<Vec<_>>()
         .join(" ");
     let message = format!(
@@ -416,35 +412,6 @@ fn warn_skipped_pnp(reporter: ReporterType) -> miette::Result<()> {
         "verify-deps-before-run does not work with node-linker=pnp",
     );
     Ok(())
-}
-
-/// The arguments of the install the gate spawns in `dir`: `install_args`
-/// and the project selection. A recorded dependency-filtered install is
-/// repeated with its own selectors, rebased from the workspace root to `dir`.
-/// Otherwise the gated command's selection applies, since a filtered `run`
-/// or `exec` only selected some of the workspace's projects.
-fn gate_install_args(
-    mut install_args: Vec<String>,
-    dependency_filters: &[String],
-    dir: &Path,
-    config: &Config,
-) -> Vec<String> {
-    if dependency_filters.is_empty() {
-        install_args.extend(install_selection_args(config));
-        return install_args;
-    }
-    let workspace_root = deps_install_root(dir, config);
-    install_args.extend(
-        dependency_filters
-            .iter()
-            .filter_map(|selector| {
-                let split = split_dependency_selector(selector).ok()?;
-                let dependency_part = &selector[split.project.len()..];
-                let project = rebase_project_selector(split.project, &workspace_root, dir);
-                Some(format!("--filter={project}{dependency_part}"))
-            }),
-    );
-    install_args
 }
 
 fn install_selection_args(config: &Config) -> Vec<String> {
@@ -556,6 +523,13 @@ fn resolve_against_current_dir(path: &Path) -> std::path::PathBuf {
         path.to_path_buf()
     }
 }
+
+use install_args::{
+    gate_install_args,
+    quote_for_shell,
+};
+
+mod install_args;
 
 #[cfg(test)]
 mod tests;

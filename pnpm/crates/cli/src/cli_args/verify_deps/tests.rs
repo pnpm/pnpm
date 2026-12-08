@@ -88,3 +88,11 @@ fn install_config_args_resolves_relative_npmrc_auth_file_against_current_dir() {
         [format!("--npmrc-auth-file={}", abs_path.display())],
     );
 }
+
+#[test]
+fn the_prompted_command_quotes_a_dependency_selector() {
+    assert_eq!(super::quote_for_shell("--filter=app..."), "--filter=app...");
+    let quoted = super::quote_for_shell("--filter=.>vale");
+    assert_ne!(quoted, "--filter=.>vale");
+    assert!(quoted.contains("--filter=.>vale"), "{quoted}");
+}

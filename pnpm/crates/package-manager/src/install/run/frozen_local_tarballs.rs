@@ -88,21 +88,33 @@ async fn compute_frozen_skip_set(
 /// freshness check cannot see it. `--frozen-lockfile` fails on such a
 /// tarball, and any other install leaves the frozen path so that a fresh
 /// resolve re-reads the tarball and records its new version and integrity.
+///
+/// A `direct_dependency_filter` narrows the lockfile first, so a tarball the
+/// install leaves out is not checked.
 pub(super) async fn local_tarballs_keep_frozen_path(
     settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
 ) -> Result<bool, InstallError> {
     if !settled.install.lockfile_policy.frozen {
         return Ok(!local_tarballs_changed(settled).await);
     }
     if !settled.mode.lockfile_only {
-        verify_frozen_tarballs(settled).await?;
+        verify_frozen_tarballs(settled, direct_dependency_filter).await?;
     }
     Ok(true)
 }
 
-async fn verify_frozen_tarballs(settled: Settled<'_, '_>) -> Result<(), InstallError> {
-    let lockfile =
+async fn verify_frozen_tarballs(
+    settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
+) -> Result<(), InstallError> {
+    let wanted =
         settled.lockfiles.wanted.get().expect("frozen dispatch verified lockfile is present");
+    let narrowed = direct_dependency_filter
+        .map(|filter| filter.narrow(wanted, &settled.projects.workspace.dirs.workspace_root))
+        .transpose()
+        .map_err(InstallError::UnmatchedDependencySelector)?;
+    let lockfile = narrowed.as_ref().unwrap_or(wanted);
     if !has_local_tarball(lockfile) {
         return Ok(());
     }

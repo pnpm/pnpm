@@ -111,7 +111,9 @@ pub(crate) fn protect_dependency_delimiter(project: &str) -> String {
         .find(|modifier| rest.ends_with(modifier))
         .unwrap_or_default();
     let location = &rest[..rest.len() - trailing.len()];
-    format!("{exclude}{leading}{{{location}}}{trailing}")
+    // A bare directory selector ignores `...` and `^`, which the braced form
+    // honors, so they are left out.
+    format!("{exclude}{{{location}}}")
 }
 
 /// The byte offset of the first `>` that no `{...}` or `[...]` group

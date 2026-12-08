@@ -74,10 +74,10 @@ fn an_invalid_dependency_part_is_rejected() {
 fn a_directory_with_a_delimiter_is_enclosed() {
     assert_eq!(protect_dependency_delimiter("./packages/app"), "./packages/app");
     assert_eq!(protect_dependency_delimiter("./packages/a>b"), "{./packages/a>b}");
-    assert_eq!(protect_dependency_delimiter("./packages/a>b..."), "{./packages/a>b}...");
+    assert_eq!(protect_dependency_delimiter("./packages/a>b..."), "{./packages/a>b}");
     assert_eq!(protect_dependency_delimiter("{./packages/a>b}"), "{./packages/a>b}");
     assert_eq!(protect_dependency_delimiter("!./packages/a>b/other"), "!{./packages/a>b/other}");
-    assert_eq!(protect_dependency_delimiter("!...^./packages/a>b"), "!...^{./packages/a>b}");
+    assert_eq!(protect_dependency_delimiter("!...^./packages/a>b"), "!{./packages/a>b}");
     assert_eq!(
         split("!{./packages/a>b/other}"),
         SplitSelector { project: "!{./packages/a>b/other}", dependencies: None },

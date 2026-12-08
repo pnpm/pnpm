@@ -119,16 +119,33 @@ fn whole_project_dirs(
     Ok(selected.selected_projects.into_iter().collect())
 }
 
+/// The rules each project gets. Selectors that share a project part, such as
+/// `.>vale` and `.>cargo-nextest`, select their projects once.
 fn rules_by_dir(
     graphs: &FilterGraphs<'_>,
     rules: Vec<(ProjectSelector, DirectDependencyRule)>,
     walk_opts: &FilterWorkspaceProjectsOptions,
 ) -> miette::Result<HashMap<PathBuf, Vec<DirectDependencyRule>>> {
+    let mut selected: Vec<(ProjectSelector, Vec<PathBuf>)> = Vec::new();
     let mut by_dir: HashMap<PathBuf, Vec<DirectDependencyRule>> = HashMap::new();
     for (selector, rule) in rules {
-        let selected =
-            filter_graphs(&graphs.all, graphs.prod_all.as_ref(), &[selector], walk_opts)?;
-        for dir in selected.selected_projects {
+        let dirs = if let Some((_, dirs)) = selected
+            .iter()
+            .find(|(known, _)| *known == selector)
+        {
+            dirs.clone()
+        } else {
+            let dirs = filter_graphs(
+                &graphs.all,
+                graphs.prod_all.as_ref(),
+                std::slice::from_ref(&selector),
+                walk_opts,
+            )?
+            .selected_projects;
+            selected.push((selector, dirs.clone()));
+            dirs
+        };
+        for dir in dirs {
             by_dir
                 .entry(dir)
                 .or_default()
