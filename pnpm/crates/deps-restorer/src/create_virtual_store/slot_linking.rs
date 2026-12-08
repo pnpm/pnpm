@@ -213,6 +213,17 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
             .unwrap_or(true)
     {
         source.needs_build = false;
+        crate::shared_slot_files::mark(opts.link.layout, slot.snapshot_key)
+            .map_err(|error| {
+                CreateVirtualStoreError::InstallPackageBySnapshot(
+                    InstallPackageBySnapshotError::CreateVirtualDir(
+                        crate::CreateVirtualDirError::CreateSlotDir {
+                            dir: opts.link.layout.slot_dir(slot.snapshot_key),
+                            error,
+                        },
+                    ),
+                )
+            })?;
     }
 
     crate::CreateVirtualDirBySnapshot {

@@ -73,7 +73,7 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
     extra_bin_paths: &[PathBuf],
     run: &ScriptRun<'_>,
 ) -> Result<Option<bool>, BuildModulesError> {
-    let result = prepare_build_files(context, pkg_dir)
+    let result = prepare_build_files(context, snapshot_key, pkg_dir)
         .and_then(|()| {
             run_candidate_hooks::<Reporter>(
                 context,
@@ -110,19 +110,20 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
 
 fn prepare_build_files(
     context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
     pkg_dir: &Path,
 ) -> Result<(), BuildModulesError> {
-    // A rebuild can reuse a slot whose earlier build was explicitly denied.
-    if context.directories.pkg_roots_by_key.is_none()
-        && !context.directories.layout.enable_global_virtual_store()
+    let layout = context.directories.layout;
+    let error =
+        |source| BuildModulesError::PrepareBuildFiles { path: pkg_dir.to_path_buf(), source };
+    if context.directories.pkg_roots_by_key.is_some()
+        || layout.enable_global_virtual_store()
+        || !crate::shared_slot_files::is_marked(layout, snapshot_key).map_err(error)?
     {
-        pnpm_fs::detach_external_hardlinks(context.directories.layout.package_store_dir(), pkg_dir)
-            .map_err(|source| BuildModulesError::PrepareBuildFiles {
-                path: pkg_dir.to_path_buf(),
-                source,
-            })?;
+        return Ok(());
     }
-    Ok(())
+    pnpm_fs::detach_external_hardlinks(layout.package_store_dir(), pkg_dir).map_err(error)?;
+    crate::shared_slot_files::unmark(layout, snapshot_key).map_err(error)
 }
 
 pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(

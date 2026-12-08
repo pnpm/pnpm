@@ -115,6 +115,42 @@ fn rebuild_keeps_hard_links_created_by_the_package() {
     assert_eq!(fs::read_to_string(package.join("duplicate.txt")).unwrap(), ORIGINAL);
 }
 
+fn link_outside_file(root: &Path, project: &Path, name: &str) -> (PathBuf, PathBuf) {
+    let outside = root.join(format!("{}-{name}", project.file_name().unwrap().display()));
+    fs::write(&outside, ORIGINAL).unwrap();
+    let inside = project.join("node_modules/writer").join(name);
+    fs::hard_link(&outside, &inside).unwrap();
+    (outside, inside)
+}
+
+fn rebuild(project: &Path) {
+    pacquet(project)
+        .with_args(["rebuild", "writer"])
+        .with_env("BUILD_STAMP", "rebuilt")
+        .assert()
+        .success();
+}
+
+#[test]
+fn build_detaches_files_only_once_after_a_denied_import() {
+    let root = tempfile::tempdir().unwrap();
+    write_fixture(root.path());
+
+    let allowed = install(root.path(), "allowed", BuildPermission::Allowed, "dependencies");
+    let (outside, inside) = link_outside_file(root.path(), &allowed, "linked.txt");
+    rebuild(&allowed);
+    assert!(same_file::is_same_file(&outside, &inside).unwrap());
+
+    let denied = install(root.path(), "denied", BuildPermission::Denied, "dependencies");
+    set_build_permission(&denied, BuildPermission::Allowed);
+    let (outside, inside) = link_outside_file(root.path(), &denied, "linked.txt");
+    rebuild(&denied);
+    assert!(!same_file::is_same_file(&outside, &inside).unwrap());
+    let (outside, inside) = link_outside_file(root.path(), &denied, "linked-later.txt");
+    rebuild(&denied);
+    assert!(same_file::is_same_file(&outside, &inside).unwrap());
+}
+
 #[cfg_attr(not(unix), ignore = "requires Unix resource limits")]
 #[test]
 fn detachment_failure_skips_only_optional_packages() {
