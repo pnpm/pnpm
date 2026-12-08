@@ -143,11 +143,37 @@ fn links_that_leave_the_archive_name_nothing_or_loop_are_left_out() {
         Entry::Symlink("sdk/bin/missing", "nothing"),
         Entry::Symlink("sdk/bin/ping", "pong"),
         Entry::Symlink("sdk/bin/pong", "ping"),
-        Entry::Symlink("sdk/bin/self", "../bin"),
         Entry::HardLink("sdk/bin/hard", "/etc/passwd"),
     ]);
     let files = extract(&archive, copying_links()).unwrap();
     assert_eq!(keys(&files), ["bin/tool"]);
+}
+
+#[test]
+fn a_link_to_a_directory_that_holds_it_is_followed_once() {
+    let archive = tar(&[
+        Entry::File("sdk/bin/tool", b"tool", 0o755),
+        Entry::Symlink("sdk/bin/self", "../bin"),
+        Entry::Symlink("sdk/a/to-b", "../b"),
+        Entry::Symlink("sdk/b/to-a", "../a"),
+        Entry::File("sdk/b/file", b"file", 0o644),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(
+        keys(&files),
+        ["a/to-b/file", "b/file", "b/to-a/to-b/file", "bin/self/tool", "bin/tool"],
+    );
+}
+
+#[test]
+fn a_link_through_a_linked_directory_is_followed() {
+    let archive = tar(&[
+        Entry::File("sdk/lib/v1/libx.so.1", b"x", 0o644),
+        Entry::Symlink("sdk/lib/current", "v1"),
+        Entry::Symlink("sdk/bin/libx", "../lib/current/libx.so.1"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(keys(&files), ["bin/libx", "lib/current/libx.so.1", "lib/v1/libx.so.1"]);
 }
 
 #[test]

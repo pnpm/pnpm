@@ -18,6 +18,7 @@ use pnpm_relative_path::{
     normalize_package_relative_path,
 };
 use pnpm_store_dir::CafsFileInfo;
+use std::collections::BTreeSet;
 
 /// What pnpm does with the symbolic and hard links of an archive.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -132,56 +133,119 @@ impl LinkEntries {
     }
 
     /// Add a row to `cas_paths` and `files` for every file each link
-    /// reaches, under the link's path.
+    /// reaches, under the link's path, as a file system that follows links
+    /// would list it.
     ///
-    /// A link to a directory is resolved after the links inside that
-    /// directory, so its copy includes theirs. The copies may add at most as
-    /// many rows as the archive has entries, and the rows may total at most
-    /// the archive's payload limit.
+    /// A link inside a directory that a link reaches is followed too,
+    /// unless it leads back to a directory being listed. The copies may add
+    /// at most as many rows as the archive has entries, and the rows may
+    /// total at most the archive's payload limit.
     pub(crate) fn copy_into(
         self,
         cas_paths: &mut pnpm_fs::CasPaths,
         files: &mut HashMap<String, CafsFileInfo>,
     ) -> Result<(), TarballError> {
-        let Some(links) = self.links else { return Ok(()) };
-        let mut budget = CopyBudget {
-            rows_left: files.len() + links.len(),
-            payload: files
-                .values()
-                .map(|file| file.size)
-                .sum(),
-            max_payload: self.max_payload,
+        let Some(links) = self.links.filter(|links| !links.is_empty()) else { return Ok(()) };
+        let mut copies = LinkCopies {
+            budget: CopyBudget {
+                rows_left: files.len() + links.len(),
+                payload: files
+                    .values()
+                    .map(|file| file.size)
+                    .sum(),
+                max_payload: self.max_payload,
+            },
+            entries: files
+                .keys()
+                .chain(links.iter().map(|(path, _)| path))
+                .cloned()
+                .collect(),
+            sources: (cas_paths.clone(), files.clone()),
+            links: links.into_iter().collect(),
+            listing: Vec::new(),
         };
-        let mut pending: Vec<(String, String)> = links
-            .into_iter()
-            .filter_map(|(path, target)| {
-                if target.is_none() {
-                    tracing::debug!(%path, "leaving out a link whose target is outside the archive");
-                }
-                Some((path, target?))
-            })
-            .collect();
-        loop {
-            let ready = pending
-                .iter()
-                .position(|(_, target)| {
-                    !pending.iter().any(|(path, _)| is_within(path, target))
-                        && reaches_anything(files, target)
-                });
-            let Some(ready) = ready else { break };
-            let (path, target) = pending.swap_remove(ready);
-            for (copy, source) in reached_files(files, &path, &target) {
-                let info = files[&source].clone();
-                budget.take(&info)?;
-                let file = cas_paths[&source].clone();
-                cas_paths.insert(copy.clone(), file);
-                files.insert(copy, info);
-            }
-        }
-        for (path, target) in pending {
-            tracing::debug!(%path, %target, "leaving out a link that names nothing in the archive or loops");
+        let paths: BTreeSet<String> = copies.links.keys().cloned().collect();
+        for path in paths {
+            copies.copy(path.clone(), &path, (cas_paths, files))?;
         }
         Ok(())
+    }
+}
+
+/// The most links one path may lead through, as `MAXSYMLINKS` is on Linux.
+const MAX_LINK_HOPS: usize = 40;
+
+/// The state of [`LinkEntries::copy_into`].
+struct LinkCopies {
+    budget: CopyBudget,
+    /// Every path of a file or a link in the archive.
+    entries: BTreeSet<String>,
+    /// The files the walk wrote, which the copies read from.
+    sources: (pnpm_fs::CasPaths, HashMap<String, CafsFileInfo>),
+    links: HashMap<String, Option<String>>,
+    /// The directories being listed, outermost first.
+    listing: Vec<String>,
+}
+
+impl LinkCopies {
+    /// Add the rows the link at `link` gives under `copy`.
+    fn copy(
+        &mut self,
+        copy: String,
+        link: &str,
+        (cas_paths, files): (&mut pnpm_fs::CasPaths, &mut HashMap<String, CafsFileInfo>),
+    ) -> Result<(), TarballError> {
+        let Some(target) = self.real_path(link.to_string()) else {
+            tracing::debug!(%link, "leaving out a link that leaves the archive, names nothing in it, or loops");
+            return Ok(());
+        };
+        if let Some(info) = self.sources.1.get(&target) {
+            self.budget.take(info)?;
+            cas_paths.insert(copy.clone(), self.sources.0[&target].clone());
+            files.insert(copy, info.clone());
+            return Ok(());
+        }
+        if self.listing.iter().any(|directory| is_within(directory, &target)) {
+            return Ok(());
+        }
+        let prefix = format!("{target}/");
+        let inside: Vec<String> = self.entries
+            .range(prefix.clone()..)
+            .take_while(|entry| entry.starts_with(&prefix))
+            .cloned()
+            .collect();
+        self.listing.push(target);
+        for entry in inside {
+            let copy = format!("{copy}/{}", &entry[prefix.len()..]);
+            if let Some(info) = self.sources.1.get(&entry) {
+                self.budget.take(info)?;
+                cas_paths.insert(copy.clone(), self.sources.0[&entry].clone());
+                files.insert(copy, info.clone());
+            } else {
+                self.copy(copy, &entry, (cas_paths, files))?;
+            }
+        }
+        self.listing.pop();
+        Ok(())
+    }
+
+    /// `path` with every link on it followed, or `None` when a link on it
+    /// leaves the archive or the links loop.
+    fn real_path(&self, mut path: String) -> Option<String> {
+        for _ in 0..MAX_LINK_HOPS {
+            let Some((end, target)) = self.first_link(&path) else { return Some(path) };
+            path = format!("{}{}", target.as_deref()?, &path[end..]);
+        }
+        None
+    }
+
+    /// The end of the shortest leading part of `path` that is a link, with
+    /// the link's target.
+    fn first_link(&self, path: &str) -> Option<(usize, &Option<String>)> {
+        path.match_indices('/')
+            .map(|(end, _)| end)
+            .chain([path.len()])
+            .find_map(|end| Some((end, self.links.get(&path[..end])?)))
     }
 }
 
@@ -223,29 +287,6 @@ fn symbolic_target(link_path: &str, target: &str) -> Option<String> {
 fn is_within(path: &str, directory: &str) -> bool {
     path.strip_prefix(directory)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
-fn reaches_anything(files: &HashMap<String, CafsFileInfo>, target: &str) -> bool {
-    files.contains_key(target) || files.keys().any(|path| is_within(path, target))
-}
-
-/// Each `(copy, source)` pair the link at `path` to `target` adds: the file
-/// `target`, or every file inside the directory `target`.
-fn reached_files(
-    files: &HashMap<String, CafsFileInfo>,
-    path: &str,
-    target: &str,
-) -> Vec<(String, String)> {
-    if files.contains_key(target) {
-        return vec![(path.to_string(), target.to_string())];
-    }
-    files
-        .keys()
-        .filter_map(|source| {
-            let rest = source.strip_prefix(target)?.strip_prefix('/')?;
-            Some((format!("{path}/{rest}"), source.clone()))
-        })
-        .collect()
 }
 
 #[cfg(test)]
