@@ -266,7 +266,6 @@ fn repeated_ctrl_c_through_the_pnpm_shim_ends_the_command_but_not_its_leftovers(
     assert_repeated_ctrl_c_ends_only_the_command(PnpmLaunch::ThroughShim);
 }
 
-/// How a test starts pnpm.
 #[cfg(windows)]
 #[derive(Debug, Clone, Copy)]
 enum PnpmLaunch {

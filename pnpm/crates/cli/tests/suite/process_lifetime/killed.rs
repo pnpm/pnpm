@@ -164,8 +164,6 @@ fn exec_ends_a_detached_process_when_the_node_launching_pnpm_is_killed() {
     drop(root);
 }
 
-/// Killing pnpm's own `pnpm` shim ends the installed pnpm it handed the
-/// command to, and with it the command's tree, as killing pnpm itself does.
 #[test]
 fn exec_ends_a_detached_process_when_the_pnpm_shim_is_killed() {
     use std::net::TcpListener;

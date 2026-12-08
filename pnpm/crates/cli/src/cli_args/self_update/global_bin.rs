@@ -264,17 +264,30 @@ impl SlotFiles {
     }
 }
 
-/// Keep the content of `path` at `copy`. An executable is hard linked, as
-/// an update replaces or removes a slot file and never writes into it.
+/// Keep the content of `path` at `copy`, in a file of its own: whatever
+/// held that name is removed, never written through. An executable is hard
+/// linked, as an update replaces or removes a slot file and never writes
+/// into it.
 fn keep_copy(path: &Path, copy: &Path) -> io::Result<()> {
+    remove_if_exists(copy)?;
     if crate::shim_dispatch::is_native_executable(path) && fs::hard_link(path, copy).is_ok() {
         return Ok(());
     }
-    fs::copy(path, copy).map(drop)
+    let mut source = fs::File::open(path)?;
+    let mut kept = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(copy)?;
+    io::copy(&mut source, &mut kept)?;
+    kept.set_permissions(source.metadata()?.permissions())
 }
 
+/// Put the link at `path` back to `target`, unless it still points there.
 fn restore_symlink(path: &Path, target: &Path) -> io::Result<()> {
-    remove_retired_executable(path)?;
+    if fs::read_link(path).is_ok_and(|current| current == target) {
+        return Ok(());
+    }
+    remove_if_exists(path)?;
     #[cfg(unix)]
     return std::os::unix::fs::symlink(target, path);
     #[cfg(windows)]
@@ -285,6 +298,13 @@ fn restore_symlink(path: &Path, target: &Path) -> io::Result<()> {
     };
     #[cfg(not(any(unix, windows)))]
     return Err(io::Error::from(io::ErrorKind::Unsupported));
+}
+
+fn remove_if_exists(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }
 
 /// The files that make up the command `name` in `dir`.

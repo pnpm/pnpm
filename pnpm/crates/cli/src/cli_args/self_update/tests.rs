@@ -412,6 +412,43 @@ fn an_update_removes_only_the_copies_it_kept() {
     assert_eq!(files, [".pnpx.tools.retired"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn keeping_a_slot_file_does_not_write_through_a_link_at_the_backup_path() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join("pnpm.cmd"), b"batch shim").unwrap();
+    let unrelated = root.path().join("unrelated");
+    fs::write(&unrelated, b"unrelated").unwrap();
+    let backup = bin_dir.join(format!(".pnpm.cmd.{}.retired", pnpm_fs::process_id()));
+    std::os::unix::fs::symlink(&unrelated, &backup).unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+
+    assert_eq!(fs::read(&unrelated).unwrap(), b"unrelated");
+    assert!(!fs::symlink_metadata(&backup).unwrap().is_symlink());
+    kept.finish(Ok(())).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_rollback_keeps_a_link_the_update_did_not_change() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    std::os::unix::fs::symlink("engine/pnpm", bin_dir.join("pnpm")).unwrap();
+    let before = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+    kept.finish(Err(miette::miette!("link failed")))
+        .unwrap_err();
+
+    let after = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
+    use std::os::unix::fs::MetadataExt as _;
+    assert_eq!(after.ino(), before.ino());
+}
+
 #[test]
 fn self_update_to_a_pnpm_that_cannot_serve_its_shims_replaces_them_with_bins() {
     let root = tempfile::tempdir().unwrap();
