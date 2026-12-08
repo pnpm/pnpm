@@ -1,6 +1,7 @@
 use super::{
     externally_managed::homebrew_formula,
     global_bin::{
+        SlotFiles,
         finish_retirement,
         link_into_global_bin,
         link_into_legacy_home_dir,
@@ -238,6 +239,85 @@ fn self_update_links_pnpm_shims_of_a_pnpm_that_serves_them() {
     }
     // A `.cmd` sibling is kept for programs that start `pnpm.cmd` by name.
     assert_eq!(global_bin.join("pnpm.cmd").is_file(), cfg!(windows));
+}
+
+#[test]
+fn a_failed_self_update_leaves_the_pnpm_shims_on_the_linked_engine() {
+    let root = tempfile::tempdir().unwrap();
+    let global_dir = root.path().join("global");
+    let global_bin = root.path().join("bin");
+    fs::create_dir_all(&global_bin).unwrap();
+    let config = Config {
+        global_bin: Some(global_bin.clone()),
+        global_pkg_dir: Some(global_dir.clone()),
+        ..Config::default()
+    };
+    let linked = engine_at(&global_dir, "13.0.0");
+    link_into_global_bin(&config, &linked, "13.0.0").unwrap();
+    let last_shim = global_bin.join(format!("pnx{}", std::env::consts::EXE_SUFFIX));
+    fs::remove_file(&last_shim).unwrap();
+    fs::create_dir_all(last_shim.join("blocker")).unwrap();
+
+    link_into_global_bin(&config, &engine_at(&global_dir, "13.1.0"), "13.1.0").unwrap_err();
+
+    let engine = install_pnpm::pnpm_executable_path(&linked.install_dir, "pnpm");
+    for name in ["pnpm", "pn", "pnpx"] {
+        assert_eq!(
+            native_shim_target(&global_bin, name).unwrap(),
+            Some(ShimTarget::Installed(engine.clone())),
+            "{name}",
+        );
+    }
+    let leftovers: Vec<_> = fs::read_dir(&global_bin)
+        .unwrap()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|file_name| file_name.ends_with(".retired"))
+        .collect();
+    assert_eq!(leftovers, Vec::<String>::new());
+}
+
+#[test]
+fn a_failed_publish_puts_the_slot_files_back() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join("pnpm"), b"old shell shim").unwrap();
+    fs::write(bin_dir.join("pnpm.cmd"), b"old batch shim").unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+    assert_eq!(fs::read(bin_dir.join("pnpm.cmd")).unwrap(), b"old batch shim");
+    fs::write(bin_dir.join("pnpm"), b"new shim").unwrap();
+    fs::remove_file(bin_dir.join("pnpm.cmd")).unwrap();
+    fs::write(bin_dir.join("pnpm.ps1"), b"new").unwrap();
+    let error = kept
+        .finish(Err(miette::miette!("link failed")))
+        .unwrap_err();
+
+    assert_eq!(error.to_string(), "link failed");
+    let mut files: Vec<_> = fs::read_dir(&bin_dir)
+        .unwrap()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    files.sort();
+    assert_eq!(files, ["pnpm", "pnpm.cmd"]);
+    assert_eq!(fs::read(bin_dir.join("pnpm")).unwrap(), b"old shell shim");
+    assert_eq!(fs::read(bin_dir.join("pnpm.cmd")).unwrap(), b"old batch shim");
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
+    kept.finish(Ok(())).unwrap();
+    assert_eq!(fs::read_dir(&bin_dir).unwrap().count(), 2);
 }
 
 #[test]

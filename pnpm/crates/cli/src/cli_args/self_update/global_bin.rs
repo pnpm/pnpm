@@ -54,9 +54,13 @@ pub(super) fn link_into_global_bin(
     // The update may run from one of these, as a shim waiting for the engine.
     let retired =
         if cfg!(windows) { retire_executables(&global_bin, &pnpm_slots)? } else { Vec::new() };
+    let kept = match SlotFiles::keep(&global_bin, &pnpm_slots) {
+        Ok(kept) => kept,
+        Err(error) => return Err(restore_retired(retired, error)),
+    };
     let linked = refresh_global_shims(&global_bin, installed, version)
         .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots));
-    finish_retirement(retired, linked)?;
+    finish_retirement(retired, kept.finish(linked))?;
 
     let aliases = vec![installed.package_name.to_string()];
     let cache_hash = create_global_cache_key(&aliases, &registries_for_cache_key(config));
@@ -170,8 +174,104 @@ pub(super) struct RetiredExecutable {
     retired: PathBuf,
 }
 
+/// The files of pnpm's command slots as an update found them, so a failed
+/// update leaves each slot running the engine it ran before, which is the
+/// one the global package still links. A native executable stays in place,
+/// as any pnpm shim runs the target of the restored sidecar. A `<name>.exe`
+/// is a [`RetiredExecutable`].
+#[derive(Debug)]
+pub(super) struct SlotFiles {
+    copies: Vec<RetiredExecutable>,
+    absent: Vec<PathBuf>,
+}
+
+impl SlotFiles {
+    /// Copy aside the files of each of `names` in `dir` that an update
+    /// replaces, and note the ones it may add.
+    pub(super) fn keep(dir: &Path, names: &[&str]) -> miette::Result<Self> {
+        let mut kept = Self { copies: Vec::new(), absent: Vec::new() };
+        let paths = names.iter().flat_map(|name| slot_files(dir, name));
+        match paths
+            .into_iter()
+            .try_for_each(|path| kept.keep_file(path))
+        {
+            Ok(()) => Ok(kept),
+            Err(error) => Err(kept.restore(error)),
+        }
+    }
+
+    fn keep_file(&mut self, path: PathBuf) -> miette::Result<()> {
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                self.absent.push(path);
+                return Ok(());
+            }
+            Err(error) => {
+                return Err(miette::miette!("inspect {}: {error}", path.display()));
+            }
+        };
+        if !metadata.is_file() || crate::shim_dispatch::is_native_executable(&path) {
+            return Ok(());
+        }
+        let copy = retired_path(&path);
+        fs::copy(&path, &copy)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("keep a copy of {}", path.display()))?;
+        self.copies.push(RetiredExecutable { executable: path, retired: copy });
+        Ok(())
+    }
+
+    /// Drop the copies once `linked` succeeded, or put the slots back.
+    pub(super) fn finish(self, linked: miette::Result<()>) -> miette::Result<()> {
+        match linked {
+            Ok(()) => {
+                for RetiredExecutable { retired, .. } in self.copies {
+                    remove_retired_executable(&retired)
+                        .into_diagnostic()
+                        .wrap_err_with(|| format!("remove {}", retired.display()))?;
+                }
+                Ok(())
+            }
+            Err(error) => Err(self.restore(error)),
+        }
+    }
+
+    fn restore(self, mut error: miette::Report) -> miette::Report {
+        for path in self.absent {
+            if let Err(remove_error) = remove_retired_executable(&path) {
+                error = error.wrap_err(format!("remove {}: {remove_error}", path.display()));
+            }
+        }
+        restore_retired(self.copies, error)
+    }
+}
+
+/// The files that make up the command `name` in `dir`.
+fn slot_files(dir: &Path, name: &str) -> [PathBuf; 5] {
+    [
+        dir.join(name),
+        dir.join(format!("{name}.exe")),
+        dir.join(format!("{name}.cmd")),
+        dir.join(format!("{name}.ps1")),
+        pnpm_cmd_shim::native_shim_target_path(dir, name),
+    ]
+}
+
+/// Where `path` is kept aside, beside it.
+fn retired_path(path: &Path) -> PathBuf {
+    let file_name = path
+        .file_name()
+        .expect("a slot file has a name")
+        .to_string_lossy();
+    path.with_file_name(format!(
+        ".{file_name}.{}{RETIRED_EXECUTABLE_SUFFIX}",
+        pnpm_fs::process_id()
+    ))
+}
+
 /// Move the `<name>.exe` of each of `names` in `dir` out of the way, first
-/// removing the ones earlier updates retired.
+/// removing the files earlier updates kept aside.
 pub(super) fn retire_executables(
     dir: &Path,
     names: &[&str],
@@ -185,8 +285,7 @@ pub(super) fn retire_executables(
         if !executable.is_file() {
             continue;
         }
-        let moved_to =
-            dir.join(format!(".{name}.exe.{}{RETIRED_EXECUTABLE_SUFFIX}", pnpm_fs::process_id()));
+        let moved_to = retired_path(&executable);
         if let Err(error) = fs::rename(&executable, &moved_to)
             .into_diagnostic()
             .wrap_err_with(|| {
@@ -252,7 +351,12 @@ fn remove_retired_executables(dir: &Path, names: &[&str]) -> io::Result<()> {
                 file_name.ends_with(RETIRED_EXECUTABLE_SUFFIX)
                     && names
                         .iter()
-                        .any(|name| file_name.starts_with(&format!(".{name}.exe.")))
+                        .flat_map(|name| slot_files(dir, name))
+                        .filter_map(|path| {
+                            path.file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                        })
+                        .any(|slot_file| file_name.starts_with(&format!(".{slot_file}.")))
             });
         if is_retired {
             remove_retired_executable(&entry.path())?;
