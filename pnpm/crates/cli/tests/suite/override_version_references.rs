@@ -77,7 +77,7 @@ fn install_rejects_a_dependency_reference_value() {
     assert_diagnostic_contains(
         &stderr,
         &format!(
-            r#"The value "${DEP}" of the "{DEP}" override references a dependency with "$", which is no longer supported"#
+            r#"The value "${DEP}" of the "{DEP}" override references a dependency with "$", which is no longer supported"#,
         ),
     );
     assert!(!workspace.join("pnpm-lock.yaml").exists());
