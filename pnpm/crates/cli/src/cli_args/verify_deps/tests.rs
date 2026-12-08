@@ -90,9 +90,18 @@ fn install_config_args_resolves_relative_npmrc_auth_file_against_current_dir() {
 }
 
 #[test]
-fn the_prompted_command_quotes_a_dependency_selector() {
-    assert_eq!(super::quote_for_shell("--filter=app..."), "--filter=app...");
-    let quoted = super::quote_for_shell("--filter=.>vale");
-    assert_ne!(quoted, "--filter=.>vale");
-    assert!(quoted.contains("--filter=.>vale"), "{quoted}");
+fn the_prompt_does_not_show_a_recorded_selection() {
+    let recorded = super::GateInstall {
+        args: vec!["--no-optional".to_string(), "--filter=.>$(touch pwned)".to_string()],
+        repeats_recorded_selection: true,
+    };
+    let described = recorded.describe();
+    assert!(!described.contains("pwned"), "{described}");
+    assert!(described.contains("--no-optional"), "{described}");
+
+    let own = super::GateInstall {
+        args: vec!["--filter=app...".to_string()],
+        repeats_recorded_selection: false,
+    };
+    assert_eq!(own.describe(), r#""pnpm install --filter=app...""#);
 }

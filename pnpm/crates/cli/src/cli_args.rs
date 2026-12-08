@@ -96,7 +96,6 @@ pub mod self_update;
 pub mod set_script;
 pub mod setup;
 pub(crate) mod shadowing_pnpm;
-pub(crate) mod shell_quote;
 pub mod shim;
 pub mod stage;
 pub mod star;

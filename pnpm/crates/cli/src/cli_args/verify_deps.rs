@@ -114,7 +114,7 @@ fn verify_deps_before_run_in(
     else {
         return Ok(());
     };
-    let (issue, install_args) = match status {
+    let (issue, install) = match status {
         RunDepsStatus::UpToDate => return Ok(()),
         RunDepsStatus::SkippedPnp => return warn_skipped_pnp(reporter),
         RunDepsStatus::Outdated {
@@ -130,10 +130,10 @@ fn verify_deps_before_run_in(
     };
     match config.verify_deps_before_run {
         VerifyDepsBeforeRun::Install => {
-            locked_install(dir, selected_project_dirs, config, &install_args, reporter)
+            locked_install(dir, selected_project_dirs, config, &install.args, reporter)
         }
         VerifyDepsBeforeRun::Prompt => {
-            prompt_install(dir, selected_project_dirs, config, &install_args, reporter, issue)
+            prompt_install(dir, selected_project_dirs, config, &install, reporter, issue)
         }
         VerifyDepsBeforeRun::Error => Err(VerifyDepsError::OutOfSync { issue }.into()),
         VerifyDepsBeforeRun::Warn => {
@@ -242,7 +242,7 @@ fn locked_install(
         match check_deps_status_before_run_at(dir, config, selected_project_dirs, None) {
             Some(RunDepsStatus::Outdated {
                 install_args, dependency_filters, ..
-            }) => gate_install_args(install_args, &dependency_filters, dir, config),
+            }) => gate_install_args(install_args, &dependency_filters, dir, config).args,
             _ => return Ok(()),
         }
     } else {
@@ -374,7 +374,7 @@ fn prompt_install(
     dir: &Path,
     selected_project_dirs: &[&Path],
     config: &Config,
-    install_args: &[String],
+    install: &GateInstall,
     reporter: ReporterType,
     issue: String,
 ) -> miette::Result<()> {
@@ -382,15 +382,12 @@ fn prompt_install(
         refuse_install_dropping_ignored_settings(dir, config)?;
         return Err(VerifyDepsError::CannotPrompt { issue }.into());
     }
-    let command = std::iter::once("install".to_string())
-        .chain(install_args.iter().map(|arg| quote_for_shell(arg)))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let command = install.describe();
     let message = format!(
-        "Your \"node_modules\" directory is out of sync with the \"pnpm-lock.yaml\" file. This can lead to issues during scripts execution.\n\nWould you like to run \"pnpm {command}\" to update your \"node_modules\"?",
+        "Your \"node_modules\" directory is out of sync with the \"pnpm-lock.yaml\" file. This can lead to issues during scripts execution.\n\nWould you like to run {command} to update your \"node_modules\"?",
     );
     match crate::confirm_prompt::confirm(&message, Some(true)) {
-        Ok(true) => locked_install(dir, selected_project_dirs, config, install_args, reporter),
+        Ok(true) => locked_install(dir, selected_project_dirs, config, &install.args, reporter),
         Ok(false) => Ok(()),
         // The prompt was interrupted (Esc / Ctrl-C); exit like
         // pnpm's ExitPromptError handler.
@@ -525,8 +522,8 @@ fn resolve_against_current_dir(path: &Path) -> std::path::PathBuf {
 }
 
 use install_args::{
+    GateInstall,
     gate_install_args,
-    quote_for_shell,
 };
 
 mod install_args;

@@ -37,9 +37,12 @@ fn read_skipped_seed(modules_dir: &Path) -> pnpm_deps_restorer::SkippedSnapshots
         .unwrap_or_default()
 }
 
+/// `lockfile` is the graph walked, which a dependency selector may have
+/// narrowed. `wanted` is the lockfile peer-satisfaction edges are classified
+/// from, as the materialization classifies them.
 async fn compute_frozen_skip_set(
     settled: &Settled<'_, '_>,
-    lockfile: &pnpm_lockfile::Lockfile,
+    (wanted, lockfile): (&pnpm_lockfile::Lockfile, &pnpm_lockfile::Lockfile),
     importer_ids: &HashSet<String>,
 ) -> Result<(pnpm_deps_restorer::SkippedSnapshots, crate::GroupSelection), InstallError> {
     let host = pnpm_deps_restorer::materialization_plan::with_locked_runtime_node(
@@ -48,7 +51,7 @@ async fn compute_frozen_skip_set(
         &lockfile.importers,
     );
     let groups = crate::GroupSelection::classify(
-        lockfile,
+        wanted,
         settled.mode.included,
         settled.install.context.config.peer_edge_options(),
     );
@@ -119,7 +122,8 @@ async fn verify_frozen_tarballs(
         return Ok(());
     }
     let importer_ids = installed_importer_ids(settled, lockfile);
-    let (skipped, groups) = compute_frozen_skip_set(&settled, lockfile, &importer_ids).await?;
+    let (skipped, groups) =
+        compute_frozen_skip_set(&settled, (wanted, lockfile), &importer_ids).await?;
 
     let targets = crate::install_state::frozen_local_tarballs_to_verify(
         &crate::install_state::FrozenLocalTarballCheck {
