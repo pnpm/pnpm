@@ -167,9 +167,13 @@ pub(super) fn importer_edges(
     importer
         .direct_edges()
         .filter_map(|(name, spec, edge)| {
+            let optional = match edge {
+                DirectEdge::Required => false,
+                DirectEdge::Optional => true,
+            };
             spec.version
                 .resolved_key(name)
-                .map(|key| (key, edge == DirectEdge::Optional))
+                .map(|key| (key, optional))
         })
 }
 /// Iterate a snapshot's resolvable dep edges as
