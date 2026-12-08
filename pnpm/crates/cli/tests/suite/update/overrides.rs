@@ -398,30 +398,6 @@ fn update_latest_does_not_move_a_bare_override_a_range_scoped_one_outranks() {
     drop((root, anchor));
 }
 
-/// A `$` reference resolves to another declaration's specifier when config is
-/// read, so the update must warn rather than write a range over the reference.
-#[test]
-fn update_latest_warns_when_the_override_is_a_version_reference() {
-    let (root, workspace, anchor) = setup();
-    write_manifest(&workspace, &format!(r#"{{ "{DEP}": "^100.0.0" }}"#));
-    let reference = format!("${DEP}");
-    set_overrides(&workspace, &[(DEP, reference.as_str())]);
-    pacquet(&workspace, ["install"]).assert().success();
-    let before_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
-
-    let output =
-        pacquet(&workspace, ["update", "--latest", DEP]).output().expect("run update --latest");
-    assert!(output.status.success(), "update failed: {output:?}");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("is controlled by an override"), "warned: {stdout}");
-    assert_eq!(
-        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml"),
-        before_yaml,
-    );
-
-    drop((root, anchor));
-}
-
 /// A compound range has no single operator to keep, so an override that
 /// excludes the latest version is reported rather than left silently.
 #[test]

@@ -83,7 +83,6 @@ pub use node_linker::{
     NodeLinkerOptions,
     NodeLinkerSetting,
 };
-pub use override_version_references::resolve_version_references as resolve_override_version_references;
 pub use pnpm_matcher as matcher;
 pub use pnpm_resolving_resolver_base::{
     BUILTIN_REGISTRIES_BY_PREFIX,
@@ -206,7 +205,6 @@ mod global_bin_check;
 mod global_packages;
 mod node_linker;
 mod npmrc_auth;
-mod override_version_references;
 mod source_date_epoch;
 mod store_path;
 mod windows_path_env;

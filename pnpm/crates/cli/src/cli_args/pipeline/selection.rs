@@ -21,10 +21,7 @@ use crate::cli_args::{
     },
     recursive::overridden_project_dependencies,
 };
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_workspace_projects_graph::{
     BaseProject,
     CreateProjectsGraphOptions,
@@ -57,7 +54,7 @@ pub(super) fn build_full_graph<'a>(
     let catalogs = configured_catalogs(config)?;
     let dependency_rewriter =
         pnpm_package_manager::overrides_dependency_rewriter(config, &catalogs, workspace_root)
-            .into_diagnostic()
+            .map_err(miette::Report::new)
             .wrap_err("parsing the overrides")?;
     let graph_options = CreateProjectsGraphOptions {
         link_workspace_packages: Some(

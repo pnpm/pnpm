@@ -209,21 +209,6 @@ pub enum LoadWorkspaceYamlError {
         )
     )]
     TokenHelperUnsupportedCharacter { character: char },
-    /// The root manifest a `$dep-name` self-reference in `overrides`
-    /// resolves against exists but could not be read or parsed.
-    /// Boxed so the returned `Result` stays small.
-    #[display("Failed to read the root package.json: {source}")]
-    ReadRootManifest {
-        #[error(source)]
-        source: Box<pnpm_package_manifest::PackageManifestError>,
-    },
-    /// An `overrides` value used the `$dep-name` self-reference syntax,
-    /// but the root manifest declares no such direct dependency.
-    #[display(
-        r#"Cannot resolve version {spec} in overrides. The direct dependencies don't have dependency "{dependency_name}"."#
-    )]
-    #[diagnostic(code(ERR_PNPM_CANNOT_RESOLVE_OVERRIDE_VERSION))]
-    CannotResolveOverrideVersion { spec: String, dependency_name: String },
 
     /// The signing trust root for remote side-effects artifacts appeared in a
     /// committed file. Only the global config yaml and the environment may

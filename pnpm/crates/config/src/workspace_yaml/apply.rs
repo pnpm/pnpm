@@ -280,10 +280,6 @@ impl WorkspaceSettings {
 
     /// Settings that rewrite what resolution sees.
     pub(super) fn apply_resolution_settings(&mut self, config: &mut Config, base_dir: &Path) {
-        // `$dep-name` self-references are resolved by
-        // [`crate::override_version_references::resolve_version_references`]
-        // once the cascade knows the workspace root, whose manifest
-        // carries the direct dependencies they point at.
         if let Some(v) = self.overrides.take().map(pnpm_workspace::map_settings::Rules::into_rules)
         {
             config.overrides = (!v.is_empty()).then_some(v);

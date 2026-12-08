@@ -6,7 +6,6 @@ use super::{
     install_already_up_to_date_from_records,
     install_already_up_to_date_per_project,
     read_root_manifest_json,
-    warn_deprecated_override_version_references,
     warn_ignored_pnpm_manifest_fields,
 };
 use crate::cli_args::yarn_workspaces_field::{
@@ -27,14 +26,9 @@ enum Attempt {
 }
 
 /// The config warnings the install emits before its own output.
-fn warn_about_config(
-    root_manifest: Option<&serde_json::Value>,
-    config: &pnpm_config::Config,
-    emit: fn(&pnpm_reporter::LogEvent),
-) {
+fn warn_about_config(root_manifest: Option<&serde_json::Value>, config: &pnpm_config::Config) {
     warn_ignored_pnpm_manifest_fields(root_manifest);
     warn_about_workspaces_field(config, root_manifest);
-    warn_deprecated_override_version_references(config, emit);
 }
 
 /// Check what the projects `up_to_date` covers require of the host, as the
@@ -247,7 +241,7 @@ impl InstallArgs {
         let project_warnings =
             check_host_requirements(&manifest_path, config, &up_to_date, attempt, emit)?;
         if matches!(attempt, Attempt::BeforeConfig) {
-            warn_about_config(root_manifest.as_ref(), config, emit);
+            warn_about_config(root_manifest.as_ref(), config);
         }
         project_warnings.iter().for_each(emit);
         report_up_to_date_install(config, &up_to_date, emit);

@@ -5,10 +5,7 @@ use super::{
     InstallArgs,
     Path,
     PathBuf,
-    ReporterType,
     read_manifest_json,
-    reporter_emit,
-    warn_deprecated_override_version_references,
     warn_ignored_pnpm_manifest_fields,
     warn_unapplied_package_configs,
     warn_unmatched_registry_options,
@@ -19,32 +16,24 @@ use crate::cli_args::yarn_workspaces_field::{
 };
 
 /// Shared workspace-root and package-manager policy derivation.
-pub(crate) fn derive_config_root(
-    cfg: &mut Config,
-    dir_ref: &Path,
-    reporter: ReporterType,
-) -> miette::Result<PathBuf> {
+pub(crate) fn derive_config_root(cfg: &mut Config, dir_ref: &Path) -> miette::Result<PathBuf> {
     let (config_root, root_manifest) = read_config_root_manifest(cfg, dir_ref)?;
     // pnpm warns from config-reading, so the notice lands ahead of any
     // install output. This is the install family's earliest point that
     // knows the root manifest's directory.
     warn_ignored_pnpm_manifest_fields(root_manifest.as_ref());
     create_workspace_yaml_from_yarn_workspaces(cfg, dir_ref, root_manifest.as_ref())?;
-    warn_about_config_settings(cfg, reporter);
+    warn_about_config_settings(cfg);
     Ok(config_root)
 }
 
 /// The config warnings of [`derive_config_root`] for a command that writes
 /// a lockfile but never creates `pnpm-workspace.yaml`, such as `import`.
-pub(crate) fn warn_about_config_root(
-    cfg: &Config,
-    dir_ref: &Path,
-    reporter: ReporterType,
-) -> miette::Result<()> {
+pub(crate) fn warn_about_config_root(cfg: &Config, dir_ref: &Path) -> miette::Result<()> {
     let (_, root_manifest) = read_config_root_manifest(cfg, dir_ref)?;
     warn_ignored_pnpm_manifest_fields(root_manifest.as_ref());
     warn_about_workspaces_field(cfg, root_manifest.as_ref());
-    warn_about_config_settings(cfg, reporter);
+    warn_about_config_settings(cfg);
     Ok(())
 }
 
@@ -58,8 +47,7 @@ fn read_config_root_manifest(
     Ok((config_root, root_manifest))
 }
 
-fn warn_about_config_settings(cfg: &Config, reporter: ReporterType) {
-    warn_deprecated_override_version_references(cfg, reporter_emit(reporter));
+fn warn_about_config_settings(cfg: &Config) {
     warn_unmatched_registry_options(cfg);
     warn_unapplied_package_configs(cfg);
 }

@@ -146,6 +146,18 @@ fn rejects_invalid_selector() {
 }
 
 #[test]
+fn rejects_a_dependency_reference_value() {
+    let input = HashMap::from([("foo".to_string(), "$foo".to_string())]);
+    assert_eq!(
+        parse_overrides(&input, &Catalogs::new()).unwrap_err(),
+        ParseOverridesError::VersionReference {
+            selector: "foo".to_string(),
+            value: "$foo".to_string(),
+        },
+    );
+}
+
+#[test]
 fn rejects_invalid_selector_with_whitespace() {
     // `foo > bar`: the regex requires the byte before `>` to be
     // non-space, so the parser sees no parent>child split and falls

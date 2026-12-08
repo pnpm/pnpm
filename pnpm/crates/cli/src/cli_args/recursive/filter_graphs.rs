@@ -4,10 +4,7 @@ use crate::cli_args::catalogs::{
     configured_catalogs,
     workspace_catalogs,
 };
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
     Config,
@@ -80,7 +77,7 @@ pub(super) fn configured_overrides_rewriter(
 ) -> miette::Result<Option<VersionsOverrider>> {
     let workspace_dir = config.workspace_dir.as_deref().unwrap_or(prefix);
     overrides_dependency_rewriter(config, catalogs, workspace_dir)
-        .into_diagnostic()
+        .map_err(miette::Report::new)
         .wrap_err("parsing the overrides")
 }
 
@@ -131,7 +128,7 @@ pub(crate) fn overridden_project_dependencies(
 ) -> miette::Result<Option<ProjectDependencies>> {
     let catalogs = configured_catalogs(config)?;
     let Some(rewriter) = overrides_catalog_reference_rewriter(config, &catalogs, workspace_dir)
-        .into_diagnostic()
+        .map_err(miette::Report::new)
         .wrap_err("parsing the overrides")?
     else {
         return Ok(None);
