@@ -314,7 +314,8 @@ fn locks_is_positive(lockfile: &Lockfile) -> bool {
         .is_some_and(|packages| {
             packages
                 .keys()
-                .any(|key| key.to_string().starts_with("is-positive@"))
+                .map(ToString::to_string)
+                .any(|key| key.starts_with("is-positive@"))
         })
 }
 
