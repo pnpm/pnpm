@@ -86,6 +86,13 @@ fn world_writable_shim_still_requires_chmod() {
 }
 
 #[test]
+fn asymmetric_umasks_mask_each_execute_bit_independently() {
+    use pnpm_fs::file_mode::Umask;
+    assert_eq!(super::target_execute_bits(Umask::from_mask(0o010)), 0o101);
+    assert_eq!(super::target_execute_bits(Umask::from_mask(0o001)), 0o110);
+}
+
+#[test]
 fn target_missing_executable_bits_has_bits_added() {
     let tmp = tempdir().unwrap();
     let target = tmp.path().join("node_modules/foo/cli.js");
@@ -98,7 +105,10 @@ fn target_missing_executable_bits_has_bits_added() {
             .unwrap()
             .permissions()
             .mode();
-        assert_eq!(mode & 0o777, initial_mode | 0o111);
+        assert_eq!(
+            mode & 0o777,
+            initial_mode | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100,
+        );
     }
 }
 
@@ -121,6 +131,9 @@ fn target_in_the_installed_modules_dir_has_bits_added() {
             .mode()
             & 0o777
     };
-    assert_eq!(mode(&installed), 0o755);
+    assert_eq!(
+        mode(&installed),
+        0o644 | (0o111 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100,
+    );
     assert_eq!(mode(&elsewhere), 0o644);
 }
