@@ -13,6 +13,7 @@ pub(crate) use single_file::{
     BufferedLayout,
     OwnedBufferedLayout,
 };
+pub(crate) use tar_zst::read_tar_zst;
 
 use super::{
     Arc,
@@ -583,4 +584,5 @@ impl IngestZipArchiveToStore<'_> {
 mod download;
 mod single_file;
 mod tar_xz;
+mod tar_zst;
 use download::download_zip_body;

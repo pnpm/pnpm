@@ -32,7 +32,7 @@ use crate::ToolRegistryResolver;
 
 mod release_tools;
 
-fn tar_gz(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {
+fn tar(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (path, mode) in files {
         let mut header = tar::Header::new_gnu();
@@ -43,9 +43,13 @@ fn tar_gz(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {
             .append_data(&mut header, format!("{top_level}/{path}"), &b"x"[..])
             .unwrap();
     }
+    builder.into_inner().unwrap()
+}
+
+fn tar_gz(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     encoder
-        .write_all(&builder.into_inner().unwrap())
+        .write_all(&tar(top_level, files))
         .unwrap();
     encoder.finish().unwrap()
 }
@@ -168,6 +172,18 @@ async fn the_command_is_found_in_each_platform_archive() {
             ("darwin-arm64".to_string(), BinaryArchive::Tarball, "bin/kit".to_string()),
             ("win32-x64".to_string(), BinaryArchive::Zip, "kit-cli.exe".to_string()),
         ],
+    );
+}
+
+#[tokio::test]
+async fn the_command_is_found_in_a_zstd_archive() {
+    let mut server = Server::new_async().await;
+    let linux = zstd::encode_all(tar("kit", &[("bin/kit-cli", 0o755)]).as_slice(), 1).unwrap();
+    serve(&mut server, vec![("kit-linux-amd64.tar.zst", linux, None)]).await;
+    let result = resolve(&server, "kit-cli").await.unwrap();
+    assert_eq!(
+        variants(result),
+        [("linux-x64".to_string(), BinaryArchive::TarZst, "bin/kit-cli".to_string())],
     );
 }
 

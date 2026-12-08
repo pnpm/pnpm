@@ -249,6 +249,52 @@ fn a_command_that_the_archive_links_to_its_program_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
+/// A `.tar.zst` archive compressed as `zstd --long=27` writes it.
+#[cfg(unix)]
+#[test]
+fn a_zstd_release_archive_installs_from_the_lockfile_and_runs() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(SCRIPT.len() as u64);
+    header.set_mode(0o755);
+    header.set_cksum();
+    tar.append_data(&mut header, "kit-2.0.0/bin/kit-cli", SCRIPT.as_bytes()).unwrap();
+    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 19).unwrap();
+    encoder.long_distance_matching(true).unwrap();
+    encoder.window_log(27).unwrap();
+    encoder
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = encoder.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.zst")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tar.zst",
+            "url": format!("{}/kit.tar.zst", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "bin/kit-cli" },
+        }),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
 /// A `.tar.gz` archive of programs under `kit/`, each printing its name.
 #[cfg(unix)]
 fn programs_archive(names: &[&str]) -> Vec<u8> {

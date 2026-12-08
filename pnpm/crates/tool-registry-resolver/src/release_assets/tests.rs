@@ -160,6 +160,29 @@ fn a_windows_msvc_build_is_preferred_over_a_gnu_build() {
 }
 
 #[test]
+fn a_zstd_tar_archive_is_chosen_when_it_is_the_only_one() {
+    let release = release("v1", &["tool-linux-amd64.tar.zst", "tool-linux-amd64.tar.zst.sha256"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    let found = release_assets(&release, [(linux_amd64, None)], tool("tool", "tool"));
+    let [Ok((_, asset, format))] = found.as_slice() else { panic!("{found:?}") };
+    assert_eq!((asset.name.as_str(), *format), ("tool-linux-amd64.tar.zst", Format::TarZst));
+}
+
+/// The zstd copy would otherwise make the target ambiguous.
+#[test]
+fn a_zstd_copy_of_a_tar_archive_is_not_chosen_over_it() {
+    let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.tar.zst"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    let found = release_assets(&release, [(linux_amd64, None)], tool("tool", "tool"));
+    let [Ok((_, asset, format))] = found.as_slice() else { panic!("{found:?}") };
+    assert_eq!((asset.name.as_str(), *format), ("tool-linux-amd64.tar.gz", Format::TarGz));
+    let declared =
+        release_assets(&release, [(linux_amd64, Some(Format::TarZst))], tool("tool", "tool"));
+    let [Ok((_, asset, _))] = declared.as_slice() else { panic!("{declared:?}") };
+    assert_eq!(asset.name, "tool-linux-amd64.tar.zst");
+}
+
+#[test]
 fn several_equally_good_assets_are_an_error_that_lists_them() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
     let linux_amd64 = all_targets().next().unwrap();

@@ -186,6 +186,7 @@ tar = { workspace = true }
 text-block-macros = { workspace = true }
 walkdir = { workspace = true }
 zip = { workspace = true }
+zstd = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 which = { workspace = true }

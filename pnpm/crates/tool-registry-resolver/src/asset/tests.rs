@@ -153,6 +153,29 @@ fn an_xz_tar_archive_is_stored_without_its_top_level_directory() {
 }
 
 #[test]
+fn a_zstd_tar_archive_is_stored_without_its_top_level_directory() {
+    let tool = serde_json::json!({
+        "type": "github_release",
+        "repo_owner": "acme",
+        "repo_name": "tool",
+        "asset": "tool-{{.Version}}-{{.OS}}.{{.Format}}",
+        "format": "tar.zst",
+        "files": [{"name": "tool", "src": "{{.AssetWithoutExt}}/tool"}],
+    });
+    assert_eq!(
+        asset(tool, "linux", "amd64"),
+        Ok(Some(Asset {
+            source: Source::ReleaseAsset("tool-v1.2.3-linux.tar.zst".to_string()),
+            format: Format::TarZst,
+            commands: commands(&[("tool", "tool")]),
+        })),
+    );
+    let by_suffix =
+        serde_json::json!({"type": "github_release", "repo_name": "tool", "asset": "tool.tar.zst"});
+    assert_eq!(asset(by_suffix, "linux", "amd64").unwrap().unwrap().format, Format::TarZst);
+}
+
+#[test]
 fn an_emulated_target_downloads_the_amd64_asset() {
     let tool = serde_json::json!({
         "type": "github_release",
@@ -209,10 +232,8 @@ fn what_pnpm_cannot_install_is_an_error_that_names_the_reason() {
         AssetError::UnsupportedType("go_install".to_string()),
     );
     assert_eq!(
-        reason(
-            serde_json::json!({"type": "github_release", "asset": "a.tar.zst", "format": "tar.zst"})
-        ),
-        AssetError::UnsupportedFormat("tar.zst".to_string()),
+        reason(serde_json::json!({"type": "github_release", "asset": "a.zst", "format": "zst"})),
+        AssetError::UnsupportedFormat("zst".to_string()),
     );
     assert_eq!(
         reason(serde_json::json!({"type": "github_release", "asset": "a.tar.bz2"})),

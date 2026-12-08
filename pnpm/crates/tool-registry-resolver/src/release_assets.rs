@@ -37,6 +37,7 @@ use crate::{
 };
 
 mod described;
+mod formats;
 #[cfg(test)]
 mod tests;
 
@@ -196,7 +197,8 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
-    let matching = named_after(in_format(matching, declared), command);
+    let matching = formats::without_zstd_copies(formats::in_format(matching, declared));
+    let matching = named_after(matching, command);
     let best = matching
         .iter()
         .map(|(_, _, platform)| preference(platform))
@@ -218,20 +220,6 @@ fn asset_for_target<'a>(
     let libc =
         (target.goos == "linux" && platform.libc == Some(Libc::Glibc)).then_some(Libc::Glibc);
     Some(Ok((Target { libc, ..target }, *asset, declared.unwrap_or(*format))))
-}
-
-/// The assets of `matching` whose names give them the `declared` format, or
-/// all of them when none does: the one chosen is then read in that format.
-fn in_format<'n, 'a>(
-    matching: Vec<&'n NamedAsset<'a>>,
-    declared: Option<Format>,
-) -> Vec<&'n NamedAsset<'a>> {
-    let named_so: Vec<&NamedAsset<'a>> = matching
-        .iter()
-        .copied()
-        .filter(|(_, format, _)| Some(*format) == declared)
-        .collect();
-    if named_so.is_empty() { matching } else { named_so }
 }
 
 /// The assets of `matching` named after `command`, or all of them when none
@@ -457,16 +445,18 @@ fn asset_with_command(
     let path = match format {
         Format::File | Format::Gz if is_windows => format!("{command}.exe"),
         Format::File | Format::Gz => command.to_string(),
-        Format::TarGz | Format::TarXz | Format::Zip => program_path(files, command, is_windows)
-            .map_err(|programs| ReleaseAssetError::NoCommand {
-                asset: asset.name.clone(),
-                command: command.to_string(),
-                programs: if programs.is_empty() {
-                    "none".to_string()
-                } else {
-                    programs.join(", ")
-                },
-            })?,
+        Format::TarGz | Format::TarXz | Format::TarZst | Format::Zip => {
+            program_path(files, command, is_windows)
+                .map_err(|programs| ReleaseAssetError::NoCommand {
+                    asset: asset.name.clone(),
+                    command: command.to_string(),
+                    programs: if programs.is_empty() {
+                        "none".to_string()
+                    } else {
+                        programs.join(", ")
+                    },
+                })?
+        }
     };
     Ok(Asset {
         source: Source::ReleaseAsset(asset.name.clone()),

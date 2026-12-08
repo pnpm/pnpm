@@ -40,6 +40,8 @@ pub enum Format {
     TarGz,
     /// An xz-compressed tar archive.
     TarXz,
+    /// A zstd-compressed tar archive.
+    TarZst,
     Zip,
     /// The download is the program.
     File,
@@ -222,20 +224,22 @@ pub(crate) fn has_extension(path: &str, version: &str) -> bool {
 
 const TAR_GZ_SUFFIXES: [&str; 2] = [".tar.gz", ".tgz"];
 const TAR_XZ_SUFFIXES: [&str; 2] = [".tar.xz", ".txz"];
+const TAR_ZST_SUFFIX: &str = ".tar.zst";
 /// The extensions a download's format is read from.
 const ARCHIVE_SUFFIXES: [&str; 25] = [
     ".tar.br", ".tar.bz2", ".tar.gz", ".tar.lz4", ".tar.sz", ".tar.xz", ".tbr", ".tbz", ".tbz2",
     ".tgz", ".tlz4", ".tsz", ".txz", ".tar.zst", ".zip", ".gz", ".bz2", ".lz4", ".sz", ".xz",
     ".zst", ".dmg", ".pkg", ".rar", ".tar",
 ];
-const UNSUPPORTED_SUFFIXES: [&str; 9] =
-    [".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tar", ".xz", ".bz2", ".zst", ".dmg"];
+const UNSUPPORTED_SUFFIXES: [&str; 8] =
+    [".tar.bz2", ".tbz2", ".tbz", ".tar", ".xz", ".bz2", ".zst", ".dmg"];
 
 pub(crate) fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetError> {
     let unsupported = |format: &str| Err(AssetError::UnsupportedFormat(format.to_string()));
     match entry.text("format") {
         Some("tar.gz" | "tgz") => Ok(Format::TarGz),
         Some("tar.xz" | "txz") => Ok(Format::TarXz),
+        Some("tar.zst") => Ok(Format::TarZst),
         Some("zip") => Ok(Format::Zip),
         Some("raw") => Ok(Format::File),
         Some("gz") => Ok(Format::Gz),
@@ -257,6 +261,9 @@ pub(crate) fn format_of_name(file_name: &str) -> Result<Format, AssetError> {
     }
     if has_suffix(&TAR_XZ_SUFFIXES) {
         return Ok(Format::TarXz);
+    }
+    if file_name.ends_with(TAR_ZST_SUFFIX) {
+        return Ok(Format::TarZst);
     }
     if file_name.ends_with(".zip") {
         return Ok(Format::Zip);
@@ -339,6 +346,16 @@ fn commands_of(
         .collect()
 }
 
+/// `file_name` without the extension of its tar compression, or `None` when
+/// it names no compressed tar archive.
+pub(crate) fn tar_archive_stem(file_name: &str) -> Option<&str> {
+    TAR_GZ_SUFFIXES
+        .into_iter()
+        .chain(TAR_XZ_SUFFIXES)
+        .chain([TAR_ZST_SUFFIX])
+        .find_map(|suffix| file_name.strip_suffix(suffix))
+}
+
 fn without_extension<'a>(file_name: &'a str, entry: &Entry) -> &'a str {
     let declared = entry
         .text("format")
@@ -346,7 +363,7 @@ fn without_extension<'a>(file_name: &'a str, entry: &Entry) -> &'a str {
     let suffixes = TAR_GZ_SUFFIXES
         .into_iter()
         .chain(TAR_XZ_SUFFIXES)
-        .chain([".zip"]);
+        .chain([TAR_ZST_SUFFIX, ".zip"]);
     declared
         .as_deref()
         .into_iter()
@@ -368,7 +385,7 @@ fn stored_path(
 ) -> String {
     let path = path.trim_start_matches("./");
     let path = match (format, path.split_once('/')) {
-        (Format::TarGz | Format::TarXz, Some((_, rest))) => rest,
+        (Format::TarGz | Format::TarXz | Format::TarZst, Some((_, rest))) => rest,
         _ => path,
     };
     let completes = entry.value("complete_windows_ext").and_then(serde_json::Value::as_bool);
