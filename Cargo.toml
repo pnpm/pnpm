@@ -104,6 +104,7 @@ pnpm-deps-restorer = { path = "pnpm/crates/deps-restorer", default-features = fa
 pnpm-detect-libc = { path = "pnpm/crates/detect-libc" }
 pnpm-diagnostics = { path = "pnpm/crates/diagnostics" }
 pnpm-graph-hasher = { path = "pnpm/crates/graph-hasher" }
+pnpm-hash-tiles = { path = "pnpm/crates/hash-tiles" }
 pnpm-hooks = { path = "pnpm/crates/hooks" }
 pnpm-http = { path = "pnpm/crates/http" }
 pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }

@@ -131,6 +131,22 @@ fn integrating_nothing_keeps_the_tree() {
     assert_eq!(again.entry_bundles(), []);
 }
 
+/// `tlog_tiles` panics listing the hash tiles of a tree this large, and
+/// loops forever where overflow checks are off and no entry was added.
+#[test]
+fn a_tree_of_two_to_the_56_entries_has_no_tiles_to_list() {
+    let size = 1 << 56;
+    for previous_size in [size - 1, size] {
+        let integration =
+            Integration { previous_size, size, root: Hash::default(), stored_hashes: Vec::new() };
+        let error = integration
+            .tiles(&MemoryStore::default())
+            .unwrap_err();
+        let is_too_large = matches!(error, LogError::TreeTooLarge { size: found } if found == size);
+        assert!(is_too_large, "{error}");
+    }
+}
+
 #[test]
 fn lists_the_entry_bundles_to_publish() {
     let integration = Integration {

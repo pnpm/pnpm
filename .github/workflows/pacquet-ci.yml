@@ -119,6 +119,7 @@ jobs:
               - 'pnpm/crates/checkable-integrity/**'
               - 'pnpm/crates/creusot-models/**'
               - 'pnpm/crates/env-placeholders/**'
+              - 'pnpm/crates/hash-tiles/**'
               - 'pnpm/crates/http-date/**'
               - 'pnpm/crates/intervals/**'
               - 'pnpm/crates/pkg-name-split/**'

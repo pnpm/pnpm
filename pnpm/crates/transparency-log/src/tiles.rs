@@ -2,6 +2,12 @@
 //! at `tile/<L>/<N>[.p/<W>]` and entry bundles at
 //! `tile/entries/<N>[.p/<W>]`, relative to the log's URL prefix.
 
+pub use pnpm_hash_tiles::{
+    HashTile,
+    TILE_HEIGHT,
+    TILE_WIDTH,
+};
+
 use derive_more::{
     Display,
     Error,
@@ -12,13 +18,6 @@ use std::{
 };
 use tlog_tiles::Tile;
 
-/// The height of every tile: a full tile holds 2⁸ hashes or entries.
-pub const TILE_HEIGHT: u8 = 8;
-
-/// The number of hashes in a full tile, and of entries in a full bundle.
-pub const TILE_WIDTH: u32 = 1 << TILE_HEIGHT;
-
-const MAX_LEVEL: u8 = 63;
 const PATH_BASE: u64 = 1000;
 
 /// A tile resource of a tiled log.
@@ -50,30 +49,30 @@ pub struct TilePathError {
     path: String,
 }
 
+impl From<HashTile> for TilePath {
+    fn from(tile: HashTile) -> Self {
+        TilePath::Hashes { level: tile.level(), index: tile.index(), width: tile.width() }
+    }
+}
+
 impl TilePath {
-    /// The path of a hash tile computed by [`tlog_tiles`], which must have
-    /// height [`TILE_HEIGHT`].
+    /// The path of a hash tile computed by [`tlog_tiles`]. `None` for a tile
+    /// that [`HashTile::of_tile`] rejects.
     #[must_use]
     pub fn of_tile(tile: &Tile) -> Option<Self> {
-        (tile.height() == TILE_HEIGHT && !tile.is_data()).then(|| TilePath::Hashes {
-            level: tile.level(),
-            index: tile.level_index(),
-            width: tile.width(),
-        })
+        HashTile::of_tile(tile).map(TilePath::from)
     }
 
     /// The [`tlog_tiles`] tile this hash tile path names, for reading hashes
     /// through [`tlog_tiles::TileHashReader`]. `None` for an entry bundle, or
-    /// for a level or width outside what tlog-tiles allows.
+    /// for a level or width that [`HashTile::new`] rejects.
     #[must_use]
     pub fn to_tile(self) -> Option<Tile> {
         match self {
-            TilePath::Hashes { level, index, width }
-                if level <= MAX_LEVEL && (1..=TILE_WIDTH).contains(&width) =>
-            {
-                Some(Tile::new(TILE_HEIGHT, level, index, width, false))
+            TilePath::Hashes { level, index, width } => {
+                HashTile::new(level, index, width).map(HashTile::tile)
             }
-            TilePath::Hashes { .. } | TilePath::Entries { .. } => None,
+            TilePath::Entries { .. } => None,
         }
     }
 
@@ -133,11 +132,8 @@ fn parse_tile_path(path: &str) -> Option<TilePath> {
     if kind == "entries" {
         return Some(TilePath::Entries { index, width });
     }
-    let level = kind
-        .parse::<u8>()
-        .ok()
-        .filter(|level| *level <= MAX_LEVEL)?;
-    Some(TilePath::Hashes { level, index, width })
+    let level = kind.parse::<u8>().ok()?;
+    HashTile::new(level, index, width).map(TilePath::from)
 }
 
 fn encode_index(index: u64) -> String {

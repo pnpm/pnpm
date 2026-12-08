@@ -32,6 +32,7 @@ crates = [
   "pnpm-git-utils",
   "pnpm-github-releases",
   "pnpm-graph-hasher",
+  "pnpm-hash-tiles",
   "pnpm-http",
   "pnpm-http-date",
   "pnpm-install-coordinator",
@@ -394,6 +395,7 @@ pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
 pnpm-time = 1
 pnpm-tool-registry-resolver = 9
+pnpm-transparency-log = 1
 pnpm-version-policy = 2
 pnpm-versioning = 5
 pnpm-wasm-host = 1

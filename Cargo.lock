@@ -5261,6 +5261,8 @@ dependencies = [
  "pipe-trait",
  "proptest",
  "split-first-char",
+ "ssri",
+ "tlog_tiles",
 ]
 
 [[package]]
@@ -5967,6 +5969,16 @@ dependencies = [
  "pretty_assertions",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "pnpm-hash-tiles"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+ "tlog_tiles",
 ]
 
 [[package]]
@@ -7419,6 +7431,7 @@ dependencies = [
  "base64 0.23.1",
  "derive_more",
  "ed25519-dalek 2.2.0",
+ "pnpm-hash-tiles",
  "pretty_assertions",
  "serde",
  "serde_json",

@@ -36,6 +36,8 @@ pub mod str_model;
 #[cfg(creusot)]
 pub mod system_time_model;
 #[cfg(creusot)]
+pub mod tlog_tiles_model;
+#[cfg(creusot)]
 pub mod utf8;
 
 #[cfg(creusot)]
