@@ -186,6 +186,16 @@ fn a_zstd_tar_archive_is_chosen_only_when_no_other_format_fits() {
     }
 }
 
+/// The other tool's archive fits the platform too, but is not named after
+/// the command.
+#[test]
+fn a_zstd_tar_archive_named_after_the_command_is_chosen_over_another_tool() {
+    let release = release("v1", &["first-linux-amd64.tar.gz", "second-linux-amd64.tar.zst"]);
+    let found = chosen(&release, tool("tools", "second"));
+    dbg!(&found);
+    assert_eq!(found, pairs(&[("linux-amd64", "second-linux-amd64.tar.zst")]));
+}
+
 #[test]
 fn a_declared_zstd_format_takes_the_zstd_tar_archive() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.tar.zst"]);
