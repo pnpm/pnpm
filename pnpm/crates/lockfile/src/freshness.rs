@@ -577,7 +577,7 @@ fn check_recorded_config(
         });
     }
 
-    check_overrides(lockfile, check.overrides)?;
+    overrides::check_overrides(lockfile, check.overrides)?;
 
     if lockfile.package_extensions_checksum.as_deref() != check.package_extensions_checksum {
         return Err(StalenessReason::PackageExtensionsChecksumChanged {
@@ -619,32 +619,6 @@ fn check_recorded_patches(
     Ok(())
 }
 
-fn check_overrides(
-    lockfile: &Lockfile,
-    config_overrides: Option<&HashMap<String, String>>,
-) -> Result<(), StalenessReason> {
-    let lockfile_overrides: BTreeMap<String, String> = lockfile.overrides
-        .as_ref()
-        .map(|map| {
-            map.iter()
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    let config_overrides: BTreeMap<String, String> = config_overrides
-        .into_iter()
-        .flatten()
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    if lockfile_overrides != config_overrides {
-        return Err(StalenessReason::OverridesChanged {
-            lockfile: lockfile_overrides,
-            config: config_overrides,
-        });
-    }
-    Ok(())
-}
-
 fn all_catalogs_are_up_to_date(
     catalogs_config: &Catalogs,
     snapshot: Option<&crate::CatalogSnapshots>,
@@ -670,6 +644,7 @@ fn all_catalogs_are_up_to_date(
 mod tests;
 
 mod manifest;
+mod overrides;
 mod recorded_settings;
 mod spec_diff;
 
