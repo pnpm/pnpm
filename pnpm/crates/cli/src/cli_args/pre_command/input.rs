@@ -457,6 +457,8 @@ pub(super) fn should_skip_command_name(command: &str) -> bool {
             | "dlx"
             | "doctor"
             | "edit"
+            // Removed, so pnpm reports it here instead of a project's pin.
+            | "env"
             | "find-hash"
             | "profile"
             | "runtime"

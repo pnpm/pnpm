@@ -55,6 +55,8 @@ A lockfile from pnpm 12 keeps peers that another project supplied until pnpm res
 | `pnpm env remove --global <version>` | [`pnpm runtime unset node -g`](./cli/runtime.md#unset) |
 | `pnpm env list` | [`pnpm view node versions`](./cli/view.md#nodejs) |
 
+`pnpm runtime unset node -g` takes no version. It removes the global Node.js and every Node.js version that older pnpm versions installed.
+
 ### `scriptsPrependNodePath` is no longer recognized
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.
