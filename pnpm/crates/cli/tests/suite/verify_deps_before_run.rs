@@ -244,7 +244,7 @@ fn install_action_reruns_a_production_only_install() {
 }
 
 #[test]
-fn dedupe_peers_lockfile_rewrite_runs_the_script_without_an_install() {
+fn a_regenerated_lockfile_runs_the_script_without_an_install() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -253,7 +253,6 @@ fn dedupe_peers_lockfile_rewrite_runs_the_script_without_an_install() {
         ..
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    append_workspace_yaml_key(&workspace, "dedupePeers", true);
     fs::write(
         workspace.join("package.json"),
         json!({
@@ -295,8 +294,7 @@ fn dedupe_peers_lockfile_rewrite_runs_the_script_without_an_install() {
         "a regenerated lockfile with the same content needs no install",
     );
 
-    // The same lockfile in another layout has to be content-checked, and the
-    // run gate checks it with `dedupePeers`, as the install does.
+    // The same lockfile in another layout has to be content-checked.
     let mut relaid_lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read regenerated lockfile");
     relaid_lockfile.push('\n');

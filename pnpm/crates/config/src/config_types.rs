@@ -33,7 +33,6 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("dangerously-allow-all-builds", false),
     ("deploy-all-files", false),
     ("dedupe-peer-dependents", false),
-    ("dedupe-peers", false),
     ("dedupe-direct-deps", false),
     ("dedupe-injected-deps", false),
     ("dev", false),

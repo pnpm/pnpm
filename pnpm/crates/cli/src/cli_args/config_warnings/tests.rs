@@ -214,13 +214,9 @@ mod workspace_key_issues {
     #[test]
     fn deprecated_keys_name_what_to_do_instead() {
         assert_eq!(
-            deprecated_workspace_keys_warning(&[
-                "dedupePeers".to_string(),
-                "dedupePeerDependents".to_string(),
-            ]),
+            deprecated_workspace_keys_warning(&["dedupePeerDependents".to_string()]),
             "The following settings in pnpm-workspace.yaml are deprecated: \
-             \"dedupePeers\" (remove it, and set \"lockfile.format: v13\" if it is \
-             true), \"dedupePeerDependents\" (remove it).",
+             \"dedupePeerDependents\" (remove it).",
         );
     }
 
@@ -229,7 +225,7 @@ mod workspace_key_issues {
     #[test]
     fn deprecated_keys_never_fail_the_command() {
         let issues = WorkspaceKeyIssues {
-            deprecated: vec!["dedupePeers".to_string()],
+            deprecated: vec!["dedupePeerDependents".to_string()],
             ..WorkspaceKeyIssues::default()
         };
         report_workspace_key_issues(&issues, true).expect("a warning, not an error");

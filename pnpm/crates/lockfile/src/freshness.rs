@@ -54,7 +54,6 @@ pub struct LockfileSettingsCheck<'a> {
     pub catalogs: &'a Catalogs,
     pub overrides: Option<&'a HashMap<String, String>>,
     pub package_extensions_checksum: Option<&'a str>,
-    pub ignored_optional_dependencies: Option<&'a [String]>,
     pub patched_dependencies: Option<&'a BTreeMap<String, String>>,
     pub integrity_target: crate::IntegrityTarget,
     pub resolution: ResolutionSettingsCheck<'a>,
@@ -63,7 +62,6 @@ pub struct LockfileSettingsCheck<'a> {
 #[derive(Clone, Copy)]
 pub struct ResolutionSettingsCheck<'a> {
     pub auto_install_peers: bool,
-    pub dedupe_peers: bool,
     pub exclude_links_from_lockfile: bool,
     pub add_missing_peer_types: bool,
     pub inject_workspace_packages: bool,
@@ -206,14 +204,13 @@ pub enum StalenessReason {
     )]
     MovedRegistryRoute { key: String, from: String, to: String },
 
-    /// The lockfile's `ignoredOptionalDependencies` (sorted) differs
-    /// from the current install's `Config::ignored_optional_dependencies`
-    /// (sorted). Both values are returned sorted so
-    /// the error message reads stably in CI logs.
+    /// The lockfile records a non-empty `ignoredOptionalDependencies`, a
+    /// setting pnpm no longer reads, so the optional dependencies it left
+    /// out have to be resolved again.
     #[display(
-        "`ignoredOptionalDependencies` in the lockfile ({lockfile:?}) doesn't match the current config ({config:?})"
+        r#"the lockfile records "ignoredOptionalDependencies" ({recorded:?}), which pnpm no longer reads. Replace it with "overrides" entries such as "<name>:optional": "-""#
     )]
-    IgnoredOptionalDependenciesChanged { lockfile: Vec<String>, config: Vec<String> },
+    RecordsIgnoredOptionalDependencies { recorded: Vec<String> },
 
     /// The lockfile's `overrides` map doesn't match the current
     /// install's `Config::overrides`. Both
@@ -304,18 +301,16 @@ pub enum StalenessReason {
     )]
     AutoInstallPeersChanged { lockfile: bool, config: bool },
 
-    /// The lockfile's `settings.dedupePeers` differs from the current
-    /// install's `Config::dedupe_peers`. The key is written only while
-    /// the setting is on, so both sides normalize to a boolean and an
-    /// absent key equals `false`.
-    #[display(
-        "`dedupePeers` in the lockfile ({lockfile}) doesn't match the current config ({config})"
-    )]
-    DedupePeersChanged { lockfile: bool, config: bool },
+    /// The lockfile records `settings.dedupePeers: true`, a setting pnpm
+    /// no longer supports. Its packages are keyed without their peers'
+    /// own peers, so it has to be resolved again.
+    #[display("the lockfile records `dedupePeers: true`, which pnpm no longer supports")]
+    RecordsDedupePeers,
 
     /// The lockfile's `settings.addMissingPeerTypes` differs from the
-    /// current install's `Config::add_missing_peer_types`. Normalized like
-    /// [`Self::DedupePeersChanged`].
+    /// current install's `Config::add_missing_peer_types`. The key is
+    /// written only while the setting is on, so both sides normalize to a
+    /// boolean and an absent key equals `false`.
     #[display(
         "`addMissingPeerTypes` in the lockfile ({lockfile}) doesn't match the current config ({config})"
     )]
@@ -378,12 +373,9 @@ impl StalenessReason {
             StalenessReason::PackageExtensionsChecksumChanged { .. }
             | StalenessReason::PnpmfileChecksumChanged { .. }
             | StalenessReason::GhReleaseToolsChanged { .. } => self.hashed_setting_name(),
-            StalenessReason::IgnoredOptionalDependenciesChanged { .. } => {
-                Some("ignoredOptionalDependencies")
-            }
             StalenessReason::PatchedDependenciesChanged { .. } => Some("patchedDependencies"),
             StalenessReason::AutoInstallPeersChanged { .. }
-            | StalenessReason::DedupePeersChanged { .. }
+            | StalenessReason::RecordsDedupePeers
             | StalenessReason::AddMissingPeerTypesChanged { .. }
             | StalenessReason::ExcludeLinksFromLockfileChanged { .. }
             | StalenessReason::PeersSuffixMaxLengthChanged { .. }
@@ -409,6 +401,7 @@ impl StalenessReason {
             | StalenessReason::ResolutionDoesNotSatisfy { .. }
             | StalenessReason::OutdatedRegistryKey { .. }
             | StalenessReason::MovedRegistryRoute { .. }
+            | StalenessReason::RecordsIgnoredOptionalDependencies { .. }
             | StalenessReason::LocalDependencyOutdated { .. } => None,
         }
     }
@@ -573,17 +566,9 @@ fn check_recorded_config(
         });
     }
 
-    let mut lockfile_set: Vec<String> =
-        lockfile.ignored_optional_dependencies.clone().unwrap_or_default();
-    let mut config_set: Vec<String> = check.ignored_optional_dependencies
-        .unwrap_or(&[])
-        .to_vec();
-    lockfile_set.sort();
-    config_set.sort();
-    if lockfile_set != config_set {
-        return Err(StalenessReason::IgnoredOptionalDependenciesChanged {
-            lockfile: lockfile_set,
-            config: config_set,
+    if lockfile.records_ignored_optional_dependencies() {
+        return Err(StalenessReason::RecordsIgnoredOptionalDependencies {
+            recorded: lockfile.ignored_optional_dependencies.clone().unwrap_or_default(),
         });
     }
 

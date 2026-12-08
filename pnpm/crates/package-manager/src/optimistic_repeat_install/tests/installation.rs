@@ -674,10 +674,10 @@ fn returns_skipped_when_minimum_release_age_ignore_missing_time_drifts() {
     );
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("settings")));
 }
-/// Drift in `ignoredOptionalDependencies` invalidates the cached
-/// state.
+/// A state that records an `ignoredOptionalDependencies` list left
+/// optional dependencies out, so it is out of date.
 #[test]
-fn returns_skipped_when_ignored_optional_dependencies_drift() {
+fn returns_skipped_when_the_state_records_ignored_optional_dependencies() {
     let dir = tempdir().unwrap();
     let workspace_root = dir.path();
     let manifest_path = workspace_root.join("package.json");
@@ -687,18 +687,11 @@ fn returns_skipped_when_ignored_optional_dependencies_drift() {
     let mut config = Config::new();
     config.modules_dir = workspace_root.join("node_modules");
     fs::create_dir_all(&config.modules_dir).unwrap();
-    config.ignored_optional_dependencies = Some(vec!["new-pattern".to_string()]);
     let config = config.leak();
 
-    let mut stale_config = Config::new();
-    stale_config.modules_dir = config.modules_dir.clone();
-    stale_config.ignored_optional_dependencies = Some(vec!["old-pattern".to_string()]);
-    let stale_settings = current_settings(
-        &stale_config,
-        pnpm_config::NodeLinker::Isolated,
-        isolated_included(),
-        None,
-    );
+    let mut stale_settings =
+        current_settings(config, pnpm_config::NodeLinker::Isolated, isolated_included(), None);
+    stale_settings.ignored_optional_dependencies = Some(vec!["old-pattern".to_string()]);
     let mut projects = BTreeMap::new();
     projects.insert(
         workspace_root.to_string_lossy().into_owned(),

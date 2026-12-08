@@ -65,7 +65,6 @@ pub(super) struct CachedConfig {
 #[serde(rename_all = "camelCase")]
 pub(super) struct EffectiveResolverSettings {
     pub(super) auto_install_peers: bool,
-    pub(super) dedupe_peers: bool,
     pub(super) exclude_links_from_lockfile: bool,
     pub(super) add_missing_peer_types: bool,
 }
@@ -92,9 +91,6 @@ impl EffectiveResolverSettings {
             auto_install_peers: request.auto_install_peers
                 .or_else(|| lockfile_settings.map(|settings| settings.auto_install_peers))
                 .unwrap_or(DEFAULTS.auto_install_peers),
-            dedupe_peers: request.dedupe_peers
-                .or_else(|| lockfile_settings.and_then(|settings| settings.dedupe_peers))
-                .unwrap_or(DEFAULTS.dedupe_peers),
             exclude_links_from_lockfile: request.exclude_links_from_lockfile
                 .or_else(|| lockfile_settings.map(|settings| settings.exclude_links_from_lockfile))
                 .unwrap_or(DEFAULTS.exclude_links_from_lockfile),
@@ -181,7 +177,6 @@ fn build_config(
     config.verify_store_integrity = true;
     apply_request_policy(&mut config, request);
     config.auto_install_peers = resolver_settings.auto_install_peers;
-    config.dedupe_peers = resolver_settings.dedupe_peers;
     config.exclude_links_from_lockfile = resolver_settings.exclude_links_from_lockfile;
     config.add_missing_peer_types = resolver_settings.add_missing_peer_types;
     config.inject_workspace_packages = request.inject_workspace_packages;
@@ -196,7 +191,6 @@ fn build_config(
         config.link_workspace_packages = link_workspace_packages;
     }
     config.lockfile_format = lockfile_format;
-    config.ignored_optional_dependencies.clone_from(&request.ignored_optional_dependencies);
     config
 }
 
@@ -247,12 +241,7 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
     KeyPart { fields: &["registry"], value: |_, inputs| serde_json::json!(inputs.registry) },
     KeyPart { fields: &["overrides"], value: |_, inputs| sorted_overrides(inputs) },
     KeyPart {
-        fields: &[
-            "autoInstallPeers",
-            "dedupePeers",
-            "excludeLinksFromLockfile",
-            "addMissingPeerTypes",
-        ],
+        fields: &["autoInstallPeers", "excludeLinksFromLockfile", "addMissingPeerTypes"],
         value: |_, inputs| serde_json::json!(inputs.resolver_settings),
     },
     KeyPart { fields: &["lockfile"], value: |_, inputs| serde_json::json!(inputs.lockfile_format) },
@@ -285,10 +274,6 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
     KeyPart {
         fields: &["linkWorkspacePackages"],
         value: |request, _| serde_json::json!(request.link_workspace_packages),
-    },
-    KeyPart {
-        fields: &["ignoredOptionalDependencies"],
-        value: |request, _| serde_json::json!(request.ignored_optional_dependencies),
     },
     KeyPart {
         fields: &["resolutionMode"],

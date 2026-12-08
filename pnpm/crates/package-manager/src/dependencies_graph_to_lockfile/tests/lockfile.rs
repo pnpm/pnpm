@@ -51,7 +51,7 @@ fn recorded_publish_dates_reach_the_lockfiles_time_section() {
 
     let time =
         BTreeMap::from([("react@17.0.2".to_string(), "2021-03-22T14:00:00.000Z".to_string())]);
-    let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None, None);
+    let mut opts = single_importer_opts(&manifest, &graph, direct, true, false, None);
     opts.time = time.clone();
 
     assert_eq!(dependencies_graph_to_lockfile(opts).time, Some(time));
@@ -77,7 +77,7 @@ fn empty_deprecation_message_is_not_written_to_the_lockfile() {
     direct.insert("legacy".to_string(), DepPath::from("legacy@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
     let package_key: PackageKey = "legacy@1.0.0".parse().expect("package key");
     assert_eq!(lockfile.packages.as_ref().expect("packages")[&package_key].deprecated, None);
@@ -110,7 +110,7 @@ fn generated_lockfile_preserves_libc_manifest_shape() {
     ]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let yaml = lockfile.to_yaml_string().expect("serialize generated lockfile");
@@ -196,7 +196,6 @@ fn dedupe_peers_round_trips_through_lockfile_settings() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -241,7 +240,6 @@ fn dedupe_peers_round_trips_through_lockfile_settings() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -272,7 +270,6 @@ fn overrides_flow_into_lockfile_verbatim_including_convergence_selectors() {
         true,
         false,
         Some(overrides.clone()),
-        None,
     ));
     assert_eq!(lockfile.overrides.as_ref(), Some(&overrides));
 
@@ -338,7 +335,6 @@ fn patched_dependencies_flow_into_lockfile_and_empty_is_omitted() {
             manifest_settings: crate::LockfileManifestSettings {
                 include_peer_dependencies: false,
                 overrides: None,
-                ignored_optional_dependencies: None,
                 patched_dependencies: patched,
                 package_extensions_checksum: None,
                 pnpmfile_checksum: None,
@@ -445,7 +441,6 @@ fn snapshot_link_uses_lockfile_root_while_importer_link_uses_project_root() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -554,7 +549,6 @@ fn multi_importer_workspace_writes_per_project_lockfile_entries() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -614,7 +608,7 @@ fn external_link_direct_dep_omitted_from_importer_when_exclude_links_from_lockfi
     direct.insert("is-positive".to_string(), DepPath::from("is-positive@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, true, None, None,
+        &manifest, &graph, direct, false, true, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -653,7 +647,7 @@ fn workspace_link_direct_dep_kept_when_exclude_links_from_lockfile_true() {
     direct.insert("shared".to_string(), link_node.dep_path);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, true, None, None,
+        &manifest, &graph, direct, false, true, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -692,7 +686,7 @@ fn a_plain_package_leaves_the_lockfile_on_9_0() {
     direct.insert("react".to_string(), DepPath::from("react@17.0.2".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
 
     assert_eq!(lockfile.lockfile_version.minor, 0);

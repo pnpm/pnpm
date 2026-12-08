@@ -221,12 +221,7 @@ fn reusable_skipped_package_ids(
                 .ok()?
                 .without_peer();
             let metadata = lockfile_packages?.get(&package_key)?;
-            Some(reusable_skipped_package_id(
-                &package_key,
-                metadata,
-                &installability_host,
-                config.ignored_optional_dependencies.as_deref(),
-            ))
+            Some(reusable_skipped_package_id(&package_key, metadata, &installability_host))
         })
         .collect::<miette::Result<Vec<_>>>()?
         .into_iter()
@@ -328,13 +323,7 @@ fn reusable_skipped_package_id(
     package_key: &PkgNameVerPeer,
     metadata: &pnpm_lockfile::PackageMetadata,
     installability_host: &InstallabilityHost,
-    ignored_optional_dependencies: Option<&[String]>,
 ) -> miette::Result<Option<String>> {
-    if ignored_optional_dependencies.is_some_and(|ignored| {
-        ignored.contains(&package_key.name.to_string())
-    }) {
-        return Ok(None);
-    }
     Ok(package_metadata_is_installable(package_key, metadata, installability_host)
         .into_diagnostic()?
         .then(|| package_key.pkg_id()))

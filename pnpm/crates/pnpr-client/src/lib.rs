@@ -223,7 +223,6 @@ pub struct ResolutionSettings {
     /// to send them gets
     /// ([pnpm/pnpm#13389](https://github.com/pnpm/pnpm/issues/13389)).
     pub auto_install_peers: Option<bool>,
-    pub dedupe_peers: Option<bool>,
     pub exclude_links_from_lockfile: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     /// Whether a missing optional peer may come only from the project's own
@@ -254,8 +253,6 @@ pub struct DependencyGraphSettings {
     pub dedupe_peer_dependents: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link_workspace_packages: Option<LinkWorkspacePackages>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ignored_optional_dependencies: Option<Vec<String>>,
     /// pnpr refuses `false`: it does not fetch exotic subdependencies, and the
     /// client resolves locally instead.
     #[serde(skip_serializing_if = "is_true")]
@@ -270,7 +267,6 @@ impl Default for DependencyGraphSettings {
             dedupe_injected_deps: None,
             dedupe_peer_dependents: None,
             link_workspace_packages: None,
-            ignored_optional_dependencies: None,
             block_exotic_subdeps: true,
         }
     }

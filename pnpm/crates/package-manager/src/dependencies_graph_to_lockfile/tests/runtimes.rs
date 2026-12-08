@@ -56,7 +56,6 @@ fn the_first_unkeyable_node_in_graph_order_is_the_reported_one() {
         false,
         false,
         None,
-        None,
     ));
 
     let Err(DependenciesGraphToLockfileError::UnkeyedDepPath { dep_path, .. }) = result else {

@@ -27,7 +27,7 @@ use std::{
 pub fn lockfile_settings_from_config(config: &Config) -> LockfileSettings {
     LockfileSettings {
         auto_install_peers: config.auto_install_peers,
-        dedupe_peers: config.dedupe_peers.then_some(true),
+        dedupe_peers: None,
         exclude_links_from_lockfile: config.exclude_links_from_lockfile,
         add_missing_peer_types: config.add_missing_peer_types.then_some(true),
         inject_workspace_packages: config.inject_workspace_packages,

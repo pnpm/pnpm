@@ -432,7 +432,6 @@ pub(super) fn lockfile_with_settings(
         settings.auto_install_peers,
         false,
         None,
-        None,
     );
     options.settings.peers_suffix_max_length =
         Some(settings.peers_suffix_max_length.try_into().unwrap());

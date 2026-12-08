@@ -277,7 +277,6 @@ fn importer_options(importer: &WorkspaceImporter<'_>) -> ResolveImporterOptions 
             auto_install_peers: true,
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
-            dedupe_peers: true,
             dedupe_peer_dependents: true,
         },
         links: pnpm_resolving_deps_resolver::PeerLinkOptions {
@@ -305,7 +304,6 @@ fn workspace_options() -> WorkspaceResolveOptions {
         share_workspace_resolutions: true,
         allowed_deprecated_versions: BTreeMap::new(),
         peers: pnpm_resolving_deps_resolver::WorkspacePeerResolutionOptions {
-            dedupe_peers: true,
             dedupe_injected_deps: true,
             dedupe_peer_dependents: true,
             resolve_peers_from_workspace_root: false,

@@ -269,10 +269,7 @@ impl ReuseSeedInputs<'_> {
                 lockfile.untracked_pnpmfile_read_package_hook(),
                 self.lockfile.untracked_pnpmfile_read_package_hook,
             )
-            && super::super::ignored_optional_dependencies_match(
-                lockfile.ignored_optional_dependencies.as_deref(),
-                self.config.ignored_optional_dependencies.as_deref(),
-            )
+            && !lockfile.records_ignored_optional_dependencies()
             && pnpm_lockfile::recorded_add_missing_peer_types(lockfile.settings.as_ref())
                 == self.config.add_missing_peer_types
     }

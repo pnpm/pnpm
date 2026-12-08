@@ -591,25 +591,6 @@ pub struct UpdateConfig {
     pub github_actions_server: Option<String>,
 }
 
-/// `peerDependencyRules` entry: customizations applied when reporting
-/// peer-dependency issues.
-///
-/// - `ignoreMissing` / `allowAny` are glob/negation pattern lists
-///   (matched against the peer package name).
-/// - `allowedVersions` maps a peer selector (`name`, or the override
-///   form `parent>name` / `parent@range>name`) to an extra semver range
-///   that should be accepted.
-#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct PeerDependencyRules {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ignore_missing: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub allow_any: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub allowed_versions: Option<BTreeMap<String, String>>,
-}
-
 /// Refuse `channels` for a tool that publishes one line of builds, where
 /// it would otherwise sit in the configuration doing nothing.
 ///

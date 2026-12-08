@@ -18,7 +18,6 @@ use super::{
 )]
 pub struct AppliedPolicies {
     pub auto_install_peers: bool,
-    pub dedupe_peers: bool,
     pub exclude_links_from_lockfile: bool,
     pub add_missing_peer_types: bool,
     pub project_scoped_optional_peers: bool,
@@ -100,7 +99,6 @@ fn assert_resolution_settings(
     let resolution = &opts.resolution;
     let flags = [
         ("autoInstallPeers", resolution.auto_install_peers, applied.auto_install_peers),
-        ("dedupePeers", resolution.dedupe_peers, applied.dedupe_peers),
         (
             "excludeLinksFromLockfile",
             resolution.exclude_links_from_lockfile,

@@ -1,9 +1,9 @@
 //! Install-time reporting of unmet peer dependencies.
 //!
 //! Mirrors pnpm's `reportPeerDependencyIssues`: an install that
-//! resolved ends by applying `peerDependencyRules` to the issues its
-//! resolution left behind, then either failing the install
-//! (`strictPeerDependencies`) or logging them for the reporter. An
+//! resolved ends by checking the issues its resolution left behind, then
+//! either failing the install (`strictPeerDependencies`) or logging them
+//! for the reporter. An
 //! install that did not resolve (a frozen or up-to-date-lockfile run)
 //! reports nothing, so `pnpm peers check` is what answers for a tree
 //! nobody re-resolved.
@@ -120,8 +120,8 @@ fn peer_issues(
         };
     let linked_lockfiles: Option<&mut LinkedLockfileLoader<'_>> =
         has_dedicated_lockfiles(config).then_some(&mut load_sibling);
-    let report = peer_issues_for_lockfile(check, &config.peer_dependency_rules, linked_lockfiles)
-        .map_err(InstallError::CatalogResolution)?;
+    let report =
+        peer_issues_for_lockfile(check, linked_lockfiles).map_err(InstallError::CatalogResolution)?;
     // An unreadable sibling lockfile only matters when it could have
     // answered an issue that fails the install.
     match sibling_err {

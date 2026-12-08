@@ -32,7 +32,6 @@ storeDir: ../my-store
 registry: https://reg.example
 lockfile: false
 autoInstallPeers: true
-dedupePeers: true
 autoDedupe: true
 preferWorkspacePackages: true
 nodeLinker: hoisted
@@ -47,7 +46,6 @@ packages:
     assert_eq!(settings.registry.as_deref(), Some("https://reg.example"));
     assert_eq!(settings.lockfile, Some(crate::workspace_yaml::LockfileSetting::Enabled(false)));
     assert_eq!(settings.auto_install_peers, Some(true));
-    assert_eq!(settings.dedupe_peers, Some(true));
     assert_eq!(settings.auto_dedupe, Some(true));
     assert_eq!(settings.prefer_workspace_packages, Some(true));
     assert_eq!(settings.node_linker, Some(NodeLinker::Hoisted.into()));

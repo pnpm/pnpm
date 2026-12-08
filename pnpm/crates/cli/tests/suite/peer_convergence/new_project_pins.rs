@@ -41,7 +41,7 @@ fn new_projects_classify_prior_peer_candidates_from_manifests() {
             append_v11_compat_workspace_yaml(
                 &fixture,
                 &format!(
-                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\n",
+                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\npeersSuffixMaxLength: {suffix_length}\n",
                 ),
             );
             fixture.write_root_manifest("root", ManifestDeps::default());

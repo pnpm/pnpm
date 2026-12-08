@@ -185,23 +185,13 @@ fn auto_installed_peer_is_installed_when_optionals_are_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// Regression test for pnpm/pnpm#14729: every command that resolves from
-/// scratch has to honour `ignoredOptionalDependencies`, not just the
-/// lockfile rewrite that absorbs a widened pattern list.
+/// Every command that resolves from scratch removes the optional
+/// dependencies an `:optional` override removes (pnpm/pnpm#14729).
 #[test]
-fn fresh_resolution_ignores_optional_dependencies_by_name() {
-    check_fresh_resolution_ignores_optional_dependencies("[is-positive]");
-}
-
-#[test]
-fn fresh_resolution_ignores_optional_dependencies_by_pattern() {
-    check_fresh_resolution_ignores_optional_dependencies("['is-*', '!is-negative']");
-}
-
-fn check_fresh_resolution_ignores_optional_dependencies(patterns: &str) {
+fn fresh_resolution_removes_optional_dependencies_an_override_removes() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
-    append_workspace_yaml_key(&workspace, "ignoredOptionalDependencies", patterns);
+    append_workspace_yaml_key(&workspace, "overrides", "\n  'is-positive:optional': '-'");
     write_manifest(
         &workspace,
         &serde_json::json!({
@@ -231,10 +221,6 @@ fn check_fresh_resolution_ignores_optional_dependencies(patterns: &str) {
         let text = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
         assert!(!text.contains("is-positive@"), "ignored package after {args:?}:\n{text}");
         let lockfile = read_wanted_lockfile(&workspace);
-        assert_eq!(
-            lockfile.ignored_optional_dependencies,
-            Some(serde_saphyr::from_str::<Vec<String>>(patterns).unwrap()),
-        );
         let importer = &lockfile.importers["."];
         let ignored: PkgName = "is-positive".parse().unwrap();
         assert!(
@@ -264,11 +250,80 @@ fn check_fresh_resolution_ignores_optional_dependencies(patterns: &str) {
     drop((root, npmrc_info));
 }
 
-/// A package that is both a required dependency of the root and an ignored
-/// optional of a dependency still installs. `ignoredOptionalDependencies`
-/// drops optional declarations, not the package.
+/// A lockfile that records `ignoredOptionalDependencies` left optional
+/// dependencies out. A frozen install fails and names the `overrides`
+/// replacement. An install that may resolve adds them back and drops the
+/// recorded list.
 #[test]
-fn ignored_optional_dependencies_preserve_required_occurrences() {
+fn a_lockfile_that_records_ignored_optional_dependencies_is_outdated() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    write_manifest(
+        &workspace,
+        &serde_json::json!({ "dependencies": { "@pnpm.e2e/pkg-with-good-optional": "1.0.0" } }),
+    );
+    // Resolve without the optional dependency, as the old setting did, then
+    // record the list in place of the override that left it out.
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    append_workspace_yaml_key(&workspace, "overrides", "\n  'is-positive:optional': '-'");
+    pnpm_in(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    fs::write(&yaml_path, yaml).expect("drop the override");
+    let lockfile_path = workspace.join(Lockfile::FILE_NAME);
+    let mut lockfile = read_wanted_lockfile(&workspace);
+    assert!(!locks_is_positive(&lockfile), "the optional dependency was left out");
+    lockfile.overrides = None;
+    lockfile.ignored_optional_dependencies = Some(vec!["is-positive".to_string()]);
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("save the lockfile with an ignored list");
+
+    let output = pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .output()
+        .expect("run pnpm install --frozen-lockfile");
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_OUTDATED_LOCKFILE"), "{stderr}");
+    assert!(stderr.contains(r#""<name>:optional": "-""#), "{stderr}");
+
+    pnpm_in(&workspace)
+        .with_args(["install", "--no-frozen-lockfile"])
+        .assert()
+        .success();
+    let lockfile = read_wanted_lockfile(&workspace);
+    assert_eq!(lockfile.ignored_optional_dependencies, None);
+    assert!(locks_is_positive(&lockfile), "the optional dependency is back");
+    assert!(
+        workspace
+            .join(
+                "node_modules/.pnpm/@pnpm.e2e+pkg-with-good-optional@1.0.0/node_modules/is-positive"
+            )
+            .exists(),
+        "the optional dependency is installed again",
+    );
+    drop((root, npmrc_info));
+}
+
+fn locks_is_positive(lockfile: &Lockfile) -> bool {
+    lockfile.packages
+        .as_ref()
+        .is_some_and(|packages| {
+            packages
+                .keys()
+                .map(ToString::to_string)
+                .any(|key| key.starts_with("is-positive@"))
+        })
+}
+
+/// A package that is both a required dependency of the root and an optional
+/// dependency an override removes from a dependency still installs. The
+/// override drops optional declarations, not the package.
+#[test]
+fn optional_removal_overrides_preserve_required_occurrences() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -276,7 +331,7 @@ fn ignored_optional_dependencies_preserve_required_occurrences() {
         npmrc_info,
         ..
     } = CommandTempCwd::init().add_mocked_registry();
-    append_workspace_yaml_key(&workspace, "ignoredOptionalDependencies", "[is-positive]");
+    append_workspace_yaml_key(&workspace, "overrides", "\n  'is-positive:optional': '-'");
     write_manifest(
         &workspace,
         &serde_json::json!({
@@ -311,12 +366,11 @@ fn ignored_optional_dependencies_preserve_required_occurrences() {
     drop((root, npmrc_info));
 }
 
-/// `ignoredOptionalDependencies` runs last in the read-package hook chain,
-/// so it also removes optional dependencies that `packageExtensions` and the
-/// pnpmfile's `readPackage` introduced rather than only the ones the package
-/// publishes.
+/// Overrides run after `packageExtensions` and the pnpmfile's `readPackage`,
+/// so an `:optional` removal also removes the optional dependencies those
+/// hooks introduced, not only the ones the package publishes.
 #[test]
-fn ignored_optional_dependencies_apply_after_manifest_hooks() {
+fn optional_removal_overrides_apply_after_manifest_hooks() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -324,7 +378,11 @@ fn ignored_optional_dependencies_apply_after_manifest_hooks() {
         npmrc_info,
         ..
     } = CommandTempCwd::init().add_mocked_registry();
-    append_workspace_yaml_key(&workspace, "ignoredOptionalDependencies", "[is-negative, is-odd]");
+    append_workspace_yaml_key(
+        &workspace,
+        "overrides",
+        "\n  'is-negative:optional': '-'\n  'is-odd:optional': '-'",
+    );
     append_workspace_yaml_key(
         &workspace,
         "packageExtensions",

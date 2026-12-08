@@ -149,9 +149,6 @@ pub(super) fn apply_dedupe_settings(config: &mut Config, overlay: &ConfigOverlay
     if let Some(value) = overlay.dedupe_peer_dependents {
         config.dedupe_peer_dependents = value;
     }
-    if let Some(value) = overlay.dedupe_peers {
-        config.dedupe_peers = value;
-    }
     if let Some(value) = overlay.add_missing_peer_types {
         config.add_missing_peer_types = value;
     }
@@ -242,17 +239,6 @@ pub(super) fn apply_release_policy(config: &mut Config, overlay: &ConfigOverlay)
     }
     if let Some(value) = &overlay.minimum_release_age_exclude {
         config.minimum_release_age_exclude = Some(value.clone());
-    }
-    if let Some(rules) = &overlay.peer_dependency_rules {
-        if let Some(ignore_missing) = &rules.ignore_missing {
-            config.peer_dependency_rules.ignore_missing = Some(ignore_missing.clone());
-        }
-        if let Some(allow_any) = &rules.allow_any {
-            config.peer_dependency_rules.allow_any = Some(allow_any.clone());
-        }
-        if let Some(allowed_versions) = &rules.allowed_versions {
-            config.peer_dependency_rules.allowed_versions = Some(allowed_versions.clone());
-        }
     }
 }
 

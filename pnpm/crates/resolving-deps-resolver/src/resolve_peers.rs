@@ -110,11 +110,6 @@ pub struct ResolvePeersOptions {
     /// Cap on the rendered peer-suffix length before pacquet swaps the
     /// suffix for its short hash (default 1000).
     pub peers_suffix_max_length: usize,
-    /// When `true`, every resolved-peer slot in the depPath suffix
-    /// renders as `name@version` instead of the peer's own depPath,
-    /// collapsing recursive peer suffixes like
-    /// `(foo@1.0.0(bar@2.0.0))` into `(foo@1.0.0)`.
-    pub dedupe_peers: bool,
     /// Absolute root of the importer whose direct dependency map is
     /// being rendered. Snapshot graph edges remain lockfile-root-relative.
     /// Also the base a `link:` dependency's importer-relative target is
@@ -182,7 +177,6 @@ impl Default for ResolvePeersOptions {
             #[cfg(test)]
             cache_mode: test_support::PeerCacheMode::Enabled,
             peers_suffix_max_length: 1000,
-            dedupe_peers: false,
             project_dir: None,
             links: crate::PeerLinkOptions {
                 exclude_links_from_lockfile: false,

@@ -17,7 +17,7 @@ pub(crate) use directory_manifests::{
     hooked_importer_directory_manifests,
 };
 pub(crate) use error::FreshnessCheckError;
-pub(super) use manifest::manifest_has_effective_dependencies;
+pub(super) use manifest::manifest_has_dependencies;
 pub(crate) use manifest::{
     ImporterSatisfactionCheck,
     OptionalDependencyExclusions,
@@ -394,8 +394,8 @@ pub(super) fn check_importer_manifests_exist(
 /// `configDependencies`: pnpm has just resolved the tree and written
 /// the lockfile, but hasn't yet written the post-mutation
 /// `package.json` to disk, so the freshness check would always fire
-/// on `pnpm up` / `add` / `remove`. Settings drift (`overrides`,
-/// `ignoredOptionalDependencies`) still runs.
+/// on `pnpm up` / `add` / `remove`. Settings drift (`overrides`, for
+/// example) still runs.
 ///
 /// `pnpmfile_hook` is the pnpmfile an install of this project would
 /// load, whose checksum the settings gate compares against
@@ -460,7 +460,6 @@ fn check_importer_freshness(
     (overrider, directory_manifests): (Option<&crate::VersionsOverrider>, &DirectoryManifests),
     nested: &directory_deps::NestedByImporter<'_>,
 ) -> Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError> {
-    let ignored_optional_matcher = ignored_optional_matcher(inputs.config);
     let mut project_manifests = project_manifests_by_dir(
         inputs.manifests.iter().map(|(_, manifest)| *manifest),
         inputs.dependency_manifests.injected,
@@ -491,7 +490,7 @@ fn check_importer_freshness(
                 lockfile,
                 inputs,
                 overrider,
-                (&ignored_optional_matcher, workspace),
+                workspace,
                 (importer_id, manifest),
                 nested.of(importer_id),
             )
@@ -508,13 +507,13 @@ fn check_single_importer(
     lockfile: &Lockfile,
     inputs: &LockfileFreshnessInputs<'_, '_>,
     overrider: Option<&crate::VersionsOverrider>,
-    (ignored_optional_matcher, workspace): (&pnpm_matcher::Matcher, WorkspaceProjects<'_>),
+    workspace: WorkspaceProjects<'_>,
     (importer_id, manifest): (&str, &PackageManifest),
     nested: &[&NestedDirectoryPackage],
 ) -> Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError> {
     if inputs.scope.allow_missing_dependency_free_importers
         && !lockfile.importers.contains_key(importer_id)
-        && !manifest_has_effective_dependencies(manifest, ignored_optional_matcher)
+        && !manifest_has_dependencies(manifest)
     {
         return Ok(Vec::new());
     }
@@ -526,7 +525,6 @@ fn check_single_importer(
         config: inputs.config,
         workspace,
         optional_exclusions: OptionalDependencyExclusions {
-            ignored: ignored_optional_matcher,
             frozen_lockfile: inputs.scope.frozen_lockfile,
         },
         overrider,
@@ -549,12 +547,6 @@ fn check_single_importer(
             specifier,
         })
         .collect())
-}
-
-pub(crate) fn ignored_optional_matcher(config: &Config) -> pnpm_matcher::Matcher {
-    pnpm_matcher::create_matcher(
-        config.ignored_optional_dependencies.as_deref().unwrap_or_default(),
-    )
 }
 
 /// A direct optional dependency the frozen install skips again, with the

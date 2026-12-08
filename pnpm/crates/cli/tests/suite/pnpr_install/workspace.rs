@@ -166,18 +166,17 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
     write_workspace_project(&workspace, "lib", "lib", (WORKSPACE_PARENT, "100.0.0"));
     let resolver_settings = |lockfile: &Lockfile| {
         let settings = lockfile.settings.as_ref().expect("lockfile settings");
-        (settings.auto_install_peers, settings.dedupe_peers, settings.exclude_links_from_lockfile)
+        (settings.auto_install_peers, settings.exclude_links_from_lockfile)
     };
     pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "true")
-        .with_env("PNPM_CONFIG_DEDUPE_PEERS", "false")
         .with_env("PNPM_CONFIG_EXCLUDE_LINKS_FROM_LOCKFILE", "true")
         .with_args(["install", "--lockfile-only"])
         .assert()
         .success();
     let stale = read_workspace_lockfile(&workspace);
-    assert_eq!(resolver_settings(&stale), (true, None, true));
+    assert_eq!(resolver_settings(&stale), (true, true));
     replace_workspace_dependency(&workspace, "app", (MISSING_PEERS_PARENT, "1.0.0"));
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
@@ -185,7 +184,6 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
     pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "false")
-        .with_env("PNPM_CONFIG_DEDUPE_PEERS", "true")
         .with_env("PNPM_CONFIG_EXCLUDE_LINKS_FROM_LOCKFILE", "false")
         .with_args([
             "install",
@@ -197,7 +195,7 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
         .assert()
         .success();
     let updated = read_workspace_lockfile(&workspace);
-    assert_eq!(resolver_settings(&updated), (false, Some(true), false));
+    assert_eq!(resolver_settings(&updated), (false, false));
     for peer in ["@pnpm.e2e/peer-a", "@pnpm.e2e/peer-b", "@pnpm.e2e/peer-c"] {
         let snapshots = workspace_snapshot_entries(&updated, peer);
         assert!(snapshots.is_empty(), "autoInstallPeers=false must omit {peer}, got {snapshots:?}");
@@ -208,7 +206,6 @@ fn workspace_pnpr_install_uses_current_resolver_settings_and_frozen_replays_them
     pnpm_at(&workspace.join("packages/app"))
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_env("PNPM_CONFIG_AUTO_INSTALL_PEERS", "false")
-        .with_env("PNPM_CONFIG_DEDUPE_PEERS", "true")
         .with_env("PNPM_CONFIG_EXCLUDE_LINKS_FROM_LOCKFILE", "false")
         .with_args(["install", "--frozen-lockfile", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()

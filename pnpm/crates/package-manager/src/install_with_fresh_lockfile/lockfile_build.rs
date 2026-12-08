@@ -24,7 +24,6 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
-        HashSet,
     },
     path::Path,
     sync::Arc,
@@ -188,20 +187,6 @@ pub(super) fn overrides_match(
         _ => false,
     }
 }
-pub(super) fn ignored_optional_dependencies_match(
-    left: Option<&[String]>,
-    right: Option<&[String]>,
-) -> bool {
-    let left: HashSet<_> = left
-        .unwrap_or_default()
-        .iter()
-        .collect();
-    let right: HashSet<_> = right
-        .unwrap_or_default()
-        .iter()
-        .collect();
-    left == right
-}
 pub(super) fn compose_manifest_hooks(
     first: Option<ManifestHook>,
     second: Option<ManifestHook>,
@@ -249,7 +234,6 @@ impl FreshLockfileManifestSettings<'_> {
         crate::LockfileManifestSettings {
             include_peer_dependencies,
             overrides,
-            ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
             patched_dependencies: self.patched_dependency_hashes.cloned(),
             package_extensions_checksum: compute_package_extensions_checksum(config),
             pnpmfile_checksum: self.pnpmfile_checksum.map(str::to_string),

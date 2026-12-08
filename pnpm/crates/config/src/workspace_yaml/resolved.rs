@@ -208,7 +208,6 @@ impl WorkspaceSettings {
             node_options: Some(config.node_options.clone()),
             unsafe_perm: Some(config.unsafe_perm),
             supported_architectures: config.supported_architectures.clone(),
-            ignored_optional_dependencies: config.ignored_optional_dependencies.clone(),
             overrides: config.overrides.clone().map(pnpm_workspace::map_settings::Rules::Flat),
             package_extensions: config.package_extensions.clone(),
             gh_release_tools: config.gh_release_tools.clone(),

@@ -49,7 +49,7 @@ Fix the range in `package.json`. To check without failing, set [`runtimeOnFail`]
 
 ## ERR_PNPM_LOCKFILE_CONFIG_MISMATCH
 
-A frozen install found that a setting recorded in `pnpm-lock.yaml` differs from the current configuration. The message names the setting. The lockfile records `overrides`, `patchedDependencies`, `catalogs`, `ignoredOptionalDependencies`, the checksums of `packageExtensions` and the pnpmfile, and the resolution settings in its `settings` block, such as `autoInstallPeers` and `dedupePeers`.
+A frozen install found that a setting recorded in `pnpm-lock.yaml` differs from the current configuration. The message names the setting. The lockfile records `overrides`, `patchedDependencies`, `catalogs`, the checksums of `packageExtensions` and the pnpmfile, and the resolution settings in its `settings` block, such as `autoInstallPeers` and `peersSuffixMaxLength`.
 
 Run `pnpm install` without `--frozen-lockfile` and commit the updated lockfile.
 

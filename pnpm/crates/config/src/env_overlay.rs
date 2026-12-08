@@ -399,12 +399,6 @@ impl WorkspaceSettings {
         );
         json_field!(settings, reader, changed_files_ignore_pattern, "CHANGED_FILES_IGNORE_PATTERN");
         json_field!(settings, reader, supported_architectures, "SUPPORTED_ARCHITECTURES");
-        json_field!(
-            settings,
-            reader,
-            ignored_optional_dependencies,
-            "IGNORED_OPTIONAL_DEPENDENCIES"
-        );
         json_field!(settings, reader, overrides, "OVERRIDES");
         json_field!(settings, reader, package_extensions, "PACKAGE_EXTENSIONS");
         json_field!(settings, reader, gh_release_tools, "GH_RELEASE_TOOLS");
@@ -484,7 +478,6 @@ impl WorkspaceSettings {
             SaveWorkspaceProtocol
         );
         json_field!(settings, reader, allowed_deprecated_versions, "ALLOWED_DEPRECATED_VERSIONS");
-        json_field!(settings, reader, peer_dependency_rules, "PEER_DEPENDENCY_RULES");
     }
 }
 

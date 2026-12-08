@@ -277,9 +277,8 @@ pub enum LogEvent {
 
     /// Unmet peer dependencies left behind by a resolving install
     /// (`pnpm:peer-dependency-issues`). Emitted once per install that
-    /// resolved, and only when at least one issue survives the
-    /// project's `peerDependencyRules`; the default reporter renders a
-    /// single line pointing at `pnpm peers check`. Under
+    /// resolved, and only when it leaves at least one issue; the default
+    /// reporter renders a single line pointing at `pnpm peers check`. Under
     /// `strictPeerDependencies` the install fails instead of emitting
     /// this, matching pnpm.
     #[serde(rename = "pnpm:peer-dependency-issues")]
@@ -573,9 +572,8 @@ pub struct DedupeCheckLog {
 /// `pnpm:peer-dependency-issues` payload.
 ///
 /// `issues_by_projects` is the same `importerId -> issues` map pnpm's
-/// `peerDependencyIssuesLogger` carries, already filtered through
-/// `peerDependencyRules`, so an NDJSON consumer sees the detail the
-/// one-line terminal rendering leaves out.
+/// `peerDependencyIssuesLogger` carries, so an NDJSON consumer sees the
+/// detail the one-line terminal rendering leaves out.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PeerDependencyIssuesLog {

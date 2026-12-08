@@ -177,7 +177,7 @@ fn check_removed_injected_consumers(bundle: Option<&OsStr>, format: &str) {
             json!({"name":"p2", "version":"2.0.0"}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nautoInstallPeersFromHighestMatch: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nautoInstallPeersFromHighestMatch: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
     fixture.project("a", "app", ManifestDeps { prod: &[("p1", "^1.0.0")], ..Default::default() });
     fixture.project("b", "other", ManifestDeps { prod: &[("p0", "^2.0.0")], ..Default::default() });
     fixture.project(
@@ -252,7 +252,7 @@ fn retained_cycle_provider_does_not_add_transitive_context() {
                 json!({"name":"p4", "version":"2.0.0", "peerDependencies":{"p0":"*"}}),
             ],
         );
-        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
         fixture.write_root_manifest(
             "root",
             ManifestDeps { prod: &[("p1", "^1.0.0"), ("p4", "^1.0.0")], ..Default::default() },
@@ -294,7 +294,7 @@ fn cyclic_provider_keeps_its_optional_dependency_context() {
                 json!({"name":"p3", "version":"2.0.0"}),
             ],
         );
-        fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+        fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
         fixture.write_root_manifest(
             "root",
             ManifestDeps { prod: &[("p0", "^2.0.0")], ..Default::default() },
@@ -336,7 +336,7 @@ fn removing_a_direct_provider_keeps_its_consumers_context() {
                 json!({"name":"p2", "version":"2.0.0", "dependencies":{"p0":"^2.0.0"}, "peerDependencies":{"p1":"*"}}),
             ],
         );
-        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
         fixture.write_root_manifest(
             "root",
             ManifestDeps { prod: &[("p2", "^2.0.0")], ..Default::default() },

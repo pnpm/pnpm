@@ -11,8 +11,7 @@
 //! passes the one it just resolved. Sharing the source is what keeps
 //! the two commands from disagreeing about the same tree.
 //!
-//! Mirrors pnpm's `@pnpm/deps.inspection.peers-checker` (the walk and
-//! the `peerDependencyRules` filter) and
+//! Mirrors pnpm's `@pnpm/deps.inspection.peers-checker` (the walk) and
 //! `@pnpm/deps.inspection.peers-issues-renderer` (the terminal
 //! rendering). pnpm's own install derives its issues from the
 //! resolution instead, which is the one place the two stacks compute
@@ -24,7 +23,6 @@ pub use undeclared::{
     WorkspaceRootScope,
 };
 
-pub use filter::filter_peer_issues;
 pub use render::{
     BadPeerIssue,
     MissingPeerIssue,
@@ -60,7 +58,6 @@ use pnpm_catalogs_resolver::{
     resolve_from_catalog,
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_config::PeerDependencyRules;
 use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
@@ -71,7 +68,6 @@ use pnpm_lockfile::{
     ResolvedDependencySpec,
 };
 use pnpm_package_manifest::PackageManifest;
-use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_resolving_resolver_base::get_peer_version_range;
 use pnpm_text_sanitize::sanitize;
 
@@ -112,8 +108,8 @@ pub struct LockfilePeerCheck<'a> {
     pub resolve_peers_from_workspace_root: bool,
 }
 
-/// The issues an install or `pnpm dedupe` acts on: everything left
-/// after `peerDependencyRules`, when any of it is worth acting on. A
+/// The issues an install or `pnpm dedupe` acts on, when any of them is
+/// worth acting on. A
 /// missing peer every parent marks optional is not, pnpm's
 /// install-time gate ignores it, and so does `pnpm peers check`.
 pub struct PeerIssuesReport {
@@ -177,17 +173,14 @@ pub struct ImporterPeerCheck<'a> {
     pub project_manifests: &'a ProjectManifests<'a>,
 }
 
-/// The same issue set `pnpm peers check` reports, filtered by
-/// `peerDependencyRules`, for the given importers.
+/// The same issue set `pnpm peers check` reports, for the given importers.
 ///
 /// Returns `None` when there is nothing worth acting on.
 pub fn peer_issues_for_lockfile(
     check: ImporterPeerCheck<'_>,
-    rules: &PeerDependencyRules,
     linked_lockfiles: Option<&mut LinkedLockfileLoader<'_>>,
 ) -> Result<Option<PeerIssuesReport>, CatalogResolutionError> {
-    let issues =
-        filter_peer_issues(check_peer_dependencies_of_importers(check, linked_lockfiles)?, rules);
+    let issues = check_peer_dependencies_of_importers(check, linked_lockfiles)?;
     let has_missing_peer = issues
         .values()
         .any(|project_issues| {
@@ -231,8 +224,7 @@ pub fn check_peer_dependencies_from_lockfile(
 }
 
 /// Walk the named importers, collecting every peer a package requires
-/// but the recorded graph does not satisfy. Unfiltered, the caller
-/// applies [`filter_peer_issues`].
+/// but the recorded graph does not satisfy.
 pub fn check_peer_dependencies_of_importers(
     check: ImporterPeerCheck<'_>,
     linked_lockfiles: Option<&mut LinkedLockfileLoader<'_>>,
@@ -448,9 +440,9 @@ use ranges::intersect_multiple_ranges;
 
 mod render;
 
-mod filter;
+mod missing_peers;
 
-use filter::merge_missing_peers;
+use missing_peers::merge_missing_peers;
 
 mod linked;
 use linked::{

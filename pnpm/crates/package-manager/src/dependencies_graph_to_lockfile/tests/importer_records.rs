@@ -62,7 +62,6 @@ fn fresh_install_records_importer_manifest_metadata() {
         false,
         false,
         None,
-        None,
     ));
     let importer = lockfile.root_project().expect("root importer exists");
 
@@ -105,7 +104,7 @@ fn dev_and_optional_direct_deps_split_into_distinct_importer_sections() {
     direct.insert("fsevents".to_string(), DepPath::from("fsevents@2.3.2".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -173,7 +172,7 @@ fn runtime_dependency_strips_importer_prefix_and_records_package_version() {
     direct.insert("node".to_string(), dep_path);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -208,7 +207,7 @@ fn git_hosted_dependency_records_bare_tarball_url_in_importer() {
     let direct = BTreeMap::from([("is-negative".to_string(), dep_path)]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -254,7 +253,7 @@ fn aliased_git_hosted_dependency_keeps_package_name_in_importer_ref() {
     let direct = BTreeMap::from([("renamed".to_string(), dep_path)]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -345,7 +344,7 @@ fn non_host_git_dependency_records_bare_git_url_in_importer() {
     let direct = BTreeMap::from([("is-negative".to_string(), dep_path)]);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -402,7 +401,7 @@ fn workspace_link_direct_dep_renders_as_importer_link() {
     direct.insert("shared".to_string(), link_node.dep_path);
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let importer = lockfile.root_project().expect("root importer");
@@ -460,7 +459,7 @@ fn workspace_link_child_renders_as_snapshot_link() {
     direct.insert("wrapper".to_string(), DepPath::from("wrapper@1.0.0".to_string()));
 
     let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, false, false, None, None,
+        &manifest, &graph, direct, false, false, None,
     ));
 
     let snapshots = lockfile.snapshots.as_ref().expect("snapshots map");
@@ -578,7 +577,6 @@ fn multi_importer_pruner_marks_shared_dep_non_optional_when_any_importer_reaches
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -670,7 +668,6 @@ fn workspace_sibling_link_renders_per_importer_with_link_ref() {
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -759,7 +756,6 @@ fn importer_records_a_peer_only_alias_only_under_auto_install_peers() {
         false,
         false,
         None,
-        None,
     ));
     let importer = without_auto_install.root_project().expect("root importer exists");
     dbg!(&importer.dependencies);
@@ -777,7 +773,7 @@ fn importer_records_a_peer_only_alias_only_under_auto_install_peers() {
     );
 
     let with_auto_install = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None, None,
+        &manifest, &graph, direct, true, false, None,
     ));
     let importer = with_auto_install.root_project().expect("root importer exists");
     let entry = importer.dependencies
@@ -793,8 +789,7 @@ fn injected_workspace_dep_renders_its_divergent_file_resolution() {
     let (_tmp, manifest, graph, direct) = injected_link_fixture();
 
     let lockfile = dependencies_graph_to_lockfile({
-        let mut base_options =
-            single_importer_opts(&manifest, &graph, direct, false, false, None, None);
+        let mut base_options = single_importer_opts(&manifest, &graph, direct, false, false, None);
         base_options.metadata_sources.registries_by_prefix = &EMPTY_NAMED_REGISTRIES;
         base_options.metadata_sources.registry_options_by_url = &EMPTY_REGISTRY_OPTIONS;
         base_options.metadata_sources.previous_packages = None;

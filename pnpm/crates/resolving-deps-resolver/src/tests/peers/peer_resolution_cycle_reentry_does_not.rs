@@ -178,44 +178,11 @@ async fn bad_peer_version_is_reported() {
     );
 }
 
-/// `dedupePeers: true` collapses recursive peer suffixes into
-/// version-only identifiers. Without `dedupePeers`, a peer whose
-/// resolution already carries a peer suffix (e.g. `@emotion/react`
-/// resolved its own `react` peer first) leaks its nested suffix
-/// into the consumer's depPath:
-/// `@emotion/styled@11.0.0(@emotion/react@11.0.0(react@18.0.0))(react@18.0.0)`.
-/// With `dedupePeers` on, the peer-id is `name@version` instead, so
-/// the consumer's suffix stays flat:
-/// `@emotion/styled@11.0.0(@emotion/react@11.0.0)(react@18.0.0)`.
+/// A peer whose resolution already carries a peer suffix (e.g.
+/// `@emotion/react` resolved its own `react` peer first) keeps its nested
+/// suffix in the consumer's depPath.
 #[tokio::test]
-async fn dedupe_peers_collapses_nested_peer_suffixes() {
-    let result = resolve_emotion_fixture(ResolvePeersOptions {
-        dedupe_peers: true,
-        ..ResolvePeersOptions::default()
-    })
-    .await;
-    let mut keys: Vec<String> = result.graph
-        .keys()
-        .map(DepPath::as_str)
-        .map(std::string::ToString::to_string)
-        .collect();
-    keys.sort();
-    assert_eq!(
-        keys,
-        vec![
-            "@emotion/react@11.0.0(react@18.0.0)".to_string(),
-            "@emotion/styled@11.0.0(@emotion/react@11.0.0)(react@18.0.0)".to_string(),
-            "react@18.0.0".to_string(),
-        ],
-    );
-}
-
-/// Opposite of [`dedupe_peers_collapses_nested_peer_suffixes`], the
-/// same fixture under `dedupePeers: false` keeps the nested peer
-/// suffix on `@emotion/styled`'s depPath, proving the dedupe
-/// branch is the only thing flipping the rendering.
-#[tokio::test]
-async fn no_dedupe_peers_keeps_nested_peer_suffixes() {
+async fn nested_peer_suffixes_are_kept() {
     let result = resolve_emotion_fixture(ResolvePeersOptions::default()).await;
     let mut keys: Vec<String> = result.graph
         .keys()
@@ -239,13 +206,8 @@ async fn no_dedupe_peers_keeps_nested_peer_suffixes() {
 /// up to its own depPath suffix too. Both `a` and `b` land as
 /// `…(c@1.0.0)`.
 ///
-/// Pacquet's [`DepPath`] uses `name@version` for pure packages, so
-/// the `dedupe_peers=true` vs `false` rendering of a pure peer is
-/// byte-identical (both produce `(c@1.0.0)`). The contract this
-/// test locks down is the transitive-peer propagation itself, not
-/// the byte shape of the peer-id.
 #[tokio::test]
-async fn dedupe_peers_propagates_transitive_peer_to_parent() {
+async fn transitive_peer_propagates_to_parent() {
     let mut table = HashMap::default();
     table.insert(
         ("a".to_string(), "1.0.0".to_string()),
@@ -294,10 +256,7 @@ async fn dedupe_peers_propagates_transitive_peer_to_parent() {
     .await
     .unwrap();
 
-    let result = resolve_peers(
-        &mut tree,
-        ResolvePeersOptions { dedupe_peers: true, ..ResolvePeersOptions::default() },
-    );
+    let result = resolve_peers(&mut tree, ResolvePeersOptions::default());
     let mut keys: Vec<String> = result.graph
         .keys()
         .map(DepPath::as_str)

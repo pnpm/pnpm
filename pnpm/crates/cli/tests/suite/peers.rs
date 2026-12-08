@@ -266,11 +266,11 @@ fn an_up_to_date_install_does_not_recheck_peers() {
     drop((root, mock_instance));
 }
 
-/// `peerDependencyRules` are applied before the verdict, so a rule that
-/// covers every issue leaves the install with nothing to report, and
-/// nothing to fail over under `strictPeerDependencies`.
+/// A `:peer` override that widens the declared range settles a bad peer
+/// under `strictPeerDependencies`. The project's own version of the peer
+/// stays the one installed.
 #[test]
-fn peer_dependency_rules_settle_the_install_verdict() {
+fn a_peer_override_settles_the_install_verdict() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -282,7 +282,7 @@ fn peer_dependency_rules_settle_the_install_verdict() {
     write_peer_conflict_manifest(&workspace, "peer-conflict");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "strictPeerDependencies: true\npeerDependencyRules:\n  allowAny:\n    - '@pnpm.e2e/foo'\n",
+        "strictPeerDependencies: true\noverrides:\n  '@pnpm.e2e/foo:peer': '100.0.0 || 2.0.0'\n",
     )
     .expect("write workspace manifest");
 
@@ -293,6 +293,12 @@ fn peer_dependency_rules_settle_the_install_verdict() {
     assert!(output.status.success(), "install must succeed: {output:?}");
     let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
     assert!(!stdout.contains(PEERS_CHECK_HINT), "stdout:\n{stdout}");
+    let installed: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(workspace.join("node_modules/@pnpm.e2e/foo/package.json"))
+            .expect("read the installed peer"),
+    )
+    .expect("parse the installed peer");
+    assert_eq!(installed["version"], "2.0.0");
 
     drop((root, mock_instance));
 }

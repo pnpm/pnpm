@@ -79,7 +79,6 @@ fn single_importer_opts<'a>(
     auto_install_peers: bool,
     exclude_links_from_lockfile: bool,
     overrides: Option<IndexMap<String, String>>,
-    ignored_optional_dependencies: Option<Vec<String>>,
 ) -> GraphToLockfileOptions<'a> {
     let mut importers = BTreeMap::new();
     importers.insert(
@@ -114,7 +113,6 @@ fn single_importer_opts<'a>(
         manifest_settings: crate::LockfileManifestSettings {
             include_peer_dependencies: false,
             overrides,
-            ignored_optional_dependencies,
             patched_dependencies: None,
             package_extensions_checksum: None,
             pnpmfile_checksum: None,
@@ -284,7 +282,7 @@ fn error_from_single_node_graph(alias: &str, dep_path: &str) -> DependenciesGrap
 
     dbg!(
         try_dependencies_graph_to_lockfile(single_importer_opts(
-            &manifest, &graph, direct, false, false, None, None,
+            &manifest, &graph, direct, false, false, None,
         ))
         .unwrap_err(),
     )

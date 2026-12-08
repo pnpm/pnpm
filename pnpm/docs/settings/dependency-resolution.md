@@ -413,22 +413,6 @@ Set to `false` to skip optional dependencies during installation, including
 transitive optional dependencies. Equivalent to
 [`pnpm install --no-optional`](../cli/install.md#--no-optional).
 
-### ignoredOptionalDependencies
-
-:::note
-
-Deprecated: use [`overrides`](#dependency-type-selectors) with `:optional` and `"-"` instead (for example, `"fsevents:optional": "-"` and `"@esbuild/*:optional": "-"`). `ignoredOptionalDependencies` continues to work for backward compatibility.
-
-:::
-
-If an optional dependency has its name included in this array, it will be skipped. For example:
-
-```yaml title="pnpm-workspace.yaml"
-ignoredOptionalDependencies:
-- fsevents
-- "@esbuild/*"
-```
-
 ### forceIgnoresPlatform
 
 Added in: v12.7.0

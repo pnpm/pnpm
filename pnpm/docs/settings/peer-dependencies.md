@@ -97,17 +97,6 @@ project2
 
 In this case, we cannot dedupe `webpack` as `webpack` has `react` in its peer dependencies and `react` is resolved from two different versions in the context of the two projects.
 
-### dedupePeers
-
-Deprecated. Remove this setting. Lockfile references omit peer suffixes by default in [`v13`](./store.md#lockfileformat).
-
-* Default: **false**
-* Type: **Boolean**
-
-When enabled, peer dependency suffixes use version-only identifiers (`name@version`) instead of full dep paths, eliminating nested suffixes like `(foo@1.0.0(bar@2.0.0))`. This reduces the number of package instances in projects with many recursive peer dependencies.
-
-This is different from [`dedupePeerDependents`](#dedupepeerdependents), which deduplicates packages that have the same peer dependencies across different workspace projects. `dedupePeers` simplifies the peer dependency suffix format itself.
-
 ### addMissingPeerTypes
 
 Added in: v12.12.0
@@ -136,82 +125,3 @@ dependency in the tree.
 
 When enabled, dependencies of the root workspace project are used to resolve peer dependencies of any projects in the workspace.
 It is a useful feature as you can install your peer dependencies only in the root of the workspace, and you can be sure that all projects in the workspace use the same versions of the peer dependencies.
-
-### peerDependencyRules
-
-:::note
-
-Deprecated: `peerDependencyRules` only suppresses peer dependency warnings after resolution without changing `peerDependencies`. When you want to change or remove the declared peer dependency ranges so peer resolution itself is updated, use [`overrides`](./dependency-resolution.md#overriding-peer-dependencies) with `:peer`:
-
-- `peerDependencyRules.ignoreMissing: ["react", "@babel/*"]` only silences missing-peer warnings. The `overrides` entries `"react:peer": "-"` and `"@babel/*:peer": "-"` remove the peer declarations and their `peerDependenciesMeta` entries, so packages no longer receive those peers from their parents.
-- `peerDependencyRules.allowedVersions: { "button@2>react": "17" }` only changes peer-mismatch reporting and has no behavior-preserving `overrides` replacement. Use `"button@2>react:peer": "16 || 17"` in `overrides` when you intend to widen the declared peer range and change peer resolution.
-- `peerDependencyRules.allowAny: ["@babel/*"]` only suppresses peer-version mismatch warnings and does not rewrite `peerDependencies`, so it has no direct `overrides` equivalent. Use `"@babel/*:peer": "*"` in `overrides` only when you intend to widen the declared peer range and change peer resolution.
-
-`peerDependencyRules` continues to work for backward compatibility.
-
-:::
-
-#### peerDependencyRules.ignoreMissing
-
-pnpm will not print warnings about missing peer dependencies from this list.
-
-For instance, with the following configuration, pnpm will not print warnings if a dependency needs `react` but `react` is not installed:
-
-```yaml title="pnpm-workspace.yaml"
-peerDependencyRules:
-  ignoreMissing:
-  - react
-```
-
-Package name patterns may also be used:
-
-```yaml title="pnpm-workspace.yaml"
-peerDependencyRules:
-  ignoreMissing:
-  - "@babel/*"
-  - "@eslint/*"
-```
-
-`ignoreMissing` matches the peer package name or a glob. It does not support
-the `parent>peer` or `parent@range>peer` selectors accepted by
-[`allowedVersions`](#peerdependencyrulesallowedversions).
-
-#### peerDependencyRules.allowedVersions
-
-Unmet peer dependency warnings will not be printed for peer dependencies of the specified range.
-
-For instance, if you have some dependencies that need `react@16` but you know that they work fine with `react@17`, then you may use the following configuration:
-
-```yaml title="pnpm-workspace.yaml"
-peerDependencyRules:
-  allowedVersions:
-    react: "17"
-```
-
-This will tell pnpm that any dependency that has react in its peer dependencies should allow `react` v17 to be installed.
-
-It is also possible to suppress the warnings only for peer dependencies of specific packages. For instance, with the following configuration `react` v17 will be only allowed when it is in the peer dependencies of the `button` v2 package or in the dependencies of any `card` package:
-
-```yaml title="pnpm-workspace.yaml"
-peerDependencyRules:
-  allowedVersions:
-    "button@2>react": "17"
-    "card>react": "17"
-```
-
-#### peerDependencyRules.allowAny
-
-`allowAny` is an array of package name patterns, any peer dependency matching the pattern will be resolved from any version, regardless of the range specified in `peerDependencies`. For instance:
-
-```yaml title="pnpm-workspace.yaml"
-peerDependencyRules:
-  allowAny:
-  - "@babel/*"
-  - "eslint"
-```
-
-The above setting will mute any warnings about peer dependency version mismatches related to `@babel/` packages or `eslint`.
-
-`allowAny` matches the peer package name or a glob. It does not support
-the `parent>peer` or `parent@range>peer` selectors accepted by
-[`allowedVersions`](#peerdependencyrulesallowedversions).

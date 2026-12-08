@@ -295,12 +295,10 @@ snapshots:
             catalogs: &catalogs,
             overrides: None,
             package_extensions_checksum: None,
-            ignored_optional_dependencies: None,
             patched_dependencies: None,
             integrity_target: config.lockfile_integrity_target,
             resolution: pnpm_lockfile::ResolutionSettingsCheck {
                 auto_install_peers: config.auto_install_peers,
-                dedupe_peers: config.dedupe_peers,
                 exclude_links_from_lockfile: config.exclude_links_from_lockfile,
                 add_missing_peer_types: config.add_missing_peer_types,
                 inject_workspace_packages: config.inject_workspace_packages,

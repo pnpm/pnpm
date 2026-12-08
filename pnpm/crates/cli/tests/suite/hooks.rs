@@ -946,7 +946,7 @@ fn update_config_applies_before_the_verify_deps_check() {
         .expect("write pnpm-workspace.yaml");
     fs::write(
         workspace.join(".pnpmfile.cjs"),
-        "module.exports = { hooks: { updateConfig (config) { config.dedupePeers = true; return config } } }",
+        "module.exports = { hooks: { updateConfig (config) { config.autoInstallPeers = false; return config } } }",
     )
     .expect("write pnpmfile");
 

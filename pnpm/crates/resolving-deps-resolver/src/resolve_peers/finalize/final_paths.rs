@@ -46,9 +46,7 @@ impl Walker<'_> {
         let (_, scc_of) = self.peer_sccs();
         let cyclic_peer_names = self.cyclic_peer_names();
         let context = FinalPeerContext { scc_of: &scc_of, cyclic_peer_names: &cyclic_peer_names };
-        if !self.opts.dedupe_peers {
-            self.propagate_cyclic_external_peers(context);
-        }
+        self.propagate_cyclic_external_peers(context);
         let mut final_dep_paths = FinalDepPaths {
             recording,
             by_node_id: HashMap::default(),
@@ -148,16 +146,10 @@ impl Walker<'_> {
                 version: link_path_to_peer_version(rel),
             };
         }
-        let pair = || {
+        if Self::is_cyclic_peer(node_id, peer_alias, peer_node_id, context) {
             let tree_node = &self.tree.dependencies_tree[peer_node_id];
             let pkg = &self.tree.packages[&tree_node.resolved_package_id];
-            peer_id_pair(pkg.result())
-        };
-        if self.opts.dedupe_peers && self.tree.dependencies_tree.contains_key(peer_node_id) {
-            return pair();
-        }
-        if Self::is_cyclic_peer(node_id, peer_alias, peer_node_id, context) {
-            return pair();
+            return peer_id_pair(pkg.result());
         }
         PeerId::DepPath(self.final_dep_path_for_node(peer_node_id, context, final_dep_paths))
     }

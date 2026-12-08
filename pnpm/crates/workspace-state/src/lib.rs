@@ -320,6 +320,8 @@ pub struct WorkspaceStateSettings {
     pub hoist_pattern: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hoist_workspace_packages: Option<bool>,
+    /// `ignoredOptionalDependencies`, which pnpm no longer reads or
+    /// records. A state that records a list is out of date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
     /// `addMissingPeerTypes`, recorded only while it is on. pnpm v11 has no

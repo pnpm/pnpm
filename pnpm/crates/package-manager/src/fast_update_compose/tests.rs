@@ -80,47 +80,6 @@ fn snapshot_keys(lockfile: &Lockfile) -> Vec<String> {
     keys
 }
 
-fn snapshot_optional(lockfile: &Lockfile, key: &str) -> bool {
-    lockfile.snapshots.as_ref().expect("snapshots")[&key.parse().expect("snapshot key")].optional
-}
-
-#[test]
-fn absorbs_a_removal_and_a_widened_ignore_list_in_one_pass() {
-    let manifest = manifest_from(json!({
-        "dependencies": { "bar": "^2.0.0" },
-        "optionalDependencies": { "opt": "^5.0.0" },
-    }));
-    let config = Config {
-        ignored_optional_dependencies: Some(vec!["opt".to_string()]),
-        ..Config::default()
-    };
-
-    let updated = try_compose_fast_updates(
-        &lockfile(),
-        &[(".".to_string(), &manifest)],
-        &[],
-        &config,
-        patch_hashes(&config).as_ref(),
-        false,
-    )
-    .expect("both kinds of drift are absorbable at once");
-
-    assert_eq!(
-        snapshot_keys(&updated),
-        vec!["bar@2.0.0".to_string(), "child@3.0.0".to_string()],
-        "the removed dependency and the newly ignored optional both went, with their subtrees",
-    );
-    assert_eq!(updated.ignored_optional_dependencies, Some(vec!["opt".to_string()]));
-    let importer = &updated.importers["."];
-    assert!(importer.optional_dependencies.is_none());
-    assert!(
-        !importer.dependencies
-            .as_ref()
-            .expect("dependencies")
-            .contains_key(&"foo".parse().expect("alias")),
-    );
-}
-
 #[test]
 fn absorbs_a_group_move_and_a_settings_change_in_one_pass() {
     let manifest = manifest_from(json!({
@@ -305,46 +264,6 @@ fn absorbs_a_removal_that_orphans_a_patch_under_allow_unused_patches() {
 }
 
 #[test]
-fn falls_back_when_an_ignored_optional_is_embedded_in_a_peer_suffix() {
-    let mut subject = lockfile();
-    subject.snapshots
-        .as_mut()
-        .expect("snapshots")
-        .insert(
-            "baz@4.0.0(opt@5.0.0)".parse().expect("snapshot key"),
-            serde_saphyr::from_str("dependencies:\n  opt: 5.0.0").expect("snapshot"),
-        );
-    subject.importers
-        .get_mut(".")
-        .expect("importer")
-        .dependencies
-        .as_mut()
-        .expect("dependencies")
-        .insert(
-            "baz".parse().expect("alias"),
-            serde_saphyr::from_str("{specifier: ^4.0.0, version: 4.0.0(opt@5.0.0)}")
-                .expect("dependency"),
-        );
-    let config = Config {
-        ignored_optional_dependencies: Some(vec!["opt".to_string()]),
-        ..Config::default()
-    };
-
-    assert!(
-        try_compose_fast_updates(
-            &subject,
-            &[],
-            &[],
-            &config,
-            patch_hashes(&config).as_ref(),
-            false
-        )
-        .is_none(),
-        "the surviving dependent's key embeds the removed package, so it would rekey, not prune",
-    );
-}
-
-#[test]
 fn stands_aside_when_nothing_drifted() {
     let manifest = manifest_from(json!({
         "dependencies": { "foo": "^1.0.0", "bar": "^2.0.0" },
@@ -366,42 +285,25 @@ fn stands_aside_when_nothing_drifted() {
 }
 
 #[test]
-fn recomputes_optional_flags_for_an_ignored_optional_removal() {
-    let config = Config {
-        ignored_optional_dependencies: Some(vec!["bar".to_string()]),
-        ..Config::default()
-    };
+fn falls_back_when_the_lockfile_records_ignored_optional_dependencies() {
     let mut subject = lockfile();
-    let importer = subject.importers.get_mut(".").expect("importer");
-    let moved = importer.dependencies
-        .as_mut()
-        .expect("dependencies")
-        .remove(&"bar".parse().expect("alias"))
-        .expect("bar");
-    importer.optional_dependencies
-        .as_mut()
-        .expect("optionalDependencies")
-        .insert("bar".parse().expect("alias"), moved);
-    subject.snapshots
-        .as_mut()
-        .expect("snapshots")
-        .get_mut(&"bar@2.0.0".parse().expect("key"))
-        .expect("snapshot")
-        .optional = true;
-
-    let updated = try_compose_fast_updates(
-        &subject,
-        &[],
-        &[],
-        &config,
-        patch_hashes(&config).as_ref(),
-        false,
-    )
-    .expect("widening the ignore list needs no resolution");
+    subject.ignored_optional_dependencies = Some(vec!["opt".to_string()]);
+    let manifest = manifest_from(json!({
+        "dependencies": { "bar": "^2.0.0" },
+        "optionalDependencies": { "opt": "^5.0.0" },
+    }));
 
     assert!(
-        snapshot_optional(&updated, "child@3.0.0"),
-        "only the optional path reaches child once bar is ignored",
+        try_compose_fast_updates(
+            &subject,
+            &[(".".to_string(), &manifest)],
+            &[],
+            &Config::default(),
+            None,
+            false,
+        )
+        .is_none(),
+        "only a resolution adds back the optional dependencies the list left out",
     );
 }
 

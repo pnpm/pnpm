@@ -117,7 +117,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("dedupe_direct_deps", Recorded { key: "dedupeDirectDeps", change: |config| config.dedupe_direct_deps = !config.dedupe_direct_deps }),
     ("dedupe_injected_deps", Recorded { key: "dedupeInjectedDeps", change: |config| config.dedupe_injected_deps = !config.dedupe_injected_deps }),
     ("dedupe_peer_dependents", Recorded { key: "dedupePeerDependents", change: |config| config.dedupe_peer_dependents = !config.dedupe_peer_dependents }),
-    ("dedupe_peers", Recorded { key: "dedupePeers", change: |config| config.dedupe_peers = !config.dedupe_peers }),
     ("deploy_all_files", NotAnInput(OTHER_COMMAND)),
     ("deployed_manifests", NotAnInput(OTHER_COMMAND)),
     ("disallow_workspace_cycles", NotAnInput("whether a cycle fails the install")),
@@ -180,7 +179,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("ignore_workspace", Through("the project list, compared by the project-structure check")),
     ("ignore_workspace_cycles", NotAnInput(CLI_ONLY)),
     ("ignore_workspace_root_check", NotAnInput(OTHER_COMMAND)),
-    ("ignored_optional_dependencies", Recorded { key: "ignoredOptionalDependencies", change: |config| config.ignored_optional_dependencies = Some(vec!["foo".into()]) }),
     ("include_workspace_root", Through("the selection the fast path is scoped to")),
     ("indexes_by_ecosystem", NotAnInput("non-npm packages are installed by their own step")),
     ("init_author_email", NotAnInput(OTHER_COMMAND)),
@@ -238,7 +236,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("patched_dependencies", Recorded { key: "patchedDependencies", change: |config| config.patched_dependencies = Some(IndexMap::from([("foo".to_string(), "patches/foo.patch".to_string())])) }),
     ("patched_dependency_hashes_override", Through("the patch hashes the lockfile records")),
     ("patches_dir", NotAnInput(OTHER_COMMAND)),
-    ("peer_dependency_rules", NotAnInput("which peer dependency issues are reported")),
     ("peers_suffix_max_length", Recorded { key: "peersSuffixMaxLength", change: |config| config.peers_suffix_max_length += 1 }),
     ("pending", NotAnInput(OTHER_COMMAND)),
     ("pipeline_base", NotAnInput(OTHER_COMMAND)),
@@ -435,9 +432,11 @@ fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'stati
 }
 
 #[test]
-fn an_absent_and_an_empty_ignored_optional_list_match() {
-    let recorded = Config { ignored_optional_dependencies: None, ..Config::default() };
-    let state = recorded_state(&recorded);
-    let live = Config { ignored_optional_dependencies: Some(Vec::new()), ..Config::default() };
-    assert_eq!(install_gate_drift(&state, &live), None);
+fn a_recorded_ignored_optional_list_drifts() {
+    let config = Config::default();
+    let mut state = recorded_state(&config);
+    state.settings.ignored_optional_dependencies = Some(vec!["foo".to_string()]);
+    assert_eq!(install_gate_drift(&state, &config), Some("ignoredOptionalDependencies"));
+    state.settings.ignored_optional_dependencies = Some(Vec::new());
+    assert_eq!(install_gate_drift(&state, &config), None);
 }

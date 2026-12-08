@@ -164,11 +164,10 @@ importers:
     )
     .expect("parse lockfile");
     let config = Config::new();
-    let ignored_optional_matcher = pnpm_matcher::create_matcher(&[]);
     fn importer_check<'a>(
         (lockfile, lockfile_dir, config): (&'a Lockfile, &'a std::path::Path, &'a Config),
         manifest: &'a PackageManifest,
-        (ignored, frozen_lockfile): (&'a pnpm_matcher::Matcher, bool),
+        frozen_lockfile: bool,
     ) -> super::ImporterSatisfactionCheck<'a> {
         super::ImporterSatisfactionCheck {
             lockfile,
@@ -185,17 +184,13 @@ importers:
                 canonical_paths: Box::leak(Box::default()),
                 registries: Box::leak(Box::default()),
             },
-            optional_exclusions: super::OptionalDependencyExclusions { ignored, frozen_lockfile },
+            optional_exclusions: super::OptionalDependencyExclusions { frozen_lockfile },
             overrider: None,
         }
     }
     let fixture = (&lockfile, root.path(), &config);
     let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
-        super::check_importer_satisfies(&importer_check(
-            fixture,
-            manifest,
-            (&ignored_optional_matcher, frozen_lockfile),
-        ))
+        super::check_importer_satisfies(&importer_check(fixture, manifest, frozen_lockfile))
     };
 
     let error = check(&manifest, false).expect_err("a resolving install retries the optional");

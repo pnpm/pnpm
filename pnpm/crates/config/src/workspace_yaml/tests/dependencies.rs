@@ -32,46 +32,6 @@ fn patched_dependencies_absent_yields_none() {
     assert!(settings.patched_dependencies.is_none());
 }
 
-/// `ignoredOptionalDependencies` parses from yaml as a list of
-/// strings and applies onto `Config::ignored_optional_dependencies`
-/// verbatim, order preserved, no sorting at apply time (the
-/// freshness check sorts before comparison, but `Config` holds the
-/// user-supplied order).
-#[test]
-fn parses_ignored_optional_dependencies_from_yaml_and_applies() {
-    let yaml = r"
-ignoredOptionalDependencies:
-  - 'foo'
-  - '@scope/bar'
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(
-        settings.ignored_optional_dependencies.as_deref(),
-        Some(&["foo".to_string(), "@scope/bar".to_string()][..]),
-    );
-
-    let mut config = Config::new();
-    assert!(config.ignored_optional_dependencies.is_none(), "default is None");
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(
-        config.ignored_optional_dependencies.as_deref(),
-        Some(&["foo".to_string(), "@scope/bar".to_string()][..]),
-    );
-}
-
-/// Absent `ignoredOptionalDependencies` leaves the config field at
-/// `None` (same convention as `supportedArchitectures`).
-#[test]
-fn omitting_ignored_optional_dependencies_keeps_default() {
-    let yaml = "name: stub\n";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap_or_default();
-    assert!(settings.ignored_optional_dependencies.is_none());
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert!(config.ignored_optional_dependencies.is_none());
-}
-
 /// `externalDependencies` deserializes as a flat list of names.
 /// Yaml-empty / missing keeps the `Config` field at its
 /// `BTreeSet::default()` empty value.
@@ -115,37 +75,6 @@ allowedDeprecatedVersions:
         config.allowed_deprecated_versions.get("lodash").map(String::as_str),
         Some("<5.0.0"),
     );
-}
-
-/// `peerDependencyRules` parses its three sub-fields from camelCase
-/// yaml and lands on `Config.peer_dependency_rules`.
-#[test]
-fn parses_peer_dependency_rules_from_yaml_and_applies() {
-    let yaml = r#"
-peerDependencyRules:
-  ignoreMissing:
-    - ajv
-  allowAny:
-    - react
-  allowedVersions:
-    bbb: "2"
-    "xxx>@foo/bar": "2"
-"#;
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-
-    let mut config = Config::new();
-    assert_eq!(
-        config.peer_dependency_rules,
-        crate::PeerDependencyRules::default(),
-        "default is empty",
-    );
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    let rules = &config.peer_dependency_rules;
-    assert_eq!(rules.ignore_missing.as_deref(), Some(&["ajv".to_string()][..]));
-    assert_eq!(rules.allow_any.as_deref(), Some(&["react".to_string()][..]));
-    let allowed = rules.allowed_versions.as_ref().expect("allowedVersions set");
-    assert_eq!(allowed.get("bbb").map(String::as_str), Some("2"));
-    assert_eq!(allowed.get("xxx>@foo/bar").map(String::as_str), Some("2"));
 }
 
 #[test]

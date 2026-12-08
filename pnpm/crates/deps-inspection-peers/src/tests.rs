@@ -1,11 +1,8 @@
 use super::{
-    BadPeerIssue,
     IssuesByProjects,
     MissingPeerIssue,
     ParentPkg,
     PeerIssues,
-    filter::parse_allowed_versions,
-    filter_peer_issues,
     intersect_multiple_ranges,
     linked::LinkRoots,
     merge_missing_peers,
@@ -13,7 +10,6 @@ use super::{
     render::format_range,
     satisfies,
 };
-use pnpm_config::PeerDependencyRules;
 use std::collections::BTreeMap;
 
 #[test]
@@ -48,7 +44,6 @@ fn tarball_peer_versions_use_metadata_through_aliases_and_peer_suffixes() {
                     resolve_peers_from_workspace_root: true,
                     project_manifests: &super::ProjectManifests::new(),
                 },
-                &PeerDependencyRules::default(),
                 None,
             )
             .expect("inspect peers");
@@ -112,7 +107,6 @@ fn remote_tarball_peer_versions_of_linked_packages_use_metadata() {
                 resolve_peers_from_workspace_root: true,
                 project_manifests: &super::ProjectManifests::new(),
             },
-            &PeerDependencyRules::default(),
             None,
         )
         .expect("inspect peers");
@@ -488,273 +482,6 @@ fn test_merge_missing_peers_all_optional_skipped() {
     let result = merge_missing_peers(&missing);
     assert!(result.conflicts.is_empty());
     assert!(result.intersections.is_empty());
-}
-
-#[test]
-fn test_parse_allowed_versions_empty() {
-    let (match_all, by_parent) = parse_allowed_versions(&BTreeMap::new());
-    assert!(match_all.is_empty());
-    assert!(by_parent.is_empty());
-}
-
-#[test]
-fn test_parse_allowed_versions_global() {
-    let mut allowed = BTreeMap::new();
-    allowed.insert("react".to_string(), "^18.0.0".to_string());
-    let (match_all, by_parent) = parse_allowed_versions(&allowed);
-    assert_eq!(match_all.len(), 1);
-    assert_eq!(match_all["react"], vec!["^18.0.0"]);
-    assert!(by_parent.is_empty());
-}
-
-#[test]
-fn test_parse_allowed_versions_by_parent() {
-    let mut allowed = BTreeMap::new();
-    allowed.insert("@foo/bar>react".to_string(), "^18.0.0".to_string());
-    let (match_all, by_parent) = parse_allowed_versions(&allowed);
-    assert!(match_all.is_empty());
-    assert_eq!(by_parent.len(), 1);
-    assert_eq!(by_parent["@foo/bar"][0].peer_rules["react"], vec!["^18.0.0"]);
-}
-
-#[test]
-fn parse_allowed_versions_keeps_parent_range_with_greater_than() {
-    let mut allowed = BTreeMap::new();
-    allowed.insert("mypkg@>=1.0.0>pos".to_string(), "1".to_string());
-    let (match_all, by_parent) = parse_allowed_versions(&allowed);
-    assert!(match_all.is_empty());
-    let rules = &by_parent["mypkg"];
-    assert_eq!(rules.len(), 1);
-    assert_eq!(rules[0].parent_range.as_deref(), Some(">=1.0.0"));
-    assert_eq!(rules[0].peer_rules["pos"], vec!["1"]);
-}
-
-#[test]
-fn test_parse_allowed_versions_mixed() {
-    let mut allowed = BTreeMap::new();
-    allowed.insert("react".to_string(), "^18.0.0".to_string());
-    allowed.insert("@foo/bar>react".to_string(), "^17.0.0".to_string());
-    let (match_all, by_parent) = parse_allowed_versions(&allowed);
-    assert_eq!(match_all.len(), 1);
-    assert_eq!(by_parent.len(), 1);
-}
-
-#[test]
-fn test_filter_peer_issues_no_rules() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.bad.insert(
-        "react".to_string(),
-        vec![BadPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-            found_version: "17.0.0".to_string(),
-            resolved_from: Vec::new(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules { ignore_missing: None, allow_any: None, allowed_versions: None },
-    );
-    assert_eq!(filtered["project"].bad.len(), 1);
-    assert!(!filtered["project"].bad["react"].is_empty());
-}
-
-#[test]
-fn test_filter_peer_issues_allow_any() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.bad.insert(
-        "react".to_string(),
-        vec![BadPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-            found_version: "17.0.0".to_string(),
-            resolved_from: Vec::new(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: None,
-            allow_any: Some(vec!["react".to_string()]),
-            allowed_versions: None,
-        },
-    );
-    assert!(filtered["project"].bad.is_empty());
-}
-
-#[test]
-fn test_filter_peer_issues_allowed_versions() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.bad.insert(
-        "react".to_string(),
-        vec![BadPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-            found_version: "17.0.0".to_string(),
-            resolved_from: Vec::new(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let mut allowed = BTreeMap::new();
-    allowed.insert("react".to_string(), "^17.0.0".to_string());
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: None,
-            allow_any: None,
-            allowed_versions: Some(allowed),
-        },
-    );
-    assert!(filtered["project"].bad.is_empty());
-}
-
-#[test]
-fn test_filter_peer_issues_allowed_versions_not_matching() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.bad.insert(
-        "react".to_string(),
-        vec![BadPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-            found_version: "16.0.0".to_string(),
-            resolved_from: Vec::new(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let mut allowed = BTreeMap::new();
-    allowed.insert("react".to_string(), "^17.0.0".to_string());
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: None,
-            allow_any: None,
-            allowed_versions: Some(allowed),
-        },
-    );
-    assert_eq!(filtered["project"].bad.len(), 1);
-}
-
-#[test]
-fn test_filter_peer_issues_ignore_missing() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.missing.insert(
-        "react".to_string(),
-        vec![MissingPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: Some(vec!["react".to_string()]),
-            allow_any: None,
-            allowed_versions: None,
-        },
-    );
-    assert!(filtered["project"].missing.is_empty());
-}
-
-#[test]
-fn test_filter_peer_issues_ignore_missing_pattern() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.missing.insert(
-        "@scope/pkg".to_string(),
-        vec![MissingPeerIssue {
-            parents: vec![ParentPkg { name: "foo".to_string(), version: "1.0.0".to_string() }],
-            optional: false,
-            wanted_range: "^1.0.0".to_string(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: Some(vec!["@scope/*".to_string()]),
-            allow_any: None,
-            allowed_versions: None,
-        },
-    );
-    assert!(filtered["project"].missing.is_empty());
-}
-
-#[test]
-fn test_filter_peer_issues_allowed_versions_parent_scoped() {
-    let mut issues: IssuesByProjects = BTreeMap::new();
-    let mut peer = PeerIssues {
-        bad: BTreeMap::new(),
-        missing: BTreeMap::new(),
-        conflicts: Vec::new(),
-        intersections: BTreeMap::new(),
-    };
-    peer.bad.insert(
-        "react".to_string(),
-        vec![BadPeerIssue {
-            parents: vec![ParentPkg { name: "@foo/bar".to_string(), version: "1.2.3".to_string() }],
-            optional: false,
-            wanted_range: "^18.0.0".to_string(),
-            found_version: "17.0.0".to_string(),
-            resolved_from: Vec::new(),
-        }],
-    );
-    issues.insert("project".to_string(), peer);
-
-    let mut allowed = BTreeMap::new();
-    allowed.insert("@foo/bar@^1.0.0>react".to_string(), "^17.0.0".to_string());
-
-    let filtered = filter_peer_issues(
-        issues,
-        &PeerDependencyRules {
-            ignore_missing: None,
-            allow_any: None,
-            allowed_versions: Some(allowed),
-        },
-    );
-    assert!(filtered["project"].bad.is_empty());
 }
 
 #[test]

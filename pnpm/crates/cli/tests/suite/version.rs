@@ -466,9 +466,7 @@ fn version_flag_reuses_the_pinned_engine_when_side_effects_cache_excludes_all() 
 
 #[test]
 fn version_flag_reuses_the_pinned_engine_when_optional_deps_are_disabled() {
-    assert_pinned_engine_installs_and_reuses_with_workspace_yaml(
-        "optional: false\nignoredOptionalDependencies:\n  - '@pnpm/*'\n",
-    );
+    assert_pinned_engine_installs_and_reuses_with_workspace_yaml("optional: false\n");
 }
 
 #[test]

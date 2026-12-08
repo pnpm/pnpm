@@ -107,7 +107,7 @@ fn retained_cycle_fixture(format: &str) -> (tempfile::TempDir, WorkspaceFixture)
     append_v11_compat_workspace_yaml(
         &fixture,
         &format!(
-            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\npeersSuffixMaxLength: 20\nlockfile:\n  format: {format}\n",
+            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\npeersSuffixMaxLength: 20\nlockfile:\n  format: {format}\n",
         ),
     );
     fixture.write_root_manifest(
@@ -140,7 +140,7 @@ fn removing_a_consumer_keeps_optional_cycle_context() {
                 json!({"name":"p2","version":"2.0.0","peerDependencies":{"p0":"^1.0.0","p1":"*"},"peerDependenciesMeta":{"p1":{"optional":true}}}),
             ],
         );
-        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
+        fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n"));
         fixture.write_root_manifest(
             "root",
             ManifestDeps { prod: &[("p0", "^1.0.0")], ..Default::default() },
@@ -217,7 +217,7 @@ fn optional_cycle_peer_keeps_its_transitive_context() {
         append_v11_compat_workspace_yaml(
             &fixture,
             &format!(
-                "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\npeersSuffixMaxLength: 20\nlockfile:\n  format: {format}\n",
+                "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\npeersSuffixMaxLength: 20\nlockfile:\n  format: {format}\n",
             ),
         );
         fixture.write_root_manifest(
@@ -348,7 +348,7 @@ fn aliased_cycle_provider_lockfiles_match() {
         let format_setting = if cli.is_none() { "lockfile:\n  format: v13\n" } else { "" };
         append_v11_compat_workspace_yaml(
             &fixture,
-            &format!("autoInstallPeers: false\ndedupePeers: false\n{format_setting}"),
+            &format!("autoInstallPeers: false\n{format_setting}"),
         );
         fixture.write_root_manifest(
             "root",

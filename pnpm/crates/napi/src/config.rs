@@ -129,7 +129,6 @@ pub struct ConfigOverlay {
     /// `lockfile.format`: the format the wanted lockfile is written in.
     pub lockfile_format: Option<pnpm_lockfile::LockfileFormat>,
     pub dedupe_peer_dependents: Option<bool>,
-    pub dedupe_peers: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub dedupe_injected_deps: Option<bool>,
@@ -178,9 +177,6 @@ pub struct ConfigOverlay {
     pub node_version: Option<String>,
     pub minimum_release_age: Option<u64>,
     pub minimum_release_age_exclude: Option<Vec<String>>,
-    /// `peerDependencyRules`: customizations for how peer-dependency
-    /// mismatches are treated during resolution.
-    pub peer_dependency_rules: Option<PeerDependencyRulesOverlay>,
     /// Pre-computed `Authorization` header values keyed by nerf-darted registry
     /// URI (`//host[:port]/path/`), plus the empty string `""` for the default
     /// registry. When present, replaces the `.npmrc`-derived `auth_headers`,
@@ -188,15 +184,6 @@ pub struct ConfigOverlay {
     /// `Bearer ...` / `Basic ...` values and passes them in, so the binding never
     /// reparses npmrc auth.
     pub auth_header_by_uri: Option<BTreeMap<String, String>>,
-}
-
-/// Host-supplied `peerDependencyRules`. Mirrors pnpm's shape and pacquet's
-/// [`pnpm_config::Config::peer_dependency_rules`] fields.
-#[derive(Debug, Default)]
-pub struct PeerDependencyRulesOverlay {
-    pub ignore_missing: Option<Vec<String>>,
-    pub allow_any: Option<Vec<String>>,
-    pub allowed_versions: Option<BTreeMap<String, String>>,
 }
 
 /// Process-global intern table of leaked configs, keyed by the hash of

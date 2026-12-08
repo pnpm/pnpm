@@ -226,9 +226,8 @@ impl Walker<'_> {
     ///    for both workspace-link parents and the
     ///    `excludeLinksFromLockfile` remap that points the parent at
     ///    `link:node_modules/<alias>`.
-    /// 2. **`dedupe_peers` enabled**, emit `name@version` from the
-    ///    resolved package so recursive peer suffixes collapse like
-    ///    `(foo@1.0.0(bar@2.0.0))` → `(foo@1.0.0)`.
+    /// 2. **A cyclic peer pair during discovery**, emit `name@version`
+    ///    from the resolved package.
     /// 3. **The peer's `DepPath`** once it has been walked,
     ///    `node_dep_paths` lookup, emitted as [`PeerId::DepPath`].
     /// 4. **Cycle fallback**, `name@version` from the resolved package,
@@ -262,9 +261,8 @@ impl Walker<'_> {
     }
 
     fn collapses_peer_to_pair(&self, node_id: &NodeId, peer_node_id: &NodeId) -> bool {
-        self.opts.dedupe_peers
-            || (matches!(self.traversal.mode, PeerWalkMode::Discovery)
-                && self.traversal.snapshot_budget.is_cyclic_peer_pair(node_id, peer_node_id))
+        matches!(self.traversal.mode, PeerWalkMode::Discovery)
+            && self.traversal.snapshot_budget.is_cyclic_peer_pair(node_id, peer_node_id)
     }
 
     /// Resolve `node_id` to the depPath computed during the main walk.
@@ -343,7 +341,7 @@ impl Walker<'_> {
                 if previous.as_ref() != Some(dep_path) {
                     self.traversal.snapshot_budget.mark_dirty_provider(node_id);
                 }
-                if self.discovery_path_invalidates_cache(previous.as_ref(), dep_path) {
+                if discovery_path_invalidates_cache(previous.as_ref(), dep_path) {
                     self.caches.peers_cache.evict_referencing(node_id);
                 }
             }
@@ -356,16 +354,12 @@ impl Walker<'_> {
             self.traversal.visited_in_tree.insert(node_id.clone());
         }
     }
+}
 
-    fn discovery_path_invalidates_cache(
-        &self,
-        previous: Option<&DepPath>,
-        current: &DepPath,
-    ) -> bool {
-        match previous {
-            Some(prev) => prev != current,
-            None => !self.opts.dedupe_peers && has_non_bare_peer_id(current),
-        }
+fn discovery_path_invalidates_cache(previous: Option<&DepPath>, current: &DepPath) -> bool {
+    match previous {
+        Some(prev) => prev != current,
+        None => has_non_bare_peer_id(current),
     }
 }
 

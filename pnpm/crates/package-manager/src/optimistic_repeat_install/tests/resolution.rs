@@ -154,10 +154,10 @@ fn returns_skipped_when_overrides_drift() {
     );
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("settings")));
 }
-/// Drift in `dedupePeers` invalidates the cached state, the condition
+/// A state recorded with `dedupePeers` on is out of date, the condition
 /// the optimistic-repeat-install gate checks here.
 #[test]
-fn returns_skipped_when_dedupe_peers_drift() {
+fn returns_skipped_when_the_state_records_dedupe_peers() {
     let dir = tempdir().unwrap();
     let workspace_root = dir.path();
     let manifest_path = workspace_root.join("package.json");
@@ -167,18 +167,11 @@ fn returns_skipped_when_dedupe_peers_drift() {
     let mut config = Config::new();
     config.modules_dir = workspace_root.join("node_modules");
     fs::create_dir_all(&config.modules_dir).unwrap();
-    config.dedupe_peers = true;
     let config = config.leak();
 
-    let mut stale_config = Config::new();
-    stale_config.modules_dir = config.modules_dir.clone();
-    stale_config.dedupe_peers = false;
-    let stale_settings = current_settings(
-        &stale_config,
-        pnpm_config::NodeLinker::Isolated,
-        isolated_included(),
-        None,
-    );
+    let mut stale_settings =
+        current_settings(config, pnpm_config::NodeLinker::Isolated, isolated_included(), None);
+    stale_settings.dedupe_peers = Some(true);
     let mut projects = BTreeMap::new();
     projects.insert(
         workspace_root.to_string_lossy().into_owned(),

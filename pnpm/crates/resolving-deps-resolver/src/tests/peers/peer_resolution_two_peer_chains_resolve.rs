@@ -367,7 +367,6 @@ async fn external_link_peer_remaps_to_node_modules_when_exclude_links_on() {
         &mut tree,
         ResolvePeersOptions {
             peers_suffix_max_length: 1000,
-            dedupe_peers: false,
             links: crate::PeerLinkOptions {
                 exclude_links_from_lockfile: true,
                 lockfile_dir: Some(lockfile_dir),

@@ -190,7 +190,6 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
         })),
         engine_strict: true,
         optional: false,
-        ignored_optional_dependencies: Some(vec!["@pnpm/*".to_string()]),
         virtual_store_only: true,
         enable_modules_dir: false,
         symlink: false,
@@ -245,7 +244,6 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
     assert_eq!(engine_config.supported_architectures, None);
     assert!(!engine_config.engine_strict);
     assert!(engine_config.optional);
-    assert_eq!(engine_config.ignored_optional_dependencies, None);
     assert!(!engine_config.virtual_store_only);
     assert!(engine_config.enable_modules_dir);
     assert!(engine_config.symlink);

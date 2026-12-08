@@ -66,7 +66,7 @@ fn check_repeated_installs(
     append_v11_compat_workspace_yaml(
         &fixture,
         &format!(
-            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: {auto_dedupe}\nlockfile:\n  format: {format}\n",
+            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\nautoDedupe: {auto_dedupe}\nlockfile:\n  format: {format}\n",
         ),
     );
     fixture.project("a", "app", ManifestDeps::default());
@@ -174,7 +174,7 @@ fn check_cyclic_provider(bundle: Option<&OsStr>, format: &str) -> Lockfile {
     append_v11_compat_workspace_yaml(
         &fixture,
         &format!(
-            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\ndedupeInjectedDeps: false\nautoDedupe: false\nlockfile:\n  format: {format}\n",
+            "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\nautoDedupe: false\nlockfile:\n  format: {format}\n",
         ),
     );
     fixture.project("a", "app", ManifestDeps::default());

@@ -802,7 +802,6 @@ fn pnpr_done_frame(request: &mockito::Request, mut frame: serde_json::Value) -> 
     let request: Value = serde_json::from_slice(request.body().unwrap()).unwrap();
     let mut policies = json!({
         "autoInstallPeers": true,
-        "dedupePeers": false,
         "excludeLinksFromLockfile": false,
         "addMissingPeerTypes": false,
         "projectScopedOptionalPeers": false,

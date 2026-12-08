@@ -43,7 +43,7 @@ fn patched_packages_retain_optional_peer_versions() {
             append_v11_compat_workspace_yaml(
                 &fixture,
                 &format!(
-                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeers: false\npeersSuffixMaxLength: {suffix_length}\npatchedDependencies:\n  consumer@1.0.0: consumer.patch\n",
+                    "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\npeersSuffixMaxLength: {suffix_length}\npatchedDependencies:\n  consumer@1.0.0: consumer.patch\n",
                 ),
             );
             fixture.write_root_manifest("root", ManifestDeps::default());

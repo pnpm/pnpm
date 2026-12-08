@@ -427,7 +427,6 @@ impl ImporterHoistState {
             #[cfg(test)]
             cache_mode: crate::resolve_peers::test_support::PeerCacheMode::Enabled,
             peers_suffix_max_length: self.policy.peers_suffix_max_length,
-            dedupe_peers: self.policy.peers.dedupe_peers,
             project_dir: Some(self.project_dir.clone()),
             links: crate::PeerLinkOptions {
                 exclude_links_from_lockfile: self.links.exclude_links_from_lockfile,

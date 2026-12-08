@@ -143,7 +143,6 @@ fn build_dependencies_overlay(
         lockfile: (fetch_shaped || !options.enable_modules_dir.unwrap_or(true)).then_some(true),
         prefer_frozen_lockfile: options.prefer_frozen_lockfile,
         dedupe_peer_dependents: options.dedupe_peer_dependents,
-        dedupe_peers: options.dedupe_peers,
         add_missing_peer_types: options.add_missing_peer_types,
         dedupe_direct_deps: options.dedupe_direct_deps,
         dedupe_injected_deps: options.dedupe_injected_deps,
@@ -230,16 +229,6 @@ fn build_policy_overlay(options: &InstallOptions, overlay: ConfigOverlay) -> Con
         node_version: options.node_version.clone(),
         minimum_release_age: options.minimum_release_age.map(u64::from),
         minimum_release_age_exclude: options.minimum_release_age_exclude.clone(),
-        peer_dependency_rules: options.peer_dependency_rules
-            .as_ref()
-            .map(|rules| crate::config::PeerDependencyRulesOverlay {
-                ignore_missing: rules.ignore_missing.clone(),
-                allow_any: rules.allow_any.clone(),
-                allowed_versions: rules.allowed_versions
-                    .clone()
-                    .map(std::iter::IntoIterator::into_iter)
-                    .map(std::iter::Iterator::collect),
-            }),
         auth_header_by_uri: options.auth_header_by_uri
             .clone()
             .map(std::iter::IntoIterator::into_iter)

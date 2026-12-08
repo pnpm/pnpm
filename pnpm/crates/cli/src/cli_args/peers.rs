@@ -18,7 +18,6 @@ use pnpm_deps_inspection_peers::{
     LinkedLockfileLoader,
     LockfilePeerCheck,
     check_peer_dependencies_from_lockfile,
-    filter_peer_issues,
 };
 use pnpm_global::{
     GlobalPackageInfo,
@@ -355,7 +354,7 @@ fn checked_issues(
     catalogs: Option<&Catalogs>,
     linked_lockfiles: Option<&mut LinkedLockfileLoader<'_>>,
 ) -> miette::Result<IssuesByProjects> {
-    let issues = match lockfile {
+    Ok(match lockfile {
         Some(lockfile) => check_peer_dependencies_from_lockfile(
             LockfilePeerCheck {
                 lockfile,
@@ -368,6 +367,5 @@ fn checked_issues(
             linked_lockfiles,
         )?,
         None => IssuesByProjects::new(),
-    };
-    Ok(filter_peer_issues(issues, &config.peer_dependency_rules))
+    })
 }

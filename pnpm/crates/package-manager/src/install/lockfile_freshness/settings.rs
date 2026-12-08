@@ -176,7 +176,6 @@ pub(crate) fn check_lockfile_settings_drift(
             catalogs,
             overrides: overrides_map.as_ref(),
             package_extensions_checksum: package_extensions_checksum.as_deref(),
-            ignored_optional_dependencies: config.ignored_optional_dependencies.as_deref(),
             patched_dependencies: patched_dependency_hashes.as_ref(),
             resolution: resolution_settings_check(
                 config,
@@ -195,7 +194,6 @@ fn resolution_settings_check<'a>(
 ) -> pnpm_lockfile::ResolutionSettingsCheck<'a> {
     pnpm_lockfile::ResolutionSettingsCheck {
         auto_install_peers: config.auto_install_peers,
-        dedupe_peers: config.dedupe_peers,
         exclude_links_from_lockfile: config.exclude_links_from_lockfile,
         add_missing_peer_types: config.add_missing_peer_types,
         inject_workspace_packages: config.inject_workspace_packages,
