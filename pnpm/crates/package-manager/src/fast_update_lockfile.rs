@@ -7,6 +7,7 @@ use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
     Prefix,
+    ProjectSnapshot,
     ResolvedDependencySpec,
     SnapshotDepRef,
     SnapshotEntry,
@@ -253,10 +254,10 @@ fn snapshot_child_keys<'a>(
 }
 
 /// Recompute every snapshot's `optional` flag from what still reaches it:
-/// set when every path from any importer goes through an
-/// `optionalDependencies` edge, cleared otherwise. An importer edge that
-/// moves into or out of `optionalDependencies`, or a removal that severs
-/// the last non-optional path, changes the flag for the whole subtree.
+/// set when every path from any importer goes through an optional edge
+/// (see [`ProjectSnapshot::dependencies_with_optional`]), cleared otherwise.
+/// An importer edge that becomes or stops being optional, or a removal that
+/// severs the last non-optional path, changes the flag for the whole subtree.
 pub(crate) fn recompute_optional_flags(lockfile: &mut Lockfile) {
     let Some(only_optionally_reached) = optionally_reached_keys(lockfile) else { return };
     if let Some(snapshots) = lockfile.snapshots.as_mut() {
@@ -296,21 +297,8 @@ fn optionally_reached_keys(lockfile: &Lockfile) -> Option<HashSet<PkgNameVerPeer
 fn importer_optional_roots(lockfile: &Lockfile) -> VecDeque<(PkgNameVerPeer, bool)> {
     lockfile.importers
         .values()
-        .flat_map(|importer| {
-            [
-                (importer.dependencies.as_ref(), false),
-                (importer.dev_dependencies.as_ref(), false),
-                (importer.optional_dependencies.as_ref(), true),
-            ]
-            .into_iter()
-            .flat_map(|(dependencies, optional)| {
-                dependencies
-                    .into_iter()
-                    .flatten()
-                    .map(move |entry| (entry, optional))
-            })
-        })
-        .filter_map(|((alias, spec), optional)| {
+        .flat_map(ProjectSnapshot::dependencies_with_optional)
+        .filter_map(|(alias, spec, optional)| {
             spec.version
                 .resolved_key(alias)
                 .map(|key| (key, optional))

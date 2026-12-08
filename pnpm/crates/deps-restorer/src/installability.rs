@@ -40,7 +40,10 @@ mod patched;
 mod platform;
 mod project;
 use patched::without_published_engines;
-use platform::manifest_from_metadata;
+use platform::{
+    manifest_from_metadata,
+    registry_tool_platform_error,
+};
 
 use std::collections::{
     HashMap,
@@ -549,7 +552,8 @@ fn cached_check(
     let manifest = manifest_from_metadata(metadata_key, metadata);
     let pkg_id = metadata_key.to_string();
     let options = InstallabilityOptions { optional, ..*base_options };
-    let verdict = check_installability(&pkg_id, &manifest, &options)?;
+    let verdict = check_installability(&pkg_id, &manifest, &options)?
+        .or_else(|| registry_tool_platform_error(metadata_key, metadata, &options));
     check_cache.insert(cache_key, verdict.clone());
     Ok(verdict)
 }
@@ -575,7 +579,8 @@ pub fn package_metadata_is_installable(
         current_libc: host.libc,
         supported_architectures: host.supported_architectures.as_ref(),
     };
-    Ok(check_installability(&metadata_key.to_string(), &manifest, &options)?.is_none())
+    Ok(check_installability(&metadata_key.to_string(), &manifest, &options)?.is_none()
+        && registry_tool_platform_error(metadata_key, metadata, &options).is_none())
 }
 
 fn emit_skipped<Reporter: self::Reporter>(

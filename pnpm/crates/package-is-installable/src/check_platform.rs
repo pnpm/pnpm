@@ -64,6 +64,22 @@ pub struct UnsupportedPlatformError {
 }
 
 impl UnsupportedPlatformError {
+    /// The error for a host, given as its `[os, cpu, libc]`, that cannot run
+    /// a package wanting `wanted`.
+    #[must_use]
+    pub fn for_host(
+        package_id: String,
+        wanted: WantedPlatform,
+        [os, cpu, libc]: [&str; 3],
+    ) -> Self {
+        let current = Platform {
+            os: vec![os.to_string()],
+            cpu: vec![cpu.to_string()],
+            libc: vec![libc.to_string()],
+        };
+        Self::new(package_id, wanted, current)
+    }
+
     fn new(package_id: String, wanted: WantedPlatform, current: Platform) -> Self {
         let wanted_json = wanted_json(&wanted);
         let current_json = current_json(&current);
@@ -149,12 +165,11 @@ pub fn check_platform(
         cpu: wanted.cpu.map(<[String]>::to_vec),
         libc: wanted.libc.map(<[String]>::to_vec),
     };
-    let real_current = Platform {
-        os: vec![current_os.to_string()],
-        cpu: vec![current_cpu.to_string()],
-        libc: vec![current_libc.to_string()],
-    };
-    Some(UnsupportedPlatformError::new(package_id.to_string(), owned_wanted, real_current))
+    Some(UnsupportedPlatformError::for_host(
+        package_id.to_string(),
+        owned_wanted,
+        [current_os, current_cpu, current_libc],
+    ))
 }
 
 #[must_use]

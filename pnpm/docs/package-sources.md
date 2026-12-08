@@ -106,6 +106,8 @@ A tool can only be a development dependency:
 * `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
 * A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
 
+An install fails when the tool has no download for the platform pnpm runs on. To skip the tool on such a platform, set [`dependenciesMeta.<alias>.optional`](./package_json.md#dependenciesmetaoptional) to `true`.
+
 `pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.

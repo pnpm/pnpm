@@ -19,7 +19,10 @@ use crate::{
         SeededImporter,
     },
 };
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    meta_optional_dependencies,
+};
 use pnpm_resolving_resolver_base::Resolver;
 use std::{
     path::PathBuf,
@@ -137,8 +140,14 @@ fn optional_direct_by_importer(
     importers
         .iter()
         .map(|importer| {
-            importer.manifest
-                .dependencies([DependencyGroup::Optional])
+            let manifest = &importer.manifest;
+            let meta_optional =
+                meta_optional_dependencies(manifest.value().get("dependenciesMeta"))
+                    .collect::<std::collections::HashSet<_>>();
+            manifest
+                .dependencies([DependencyGroup::Prod, DependencyGroup::Dev])
+                .filter(|(alias, _)| meta_optional.contains(alias))
+                .chain(manifest.dependencies([DependencyGroup::Optional]))
                 .map(|(alias, specifier)| (alias.to_string(), specifier.to_string()))
                 .collect()
         })

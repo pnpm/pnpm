@@ -262,7 +262,7 @@ pub(super) fn normalized_freshness_manifest<'a>(
 }
 
 /// The manifest's `dependenciesMeta` as a next-format lockfile records it
-/// (see [`pnpm_lockfile::ProjectSnapshot::injected_dependencies_meta`]), when
+/// (see [`pnpm_lockfile::ProjectSnapshot::recorded_dependencies_meta`]), when
 /// that differs from the manifest's.
 fn recorded_dependencies_meta(
     check: &ImporterSatisfactionCheck<'_>,
@@ -272,6 +272,6 @@ fn recorded_dependencies_meta(
         return None;
     }
     let declared = check.manifest.value().get("dependenciesMeta");
-    let recorded = importer.injected_dependencies_meta(declared);
+    let recorded = importer.recorded_dependencies_meta(declared);
     (recorded.as_ref() != declared).then_some(recorded)
 }

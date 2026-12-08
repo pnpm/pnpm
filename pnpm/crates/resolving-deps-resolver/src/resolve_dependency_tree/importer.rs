@@ -17,6 +17,7 @@ use pnpm_catalogs_types::{
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
+    meta_optional_dependencies,
 };
 use pnpm_resolving_resolver_base::is_acceptable_peer_spec;
 use pnpm_tool_protocol::RegistryToolRequest;
@@ -44,16 +45,17 @@ pub(super) fn describe_importer(manifest: &PackageManifest) -> String {
     format!(r#"The project at "{}""#, dir.display())
 }
 
-/// Collect the names of the importer manifest's `optionalDependencies`
-/// entries so the walker can tag each direct dep with the right
-/// `wanted.optional` flag. `optionalDependencies` wins over the other
-/// groups when an alias appears in more than one, so the
-/// `ResolvedPackage.optional` propagation starts from the right
-/// per-direct-dep value.
+/// Collect the names of the importer's optional direct dependencies so the
+/// walker can tag each direct dep with the right `wanted.optional` flag: its
+/// `optionalDependencies` entries, which win over the other groups when an
+/// alias appears in more than one, and the aliases `dependenciesMeta` marks
+/// `optional`.
 pub(super) fn importer_optional_dependency_names(manifest: &PackageManifest) -> HashSet<String> {
     manifest
         .dependencies([DependencyGroup::Optional])
-        .map(|(name, _)| name.to_string())
+        .map(|(name, _)| name)
+        .chain(meta_optional_dependencies(manifest.value().get("dependenciesMeta")))
+        .map(str::to_string)
         .collect()
 }
 

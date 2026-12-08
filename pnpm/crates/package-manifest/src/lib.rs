@@ -61,6 +61,7 @@ pub use project::{
     PROJECT_MANIFEST_BASENAMES,
     find_parent_publish_manifest,
     linked_publish_directory,
+    meta_optional_dependencies,
     project_manifest_path,
     publish_directory,
     published_name,

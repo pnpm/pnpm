@@ -16,6 +16,7 @@ pub use catalogs::{
     NextCatalogEntry,
     NextCatalogs,
 };
+pub(crate) use importer::recorded_meta_entry;
 pub use importer::{
     Implied,
     NextImporter,

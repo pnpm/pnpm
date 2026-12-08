@@ -668,3 +668,80 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         );
     }
 }
+
+/// A project whose dev tool `tool` has an archive only for a platform the
+/// host is not, locked as a resolve writes it. `meta` is the manifest's
+/// `dependenciesMeta`.
+fn write_foreign_tool_project(workspace: &Path, meta: Option<&serde_json::Value>) {
+    let foreign_os = if host_platform() == "aix" { "sunos" } else { "aix" };
+    let mut manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
+    let mut importer = json!({
+        "devDependencies": {
+            "tool": { "specifier": "aqua:acme/tool@^1.2.0", "version": "aqua:acme/tool@1.2.3" },
+        },
+    });
+    let mut snapshot = json!({});
+    if let Some(meta) = meta {
+        manifest["dependenciesMeta"] = meta.clone();
+        importer["dependenciesMeta"] = meta.clone();
+        snapshot["optional"] = json!(true);
+    }
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": { ".": importer },
+        "packages": {
+            "tool@aqua:acme/tool@1.2.3": {
+                "hasBin": true,
+                "version": "1.2.3",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": foreign_os, "cpu": "ppc64" }],
+                        "resolution": {
+                            "type": "binary",
+                            "archive": "file",
+                            "url": "https://example.invalid/tool",
+                            "integrity": integrity_of(SCRIPT.as_bytes()),
+                            "bin": { "tool": "tool" },
+                        },
+                    }],
+                },
+            },
+        },
+        "snapshots": { "tool@aqua:acme/tool@1.2.3": snapshot },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+}
+
+#[test]
+fn a_dev_tool_that_dependencies_meta_marks_optional_is_skipped_on_an_unsupported_platform() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    write_foreign_tool_project(&workspace, Some(&json!({ "tool": { "optional": true } })));
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+
+    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.bin/tool").exists());
+}
+
+#[test]
+fn a_dev_tool_with_no_archive_for_the_host_fails_the_install() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    write_foreign_tool_project(&workspace, None);
+
+    let output = command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("NO_MATCHING_PLATFORM_VARIANT"), "{stderr}");
+}
