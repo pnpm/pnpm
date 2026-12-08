@@ -256,9 +256,11 @@ If the project provides nothing, or the lookup is declined, the globally install
 
 Added in: v13.0.0
 
-`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). On Windows, they are `.exe` files, so PowerShell and `cmd.exe` pass arguments to pnpm unchanged. A `pnpm.cmd` stays beside `pnpm.exe` for programs that start it by name. A `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed.
+`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). A `pnpm self-update` to a version older than v13 replaces them with that version's own bins.
 
-Inside a project that pins another pnpm version in `packageManager` or [`devEngines.packageManager`](./package_json.md#devenginespackagemanager), pnpm downloads that version and runs the command with it. Unlike the other shims, the project decides whether pnpm switches. [`pmOnFail`](./settings/cli.md#pmonfail) and the pin's `onFail` control it, and `globalShims` has no effect on pnpm.
+On Windows, they are `.exe` files, so no batch file stands between the shell and pnpm. A quoted `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed. The shell's own quoting rules still apply: `cmd.exe` reads an unquoted `^` as its escape character before pnpm starts. A `pnpm.cmd` stays beside `pnpm.exe` for programs that start it by name.
+
+Inside a project that pins another pnpm version in `packageManager` or [`devEngines.packageManager`](./package_json.md#devenginespackagemanager), pnpm downloads that version and runs the command with it. Unlike the other shims, the project decides whether pnpm switches. [`pmOnFail`](./settings/cli.md#pmonfail) and the pin's `onFail` control it. `globalShims` and `PNPM_SHIM_BYPASS` have no effect on pnpm.
 
 ### Runtime download mirrors
 
