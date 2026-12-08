@@ -58,10 +58,8 @@ pub(super) fn parse_peak_rss_bytes(time_output: &str) -> Option<u64> {
 
 impl WorkEnv {
     /// The `--measure-memory` pass: measure peak RSS, then merge it into the
-    /// already-written diagnostics. Runs after `write_benchmark_diagnostics`
-    /// because, like the traced runs, the measurement installs append their
-    /// events to `BENCHMARK_OUTPUT.ndjson`, and only the timed runs' events
-    /// may reach the phase summary.
+    /// diagnostics; see [`Self::record_peak_rss`] for why this runs after
+    /// `write_benchmark_diagnostics`.
     pub(super) fn run_peak_rss_measurement(
         &self,
         scenario: BenchmarkScenario,
