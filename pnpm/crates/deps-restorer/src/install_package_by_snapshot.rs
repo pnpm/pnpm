@@ -1,5 +1,6 @@
 pub(crate) use runtime::{
     archive_filter_for,
+    archive_links,
     fetch_binary_resolution_to_cas,
 };
 pub use runtime::{

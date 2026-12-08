@@ -6,6 +6,7 @@ pub(crate) use pnpm_relative_path::archive_entry_segments;
 
 use super::{
     ArchiveLinks,
+    IgnoreEntryFilter,
     LinkEntries,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     Read,
@@ -99,8 +100,11 @@ impl TarLimits {
 
     /// An empty record of the links an extraction under these limits
     /// keeps.
-    pub(crate) fn link_entries(self) -> LinkEntries {
-        LinkEntries::new(self.links, self.max_payload)
+    pub(crate) fn link_entries(
+        self,
+        ignore_file_pattern: Option<&IgnoreEntryFilter>,
+    ) -> LinkEntries<'_> {
+        LinkEntries::new(self.links, self.max_payload, ignore_file_pattern)
     }
 
     /// Record the package's `dist.unpackedSize`, the exact sum of its file
@@ -131,6 +135,8 @@ pub enum ArchiveLimit {
     NonPayload(u64),
     #[display("its links reach more files than the archive has entries")]
     LinkCopies,
+    #[display("its links take too many steps to follow")]
+    LinkSteps,
 }
 
 /// The running count of one tar walk, shared between the reader beneath
@@ -145,8 +151,11 @@ pub(crate) struct TarBudget {
 }
 
 impl TarBudget {
-    pub(crate) fn link_entries(&self) -> LinkEntries {
-        self.limits.link_entries()
+    pub(crate) fn link_entries<'a>(
+        &self,
+        ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
+    ) -> LinkEntries<'a> {
+        self.limits.link_entries(ignore_file_pattern)
     }
 
     pub(crate) fn new(limits: TarLimits) -> Self {

@@ -298,3 +298,24 @@ fn subgraph_terminates_on_cycle() {
     assert!(graph.contains_key(&key_a));
     assert!(graph.contains_key(&key_b));
 }
+
+/// The slot of a tool whose archive's links are copied must not be one an
+/// earlier pnpm filled without them, so its id names the copies. A runtime
+/// keeps its id.
+#[test]
+fn a_tool_archive_whose_links_are_copied_has_its_own_id() {
+    let linux = PlatformSelector {
+        os: "linux".to_string(),
+        cpu: "x64".to_string(),
+        libc: Some("glibc".to_string()),
+    };
+    let full_pkg_id = |pkg: PackageKey| {
+        let snapshots = HashMap::from([(pkg.clone(), SnapshotEntry::default())]);
+        let packages = HashMap::from([(pkg.clone(), variations_metadata())]);
+        let graph = build_deps_graph_for_platform(&snapshots, &packages, &linux);
+        graph[&pkg].full_pkg_id.clone()
+    };
+    let tool: PackageKey = "sdk@gh-release:acme/sdk@1.0.0".parse().unwrap();
+    assert_eq!(full_pkg_id(tool), "sdk@gh-release:acme/sdk@1.0.0:sha512-AAAA:links");
+    assert_eq!(full_pkg_id(key("node", "runtime:22.0.0")), "node@runtime:22.0.0:sha512-AAAA");
+}

@@ -72,7 +72,7 @@ pub(crate) fn extract_zip_entries(
     let entry_count = archive.len();
     let mut extracted = ExtractedEntries::with_capacity(entry_count);
     let budget = crate::extract::TarBudget::new(limits);
-    let mut links = budget.link_entries();
+    let mut links = budget.link_entries(ignore_file_pattern);
 
     // Build the `{prefix}/` slice once. Treat `Some("")` as `None`,
     // keeping entry paths verbatim when there is no prefix. The
@@ -105,6 +105,7 @@ pub(crate) fn extract_zip_entries(
         {
             continue;
         }
+        links.replace_with_file(&cleaned);
         budget.announce_file(entry.size())?;
         let stored = store_zip_entry(&mut entry, package_url, &cleaned, store_dir)?;
         extracted.insert(cleaned, stored);

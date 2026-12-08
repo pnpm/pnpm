@@ -117,7 +117,7 @@ Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 suc
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
 
-A link in a tool's archive is installed as a copy of the file or directory it points to. pnpm leaves out a link that points outside the archive or to nothing in it.
+A link in a tool's archive is installed as a copy of the file or directory it points to. pnpm leaves out a link that points outside the archive or to nothing in it. An archive whose links reach more files than the archive has entries fails to install.
 
 ### Tools from GitHub releases
 

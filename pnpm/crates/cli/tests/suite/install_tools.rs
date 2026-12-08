@@ -202,7 +202,6 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
-/// A command that the archive ships as a link to its program runs.
 #[cfg(unix)]
 #[test]
 fn a_command_that_the_archive_links_to_its_program_runs() {

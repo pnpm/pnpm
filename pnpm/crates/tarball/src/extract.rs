@@ -279,7 +279,7 @@ impl TarEnd {
 /// The regular files of a buffered tar, read and not yet written.
 pub(crate) struct PendingTar<'a> {
     files: Vec<PendingFile<'a>>,
-    links: LinkEntries,
+    links: LinkEntries<'a>,
     manifest: Option<serde_json::Value>,
     requires_build: bool,
     pub(crate) end: TarEnd,
@@ -309,13 +309,13 @@ pub(crate) fn write_pending_tar<Side>(
 pub(crate) fn collect_pending_tar_entries<'a>(
     tar_data: &'a [u8],
     limits: TarLimits,
-    ignore_file_pattern: Option<&IgnoreEntryFilter>,
+    ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
 ) -> Result<PendingTar<'a>, TarballError> {
     let budget = TarBudget::new(limits);
     let mut archive = Archive::new(Cursor::new(tar_data));
     archive.set_max_metadata_size(Some(crate::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
-    let mut links = limits.link_entries();
+    let mut links = limits.link_entries(ignore_file_pattern);
     let entries = archive
         .entries_with_seek()
         .map_err(TarballError::ReadTarballEntries)?
@@ -328,13 +328,14 @@ pub(crate) fn collect_pending_tar_entries<'a>(
 
     for entry in entries {
         let entry = entry.map_err(TarballError::ReadTarballEntries)?;
-        if links.record_tar_entry(&entry, ignore_file_pattern)? {
+        if links.record_tar_entry(&entry)? {
             continue;
         }
         budget.announce_file(entry.size())?;
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
         };
+        links.replace_with_file(&meta.cleaned_path);
         let file = PendingFile::borrowed(tar_data, &entry, meta)?;
         triggers.add_file(&file.cleaned_path);
         if file.cleaned_path == "package.json" {
@@ -463,7 +464,7 @@ fn assemble_extract_output(
 }
 
 impl<'a> StreamingExtract<'a> {
-    fn new(store_dir: &'a StoreDir, links: LinkEntries) -> Self {
+    fn new(store_dir: &'a StoreDir, links: LinkEntries<'a>) -> Self {
         StreamingExtract {
             links,
             store_dir,

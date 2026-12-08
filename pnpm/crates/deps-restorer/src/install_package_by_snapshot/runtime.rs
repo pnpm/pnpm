@@ -419,7 +419,7 @@ fn store_projection<'a>(
 /// What the install of `package_key` does with the links in `binary`. The
 /// archive of a tool from its publisher keeps them. A runtime is stored as
 /// earlier pnpm versions stored it.
-pub(super) fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
+pub(crate) fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
     let is_tool =
         matches!(package_key.without_peer().suffix.prefix(), Prefix::Aqua | Prefix::GhRelease);
     let is_archive = matches!(

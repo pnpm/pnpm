@@ -245,3 +245,121 @@ fn a_symbolic_link_in_a_zip_is_stored_as_a_copy_of_its_target() {
         ),
     );
 }
+
+#[test]
+fn a_parent_segment_after_a_link_applies_to_where_the_link_leads() {
+    let archive = tar(&[
+        Entry::File("sdk/versions/tool", b"versioned", 0o755),
+        Entry::File("sdk/versions/v1/libx", b"x", 0o644),
+        Entry::File("sdk/lib/tool", b"unrelated", 0o755),
+        Entry::Symlink("sdk/lib/current", "../versions/v1"),
+        Entry::Symlink("sdk/bin/tool", "../lib/current/../tool"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    let tool = files
+        .iter()
+        .find(|(path, ..)| path == "bin/tool")
+        .unwrap();
+    assert_eq!(tool.1, b"versioned");
+}
+
+#[test]
+fn the_last_entry_at_a_path_wins() {
+    let archive = tar(&[
+        Entry::File("sdk/old", b"old", 0o755),
+        Entry::File("sdk/new", b"new", 0o755),
+        Entry::Symlink("sdk/link-then-file", "old"),
+        Entry::File("sdk/link-then-file", b"file", 0o755),
+        Entry::File("sdk/file-then-link", b"file", 0o755),
+        Entry::Symlink("sdk/file-then-link", "new"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    let content = |name: &str| {
+        files
+            .iter()
+            .find(|(path, ..)| path == name)
+            .map(|(_, data, _)| data.clone())
+            .unwrap()
+    };
+    assert_eq!(content("link-then-file"), b"file");
+    assert_eq!(content("file-then-link"), b"new");
+}
+
+#[test]
+fn a_symbolic_link_with_a_backslash_is_left_out() {
+    let archive = tar(&[
+        Entry::File("sdk/bin/tool", b"tool", 0o755),
+        Entry::Symlink("sdk/bin/windows", r"..\..\outside"),
+        Entry::Symlink("sdk/bin/drive", "C:/outside"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(keys(&files), ["bin/tool"]);
+}
+
+#[test]
+fn a_long_chain_of_directory_links_stops_at_the_nesting_limit() {
+    let mut entries = vec![Entry::File("sdk/d0/file", b"file", 0o644)];
+    let links: Vec<(String, String)> = (1..200)
+        .map(|index| (format!("sdk/d{index}/next"), format!("../d{}", index - 1)))
+        .collect();
+    entries.extend(links.iter().map(|(path, target)| Entry::Symlink(path, target)));
+    let files = extract(&tar(&entries), copying_links()).unwrap();
+    let keys = keys(&files);
+    assert!(keys.contains(&"d1/next/file"));
+    let deepest = keys
+        .iter()
+        .map(|path| path.matches("next").count())
+        .max()
+        .unwrap();
+    assert!((1..=40).contains(&deepest), "{deepest}");
+}
+
+#[test]
+fn links_that_revisit_directories_run_out_of_steps() {
+    let names: Vec<(String, String, String)> = (0..30)
+        .map(|level| {
+            (format!("sdk/d{level}/a"), format!("sdk/d{level}/b"), format!("../d{}", level + 1))
+        })
+        .collect();
+    let mut entries = vec![Entry::File("sdk/d30/keep", b"", 0o644)];
+    for (left, right, target) in &names {
+        entries.push(Entry::Symlink(left, target));
+        entries.push(Entry::Symlink(right, target));
+    }
+    let error = extract(&tar(&entries), copying_links()).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            TarballError::ArchiveLimit(ArchiveLimit::LinkSteps | ArchiveLimit::LinkCopies)
+        ),
+        "{error:?}",
+    );
+}
+
+#[test]
+fn a_link_with_many_segments_is_followed_within_the_step_budget() {
+    let deep = "a/".repeat(1500);
+    let target = format!("{deep}file");
+    let archive = tar(&[
+        Entry::File(&format!("sdk/{target}"), b"deep", 0o644),
+        Entry::Symlink("sdk/alias", &target),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert!(keys(&files).contains(&"alias"));
+}
+
+#[test]
+fn copies_whose_paths_are_ignored_are_left_out() {
+    let archive = tar(&[
+        Entry::File("sdk/lib/v1/keep", b"keep", 0o644),
+        Entry::File("sdk/lib/v1/drop", b"drop", 0o644),
+        Entry::Symlink("sdk/lib/current", "v1"),
+    ]);
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
+    let ignore = |path: &str| path.ends_with("/drop") && path.starts_with("lib/current");
+    let (paths, index, _) =
+        extract_tarball_entries_with_bins(&archive, copying_links(), &store_dir, Some(&ignore))
+            .unwrap();
+    assert_eq!(keys(&files_of(&paths, &index)), ["lib/current/keep", "lib/v1/drop", "lib/v1/keep"]);
+}
