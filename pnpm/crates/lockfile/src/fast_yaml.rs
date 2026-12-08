@@ -33,3 +33,6 @@ pub(crate) fn from_str<Parsed: DeserializeOwned>(text: &str) -> Option<Parsed> {
     let node = parse_node(text)?;
     <Parsed as serde::Deserialize>::deserialize(&node).ok()
 }
+
+#[cfg(test)]
+mod tests;
