@@ -46,6 +46,7 @@ use lockfile_entries::{
     without_verified_rows,
     without_verified_store_hits,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_network::{
@@ -117,7 +118,7 @@ pub(crate) struct PrefetchHttpClient {
 pub(crate) struct TarballDownloadPackage {
     pub id: String,
     pub url: String,
-    pub integrity: Integrity,
+    pub integrity: OwnedCheckableIntegrity,
     pub unpacked_size: Option<usize>,
     pub file_count: Option<usize>,
     pub revision_addressed: bool,
@@ -146,7 +147,7 @@ async fn run_tarball_download<Reporter: self::Reporter>(
             } else {
                 download.fetching.integrity_target.into()
             },
-            integrity: Some(&download.package.integrity),
+            integrity: Some(download.package.integrity.as_checkable()),
             unpacked_size: download.package.unpacked_size,
             file_count: download.package.file_count,
             url: &download.package.url,
@@ -249,8 +250,8 @@ impl TarballPrefetcher {
 
     /// Fire a background download of one resolved tarball. A no-op when
     /// the same archive was already prefetched or when `integrity` doesn't
-    /// parse (the materialization install fetches that package the normal
-    /// way). `unpacked_size` (the frame's
+    /// parse or holds no hash (the materialization install fetches that
+    /// package the normal way). `unpacked_size` (the frame's
     /// `unpackedSize`, when the registry published one) sizes the
     /// decompression buffer and acts as the download's queueing
     /// priority, largest pending archives start first.
@@ -275,9 +276,17 @@ impl TarballPrefetcher {
                 return;
             }
         };
+        let Some(integrity) = OwnedCheckableIntegrity::new(integrity) else {
+            tracing::debug!(
+                target: "pnpm::pnpr",
+                %package_url,
+                "skipping tarball prefetch: the integrity holds no hash",
+            );
+            return;
+        };
         if !self.spawned_downloads.insert(pnpm_tarball::package_mem_cache_key(
             &package_url,
-            Some(&integrity),
+            Some(integrity.integrity()),
             revision_addressed,
         )) {
             return;
@@ -417,7 +426,13 @@ impl TarballPrefetcher {
         let progress_reported = SharedReportedProgressKeys::default();
         let mut downloads = JoinSet::new();
         for entry in missing {
-            let Ok(integrity) = entry.integrity.parse::<Integrity>() else { continue };
+            let Some(integrity) = entry.integrity
+                .parse::<Integrity>()
+                .ok()
+                .and_then(OwnedCheckableIntegrity::new)
+            else {
+                continue;
+            };
             downloads.spawn(run_tarball_download::<Reporter>(self.download(
                 TarballDownloadPackage {
                     id: entry.package_id,

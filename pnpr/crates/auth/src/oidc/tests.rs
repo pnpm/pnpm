@@ -292,6 +292,7 @@ async fn discovers_caches_and_enforces_workload_bindings() {
                 .await
                 .unwrap()
                 .unwrap()
+                .workload
                 .identity
                 .user_id,
             "ci",
@@ -409,7 +410,7 @@ async fn workloads_verify_against_issuers_without_an_authorization_endpoint() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(workload.identity.user_id, "ci");
+    assert_eq!(workload.workload.identity.user_id, "ci");
     let mut login = config(&provider.issuer);
     login.login = Some(OidcLogin {
         scim: false,
@@ -460,7 +461,7 @@ async fn workloads_verify_after_the_signing_key_rotates() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(workload.identity.user_id, "ci");
+    assert_eq!(workload.workload.identity.user_id, "ci");
     assert_eq!(*provider.key_requests.lock().unwrap(), 2);
     task.abort();
 }

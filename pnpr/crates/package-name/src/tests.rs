@@ -18,6 +18,41 @@ fn canonicalizes_each_ecosystem() {
     let stored = CanonicalPackageName::from_stored("acme/app", Ecosystem::Oci);
     assert_eq!(stored.as_str(), "acme/app");
     assert_eq!(stored.ecosystem(), Ecosystem::Oci);
+    let maven =
+        CanonicalPackageName::parse("org.apache.commons/commons-lang3", Ecosystem::Maven).unwrap();
+    assert_eq!(maven.as_str(), "org.apache.commons/commons-lang3");
+    assert_eq!(maven.ecosystem(), Ecosystem::Maven);
+}
+
+#[test]
+fn validates_maven_coordinates() {
+    for valid in [
+        "com.example/my-lib",
+        "org.antlr/ST4",
+        "junit/junit",
+        "org.eclipse.jetty.orbit/javax.servlet",
+        "com.example_1/lib_v2.0",
+    ] {
+        assert!(CanonicalPackageName::parse(valid, Ecosystem::Maven).is_ok(), "{valid}");
+    }
+    for invalid in [
+        "",
+        "com.example",
+        "com.example/",
+        "/my-lib",
+        "com.example/a/b",
+        ".com.example/my-lib",
+        "com..example/my-lib",
+        "com.example./my-lib",
+        "com.example/.hidden",
+        "com.example/lib.",
+        "com.example/a..b",
+        "com.example/lib?x",
+        "com.example/C:lib",
+        &format!("{}/lib", "a".repeat(256)),
+    ] {
+        assert!(CanonicalPackageName::parse(invalid, Ecosystem::Maven).is_err(), "{invalid}");
+    }
 }
 
 #[test]

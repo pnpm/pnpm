@@ -340,7 +340,7 @@ impl<'a> Registry<'a> {
             },
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: Some(super::sources::MAX_WHEEL_BYTES),
-                integrity: &integrity,
+                integrity: integrity.as_checkable(),
                 url: &wheel.url,
                 id: &package_id,
             },

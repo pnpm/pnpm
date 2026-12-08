@@ -6,7 +6,10 @@ use super::{
     compare_package_names,
     compare_versions,
 };
-use crate::cli_args::listed_projects::listed_projects;
+use crate::cli_args::{
+    listed_projects::listed_projects,
+    lockfile_layout::lockfile_layout,
+};
 use miette::IntoDiagnostic;
 use pnpm_config::Config;
 use pnpm_lockfile::{
@@ -14,11 +17,7 @@ use pnpm_lockfile::{
     PackageKey,
 };
 use pnpm_package_is_installable::InstallabilityOptions;
-use pnpm_package_manager::{
-    AllowBuildPolicy,
-    validate_virtual_store_slot_containment,
-    virtual_store_layout_for_lockfile,
-};
+use pnpm_package_manager::AllowBuildPolicy;
 use pnpm_workspace::importer_id_from_root_dir;
 use std::{
     cmp::Ordering,
@@ -249,23 +248,4 @@ fn compare_licensed_dependencies(
                 .cmp(&right.key.to_string())
         })
         .then_with(|| left.belongs_to.cmp(&right.belongs_to))
-}
-
-/// Where each locked package's files live, checked to sit inside the
-/// virtual store.
-pub(super) fn lockfile_layout(
-    config: &Config,
-    lockfile_dir: &Path,
-    lockfile: &Lockfile,
-) -> miette::Result<pnpm_deps_restorer::VirtualStoreLayout> {
-    let allow_build_policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
-    let layout = virtual_store_layout_for_lockfile(
-        config,
-        lockfile,
-        Some(&allow_build_policy),
-        Some(lockfile_dir),
-    );
-    validate_virtual_store_slot_containment(lockfile.snapshots.as_ref(), &layout)
-        .into_diagnostic()?;
-    Ok(layout)
 }

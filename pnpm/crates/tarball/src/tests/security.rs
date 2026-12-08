@@ -7,6 +7,7 @@ use super::{
     ThrottledClient,
     assert_eq,
     build_zip,
+    checkable,
     extract_tarball_entries,
     fast_retry_opts,
     fetch_and_extract_with_retry,
@@ -94,7 +95,7 @@ async fn falls_through_when_cafs_path_is_a_symlink() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -203,7 +204,7 @@ async fn assert_rejected_tar_entry_not_retried(raw_name: &[u8], kind: IntegrityK
     let err = fetch_and_extract_with_retry::<SilentReporter>(
         &ThrottledClient::default(),
         &url,
-        &ArchiveVerification::new(Some(&pin), kind),
+        &ArchiveVerification::new(Some(checkable(&pin)), kind),
         None,
         crate::TarLimits::default(),
         0,
@@ -266,7 +267,7 @@ async fn fetch_does_not_retry_zip_path_traversal() {
             tar_limits: crate::TarLimits::default(),
         },
         package: crate::ZipArchivePackage {
-            integrity: &zip_integrity,
+            integrity: checkable(&zip_integrity),
             url: &url,
             id: "bad-runtime@1.0.0",
             max_bytes: None,

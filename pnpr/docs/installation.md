@@ -58,6 +58,7 @@ docker run -p 127.0.0.1:7677:7677 \
   docker run --rm -it -v pnpr-storage:/pnpr/storage ghcr.io/pnpm/pnpr:<version> add-user alice --storage /pnpr/storage
   ```
 - The server runs as the non-root `pnpr` user.
+- The image includes the [web UI](web-ui.md), served at `/-/ui/`.
 - The example publishes the port on loopback only. pnpr serves plain HTTP, so
   put a [TLS-terminating proxy](tls-and-reverse-proxy.md) in front before
   clients on other machines log in.

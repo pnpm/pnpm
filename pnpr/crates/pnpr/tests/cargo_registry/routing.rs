@@ -386,7 +386,8 @@ async fn an_uncached_upstream_streams_verified_downloads_without_caching() {
 
     let tmp = TempDir::new().unwrap();
     let mut config = cargo_config(tmp.path().to_path_buf(), &upstream.url(), "$all");
-    config.routing.upstreams.get_mut("cratesio").expect("`cratesio` upstream").cache = false;
+    config.routing.upstreams.get_mut("cratesio").expect("`cratesio` upstream").caching.tarballs =
+        false;
     let app = router_with_auth(config, AuthState::in_memory());
 
     for _ in 0..2 {

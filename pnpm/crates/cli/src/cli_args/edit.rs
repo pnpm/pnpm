@@ -8,6 +8,7 @@ use miette::{
     IntoDiagnostic,
     miette,
 };
+use pnpm_fs::de_hardlink_dir;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,
@@ -17,7 +18,6 @@ use pnpm_reporter::Reporter;
 use std::{
     env,
     fs,
-    io,
     path::{
         Path,
         PathBuf,
@@ -388,32 +388,6 @@ fn group_scoped_package_segments(segments: &[&str]) -> miette::Result<Vec<String
         }
     }
     Ok(parts)
-}
-
-fn de_hardlink_dir(dir: &Path) -> io::Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let metadata = fs::symlink_metadata(&path)?;
-        if metadata.file_type().is_dir() {
-            de_hardlink_dir(&path)?;
-        } else if metadata.file_type().is_file() {
-            de_hardlink_file(&path, &metadata)?;
-        }
-    }
-    Ok(())
-}
-
-fn de_hardlink_file(path: &Path, metadata: &fs::Metadata) -> io::Result<()> {
-    if !pnpm_fs::is_hardlinked(path, metadata) {
-        return Ok(());
-    }
-    let permissions = pnpm_fs::copy_permissions(path)?;
-    #[cfg(all(unix, not(target_os = "wasi")))]
-    let permissions = pnpm_fs::CopyPermissions::from_mode(permissions.mode() | 0o200);
-    #[cfg(target_os = "wasi")]
-    let permissions = pnpm_fs::CopyPermissions::from_mode(permissions.mode() | 0o200);
-    pnpm_fs::copy_file_atomic_with_permissions(path, path, &permissions)
 }
 
 fn is_bare_name(name: &str) -> bool {

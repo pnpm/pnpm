@@ -3,13 +3,15 @@
   "private": true,
   "devDependencies": {
     "cargo-deny": "aqua:EmbarkStudios/cargo-deny@0.22.3",
+    "cargo-dylint": "gh-release:trailofbits/dylint@6.4.0",
     "cargo-udeps": "gh-release:est31/cargo-udeps@0.1.61",
-    "cross": "aqua:cross-rs/cross@0.2.5"
+    "cross": "aqua:cross-rs/cross@0.2.5",
+    "dylint-link": "gh-release:trailofbits/dylint@6.4.0"
   },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.27.0",
+      "version": "12.28.0",
       "onFail": "download"
     }
   }

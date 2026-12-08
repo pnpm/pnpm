@@ -209,14 +209,14 @@ fn loaded_target_satisfies(workspace_root: &Path, target_dir: PathBuf) -> bool {
 }
 
 #[test]
-fn a_loaded_project_linking_outside_the_workspace_is_not_trusted() {
+fn a_loaded_project_linking_outside_the_workspace_is_trusted() {
     let (_fixture, workspace_root, outside) = loaded_link_fixture();
     let target_dir = workspace_root.join("packages/pkg");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, &target_dir).unwrap();
     #[cfg(windows)]
     std::os::windows::fs::symlink_dir(&outside, &target_dir).unwrap();
-    assert!(!loaded_target_satisfies(&workspace_root, target_dir));
+    assert!(loaded_target_satisfies(&workspace_root, target_dir));
 }
 
 fn link_file(original: &Path, link: &Path) {
@@ -360,41 +360,42 @@ fn a_yaml_or_json5_target_linking_outside_the_workspace_is_not_read() {
 }
 
 #[test]
-fn a_loaded_project_above_the_workspace_root_is_trusted_unless_linked_elsewhere() {
-    let (fixture, workspace_root, outside) = loaded_link_fixture();
-    let libs_pkg = fixture.path().join("libs/pkg");
-    std::fs::create_dir_all(&libs_pkg).unwrap();
-    let manifest = pnpm_package_manifest::PackageManifest::from_value(
-        libs_pkg.join("package.json"),
-        serde_json::json!({ "name": "pkg", "version": "1.2.3" }),
-    );
-    let manifests_by_dir = ProjectManifestsByDir::from([(libs_pkg.clone(), &manifest)]);
-    let dirs = SpecDirs {
-        workspace_root: &workspace_root,
-        lockfile_dir: &workspace_root,
-        manifests_by_dir: &manifests_by_dir,
-        canonical_paths: Box::leak(Box::default()),
-        registries: Box::leak(Box::default()),
-    };
-    assert!(super::importer_link_satisfies(
-        &dirs,
-        &workspace_root,
-        "pkg",
-        "workspace:*",
-        "../libs/pkg",
-    ));
-    std::fs::remove_dir_all(&libs_pkg).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside, &libs_pkg).unwrap();
-    #[cfg(windows)]
-    std::os::windows::fs::symlink_dir(&outside, &libs_pkg).unwrap();
-    assert!(!super::importer_link_satisfies(
-        &dirs,
-        &workspace_root,
-        "pkg",
-        "workspace:*",
-        "../libs/pkg",
-    ));
+fn a_loaded_project_above_the_workspace_root_is_trusted_even_when_linked_elsewhere() {
+    for linked in [false, true] {
+        let (fixture, workspace_root, outside) = loaded_link_fixture();
+        let libs_pkg = fixture.path().join("libs/pkg");
+        if linked {
+            std::fs::create_dir_all(fixture.path().join("libs")).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&outside, &libs_pkg).unwrap();
+            #[cfg(windows)]
+            std::os::windows::fs::symlink_dir(&outside, &libs_pkg).unwrap();
+        } else {
+            std::fs::create_dir_all(&libs_pkg).unwrap();
+        }
+        let manifest = pnpm_package_manifest::PackageManifest::from_value(
+            libs_pkg.join("package.json"),
+            serde_json::json!({ "name": "pkg", "version": "1.2.3" }),
+        );
+        let manifests_by_dir = ProjectManifestsByDir::from([(libs_pkg, &manifest)]);
+        let dirs = SpecDirs {
+            workspace_root: &workspace_root,
+            lockfile_dir: &workspace_root,
+            manifests_by_dir: &manifests_by_dir,
+            canonical_paths: Box::leak(Box::default()),
+            registries: Box::leak(Box::default()),
+        };
+        assert!(
+            super::importer_link_satisfies(
+                &dirs,
+                &workspace_root,
+                "pkg",
+                "workspace:*",
+                "../libs/pkg",
+            ),
+            "linked: {linked}",
+        );
+    }
 }
 
 #[test]
@@ -595,4 +596,57 @@ fn a_recorded_local_path_is_not_read_as_a_drive() {
         "file:../a:vendor",
         &lockfile_dep,
     ));
+}
+
+#[test]
+fn a_publish_directory_is_trusted_inside_the_workspace_or_its_loaded_project() {
+    for (layout, trusted) in [("real", true), ("linked inside", true), ("linked outside", false)] {
+        let (_fixture, workspace_root, outside) = loaded_link_fixture();
+        let project_dir = workspace_root.join("packages/pkg");
+        std::fs::create_dir_all(&project_dir).unwrap();
+        let publish_dir = project_dir.join("dist");
+        let link_target = match layout {
+            "real" => None,
+            "linked inside" => {
+                let build_dir = workspace_root.join("build/pkg");
+                std::fs::create_dir_all(&build_dir).unwrap();
+                Some(build_dir)
+            }
+            _ => Some(outside),
+        };
+        match link_target {
+            None => std::fs::create_dir(&publish_dir).unwrap(),
+            #[cfg(unix)]
+            Some(target) => std::os::unix::fs::symlink(target, &publish_dir).unwrap(),
+            #[cfg(windows)]
+            Some(target) => std::os::windows::fs::symlink_dir(target, &publish_dir).unwrap(),
+        }
+        let manifest = pnpm_package_manifest::PackageManifest::from_value(
+            project_dir.join("package.json"),
+            serde_json::json!({
+                "name": "pkg",
+                "version": "1.2.3",
+                "publishConfig": { "directory": "dist" },
+            }),
+        );
+        let manifests_by_dir = ProjectManifestsByDir::from([(project_dir, &manifest)]);
+        let dirs = SpecDirs {
+            workspace_root: &workspace_root,
+            lockfile_dir: &workspace_root,
+            manifests_by_dir: &manifests_by_dir,
+            canonical_paths: Box::leak(Box::default()),
+            registries: Box::leak(Box::default()),
+        };
+        assert_eq!(
+            super::importer_link_satisfies(
+                &dirs,
+                &workspace_root,
+                "pkg",
+                "workspace:*",
+                "packages/pkg/dist",
+            ),
+            trusted,
+            "{layout}",
+        );
+    }
 }

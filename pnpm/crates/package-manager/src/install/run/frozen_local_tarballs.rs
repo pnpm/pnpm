@@ -186,7 +186,7 @@ fn local_tarball_changed(
     };
     resolution.integrity
         .as_ref()
-        .filter(|integrity| !integrity.hashes.is_empty())
+        .and_then(pnpm_checkable_integrity::CheckableIntegrity::new)
         .is_none_or(|integrity| {
             pnpm_tarball::verify_local_file_integrity(&path, integrity, kind).is_err()
         })
@@ -234,7 +234,7 @@ fn is_local_file_tarball(resolution: &pnpm_lockfile::LockfileResolution) -> bool
 }
 
 async fn verify_integrity(
-    targets: Vec<(std::path::PathBuf, ssri::Integrity)>,
+    targets: Vec<(std::path::PathBuf, pnpm_checkable_integrity::OwnedCheckableIntegrity)>,
     kind: pnpm_tarball::IntegrityKind,
 ) -> Result<(), InstallError> {
     if targets.is_empty() {
@@ -245,7 +245,7 @@ async fn verify_integrity(
         targets
             .into_par_iter()
             .try_for_each(|(path, integrity)| {
-                pnpm_tarball::verify_local_file_integrity(&path, &integrity, kind)
+                pnpm_tarball::verify_local_file_integrity(&path, integrity.as_checkable(), kind)
             })
     })
     .await

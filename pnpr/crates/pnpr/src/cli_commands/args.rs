@@ -34,6 +34,11 @@ pub struct ServerArgs {
     #[command(flatten)]
     pub osv_options: OsvArgs,
 
+    /// Directory of a built web UI to serve. Overrides the config's
+    /// `ui.dir`.
+    #[arg(long, env = "PNPR_UI_DIR")]
+    pub ui_dir: Option<PathBuf>,
+
     #[command(flatten)]
     pub features: FeatureArgs,
 }
@@ -55,6 +60,9 @@ impl ServerArgs {
         }
         if other.osv_options.osv_db.is_some() {
             self.osv_options.osv_db = other.osv_options.osv_db;
+        }
+        if other.ui_dir.is_some() {
+            self.ui_dir = other.ui_dir;
         }
         if other.features.disable_registry {
             self.features.disable_registry = true;

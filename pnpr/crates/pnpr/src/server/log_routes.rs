@@ -48,8 +48,11 @@ use pnpm_release_record::{
     AcceptancePredicate,
     Envelope,
     PredicateType,
+    PrincipalKind,
+    PublicationPredicate,
     Statement,
     StoredRecord,
+    Workload,
 };
 use pnpm_transparency_log::TilePath;
 use pnpr_package_name::CanonicalPackageName;
@@ -205,7 +208,7 @@ async fn record_evidence(
         Ok(None) => return proof_pending(),
         Err(err) => return err.into_response(),
     };
-    let statements = match registry_statements(state, &logged).await {
+    let statements = match registry_statements(state, &logged, identity).await {
         Ok(Some(statements)) => statements,
         // The record's log entry was read, and the record was not: either
         // its version was removed meanwhile, or a replica has not caught up
@@ -220,16 +223,18 @@ async fn record_evidence(
 }
 
 /// The statements the registry signs about a logged record: that it
-/// accepted the record under its profile. Each is signed when it is read,
-/// from the record the metadata store accepted, with the current statement
-/// key. Ed25519 signatures are deterministic, so the same key signs the same
-/// envelope every time, and a new key re-signs every statement.
+/// accepted the record under its profile, and how the version was published.
+/// Each is signed when it is read, from the record the metadata store
+/// accepted and the publication that introduced it, with the current
+/// statement key. Ed25519 signatures are deterministic, so the same key signs
+/// the same envelope every time, and a new key re-signs every statement.
 /// `None` when the record cannot be read although its log entry was: its
 /// version was removed meanwhile, or the read came from a replica behind
 /// the one the entry came from.
 async fn registry_statements(
     state: &AppState,
     logged: &LoggedRecord,
+    identity: &Identity,
 ) -> pnpr_error::Result<Option<Vec<Envelope>>> {
     let Some(key) = state.inner.config.release_records.statement_signing_key.as_ref() else {
         return Ok(Some(Vec::new()));
@@ -247,9 +252,75 @@ async fn registry_statements(
     }
     let predicate = AcceptancePredicate { interpretation: record.key().profile.clone() };
     let predicate = serde_json::to_value(predicate)?;
-    let statement = Statement::about(&record, PredicateType::Acceptance, predicate)
+    let acceptance = Statement::about(&record, PredicateType::Acceptance, predicate)
         .map_err(|err| invalid(&err))?;
-    Ok(Some(vec![statement.sign(&[key])]))
+    let mut statements = vec![acceptance.sign(&[key])];
+    if let Some(publication) = publication_statement(state, logged, identity, &record, key).await? {
+        statements.push(publication);
+    }
+    Ok(Some(statements))
+}
+
+/// The publication statement the registry signs about a logged record: the
+/// record's introducing publication and how its principal authenticated. A
+/// publication recorded before that evidence existed gets no statement, so
+/// its evidence carries the acceptance alone. `Ok(None)` for the same reason
+/// when the version has no introducing publication.
+async fn publication_statement(
+    state: &AppState,
+    logged: &LoggedRecord,
+    identity: &Identity,
+    record: &StoredRecord,
+    key: &pnpm_transparency_log::NoteSigner,
+) -> pnpr_error::Result<Option<Envelope>> {
+    let database = state.inner.storage.sql_database();
+    let Some(publication) =
+        database.initial_publication(&logged.name, &logged.namespace, &logged.version).await?
+    else {
+        return Ok(None);
+    };
+    // The statement names every member of the introducing publication, so a
+    // caller who may not read one of them gets no publication statement at
+    // all, rather than a statement that names what it may not read.
+    if !super::publications::reads_every_member(state, identity, &publication) {
+        return Ok(None);
+    }
+    let Some(predicate) = publication_predicate(&publication)? else {
+        return Ok(None);
+    };
+    let invalid = |err: &dyn std::fmt::Display| pnpr_error::RegistryError::Internal {
+        reason: format!("the record's publication cannot be stated: {err}"),
+    };
+    let predicate = serde_json::to_value(predicate)?;
+    let statement = Statement::about(record, PredicateType::Publication, predicate)
+        .map_err(|err| invalid(&err))?;
+    Ok(Some(statement.sign(&[key])))
+}
+
+/// The publication predicate of `publication`: how its principal
+/// authenticated, and the publication record's own fields, flattened in.
+/// `Ok(None)` when the publication recorded no evidence, as one recorded
+/// before it existed does not.
+fn publication_predicate(
+    publication: &pnpr_storage::database::Publication,
+) -> pnpr_error::Result<Option<PublicationPredicate>> {
+    let Some(evidence) = &publication.evidence else {
+        return Ok(None);
+    };
+    let Some(principal_kind) = PrincipalKind::from_spelling(&evidence.principal_kind) else {
+        return Ok(None);
+    };
+    let workload: Option<Workload> = evidence.workload
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?;
+    Ok(Some(PublicationPredicate {
+        principal_kind,
+        workload,
+        staged: evidence.staged,
+        approver: evidence.approver.clone(),
+        publication: super::publications::publication_fields(publication),
+    }))
 }
 
 /// A logged release record of a hosted version.

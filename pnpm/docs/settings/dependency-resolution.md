@@ -121,7 +121,7 @@ Rules:
 - Convergence overrides cannot be combined with a parent selector: `"parent>pkg@"` is rejected.
 - A regular override always wins over a convergence override for the same edge.
 
-When a full resolution finds that every declared range also admits a newer version, pnpm warns that the override is stale and names the version to converge on instead.
+When a full resolution finds that every declared range also admits a newer version, pnpm warns that the override is stale and names the version to converge on instead. The check counts the ranges your projects declare in every dependency field and the ranges your dependencies declare in `dependencies`, `optionalDependencies`, and `peerDependencies`.
 
 #### Overriding peer dependencies
 
@@ -251,7 +251,7 @@ Each field replaces one part of what pnpm finds on its own:
 | Field | Meaning |
 | --- | --- |
 | `asset` | The template of the asset's file name. Without it, pnpm picks the asset by its name. |
-| `format` | The archive format: `tar.gz`, `tar.xz`, `zip`, `gz`, or `raw` for a program released on its own. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format. |
+| `format` | The archive format: `tar.gz`, `tar.xz`, `tar.zst`, `zip`, `gz`, or `raw` for a program released on its own. Without it, the asset's extension gives the format. When several assets fit a platform, pnpm takes the one in this format. |
 | `append_ext` | `false` keeps `asset` as written. Otherwise, when `format` is set, pnpm appends it to an asset name that has no archive extension. |
 | `complete_windows_ext` | `false` keeps the names of a Windows asset and its programs as written. Otherwise pnpm appends `.exe` to one that has no extension. |
 | `files` | The tool's commands. Each has a `name`, and a `src` template when its program is not at the top of the archive under that name. Without `files`, the command is the dependency's name, and pnpm downloads each archive to find its program. |
@@ -297,6 +297,8 @@ update:
 Patterns are also supported, so you may ignore any packages from a scope: `@babel/*`.
 
 The ignored packages still update when you name them, as in `pnpm update load-json-file`. They stay unchanged when every selector is negated, as in `pnpm update '!webpack'`.
+
+When [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, a pattern also matches Cargo dependencies, by alias or by crate name. An ignored crate and an ignored Rust toolchain (`rust`) stay unchanged even when you name them, as in `pnpm update crate:serde`. Remove them from `ignoreDeps` to update them.
 
 #### update.changeset
 

@@ -43,7 +43,9 @@ fn license_store_slot_follows_the_lockfile_runtime_pin() {
     };
     config.allow_builds.insert("native".to_owned(), true);
     let slot_dir = |config: &Config, lockfile: &Lockfile| {
-        super::lockfiles::lockfile_layout(config, dir.path(), lockfile).unwrap().slot_dir(&key)
+        crate::cli_args::lockfile_layout::lockfile_layout(config, dir.path(), lockfile)
+            .unwrap()
+            .slot_dir(&key)
     };
     let pinned_18 = pnpm_deps_restorer::VirtualStoreLayout::new(
         &config,

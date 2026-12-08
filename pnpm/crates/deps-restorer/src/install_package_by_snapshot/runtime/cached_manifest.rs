@@ -1,3 +1,4 @@
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::{
     BinaryResolution,
     PackageKey,
@@ -7,6 +8,7 @@ use pnpm_store_dir::{
     StoreIndex,
 };
 use pnpm_tarball::{
+    ArchiveLinks,
     ArchiveStoreContext,
     TarballError,
 };
@@ -25,12 +27,16 @@ use sha2::{
 pub(super) fn upgrade(
     store: &ArchiveStoreContext<'_>,
     key: &PackageKey,
-    binary: &BinaryResolution,
+    (binary, integrity): (&BinaryResolution, CheckableIntegrity<'_>),
     manifest: &[u8],
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
+    // No earlier pnpm stored the links of an archive.
+    if crate::archive_links::archive_links(key, binary) == ArchiveLinks::Copy {
+        return Ok(None);
+    }
     let Some(index) = &store.index else { return Ok(None) };
     let package_id = key.pkg_id();
-    let target = super::binary_manifest_index_key(manifest, binary, &package_id);
+    let target = super::binary_manifest_index_key(manifest, binary, key);
     let row_at = |key: &str| {
         StoreIndex::get_shared(index, key)
             .inspect_err(|error| tracing::debug!(%error, "runtime cache row unavailable"))
@@ -53,7 +59,8 @@ pub(super) fn upgrade(
         {
             return Ok(None);
         }
-        if let Some(paths) = upgrade_row(store, row, (binary, manifest), target.clone())? {
+        if let Some(paths) = upgrade_row(store, row, (binary, integrity, manifest), target.clone())?
+        {
             return Ok(Some(paths));
         }
     }
@@ -99,11 +106,11 @@ fn manifest_without_license(manifest: &[u8]) -> Option<Vec<u8>> {
 fn upgrade_row(
     store: &ArchiveStoreContext<'_>,
     mut row: PackageFilesIndex,
-    (binary, manifest): (&BinaryResolution, &[u8]),
+    (binary, integrity, manifest): (&BinaryResolution, CheckableIntegrity<'_>, &[u8]),
     target: String,
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     let Some(mut files) = verified_files(store, &row)
-        .filter(|files| pnpm_tarball::row_fits_layout(files, &binary.integrity, binary.archive))
+        .filter(|files| pnpm_tarball::row_fits_layout(files, integrity, binary.archive))
     else {
         return Ok(None);
     };

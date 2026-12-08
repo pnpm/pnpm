@@ -419,7 +419,7 @@ impl TarballRouter {
         }
         metadata.resolution = LockfileResolution::Tarball(TarballResolution {
             tarball: routed_url,
-            integrity: Some(integrity.clone()),
+            integrity: Some(integrity.integrity().clone()),
             revision: None,
             git_hosted: None,
             path: None,

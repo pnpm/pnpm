@@ -459,7 +459,8 @@ async fn upstream_endpoint_cache_false_streams_without_caching() {
 
     let tmp = TempDir::new().unwrap();
     let mut config = upstream_endpoint_config(&upstream.url(), tmp.path().to_path_buf(), "alice");
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").cache = false;
+    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").caching.tarballs =
+        false;
     let auth = crate::tokens::seeded_auth(&config, &[("alice", "password"), ("bob", "password")]);
     let token = issue_token(&auth, "alice").await;
     let app = router_with_auth(config, auth);
@@ -1131,7 +1132,8 @@ async fn uncached_upstream_tarball_over_max_tarball_size_is_refused() {
         .await;
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
-    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").cache = false;
+    config.routing.upstreams.get_mut("npmjs").expect("default `npmjs` upstream").caching.tarballs =
+        false;
     config.http.max_tarball_bytes = 4 * 1024;
 
     let refused = router(config)

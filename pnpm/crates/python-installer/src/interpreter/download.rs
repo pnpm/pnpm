@@ -24,6 +24,7 @@ use miette::{
     WrapErr,
     bail,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_config::{
     Config,
     DEFAULT_PYTHON_DOWNLOAD_URL,
@@ -114,7 +115,7 @@ pub(super) struct Build {
     /// on, which pnpm knows before it reads any index.
     triple: String,
     file: String,
-    integrity: ssri::Integrity,
+    integrity: OwnedCheckableIntegrity,
 }
 
 /// Where the interpreter builds are downloaded from: the mirror
@@ -262,13 +263,13 @@ impl Build {
         if !response.status.is_success() {
             bail!("downloading the Python interpreter {url} returned {}", response.status);
         }
-        let mut checker = ssri::IntegrityChecker::new(self.integrity.clone());
+        let mut checker = self.integrity.as_checkable().checker();
         checker.input(&response.body);
         if checker.result().is_err() {
             bail!(
                 "the Python interpreter downloaded from {url} is not the one the release names, \
                  which is the one hashing to {}",
-                self.integrity,
+                self.integrity.integrity(),
             );
         }
         let directory = config.store_dir.tmp();
@@ -365,7 +366,10 @@ fn read_build(item: &ShasumsFileItem, triple: &str, suffix: &str) -> Option<Buil
         tag: tag.to_string(),
         triple: triple.to_string(),
         file: item.file_name.clone(),
-        integrity: item.integrity.parse().ok()?,
+        integrity: item.integrity
+            .parse()
+            .ok()
+            .and_then(OwnedCheckableIntegrity::new)?,
     })
 }
 

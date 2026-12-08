@@ -27,6 +27,7 @@ use pnpm_lockfile::{
 };
 
 use super::{
+    locked_catalog_key,
     reusable_importer_dep,
     synthesize_reused_result,
 };
@@ -967,6 +968,86 @@ fn locked_key_is_current_follows_the_spelling_of_a_built_in_alias() {
     assert!(current("foo@gh:1.0.0", "gh:^1.0.0"));
 }
 
+/// <https://github.com/pnpm/pnpm/issues/18757>
+#[test]
+fn current_pkg_keeps_a_resolved_optional_peer_out_of_the_dependency_maps() {
+    let manifest = optional_peer_manifest("(peer@1.0.0)");
+    assert_eq!(manifest["optionalDependencies"], serde_json::json!({ "opt": "2.0.0" }));
+    assert_eq!(manifest["peerDependencies"], serde_json::json!({ "peer": "^1.0.0" }));
+}
+
+#[test]
+fn current_pkg_keeps_a_resolved_optional_peer_of_a_hashed_suffix_out_of_the_dependency_maps() {
+    let suffix = pnpm_lockfile::PeerBindings::Explicit(vec!["peer@1.0.0".to_string()])
+        .to_suffix(3)
+        .expect("hashed suffix");
+    let manifest = optional_peer_manifest(&suffix);
+    assert_eq!(manifest["optionalDependencies"], serde_json::json!({ "opt": "2.0.0" }));
+}
+
+/// Without recovered providers, nothing shows the child is a peer, so it stays.
+#[test]
+fn current_pkg_keeps_an_optional_child_of_an_unrecoverable_hashed_suffix() {
+    let manifest = optional_peer_manifest("(0123456789abcdef0123456789abcdef)");
+    assert_eq!(
+        manifest["optionalDependencies"],
+        serde_json::json!({ "opt": "2.0.0", "peer": "1.0.0" }),
+    );
+}
+
+/// `pkg@1.0.0{peer_suffix}`, declaring the optional peer `peer`, whose
+/// snapshot records `peer` and its own `opt` under `optionalDependencies`.
+fn optional_peer_manifest(peer_suffix: &str) -> serde_json::Value {
+    let key: PkgNameVerPeer = format!("pkg@1.0.0{peer_suffix}").parse().expect("parse key");
+    let mut metadata = registry_metadata();
+    metadata.peer_dependencies = Some(HashMap::from([("peer".to_string(), "^1.0.0".to_string())]));
+    metadata.peer_dependencies_meta = Some(HashMap::from([(
+        "peer".to_string(),
+        pnpm_lockfile::PeerDependencyMeta { optional: true },
+    )]));
+    let snapshot: pnpm_lockfile::SnapshotEntry = serde_json::from_value(serde_json::json!({
+        "optionalDependencies": { "opt": "2.0.0", "peer": "1.0.0" },
+    }))
+    .expect("parse snapshot");
+    let mut lockfile = empty_lockfile();
+    lockfile.packages = Some(HashMap::from([(key.without_peer(), metadata)]));
+    lockfile.snapshots = Some(HashMap::from([(key.clone(), snapshot)]));
+
+    let current_pkg =
+        super::current_pkg_from_lockfile(&lockfile, &key, &registry_context(default_registry()))
+            .expect("packages entry exists");
+
+    (*current_pkg.manifest.expect("manifest is synthesized")).clone()
+}
+
+/// A child under the provider's own name is not the peer the package takes
+/// under an alias, even though the suffix names the same provider.
+#[test]
+fn current_pkg_keeps_an_optional_child_that_shares_an_aliased_peers_provider() {
+    let key: PkgNameVerPeer = "pkg@1.0.0(real@1.0.0)".parse().expect("parse key");
+    let mut metadata = registry_metadata();
+    metadata.peer_dependencies =
+        Some(HashMap::from([("peer-alias".to_string(), "npm:real@^1.0.0".to_string())]));
+    metadata.peer_dependencies_meta = Some(HashMap::from([(
+        "peer-alias".to_string(),
+        pnpm_lockfile::PeerDependencyMeta { optional: true },
+    )]));
+    let snapshot: pnpm_lockfile::SnapshotEntry = serde_json::from_value(serde_json::json!({
+        "optionalDependencies": { "peer-alias": "real@1.0.0", "real": "1.0.0" },
+    }))
+    .expect("parse snapshot");
+    let mut lockfile = empty_lockfile();
+    lockfile.packages = Some(HashMap::from([(key.without_peer(), metadata)]));
+    lockfile.snapshots = Some(HashMap::from([(key.clone(), snapshot)]));
+
+    let current_pkg =
+        super::current_pkg_from_lockfile(&lockfile, &key, &registry_context(default_registry()))
+            .expect("packages entry exists");
+
+    let manifest = current_pkg.manifest.expect("manifest is synthesized");
+    assert_eq!(manifest["optionalDependencies"], serde_json::json!({ "real": "1.0.0" }));
+}
+
 #[test]
 fn attach_snapshot_dependencies_converts_dep_refs_to_manifest_specifiers() {
     let mut manifest = serde_json::json!({ "name": "pkg", "version": "1.0.0" });
@@ -984,7 +1065,7 @@ fn attach_snapshot_dependencies_converts_dep_refs_to_manifest_specifiers() {
     }))
     .expect("parse snapshot");
 
-    super::attach_snapshot_dependencies(&mut manifest, Some(&snapshot));
+    super::attach_snapshot_dependencies(&mut manifest, Some(&snapshot), |_| false);
 
     assert_eq!(
         manifest,
@@ -1057,4 +1138,78 @@ fn directory_entry_seeds_children_only_for_an_unchanged_specifier() {
         Some("fixture@file:../fixture".parse().unwrap()),
     );
     assert_eq!(reusable_importer_dep(&lockfile, ".", "fixture", "workspace:^2", &registries), None);
+}
+
+fn catalog_lockfile(specifier: &str, version: &str) -> Lockfile {
+    let mut lockfile = single_dep_lockfile("react", "catalog:", "18.2.0");
+    lockfile.catalogs = Some(
+        [(
+            "default".to_string(),
+            [(
+                "react".to_string(),
+                pnpm_lockfile::ResolvedCatalogEntry {
+                    specifier: specifier.to_string(),
+                    version: version.to_string(),
+                },
+            )]
+            .into(),
+        )]
+        .into(),
+    );
+    lockfile
+}
+
+#[test]
+fn catalog_key_is_the_snapshot_version_of_an_unchanged_range() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("default", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key.map(|key| key.to_string()).as_deref(), Some("react@18.2.0"));
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_range_changed() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("default", "react"),
+        "^18.3.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_snapshot_version_is_outside_its_range() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^17.0.0", "18.2.0"),
+        ("default", "react"),
+        "^17.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_when_the_lockfile_lacks_the_package() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.3.0"),
+        ("default", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
+}
+
+#[test]
+fn catalog_key_is_absent_for_another_catalog() {
+    let key = locked_catalog_key(
+        &catalog_lockfile("^18.0.0", "18.2.0"),
+        ("legacy", "react"),
+        "^18.0.0",
+        &registry_context(default_registry()),
+    );
+    assert_eq!(key, None);
 }

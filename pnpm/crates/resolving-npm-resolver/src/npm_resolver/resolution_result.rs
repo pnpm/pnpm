@@ -201,12 +201,16 @@ pub(super) fn cached_manifest(
 ///
 /// A registry predating subresource integrity publishes only the legacy
 /// `dist.shasum` hex digest, which pins the bytes just as well, so it is
-/// promoted to its `sha1-` SRI form. `None` when the version pins
-/// nothing at all.
+/// promoted to its `sha1-` SRI form. An `integrity` holding no hash, which
+/// is what an empty string parses into, pins nothing and counts as absent.
+/// `None` when the version pins nothing at all.
 pub fn dist_integrity(
     dist: &PackageDistribution,
 ) -> Result<Option<Integrity>, InvalidTarballIntegrityError> {
-    if let Some(integrity) = &dist.integrity {
+    if let Some(integrity) = dist.integrity
+        .as_ref()
+        .filter(|integrity| !integrity.hashes.is_empty())
+    {
         return Ok(Some(integrity.clone()));
     }
     let Some(shasum) = dist.shasum

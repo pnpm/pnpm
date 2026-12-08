@@ -97,6 +97,19 @@ use package_search::{
     serve_search,
 };
 
+mod release_age;
+use release_age::{
+    PublishTime,
+    ReleaseAgeFilter,
+    ensure_packument_version_allowed,
+    ensure_upstream_version_allowed,
+    filter_source_packument,
+    may_hold_back,
+    needs_publish_time,
+    record_dist_tags,
+    upstream_policy,
+};
+
 mod osv_filtering;
 use osv_filtering::{
     ensure_osv_allowed,
@@ -152,9 +165,11 @@ mod split_packuments;
 use package_responses::{
     DistBlock,
     PackumentDists,
+    PublishTimes,
     TarballDist,
     declared_tarball_integrity,
     expected_tarball_dist,
+    expected_timed_tarball_dist,
     packument_bytes_response,
     packument_response,
     tarball_integrity_error,
@@ -239,6 +254,7 @@ use health::shutdown_signal;
 mod keyed_semaphores;
 mod local_registry;
 mod managed_state;
+mod maven;
 mod metrics;
 mod notes;
 mod oci;
@@ -282,6 +298,7 @@ use self::{
         Action,
         AuthedCaller,
         AuthorizationDecision,
+        Credential,
         Ownership,
         allows_with_ownership,
         authenticate,
@@ -296,6 +313,7 @@ use self::{
     ecosystem::{
         addressed_registry,
         caller_scoped,
+        caller_scoped_record,
         registry_endpoint,
     },
     package_mutation::{
@@ -681,10 +699,56 @@ impl<'de> Deserialize<'de> for JsonObject {
 /// HTTP cache that ignored `Vary` could hand one caller's data to another.
 /// Apply this to every response branch so intermediaries cannot cache errors
 /// either.
-fn private_no_cache(mut response: Response) -> Response {
+fn private_no_cache(response: Response) -> Response {
+    private_no_cache_with(response, CacheSignal::NoStore)
+}
+
+/// [`private_no_cache`], additionally keeping an existing `immutable` signal
+/// beside the gating. Used for release records: an accepted record never
+/// changes at its address, and a client's own disk cache must be able to
+/// tell it apart from one that may still gain facts derived from the
+/// archive later.
+fn private_no_cache_keep_immutable(response: Response) -> Response {
+    private_no_cache_with(response, CacheSignal::NoStoreImmutable)
+}
+
+/// The cache-control a caller-gated response gets.
+#[derive(Clone, Copy)]
+enum CacheSignal {
+    NoStore,
+    NoStoreImmutable,
+}
+
+fn has_immutable_directive(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(header::CACHE_CONTROL)
+        .map(axum::http::HeaderValue::to_str)
+        .and_then(Result::ok)
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .any(|d| d.eq_ignore_ascii_case("immutable"))
+        })
+}
+
+fn private_no_cache_with(mut response: Response, signal: CacheSignal) -> Response {
     use axum::http::HeaderValue;
     let headers = response.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
+    let cache_control = match signal {
+        CacheSignal::NoStore => "private, no-store",
+        CacheSignal::NoStoreImmutable if has_immutable_directive(headers) => {
+            "private, no-store, immutable"
+        }
+        CacheSignal::NoStoreImmutable => "private, no-store",
+    };
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache_control));
+    merge_authorization_vary(headers);
+    response
+}
+
+fn merge_authorization_vary(headers: &mut axum::http::HeaderMap) {
+    use axum::http::HeaderValue;
     if let Some(existing) = headers.get(header::VARY) {
         if let Ok(existing_str) = existing.to_str()
             && !existing_str.contains("Authorization")
@@ -697,7 +761,6 @@ fn private_no_cache(mut response: Response) -> Response {
     } else {
         headers.insert(header::VARY, HeaderValue::from_static("Authorization"));
     }
-    response
 }
 
 /// The npm hosted storage view for `namespace`, or the default npm slice when

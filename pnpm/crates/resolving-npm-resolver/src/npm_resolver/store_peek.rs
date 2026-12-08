@@ -214,7 +214,7 @@ async fn fetch_cached_manifest(
     store_index: &SharedReadonlyStoreIndex,
     current_pkg: &CurrentPkg,
 ) -> Option<serde_json::Value> {
-    let integrity = current_pkg.resolution.checkable_integrity()?;
+    let integrity = current_pkg.resolution.checkable_integrity()?.integrity();
     let key = store_index_key(&integrity.to_string(), current_pkg.id.as_str());
     let index = Arc::clone(store_index);
     let entry =

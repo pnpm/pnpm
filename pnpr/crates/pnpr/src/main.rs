@@ -179,6 +179,9 @@ fn without_env_values(mut serve: ServerArgs, matches: Option<&ArgMatches>) -> Se
     if from_env("osv_db") {
         serve.osv_options.osv_db = None;
     }
+    if from_env("ui_dir") {
+        serve.ui_dir = None;
+    }
     serve
 }
 
@@ -215,6 +218,9 @@ fn apply_server_overrides(config: &mut Config, server: &ServerArgs) {
     }
     if let Some(osv_db) = server.osv_options.osv_db.clone() {
         config.osv.path = Some(osv_db);
+    }
+    if let Some(ui_dir) = server.ui_dir.clone() {
+        config.http.ui.dir = Some(ui_dir);
     }
 }
 

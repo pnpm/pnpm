@@ -136,7 +136,8 @@ fn revision_download(
         package: crate::tarball_prefetch::TarballDownloadPackage {
             id: "revision-pkg@1.0.0".to_string(),
             url: package_url,
-            integrity,
+            integrity: pnpm_checkable_integrity::OwnedCheckableIntegrity::new(integrity)
+                .expect("the integrity holds a hash"),
             unpacked_size: None,
             file_count: None,
             revision_addressed: true,
@@ -278,4 +279,32 @@ fn without_verified_rows_drops_the_entries_the_verification_holds() {
     let unfiltered =
         without_verified_rows(None, vec![pending("@foo/other@1.0.0", "sha512-d29ybGQ=")]);
     assert_eq!(unfiltered.len(), 1, "no verification leaves every entry to the fetch");
+}
+
+#[tokio::test]
+async fn prefetch_skips_an_integrity_that_holds_no_hash() {
+    let store = tempdir().unwrap();
+    let mut config = pnpm_config::Config::new();
+    config.store_dir = StoreDir::new(store.path());
+    let config = config.leak();
+    let prefetcher = super::TarballPrefetcher::new(
+        config,
+        &Arc::new(ThrottledClient::default()),
+        &Arc::new(MemCache::new()),
+        None,
+        "",
+        None,
+    )
+    .await;
+
+    prefetcher.prefetch(
+        "foo@1.0.0".to_string(),
+        "https://registry.example/foo/-/foo-1.0.0.tgz".to_string(),
+        "",
+        None,
+        None,
+        false,
+    );
+
+    assert!(prefetcher.spawned_downloads.is_empty());
 }

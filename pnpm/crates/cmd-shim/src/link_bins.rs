@@ -407,6 +407,9 @@ where
     if chosen.is_empty() {
         return Ok(false);
     }
+    // Library callers can link bins without going through the CLI entry point.
+    #[cfg(unix)]
+    let _ = pnpm_fs::file_mode::current_umask();
     let chosen_count = chosen.len();
 
     let bin_dir = Sys::create_dir_all_reporting(bins_dir)

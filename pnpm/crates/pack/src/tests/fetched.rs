@@ -112,12 +112,12 @@ fn checks_the_registry_declared_integrity() {
             .unwrap();
 
     let mut opts = fetched(dir.path(), &bytes);
-    opts.expected_integrity = Some(&matching);
+    opts.expected_integrity = pnpm_checkable_integrity::CheckableIntegrity::new(&matching);
     pack_fetched_tarball::<Host>(&opts).unwrap();
 
     let mismatch_dir = tempdir().unwrap();
     let mut opts = fetched(mismatch_dir.path(), &bytes);
-    opts.expected_integrity = Some(&mismatched);
+    opts.expected_integrity = pnpm_checkable_integrity::CheckableIntegrity::new(&mismatched);
     let error = pack_fetched_tarball::<Host>(&opts).unwrap_err();
     assert!(
         matches!(error, PackError::FetchedIntegrityMismatch { .. }),
@@ -198,7 +198,7 @@ fn accepts_a_sha1_declared_integrity() {
         .chain(&bytes)
         .result();
     let mut opts = fetched(dir.path(), &bytes);
-    opts.expected_integrity = Some(&sha1);
+    opts.expected_integrity = pnpm_checkable_integrity::CheckableIntegrity::new(&sha1);
 
     pack_fetched_tarball::<Host>(&opts)
         .expect("a registry entry declaring only SHA-1 still verifies");

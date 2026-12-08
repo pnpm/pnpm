@@ -3,6 +3,7 @@ use super::{
     cached_check,
 };
 use pnpm_lockfile::{
+    DirectEdge,
     PackageKey,
     PackageMetadata,
     ProjectSnapshot,
@@ -157,25 +158,23 @@ pub(super) fn push_child_edges<'lock>(
     }
 }
 /// Iterate an importer's resolvable direct-dep edges as
-/// `(snapshot key, edge is optional)` pairs. `dependencies` and
-/// `devDependencies` are non-optional edges; `link:` entries resolve
-/// to sibling importers, which are walk roots already, and are
-/// dropped.
+/// `(snapshot key, edge is optional)` pairs, by
+/// [`ProjectSnapshot::direct_edges`]. `link:` entries resolve to sibling
+/// importers, which are walk roots already, and are dropped.
 pub(super) fn importer_edges(
     importer: &ProjectSnapshot,
 ) -> impl Iterator<Item = (PackageKey, bool)> + '_ {
-    let required = importer.dependencies
-        .iter()
-        .chain(importer.dev_dependencies.iter())
-        .flatten()
-        .filter_map(|(name, spec)| spec.version.resolved_key(name))
-        .map(|key| (key, false));
-    let optional = importer.optional_dependencies
-        .iter()
-        .flatten()
-        .filter_map(|(name, spec)| spec.version.resolved_key(name))
-        .map(|key| (key, true));
-    required.chain(optional)
+    importer
+        .direct_edges()
+        .filter_map(|(name, spec, edge)| {
+            let optional = match edge {
+                DirectEdge::Required => false,
+                DirectEdge::Optional => true,
+            };
+            spec.version
+                .resolved_key(name)
+                .map(|key| (key, optional))
+        })
 }
 /// Iterate a snapshot's resolvable dep edges as
 /// `(snapshot key, edge is optional)` pairs.

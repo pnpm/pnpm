@@ -22,6 +22,10 @@ use pnpm_catalogs_resolver::{
     resolve_from_catalog,
 };
 use pnpm_catalogs_types::Catalogs;
+use pnpm_checkable_integrity::{
+    CheckableIntegrity,
+    OwnedCheckableIntegrity,
+};
 use pnpm_config_parse_overrides::VersionOverride;
 use pnpm_local_spec::is_tarball_filename;
 use pnpm_lockfile::{
@@ -32,7 +36,6 @@ use pnpm_lockfile::{
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_local_resolver::local_tarball_path;
 use pnpm_workspace::importer_id_from_root_dir;
-use ssri::Integrity;
 use std::{
     borrow::Cow,
     collections::HashSet,
@@ -73,7 +76,7 @@ impl FrozenLocalTarballCheck<'_> {
 
 pub(crate) fn frozen_local_tarballs_to_verify(
     check: &FrozenLocalTarballCheck<'_>,
-) -> Vec<(PathBuf, ssri::Integrity)> {
+) -> Vec<(PathBuf, OwnedCheckableIntegrity)> {
     let mut verified = HashSet::new();
     let mut targets = Vec::new();
     for key in check.package_keys() {
@@ -87,14 +90,12 @@ pub(crate) fn frozen_local_tarballs_to_verify(
         let Some(recorded_path) = local_tarball_file(resolution, check.workspace_root) else {
             continue;
         };
-        let Some(integrity) = resolution.integrity
-            .as_ref()
-            .filter(|value| !value.hashes.is_empty())
+        let Some(integrity) = resolution.integrity.as_ref().and_then(CheckableIntegrity::new)
         else {
             continue;
         };
-        if verified.insert((recorded_path.clone(), integrity.to_string())) {
-            targets.push((recorded_path, integrity.clone()));
+        if verified.insert((recorded_path.clone(), integrity.integrity().to_string())) {
+            targets.push((recorded_path, integrity.into_owned()));
         }
     }
     targets
@@ -393,10 +394,7 @@ fn local_tarball_requires_install(
     {
         return true;
     }
-    let Some(integrity) = resolution.integrity
-        .as_ref()
-        .filter(|value| !value.hashes.is_empty())
-    else {
+    let Some(integrity) = resolution.integrity.as_ref().and_then(CheckableIntegrity::new) else {
         return true;
     };
     !file_matches_integrity(&recorded_path, integrity, lockfile.integrity_target().into())
@@ -444,7 +442,7 @@ fn recorded_tarball<'l>(
 
 fn file_matches_integrity(
     path: &Path,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
     kind: pnpm_tarball::IntegrityKind,
 ) -> bool {
     pnpm_tarball::verify_local_file_integrity(path, integrity, kind).is_ok()

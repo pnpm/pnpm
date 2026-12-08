@@ -12,7 +12,9 @@
 //! [`release_records`]).
 //!
 //! The document is a function of the stored packument alone, never of the
-//! time it is served, so it changes only when the package does.
+//! time it is served, so it changes only when the package does. An
+//! upstream's `minimumReleaseAge` filters the packument before this document
+//! is built from it.
 
 pub(super) use release_records::{
     accepted_record_response,

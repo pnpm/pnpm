@@ -485,7 +485,7 @@ async fn per_upstream_packument_ttl_overrides_global_ttl_in_cache_control() {
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
     config.http.packument_ttl = Duration::from_mins(1);
-    config.routing.upstreams.get_mut("npmjs").unwrap().packument_ttl =
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl =
         Some(Duration::from_mins(15));
     let app = router(config);
 

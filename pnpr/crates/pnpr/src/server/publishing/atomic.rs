@@ -19,6 +19,7 @@ use super::{
 };
 use crate::server::{
     AppState,
+    Credential,
     Identity,
 };
 use axum::{
@@ -35,6 +36,7 @@ use pnpr_storage::{
         BatchDocument,
         Generation,
         PublicationCommit,
+        PublicationEvidence,
         PublicationRequest,
         PublishNotes,
     },
@@ -73,10 +75,11 @@ impl From<PublicationCommit> for PublishReceipt {
 }
 
 /// The idempotency claim of a publish request: who sent it, the request it
-/// is a retry of when it is one, and the publication's `name`. `None` for a
-/// caller with no stable principal.
+/// is a retry of when it is one, the publication's `name`, and how the
+/// principal authenticated. `None` for a caller with no stable principal.
 pub(in super::super) fn publication_request(
     identity: &Identity,
+    credential: Option<&Credential>,
     body: &Value,
     key: Option<&str>,
     name: Option<&str>,
@@ -88,7 +91,70 @@ pub(in super::super) fn publication_request(
         .map(str::to_string)
         .unwrap_or_else(|| format!("request:{request_digest}"));
     let name = name.map(str::to_string);
-    Some(PublicationRequest { principal, idempotency_key, request_digest, name })
+    let evidence = credential_evidence(credential, Staging::NotStaged);
+    Some(PublicationRequest { principal, idempotency_key, request_digest, name, evidence })
+}
+
+/// Whether a published version was staged before it was released, and the
+/// principal that approved it.
+enum Staging {
+    NotStaged,
+    ApprovedBy(String),
+}
+
+/// The evidence a credential records with a publication: how the principal
+/// authenticated, the workload for an OIDC one, and the staging.
+fn credential_evidence(
+    credential: Option<&Credential>,
+    staging: Staging,
+) -> Option<PublicationEvidence> {
+    credential.and_then(|credential| {
+        let workload = match credential {
+            Credential::Workload(workload) => Some(serde_json::to_string(workload).ok()?),
+            Credential::Session | Credential::Token => None,
+        };
+        let (staged, approver) = match staging {
+            Staging::NotStaged => (false, None),
+            Staging::ApprovedBy(approver) => (true, Some(approver)),
+        };
+        Some(PublicationEvidence {
+            principal_kind: credential
+                .principal_kind()
+                .as_str()
+                .to_owned(),
+            workload,
+            staged,
+            approver,
+        })
+    })
+}
+
+/// The idempotency claim of an approval of a staged publish: the staged
+/// record's id is the key, and the approval records the approver and that the
+/// version was staged. The principal is the approver, whose credential made
+/// the commit; the stager stays recorded on the staged record.
+pub(in super::super) fn staged_approval_request(
+    approver: &Identity,
+    credential: Option<&Credential>,
+    body: &Value,
+    stage_id: &str,
+    name: &CanonicalPackageName,
+) -> Option<PublicationRequest> {
+    let principal = approver.user_id()?.to_string();
+    let request_digest = request_digest(body, Some(name.as_str()));
+    let evidence = credential_evidence(credential, Staging::ApprovedBy(principal.clone()));
+    let Some(evidence) = evidence else {
+        // An approval always has an authenticated approver, so this is only
+        // reached without a stable principal, which `principal` above refused.
+        return None;
+    };
+    Some(PublicationRequest {
+        principal,
+        idempotency_key: format!("stage:{stage_id}"),
+        request_digest,
+        name: None,
+        evidence: Some(evidence),
+    })
 }
 
 /// The longest publication name, in bytes: the longest npm package name.

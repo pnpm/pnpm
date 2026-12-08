@@ -306,6 +306,7 @@ fn query_published_names(
     let table = match ecosystem {
         Ecosystem::Npm => "npm_versions",
         Ecosystem::Cargo => "cargo_versions",
+        Ecosystem::Maven => "maven_versions",
         Ecosystem::Pypi => "pypi_files",
         Ecosystem::Oci => "oci_manifests",
     };

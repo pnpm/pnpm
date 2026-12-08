@@ -1,5 +1,4 @@
 use super::{
-    Archive,
     Manifest,
     parse_signed,
 };
@@ -40,11 +39,8 @@ fn request(profile: Profile, components: &[&str], targets: &[&str]) -> Toolchain
     }
 }
 
-fn archive(url: &str, hash: &str) -> Archive {
-    Archive {
-        url: url.to_string(),
-        integrity: Integrity::from_hex(hash, Algorithm::Sha256).unwrap(),
-    }
+fn archive(url: &str, hash: &str) -> (String, Integrity) {
+    (url.to_string(), Integrity::from_hex(hash, Algorithm::Sha256).unwrap())
 }
 
 #[test]
@@ -100,7 +96,10 @@ fn selects_the_profile_components_the_release_publishes() {
         .unwrap();
     // 1.8.0 published no rustfmt or clippy, which the profile does without.
     assert_eq!(
-        archives,
+        archives
+            .iter()
+            .map(|archive| (archive.url.clone(), archive.integrity.integrity().clone()))
+            .collect::<Vec<_>>(),
         [
             archive(
                 "https://static.rust-lang.org/dist/2016-04-12/rustc-1.8.0-x86_64-unknown-linux-gnu.tar.gz",

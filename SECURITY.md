@@ -62,6 +62,13 @@ In particular:
   untrusted repository can influence what pnpm executes — in that starting
   position, code execution is already available to the attacker by design.
 
+  `--ignore-scripts` is not a trust boundary either. It stops the lifecycle
+  scripts that install and publish run on the machine that runs pnpm. It does
+  not make an untrusted repository safe to install or publish. Whatever the
+  repository puts in a published package, including install scripts, reaches
+  every machine that installs it. Those scripts run there unless the
+  consumer's settings block them.
+
 - **The workspace's extent is defined by `pnpm-workspace.yaml` and may reach
   outside the repository checkout.** `packages:` patterns may be
   parent-relative (`../shared`), and pnpm treats the directories they name as
@@ -77,13 +84,15 @@ In particular:
 
 - **Some restrictions are hardening, not boundaries.** Environment variable
   expansion in repository-controlled configuration is suppressed for request
-  destinations (`registry`, `proxy`, `pnprServer`) and for auth values. That
-  narrows silent credential exfiltration — the case that survives
+  destinations (`registry`, `proxy`, `pnprServer`), `userAgent`, and auth
+  values. That narrows silent credential exfiltration — the case that survives
   `--ignore-scripts`, and the case where a one-line config diff draws less
-  review than a new `postinstall` script would. It is deliberately not a
-  general-purpose sandbox, and a setting outside its coverage is not a
-  vulnerability on that basis alone. What matters is what the gap grants an
-  attacker beyond what the repository could already do without it.
+  review than a new `postinstall` script would. It covers only those settings.
+  It does not make everything that survives `--ignore-scripts` a
+  vulnerability. It is deliberately not a general-purpose sandbox, and a
+  setting outside its coverage is not a vulnerability on that basis alone.
+  What matters is what the gap grants an attacker beyond what the repository
+  could already do without it.
 
   In particular, static settings in repository `.npmrc` or `pnpm-workspace.yaml`
   that configure network transport or TLS verification (such as `strict-ssl=false`,
@@ -108,6 +117,9 @@ The following are examples of reports we consider **out of scope**:
 - Repository-level configuration files (`.npmrc`, `pnpm-workspace.yaml`) setting
   static transport or TLS options (such as `strict-ssl=false` or custom registry
   URLs) without environment variable expansion.
+- Changes to a package's own `package.json`, or to files it points at, that
+  alter what `pnpm pack` or `pnpm publish` produces, such as `files`,
+  `publishConfig.directory`, or a symlink that setting resolves through.
 
 If you believe a report falls outside these assumptions — for example, a way to
 bypass a trust boundary that pnpm *does* enforce — include the exact

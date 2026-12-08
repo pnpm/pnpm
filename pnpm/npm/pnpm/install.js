@@ -4,8 +4,9 @@
 // reason ./pnpm gives. npm's Windows shims still target the extensionless path
 // after the `bin` rewrite, so postinstall asks npm to regenerate them against
 // `pnpm.exe`. Installs that block lifecycle scripts keep the placeholders,
-// which reach pnpm through Node.js wherever a shell runs them. Corepack runs no
-// lifecycle scripts and enters through `bin/pnpm.mjs`.
+// which reach pnpm through Node.js wherever a shell runs them, and the `.cmd`
+// placeholders beside them do the same on Windows. Corepack runs no lifecycle
+// scripts and enters through `bin/pnpm.mjs`.
 import console from 'node:console'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'

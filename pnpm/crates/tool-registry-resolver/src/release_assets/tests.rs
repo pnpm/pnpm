@@ -160,6 +160,53 @@ fn a_windows_msvc_build_is_preferred_over_a_gnu_build() {
 }
 
 #[test]
+fn a_zstd_tar_archive_is_chosen_when_it_is_the_only_one() {
+    let release = release("v1", &["tool-linux-amd64.tar.zst", "tool-linux-amd64.tar.zst.sha256"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    let found = release_assets(&release, [(linux_amd64, None)], tool("tool", "tool"));
+    let [Ok((_, asset, format))] = found.as_slice() else { panic!("{found:?}") };
+    assert_eq!((asset.name.as_str(), *format), ("tool-linux-amd64.tar.zst", Format::TarZst));
+}
+
+/// Each pair would otherwise be ambiguous, or prefer the musl build in
+/// zstd to the glibc build pnpm resolved to before.
+#[test]
+fn a_zstd_tar_archive_is_chosen_only_when_no_other_format_fits() {
+    for other in [
+        "tool-linux-amd64.tar.gz",
+        "tool-linux-amd64.zip",
+        "tool-linux-amd64",
+        "tool-x86_64-unknown-linux-gnu.tar.gz",
+    ] {
+        let release = release("v1", &[other, "tool-x86_64-unknown-linux-musl.tar.zst"]);
+        let found = chosen(&release, tool("tool", "tool"));
+        dbg!(&found);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].1, other);
+    }
+}
+
+/// The other tool's archive fits the platform too, but is not named after
+/// the command.
+#[test]
+fn a_zstd_tar_archive_named_after_the_command_is_chosen_over_another_tool() {
+    let release = release("v1", &["first-linux-amd64.tar.gz", "second-linux-amd64.tar.zst"]);
+    let found = chosen(&release, tool("tools", "second"));
+    dbg!(&found);
+    assert_eq!(found, pairs(&[("linux-amd64", "second-linux-amd64.tar.zst")]));
+}
+
+#[test]
+fn a_declared_zstd_format_takes_the_zstd_tar_archive() {
+    let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.tar.zst"]);
+    let linux_amd64 = all_targets().next().unwrap();
+    let declared =
+        release_assets(&release, [(linux_amd64, Some(Format::TarZst))], tool("tool", "tool"));
+    let [Ok((_, asset, _))] = declared.as_slice() else { panic!("{declared:?}") };
+    assert_eq!(asset.name, "tool-linux-amd64.tar.zst");
+}
+
+#[test]
 fn several_equally_good_assets_are_an_error_that_lists_them() {
     let release = release("v1", &["tool-linux-amd64.tar.gz", "tool-linux-amd64.zip"]);
     let linux_amd64 = all_targets().next().unwrap();

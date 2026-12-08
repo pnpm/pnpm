@@ -153,8 +153,13 @@ impl Registry<'_> {
             tar_limits: pnpm_tarball::TarLimits::new(self.config.max_tarball_unpacked_size),
         };
         if sdist.is_zip() {
-            return self.fetch_source_zip::<Reporter>(sdist, fetching, &integrity, &package_id)
-                .await;
+            return self.fetch_source_zip::<Reporter>(
+                sdist,
+                fetching,
+                integrity.as_checkable(),
+                &package_id,
+            )
+            .await;
         }
         // A tar archive of a source distribution holds one directory
         // named after the release, which the extractor strips the way it
@@ -163,7 +168,7 @@ impl Registry<'_> {
             fetching,
             package: pnpm_tarball::TarballPackage {
                 integrity_kind: pnpm_tarball::IntegrityKind::Resource,
-                integrity: Some(&integrity),
+                integrity: Some(integrity.as_checkable()),
                 unpacked_size: None,
                 file_count: None,
                 url: &sdist.url,
@@ -186,7 +191,7 @@ impl Registry<'_> {
         &self,
         sdist: &LockedSdist,
         fetching: pnpm_tarball::ArchiveFetchOptions<'_>,
-        integrity: &ssri::Integrity,
+        integrity: pnpm_checkable_integrity::CheckableIntegrity<'_>,
         package_id: &str,
     ) -> Result<pnpm_fs::CasPaths> {
         IngestZipArchiveToStore {

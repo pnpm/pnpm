@@ -202,7 +202,7 @@ fn rewrite_links(directory: &Path, source: &Path, target: &Path) -> io::Result<(
         let replacement = target.join(relative);
         #[cfg(windows)]
         let is_directory = {
-            use std::os::windows::fs::FileTypeExt;
+            use walkdir::os::windows::FileTypeExt;
             entry.file_type().is_symlink_dir()
         };
         #[cfg(not(windows))]

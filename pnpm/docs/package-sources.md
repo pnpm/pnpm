@@ -106,6 +106,8 @@ A tool can only be a development dependency:
 * `pnpm add` writes it to `devDependencies` without `-D`, and fails with `--save-prod`, `--save-optional`, or `--save-peer`.
 * A tool listed in `dependencies`, `optionalDependencies`, or `peerDependencies` fails the install. So does one in the manifest of a dependency.
 
+An install fails when the tool has no download for the platform pnpm runs on. To skip the tool on such a platform, set [`dependenciesMeta.<alias>.optional`](./package_json.md#dependenciesmetaoptional) to `true`.
+
 `pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
@@ -115,7 +117,9 @@ A tool can only be a development dependency:
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
 
-pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
+pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, `.tar.zst`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason. A `.tar.zst` archive may use a zstd window of up to 128 MiB, the most that `zstd --long=27` uses. The [WebAssembly distribution](./webcontainers.md) does not install `.tar.zst` archives.
+
+A link in a tool's archive is installed as a copy of the file or directory it points to. pnpm leaves out a link that points outside the archive, points to nothing in it, or loops. An archive whose links reach more files than it has files and links fails to install.
 
 ### Tools from GitHub releases
 
@@ -141,6 +145,7 @@ pnpm picks the asset of each platform by its file name:
 * The name has to say the system (`linux`, `darwin`, `apple`, `macos`, `windows`, or `msvc`) and the architecture (`x86_64`, `amd64`, `x64`, `aarch64`, or `arm64`). A macOS build named `universal` or `all` serves both architectures.
 * Checksums, signatures, installers, and source archives are skipped.
 * If several assets fit one platform, pnpm prefers those whose names start with the tool's name followed by the platform or a version. A repository that releases several tools, such as `cargo-dylint-<platform>.tar.gz` and `dylint-link-<platform>.tar.gz`, can then be installed once per tool, under each tool's name.
+* pnpm takes a `.tar.zst` asset for a platform only when no asset in another format fits it, unless [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) sets `format: tar.zst`.
 * Of the assets left for a platform on Linux, pnpm prefers a `musl` build to a `gnu` one, since a musl build runs on any C library.
 * If several assets fit one platform equally well, pnpm leaves that platform out of the lockfile. If it is the platform pnpm runs on, the install fails and lists the assets.
 

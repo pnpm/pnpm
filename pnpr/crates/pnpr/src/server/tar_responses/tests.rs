@@ -72,8 +72,16 @@ async fn decode_and_derive(
         cached: None,
         runtime: tokio::runtime::Handle::current(),
     };
-    let derived =
-        super::DerivedFrom { check: expected.parse().ok(), hash: true, copy: None, stale, limit };
+    let derived = super::DerivedFrom {
+        check: expected
+            .parse::<ssri::Integrity>()
+            .ok()
+            .and_then(pnpm_checkable_integrity::OwnedCheckableIntegrity::new),
+        hash: true,
+        copy: None,
+        stale,
+        limit,
+    };
     let decodes = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
     let body =
         super::gunzip_body(axum::body::Body::from(tgz), derived, decodes, move |integrity, _| {

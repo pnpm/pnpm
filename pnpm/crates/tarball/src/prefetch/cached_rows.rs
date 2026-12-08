@@ -12,8 +12,8 @@ use super::{
     StoreDir,
     TarballError,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
-use ssri::Integrity;
 use std::collections::BTreeMap;
 
 /// Files reconstructed from a store-index row, plus the bundled
@@ -234,15 +234,16 @@ fn read_row(index: &SharedReadonlyStoreIndex, cache_key: &str) -> Option<Package
 pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>(
     index: Option<SharedReadonlyStoreIndex>,
     store_dir: &StoreDir,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
     package_id: &str,
     verify_store_integrity: bool,
     verified_files_cache: SharedVerifiedFilesCache,
     store_projection: ArchiveStoreProjection<'_>,
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
-    let Some((legacy_key, expected)) =
-        store_projection.legacy_synthesized_store_row(&integrity.to_string(), package_id)
-    else {
+    let Some((legacy_key, expected)) = store_projection.legacy_synthesized_store_row(
+        &integrity.integrity().to_string(),
+        package_id,
+    ) else {
         return Ok(None);
     };
     let Some(cached) = load_cached_cas_paths::<Reporter>(
@@ -272,9 +273,9 @@ pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>
         return Ok(None);
     }
     let (files, integrity, archive) =
-        (Arc::clone(&cached.files), integrity.clone(), expected.archive);
+        (Arc::clone(&cached.files), integrity.into_owned(), expected.archive);
     let fits = tokio::task::spawn_blocking(move || {
-        crate::download::row_fits_layout(&files, &integrity, archive)
+        crate::download::row_fits_layout(&files, integrity.as_checkable(), archive)
     })
     .await
     .unwrap_or(false);

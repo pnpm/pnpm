@@ -7,7 +7,7 @@ pnpr exposes a set of always-on endpoints (health, user accounts, and tokens)
 plus four surfaces:
 
 - **Registry surface** - npm-compatible package, publish, staged-publish, and
-  team endpoints, plus the [Cargo, Python, and image](ecosystems.md) protocols.
+  team endpoints, plus the [Cargo, Python, Maven, and image](ecosystems.md) protocols.
   Served for the [stored registries](configuration.md#registries-and-defaultregistry);
   `--disable-registry` turns it off for one process. On a resolver-only server
   these routes aren't mounted at all. They answer `404`, not `403`.
@@ -25,7 +25,7 @@ for the config keys and [CLI reference](cli.md) for the command-line overrides.
 The npm tables below show paths relative to the npm base, `/npm/`. Each is
 equally available under an `/npm/~<name>/` prefix. The always-available
 endpoints, the `/-/pnpr/v0/` protocol endpoints, and the image `/v2/` API sit
-on the server root. Cargo, Python, and image endpoints are documented on their
+on the server root. Cargo, Python, Maven, and image endpoints are documented on their
 own pages.
 
 ## npm error responses
@@ -358,6 +358,10 @@ When OSV checks are enabled, vulnerable versions are removed from packuments
 and dist-tags. Version manifests and tarballs for vulnerable versions are
 denied.
 
+An upstream with [`minimumReleaseAge`](configuration.md#minimum-release-age)
+removes its too-young versions the same way, and moves the dist-tags that
+pointed to them.
+
 The `/{name}@{version}+r{revision}` route answers
 [registry revisions](https://pnpm.io/registry-revisions). Each revision's
 `dist.integrity` is the SHA-512 of the uncompressed tar, on every registry,
@@ -486,8 +490,9 @@ Revision `0` is the original artifact, also of a version without registry
 revisions. Hosted records accepted at publish time are served with
 `Cache-Control: public, max-age=31536000, immutable`. Synthesized records
 can gain archive facts, and their URLs can later name an upstream version or
-tag. A package closed to anonymous
-callers gets `Cache-Control: private, no-store` for its records.
+tag. A package closed to anonymous callers gets
+`Cache-Control: private, no-store` for its records. An accepted record of
+such a package gets `Cache-Control: private, no-store, immutable`.
 An existing dist-tag or upstream version ending in `+r<N>` returns its npm
 version document.
 `/{name}/{version}` keeps serving the selected revision in npm's format.
@@ -530,10 +535,16 @@ record is:
 `record` is the digest of the record's bytes, `index` is its entry's place in
 the log, and `proof` is its inclusion proof against the checkpoint. `statements` holds, with
 [`releaseRecords.statementSigningKey`](configuration.md#releaserecords), the
-registry's acceptance statement: an in-toto Statement in a DSSE envelope, with
-predicate type `https://pnpm.io/pnpr/acceptance/v1`, saying the registry
-accepted the record under its profile. pnpr signs it from the accepted record
-on every read, so a new key signs every statement again. `sigstore` holds the
+registry's statements: an acceptance statement, an in-toto Statement in a
+DSSE envelope with predicate type `https://pnpm.io/pnpr/acceptance/v1`,
+saying the registry accepted the record under its profile, and a publication
+statement with predicate type `https://pnpm.io/pnpr/publication/v1`, saying
+how the version was published: the introducing publication, the principal
+kind, the workload for an OIDC publish, and the approver of a staged version.
+pnpr signs them from the accepted record and the introducing publication on
+every read, so a new key signs every statement again. A publication recorded
+before this evidence existed gets no publication statement, and neither does a
+caller who may not read every package of that publication. `sigstore` holds the
 provenance bundle published with the version, if any. A record whose entry is not in the log yet makes the read wait
 for a few seconds; after that it answers `503` with `Retry-After`. The evidence
 changes with every newer checkpoint, so it is served with

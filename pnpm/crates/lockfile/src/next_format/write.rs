@@ -211,7 +211,7 @@ fn same_as_written(original: &ProjectSnapshot, restored: Option<&ProjectSnapshot
 fn as_written(importer: &ProjectSnapshot) -> ProjectSnapshot {
     ProjectSnapshot {
         specifiers: None,
-        dependencies_meta: importer.injected_dependencies_meta(importer.dependencies_meta.as_ref()),
+        dependencies_meta: importer.recorded_dependencies_meta(importer.dependencies_meta.as_ref()),
         ..importer.clone()
     }
 }

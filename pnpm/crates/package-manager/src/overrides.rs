@@ -20,15 +20,18 @@ pub(crate) use selectors::{
     parse_declared_range,
 };
 
+mod converge;
 mod dependency_matcher;
 mod dependency_rewriter;
 mod meta_only_peers;
 mod selectors;
 
-use node_semver::{
-    Range,
-    Version,
+use converge::{
+    ConvergeOverride,
+    GroupWalk,
+    ManifestOwner,
 };
+use node_semver::Version;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config_parse_overrides::{
     PackageSelector,
@@ -82,17 +85,6 @@ pub struct VersionsOverrider {
     /// Workspace catalogs used to dereference `catalog:` dependency
     /// specifiers when matching range-scoped overrides.
     catalogs: Catalogs,
-}
-
-/// A convergence override's replacement value, with the exact version
-/// pre-parsed once at construction time. `version` is `None` when the
-/// value isn't a parseable semver version (only reachable for
-/// hand-built [`VersionOverride`] entries, [`pnpm_config_parse_overrides::parse_overrides`]
-/// rejects such values); the override then never rewrites an edge,
-/// matching how an unsatisfiable version behaves.
-struct ConvergeOverride {
-    new_bare_specifier: String,
-    version: Option<Version>,
 }
 
 /// `VersionOverride` augmented with pre-compiled glob matchers, pre-parsed
@@ -194,18 +186,6 @@ impl VersionsOverrider {
             && self.converge.is_empty()
     }
 
-    /// Snapshot of every declared range recorded so far for packages
-    /// governed by a convergence override. Read by the staleness check
-    /// after a full resolution has streamed every manifest through
-    /// this hook.
-    #[must_use]
-    pub fn converge_declared_ranges(&self) -> HashMap<String, HashSet<String>> {
-        self.converge_declared_ranges
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-
     /// Snapshot of the raw selectors of every explicit override that
     /// rewrote at least one edge so far. Complete only after a full
     /// resolution has streamed every manifest through this hook.
@@ -228,22 +208,27 @@ impl VersionsOverrider {
         self.apply_to_value(manifest.value_mut(), manifest_dir);
     }
 
-    /// Apply the override set to a manifest JSON value in place.
+    /// Apply the override set to an importer's manifest JSON value in place.
     pub fn apply_to_value(&self, manifest: &mut Value, manifest_dir: Option<&Path>) {
+        self.walk(manifest, manifest_dir, ManifestOwner::Importer);
+    }
+
+    fn walk(&self, manifest: &mut Value, manifest_dir: Option<&Path>, owner: ManifestOwner) {
         let applicable_parent_scoped = self.applicable_parent_scoped(manifest);
 
         for group in
             [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Dev].iter().copied()
         {
-            self.override_group(manifest, group, &applicable_parent_scoped, manifest_dir);
+            let walk = GroupWalk { group, owner };
+            self.override_group(manifest, walk, &applicable_parent_scoped, manifest_dir);
         }
         self.override_peer_group(manifest, &applicable_parent_scoped, manifest_dir);
         self.remove_meta_only_peers(manifest, &applicable_parent_scoped);
     }
 
-    /// Apply overrides to the resolver's shared manifest value,
-    /// cloning only when at least one configured override can rewrite
-    /// the manifest.
+    /// Apply overrides to the shared manifest value of a dependency the
+    /// resolver reads, cloning only when at least one configured override
+    /// can rewrite the manifest.
     #[must_use]
     pub fn apply_to_arc(&self, manifest: Arc<Value>, manifest_dir: Option<&Path>) -> Arc<Value> {
         if self.is_empty() {
@@ -252,14 +237,13 @@ impl VersionsOverrider {
         if !self.has_applicable_override(&manifest) {
             // Nothing rewrites, so the shared value is returned as-is,
             // but the declared ranges of converge-governed edges must
-            // still reach the staleness collector (`apply_to_value`
-            // records them as a side effect of its walk, which is
-            // skipped here).
+            // still reach the staleness collector (the walk records them
+            // as a side effect, and it is skipped here).
             self.record_converge_declared_ranges(&manifest);
             return manifest;
         }
         let mut cloned = (*manifest).clone();
-        self.apply_to_value(&mut cloned, manifest_dir);
+        self.walk(&mut cloned, manifest_dir, ManifestOwner::Dependency);
         Arc::new(cloned)
     }
 
@@ -299,46 +283,14 @@ impl VersionsOverrider {
             })
     }
 
-    /// Record the declared ranges of every converge-governed edge in
-    /// `value`, without rewriting anything. Same claimed-edge exclusion
-    /// as the rewrite walk: an edge an explicit override picks up is
-    /// never governed by the convergence override, so its range does
-    /// not participate in the staleness verdict.
-    fn record_converge_declared_ranges(&self, value: &Value) {
-        if self.converge.is_empty() {
-            return;
-        }
-        let applicable_parent_scoped = self.applicable_parent_scoped(value);
-        for group in [
-            DependencyGroup::Prod,
-            DependencyGroup::Optional,
-            DependencyGroup::Dev,
-            DependencyGroup::Peer,
-        ] {
-            let key: &'static str = group.into();
-            let Some(map) = value.get(key).and_then(Value::as_object) else {
-                continue;
-            };
-            for (name, spec) in map {
-                let Some(spec) = spec.as_str() else { continue };
-                if self
-                    .choose_override(Some(group), &applicable_parent_scoped, name, spec)
-                    .is_none()
-                {
-                    self.try_record_converge_range(name, spec);
-                }
-            }
-        }
-    }
-
     fn override_group(
         &self,
         value: &mut Value,
-        group: DependencyGroup,
+        walk: GroupWalk,
         applicable_parent_scoped: &[&ResolvedOverride],
         manifest_dir: Option<&Path>,
     ) {
-        let key: &'static str = group.into();
+        let key: &'static str = walk.group.into();
         let Some(map) = value.get_mut(key).and_then(Value::as_object_mut) else {
             return;
         };
@@ -355,12 +307,12 @@ impl VersionsOverrider {
         for (name, spec) in entries {
             if self.override_group_entry(
                 map,
-                group,
+                walk,
                 applicable_parent_scoped,
                 manifest_dir,
                 &name,
                 &spec,
-            ) && group == DependencyGroup::Optional
+            ) && walk.group == DependencyGroup::Optional
             {
                 removed_optionals.push(name);
             }
@@ -374,15 +326,21 @@ impl VersionsOverrider {
     fn override_group_entry(
         &self,
         map: &mut serde_json::Map<String, Value>,
-        group: DependencyGroup,
+        walk: GroupWalk,
         applicable_parent_scoped: &[&ResolvedOverride],
         manifest_dir: Option<&Path>,
         name: &str,
         spec: &str,
     ) -> bool {
-        let Some(chosen) = self.choose_override(Some(group), applicable_parent_scoped, name, spec)
+        let Some(chosen) =
+            self.choose_override(Some(walk.group), applicable_parent_scoped, name, spec)
         else {
-            if let Some(new_spec) = self.converge_dep(name, spec) {
+            let new_spec = if walk.records_converge_ranges() {
+                self.converge_dep(name, spec)
+            } else {
+                self.converged_spec(name, spec)
+            };
+            if let Some(new_spec) = new_spec {
                 map.insert(name.to_string(), Value::String(new_spec));
             }
             return false;
@@ -477,8 +435,7 @@ impl VersionsOverrider {
             }
             return Some(chosen.render(Some(pkg_dir)));
         }
-        self.converge_applies(dep_name, dep_spec)
-            .then(|| self.converge[dep_name].new_bare_specifier.clone())
+        self.converged_spec(dep_name, dep_spec)
     }
 
     /// An [`OverriddenDependencyMatcher`] bound to `manifest`, so the
@@ -498,47 +455,6 @@ impl VersionsOverrider {
         if !applied.contains(&chosen.inner.selector) {
             applied.insert(chosen.inner.selector.clone());
         }
-    }
-
-    /// Consult the convergence override for an edge no explicit
-    /// override claimed: record the declared range for the staleness
-    /// check, then return the exact version when it satisfies the
-    /// declared range, incompatible edges keep their own resolution.
-    fn converge_dep(&self, dep_name: &str, dep_spec: &str) -> Option<String> {
-        let range = self.try_record_converge_range(dep_name, dep_spec)?;
-        let entry = &self.converge[dep_name];
-        let version = entry.version.as_ref()?;
-        range.satisfies(version).then(|| entry.new_bare_specifier.clone())
-    }
-
-    /// Rewrite-only variant of [`Self::converge_dep`] for
-    /// [`Self::has_applicable_override`]'s clone gate: same verdict,
-    /// no collector side effect.
-    fn converge_applies(&self, dep_name: &str, dep_spec: &str) -> bool {
-        self.converge
-            .get(dep_name)
-            .is_some_and(|entry| {
-                entry.version
-                    .as_ref()
-                    .is_some_and(|version| {
-                        parse_declared_range(dep_spec).is_some_and(|range| range.satisfies(version))
-                    })
-            })
-    }
-
-    /// When `dep_name` is converge-governed and `dep_spec` is a plain
-    /// semver range, record the range into the staleness collector and
-    /// return it parsed. `None` skips the edge entirely.
-    fn try_record_converge_range(&self, dep_name: &str, dep_spec: &str) -> Option<Range> {
-        self.converge.get(dep_name)?;
-        let range = parse_declared_range(dep_spec)?;
-        self.converge_declared_ranges
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry(dep_name.to_string())
-            .or_default()
-            .insert(dep_spec.to_string());
-        Some(range)
     }
 }
 

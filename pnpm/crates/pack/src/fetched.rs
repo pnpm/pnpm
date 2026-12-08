@@ -16,6 +16,7 @@ use super::{
     sort_paths_en_locale,
 };
 use flate2::read::GzDecoder;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use std::io::{
     Read,
@@ -29,7 +30,7 @@ pub struct FetchedPackOptions<'a> {
     /// How errors name the archive: its URL, spec, or file path.
     pub source: &'a str,
     /// The integrity the registry declares for the bytes, when known.
-    pub expected_integrity: Option<&'a ssri::Integrity>,
+    pub expected_integrity: Option<CheckableIntegrity<'a>>,
     /// Directory a relative `out` / `destination` (and the default output
     /// directory) resolves against: the CLI's working directory.
     pub base_dir: &'a Path,
@@ -92,10 +93,10 @@ fn verify_declared_integrity(opts: &FetchedPackOptions<'_>) -> Result<(), PackEr
         .algorithm(expected.pick_algorithm())
         .chain(opts.bytes)
         .result();
-    if expected.matches(&actual).is_none() {
+    if expected.matched_by(&actual).is_none() {
         return Err(PackError::FetchedIntegrityMismatch {
             source: opts.source.to_string(),
-            expected: expected.to_string(),
+            expected: expected.integrity().to_string(),
             actual: actual.to_string(),
         });
     }

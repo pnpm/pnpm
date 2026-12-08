@@ -6,6 +6,7 @@ use super::{
     TarballError,
     ThrottledClient,
     assert_eq,
+    checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     gzip_bytes,
@@ -72,7 +73,7 @@ async fn fetch(
         &ThrottledClient::default(),
         url,
         &crate::archive_integrity::ArchiveVerification::new(
-            integrity,
+            integrity.map(checkable),
             crate::IntegrityKind::Resource,
         ),
         unpacked_size,

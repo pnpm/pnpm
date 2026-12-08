@@ -17,7 +17,6 @@ use purge::{
 
 use super::{
     Config,
-    HashSet,
     Host,
     InstallError,
     Lockfile,
@@ -26,6 +25,7 @@ use super::{
     PackageManifest,
     PathBuf,
     Reporter,
+    StateInvalidation,
     WorkspaceState,
     modules_layout_consistent_with,
     tree_may_move,
@@ -44,8 +44,16 @@ pub(super) struct PrepareModulesStateInputs<'a, 'install> {
     pub(crate) verification:
         crate::install::state_options::LockfileVerificationInputs<'a, 'install>,
     pub(crate) write: crate::install::state_options::LockfileWritePolicy,
+    pub(super) mode: PrepareRunMode,
+}
+
+/// What the run does to the tree and its records.
+#[derive(Clone, Copy)]
+pub(super) struct PrepareRunMode {
     pub(super) resolve_only: bool,
     pub(super) installs_only: bool,
+    /// Whether the run writes `.pnpm-workspace-state-v1.json`.
+    pub(super) records_workspace_state: bool,
 }
 
 pub(super) struct PreparedModulesState<'install> {
@@ -55,10 +63,10 @@ pub(super) struct PreparedModulesState<'install> {
     pub(super) lockfile_verification_override:
         Option<super::LockfileVerificationOverride<'install>>,
     pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
-    /// See [`ApplyPriorState::proven_importer_ids`].
+    /// See [`ApplyPriorState::workspace_state`].
     ///
-    /// [`ApplyPriorState::proven_importer_ids`]: crate::install::state_options::ApplyPriorState::proven_importer_ids
-    pub(super) proven_importer_ids: Option<HashSet<String>>,
+    /// [`ApplyPriorState::workspace_state`]: crate::install::state_options::ApplyPriorState::workspace_state
+    pub(super) workspace_state: Option<Box<WorkspaceState>>,
 }
 
 pub(super) fn prior_hoisted_dependencies(
@@ -79,17 +87,16 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
     inputs: PrepareModulesStateInputs<'_, 'install>,
 ) -> Result<Option<PreparedModulesState<'install>>, InstallError> {
     let old_modules =
-        read_old_modules(inputs.resolve_only, inputs.repeat.frozen, inputs.tree.config)?;
+        read_old_modules(inputs.mode.resolve_only, inputs.repeat.frozen, inputs.tree.config)?;
     let modules_manifest = old_modules.as_ref();
     let previous_modules_metadata = read_previous_modules_metadata(
-        inputs.resolve_only,
+        inputs.mode.resolve_only,
         inputs.repeat.filtered,
         inputs.tree.config,
     )?;
     let drifted = modules_layout_drifted(modules_manifest, &inputs);
-    let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
-
     let recorded_state = load_recorded_workspace_state(&inputs);
+    let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
     let recorded = recorded_workspace(
         recorded_state.as_ref(),
         modules_manifest.is_some() || inputs.lockfiles.current.is_some(),
@@ -118,13 +125,8 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
         is_inconsistent,
         lockfile_verification_override: inputs.verification.override_check,
         prior_changes: recorded.changes(inputs.tree.config),
-        proven_importer_ids: recorded_state.and_then(proven_importer_ids_of),
+        workspace_state: recorded_state.map(Box::new),
     }))
-}
-
-fn proven_importer_ids_of(state: WorkspaceState) -> Option<HashSet<String>> {
-    let validation = state.validation?;
-    Some(validation.manifests.into_keys().collect())
 }
 
 /// The workspace state, read once for the recorded `supportedArchitectures`
@@ -153,14 +155,15 @@ fn prepare_modules_layout<Reporter: self::Reporter>(
     modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
     is_inconsistent: bool,
 ) -> Result<bool, InstallError> {
-    let is_inconsistent = if !inputs.resolve_only && is_inconsistent {
+    let is_inconsistent = if !inputs.mode.resolve_only && is_inconsistent {
         purge_inconsistent_modules_dir::<Reporter>(&InconsistentModulesDir {
             config: inputs.tree.config,
             workspace_root: inputs.tree.workspace_root,
             modules_manifest,
             node_linker: inputs.tree.node_linker,
-            installs_only: inputs.installs_only,
+            installs_only: inputs.mode.installs_only,
             filtered_install: inputs.repeat.filtered,
+            invalidation: state_invalidation(inputs),
         })?
     } else {
         is_inconsistent
@@ -168,12 +171,13 @@ fn prepare_modules_layout<Reporter: self::Reporter>(
 
     prune_excluded_direct_deps(&ExcludedGroupPrune {
         eligibility: crate::install::state_options::PruneEligibility {
-            resolve_only: inputs.resolve_only,
+            resolve_only: inputs.mode.resolve_only,
             is_inconsistent,
             filtered_install: inputs.repeat.filtered,
         },
 
         tree: inputs.tree,
+        invalidation: state_invalidation(inputs),
         modules_manifest,
         current_lockfile: inputs.lockfiles.current,
         requested_importer_ids: inputs.lockfiles.importer_ids,
@@ -377,4 +381,12 @@ fn load_recorded_workspace_state(
 ) -> Option<pnpm_workspace_state::WorkspaceState> {
     let modules_dir = inputs.tree.config.workspace_state_modules_dir(inputs.tree.workspace_root);
     load_workspace_state_in_modules(&modules_dir).ok().flatten()
+}
+
+fn state_invalidation<'a>(inputs: &PrepareModulesStateInputs<'a, '_>) -> StateInvalidation<'a> {
+    StateInvalidation {
+        workspace_root: inputs.tree.workspace_root,
+        config: inputs.tree.config,
+        enabled: !inputs.mode.resolve_only && inputs.mode.records_workspace_state,
+    }
 }

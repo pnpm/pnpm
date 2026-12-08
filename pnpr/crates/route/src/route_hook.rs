@@ -90,30 +90,15 @@ impl UpstreamRouteHook for RouteHook {
     }
 
     fn request_headers(&self, url: &str, package: Option<&str>) -> reqwest::header::HeaderMap {
-        let local_package = self.context.local_package(url);
-        let package = local_package.as_deref().or(package);
-        match self.context.classify(&self.identity, url, package) {
-            RouteClass::Public => reqwest::header::HeaderMap::new(),
-            RouteClass::Hosted { policy_id } => {
-                self.record(PrivateAccessDescriptor::Hosted { policy_id });
-                // Hosted packages are served by pnpr itself; no upstream
-                // credential is involved.
-                reqwest::header::HeaderMap::new()
-            }
-            RouteClass::Proxied { alias, credential_digest } => {
-                let upstream = self.context.aliases
-                    .iter()
-                    .find(|candidate| candidate.name == alias);
-                // Package-qualified only when the upstream's rules explicitly
-                // refine this name, so replay re-checks the refinement.
-                let package = self.context.alias_package_qualifier(&alias, package);
-                self.record(PrivateAccessDescriptor::Alias { alias, credential_digest, package });
-                upstream
-                    .filter(|_| !self.context.is_own_url(url))
-                    .map(|candidate| candidate.headers.clone())
-                    .unwrap_or_default()
+        let candidates = candidate_packages(&self.context, url, package);
+        let mut out = reqwest::header::HeaderMap::new();
+        for candidate in &candidates {
+            let headers = self.request_headers_for_candidate(url, candidate.as_deref());
+            if out.is_empty() && !headers.is_empty() {
+                out = headers;
             }
         }
+        out
     }
 
     fn allows_fetch(&self, url: &str) -> bool {
@@ -126,10 +111,69 @@ impl UpstreamRouteHook for RouteHook {
     }
 
     fn metadata_scope(&self, url: &str, package: Option<&str>) -> MetadataCacheScope {
-        let local_package = self.context.local_package(url);
-        let package = local_package.as_deref().or(package);
-        // Read-only classification; this must not record into the
-        // footprint (`authorize` already does, at the real fetch point).
+        let candidates = candidate_packages(&self.context, url, package);
+        let mut private_ids = Vec::new();
+        for candidate in &candidates {
+            if let MetadataCacheScope::Private { descriptor_id } =
+                self.candidate_metadata_scope(url, candidate.as_deref())
+                && !private_ids.contains(&descriptor_id)
+            {
+                private_ids.push(descriptor_id);
+            }
+        }
+        match private_ids.len() {
+            0 => MetadataCacheScope::Public,
+            1 => MetadataCacheScope::Private { descriptor_id: private_ids.remove(0) },
+            _ => {
+                private_ids.sort();
+                MetadataCacheScope::Private {
+                    descriptor_id: super::footprint::combined_digest_id(&private_ids, &self.secret),
+                }
+            }
+        }
+    }
+}
+
+fn candidate_packages(
+    context: &RouteContext,
+    url: &str,
+    package: Option<&str>,
+) -> Vec<Option<String>> {
+    let local = context.local_package_candidates(url);
+    if local.is_empty() {
+        vec![package.map(str::to_owned)]
+    } else {
+        local.into_iter().map(Some).collect()
+    }
+}
+
+impl RouteHook {
+    fn request_headers_for_candidate(
+        &self,
+        url: &str,
+        package: Option<&str>,
+    ) -> reqwest::header::HeaderMap {
+        match self.context.classify(&self.identity, url, package) {
+            RouteClass::Public => reqwest::header::HeaderMap::new(),
+            RouteClass::Hosted { policy_id } => {
+                self.record(PrivateAccessDescriptor::Hosted { policy_id });
+                reqwest::header::HeaderMap::new()
+            }
+            RouteClass::Proxied { alias, credential_digest } => {
+                let upstream = self.context.aliases
+                    .iter()
+                    .find(|candidate| candidate.name == alias);
+                let package = self.context.alias_package_qualifier(&alias, package);
+                self.record(PrivateAccessDescriptor::Alias { alias, credential_digest, package });
+                upstream
+                    .filter(|_| !self.context.is_own_url(url))
+                    .map(|candidate| candidate.headers.clone())
+                    .unwrap_or_default()
+            }
+        }
+    }
+
+    fn candidate_metadata_scope(&self, url: &str, package: Option<&str>) -> MetadataCacheScope {
         match self.context.classify(&self.identity, url, package) {
             RouteClass::Public => {
                 if self.context.is_denied_own_package(&self.identity, url, package) {

@@ -111,7 +111,7 @@ fn the_build_installed_is_the_newest_one_the_project_accepts() {
     assert_eq!(accepted.version().to_string(), "3.13.15");
     assert_eq!(accepted.file, files[2]);
     assert_eq!(accepted.tag, "20260901");
-    assert_eq!(accepted.integrity.to_string(), sums(&files)[2].integrity);
+    assert_eq!(accepted.integrity.integrity().to_string(), sums(&files)[2].integrity);
     assert_eq!(
         releases
             .best(None, Some(&VersionRequest::asking_for(&[3, 12])))

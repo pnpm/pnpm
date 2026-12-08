@@ -10,6 +10,7 @@ use crate::{
     ToolchainRequest,
     channel::parse_date,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_config::{
     Config,
     DEFAULT_RUST_DIST_SERVER,
@@ -24,10 +25,7 @@ use pnpm_network::{
     ThrottledClient,
 };
 use serde::Deserialize;
-use ssri::{
-    Algorithm,
-    Integrity,
-};
+use ssri::Algorithm;
 use std::{
     collections::BTreeMap,
     sync::Arc,
@@ -51,10 +49,10 @@ pub(crate) fn dist_server(config: &Config) -> &str {
 }
 
 /// One archive of a release, and the hash the signed manifest names for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Archive {
     pub(crate) url: String,
-    pub(crate) integrity: Integrity,
+    pub(crate) integrity: OwnedCheckableIntegrity,
 }
 
 #[derive(Debug, Deserialize)]
@@ -249,7 +247,7 @@ impl Manifest {
 
     fn read_build(&self, server: &str, build: &TargetBuild) -> Result<Archive, RustToolchainError> {
         let integrity = (build.hash.len() == 64)
-            .then(|| Integrity::from_hex(&build.hash, Algorithm::Sha256).ok())
+            .then(|| OwnedCheckableIntegrity::from_hex(&build.hash, Algorithm::Sha256).ok())
             .flatten()
             .ok_or_else(|| RustToolchainError::InvalidManifest {
                 url: self.url.clone(),

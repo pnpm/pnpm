@@ -275,6 +275,16 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
     file: UpstreamFile,
 ) -> Result<UpstreamConfig, RegistryError> {
     validate_upstream_access(name, &file)?;
+    if file.ecosystem.unwrap_or_default() != Ecosystem::Npm
+        && (file.minimum_release_age.is_some()
+            || !file.minimum_release_age_exclude.is_empty())
+    {
+        return Err(RegistryError::InvalidConfig {
+            reason: format!(
+                "upstream registry {name:?} declares minimumReleaseAge, which only npm registries support",
+            ),
+        });
+    }
     let upstream_config_file = UpstreamConfigFile {
         url: file.url,
         auth: file.auth,
@@ -287,6 +297,8 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
         cache: file.cache,
         search: file.search,
         public: file.public,
+        minimum_release_age: file.minimum_release_age,
+        minimum_release_age_exclude: file.minimum_release_age_exclude,
     };
     resolve_upstream_config::<Sys>(name, upstream_config_file)
 }

@@ -140,6 +140,26 @@ fn prefer_symlinked_executables_links_bins_as_relative_symlinks() {
         );
         return;
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let expected = (0o777 & !pnpm_fs::file_mode::current_umask().mask()) | 0o100;
+        assert_eq!(
+            metadata(&cli_js)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            expected,
+            "the target file gets the execute permissions allowed by the umask",
+        );
+        // A reader who lacks execute permission needs the interpreter wrapper.
+        if (expected & 0o044) >> 2 & !expected != 0 {
+            assert!(std::fs::symlink_metadata(&bin).unwrap().is_file());
+            assert!(is_shim_pointing_at(&read_to_string(&bin).unwrap(), &bin, &cli_js));
+            return;
+        }
+    }
     assert_eq!(
         std::fs::read_link(&bin).expect("bin must be a symlink"),
         Path::new("../foo/cli.js"),
@@ -148,19 +168,6 @@ fn prefer_symlinked_executables_links_bins_as_relative_symlinks() {
     // The read follows the symlink: the entry resolves to the bin
     // source itself, not a shim body.
     assert!(read_to_string(&bin).unwrap().contains("hello_world"));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            metadata(&cli_js)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o755,
-            "the target file gets the executable bits, like pnpm's ensureExecutable",
-        );
-    }
 }
 
 #[test]

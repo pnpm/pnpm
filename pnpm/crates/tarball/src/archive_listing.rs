@@ -15,8 +15,12 @@ use crate::{
     extract::{
         TarBudget,
         clean_archive_entry_path,
+        drain_after_archive,
     },
-    zip_archive::zip_entry_path,
+    zip_archive::{
+        read_tar_zst,
+        zip_entry_path,
+    },
 };
 
 /// Ceiling on the memory one xz block may ask the decoder for, as for
@@ -46,6 +50,13 @@ pub fn list_archive_files(
         BinaryArchive::TarXz => {
             list_tar_files(lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB))?
         }
+        // Read to the end, as extraction does, so that a stream extraction
+        // rejects is not locked.
+        BinaryArchive::TarZst => read_tar_zst((buffer, url), |tar| {
+            let files = list_tar_files(&mut *tar)?;
+            drain_after_archive(tar, TarLimits::default().max_non_payload)?;
+            Ok(files)
+        })?,
         BinaryArchive::Zip => list_zip_files(buffer, url)?,
         BinaryArchive::File | BinaryArchive::Gz => Vec::new(),
     };

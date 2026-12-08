@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { Buffer } from 'node:buffer'
 import path from 'node:path'
 import process from 'node:process'
+import { isatty } from 'node:tty'
 import { TextDecoder, TextEncoder } from 'node:util'
 
 import { WASI } from '@tybys/wasm-util'
@@ -11,6 +12,7 @@ import { hasExecutableMode } from './executable-mode.mjs'
 import { createPoll } from './poll.mjs'
 import { errno } from './wasi-errno.mjs'
 
+const wasiFileType = { unknown: 0, blockDevice: 1, directory: 3, regularFile: 4, socketStream: 6, symbolicLink: 7 }
 const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
@@ -28,11 +30,13 @@ export function createWasiFilesystem (options, memory) {
   const descriptorPaths = new Map()
   const readdirAllowed = new Set()
   const dirSnapshots = new Map()
+  const inheritedStreams = new Map(descriptors)
   const rootDescriptor = Object.keys(options.preopens ?? {}).indexOf('/') + 3
-  const state = { leases, sqliteFiles, randomDevices, descriptors, descriptorPaths, readdirAllowed, dirSnapshots, constructing: true, nextPreopen: 3 }
+  const state = { leases, sqliteFiles, randomDevices, descriptors, inheritedStreams, descriptorPaths, readdirAllowed, dirSnapshots, constructing: true, nextPreopen: 3 }
   const wasi = new WASI({ ...options, fs: createFilesystemAdapter(state) })
   const polling = createPoll(memory)
   wasi.wasiImport.poll_oneoff = polling.poll
+  reportStandardStreamTypes(wasi, { memory, inheritedStreams })
   state.constructing = false
   const open = trackPathOpens(wasi, state, memory)
   trackAbsoluteSymlinks(wasi, state, { options, memory })
@@ -52,6 +56,38 @@ export function createWasiFilesystem (options, memory) {
       if (descriptor > 2) wasi.wasiImport.fd_close(descriptor)
     }
   } }
+}
+
+// The WASI table registers the inherited standard streams as terminals, so
+// the guest's `isatty` would be true for a pipe or a file. Report what the host
+// stream is. `inheritedStreams` maps a guest descriptor that still holds an
+// inherited stream to its host descriptor.
+function reportStandardStreamTypes (wasi, { memory, inheritedStreams }) {
+  const fdstatGet = wasi.wasiImport.fd_fdstat_get
+  wasi.wasiImport.fd_fdstat_get = (descriptor, output) => {
+    const result = fdstatGet(descriptor, output)
+    const stream = inheritedStreams.get(descriptor)
+    if (result !== 0 || stream === undefined || isatty(stream)) return result
+    let metadata
+    try {
+      metadata = fs.fstatSync(stream)
+    } catch {
+      return result
+    }
+    new DataView(memory.buffer).setUint8(output >>> 0, standardStreamFileType(metadata))
+    return result
+  }
+}
+
+// A character device that is not a terminal, such as /dev/null, is reported
+// as unknown: `isatty` would otherwise need seek and tell rights the table lacks.
+function standardStreamFileType (metadata) {
+  if (metadata.isFile()) return wasiFileType.regularFile
+  if (metadata.isBlockDevice()) return wasiFileType.blockDevice
+  if (metadata.isDirectory()) return wasiFileType.directory
+  if (metadata.isSocket()) return wasiFileType.socketStream
+  if (metadata.isSymbolicLink()) return wasiFileType.symbolicLink
+  return wasiFileType.unknown
 }
 
 function trackPathOpens (wasi, state, memory) {
@@ -168,7 +204,7 @@ function createDescriptorLeases (locks) {
 }
 
 function trackDescriptorChanges (wasi, state) {
-  const { descriptors, descriptorPaths, readdirAllowed, dirSnapshots } = state
+  const { descriptors, inheritedStreams, descriptorPaths, readdirAllowed, dirSnapshots } = state
   const close = wasi.wasiImport.fd_close
   wasi.wasiImport.fd_close = descriptor => {
     if (!descriptors.has(descriptor)) return errno.EBADF
@@ -178,6 +214,7 @@ function trackDescriptorChanges (wasi, state) {
       descriptorPaths.delete(descriptor)
       readdirAllowed.delete(descriptor)
       dirSnapshots.delete(descriptor)
+      inheritedStreams.delete(descriptor)
     }
     return result
   }
@@ -196,6 +233,7 @@ function trackDescriptorChanges (wasi, state) {
       if (dirSnapshots.has(source)) dirSnapshots.set(destination, dirSnapshots.get(source))
       else dirSnapshots.delete(destination)
       dirSnapshots.delete(source)
+      moveInheritedStream(inheritedStreams, source, destination)
     }
     return result
   }
@@ -279,6 +317,15 @@ function wasiDirectoryFileType (entry, stats) {
   if (entry.isBlockDevice() || stats.isBlockDevice()) return 1
   if (entry.isSocket() || stats.isSocket()) return 6
   return 0
+}
+
+function moveInheritedStream (inheritedStreams, source, destination) {
+  if (inheritedStreams.has(source)) {
+    inheritedStreams.set(destination, inheritedStreams.get(source))
+  } else {
+    inheritedStreams.delete(destination)
+  }
+  inheritedStreams.delete(source)
 }
 
 function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescriptor, options, locks, sqliteFiles }) {

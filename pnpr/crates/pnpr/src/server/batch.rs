@@ -18,11 +18,16 @@
 use super::{
     AppState,
     AuthedCaller,
+    Credential,
     Identity,
     cargo::{
         CratePublication,
         authorize_crate_publish,
         verify_crate_archive,
+    },
+    maven::{
+        MavenPublication,
+        parse_batch_maven_entry,
     },
     oci::{
         OciPublication,
@@ -94,10 +99,16 @@ pub(super) async fn serve_ecosystem_publish(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
     workload: Option<Extension<WorkloadScope>>,
+    credential: Option<Extension<Credential>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let caller = BatchCaller { identity: &identity, workload: workload.as_deref(), registry: None };
+    let caller = BatchCaller {
+        identity: &identity,
+        workload: workload.as_deref(),
+        credential: credential.as_deref(),
+        registry: None,
+    };
     serve(&state, caller, &headers, body).await
 }
 
@@ -108,6 +119,7 @@ pub(super) async fn serve_registry_publish(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
     workload: Option<Extension<WorkloadScope>>,
+    credential: Option<Extension<Credential>>,
     Path(registry): Path<String>,
     headers: HeaderMap,
     body: Bytes,
@@ -115,6 +127,7 @@ pub(super) async fn serve_registry_publish(
     let caller = BatchCaller {
         identity: &identity,
         workload: workload.as_deref(),
+        credential: credential.as_deref(),
         registry: Some(&registry),
     };
     serve(&state, caller, &headers, body).await
@@ -145,6 +158,8 @@ struct BatchCaller<'a> {
     /// Set for workload credentials, which publish only the workload's
     /// packages.
     workload: Option<&'a WorkloadScope>,
+    /// How the caller authenticated, recorded with its publication.
+    credential: Option<&'a Credential>,
     /// The named npm registry the request addresses; `None` routes each
     /// npm entry through the default target.
     registry: Option<&'a str>,
@@ -188,6 +203,7 @@ struct OciEntry {
 enum ValidatedEntry {
     Npm(Box<super::publishing::ValidatedPublish>, String),
     Cargo(CratePublication),
+    Maven(MavenPublication),
     Pypi(PypiPublication),
     Oci(OciPublication),
 }
@@ -197,6 +213,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(..) => Ecosystem::Npm,
             ValidatedEntry::Cargo(_) => Ecosystem::Cargo,
+            ValidatedEntry::Maven(_) => Ecosystem::Maven,
             ValidatedEntry::Pypi(_) => Ecosystem::Pypi,
             ValidatedEntry::Oci(_) => Ecosystem::Oci,
         }
@@ -207,6 +224,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(_, namespace) => namespace,
             ValidatedEntry::Cargo(publication) => publication.namespace(),
+            ValidatedEntry::Maven(publication) => publication.namespace(),
             ValidatedEntry::Pypi(publication) => publication.namespace(),
             ValidatedEntry::Oci(publication) => publication.namespace(),
         }
@@ -216,6 +234,7 @@ impl ValidatedEntry {
         match self {
             ValidatedEntry::Npm(doc, _) => &doc.name,
             ValidatedEntry::Cargo(publication) => publication.key(),
+            ValidatedEntry::Maven(publication) => publication.key(),
             ValidatedEntry::Pypi(publication) => publication.key(),
             ValidatedEntry::Oci(publication) => publication.key(),
         }
@@ -227,6 +246,7 @@ impl ValidatedEntry {
                 stage_publish(state, *doc, now, Some(&namespace)).await
             }
             ValidatedEntry::Cargo(publication) => publication.stage(state).await,
+            ValidatedEntry::Maven(publication) => publication.stage(state).await,
             ValidatedEntry::Pypi(publication) => publication.stage(state).await,
             ValidatedEntry::Oci(publication) => publication.stage(state).await.map_err(Into::into),
         }
@@ -243,7 +263,7 @@ async fn publish_batch(
     let mut incoming: Value = serde_json::from_slice(&body).map_err(|err| malformed_body(&err))?;
     drop(body);
     let name = publication_name(&incoming)?;
-    let request = publication_request(identity, &incoming, key, name, None);
+    let request = publication_request(identity, caller.credential, &incoming, key, name, None);
     let mut packages = take_packages(&mut incoming)?;
     let notes = batch_notes(&mut incoming, &mut packages)?;
     let validated = validate_batch_entries(state, caller, packages).await?;
@@ -430,6 +450,9 @@ async fn validate_entry(
             Ok(ValidatedEntry::Cargo(
                 verify_crate_archive(target, entry.metadata, archive.into()).await?,
             ))
+        }
+        Ecosystem::Maven => {
+            parse_batch_maven_entry(state, identity, package).await.map(ValidatedEntry::Maven)
         }
         Ecosystem::Pypi => validate_pypi_entry(state, identity, package).await,
         Ecosystem::Oci => {

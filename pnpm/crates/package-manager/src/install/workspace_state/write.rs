@@ -95,15 +95,12 @@ impl CarriedSettings<'_> {
     /// the records of the projects a filtered install left out, and the
     /// `sideEffectsCache.key` an install that runs no builds left in place.
     /// `None` for any other install.
-    pub(crate) fn previous_state(
+    pub(crate) fn previous_state<'state>(
         config: &Config,
-        modules_dir: &std::path::Path,
+        recorded: Option<&'state pnpm_workspace_state::WorkspaceState>,
         materialized_dirs: Option<&std::collections::HashSet<std::path::PathBuf>>,
-    ) -> Option<pnpm_workspace_state::WorkspaceState> {
-        (materialized_dirs.is_some() || config.ignore_scripts)
-            .then(|| pnpm_workspace_state::load_workspace_state_in_modules(modules_dir).ok())
-            .flatten()
-            .flatten()
+    ) -> Option<&'state pnpm_workspace_state::WorkspaceState> {
+        recorded.filter(|_| materialized_dirs.is_some() || config.ignore_scripts)
     }
 
     /// See [`crate::install_state::partly_applied_side_effects_cache_key`].

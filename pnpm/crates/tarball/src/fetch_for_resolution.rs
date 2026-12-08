@@ -30,6 +30,7 @@ use crate::{
     package_mem_cache_key,
     wait_for_cached_tarball,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_network::{
     AuthHeaders,
     ThrottledClient,
@@ -228,7 +229,7 @@ impl FetchTarballForResolution<'_> {
     ) -> Result<ResolvedTarball, TarballError> {
         let mem_cache_key = package_mem_cache_key(
             self.package.url,
-            self.package.integrity,
+            self.package.integrity.map(CheckableIntegrity::integrity),
             self.revision_addressed,
         );
         loop {
@@ -275,8 +276,9 @@ impl FetchTarballForResolution<'_> {
         else {
             return Ok(None);
         };
-        let integrity =
-            self.package.integrity.cloned().expect("a pinned read claims a hashed cache identity");
+        let integrity = self.package.integrity
+            .map(|integrity| integrity.integrity().clone())
+            .expect("a pinned read claims a hashed cache identity");
         let manifest = self.resolution_manifest(&cached.files, cached.manifest.as_ref()).await?;
         Ok(Some(ResolvedTarball {
             integrity,

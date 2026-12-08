@@ -25,8 +25,11 @@ use super::{
     UpstreamTarballRoute,
     authorized_upstream,
     ensure_osv_allowed,
+    ensure_upstream_version_allowed,
     expected_tarball_dist,
+    expected_timed_tarball_dist,
     load_upstream_packument,
+    may_hold_back,
     not_found,
     reload_upstream_packument_lacking_version,
     streaming,
@@ -101,19 +104,17 @@ pub(super) async fn serve_authorized_upstream_tarball(
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     let dist =
         Box::pin(bind_tarball_to_packument(state, upstream, namespace, name, filename, ttl)).await;
-    let TarballDist {
-        version,
-        route,
-        integrity,
-        unpacked_size,
-    } = match dist {
+    let dist = match dist {
         Ok(Some(dist)) => dist,
         Ok(None) => return not_found(),
         Err(err) => return err.into_response(),
     };
-    if let Err(err) = recheck_osv(state, name, &version, parsed_version) {
+    if let Err(err) =
+        screen_bound_version(state, (upstream, namespace, name), &dist, parsed_version).await
+    {
         return err.into_response();
     }
+    let TarballDist { route, integrity, unpacked_size, .. } = dist;
     let tarball = UpstreamTarball {
         namespace,
         name,
@@ -237,7 +238,7 @@ async fn read_tarball_dist(
     let Some(packument) = packument else {
         return Ok(None);
     };
-    let mut result = parse_tarball_dist(state, packument.bytes, name, filename).await;
+    let mut result = parse_tarball_dist(state, packument.bytes, (upstream, name), filename).await;
     if matches!(result, Ok(None))
         && let Some(err) = packument.stale_error
     {
@@ -247,7 +248,7 @@ async fn read_tarball_dist(
         && let Some(packument) =
             reload_upstream_packument_lacking_version(state, namespace, upstream, name).await?
     {
-        result = parse_tarball_dist(state, packument, name, filename).await;
+        result = parse_tarball_dist(state, packument, (upstream, name), filename).await;
     }
     if result.is_ok() {
         return result;
@@ -257,19 +258,25 @@ async fn read_tarball_dist(
     else {
         return result;
     };
-    parse_tarball_dist(state, packument, name, filename).await
+    parse_tarball_dist(state, packument, (upstream, name), filename).await
 }
 
+/// The dist `filename` binds to in `packument`, with the version's publish
+/// time when `upstream` has a `minimumReleaseAge`.
 async fn parse_tarball_dist(
     state: &AppState,
     packument: Vec<u8>,
-    name: &CanonicalPackageName,
+    (upstream, name): (&Upstream, &CanonicalPackageName),
     filename: &str,
 ) -> Result<Option<TarballDist>, RegistryError> {
     let name = name.clone();
     let filename = filename.to_string();
-    state.inner.packuments.workers.run(move || expected_tarball_dist(&packument, &name, &filename))
-        .await?
+    let bind = if may_hold_back(state, (upstream.name(), &name)) {
+        expected_timed_tarball_dist
+    } else {
+        expected_tarball_dist
+    };
+    state.inner.packuments.workers.run(move || bind(&packument, &name, &filename)).await?
 }
 
 /// Screen the version a canonical filename declares, so an advisory-blocked
@@ -283,6 +290,19 @@ pub(super) fn screen_parsed_version(
         return Ok(());
     };
     ensure_osv_allowed(state, name, version)
+}
+
+/// Screen the version a tarball request bound to: against OSV advisories,
+/// unless [`screen_parsed_version`] already did, and against the upstream's
+/// `minimumReleaseAge`.
+async fn screen_bound_version(
+    state: &AppState,
+    bound: (&Upstream, &str, &CanonicalPackageName),
+    dist: &TarballDist,
+    parsed_version: Option<&str>,
+) -> Result<(), RegistryError> {
+    recheck_osv(state, bound.2, &dist.version, parsed_version)?;
+    ensure_upstream_version_allowed(state, bound, &dist.version, &dist.published).await
 }
 
 /// Screen the packument-resolved version when the filename declared a

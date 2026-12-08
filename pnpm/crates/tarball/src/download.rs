@@ -28,6 +28,7 @@ pub(crate) use progress::{
 
 use super::{
     Arc,
+    ArchiveLinks,
     Duration,
     IgnoreEntryFilter,
     Instant,
@@ -62,6 +63,7 @@ use futures_util::{
     Stream,
     StreamExt,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
     AuthHeaders,
@@ -118,18 +120,25 @@ pub enum ArchiveStoreProjection<'a> {
 pub struct SynthesizedManifest<'a> {
     pub bytes: &'a [u8],
     pub archive: BinaryArchive,
+    pub links: ArchiveLinks,
 }
 
 impl SynthesizedManifest<'_> {
     /// What names the layout in a key. A key is tab-separated, and no name
     /// holds a tab.
     fn layout_name(self) -> &'static str {
-        match self.archive {
-            BinaryArchive::Tarball => "tarball",
-            BinaryArchive::Zip => "zip",
-            BinaryArchive::File => "file",
-            BinaryArchive::Gz => "gz",
-            BinaryArchive::TarXz => "tar.xz",
+        match (self.archive, self.links) {
+            (BinaryArchive::Tarball, ArchiveLinks::Skip) => "tarball",
+            (BinaryArchive::Tarball, ArchiveLinks::Copy) => "tarball+links",
+            (BinaryArchive::Zip, ArchiveLinks::Skip) => "zip",
+            (BinaryArchive::Zip, ArchiveLinks::Copy) => "zip+links",
+            (BinaryArchive::TarXz, ArchiveLinks::Skip) => "tar.xz",
+            (BinaryArchive::TarXz, ArchiveLinks::Copy) => "tar.xz+links",
+            (BinaryArchive::TarZst, ArchiveLinks::Skip) => "tar.zst",
+            (BinaryArchive::TarZst, ArchiveLinks::Copy) => "tar.zst+links",
+            // A download that is the program holds no links.
+            (BinaryArchive::File, _) => "file",
+            (BinaryArchive::Gz, _) => "gz",
         }
     }
 }
@@ -176,6 +185,14 @@ impl<'a> ArchiveStoreProjection<'a> {
         format!("{projection}\t{network_policy}\t{integrity}\t{package_url}")
     }
 
+    /// `limits` with what the extraction does with the archive's links.
+    pub(crate) fn extraction_limits(self, limits: TarLimits) -> TarLimits {
+        match self {
+            Self::Package { append_manifest: Some(manifest) } => limits.with_links(manifest.links),
+            Self::Package { append_manifest: None } | Self::RawArchive => limits,
+        }
+    }
+
     pub(crate) fn package_content_check(self, strict: bool) -> PackageContentCheck {
         match self {
             Self::Package { .. } if strict => PackageContentCheck::Strict,
@@ -190,10 +207,13 @@ impl<'a> ArchiveStoreProjection<'a> {
         package_id: &str,
     ) -> Option<(String, SynthesizedManifest<'a>)> {
         match self {
-            Self::Package { append_manifest: Some(manifest) } => {
+            // No earlier pnpm stored the links of an archive.
+            Self::Package { append_manifest: Some(manifest) }
+                if manifest.links == ArchiveLinks::Skip =>
+            {
                 Some((store_index_key(integrity, package_id), manifest))
             }
-            Self::Package { append_manifest: None } | Self::RawArchive => None,
+            Self::Package { append_manifest: _ } | Self::RawArchive => None,
         }
     }
 }
@@ -251,13 +271,13 @@ pub fn store_index_key_without_layout(
 #[must_use]
 pub fn row_fits_layout(
     files: &pnpm_fs::CasPaths,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
     archive: BinaryArchive,
 ) -> bool {
     is_the_download(files, integrity) == (archive == BinaryArchive::File)
 }
 
-fn is_the_download(files: &pnpm_fs::CasPaths, integrity: &Integrity) -> bool {
+fn is_the_download(files: &pnpm_fs::CasPaths, integrity: CheckableIntegrity<'_>) -> bool {
     let mut others = files
         .iter()
         .filter(|(name, _)| name.as_str() != "package.json");
@@ -324,7 +344,7 @@ pub struct IngestTarballToStore<'a> {
 
 pub(crate) fn verify_tarball_integrity(
     buffer: &[u8],
-    expected_integrity: Option<Integrity>,
+    expected_integrity: Option<CheckableIntegrity<'_>>,
     package_url: String,
 ) -> Result<Integrity, TarballError> {
     if let Some(expected) = expected_integrity {
@@ -333,7 +353,7 @@ pub(crate) fn verify_tarball_integrity(
             .map_err(|error| {
                 TarballError::Checksum(VerifyChecksumError { url: package_url, error })
             })?;
-        return Ok(expected);
+        return Ok(expected.integrity().clone());
     }
 
     let mut opts = IntegrityOpts::new().algorithm(Algorithm::Sha512);

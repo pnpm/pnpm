@@ -176,9 +176,8 @@ fn installs_materialize_files_at_the_current_umask_even_from_a_stale_store() {
 
     assert_eq!(
         file_mode(&b_exec),
-        0o711,
-        "an exec file from a 022-era store is materialized at 0o700 (`storeEntryMode` for the 077 \
-         umask), then the bin shim's `ensure_executable_bits` adds the missing `x` bits",
+        0o700,
+        "linking the bin preserves the install's private executable mode",
     );
     assert_eq!(
         file_mode(&other.join(PLAIN_FILE_REL)),
@@ -259,12 +258,7 @@ fn installs_hardlink_from_a_world_writable_store_under_umask_000() {
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
-        .map(|entry| {
-            entry
-                .metadata()
-                .expect("stat a store entry")
-                .ino()
-        })
+        .map(|entry| walkdir::os::unix::DirEntryExt::ino(&entry))
         .collect();
     for (rel, mode) in [(EXEC_FILE_REL, 0o775), (PLAIN_FILE_REL, 0o664)] {
         let installed = workspace.join(rel);
@@ -323,4 +317,35 @@ fn files_pnpm_writes_into_a_project_follow_the_umask() {
     assert!(owner_only.is_empty(), "files only their owner can read: {owner_only:?}");
 
     drop((root, mock_instance));
+}
+
+#[test]
+fn a_private_bin_stays_hardlinked_across_installs() {
+    use std::os::unix::fs::MetadataExt;
+
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    write_project_manifest(
+        &workspace,
+        "private-bin",
+        ManifestDeps { prod: &[EXEC_DEP], ..ManifestDeps::default() },
+    );
+    let install = || {
+        pnpm_with_umask(
+            &workspace,
+            Umask::from_mask(0o077),
+            &["install", "--package-import-method=hardlink"],
+        );
+    };
+    let bin = workspace.join(EXEC_FILE_REL);
+    install();
+    let first = fs::metadata(&bin).unwrap();
+    assert_eq!(file_mode(&bin), 0o700);
+    assert!(first.nlink() > 1);
+
+    fs::remove_dir_all(workspace.join("node_modules")).unwrap();
+    install();
+    assert_eq!(file_mode(&bin), 0o700);
+    assert_eq!(fs::metadata(&bin).unwrap().ino(), first.ino());
+    drop((npmrc_info, root));
 }

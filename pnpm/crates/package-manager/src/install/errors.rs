@@ -41,6 +41,7 @@ pub(super) fn map_fresh_lockfile_error(error: InstallWithFreshLockfileError) -> 
         InstallWithFreshLockfileError::LockfileVerification(verify_error) => {
             InstallError::LockfileVerification(verify_error)
         }
+        InstallWithFreshLockfileError::StrictPeerDependencies(error) => *error,
         other => InstallError::WithFreshLockfile(other),
     }
 }
@@ -200,11 +201,12 @@ pub enum InstallError {
     },
 
     /// pnpm's `ERR_PNPM_PEER_DEP_ISSUES`: with `strictPeerDependencies`
-    /// on, an install whose resolution left unmet peers behind fails
-    /// once the artifacts are written, the same way `IgnoredBuilds`
-    /// does, the tree is installed, and the run reports the verdict on
-    /// it. `rendered` carries the block deferred to the CLI; `None` means
-    /// the selected reporter has already handled it.
+    /// on, an install whose resolution left unmet peers behind links
+    /// `node_modules` and then fails, the same way `IgnoredBuilds` does.
+    /// It saves no `pnpm-lock.yaml` and drops the workspace state, so the
+    /// next install resolves again. `rendered` carries the block deferred
+    /// to the CLI; `None` means the selected reporter has already handled
+    /// it.
     #[display("Unmet peer dependencies")]
     #[diagnostic(code(ERR_PNPM_PEER_DEP_ISSUES))]
     PeerDependencyIssues {
@@ -330,6 +332,17 @@ pub enum InstallError {
     #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_CLEAN_GIT_BRANCH_LOCKFILES))]
     #[display("Failed to remove the git branch lockfiles: {_0}")]
     CleanGitBranchLockfiles(#[error(source)] std::io::Error),
+
+    /// The workspace state at `path` could not be removed before the install
+    /// changed `node_modules`. Left in place, it would vouch for a tree the
+    /// install may not finish.
+    #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_REMOVE_WORKSPACE_STATE))]
+    #[display("Failed to remove {}: {error}", dunce::simplified(path).display())]
+    RemoveWorkspaceState {
+        path: PathBuf,
+        #[error(source)]
+        error: std::io::Error,
+    },
 
     /// An entry could not be removed while the install was clearing the
     /// modules directory. `path` is that entry: the file or directory
@@ -588,7 +601,7 @@ impl From<pnpm_hooks::HookError> for InstallError {
 impl From<pnpm_deps_restorer::EnrichLocalPolicyError> for InstallError {
     fn from(err: pnpm_deps_restorer::EnrichLocalPolicyError) -> Self {
         match err {
-            pnpm_deps_restorer::EnrichLocalPolicyError::ReadPackageHook(err) => {
+            pnpm_deps_restorer::EnrichLocalPolicyError::PnpmfileHook(err) => {
                 Self::ReadPackageHook(err)
             }
             pnpm_deps_restorer::EnrichLocalPolicyError::InvalidPackageExtensionSelector(err) => {

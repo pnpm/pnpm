@@ -39,6 +39,7 @@ mod grant_administration;
 mod htpasswd_import;
 mod listening;
 mod managed_refresh;
+mod maven_registry;
 mod multi_replica;
 mod oci_registry;
 mod package_ownership;

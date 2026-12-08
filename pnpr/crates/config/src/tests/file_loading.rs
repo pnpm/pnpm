@@ -63,7 +63,7 @@ registries:
 ";
     let config = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap();
     let upstream = &config.routing.upstreams["npmjs"];
-    assert_eq!(upstream.packument_ttl, Some(Duration::from_mins(10)));
+    assert_eq!(upstream.caching.packument_ttl, Some(Duration::from_mins(10)));
     assert_eq!(upstream.requests.timeout, Duration::from_secs(45));
 }
 
@@ -491,7 +491,7 @@ registries:
     let upstream = &config.routing.upstreams["remote"];
     assert_eq!(upstream.requests.max_fails, 4);
     assert_eq!(upstream.requests.fail_timeout, std::time::Duration::from_secs(25));
-    assert_eq!(upstream.packument_ttl, Some(std::time::Duration::from_mins(12)));
+    assert_eq!(upstream.caching.packument_ttl, Some(std::time::Duration::from_mins(12)));
 }
 
 #[test]

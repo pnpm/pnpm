@@ -158,6 +158,18 @@ pub(super) struct UpstreamFile {
     /// Opt an upstream into browser-facing search and organization discovery.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(super) search: bool,
+    /// Hide npm versions published more recently than this. See
+    /// [`crate::ReleaseAgePolicy`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) minimum_release_age: Option<Interval>,
+    /// Package patterns, optionally with exact versions, that
+    /// `minimumReleaseAge` does not hold back.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_null_default",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(super) minimum_release_age_exclude: Vec<String>,
     /// The package patterns that may be requested through this registry. A
     /// value is `{}` or null. Omitted ⇒ every name. Bounding a private
     /// upstream stops a caller from pulling arbitrary public names through

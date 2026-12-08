@@ -192,6 +192,9 @@ pub(super) struct TreeImporterContext {
     /// they link, built on first use. See
     /// `resolves_children_through_catalogs` in the walk.
     pub(super) workspace_project_dirs: OnceLock<HashSet<PathBuf>>,
+    /// The catalog each `catalog:` direct dependency of this importer's
+    /// manifest names, by alias.
+    pub(super) catalog_references: HashMap<String, String>,
 }
 
 impl TreeCtx {
@@ -229,6 +232,7 @@ impl TreeCtx {
                 lockfile_dir,
                 id: pnpm_lockfile::Lockfile::ROOT_IMPORTER_KEY.to_string(),
                 order: 0,
+                catalog_references: HashMap::default(),
             },
             options: ResolutionDepthOptions {
                 direct: base_opts.clone(),
@@ -271,6 +275,7 @@ impl TreeCtx {
                 lockfile_dir,
                 id: pnpm_lockfile::Lockfile::ROOT_IMPORTER_KEY.to_string(),
                 order: 0,
+                catalog_references: HashMap::default(),
             },
             options: ResolutionDepthOptions {
                 direct: base_opts.clone(),
@@ -394,6 +399,14 @@ impl TreeCtx {
     pub fn with_importer_id(mut self, importer_id: String) -> Self {
         self.importer.id = importer_id;
         self.importer.target_distances = OnceLock::new();
+        self
+    }
+
+    /// Set the catalog each `catalog:` direct dependency of this importer
+    /// names, by alias.
+    #[must_use]
+    pub(crate) fn with_catalog_references(mut self, references: HashMap<String, String>) -> Self {
+        self.importer.catalog_references = references;
         self
     }
 

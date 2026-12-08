@@ -7,7 +7,7 @@ use pnpr_error::RegistryError;
 
 const MAX_REASON_BYTES: usize = 256;
 
-pub(super) fn response(error: RegistryError) -> Response {
+pub(in crate::server) fn response(error: RegistryError) -> Response {
     let message = error.public_message();
     let mut response = error.into_response();
     response

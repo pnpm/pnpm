@@ -371,6 +371,14 @@ fn existing_bins_pointing_at_the_target_survive_flag_changes() {
     .unwrap();
     write_file(pkg_dir.join("cli.js"), "#!/usr/bin/env node\n").unwrap();
 
+    // This case exercises reuse of a target that is directly executable.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(pkg_dir.join("cli.js"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+    }
+
     let bins_dir = tmp.path().join("node_modules/.bin");
     let manifest_value: Value =
         serde_json::from_slice(&read_file(pkg_dir.join("package.json")).unwrap()).unwrap();

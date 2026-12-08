@@ -8,6 +8,7 @@ use super::{
     TarballError,
     ThrottledClient,
     assert_eq,
+    checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     integrity,
@@ -93,7 +94,7 @@ async fn fetch_attaches_authorization_header_when_creds_match_tarball_url() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -140,7 +141,7 @@ async fn fetch_attaches_authorization_header_when_scope_creds_match_package_id()
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -201,7 +202,7 @@ async fn retry_re_attaches_authorization_header_on_each_attempt() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,

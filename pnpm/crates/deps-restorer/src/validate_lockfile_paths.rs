@@ -14,6 +14,7 @@
 pub use pnpm_package_extensions::InvalidPackageExtensionSelector;
 
 use crate::VirtualStoreLayout;
+use custom_resolver_links::authorize_custom_resolver_links;
 use derive_more::{
     Display,
     Error,
@@ -68,6 +69,7 @@ use std::{
     sync::Arc,
 };
 
+mod custom_resolver_links;
 mod pristine_manifests;
 
 const PROBE_SENTINEL_SPEC: &str = "0.0.0";
@@ -89,9 +91,10 @@ pub struct LocalPolicyEnrichDrivers<'a> {
 /// Why [`enrich_local_policy_for_install`] failed.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum EnrichLocalPolicyError {
-    /// The `readPackage` hook threw on a parent's real manifest.
+    /// The `readPackage` hook threw on a parent's real manifest, or a custom
+    /// resolver threw on an importer dependency.
     #[diagnostic(code(ERR_PNPM_PNPMFILE_FAIL))]
-    ReadPackageHook(#[error(not(source))] HookError),
+    PnpmfileHook(#[error(not(source))] HookError),
 
     /// The configured `packageExtensions`, which the replay runs before the
     /// hook, have a selector whose range does not parse.
@@ -202,8 +205,8 @@ pub fn attach_selected_project_manifests<'m>(
 }
 
 /// Enrich `policy` with pristine candidate manifest specs (for child-ranged
-/// overrides) and `.pnpmfile.cjs` hook rewrites when `lockfile` contains local
-/// non-importer edges that would otherwise fail.
+/// overrides), `.pnpmfile.cjs` hook rewrites, and custom resolver results when
+/// `lockfile` contains local edges that would otherwise fail.
 ///
 /// # Errors
 ///
@@ -224,6 +227,10 @@ pub async fn enrich_local_policy_for_install(
         && hook.has_after_all_resolved().await.unwrap_or(false)
     {
         policy = policy.with_after_all_resolved_hook(true);
+    }
+    if let Some(hook) = drivers.hook {
+        policy = authorize_custom_resolver_links(policy, lockfile, hook).await
+            .map_err(EnrichLocalPolicyError::PnpmfileHook)?;
     }
     let modes = ProbeModes {
         pristine_specs: policy.has_child_ranged_edges(),
@@ -291,7 +298,7 @@ async fn probe_candidates_for_policy(
         if let Some(replay) = &replay {
             collect_probed_parent_rewrites(replay, parent, pristine.as_ref(), &mut rewrites)
                 .await
-                .map_err(EnrichLocalPolicyError::ReadPackageHook)?;
+                .map_err(EnrichLocalPolicyError::PnpmfileHook)?;
         }
     }
     Ok(policy

@@ -176,6 +176,7 @@ fn entry_ecosystem(identity: &RecordIdentity) -> Option<Ecosystem> {
         RecordIdentity::Package(purl) => match purl.purl_type() {
             "npm" => Some(Ecosystem::Npm),
             "cargo" => Some(Ecosystem::Cargo),
+            "maven" => Some(Ecosystem::Maven),
             "pypi" => Some(Ecosystem::Pypi),
             _ => None,
         },

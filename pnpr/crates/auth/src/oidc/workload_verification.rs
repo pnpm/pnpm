@@ -1,10 +1,10 @@
 use super::{
     MetadataFreshness,
     OidcState,
-    OidcWorkload,
     Provider,
     Result,
     Value,
+    VerifiedWorkload,
     match_workload_binding,
     rejected,
     token_payload,
@@ -14,7 +14,7 @@ use super::{
 impl OidcState {
     /// Verifies workload credentials against configured issuers only. The returned restrictions
     /// must be enforced before treating the mapped account ID as an authenticated caller.
-    pub async fn workload(&self, raw: &str) -> Result<Option<OidcWorkload>> {
+    pub async fn workload(&self, raw: &str) -> Result<Option<VerifiedWorkload>> {
         if !self.providers
             .values()
             .any(|provider| !provider.config.workloads.is_empty())
@@ -26,7 +26,8 @@ impl OidcState {
         let issuer = payload
             .get("iss")
             .and_then(Value::as_str)
-            .ok_or_else(rejected)?;
+            .ok_or_else(rejected)?
+            .to_owned();
         let mut matched = None;
         for provider in self.providers.values() {
             if provider.config.issuer != issuer || provider.config.workloads.is_empty() {
@@ -37,7 +38,9 @@ impl OidcState {
             }
             match_workload_binding(provider, &payload, &mut matched)?;
         }
-        matched.map(Some).ok_or_else(rejected)
+        matched
+            .map(|workload| Some(VerifiedWorkload { issuer, workload }))
+            .ok_or_else(rejected)
     }
 
     /// Whether the token verifies against the provider's keys, refetching its

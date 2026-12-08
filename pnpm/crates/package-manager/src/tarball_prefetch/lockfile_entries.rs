@@ -161,7 +161,7 @@ pub(super) fn registry_entry(
         return Ok(None);
     };
     let package_id = package_key.pkg_id();
-    let integrity = integrity.to_string();
+    let integrity = integrity.integrity().to_string();
     let revision_addressed = matches!(
         &metadata.resolution,
         LockfileResolution::Registry(registry) if registry.revision.is_some(),

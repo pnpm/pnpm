@@ -22,6 +22,7 @@ use miette::{
     IntoDiagnostic,
 };
 use pnpm_catalogs_types::Catalogs;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_config::Config;
 use pnpm_hooks::PnpmfileHooks;
 use pnpm_pack::{
@@ -152,7 +153,7 @@ fn fetched_options<'a>(
     dir: &'a Path,
     source: &'a str,
     bytes: &'a [u8],
-    expected_integrity: Option<&'a ssri::Integrity>,
+    expected_integrity: Option<CheckableIntegrity<'a>>,
 ) -> FetchedPackOptions<'a> {
     FetchedPackOptions {
         bytes,
@@ -250,7 +251,7 @@ async fn pack_registry_spec(
         dir,
         spec,
         &bytes,
-        expected_integrity.as_ref(),
+        expected_integrity.as_ref().and_then(CheckableIntegrity::new),
     ))?)
 }
 

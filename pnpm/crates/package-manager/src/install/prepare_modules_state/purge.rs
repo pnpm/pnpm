@@ -7,6 +7,7 @@ use super::super::{
     NodeLinker,
     Path,
     PathBuf,
+    StateInvalidation,
     refuse_drifted_modules_dir,
 };
 use pnpm_reporter::{
@@ -27,6 +28,7 @@ pub(super) struct InconsistentModulesDir<'a> {
     pub(super) node_linker: NodeLinker,
     pub(super) installs_only: bool,
     pub(super) filtered_install: bool,
+    pub(super) invalidation: StateInvalidation<'a>,
 }
 /// Returns whether the install still treats the tree as inconsistent.
 /// `false` when [`refuse_drifted_modules_dir`] accepts the drift, as upstream
@@ -52,6 +54,7 @@ pub(super) fn purge_inconsistent_modules_dir<ReporterImpl: Reporter>(
     }
     if let Some(target) = target_dir {
         warn_modules_dir_recreated::<ReporterImpl>(context);
+        context.invalidation.before_tree_change()?;
         purge_modules_dir_entries(&target, context.config, context.modules_manifest)?;
     }
     Ok(true)
@@ -174,6 +177,7 @@ pub(super) fn recorded_virtual_store_name(
 pub(super) struct ExcludedGroupPrune<'a> {
     pub(crate) eligibility: crate::install::state_options::PruneEligibility,
     pub(crate) tree: crate::install::state_options::ModulesTreeContext<'a>,
+    pub(super) invalidation: StateInvalidation<'a>,
     pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
     pub(super) current_lockfile: Option<&'a Lockfile>,
     pub(super) requested_importer_ids: Option<&'a HashSet<String>>,
@@ -202,6 +206,7 @@ pub(super) fn prune_excluded_direct_deps(
     if !context.eligibility.filtered_install && modules.included == context.tree.included {
         return Ok(());
     }
+    context.invalidation.before_tree_change()?;
     let selected_prune_importer_ids = selected_prune_importer_ids(context);
     let previously_included = previously_included(context, modules);
     if let Some(current) = context.current_lockfile {

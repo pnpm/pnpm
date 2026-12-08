@@ -27,6 +27,7 @@ use crate::{
         GZIP_MAGIC,
     },
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use std::{
     collections::BTreeMap,
@@ -159,7 +160,7 @@ impl BufferedExtraction {
         // tampered archive out of the store.
         let integrity = verify_tarball_integrity(
             &resource,
-            self.verification.expected.clone(),
+            self.verification.expected.as_ref().map(OwnedCheckableIntegrity::as_checkable),
             self.package_url.clone(),
         )?;
         let ExtractedArchiveBytes { files, index, bins, tar } = extract_archive_bytes(

@@ -42,6 +42,7 @@ pub use publication::{
     BatchDocument,
     Publication,
     PublicationCommit,
+    PublicationEvidence,
     PublicationRequest,
     RecordedOutcome,
     ReleaseRecords,

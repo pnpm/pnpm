@@ -54,6 +54,19 @@ fn local_tarball_peer_versions_are_checked_against_the_manifest() {
             .with_args(["install", "--offline", "--ignore-scripts", "--no-frozen-lockfile"])
             .output()
             .expect("install local tarballs");
+        // A strict install that fails writes no lockfile for the check to read.
+        Command::cargo_bin("pnpm")
+            .expect("find pnpm")
+            .without_ambient_pnpm_config()
+            .with_current_dir(&workspace)
+            .with_args([
+                "install",
+                "--lockfile-only",
+                "--offline",
+                "--config.strict-peer-dependencies=false",
+            ])
+            .assert()
+            .success();
         let check = Command::cargo_bin("pnpm")
             .expect("find pnpm")
             .without_ambient_pnpm_config()

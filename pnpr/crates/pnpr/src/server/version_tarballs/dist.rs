@@ -11,6 +11,7 @@ use super::{
     cache::{
         DistOrigin,
         VersionTgz,
+        timed_version_tgz,
         version_manifest_tgz,
         version_tgz,
     },
@@ -20,6 +21,7 @@ use super::{
 };
 use crate::server::{
     authorize,
+    needs_publish_time,
     read_source_packument,
     recover_stale_upstream_packument,
     reload_source_packument_lacking_version,
@@ -125,6 +127,8 @@ impl VersionRequest<'_> {
         if stamp.is_none()
             && self.has_no_cached_packument(cached, name).await?
             && let RegistrySource::Upstream(id) = source
+            // A manifest has no publish time, which the packument answers.
+            && !needs_publish_time(self.state, (id, name), self.version)
             && let Some(read) = self.read_version_manifest(id, name, cached).await
         {
             return Ok(Some(read));
@@ -166,8 +170,18 @@ impl VersionRequest<'_> {
             }
             (None, None) => None,
         };
-        Ok(version_tgz(&packument, name, self.version)
-            .map(|tgz| (tgz, stamp.map(DistOrigin::Packument))))
+        let read = match source {
+            RegistrySource::Upstream(id)
+                if needs_publish_time(self.state, (id, name), self.version) =>
+            {
+                timed_version_tgz
+            }
+            RegistrySource::Upstream(_)
+            | RegistrySource::Hosted(_)
+            | RegistrySource::Unclaimed
+            | RegistrySource::NotFound => version_tgz,
+        };
+        Ok(read(&packument, name, self.version).map(|tgz| (tgz, stamp.map(DistOrigin::Packument))))
     }
 
     async fn has_no_cached_packument(

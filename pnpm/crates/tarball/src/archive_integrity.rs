@@ -6,6 +6,10 @@ use crate::{
     TarballError,
     VerifyChecksumError,
 };
+use pnpm_checkable_integrity::{
+    CheckableIntegrity,
+    OwnedCheckableIntegrity,
+};
 use pnpm_lockfile::IntegrityTarget;
 use ssri::{
     Algorithm,
@@ -40,12 +44,12 @@ impl From<IntegrityTarget> for IntegrityKind {
 /// any, and which hash of the archive it names.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ArchiveVerification {
-    pub(crate) expected: Option<Integrity>,
+    pub(crate) expected: Option<OwnedCheckableIntegrity>,
     pub(crate) kind: IntegrityKind,
 }
 
 impl ArchiveVerification {
-    pub(crate) fn new(expected: Option<&Integrity>, kind: IntegrityKind) -> Self {
+    pub(crate) fn new(expected: Option<CheckableIntegrity<'_>>, kind: IntegrityKind) -> Self {
         let kind = match (kind, expected) {
             (IntegrityKind::ResourceOrTar, Some(expected))
                 if expected.pick_algorithm() != Algorithm::Sha512 =>
@@ -54,7 +58,7 @@ impl ArchiveVerification {
             }
             (kind, _) => kind,
         };
-        Self { expected: expected.cloned(), kind }
+        Self { expected: expected.map(CheckableIntegrity::into_owned), kind }
     }
 
     /// Whether a `.tgz` has to be decoded in full, every gzip member, which
@@ -67,7 +71,8 @@ impl ArchiveVerification {
     /// The hashers for a resource that is a `.tgz` when `gzip` holds and a
     /// tar otherwise. A tar is its own tar, so it gets no second hasher.
     pub(crate) fn hashers(&self, gzip: bool) -> ArchiveHashers {
-        let pinned = || BodyHasher::new(self.expected.as_ref());
+        let pinned =
+            || BodyHasher::new(self.expected.as_ref().map(OwnedCheckableIntegrity::as_checkable));
         let computed = || BodyHasher::new(None);
         match (gzip, self.kind) {
             (false, _) => ArchiveHashers { resource: pinned(), tar: None },
@@ -116,12 +121,18 @@ impl ArchiveVerification {
             IntegrityKind::ResourceOrTar => {
                 let tar = tar?;
                 if let Some(expected) = &self.expected
-                    && expected.matches(&resource).is_none()
-                    && expected.matches(&tar).is_none()
+                    && expected
+                        .as_checkable()
+                        .matched_by(&resource)
+                        .is_none()
+                    && expected
+                        .as_checkable()
+                        .matched_by(&tar)
+                        .is_none()
                 {
                     return Err(TarballError::Checksum(VerifyChecksumError {
                         url: package_url.to_string(),
-                        error: ssri::Error::IntegrityCheckError(expected.clone(), tar),
+                        error: ssri::Error::IntegrityCheckError(expected.integrity().clone(), tar),
                     }));
                 }
                 Ok(ArchiveIntegrity { resource, tar: Some(tar) })
@@ -184,7 +195,7 @@ impl ArchiveIntegrity {
 /// the default [`TarLimits`](crate::TarLimits) fails.
 pub(crate) fn check_tar_integrity(
     archive: impl Read,
-    expected: Option<&Integrity>,
+    expected: Option<CheckableIntegrity<'_>>,
     package_url: &str,
 ) -> Result<Integrity, TarballError> {
     let limit = crate::TarLimits::default().max_decoded();

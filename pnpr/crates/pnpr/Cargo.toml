@@ -57,6 +57,7 @@ pnpr-auth = { workspace = true }
 pnpr-cargo = { workspace = true }
 pnpr-config = { workspace = true }
 pnpr-error = { workspace = true, features = ["server"] }
+pnpr-maven = { workspace = true }
 pnpr-oci = { workspace = true }
 pnpr-osv = { workspace = true }
 pnpr-package-name = { workspace = true }
@@ -71,6 +72,7 @@ pnpr-shared-artifacts = { workspace = true }
 pnpr-upstream = { workspace = true }
 pnpm-cargo-resolver = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-config-dir = { workspace = true }
 pnpm-crypto-hash = { workspace = true }

@@ -24,6 +24,8 @@ use super::{
     HeaderMap,
     Identity,
     PackumentDists,
+    PublishTime,
+    PublishTimes,
     RegistryError,
     RegistrySource,
     Response,
@@ -41,6 +43,7 @@ use super::{
     caller_scoped,
     declared_tarball_integrity,
     ensure_osv_allowed,
+    ensure_upstream_version_allowed,
     hosted_read_namespace,
     is_tar_registry,
     not_found,
@@ -57,6 +60,7 @@ use super::{
     tgz_integrity_key,
     timed,
     upstream_cache_namespace,
+    upstream_policy,
 };
 use axum::response::IntoResponse;
 use std::time::Duration;
@@ -193,6 +197,13 @@ impl VersionRequest<'_> {
         stored_tar_response(self.state, headers, response)
     }
 
+    /// Whether a version served from `upstream` is screened against its
+    /// packument before it is served: by OSV checks, or by the upstream's
+    /// `minimumReleaseAge`.
+    fn is_screened(&self, upstream: &str) -> bool {
+        self.state.inner.osv_index.is_some() || upstream_policy(self.state, upstream).is_some()
+    }
+
     /// Serve the version's `.tgz` without reading its packument: a hosted
     /// blob, which publish names canonically, or a cached upstream `.tgz`
     /// whose filename [`VersionTgzCache`] already bound to this version.
@@ -216,9 +227,7 @@ impl VersionRequest<'_> {
                 .await;
                 (response.status() != StatusCode::NOT_FOUND).then_some(response)
             }
-            // With OSV screening on, the filename route binds a cached `.tgz`
-            // to the version its packument declares for it before serving it.
-            RegistrySource::Upstream(_) if self.state.inner.osv_index.is_none() => {
+            RegistrySource::Upstream(upstream) if !self.is_screened(upstream) => {
                 let cached = match self.cached_packument(source, name) {
                     Ok(cached) => cached?,
                     Err(err) => return Some(err.into_response()),
@@ -288,6 +297,13 @@ impl VersionRequest<'_> {
             Ok(upstream) => upstream,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };
+        let namespace = upstream_cache_namespace(self.state, upstream_name);
+        let bound = (&upstream, namespace.as_str(), name);
+        if let Err(err) =
+            ensure_upstream_version_allowed(self.state, bound, self.version, &tgz.published).await
+        {
+            return (err.into_response(), TgzTrust::Verified);
+        }
         let filename = match tarball_cache_name(name, &tgz.filename) {
             Ok((filename, _)) => filename,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
@@ -296,7 +312,6 @@ impl VersionRequest<'_> {
             Ok(integrity) => integrity,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };
-        let namespace = upstream_cache_namespace(self.state, upstream_name);
         let tarball = UpstreamTarball {
             namespace: &namespace,
             name,

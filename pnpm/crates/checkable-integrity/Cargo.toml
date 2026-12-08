@@ -1,0 +1,17 @@
+[package]
+name = "pnpm-checkable-integrity"
+description = "Subresource integrity that holds a hash, so checking bytes against it cannot panic"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ssri = { workspace = true }
+
+[lints]
+workspace = true

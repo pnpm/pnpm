@@ -1,5 +1,6 @@
 use super::{
     BTreeMap,
+    ConfigDepError,
     ConfigDependency,
     EnvLockfile,
     FixtureResolver,
@@ -94,4 +95,37 @@ async fn migrates_old_inline_integrity_format() {
     assert_eq!(entry.specifier, "100.0.0");
     assert_eq!(entry.version, "100.0.0");
     assert!(env.packages.contains_key(&"@pnpm.e2e/foo@100.0.0".parse().unwrap()));
+}
+
+#[tokio::test]
+async fn refuses_an_inline_integrity_that_holds_no_hash() {
+    let harness = harness();
+    let (resolver, _cache) = build_resolver(&harness.registry_url);
+    let root = TempDir::new().unwrap();
+
+    let mut config_deps = BTreeMap::new();
+    config_deps.insert(
+        "@pnpm.e2e/foo".to_string(),
+        ConfigDependency::VersionWithIntegrity("100.0.0+".to_string()),
+    );
+
+    let error = resolve_and_install_config_deps::<SilentReporter>(
+        &config_deps,
+        &resolver,
+        &options(&harness, root.path(), false),
+    )
+    .await
+    .unwrap_err();
+
+    assert!(
+        matches!(&error, ConfigDepError::NoIntegrity { name } if name == "@pnpm.e2e/foo"),
+        "expected NoIntegrity, got {error:?}",
+    );
+    assert!(
+        !root
+            .path()
+            .join("node_modules/.pnpm-config/@pnpm.e2e/foo/package.json")
+            .exists(),
+        "the config dependency is not installed",
+    );
 }

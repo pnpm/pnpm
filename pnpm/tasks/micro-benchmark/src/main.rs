@@ -212,7 +212,7 @@ async fn ingest_benchmark_package(
         },
         package: pnpm_tarball::TarballPackage {
             integrity_kind: pnpm_tarball::IntegrityKind::Resource,
-            integrity: Some(&package.integrity),
+            integrity: pnpm_checkable_integrity::CheckableIntegrity::new(&package.integrity),
             unpacked_size: Some(package.unpacked_size),
             file_count: package.file_count,
             url: &package.url,

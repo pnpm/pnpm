@@ -7,7 +7,6 @@ use super::{
     PackageKey,
     PackageMetadata,
     Path,
-    PathBuf,
     PeerSatisfactionEdges,
     PkgName,
     PkgNameVerPeer,
@@ -16,6 +15,7 @@ use super::{
     SbomComponent,
     SbomRelationship,
     SnapshotEntry,
+    VirtualStoreLayout,
     build_purl,
     build_purl_with_encoded_registry,
     confined_importer_dir,
@@ -43,8 +43,8 @@ pub(super) struct WalkContext<'a> {
     pub(super) packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
     pub(super) dep_types: &'a HashMap<PackageKey, DepType>,
     pub(super) registries: SanitizedRegistries,
-    pub(super) virtual_store_dirs: &'a [PathBuf],
-    pub(super) virtual_store_dir_max_length: usize,
+    /// Empty under `--lockfile-only`, which reads nothing from disk.
+    pub(super) virtual_store_layouts: &'a [VirtualStoreLayout],
     pub(super) transitive: TransitiveEdges<'a>,
     pub(super) installability: InstallabilityOptions<'a>,
 }
@@ -370,14 +370,14 @@ fn enqueue_snapshot_children(
 /// Whether the package is an optional dependency this host cannot
 /// install, and so is not part of the installed set the SBOM describes.
 ///
-/// `virtual_store_dirs` is empty under `--lockfile-only`, which
+/// `virtual_store_layouts` is empty under `--lockfile-only`, which
 /// describes the whole lockfile graph, platform-independently.
 fn skipped_optional_package(
     key: &PkgNameVerPeer,
     pkg_meta: Option<&pnpm_lockfile::PackageMetadata>,
     ctx: &WalkContext<'_>,
 ) -> bool {
-    if ctx.virtual_store_dirs.is_empty() {
+    if ctx.virtual_store_layouts.is_empty() {
         return false;
     }
     let optional = ctx.snapshots.is_some_and(|snapshots| {

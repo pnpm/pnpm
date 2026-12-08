@@ -28,6 +28,7 @@ use super::{
         parse_json,
         parse_optional_json,
     },
+    maven_rows,
     oci_rows,
     packument::{
         Assembled,
@@ -57,6 +58,7 @@ use std::sync::Arc;
 enum ListedRows {
     Npm(Vec<Row>, Vec<Row>),
     Cargo(Vec<Row>),
+    Maven(Vec<Row>, Vec<Row>),
     Pypi(Vec<Row>, Vec<Row>),
     Oci(Vec<Row>, Vec<Row>),
 }
@@ -68,12 +70,31 @@ impl ListedRows {
                 Self::Npm(results.next().unwrap_or_default(), results.next().unwrap_or_default())
             }
             Ecosystem::Cargo => Self::Cargo(results.next().unwrap_or_default()),
+            Ecosystem::Maven => {
+                Self::Maven(results.next().unwrap_or_default(), results.next().unwrap_or_default())
+            }
             Ecosystem::Pypi => {
                 Self::Pypi(results.next().unwrap_or_default(), results.next().unwrap_or_default())
             }
             Ecosystem::Oci => {
                 Self::Oci(results.next().unwrap_or_default(), results.next().unwrap_or_default())
             }
+        }
+    }
+
+    fn into_cargo(self) -> Option<Vec<Row>> {
+        match self {
+            Self::Cargo(rows) => Some(rows),
+            _ => None,
+        }
+    }
+
+    fn into_pair(self) -> Option<(Vec<Row>, Vec<Row>)> {
+        match self {
+            Self::Npm(a, b) | Self::Maven(a, b) | Self::Pypi(a, b) | Self::Oci(a, b) => {
+                Some((a, b))
+            }
+            Self::Cargo(_) => None,
         }
     }
 }
@@ -122,6 +143,7 @@ fn view_reads<'read>(
             extra.extend([tags_query(key, unless), version_entries_query(key, unless)]);
         }
         Ecosystem::Cargo => extra.push(cargo_rows::view_query(key, unless)),
+        Ecosystem::Maven => extra.extend(maven_rows::view_queries(key, unless)),
         Ecosystem::Pypi => extra.extend(pypi_rows::view_queries(key, unless)),
         Ecosystem::Oci => extra.extend(oci_rows::view_queries(key, unless)),
     }
@@ -152,34 +174,41 @@ fn render_uncached(
     listed: Option<ListedRows>,
 ) -> Result<Vec<u8>> {
     match key.ecosystem {
-        Ecosystem::Npm => {
-            let npm_listed = match listed {
-                Some(ListedRows::Npm(tags, versions)) => Some((tags, versions)),
-                _ => None,
-            };
-            assemble_packument(snapshot, cache, key, package, npm_listed)
-        }
-        Ecosystem::Cargo => {
-            let cargo_listed = match listed {
-                Some(ListedRows::Cargo(versions)) => Some(versions),
-                _ => None,
-            };
-            cargo_rows::assemble(snapshot, key, package, cargo_listed, NO_GENERATION)
-        }
-        Ecosystem::Pypi => {
-            let pypi_listed = match listed {
-                Some(ListedRows::Pypi(files, removed)) => Some((files, removed)),
-                _ => None,
-            };
-            pypi_rows::assemble(snapshot, key, package, pypi_listed, NO_GENERATION)
-        }
-        Ecosystem::Oci => {
-            let oci_listed = match listed {
-                Some(ListedRows::Oci(manifests, tags)) => Some((manifests, tags)),
-                _ => None,
-            };
-            oci_rows::assemble(snapshot, key, package, oci_listed, NO_GENERATION)
-        }
+        Ecosystem::Npm => assemble_packument(
+            snapshot,
+            cache,
+            key,
+            package,
+            listed.and_then(ListedRows::into_pair),
+        ),
+        Ecosystem::Cargo => cargo_rows::assemble(
+            snapshot,
+            key,
+            package,
+            listed.and_then(ListedRows::into_cargo),
+            NO_GENERATION,
+        ),
+        Ecosystem::Maven => maven_rows::assemble(
+            snapshot,
+            key,
+            package,
+            listed.and_then(ListedRows::into_pair),
+            NO_GENERATION,
+        ),
+        Ecosystem::Pypi => pypi_rows::assemble(
+            snapshot,
+            key,
+            package,
+            listed.and_then(ListedRows::into_pair),
+            NO_GENERATION,
+        ),
+        Ecosystem::Oci => oci_rows::assemble(
+            snapshot,
+            key,
+            package,
+            listed.and_then(ListedRows::into_pair),
+            NO_GENERATION,
+        ),
     }
 }
 

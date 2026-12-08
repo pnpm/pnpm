@@ -24,6 +24,7 @@ use pnpm_lockfile::{
     SnapshotEntry,
     select_platform_variant,
 };
+use pnpm_tarball::ArchiveLinks;
 use std::collections::HashMap;
 
 /// Build a `DepsGraph<PackageKey>` from a v9 lockfile's `snapshots`
@@ -131,12 +132,21 @@ fn full_pkg_id_for(
     // parse those.)
     let pkg_id = pkg_key.to_string();
     // A `variations` resolution is identified by the archive this
-    // platform selects.
+    // platform selects. A tool whose archive's links are copied names
+    // that too, so a global slot an earlier pnpm filled without them is
+    // not reused.
     if let LockfileResolution::Variations(variations) = resolution
         && let Some(variant) = select_platform_variant(&variations.variants, platform)
         && let Some(integrity) = variant.resolution.integrity()
     {
-        return format!("{pkg_id}:{integrity}");
+        return match &variant.resolution {
+            LockfileResolution::Binary(binary)
+                if crate::archive_links::archive_links(pkg_key, binary) == ArchiveLinks::Copy =>
+            {
+                format!("{pkg_id}:{integrity}:links")
+            }
+            _ => format!("{pkg_id}:{integrity}"),
+        };
     }
     if let Some(integrity) = resolution.integrity() {
         return format!("{pkg_id}:{integrity}");

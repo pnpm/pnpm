@@ -6,6 +6,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::{
     IntegrityTarget,
     LockfileResolution,
@@ -69,16 +70,18 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
         {
             return Ok(());
         }
-        let Some(integrity) = tarball.integrity.clone() else { return Ok(()) };
+        let Some(integrity) = tarball.integrity.as_ref().and_then(CheckableIntegrity::new) else {
+            return Ok(());
+        };
         let package_id = format!("{}@{}", name_ver.name, name_ver.suffix);
-        let tar = match self.stored_tar_integrity(&integrity, &package_id).await {
+        let tar = match self.stored_tar_integrity(integrity.integrity(), &package_id).await {
             Some(tar) => tar,
             // A custom fetcher owns the download, so pnpm cannot read the
             // archive past it.
             None if self.ctx.policy.custom_session.is_some() => {
                 return Err(Box::new(TarHashBehindCustomFetcherError { package_id }));
             }
-            None => self.read_tar_integrity(tarball, &integrity, &package_id).await?,
+            None => self.read_tar_integrity(tarball, integrity, &package_id).await?,
         };
         if let LockfileResolution::Tarball(tarball) = &mut result.resolution {
             tarball.integrity = Some(tar);
@@ -115,13 +118,17 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
     async fn read_tar_integrity(
         &self,
         tarball: &TarballResolution,
-        integrity: &Integrity,
+        integrity: CheckableIntegrity<'_>,
         package_id: &str,
     ) -> Result<Integrity, ResolveError> {
-        let cache_key = format!("tar\t{integrity}\t{}", tarball.tarball);
+        let cache_key = format!("tar\t{}\t{}", integrity.integrity(), tarball.tarball);
         let cell = Arc::clone(&self.tar_integrity_cache.entry(cache_key).or_default());
         cell.get_or_try_init(|| async {
-            let claim = self.claim_download_until_settled(&tarball.tarball, Some(integrity), false);
+            let claim = self.claim_download_until_settled(
+                &tarball.tarball,
+                Some(integrity.integrity()),
+                false,
+            );
             let fetch = FetchTarballForResolution {
                 http_client: &self.ctx.fetching.http_client,
                 store: self.ctx.store.resolution_store(),
@@ -145,7 +152,7 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
             // The install pass looks the extraction up by the tar integrity
             // the lockfile now records.
             self.claim_download(&tarball.tarball, &resolved.integrity, false);
-            self.share_archive(&tarball.tarball, integrity, &resolved.integrity);
+            self.share_archive(&tarball.tarball, integrity.integrity(), &resolved.integrity);
             Ok::<_, ResolveError>(resolved.integrity)
         })
         .await

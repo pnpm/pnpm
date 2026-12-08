@@ -13,6 +13,7 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
+        HashSet,
     },
     path::Path,
     sync::Arc,
@@ -91,8 +92,36 @@ pub struct LocalResolutionPolicy {
     pub pristine_declared_specs: Option<Arc<PristineDeclaredSpecs>>,
     pub catalogs: Option<Arc<PolicyCatalogMap>>,
     pub has_after_all_resolved_hook: bool,
+    pub custom_resolver_importer_deps: Option<Arc<HashSet<ImporterLocalDep>>>,
     pub allow_deploy_file_url_keys: bool,
     pub scope: WorkspaceContainmentScope,
+}
+
+/// An importer dependency that the lockfile resolves to a local path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ImporterLocalDep {
+    /// The importer id, normalized.
+    pub importer_id: String,
+    pub alias: String,
+    /// The specifier the importer records.
+    pub specifier: String,
+    pub optional: bool,
+    /// Marked `injected` in the importer's `dependenciesMeta`.
+    pub injected: bool,
+    pub source: LocalDepSource,
+    /// The local path the lockfile records, unless absolute relative to the
+    /// importer for [`LocalDepSource::Link`] and to the lockfile directory for
+    /// [`LocalDepSource::Directory`], as installation resolves it.
+    pub target: String,
+}
+
+/// How the lockfile materializes an [`ImporterLocalDep`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LocalDepSource {
+    /// An importer `link:` version.
+    Link,
+    /// A package with a `directory` resolution.
+    Directory,
 }
 
 impl LocalResolutionPolicy {
@@ -169,6 +198,7 @@ impl LocalResolutionPolicy {
             pristine_declared_specs: None,
             catalogs: None,
             has_after_all_resolved_hook: false,
+            custom_resolver_importer_deps: None,
             allow_deploy_file_url_keys: false,
             scope: WorkspaceContainmentScope {
                 lockfile_dir: lockfile_dir.map(Arc::from),
@@ -251,6 +281,29 @@ impl LocalResolutionPolicy {
     pub const fn with_after_all_resolved_hook(mut self, active: bool) -> Self {
         self.has_after_all_resolved_hook = active;
         self
+    }
+
+    /// Authorize importer dependencies that the active pnpmfile's custom
+    /// resolvers resolve to the same local path as the lockfile.
+    #[must_use]
+    pub fn with_custom_resolver_importer_deps(
+        mut self,
+        deps: impl IntoIterator<Item = ImporterLocalDep>,
+    ) -> Self {
+        let mut collected: HashSet<ImporterLocalDep> = self
+            .custom_resolver_importer_deps
+            .as_deref()
+            .cloned()
+            .unwrap_or_default();
+        collected.extend(deps);
+        self.custom_resolver_importer_deps = (!collected.is_empty()).then(|| Arc::new(collected));
+        self
+    }
+
+    pub(super) fn custom_resolver_authorizes(&self, dep: &ImporterLocalDep) -> bool {
+        self.custom_resolver_importer_deps
+            .as_deref()
+            .is_some_and(|deps| deps.contains(dep))
     }
 
     /// Attach pristine declared specs recovered from candidate manifests.
@@ -353,7 +406,10 @@ impl LocalResolutionPolicy {
         map.get(&key).map(String::as_str)
     }
 
-    pub(super) fn resolve_catalog_spec<'a>(&'a self, alias: &str, spec: &'a str) -> &'a str {
+    /// `spec`, with a `catalog:` reference replaced by the catalog's entry for
+    /// `alias`.
+    #[must_use]
+    pub fn resolve_catalog_spec<'a>(&'a self, alias: &str, spec: &'a str) -> &'a str {
         let Some(rest) = spec.strip_prefix("catalog:") else {
             return spec;
         };

@@ -292,7 +292,10 @@ pub(super) async fn finish_lockfile_only<Reporter: self::Reporter>(
             injected_deps: BTreeMap::new(),
         },
 
-        peer_issue_importer_ids: opts.peer_issue_importer_ids,
+        peer_issues: crate::ResolvedPeerIssues {
+            importer_ids: opts.peer_issue_importer_ids,
+            strict_failure: None,
+        },
         wanted_lockfile,
         saved_lockfile,
         ignored_builds: Vec::new(),

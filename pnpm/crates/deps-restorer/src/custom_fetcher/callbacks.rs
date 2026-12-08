@@ -352,7 +352,7 @@ fn callback_location(
     if let Some(integrity) = download.package.integrity
         && let Some(object) = location.as_object_mut()
     {
-        object.insert("integrity".to_owned(), serde_json::json!(integrity.to_string()));
+        object.insert("integrity".to_owned(), serde_json::json!(integrity.integrity().to_string()));
     }
     let location: TarballLocation = serde_json::from_value(location)
         .map_err(|error| {

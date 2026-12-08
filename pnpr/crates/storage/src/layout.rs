@@ -144,34 +144,88 @@ pub fn local_archive_path(
 #[must_use]
 pub fn package_segments(ecosystem: Ecosystem, name: &str) -> Vec<String> {
     match ecosystem {
-        Ecosystem::Npm => match name
-            .strip_prefix(MARKER)
-            .and_then(|rest| rest.split_once('/'))
-        {
-            Some((scope, rest)) if !scope.is_empty() && !rest.is_empty() => {
-                vec![format!("{MARKER}{}", encode_segment(scope)), encode_segment(rest)]
-            }
-            _ => vec![MARKER.to_string(), encode_segment(name)],
-        },
+        Ecosystem::Npm => npm_package_segments(name),
         Ecosystem::Cargo | Ecosystem::Pypi => vec![MARKER.to_string(), encode_segment(name)],
-        Ecosystem::Oci => {
-            if name.contains('/')
-                && name
-                    .split('/')
-                    .all(|part| !part.is_empty() && part != "." && part != "..")
-            {
-                let mut parts: Vec<&str> = name.split('/').collect();
-                let leaf = parts.pop().unwrap_or_default();
-                let mut segments: Vec<String> = parts
-                    .into_iter()
-                    .map(|part| format!("{MARKER}{}", encode_segment(part)))
-                    .collect();
-                segments.push(encode_segment(leaf));
-                segments
-            } else {
-                vec![MARKER.to_string(), encode_segment(name)]
-            }
+        Ecosystem::Maven => slash_pair_segments(name),
+        Ecosystem::Oci => oci_package_segments(name),
+    }
+}
+
+fn npm_package_segments(name: &str) -> Vec<String> {
+    match name
+        .strip_prefix(MARKER)
+        .and_then(|rest| rest.split_once('/'))
+    {
+        Some((scope, rest)) if !scope.is_empty() && !rest.is_empty() => {
+            vec![format!("{MARKER}{}", encode_segment(scope)), encode_segment(rest)]
         }
+        _ => vec![MARKER.to_string(), encode_segment(name)],
+    }
+}
+
+fn slash_pair_segments(name: &str) -> Vec<String> {
+    match name.split_once('/') {
+        Some((prefix, leaf)) if !prefix.is_empty() && !leaf.is_empty() => {
+            let mut segments =
+                push_bounded_encoded(Vec::new(), &encode_segment(prefix), SegmentTail::Marked);
+            segments.push(MARKER.to_string());
+            push_bounded_encoded(segments, &encode_segment(leaf), SegmentTail::Plain)
+        }
+        _ => vec![MARKER.to_string(), encode_segment(name)],
+    }
+}
+
+#[derive(Clone, Copy)]
+enum SegmentTail {
+    Marked,
+    Plain,
+}
+
+fn push_bounded_encoded(
+    mut segments: Vec<String>,
+    encoded: &str,
+    tail: SegmentTail,
+) -> Vec<String> {
+    const MAX_ENCODED_CHUNK: usize = 200;
+    let mut rest = encoded;
+    while rest.len() > MAX_ENCODED_CHUNK {
+        let split_at = safe_escape_split(rest, MAX_ENCODED_CHUNK);
+        let (head, tail_rest) = rest.split_at(split_at);
+        segments.push(format!("{MARKER}{head}"));
+        rest = tail_rest;
+    }
+    match tail {
+        SegmentTail::Marked => segments.push(format!("{MARKER}{rest}")),
+        SegmentTail::Plain => segments.push(rest.to_owned()),
+    }
+    segments
+}
+
+fn safe_escape_split(encoded: &str, max_len: usize) -> usize {
+    let bytes = encoded.as_bytes();
+    let mut split = max_len.min(bytes.len());
+    while split > 0 && (bytes[split - 1] == ESCAPE || bytes.get(split - 2) == Some(&ESCAPE)) {
+        split -= 1;
+    }
+    split.max(1)
+}
+
+fn oci_package_segments(name: &str) -> Vec<String> {
+    if name.contains('/')
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+    {
+        let mut parts: Vec<&str> = name.split('/').collect();
+        let leaf = parts.pop().unwrap_or_default();
+        let mut segments: Vec<String> = parts
+            .into_iter()
+            .map(|part| format!("{MARKER}{}", encode_segment(part)))
+            .collect();
+        segments.push(encode_segment(leaf));
+        segments
+    } else {
+        vec![MARKER.to_string(), encode_segment(name)]
     }
 }
 

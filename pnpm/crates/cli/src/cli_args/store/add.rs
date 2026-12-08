@@ -11,6 +11,7 @@ use miette::{
     Diagnostic,
     WrapErr,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_config::Config;
 use pnpm_deps_restorer::{
     manifest_file_count,
@@ -48,7 +49,6 @@ use pnpm_store_dir::{
     StoreIndexWriter,
 };
 use pnpm_tarball::IngestTarballToStore;
-use ssri::Integrity;
 use std::{
     path::Path,
     sync::Arc,
@@ -114,11 +114,14 @@ pub struct UnsupportedSpecError {
 ///
 /// A tarball published without an integrity hash is still fetchable
 /// (pnpm fetches those unverified) so the hash is optional.
-fn archive_to_fetch(resolution: &LockfileResolution) -> Option<(&str, Option<Integrity>)> {
+fn archive_to_fetch(
+    resolution: &LockfileResolution,
+) -> Option<(&str, Option<CheckableIntegrity<'_>>)> {
     match resolution {
-        LockfileResolution::Tarball(tarball) => {
-            Some((tarball.tarball.as_str(), tarball.integrity.clone()))
-        }
+        LockfileResolution::Tarball(tarball) => Some((
+            tarball.tarball.as_str(),
+            tarball.integrity.as_ref().and_then(CheckableIntegrity::new),
+        )),
         // A registry resolution records only the hash; the URL that goes
         // with it is the lockfile's, derived from the configured
         // registry. The npm resolver hands this path a `Tarball`.
@@ -358,7 +361,7 @@ impl<'a> AddOne<'a> {
             id: &package_id,
             manifest: resolved.package.manifest.as_deref(),
         };
-        self.fetch_archive::<Reporter>(&archive, &resolved.resolved_via, integrity.as_ref())
+        self.fetch_archive::<Reporter>(&archive, &resolved.resolved_via, integrity)
             .await
             .inspect_err(|error| report_add_failure::<Reporter>(error, Some(package_url)))
             .ok()?;
@@ -369,7 +372,7 @@ impl<'a> AddOne<'a> {
         &self,
         archive: &ArchiveToAdd<'_>,
         resolved_via: &str,
-        integrity: Option<&Integrity>,
+        integrity: Option<CheckableIntegrity<'_>>,
     ) -> miette::Result<()> {
         let lockfile_dir = &self.resolve_options.project.lockfile_dir;
         if let Some(path) =
@@ -396,7 +399,7 @@ impl<'a> AddOne<'a> {
     fn ingestion<'r>(
         &'r self,
         archive: &ArchiveToAdd<'r>,
-        integrity: Option<&'r Integrity>,
+        integrity: Option<CheckableIntegrity<'r>>,
     ) -> IngestTarballToStore<'r> {
         IngestTarballToStore {
             fetching: self.archive_options(),

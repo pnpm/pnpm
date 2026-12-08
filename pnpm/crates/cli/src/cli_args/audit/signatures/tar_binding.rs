@@ -8,6 +8,7 @@ use super::{
     SignaturePackage,
     ThrottledClient,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_reporter::SilentReporter;
 use pnpm_store_dir::{
     StoreIndex,
@@ -186,6 +187,8 @@ async fn download_tie(
     let signed_integrity: Integrity = signed
         .parse()
         .map_err(|_| format!("{display_id} has an unparsable published integrity"))?;
+    let signed_integrity = CheckableIntegrity::new(&signed_integrity)
+        .ok_or_else(|| format!("{display_id} has a published integrity that pins no archive"))?;
     let resolved = FetchTarballForResolution {
         http_client,
         store: ResolutionStore {
@@ -194,7 +197,7 @@ async fn download_tie(
         },
         package: TarballPackage {
             integrity_kind: IntegrityKind::Resource,
-            integrity: Some(&signed_integrity),
+            integrity: Some(signed_integrity),
             unpacked_size: None,
             file_count: None,
             url: tarball,

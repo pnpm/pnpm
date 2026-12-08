@@ -161,15 +161,19 @@ fn unsuitable_workspace_bins_use_executable_shims() {
     for (prefer_symlinked_executables, existing) in
         [(false, false), (false, true), (true, false), (true, true)]
     {
-        for (mode, newline) in [(0o644, "\n"), (0o744, "\n"), (0o755, "\r\n")] {
+        for (mode, header) in [
+            (0o644, "#!/usr/bin/env node\n"),
+            (0o744, "#!/usr/bin/env node\n"),
+            (0o755, "#!/usr/bin/env node\r\n"),
+            (0o700, ""),
+        ] {
             let tmp = tempdir().unwrap();
             let project = tmp.path().join("workspace/foo");
             let bins = tmp.path().join("node_modules/.bin");
             fs::create_dir_all(&project).unwrap();
             fs::create_dir_all(&bins).unwrap();
             let source = project.join("cli.js");
-            let contents =
-                format!(r#"#!/usr/bin/env node{newline}console.log("workspace bin"){newline}"#);
+            let contents = format!("{header}console.log(\"workspace bin\")\n");
             fs::write(&source, &contents).unwrap();
             fs::set_permissions(&source, fs::Permissions::from_mode(mode)).unwrap();
             if existing {

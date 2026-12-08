@@ -12,7 +12,6 @@ use super::{
     Deserialize,
     ImportIndexedDirOpts,
     IngestTarballToStore,
-    Integrity,
     IntoDiagnostic,
     LockedCrate,
     Path,
@@ -34,6 +33,7 @@ use super::{
     stream,
 };
 use miette::WrapErr;
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use rayon::prelude::*;
 
 #[derive(Serialize)]
@@ -274,14 +274,14 @@ async fn ingest_crate<Reporter: self::Reporter + 'static>(
         &options.package.checksum,
     );
     let package_id = format!("crate:{}@{}", options.package.name, options.package.version);
-    let integrity = Integrity::from_hex(&options.package.checksum, Algorithm::Sha256)
+    let integrity = OwnedCheckableIntegrity::from_hex(&options.package.checksum, Algorithm::Sha256)
         .into_diagnostic()
         .wrap_err_with(|| format!("decode checksum for {package_id}"))?;
     let cas_paths = IngestTarballToStore {
         fetching: options.fetching.archive_options(),
         package: pnpm_tarball::TarballPackage {
             integrity_kind: pnpm_tarball::IntegrityKind::Resource,
-            integrity: Some(&integrity),
+            integrity: Some(integrity.as_checkable()),
             unpacked_size: None,
             file_count: None,
             url: &package_url,

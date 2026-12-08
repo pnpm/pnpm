@@ -14,6 +14,7 @@ use miette::{
 };
 use pep440_rs::Version;
 use pep508_rs::PackageName;
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use serde::{
     Deserialize,
     Serialize,
@@ -62,7 +63,7 @@ impl LockedWheel {
     }
 
     /// The wheel's SHA-256 digest as an integrity string.
-    pub fn integrity(&self) -> Result<ssri::Integrity> {
+    pub fn integrity(&self) -> Result<OwnedCheckableIntegrity> {
         published_integrity(&self.hashes, &self.name)
     }
 }
@@ -80,7 +81,7 @@ pub struct LockedSdist {
 
 impl LockedSdist {
     /// The archive's SHA-256 digest as an integrity string.
-    pub fn integrity(&self) -> Result<ssri::Integrity> {
+    pub fn integrity(&self) -> Result<OwnedCheckableIntegrity> {
         published_integrity(&self.hashes, &self.name)
     }
 
@@ -129,12 +130,12 @@ impl LockedSdist {
 fn published_integrity(
     hashes: &BTreeMap<String, String>,
     filename: &str,
-) -> Result<ssri::Integrity> {
+) -> Result<OwnedCheckableIntegrity> {
     let digest = hashes
         .get("sha256")
         .ok_or_else(|| miette::miette!("Python file {filename} has no SHA-256 digest"))?;
     if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         bail!("invalid Python SHA-256 digest for {filename}");
     }
-    ssri::Integrity::from_hex(digest, ssri::Algorithm::Sha256).into_diagnostic()
+    OwnedCheckableIntegrity::from_hex(digest, ssri::Algorithm::Sha256).into_diagnostic()
 }

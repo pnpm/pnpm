@@ -60,6 +60,7 @@ use std::{
 
 use crate::{
     lockfile_reuse::{
+        locked_catalog_key,
         locked_key_is_current,
         reusable_importer_dep,
         synthesize_reused_result,
@@ -158,13 +159,26 @@ impl ReuseSource {
                 if ctx.workspace.is_stale_peer_pin(importer_id, alias) {
                     return None;
                 }
-                reusable_importer_dep(
-                    lockfile,
-                    importer_id,
-                    alias,
-                    wanted.bare_specifier.as_deref()?,
-                    registries,
-                )
+                let bare_specifier = wanted.bare_specifier.as_deref()?;
+                let recorded =
+                    reusable_importer_dep(lockfile, importer_id, alias, bare_specifier, registries);
+                // Every importer that references a catalog entry shares the
+                // version its `catalogs:` snapshot records.
+                let catalog_key = ctx.importer.catalog_references
+                    .get(alias)
+                    .and_then(|catalog| {
+                        locked_catalog_key(lockfile, (catalog, alias), bare_specifier, registries)
+                    });
+                match catalog_key {
+                    Some(catalog_key)
+                        if recorded
+                            .as_ref()
+                            .is_none_or(|key| key.without_peer() != catalog_key) =>
+                    {
+                        Some(catalog_key)
+                    }
+                    _ => recorded,
+                }
             }
             ReuseSource::Transitive { key } => key.clone(),
             ReuseSource::Off => None,

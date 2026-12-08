@@ -35,7 +35,10 @@ fn a_peer_heavy_archive_is_reproducible_and_matches_its_integrity() {
         .expect("an integrity")
         .parse()
         .expect("a valid integrity");
-    integrity.check(&archive).expect("the archive matches its integrity");
+    pnpm_checkable_integrity::CheckableIntegrity::new(&integrity)
+        .expect("the integrity holds a hash")
+        .check(&archive)
+        .expect("the archive matches its integrity");
 
     let decoder = flate2::read::GzDecoder::new(archive.as_slice());
     let mut entries = tar::Archive::new(decoder);
@@ -74,6 +77,9 @@ fn a_peer_heavy_publish_attaches_the_archive_its_dist_describes() {
         .unwrap()
         .parse()
         .unwrap();
-    integrity.check(&archive).expect("the attached archive matches the version's dist");
+    pnpm_checkable_integrity::CheckableIntegrity::new(&integrity)
+        .expect("the integrity holds a hash")
+        .check(&archive)
+        .expect("the attached archive matches the version's dist");
     assert_eq!(document["versions"]["1.0.0"]["dist"]["integrity"], integrity.to_string());
 }

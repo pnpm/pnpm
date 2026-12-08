@@ -39,8 +39,11 @@ Most contributions need a working Rust toolchain and the Rust developer tools. T
 2. Install [`just`](https://just.systems) (the task runner), then install the task tools from the repository root:
 
    ```shell
+   pnpm add -g just@aqua:casey/just
    just init
    ```
+
+   `pnpm add -g` takes `aqua:` tools from pnpm 12.28.0. Update an older pnpm with `pnpm self-update`, or install `just` another way. The command puts `just` in pnpm's global bin directory, which has to be on `PATH`: run `pnpm setup` if it is not.
 
    `just init` runs `pnpm install:tools`, which installs the tools listed in [`.config/tools/package.json`](./.config/tools/package.json) from their publishers' releases. The justfile and the git hooks find them there. `just init` also installs `cargo-fixit`, `cargo-dylint`, and `dylint-link` with `pnpm add -g`, and builds the pinned pnpm rustfmt fork described below. `cargo-fixit` backs the `just fix` task.
 

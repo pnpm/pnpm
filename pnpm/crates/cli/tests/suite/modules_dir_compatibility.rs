@@ -205,6 +205,10 @@ fn a_filtered_install_refuses_a_layout_drift() {
         append_workspace_yaml_key(&workspace, key, value);
         assert_report_contains(&run_failing(&workspace, &["--filter", "root", "install"]), &[code]);
         assert!(skipped_dep.exists(), "{key}: the filtered install broke the skipped project");
+        assert!(
+            workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+            "{key}: the refused install removed the workspace state of an unchanged tree",
+        );
 
         pnpm_in(&workspace)
             .with_arg("install")

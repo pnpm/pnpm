@@ -19,9 +19,13 @@ use super::{
     stage_publish,
     validate_publish_doc,
 };
-use crate::server::publishing::{
-    add_npm_notices,
-    commit_publication,
+use crate::server::{
+    Credential,
+    publishing::{
+        add_npm_notices,
+        commit_publication,
+        staged_approval_request,
+    },
 };
 use axum::response::IntoResponse;
 use pnpr_storage::publish::now_iso;
@@ -31,6 +35,7 @@ use pnpr_storage::publish::now_iso;
 pub(super) async fn serve_staged_approve(
     state: &AppState,
     identity: &Identity,
+    credential: Option<&Credential>,
     registry: Option<&str>,
     stage_id: &str,
     body: &[u8],
@@ -48,7 +53,7 @@ pub(super) async fn serve_staged_approve(
         Ok(claim) => claim,
         Err(err) => return err.into_response(),
     };
-    match approve_claimed(state, identity, stage_id, &claim).await {
+    match approve_claimed(state, identity, credential, stage_id, &claim).await {
         Ok(response) => response,
         Err(err) => {
             release_approval_claim(state, stage_id, &claim).await;
@@ -148,6 +153,7 @@ pub(super) async fn release_approval_claim(
 pub(super) async fn approve_claimed(
     state: &AppState,
     identity: &Identity,
+    credential: Option<&Credential>,
     stage_id: &str,
     claim: &ApprovalClaim,
 ) -> Result<Response, RegistryError> {
@@ -161,6 +167,7 @@ pub(super) async fn approve_claimed(
     let notes = single_publish_notes(&mut incoming)?;
     let name =
         CanonicalPackageName::parse(&record.package_name, pnpr_package_name::Ecosystem::Npm)?;
+    let request = staged_approval_request(identity, credential, &incoming, stage_id, &name);
     // Re-validate against the registry state of *now*: rules may have
     // changed since staging, and the version may have been published in
     // the meantime (which surfaces as the usual 409).
@@ -176,7 +183,7 @@ pub(super) async fn approve_claimed(
         cleanup_tmp_slots(staged.slots).await;
         return Err(err);
     }
-    let receipt = commit_publication(state, vec![staged], notes, None).await?;
+    let receipt = commit_publication(state, vec![staged], notes, request).await?;
     // Past the commit the stage is spent.
     if let Err(err) = state.inner.storage.remove_staged(stage_id).await {
         // The publish is already committed and visible; a failed record

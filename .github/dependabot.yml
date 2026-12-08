@@ -19,5 +19,11 @@ updates:
       interval: weekly
     commit-message:
       prefix: "chore(cargo)"
+    # Crates `update.ignoreDeps` in .config/pnpm/catalog.yaml holds back,
+    # which records the reasons.
+    ignore:
+      - dependency-name: creusot-std
+      - dependency-name: serde-saphyr
+        versions: [">= 3"]
     cooldown:
       default-days: 7

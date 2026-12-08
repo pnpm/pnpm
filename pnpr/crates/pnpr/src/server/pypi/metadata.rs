@@ -13,6 +13,7 @@ use axum::{
         Response,
     },
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_python_resolver::metadata_url;
 use pnpr_pypi::{
     CoreMetadata,
@@ -22,10 +23,7 @@ use pnpr_upstream::{
     FetchOutcome,
     Upstream,
 };
-use ssri::{
-    Algorithm,
-    Integrity,
-};
+use ssri::Algorithm;
 
 pub(super) async fn serve(
     state: &AppState,
@@ -91,8 +89,12 @@ fn matches_metadata_digest(bytes: &[u8], metadata: &CoreMetadata) -> bool {
         .is_some_and(|(algorithm, digest)| {
             algorithm
                 .parse::<Algorithm>()
-                .and_then(|algorithm| Integrity::from_hex(digest, algorithm))
-                .map(|integrity| integrity.check(bytes))
-                .is_ok_and(|bytes| bytes.is_ok())
+                .and_then(|algorithm| OwnedCheckableIntegrity::from_hex(digest, algorithm))
+                .is_ok_and(|integrity| {
+                    integrity
+                        .as_checkable()
+                        .check(bytes)
+                        .is_ok()
+                })
         })
 }

@@ -1,3 +1,4 @@
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::RegistryContext;
 use pnpm_resolving_resolver_base::is_valid_semver_range;
 
@@ -213,7 +214,8 @@ pub(super) fn registry_revisions_conflict(
         return false;
     }
     existing_revision != incoming_revision
-        || existing.checkable_integrity() != incoming.checkable_integrity()
+        || existing.checkable_integrity().map(CheckableIntegrity::integrity)
+            != incoming.checkable_integrity().map(CheckableIntegrity::integrity)
 }
 
 /// The name the edge installs under: the key its parent manifest

@@ -28,6 +28,7 @@ pnpm-catalogs-config = { workspace = true }
 pnpm-catalogs-protocol-parser = { workspace = true }
 pnpm-catalogs-resolver = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
 pnpm-crypto-hash = { workspace = true }
 pnpm-detect-libc = { workspace = true }
@@ -186,6 +187,7 @@ tar = { workspace = true }
 text-block-macros = { workspace = true }
 walkdir = { workspace = true }
 zip = { workspace = true }
+zstd = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 which = { workspace = true }

@@ -348,6 +348,7 @@ async fn a_write_makes_two_round_trips_however_much_it_carries() {
         idempotency_key: "request:one".to_string(),
         request_digest: "one".to_string(),
         name: Some("first".to_string()),
+        evidence: None,
     };
     round_trips(&server);
     let documents = names
@@ -607,6 +608,7 @@ async fn an_unsynced_replica_reads_exact_versions_and_blobs_from_the_primary() {
             idempotency_key: format!("key:{publication_name}"),
             request_digest: publication_name.to_string(),
             name: Some(publication_name.to_string()),
+            evidence: None,
         };
         let fence = BlobFence { artifacts: vec![artifact], references: Vec::new() };
         database

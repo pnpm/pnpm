@@ -11,6 +11,7 @@ use super::{
     SilentReporter,
     TarballError,
     ThrottledClient,
+    checkable,
     fast_retry_opts,
     gzipped_tar,
     integrity,
@@ -56,7 +57,7 @@ fn ingest<'a>(
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(integrity),
+            integrity: Some(checkable(integrity)),
             unpacked_size: None,
             file_count: None,
             url,
@@ -90,7 +91,7 @@ fn resolution_read<'a>(
         store: crate::ResolutionStore { dir: store_path, index_writer: None },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(integrity),
+            integrity: Some(checkable(integrity)),
             unpacked_size: None,
             file_count: None,
             url,

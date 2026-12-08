@@ -2,6 +2,7 @@ use crate::{
     TarballError,
     VerifyChecksumError,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use ssri::{
     Algorithm,
     Integrity,
@@ -23,11 +24,11 @@ pub(crate) enum BodyHasher {
 }
 
 impl BodyHasher {
-    pub(crate) fn new(expected_integrity: Option<&Integrity>) -> Self {
+    pub(crate) fn new(expected_integrity: Option<CheckableIntegrity<'_>>) -> Self {
         match expected_integrity {
             Some(expected) => BodyHasher::Pinned {
-                expected: expected.clone(),
-                checker: IntegrityChecker::new(expected.clone()),
+                expected: expected.integrity().clone(),
+                checker: expected.checker(),
             },
             None => BodyHasher::Computed(IntegrityOpts::new().algorithm(Algorithm::Sha512)),
         }

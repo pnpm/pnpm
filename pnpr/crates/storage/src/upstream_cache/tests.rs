@@ -207,3 +207,34 @@ async fn corrupt_purge_marker_suppresses_only_its_own_package_across_restart() {
     );
     assert!(restarted.is_upstream_package_purged("corp-ns", &corrupt).await.unwrap());
 }
+
+#[tokio::test]
+async fn dist_tag_history_lives_and_dies_with_the_cached_package() {
+    let tmp = TempDir::new().unwrap();
+    let storage = storage_in(&tmp);
+    let name = pkg("example");
+    let ns = "~upstreams/npmjs";
+
+    storage.write_dist_tag_history(ns, &name, b"{}").await.unwrap();
+    assert_eq!(storage.read_dist_tag_history(ns, &name).await.unwrap(), None);
+    assert!(
+        !storage.cached
+            .namespaced(ns)
+            .package_dir(&name)
+            .exists(),
+    );
+
+    storage.write_upstream_document(ns, &name, b"{\"name\":\"example\"}").await.unwrap();
+    storage.write_dist_tag_history(ns, &name, b"{\"tags\":{}}").await.unwrap();
+    assert_eq!(
+        storage
+            .read_dist_tag_history(ns, &name)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(&b"{\"tags\":{}}"[..]),
+    );
+
+    storage.remove_upstream_package(ns, &name).await.unwrap();
+    assert_eq!(storage.read_dist_tag_history(ns, &name).await.unwrap(), None);
+}

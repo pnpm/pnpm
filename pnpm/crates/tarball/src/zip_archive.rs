@@ -13,6 +13,7 @@ pub(crate) use single_file::{
     BufferedLayout,
     OwnedBufferedLayout,
 };
+pub(crate) use tar_zst::read_tar_zst;
 
 use super::{
     Arc,
@@ -30,6 +31,10 @@ use super::{
     checked_now,
     post_download_semaphore,
 };
+use pnpm_checkable_integrity::{
+    CheckableIntegrity,
+    OwnedCheckableIntegrity,
+};
 use pnpm_fs::file_mode;
 use pnpm_network::{
     AuthHeaders,
@@ -44,7 +49,6 @@ use pnpm_store_dir::{
     WriteCasFileFromReaderError,
     WrittenFile,
 };
-use ssri::Integrity;
 
 /// Walk a zip archive, writing each regular-file entry into the CAFS
 /// and returning the `{relative-path → CAFS path}` map plus the
@@ -69,6 +73,7 @@ pub(crate) fn extract_zip_entries(
     let entry_count = archive.len();
     let mut extracted = ExtractedEntries::with_capacity(entry_count);
     let budget = crate::extract::TarBudget::new(limits);
+    let mut links = budget.link_entries(ignore_file_pattern);
 
     // Build the `{prefix}/` slice once. Treat `Some("")` as `None`,
     // keeping entry paths verbatim when there is no prefix. The
@@ -90,11 +95,24 @@ pub(crate) fn extract_zip_entries(
         else {
             continue;
         };
+        let unix_mode = entry.unix_mode();
+        if links
+            .record_zip_entry(&mut entry, unix_mode, cleaned.clone())
+            .map_err(|source| TarballError::ReadZipEntries {
+                url: package_url.to_string(),
+                entry_path: cleaned.clone(),
+                source,
+            })?
+        {
+            continue;
+        }
+        links.replace_with_file(&cleaned);
         budget.announce_file(entry.size())?;
         let stored = store_zip_entry(&mut entry, package_url, &cleaned, store_dir)?;
         extracted.insert(cleaned, stored);
     }
 
+    links.copy_into(&mut extracted.cas_paths, &mut extracted.files_index.files)?;
     Ok((extracted.cas_paths, extracted.files_index))
 }
 
@@ -327,7 +345,7 @@ pub(crate) fn write_zip_entry_to_cas(
 pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
     http_client: &ThrottledClient,
     package_url: &str,
-    package_integrity: &Integrity,
+    package_integrity: CheckableIntegrity<'_>,
     package_id: &str,
     attempt: u32,
     store_dir: &StoreDir,
@@ -360,7 +378,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
 
     let result = ZipExtraction {
         buffer,
-        package_integrity: package_integrity.clone(),
+        package_integrity: package_integrity.into_owned(),
         package_url: package_url.to_string(),
         layout: layout.into(),
         ignore_file_pattern,
@@ -377,7 +395,7 @@ pub(crate) async fn fetch_and_extract_zip_once<Reporter: self::Reporter>(
 /// A downloaded archive with what its extraction task owns.
 pub(crate) struct ZipExtraction {
     pub(crate) buffer: Vec<u8>,
-    pub(crate) package_integrity: Integrity,
+    pub(crate) package_integrity: OwnedCheckableIntegrity,
     pub(crate) package_url: String,
     pub(crate) layout: OwnedBufferedLayout,
     pub(crate) ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
@@ -403,7 +421,7 @@ impl ZipExtraction {
     ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
         crate::download::verify_tarball_integrity(
             &self.buffer,
-            Some(self.package_integrity),
+            Some(self.package_integrity.as_checkable()),
             self.package_url.clone(),
         )?;
         // The buffer + ZipArchive are released on return, large runtime
@@ -449,7 +467,7 @@ impl ZipExtraction {
 pub(crate) async fn fetch_and_extract_zip_with_retry<Reporter: self::Reporter>(
     http_client: &ThrottledClient,
     package_url: &str,
-    package_integrity: &Integrity,
+    package_integrity: CheckableIntegrity<'_>,
     package_id: &str,
     requester: &str,
     store_dir: &StoreDir,
@@ -566,4 +584,5 @@ impl IngestZipArchiveToStore<'_> {
 mod download;
 mod single_file;
 mod tar_xz;
+mod tar_zst;
 use download::download_zip_body;

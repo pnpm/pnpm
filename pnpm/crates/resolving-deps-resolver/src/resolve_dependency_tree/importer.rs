@@ -10,10 +10,14 @@ use std::{
 };
 
 use pnpm_catalogs_resolver::CatalogAnchor;
-use pnpm_catalogs_types::Catalogs;
+use pnpm_catalogs_types::{
+    Catalogs,
+    parse_catalog_protocol,
+};
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
+    meta_optional_dependencies,
 };
 use pnpm_resolving_resolver_base::is_acceptable_peer_spec;
 use pnpm_tool_protocol::RegistryToolRequest;
@@ -41,16 +45,17 @@ pub(super) fn describe_importer(manifest: &PackageManifest) -> String {
     format!(r#"The project at "{}""#, dir.display())
 }
 
-/// Collect the names of the importer manifest's `optionalDependencies`
-/// entries so the walker can tag each direct dep with the right
-/// `wanted.optional` flag. `optionalDependencies` wins over the other
-/// groups when an alias appears in more than one, so the
-/// `ResolvedPackage.optional` propagation starts from the right
-/// per-direct-dep value.
+/// Collect the names of the importer's optional direct dependencies so the
+/// walker can tag each direct dep with the right `wanted.optional` flag: its
+/// `optionalDependencies` entries, which win over the other groups when an
+/// alias appears in more than one, and the aliases `dependenciesMeta` marks
+/// `optional`.
 pub(super) fn importer_optional_dependency_names(manifest: &PackageManifest) -> HashSet<String> {
     manifest
         .dependencies([DependencyGroup::Optional])
-        .map(|(name, _)| name.to_string())
+        .map(|(name, _)| name)
+        .chain(meta_optional_dependencies(manifest.value().get("dependenciesMeta")))
+        .map(str::to_string)
         .collect()
 }
 
@@ -116,16 +121,7 @@ where
     validate_peer_dependencies(manifest)?;
     let anchor = catalog_anchor(workspace_dir, manifest.path().parent());
     validate_registry_tools(manifest, catalogs, anchor)?;
-    let included: Vec<DependencyGroup> = dependency_groups.into_iter().collect();
-    let mut groups: Vec<DependencyGroup> = Vec::new();
-    if auto_install_peers || included.contains(&DependencyGroup::Peer) {
-        groups.push(DependencyGroup::Peer);
-    }
-    groups.extend(
-        [DependencyGroup::Dev, DependencyGroup::Prod, DependencyGroup::Optional]
-            .into_iter()
-            .filter(|group| included.contains(group)),
-    );
+    let groups = importer_direct_groups(dependency_groups, auto_install_peers);
     let optional_names = importer_optional_dependency_names(manifest);
     let injected_names = importer_injected_dependency_names(manifest);
     let mut order: Vec<&str> = Vec::new();
@@ -151,6 +147,45 @@ where
         })
         .collect();
     resolve_catalog_specifiers(wanted, catalogs, anchor)
+}
+
+/// The manifest groups an importer's direct dependencies come from, in the
+/// order they are read. A later group's spec for an alias replaces an
+/// earlier one's.
+pub(crate) fn importer_direct_groups<DependencyGroupList>(
+    dependency_groups: DependencyGroupList,
+    auto_install_peers: bool,
+) -> Vec<DependencyGroup>
+where
+    DependencyGroupList: IntoIterator<Item = DependencyGroup>,
+{
+    let included: Vec<DependencyGroup> = dependency_groups.into_iter().collect();
+    let mut groups: Vec<DependencyGroup> = Vec::new();
+    if auto_install_peers || included.contains(&DependencyGroup::Peer) {
+        groups.push(DependencyGroup::Peer);
+    }
+    groups.extend(
+        [DependencyGroup::Dev, DependencyGroup::Prod, DependencyGroup::Optional]
+            .into_iter()
+            .filter(|group| included.contains(group)),
+    );
+    groups
+}
+
+/// The catalog each `catalog:` direct dependency of `manifest` names, by
+/// alias, read from `groups` (see [`importer_direct_groups`]).
+pub(crate) fn importer_catalog_references(
+    manifest: &PackageManifest,
+    groups: &[DependencyGroup],
+) -> HashMap<String, String> {
+    let mut references = HashMap::default();
+    for (alias, specifier) in manifest.dependencies(groups.iter().copied()) {
+        match parse_catalog_protocol(specifier) {
+            Some(catalog) => references.insert(alias.to_string(), catalog.to_string()),
+            None => references.remove(alias),
+        };
+    }
+    references
 }
 
 /// Reject a `peerDependencies` value that is neither a peer range nor a

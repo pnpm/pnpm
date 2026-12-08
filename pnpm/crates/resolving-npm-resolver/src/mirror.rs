@@ -66,6 +66,7 @@ pub use registry_key::{
 };
 pub use release_records::{
     RELEASE_RECORDS_DIR,
+    RecordKind,
     release_record_path,
 };
 

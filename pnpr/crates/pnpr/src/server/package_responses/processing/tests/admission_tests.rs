@@ -314,7 +314,7 @@ async fn controlled_upstream(cache: bool, capacity: usize) -> ControlledUpstream
     let mut config = Config::proxy("127.0.0.1:0".parse().unwrap(), storage.path().to_path_buf());
     let upstream = config.routing.upstreams.get_mut("npmjs").unwrap();
     upstream.url = format!("http://{address}");
-    upstream.cache = cache;
+    upstream.caching.tarballs = cache;
     allow_loopback_upstreams(&mut config);
     let mut inner =
         crate::server::state::AppInner::new(config, pnpr_auth::AuthState::in_memory(), None)

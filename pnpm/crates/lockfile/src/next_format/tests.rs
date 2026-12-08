@@ -1659,8 +1659,8 @@ fn lockfile_with_recorded_peers(bound_count: usize) -> Lockfile {
     parse(&document.to_string())
 }
 
-/// Only the `injected` flags of `dependenciesMeta` are written, on the
-/// dependencies they mark.
+/// Only the `injected` and `optional` flags of `dependenciesMeta` are
+/// written, on the dependencies they mark.
 #[test]
 fn importer_dependencies_meta_becomes_injected_flags() {
     let mut lockfile = parse(text_block_macros::text_block! {
@@ -1703,6 +1703,52 @@ fn importer_dependencies_meta_becomes_injected_flags() {
     assert_eq!(
         read.importers["."].dependencies_meta,
         Some(serde_json::json!({ "injected": { "injected": true } })),
+    );
+}
+
+#[test]
+fn importer_dependencies_meta_becomes_optional_flags() {
+    let mut lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        "importers:"
+        "  .:"
+        "    devDependencies:"
+        "      tool:"
+        "        specifier: 1.0.0"
+        "        version: 1.0.0"
+        "      required:"
+        "        specifier: ^1.0.0"
+        "        version: 1.0.0"
+        "    dependenciesMeta:"
+        "      tool: {optional: true}"
+        "      required: {optional: false}"
+        "packages:"
+        "  tool@1.0.0:"
+        "    resolution: {integrity: sha512-AAAA}"
+        "  required@1.0.0:"
+        "    resolution: {integrity: sha512-BBBB}"
+        "snapshots:"
+        "  tool@1.0.0:"
+        "    optional: true"
+        "  required@1.0.0: {}"
+    });
+    lockfile = as_next(lockfile);
+    let written = lockfile.to_yaml_string().expect("render the next format");
+    assert!(
+        written.contains(text_block_macros::text_block! {
+            r#"				"tool": {"#
+            r#"					"specifier": "1.0.0","#
+            r#"					"optional": true,"#
+            "				},"
+        }),
+        "{written}",
+    );
+    let read = Lockfile::parse(&written, Path::new("pnpm-lock.yaml"))
+        .expect("parse the next format")
+        .expect("the lockfile has content");
+    assert_eq!(
+        read.importers["."].dependencies_meta,
+        Some(serde_json::json!({ "tool": { "optional": true } })),
     );
 }
 

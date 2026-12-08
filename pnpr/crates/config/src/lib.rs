@@ -55,6 +55,7 @@ pub use metrics::MetricsConfig;
 pub use oci::OciConfig;
 pub use package_documents::PackageDocumentsConfig;
 pub use pnpr_error::redact_connection_url;
+pub use release_age::ReleaseAgePolicy;
 pub use release_records::ReleaseRecordsConfig;
 pub use s3::{
     HostedStoreConfig,
@@ -82,6 +83,7 @@ pub use storage_config::{
 pub use trusted_proxy_header::TrustedProxyHeader;
 pub use upstream::{
     RedactedHeaders,
+    UpstreamCaching,
     UpstreamConfig,
     UpstreamRequestPolicy,
     parse_interval,
@@ -159,6 +161,7 @@ use package_documents::{
     PackageDocumentsFile,
     build_package_documents_config,
 };
+mod release_age;
 mod release_records;
 use release_records::{
     ReleaseRecordsFile,

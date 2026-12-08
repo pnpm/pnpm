@@ -70,7 +70,7 @@ impl PinnedArchive {
         let integrity =
             LockedWheel { name, url: String::new(), hashes: self.hashes }.integrity().ok()?;
         Some(ArchiveStoreProjection::RawArchive.store_index_key(
-            &integrity.to_string(),
+            &integrity.integrity().to_string(),
             &package_id,
         ))
     }

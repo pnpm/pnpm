@@ -1,6 +1,5 @@
 use super::{
     FrozenScope,
-    HashSet,
     InstallError,
     InstallFrozenLockfile,
     Lockfile,
@@ -229,7 +228,7 @@ impl MaterializationOutput {
                 deferred_builds: frozen_result.deferred_builds,
 
                 install_skipped: frozen_result.skipped,
-                peer_issue_importer_ids: HashSet::new(),
+                peer_issues: crate::ResolvedPeerIssues::default(),
                 fresh_lockfile: None,
                 groups: Some(groups),
             },

@@ -5,6 +5,9 @@ pub use pnpm_network::DEFAULT_MAX_TARBALL_UNPACKED_SIZE;
 pub(crate) use pnpm_relative_path::archive_entry_segments;
 
 use super::{
+    ArchiveLinks,
+    IgnoreEntryFilter,
+    LinkEntries,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     Read,
     TarballError,
@@ -55,6 +58,8 @@ pub struct TarLimits {
     pub(crate) max_non_payload: u64,
     /// The package's `dist.unpackedSize`, which tightens the ceiling of a tar.
     unpacked_size: Option<u64>,
+    /// What the extraction does with the archive's links.
+    links: ArchiveLinks,
 }
 
 impl Default for TarLimits {
@@ -75,7 +80,31 @@ impl TarLimits {
 
     #[must_use]
     pub const fn new(max_payload: u64) -> Self {
-        Self { max_payload, max_non_payload: MAX_NON_PAYLOAD_BYTES, unpacked_size: None }
+        Self {
+            max_payload,
+            max_non_payload: MAX_NON_PAYLOAD_BYTES,
+            unpacked_size: None,
+            links: ArchiveLinks::Skip,
+        }
+    }
+
+    /// Set what the extraction does with the archive's links.
+    #[must_use]
+    pub fn with_links(self, links: ArchiveLinks) -> Self {
+        Self { links, ..self }
+    }
+
+    pub(crate) fn links(self) -> ArchiveLinks {
+        self.links
+    }
+
+    /// An empty record of the links an extraction under these limits
+    /// keeps.
+    pub(crate) fn link_entries(
+        self,
+        ignore_file_pattern: Option<&IgnoreEntryFilter>,
+    ) -> LinkEntries<'_> {
+        LinkEntries::new(self.links, self.max_payload, ignore_file_pattern)
     }
 
     /// Record the package's `dist.unpackedSize`, the exact sum of its file
@@ -104,6 +133,10 @@ pub enum ArchiveLimit {
     Payload(u64),
     #[display("its headers and skipped entries total more than {_0} bytes")]
     NonPayload(u64),
+    #[display("its links reach more files than the archive has entries")]
+    LinkCopies,
+    #[display("its links take too many steps to follow")]
+    LinkSteps,
 }
 
 /// The running count of one tar walk, shared between the reader beneath
@@ -118,6 +151,13 @@ pub(crate) struct TarBudget {
 }
 
 impl TarBudget {
+    pub(crate) fn link_entries<'a>(
+        &self,
+        ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
+    ) -> LinkEntries<'a> {
+        self.limits.link_entries(ignore_file_pattern)
+    }
+
     pub(crate) fn new(limits: TarLimits) -> Self {
         Self {
             limits,

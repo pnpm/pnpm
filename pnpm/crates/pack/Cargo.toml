@@ -13,6 +13,7 @@ repository.workspace = true
 [dependencies]
 pnpm-package-name = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-executor = { workspace = true, features = ["shell-emulator"] }

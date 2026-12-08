@@ -118,7 +118,7 @@ async fn metadata_downloads_obey_cache_settings_and_size_limits() {
         .await;
     let tmp = TempDir::new().unwrap();
     let mut config = pypi_config(tmp.path().to_path_buf(), &upstream.url());
-    config.routing.upstreams.get_mut("pypiorg").unwrap().cache = false;
+    config.routing.upstreams.get_mut("pypiorg").unwrap().caching.tarballs = false;
     let app = router_with_auth(config, AuthState::in_memory());
     for _ in 0..2 {
         let response = app

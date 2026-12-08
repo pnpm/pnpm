@@ -354,7 +354,7 @@ async fn an_uncached_upstream_gets_no_tar_variants() {
 
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
-    config.routing.upstreams.get_mut("npmjs").unwrap().cache = false;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.tarballs = false;
     let graph = vec![
         ("npmjs".to_string(), Registry::Upstream { patterns: vec![] }),
         ("zstd".to_string(), Registry::Router { sources: vec!["npmjs".to_string()] }),

@@ -16,7 +16,7 @@ pub fn multi_ecosystem_config(root: &Path, npm_access: &str) -> Config {
             "  {ecosystem}-internal:\n    type: hosted\n    ecosystem: {ecosystem}\n    namespace: internal\n    access: '{access}'\n  {ecosystem}-main:\n    type: router\n    sources: [{ecosystem}-internal]\n",
         ).unwrap();
     }
-    yaml.push_str("defaultRegistry:\n  npm: npm-main\n  cargo: cargo-main\n  pypi: pypi-main\n  oci: oci-main\n");
+    yaml.push_str("defaultRegistry:\n  npm: npm-main\n  cargo: cargo-main\n  maven: maven-main\n  pypi: pypi-main\n  oci: oci-main\n");
     let path = root.join("config.yaml");
     fs::write(&path, yaml).unwrap();
     pnpr_fixtures::load_seeded_config(

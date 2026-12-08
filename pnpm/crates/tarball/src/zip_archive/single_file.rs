@@ -37,6 +37,9 @@ pub enum DownloadLayout<'a> {
     /// A tar archive compressed with xz, whose entries lose their top-level
     /// directory.
     TarXz,
+    /// A tar archive compressed with zstd, stored as [`DownloadLayout::TarXz`]
+    /// is.
+    TarZst,
 }
 
 /// What the verified bytes of a buffered download are.
@@ -63,6 +66,7 @@ pub(crate) enum OwnedDownloadLayout {
     File { path: String },
     GzFile { path: String },
     TarXz,
+    TarZst,
 }
 
 impl From<BufferedLayout<'_>> for OwnedBufferedLayout {
@@ -80,6 +84,7 @@ impl From<DownloadLayout<'_>> for OwnedDownloadLayout {
             DownloadLayout::File { path } => Self::File { path: path.to_string() },
             DownloadLayout::GzFile { path } => Self::GzFile { path: path.to_string() },
             DownloadLayout::TarXz => Self::TarXz,
+            DownloadLayout::TarZst => Self::TarZst,
         }
     }
 }
@@ -101,6 +106,12 @@ impl OwnedDownloadLayout {
             Self::TarXz => {
                 super::tar_xz::extract_tar_xz(buffer, store_dir, ignore_file_pattern, limits)
             }
+            Self::TarZst => super::tar_zst::extract_tar_zst(
+                (buffer, package_url),
+                store_dir,
+                ignore_file_pattern,
+                limits,
+            ),
         }
     }
 }

@@ -293,7 +293,7 @@ fn version_is_live(
 }
 
 fn parse_ecosystem(text: &str) -> Result<Ecosystem> {
-    [Ecosystem::Npm, Ecosystem::Cargo, Ecosystem::Pypi, Ecosystem::Oci]
+    [Ecosystem::Npm, Ecosystem::Cargo, Ecosystem::Maven, Ecosystem::Pypi, Ecosystem::Oci]
         .into_iter()
         .find(|ecosystem| ecosystem.as_str() == text)
         .ok_or_else(|| RegistryError::Internal {

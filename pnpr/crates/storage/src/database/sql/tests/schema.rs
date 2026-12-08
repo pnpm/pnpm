@@ -46,6 +46,8 @@ pub(super) const PAYLOAD_TABLES: [&str; 11] = [
     "publication_notes",
 ];
 
+const MIGRATION_PAYLOAD_TABLES: [&str; 2] = ["maven_versions", "maven_files"];
+
 const V1_TABLES: &str = include_str!("fixtures/v1_tables.sql");
 const V1_POSTGRES_TABLES: &str = include_str!("fixtures/v1_postgres.sql");
 const V1_MYSQL_TABLES: &str = include_str!("fixtures/v1_mysql.sql");
@@ -525,7 +527,7 @@ async fn payload_tables_have_rowids(db: Db) {
     let adapter = db.instance_adapter();
     tokio::task::spawn_blocking(move || {
         adapter.read(ReadSource::Replica, &mut |connection| {
-            for table in PAYLOAD_TABLES {
+            for table in PAYLOAD_TABLES.iter().chain(MIGRATION_PAYLOAD_TABLES.iter()) {
                 connection.query(&format!("SELECT rowid FROM {table} LIMIT 1"), params![])?;
             }
             Ok(())

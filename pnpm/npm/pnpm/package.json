@@ -6,7 +6,7 @@
       "./dist/node-gyp-bin/node-gyp"
     ]
   },
-  "version": "12.27.0",
+  "version": "12.28.0",
   "description": "Fast, disk space efficient package manager",
   "keywords": [
     "pnpm",
@@ -41,6 +41,10 @@
     "pn",
     "pnpx",
     "pnx",
+    "pnpm.cmd",
+    "pn.cmd",
+    "pnpx.cmd",
+    "pnx.cmd",
     "bin/",
     "install.js",
     "native-binary.mjs",

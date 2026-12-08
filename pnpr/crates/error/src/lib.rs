@@ -299,6 +299,21 @@ pub enum RegistryError {
         stage_id: String,
     },
 
+    /// The upstream's `minimumReleaseAge` holds the version back.
+    #[display(
+        "Package {package}@{version} was published less than the registry's minimumReleaseAge ago: {detail}"
+    )]
+    #[from(skip)]
+    ImmatureVersion {
+        #[error(not(source))]
+        package: String,
+        #[error(not(source))]
+        version: String,
+        /// When the version is served, or why that is unknown.
+        #[error(not(source))]
+        detail: String,
+    },
+
     #[display(
         "Package {package}@{version} is listed in the local OSV database as vulnerable ({advisories})"
     )]

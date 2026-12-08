@@ -257,8 +257,9 @@ impl SeededImporter {
     where
         DependencyGroupList: IntoIterator<Item = DependencyGroup>,
     {
-        let seeds = DirectSeeds::of(manifest, dependency_groups, &opts)?;
+        let mut seeds = DirectSeeds::of(manifest, dependency_groups, &opts)?;
         let (ctx, settings) = opts.into_tree_ctx(importer_id.to_owned(), importer_order, workspace);
+        let ctx = ctx.with_catalog_references(std::mem::take(&mut seeds.catalog_references));
         let retained = ctx
             .workspace()
             .wanted_lockfile()

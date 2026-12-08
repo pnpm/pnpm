@@ -28,6 +28,15 @@ fn flag_never_contains_characters_the_node_options_tokenizer_splits_or_unquotes(
     assert!(!flag.contains(|char: char| char.is_whitespace() || r#""'\"#.contains(char)));
 }
 
+/// `cmd.exe` accepts at most 8191 characters in a command line or an
+/// expanded variable. The flag leaves room for the user's own options.
+#[test]
+fn flag_leaves_room_for_user_options_under_the_cmd_exe_limit() {
+    const CMD_EXE_LIMIT: usize = 8191;
+    const ROOM_FOR_USER_OPTIONS: usize = 1024;
+    assert!(esm_node_path_loader_import_flag().len() <= CMD_EXE_LIMIT - ROOM_FOR_USER_OPTIONS);
+}
+
 #[test]
 fn add_returns_just_the_flag_when_node_options_is_empty() {
     let flag = esm_node_path_loader_import_flag();
@@ -180,4 +189,79 @@ export async function resolve (specifier, context, nextResolve) {
         main_url,
     );
     assert_eq!(lines.next(), Some("resolved 1"));
+}
+
+/// An ESM loader such as `ts-node/esm` resolves a `.ts` entry point without
+/// a format and loads it as ESM when the nearest `package.json` has
+/// `"type": "module"`. The hook leaves the format of such an entry point
+/// alone (pnpm/pnpm#18736). Node.js accepts a manifest with a byte order
+/// mark, so the hook does too.
+#[test]
+fn an_entry_point_in_a_module_package_stays_with_the_esm_loader_that_resolved_it() {
+    for manifest in [r#"{ "type": "module" }"#, "\u{feff}{ \"type\": \"module\" }"] {
+        let dir = tempfile::tempdir().expect("create temp dir");
+        let root = dir.path();
+        fs::create_dir_all(root.join("src")).expect("create src");
+        fs::write(root.join("package.json"), manifest).expect("write package.json");
+        fs::write(
+            root.join("src/index.ts"),
+            "import { greet } from './greet.ts'\nconsole.log(greet())\n",
+        )
+        .expect("write index.ts");
+        fs::write(root.join("src/greet.ts"), "export const greet = () => 'hello'\n")
+            .expect("write greet.ts");
+        fs::write(
+            root.join("ts-loader.mjs"),
+            r"import { readFileSync } from 'node:fs'
+export async function resolve (specifier, context, nextResolve) {
+  if (!specifier.endsWith('.ts')) return nextResolve(specifier, context)
+  return { url: new URL(specifier, context.parentURL ?? import.meta.url).href, shortCircuit: true }
+}
+export async function load (url, context, nextLoad) {
+  if (!url.endsWith('.ts') || context.format != null) return nextLoad(url, context)
+  return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true }
+}
+",
+        )
+        .expect("write ts-loader.mjs");
+
+        let output = Command::new("node")
+            .with_args(["--no-warnings", "--experimental-loader=./ts-loader.mjs", "./src/index.ts"])
+            .with_current_dir(root)
+            .with_env("NODE_OPTIONS", esm_node_path_loader_import_flag())
+            .output()
+            .expect("run node");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "", "manifest {manifest:?}");
+        assert!(output.status.success(), "manifest {manifest:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "hello");
+    }
+}
+
+/// Node.js stops its search for the package scope at a `node_modules`
+/// directory, so an entry point under `node_modules` without a manifest of
+/// its own is not in the outer `"type": "module"` package, and a
+/// `require.extensions` hook still loads it.
+#[test]
+fn the_module_package_search_stops_at_node_modules() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let root = dir.path();
+    let entry_dir = root.join("node_modules/.cache");
+    fs::create_dir_all(&entry_dir).expect("create node_modules/.cache");
+    fs::write(root.join("package.json"), r#"{ "type": "module" }"#).expect("write package.json");
+    fs::write(entry_dir.join("main.custom"), "not JavaScript").expect("write main.custom");
+    fs::write(
+        root.join("hook.cjs"),
+        r#"require.extensions['.custom'] = (module, filename) => module._compile('console.log("custom")', filename)"#,
+    )
+    .expect("write hook.cjs");
+
+    let output = Command::new("node")
+        .with_args(["--require", "./hook.cjs", "./node_modules/.cache/main.custom"])
+        .with_current_dir(root)
+        .with_env("NODE_OPTIONS", esm_node_path_loader_import_flag())
+        .output()
+        .expect("run node");
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "custom");
 }

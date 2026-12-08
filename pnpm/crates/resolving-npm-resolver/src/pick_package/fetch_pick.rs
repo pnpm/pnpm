@@ -125,6 +125,7 @@ impl PickState<'_> {
         meta: &Arc<Package>,
     ) {
         if !opts.request.dry_run {
+            ctx.metadata.fetch_locker.mark_registry_verified(self.cache_key.clone());
             ctx.metadata.meta_cache.set(self.cache_key.clone(), Arc::clone(meta));
         }
     }

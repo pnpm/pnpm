@@ -165,6 +165,27 @@ impl OsvIndex {
             .collect()
     }
 
+    /// The versions the advisories on `name` name as their fixes: the
+    /// `fixed` event of each range, without duplicates. A fix that another
+    /// advisory covers is listed too.
+    #[must_use]
+    pub fn fixed_versions(&self, name: &str) -> Vec<String> {
+        let Some(advisories) = self.advisories(name) else {
+            return Vec::new();
+        };
+        let mut seen = HashSet::new();
+        advisories
+            .iter()
+            .flat_map(|advisory| &advisory.ranges)
+            .flat_map(|range| &range.events)
+            .filter_map(|event| match event {
+                SemverEvent::Fixed(version) => Some(version.to_string()),
+                SemverEvent::Introduced(_) | SemverEvent::LastAffected(_) => None,
+            })
+            .filter(|version| seen.insert(version.clone()))
+            .collect()
+    }
+
     /// Query bulk advisories matching requested package names and versions,
     /// matching the `/-/npm/v1/security/advisories/bulk` endpoint schema.
     #[must_use]

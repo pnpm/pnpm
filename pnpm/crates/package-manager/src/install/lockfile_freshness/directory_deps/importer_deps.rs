@@ -113,16 +113,21 @@ fn check_single_dep_spec_directory_freshness(
     if let pnpm_lockfile::ImporterDepVersion::Link(link_target) = &dep_spec.version {
         return check_importer_link_freshness(check, &dep_str, &dep_spec.specifier, link_target);
     }
-    if !should_check_directory_dep(check, importer, &dep_str, &dep_spec.specifier) {
+    if check.lockfile.snapshots.is_none() {
         return Ok(());
     }
     let Some(pkg_key) = dep_spec.version.resolved_key(dep_name) else { return Ok(()) };
-    let Some(pkg_meta) = check.lockfile.packages
+    let pkg_meta = check.lockfile.packages
         .as_ref()
-        .and_then(|p| p.get(&pkg_key.without_peer()))
-    else {
-        return Err(local_dependency_outdated(dep_str, dep_spec.specifier.clone()));
+        .and_then(|p| p.get(&pkg_key.without_peer()));
+    let Some(pkg_meta) = pkg_meta else {
+        if should_check_directory_dep(check, importer, &dep_str, &dep_spec.specifier) {
+            return Err(local_dependency_outdated(dep_str, dep_spec.specifier.clone()));
+        }
+        return Ok(());
     };
+    // A directory entry behind any specifier, such as one a custom resolver
+    // returned for a range, must still match the directory's manifest.
     let pnpm_lockfile::LockfileResolution::Directory(dir_res) = &pkg_meta.resolution else {
         return Ok(());
     };

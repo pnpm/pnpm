@@ -17,6 +17,7 @@ test = []
 pnpm-ffi-fs = { workspace = true }
 pnpm-ffi-process = { workspace = true }
 pnpm-signal-registry = { workspace = true }
+cap-primitives = { workspace = true }
 dashmap = { workspace = true }
 derive_more = { workspace = true }
 dunce = { workspace = true }

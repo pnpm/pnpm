@@ -34,6 +34,7 @@ use super::{
         local_git_shape::is_local_git_package,
         offline_checks::is_purely_local_filesystem_resolution,
     },
+    ImporterLocalDep,
     LocalResolutionPolicy,
     policy::target_escapes_workspace,
 };
@@ -79,6 +80,18 @@ impl<'a> AuthorizedLocalRoots<'a> {
         let snapshots_by_base = index_local_snapshots(lockfile);
         Self { workspace_dirs, importers, reached, snapshots_by_base }
     }
+}
+
+/// The importer dependencies [`AuthorizedLocalRoots::collect`] rejects.
+pub(super) fn unauthorized_importer_deps(
+    lockfile: &Lockfile,
+    policy: &LocalResolutionPolicy,
+) -> Vec<ImporterLocalDep> {
+    let workspace_dirs = collect_workspace_importer_dirs(lockfile, policy);
+    seed_active_importers(lockfile, policy, &workspace_dirs)
+        .into_iter()
+        .flat_map(|bufs| bufs.unauthorized)
+        .collect()
 }
 
 fn seed_active_importers(

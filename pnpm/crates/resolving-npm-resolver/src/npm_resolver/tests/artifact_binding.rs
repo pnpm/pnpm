@@ -6,6 +6,7 @@ use super::{
     WantedDependency,
     assert_eq,
     build_resolver,
+    dist_package_body,
     json,
     revision_history_package_body,
     revision_package_body,
@@ -80,11 +81,41 @@ async fn revision_metadata_rejects_a_tarball_from_another_registry() {
 
 #[tokio::test]
 async fn shasum_only_metadata_resolves_to_a_sha1_integrity() {
+    let body = shasum_only_package_body("e21bf1d18b7ce29d1cd45f6d8e0e8bcd0a4ca8ba");
+    assert_eq!(
+        resolved_integrity(body).await.as_deref(),
+        Some("sha1-4hvx0Yt84p0c1F9tjg6LzQpMqLo="),
+    );
+}
+
+#[tokio::test]
+async fn an_empty_integrity_resolves_to_the_shasum() {
+    let body = dist_package_body(&json!({
+        "integrity": "",
+        "shasum": "e21bf1d18b7ce29d1cd45f6d8e0e8bcd0a4ca8ba",
+        "tarball": "https://registry/acme-1.0.0.tgz",
+    }));
+    assert_eq!(
+        resolved_integrity(body).await.as_deref(),
+        Some("sha1-4hvx0Yt84p0c1F9tjg6LzQpMqLo="),
+    );
+}
+
+#[tokio::test]
+async fn an_empty_integrity_and_no_shasum_resolve_to_no_integrity() {
+    let body = dist_package_body(&json!({
+        "integrity": "",
+        "tarball": "https://registry/acme-1.0.0.tgz",
+    }));
+    assert_eq!(resolved_integrity(body).await, None);
+}
+
+async fn resolved_integrity(body: String) -> Option<String> {
     let mut server = mockito::Server::new_async().await;
     let _mock = server
         .mock("GET", "/acme")
         .with_status(200)
-        .with_body(shasum_only_package_body("e21bf1d18b7ce29d1cd45f6d8e0e8bcd0a4ca8ba"))
+        .with_body(body)
         .create_async()
         .await;
     let registry = format!("{}/", server.url());
@@ -101,11 +132,5 @@ async fn shasum_only_metadata_resolves_to_a_sha1_integrity() {
     let LockfileResolution::Tarball(tarball) = &result.resolution else {
         panic!("expected a tarball resolution, got {:?}", result.resolution);
     };
-    assert_eq!(
-        tarball.integrity
-            .as_ref()
-            .map(ToString::to_string)
-            .as_deref(),
-        Some("sha1-4hvx0Yt84p0c1F9tjg6LzQpMqLo="),
-    );
+    tarball.integrity.as_ref().map(ToString::to_string)
 }

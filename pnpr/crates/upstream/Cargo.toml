@@ -14,6 +14,7 @@ repository.workspace = true
 pnpr-config = { workspace = true }
 pnpr-error = { workspace = true, features = ["server"] }
 pnpr-package-name = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-package-manifest = { workspace = true }

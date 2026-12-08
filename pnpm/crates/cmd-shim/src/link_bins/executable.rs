@@ -33,8 +33,13 @@ where
 
 #[cfg(any(unix, target_os = "wasi"))]
 pub(super) fn target_requires_shim<Sys: FsReadHead>(target_path: &Path) -> bool {
+    // A direct link must also work for everyone who can read the target.
     let needs_executable_bits = pnpm_fs::copy_permissions(target_path)
-        .is_ok_and(|permissions| permissions.mode() & 0o111 != 0o111);
+        .is_ok_and(|permissions| {
+            let mode = permissions.mode();
+            let required = 0o100 | ((mode & 0o044) >> 2);
+            mode & required != required
+        });
     if needs_executable_bits {
         return true;
     }
@@ -42,11 +47,18 @@ pub(super) fn target_requires_shim<Sys: FsReadHead>(target_path: &Path) -> bool 
     let Ok(read) = read_head_filled::<Sys>(target_path, &mut head) else {
         return false;
     };
-    head.starts_with(b"#!")
-        && head[..read]
-            .split(|&byte| byte == b'\n')
-            .next()
-            .is_some_and(|line| line.ends_with(b"\r"))
+    let head = &head[..read];
+    if !head.starts_with(b"#!") {
+        return !head.contains(&0)
+            && target_path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .and_then(pnpm_package_manifest::extension_program)
+                .is_some();
+    }
+    head.split(|&byte| byte == b'\n')
+        .next()
+        .is_some_and(|line| line.ends_with(b"\r"))
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]

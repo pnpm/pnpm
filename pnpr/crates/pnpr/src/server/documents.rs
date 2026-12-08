@@ -9,6 +9,13 @@
 //! download. [`store_hosted_artifact`] makes it one, through the same commit
 //! the npm publish flow uses.
 
+pub(super) use slot::{
+    SlotAction,
+    stage_hosted_slot,
+};
+
+mod slot;
+
 use super::{
     Action,
     AppState,
@@ -29,6 +36,10 @@ use pnpr_cargo::{
     CrateDocument,
 };
 use pnpr_error::RegistryError;
+use pnpr_maven::{
+    MAVEN_FORMAT_VERSION,
+    MavenDocument,
+};
 use pnpr_oci::{
     IMAGE_DOCUMENT_FORMAT_VERSION,
     ImageDocument,
@@ -231,6 +242,43 @@ impl HostedDocument for ImageDocument {
     }
 }
 
+impl HostedDocument for MavenDocument {
+    const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
+    const FORMAT_VERSION: u32 = MAVEN_FORMAT_VERSION;
+
+    fn format_version(&self) -> u32 {
+        self.format_version
+    }
+
+    fn empty(name: &str) -> Self {
+        MavenDocument::empty(name)
+    }
+
+    fn parse(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        MavenDocument::parse(bytes)
+    }
+
+    fn to_bytes(&self) -> Vec<u8> {
+        MavenDocument::to_bytes(self)
+    }
+
+    fn releases(&self) -> Vec<String> {
+        self.release_versions()
+    }
+
+    fn owners(&self) -> &[String] {
+        &self.owners
+    }
+
+    fn owners_mut(&mut self) -> &mut Vec<String> {
+        &mut self.owners
+    }
+
+    fn merge(&mut self, addition: Self) -> bool {
+        self.merge(addition)
+    }
+}
+
 /// The hosted document of `key` through `source`'s read gate: `None` when the
 /// project is absent (or masked from `identity`).
 pub(super) async fn read_hosted_document<Document: HostedDocument>(
@@ -366,7 +414,44 @@ pub(super) async fn stage_hosted_artifact_on<Document: HostedDocument + Send>(
     addition: Document,
 ) -> Result<StagedPublish, RegistryError> {
     let storage = state.inner.storage.for_hosted(target.namespace, Document::ECOSYSTEM);
-    let stored = base.stored;
+    let prepared =
+        prepare_staged_document(state, (target, &storage, key), base.stored, refuse, addition)
+            .await?;
+    let slot = write_hosted_blob(&storage, key, artifact.filename, artifact.bytes).await?;
+    Ok(StagedPublish {
+        name: key.clone(),
+        ecosystem: Document::ECOSYSTEM,
+        document: prepared.document,
+        base: StagedBase {
+            version: prepared.version,
+            packument: None,
+            blobs: base.blobs,
+            references: artifact.references,
+            ..StagedBase::default()
+        },
+        slots: vec![slot],
+        namespace: Some(target.namespace.to_string()),
+        publisher: target.publisher.clone(),
+        verification: Verification { releases: prepared.releases, ..Verification::default() },
+    })
+}
+
+struct PreparedDocumentStage {
+    document: Vec<u8>,
+    version: Option<HostedDocumentVersion>,
+    releases: Vec<String>,
+}
+
+struct LoadedDocumentStage<Document> {
+    document: Document,
+    version: Option<HostedDocumentVersion>,
+}
+
+async fn load_and_authorize_document<Document: HostedDocument + Send>(
+    state: &AppState,
+    (target, storage, key): (&HostedTarget<'_>, &Storage, &CanonicalPackageName),
+    stored: Option<pnpr_storage::HostedDocumentForUpdate>,
+) -> Result<LoadedDocumentStage<Document>, RegistryError> {
     let mut document = match &stored {
         Some(stored) => Document::parse(&stored.bytes).map_err(RegistryError::Json)?,
         None => Document::empty(key.as_str()),
@@ -380,31 +465,29 @@ pub(super) async fn stage_hosted_artifact_on<Document: HostedDocument + Send>(
     }
     let (version, record) = match stored {
         Some(stored) => (Some(stored.version), OwnerRecord::Recorded),
-        None => match restore_owners(&storage, key, &mut document).await? {
+        None => match restore_owners(storage, key, &mut document).await? {
             Some(tombstone) => (Some(tombstone), OwnerRecord::Recorded),
             None => (None, OwnerRecord::Unclaimed),
         },
     };
     claim_ownership(state, target, key, &mut document, record)?;
-    refuse(&document)?;
-    let releases = merge_releases(&mut document, addition);
+    Ok(LoadedDocumentStage { document, version })
+}
 
-    let slot = write_hosted_blob(&storage, key, artifact.filename, artifact.bytes).await?;
-    Ok(StagedPublish {
-        name: key.clone(),
-        ecosystem: Document::ECOSYSTEM,
-        document: document.to_bytes(),
-        base: StagedBase {
-            version,
-            packument: None,
-            blobs: base.blobs,
-            references: artifact.references,
-            ..StagedBase::default()
-        },
-        slots: vec![slot],
-        namespace: Some(target.namespace.to_string()),
-        publisher: target.publisher.clone(),
-        verification: Verification { releases, ..Verification::default() },
+async fn prepare_staged_document<Document: HostedDocument + Send>(
+    state: &AppState,
+    scope: (&HostedTarget<'_>, &Storage, &CanonicalPackageName),
+    stored: Option<pnpr_storage::HostedDocumentForUpdate>,
+    refuse: &(impl Fn(&Document) -> Result<(), RegistryError> + Send + Sync),
+    addition: Document,
+) -> Result<PreparedDocumentStage, RegistryError> {
+    let mut loaded = load_and_authorize_document(state, scope, stored).await?;
+    refuse(&loaded.document)?;
+    let releases = merge_releases(&mut loaded.document, addition);
+    Ok(PreparedDocumentStage {
+        document: loaded.document.to_bytes(),
+        version: loaded.version,
+        releases,
     })
 }
 

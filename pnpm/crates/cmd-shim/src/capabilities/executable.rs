@@ -53,10 +53,11 @@ pub(super) fn ensure_executable_bits<Sys: FsSetPermissions>(
         return Ok(());
     }
     let mode = permission_bits(&target)?;
-    if is_executable_by_everyone(mode) {
+    let wanted = mode | target_execute_bits(pnpm_fs::file_mode::current_umask());
+    if wanted == mode {
         return Ok(());
     }
-    match Sys::set_permissions(&target, Permissions::from_mode(mode | 0o111)) {
+    match Sys::set_permissions(&target, Permissions::from_mode(wanted)) {
         #[cfg(unix)]
         Err(error)
             if matches!(
@@ -68,6 +69,12 @@ pub(super) fn ensure_executable_bits<Sys: FsSetPermissions>(
         }
         result => result,
     }
+}
+
+/// Keep the bin runnable by its owner without granting group or other access
+/// that the install's umask excludes. The target can share its inode with the store.
+fn target_execute_bits(umask: pnpm_fs::file_mode::Umask) -> u32 {
+    0o100 | (0o011 & !umask.mask())
 }
 
 /// A file that passes needs no chmod. That is what lets an install reuse a

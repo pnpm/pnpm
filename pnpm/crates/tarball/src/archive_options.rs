@@ -1,4 +1,5 @@
 use crate::PrefetchedCasPaths;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
@@ -10,7 +11,6 @@ use pnpm_store_dir::{
     StoreDir,
     StoreIndexWriter,
 };
-use ssri::Integrity;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -126,7 +126,7 @@ pub struct TarballPackage<'a> {
     /// the raw archive in the row whenever that pass failed.
     /// [`crate::IngestTarballToStore::fetch_and_extract`] can instead index a plain archive by
     /// its computed integrity.
-    pub integrity: Option<&'a Integrity>,
+    pub integrity: Option<CheckableIntegrity<'a>>,
     /// Which hash of the archive `integrity` names. A revision-addressed
     /// fetch always checks the tar, whatever this says.
     pub integrity_kind: crate::IntegrityKind,
@@ -148,7 +148,7 @@ pub struct TarballPackage<'a> {
 pub struct ZipArchivePackage<'a> {
     /// Reject an advertised or streamed ZIP body above this limit. `None` leaves it unrestricted.
     pub max_bytes: Option<usize>,
-    pub integrity: &'a Integrity,
+    pub integrity: CheckableIntegrity<'a>,
     pub url: &'a str,
     pub id: &'a str,
 }

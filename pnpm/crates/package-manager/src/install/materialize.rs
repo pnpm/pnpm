@@ -147,6 +147,8 @@ pub(super) struct MaterializationResolution<'a> {
     pub(super) manifest_spec_bumps: Option<&'a crate::ManifestSpecBumps>,
     pub(super) known_requires_build: Option<pnpm_deps_restorer::RequiresBuildBySnapshot>,
     pub(super) lockfile_check_sink: Option<crate::LockfileCheckSink>,
+    /// `None` unless `strictPeerDependencies` can fail this run.
+    pub(super) strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
     pub(super) inputs: crate::install::run::ResolutionInputs,
 }
 
@@ -161,11 +163,9 @@ pub(super) struct Materialized {
     pub(super) ignored_builds: Vec<String>,
     pub(super) deferred_builds: Vec<String>,
     pub(super) install_skipped: crate::SkippedSnapshots,
-    /// See
-    /// [`crate::InstallWithFreshLockfileResult::peer_issue_importer_ids`].
     /// Empty on the frozen path, which resolves nothing and so also
     /// leaves `fresh_lockfile` `None`.
-    pub(super) peer_issue_importer_ids: HashSet<String>,
+    pub(super) peer_issues: crate::ResolvedPeerIssues,
     pub(super) fresh_lockfile: Option<Lockfile>,
     /// The frozen path's peer classification of the wanted lockfile, which
     /// the current lockfile is filtered with. `None` on the fresh path.
@@ -454,6 +454,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 &prior_unbuilt,
                 &prior_skipped,
             ),
+            strict_peers: self.resolution.strict_peers.take(),
             importer_manifests: self.importer_manifests(&missing_projects),
             owned: self.into_owned_inputs(lockfile_verification_gate, exotic_subdeps.clone()),
         }
@@ -480,7 +481,7 @@ fn fresh_materialization_output(
             ignored_builds: fresh_result.ignored_builds,
             deferred_builds: fresh_result.deferred_builds,
             install_skipped: fresh_result.skipped,
-            peer_issue_importer_ids: fresh_result.peer_issue_importer_ids,
+            peer_issues: fresh_result.peer_issues,
             fresh_lockfile: fresh_result.wanted_lockfile,
             groups: None,
         },

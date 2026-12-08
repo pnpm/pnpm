@@ -46,6 +46,8 @@ use std::{
     sync::Arc,
 };
 
+mod persist_result;
+
 pub(super) struct MaterializationResources {
     tarball_mem_cache: Arc<MemCache>,
     lockfile_specifier_manifests: Option<BTreeMap<String, PackageManifest>>,
@@ -84,13 +86,17 @@ pub(super) struct FreshMaterialization<'a, Reporter> {
     stores: MaterializationStores,
     custom_fetcher_session: Option<Arc<pnpm_deps_restorer::CustomFetcherSession>>,
     resolved: Resolved<'a, Reporter>,
+    strict_peers: Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
 }
 /// Release resolution caches before materializing. Boxing this phase bounds the
 /// caller's future size and keeps the nested install future's `Send` proof local.
 pub(super) fn finish_resolved_install<'a, Reporter: self::Reporter + 'static>(
     install: FreshInputs<'a>,
     owned: OwnedInputs,
-    setup: ResolverSetup,
+    (setup, strict_peers): (
+        ResolverSetup,
+        Option<crate::peer_dependency_issues::StrictPeerCheck<'a>>,
+    ),
     resolved: Resolved<'a, Reporter>,
 ) -> futures_util::future::BoxFuture<
     'a,
@@ -132,6 +138,7 @@ pub(super) fn finish_resolved_install<'a, Reporter: self::Reporter + 'static>(
                 stores: setup.stores.into(),
                 custom_fetcher_session: setup.chain.custom_fetcher_session,
                 resolved,
+                strict_peers,
             }
             .run(),
         )
@@ -184,10 +191,14 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.shape.verify_filtered_repair,
         )
         .await?;
-        match allow_build_policy {
-            Some(policy) => self.materialize(built_lockfile, policy).await,
-            None => self.finish_lockfile_only(built_lockfile).await,
-        }
+        let Some(policy) = allow_build_policy else {
+            // Nothing to link: a rejected graph fails before it is saved.
+            if let Some(failure) = self.strict_peer_failure(&built_lockfile).await {
+                return Err(InstallWithFreshLockfileError::StrictPeerDependencies(failure));
+            }
+            return self.finish_lockfile_only(built_lockfile).await;
+        };
+        self.materialize(built_lockfile, policy).await
     }
 
     async fn finish_lockfile_only(
@@ -258,35 +269,6 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.run_on_disk(&built_lockfile, &scope, &mut plan, &allow_build_policy, &known)
                 .await?;
         self.persist_result(built_lockfile, on_disk).await
-    }
-
-    async fn persist_result(
-        self,
-        built_lockfile: Lockfile,
-        on_disk: OnDiskOutput,
-    ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
-        let persisted = persist_fresh_lockfile(
-            built_lockfile,
-            self.install.drivers.config,
-            self.install.projects.lockfile_dir,
-            self.install.execution.save_lockfile,
-            (
-                self.resolved.hooks.after_all_resolved_hook.as_ref(),
-                self.resolved.hooks.after_all_resolved_log.clone(),
-            ),
-        )
-        .await?;
-        Ok(InstallWithFreshLockfileResult {
-            hoisted: on_disk.hoisted,
-
-            peer_issue_importer_ids: self.resolved.graph.peer_issue_importer_ids,
-            wanted_lockfile: persisted.lockfile,
-            saved_lockfile: persisted.saved_lockfile,
-            ignored_builds: on_disk.ignored_builds,
-            deferred_builds: on_disk.deferred_builds,
-            skipped: on_disk.skipped,
-            store_index_teardown: self.stores.writer_task,
-        })
     }
 
     async fn run_on_disk(

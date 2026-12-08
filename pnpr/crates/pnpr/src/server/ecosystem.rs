@@ -19,6 +19,7 @@ use super::{
     hosted_read_namespace,
     not_found,
     private_no_cache,
+    private_no_cache_keep_immutable,
     resolves_to_private_source,
     tarball_response,
     tarball_stream_error,
@@ -109,12 +110,47 @@ pub(super) fn caller_scoped(
     package: Option<&str>,
     response: Response,
 ) -> Response {
+    caller_scoped_with(state, ecosystem, registry, package, response, Gating::Plain)
+}
+
+/// [`caller_scoped`] for the route that serves release records: a gated
+/// accepted record keeps its `immutable` signal beside the gating, so a
+/// client's own disk cache can keep it for the caller while no shared cache
+/// stores it.
+pub(super) fn caller_scoped_record(
+    state: &AppState,
+    ecosystem: Ecosystem,
+    registry: Option<&str>,
+    package: Option<&str>,
+    response: Response,
+) -> Response {
+    caller_scoped_with(state, ecosystem, registry, package, response, Gating::KeepImmutable)
+}
+
+/// How a caller-gated response is marked.
+#[derive(Clone, Copy)]
+enum Gating {
+    Plain,
+    KeepImmutable,
+}
+
+fn caller_scoped_with(
+    state: &AppState,
+    ecosystem: Ecosystem,
+    registry: Option<&str>,
+    package: Option<&str>,
+    response: Response,
+    gating: Gating,
+) -> Response {
     let target = registry.map(str::to_string).or_else(|| default_registry_target(state, ecosystem));
     match (target, package) {
         (Some(target), Some(package))
             if resolves_to_private_source(state, &target, ecosystem, package) =>
         {
-            private_no_cache(response)
+            match gating {
+                Gating::Plain => private_no_cache(response),
+                Gating::KeepImmutable => private_no_cache_keep_immutable(response),
+            }
         }
         _ if ecosystem == Ecosystem::Npm
             && state.inner.config.http.cloudflare_cdn.is_some() =>

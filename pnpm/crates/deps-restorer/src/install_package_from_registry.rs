@@ -14,6 +14,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::LockfileResolution;
 use pnpm_reporter::{
     LogEvent,
@@ -29,7 +30,6 @@ use pnpm_tarball::{
     TarballError,
 };
 use serde_json::Value;
-use ssri::Integrity;
 use std::{
     path::Path,
     sync::atomic::AtomicU8,
@@ -150,7 +150,7 @@ impl InstallPackageFromRegistry<'_> {
         &'a self,
         package_id: &'a str,
         tarball_url: &'a str,
-        integrity: &'a ssri::Integrity,
+        integrity: CheckableIntegrity<'a>,
     ) -> IngestTarballToStore<'a> {
         let config = self.fetching.config;
         // TODO: skip when it already exists in store?
@@ -219,7 +219,7 @@ impl InstallPackageFromRegistry<'_> {
 
         self.report_resolved::<Reporter>(package_id.to_owned());
 
-        let download = self.tarball_download(package_id, tarball_url, &integrity);
+        let download = self.tarball_download(package_id, tarball_url, integrity);
         let cas_paths = if revision_addressed {
             download.run_revision_addressed_with_mem_cache::<Reporter>(
                 self.fetching.tarball_mem_cache,
@@ -283,11 +283,12 @@ fn real_name_version(resolution: &ResolveResult) -> Option<(String, String)> {
 /// resolution. Refuses any shape the npm install path can't fetch.
 pub fn extract_tarball(
     resolution: &LockfileResolution,
-) -> Result<(&str, Integrity), InstallPackageFromRegistryError> {
+) -> Result<(&str, CheckableIntegrity<'_>), InstallPackageFromRegistryError> {
     match resolution {
         LockfileResolution::Tarball(t) => {
             let integrity = t.integrity
-                .clone()
+                .as_ref()
+                .and_then(CheckableIntegrity::new)
                 .ok_or_else(|| InstallPackageFromRegistryError::UnsupportedResolution {
                     detail: "tarball resolution missing integrity hash".to_string(),
                 })?;

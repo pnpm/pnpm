@@ -21,6 +21,7 @@ use super::{
     ThrottledClient,
     UNREACHABLE_URL,
     assert_eq,
+    checkable,
     fast_fail_client,
     fast_retry_opts,
     fetch_and_extract_with_retry,
@@ -39,7 +40,7 @@ async fn should_throw_error_on_checksum_mismatch() {
     let (store_dir, store_path) = tempdir_with_leaked_path();
     IngestTarballToStore {
 fetching: crate::ArchiveFetchOptions {http_client: &ThrottledClient::default(),auth_headers: &AuthHeaders::default(),retry_opts: test_retry_opts(),offline: false, tar_limits: crate::TarLimits::default()},
-package: crate::TarballPackage {integrity_kind: crate::IntegrityKind::Resource,integrity: Some(&integrity("sha512-aaaan1Ar8sVXj2yAXiMNCJDmS9MQ9XMlIecX2dIzzhjSHCyKo4DdXjXMs7wKW2kj6yvVRSpuQjOZ3YLrh56w==")),unpacked_size: Some(16697),file_count: None,url: "https://registry.npmjs.org/@fastify/error/-/error-3.3.0.tgz",id: "@fastify/error@3.3.0"},
+package: crate::TarballPackage {integrity_kind: crate::IntegrityKind::Resource,integrity: Some(checkable(&integrity("sha512-aaaan1Ar8sVXj2yAXiMNCJDmS9MQ9XMlIecX2dIzzhjSHCyKo4DdXjXMs7wKW2kj6yvVRSpuQjOZ3YLrh56w=="))),unpacked_size: Some(16697),file_count: None,url: "https://registry.npmjs.org/@fastify/error/-/error-3.3.0.tgz",id: "@fastify/error@3.3.0"},
 store: crate::ArchiveStoreContext {dir: std::borrow::Cow::Borrowed(store_path),index: None,index_writer: None,verify_integrity: true,strict_pkg_content_check: true,verified_files_cache: SharedVerifiedFilesCache::default(),prefetched_cas_paths: None},
 
 
@@ -172,7 +173,7 @@ async fn falls_through_when_digest_is_malformed() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -249,7 +250,7 @@ async fn fetch_and_extract_records_expected_or_computed_integrity() {
             },
             package: crate::TarballPackage {
                 integrity_kind: crate::IntegrityKind::Resource,
-                integrity: package_integrity,
+                integrity: package_integrity.map(checkable),
                 unpacked_size: Some(16697),
                 file_count: None,
                 url: &package_url,
@@ -323,7 +324,7 @@ async fn retries_integrity_mismatch_until_exhausted() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -421,7 +422,7 @@ async fn oversized_non_gzip_body_reports_the_integrity_verdict_first() {
             &ThrottledClient::default(),
             url,
             &crate::archive_integrity::ArchiveVerification::new(
-                Some(pinned),
+                Some(checkable(pinned)),
                 crate::IntegrityKind::Resource,
             ),
             None,
@@ -476,7 +477,7 @@ async fn streaming_download_integrity_mismatch_retries_and_fails() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&wrong),
+            Some(checkable(&wrong)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -519,7 +520,7 @@ async fn streaming_download_tampered_and_corrupt_body_reports_integrity() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&wrong),
+            Some(checkable(&wrong)),
             crate::IntegrityKind::Resource,
         ),
         None,

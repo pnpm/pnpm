@@ -141,6 +141,31 @@ importers:
     );
 }
 
+fn importer_check<'a>(
+    (lockfile, lockfile_dir, config): (&'a Lockfile, &'a std::path::Path, &'a Config),
+    manifest: &'a PackageManifest,
+    frozen_lockfile: bool,
+) -> super::ImporterSatisfactionCheck<'a> {
+    super::ImporterSatisfactionCheck {
+        lockfile,
+        lockfile_dir,
+        manifest,
+        importer_id: ".",
+        config,
+        workspace: super::WorkspaceProjects {
+            peer_children: Box::leak(Box::default()),
+            packages: None,
+            manifests_by_dir: Box::leak(Box::default()),
+            directory_manifests: crate::install::DirectoryManifests::none(),
+            catalogs: Box::leak(Box::default()),
+            canonical_paths: Box::leak(Box::default()),
+            registries: Box::leak(Box::default()),
+        },
+        optional_exclusions: super::OptionalDependencyExclusions { frozen_lockfile },
+        overrider: None,
+    }
+}
+
 /// Regression test for [pnpm/pnpm#3960](https://github.com/pnpm/pnpm/issues/3960).
 #[test]
 fn unresolved_optional_dependency_is_satisfied_only_when_allowed() {
@@ -164,30 +189,6 @@ importers:
     )
     .expect("parse lockfile");
     let config = Config::new();
-    fn importer_check<'a>(
-        (lockfile, lockfile_dir, config): (&'a Lockfile, &'a std::path::Path, &'a Config),
-        manifest: &'a PackageManifest,
-        frozen_lockfile: bool,
-    ) -> super::ImporterSatisfactionCheck<'a> {
-        super::ImporterSatisfactionCheck {
-            lockfile,
-            lockfile_dir,
-            manifest,
-            importer_id: ".",
-            config,
-            workspace: super::WorkspaceProjects {
-                peer_children: Box::leak(Box::default()),
-                packages: None,
-                manifests_by_dir: Box::leak(Box::default()),
-                directory_manifests: crate::install::DirectoryManifests::none(),
-                catalogs: Box::leak(Box::default()),
-                canonical_paths: Box::leak(Box::default()),
-                registries: Box::leak(Box::default()),
-            },
-            optional_exclusions: super::OptionalDependencyExclusions { frozen_lockfile },
-            overrider: None,
-        }
-    }
     let fixture = (&lockfile, root.path(), &config);
     let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
         super::check_importer_satisfies(&importer_check(fixture, manifest, frozen_lockfile))
@@ -223,6 +224,43 @@ importers:
         ),
         "expected only is-odd reported as added, got {error:?}",
     );
+}
+
+#[test]
+fn unresolved_meta_optional_dev_dependency_is_satisfied_only_when_allowed() {
+    for format in [pnpm_lockfile::LockfileFormat::V9, pnpm_lockfile::LockfileFormat::V13] {
+        let root = tempdir().expect("create fixture directory");
+        let meta = json!({ "tool": { "optional": true } });
+        let mut lockfile: Lockfile = serde_saphyr::from_str(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      kept:\n        specifier: 1.0.0\n        version: 1.0.0\n",
+        )
+        .expect("parse lockfile");
+        lockfile.lockfile_version = format.version();
+        if format == pnpm_lockfile::LockfileFormat::V9 {
+            lockfile.importers.get_mut(".").unwrap().dependencies_meta = Some(meta.clone());
+        }
+        let config = Config::new();
+        let fixture = (&lockfile, root.path(), &config);
+        let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
+            super::check_importer_satisfies(&importer_check(fixture, manifest, frozen_lockfile))
+        };
+
+        let manifest_json = json!({
+            "devDependencies": { "kept": "1.0.0", "tool": "^2.0.0" },
+            "peerDependencies": { "tool": "^2.0.0" },
+            "dependenciesMeta": meta,
+        });
+        fs::write(root.path().join("package.json"), manifest_json.to_string())
+            .expect("write manifest");
+        let manifest =
+            PackageManifest::from_path(root.path().join("package.json")).expect("read manifest");
+        check(&manifest, false).expect_err("a resolving install retries the optional");
+        let skipped = check(&manifest, true)
+            .unwrap_or_else(|error| {
+                panic!("{format:?}: a frozen install skips it again: {error:?}")
+            });
+        assert_eq!(skipped, vec![("tool".to_string(), "^2.0.0".to_string())]);
+    }
 }
 
 const OVERRIDDEN_LOCKFILE: &str = r"

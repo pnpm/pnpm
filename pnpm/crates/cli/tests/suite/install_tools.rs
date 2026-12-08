@@ -218,6 +218,104 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_command_that_the_archive_links_to_its_program_runs() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(SCRIPT.len() as u64);
+    header.set_mode(0o755);
+    header.set_cksum();
+    tar.append_data(&mut header, "kit-2.0.0/bin/kit-2", SCRIPT.as_bytes()).unwrap();
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    tar.append_link(&mut link, "kit-2.0.0/bin/kit-cli", "kit-2").unwrap();
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = archive.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "bin/kit-cli" },
+        }),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
+/// A `.tar.zst` archive compressed as `zstd --long=27` writes it, whose
+/// command is a link to its program.
+#[test]
+#[cfg_attr(not(unix), ignore = "the program is a POSIX shell script")]
+fn a_zstd_release_archive_installs_from_the_lockfile_and_runs() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(SCRIPT.len() as u64);
+    header.set_mode(0o755);
+    header.set_cksum();
+    tar.append_data(&mut header, "kit-2.0.0/bin/kit-2", SCRIPT.as_bytes()).unwrap();
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    tar.append_link(&mut link, "kit-2.0.0/bin/kit-cli", "kit-2").unwrap();
+    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 19).unwrap();
+    encoder.long_distance_matching(true).unwrap();
+    encoder.window_log(27).unwrap();
+    encoder
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = encoder.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.zst")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tar.zst",
+            "url": format!("{}/kit.tar.zst", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "bin/kit-cli" },
+        }),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+}
+
 /// A `.tar.gz` archive of programs under `kit/`, each printing its name.
 #[cfg(unix)]
 fn programs_archive(names: &[&str]) -> Vec<u8> {
@@ -635,4 +733,154 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
             "{field}: stderr was:\n{stderr}",
         );
     }
+}
+
+/// A project whose dev tool `tool` has an archive only for a platform the
+/// host is not, locked as a resolve writes it. `meta` is the manifest's
+/// `dependenciesMeta`.
+fn write_foreign_tool_project(workspace: &Path, meta: Option<&serde_json::Value>) {
+    let foreign_os = if host_platform() == "aix" { "sunos" } else { "aix" };
+    write_tool_project_for(workspace, meta, (foreign_os, "ppc64"), "https://example.invalid/tool");
+}
+
+/// [`write_foreign_tool_project`] with the archive for `(os, cpu)` served at
+/// `url`.
+fn write_tool_project_for(
+    workspace: &Path,
+    meta: Option<&serde_json::Value>,
+    (os, cpu): (&str, &str),
+    url: &str,
+) {
+    let mut manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
+    let mut importer = json!({
+        "devDependencies": {
+            "tool": { "specifier": "aqua:acme/tool@^1.2.0", "version": "aqua:acme/tool@1.2.3" },
+        },
+    });
+    if let Some(meta) = meta {
+        manifest["dependenciesMeta"] = meta.clone();
+        importer["dependenciesMeta"] = meta.clone();
+    }
+    fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": { ".": importer },
+        "packages": {
+            "tool@aqua:acme/tool@1.2.3": {
+                "hasBin": true,
+                "version": "1.2.3",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": os, "cpu": cpu }],
+                        "resolution": {
+                            "type": "binary",
+                            "archive": "file",
+                            "url": url,
+                            "integrity": integrity_of(SCRIPT.as_bytes()),
+                            "bin": { "tool": "tool" },
+                        },
+                    }],
+                },
+            },
+        },
+        "snapshots": { "tool@aqua:acme/tool@1.2.3": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+}
+
+#[test]
+fn a_dev_tool_that_dependencies_meta_marks_optional_is_skipped_on_an_unsupported_platform() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    write_foreign_tool_project(&workspace, Some(&json!({ "tool": { "optional": true } })));
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+
+    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.bin/tool").exists());
+}
+
+#[test]
+fn a_dev_tool_with_no_archive_for_the_host_fails_the_install() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    write_foreign_tool_project(&workspace, None);
+
+    let output = command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("NO_MATCHING_PLATFORM_VARIANT"), "{stderr}");
+}
+
+#[test]
+fn fetch_caches_the_listed_platform_archive_of_an_optional_tool_the_host_cannot_install() {
+    let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(
+        &root,
+        &format!("supportedArchitectures:\n  fetch: [current, {foreign_os}-x64]\n"),
+    );
+    let mut server = mockito::Server::new();
+    let foreign = server
+        .mock("GET", "/foreign")
+        .with_body(SCRIPT)
+        .expect(1)
+        .create();
+    write_tool_project_for(
+        &workspace,
+        Some(&json!({ "tool": { "optional": true } })),
+        (foreign_os, "x64"),
+        &format!("{}/foreign", server.url()),
+    );
+
+    command(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+    foreign.assert();
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+    assert!(!workspace.join("node_modules/tool").exists());
+}
+
+#[test]
+fn a_listed_platform_archive_that_fails_to_download_leaves_a_skipped_optional_tool_out() {
+    let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(
+        &root,
+        &format!(
+            "fetchRetries: 0\nsupportedArchitectures:\n  fetch: [current, {foreign_os}-x64]\n",
+        ),
+    );
+    let mut server = mockito::Server::new();
+    let foreign = server
+        .mock("GET", "/foreign")
+        .with_status(500)
+        .create();
+    write_tool_project_for(
+        &workspace,
+        Some(&json!({ "tool": { "optional": true } })),
+        (foreign_os, "x64"),
+        &format!("{}/foreign", server.url()),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    foreign.assert();
+    assert!(!workspace.join("node_modules/tool").exists());
 }

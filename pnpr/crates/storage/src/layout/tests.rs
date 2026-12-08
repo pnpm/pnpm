@@ -83,3 +83,34 @@ fn an_archive_is_stored_under_a_shard_of_its_digest() {
     assert_eq!(archive_object_path("sha512-ab12.3"), "archives/ab/sha512-ab12.3");
     assert_eq!(archive_object_path("sha256-0f.1"), "archives/0f/sha256-0f.1");
 }
+
+#[test]
+fn maven_package_segments_bound_long_encoded_components_and_preserve_leaf_invariant() {
+    let long = format!("g/{}", "A".repeat(120));
+    let segments = super::package_segments(Ecosystem::Maven, &long);
+    assert!(segments.len() >= 3);
+    assert!(
+        segments
+            .iter()
+            .all(|seg| seg.len() <= 202),
+        "{segments:?}",
+    );
+    assert!(
+        segments[..segments.len() - 1]
+            .iter()
+            .all(|seg| seg.starts_with('@')),
+    );
+    assert!(
+        !segments
+            .last()
+            .unwrap()
+            .starts_with('@'),
+    );
+
+    let left = format!("{}/{}x", "A".repeat(66), "B".repeat(67));
+    let right = format!("{}{}/Bx", "A".repeat(66), "B".repeat(66));
+    assert_ne!(
+        super::package_segments(Ecosystem::Maven, &left),
+        super::package_segments(Ecosystem::Maven, &right),
+    );
+}

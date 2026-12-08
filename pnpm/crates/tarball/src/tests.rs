@@ -61,6 +61,7 @@ use super::{
     },
 };
 use pipe_trait::Pipe;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_network::{
     AuthHeaders,
     MAX_THROUGHPUT_PRIORITY,
@@ -99,7 +100,11 @@ use tempfile::{
 };
 
 fn tarball_manifest(bytes: &[u8]) -> crate::SynthesizedManifest<'_> {
-    crate::SynthesizedManifest { bytes, archive: pnpm_lockfile::BinaryArchive::Tarball }
+    crate::SynthesizedManifest {
+        bytes,
+        archive: pnpm_lockfile::BinaryArchive::Tarball,
+        links: crate::ArchiveLinks::Skip,
+    }
 }
 
 /// The store file each name maps to, without the modes the install read.
@@ -112,6 +117,10 @@ fn store_paths(files: &pnpm_fs::CasPaths) -> HashMap<&str, &Path> {
 
 fn integrity(integrity_str: &str) -> Integrity {
     integrity_str.parse().expect("parse integrity string")
+}
+
+fn checkable(integrity: &Integrity) -> CheckableIntegrity<'_> {
+    CheckableIntegrity::new(integrity).expect("the integrity holds a hash")
 }
 
 fn extract_tarball_entries(

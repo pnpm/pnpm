@@ -145,7 +145,7 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
             return;
         };
         let job = SlotJob {
-            mem_cache_key: package_mem_cache_key(package_url, Some(&integrity), false),
+            mem_cache_key: package_mem_cache_key(package_url, Some(integrity.integrity()), false),
             package_url: package_url.to_string(),
             self_name: name_ver.name.clone(),
             virtual_node_modules_dir,

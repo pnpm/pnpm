@@ -146,6 +146,14 @@ struct Provider {
     refresh: AsyncMutex<()>,
 }
 
+/// A workload credential that verified: the binding that matched, and the
+/// issuer the token named, which the matching provider is configured with.
+#[derive(Debug, Clone)]
+pub struct VerifiedWorkload {
+    pub issuer: String,
+    pub workload: OidcWorkload,
+}
+
 /// Who a browser session signed in as.
 #[derive(Debug, Clone)]
 pub struct SessionUser {

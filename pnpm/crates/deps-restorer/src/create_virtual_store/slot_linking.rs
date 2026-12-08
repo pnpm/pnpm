@@ -163,6 +163,7 @@ pub(super) fn link_cold_chunk<Reporter: self::Reporter>(
 }
 #[derive(Clone, Copy)]
 pub(super) struct LinkSlotsParallel<'a> {
+    pub(super) allow_build_policy: &'a crate::AllowBuildPolicy,
     pub import: crate::PackageImportOptions<'a>,
     pub link: crate::VirtualStoreLinkOptions<'a>,
     pub(super) batch: &'static str,
@@ -202,6 +203,8 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
     let package_id = slot.snapshot_key.pkg_id();
     emit_group_warm_progress::<Reporter>(group, opts.import.requester, opts.progress_reported);
 
+    let source = import_source(slot, opts)?;
+
     crate::CreateVirtualDirBySnapshot {
         dependencies: crate::SnapshotDependencyLinks {
             package_key: slot.snapshot_key,
@@ -212,7 +215,7 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
             symlink: opts.link.symlink,
         },
         import: opts.import,
-        source: slot.source,
+        source,
         layout: opts.link.layout,
         cas_paths: slot.cas_paths,
 
@@ -228,6 +231,41 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
             InstallPackageBySnapshotError::CreateVirtualDir(error),
         )
     })
+}
+/// The slot's import source, with a denied build's files shared through the
+/// configured import method.
+fn import_source(
+    slot: &SlotLink<'_>,
+    opts: &LinkSlotsParallel<'_>,
+) -> Result<crate::SlotImportSource, CreateVirtualStoreError> {
+    let mut source = slot.source;
+    if !source.needs_build
+        || source.is_mutable
+        || opts.link.layout.enable_global_virtual_store()
+        || crate::snapshot_has_patch(slot.snapshot_key)
+        || opts.allow_build_policy
+            .check(&slot.snapshot_key.without_peer().to_string())
+            .unwrap_or(true)
+    {
+        return Ok(source);
+    }
+    source.needs_build = false;
+    crate::shared_slot_files::mark_for_import(
+        opts.link.layout,
+        slot.snapshot_key,
+        opts.import.method_for(source.is_mutable, source.needs_build),
+    )
+    .map_err(|error| {
+        CreateVirtualStoreError::InstallPackageBySnapshot(
+            InstallPackageBySnapshotError::CreateVirtualDir(
+                crate::CreateVirtualDirError::CreateSlotDir {
+                    dir: opts.link.layout.slot_dir(slot.snapshot_key),
+                    error,
+                },
+            ),
+        )
+    })?;
+    Ok(source)
 }
 pub(super) fn emit_group_warm_progress<Reporter: self::Reporter>(
     group: &SlotDirGroup<'_>,

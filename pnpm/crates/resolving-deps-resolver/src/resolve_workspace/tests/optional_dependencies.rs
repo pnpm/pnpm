@@ -500,6 +500,30 @@ async fn drops_the_optional_dependency_above_an_unresolvable_regular_dependency(
     assert!(skipped[0].details.contains("missing"), "{}", skipped[0].details);
 }
 
+#[tokio::test]
+async fn drops_a_direct_dependency_that_dependencies_meta_marks_optional() {
+    let mut skipped = SkippedLog::default();
+    let result = resolve_with_missing_package_and(
+        serde_json::json!({
+            "dependencies": { "kept": "1.0.0", "opt": "1.0.0" },
+            "dependenciesMeta": { "opt": { "optional": true } },
+        }),
+        &[
+            ("kept", serde_json::json!({})),
+            ("opt", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
+        ],
+        |_, opts| skipped = record_skipped(opts),
+    )
+    .await
+    .expect("the unresolvable dependency drops the optional direct dependency");
+
+    assert_eq!(graph_keys(&result), ["kept@1.0.0"]);
+    let skipped = skipped.lock().unwrap();
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(skipped[0].name.as_deref(), Some("opt"));
+    assert_eq!(skipped[0].bare_specifier, "1.0.0");
+}
+
 /// Dropping an optional dependency of a package keeps the package. The
 /// report names the range the package asked for, the project, and the
 /// chain of packages from the project down.

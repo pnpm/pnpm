@@ -8,6 +8,7 @@ use axum::body::{
     Bytes,
 };
 use futures_util::StreamExt;
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use ssri::{
     Algorithm,
     Integrity,
@@ -135,7 +136,7 @@ fn drain_tar(reader: &mut impl Read) -> bool {
 pub(super) struct DerivedFrom {
     /// The `.tgz` integrity the compressed bytes still have to match. A
     /// mismatch fails the response and evicts the stale copy.
-    pub(super) check: Option<Integrity>,
+    pub(super) check: Option<OwnedCheckableIntegrity>,
     /// Whether to hash and inspect the tar for `on_complete`: the version has
     /// an integrity to key it by, and its derived tar metadata is not recorded yet.
     pub(super) hash: bool,
@@ -220,7 +221,7 @@ fn derive_from_decode(
     let DerivedFrom { check, hash, mut copy, stale, limit } = derived;
     let mut compressed = CheckedReader {
         inner: ChannelReader::new(compressed_rx),
-        checker: check.map(IntegrityChecker::new),
+        checker: check.map(|integrity| integrity.as_checkable().checker()),
     };
     let decoder = flate2::read::MultiGzDecoder::new(&mut compressed).take(limit.saturating_add(1));
     let mut hasher = hash.then(|| IntegrityOpts::new().algorithm(Algorithm::Sha512));

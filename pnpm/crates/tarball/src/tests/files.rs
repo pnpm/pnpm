@@ -17,6 +17,7 @@ use super::{
     TarballError,
     UNREACHABLE_URL,
     assert_eq,
+    checkable,
     fast_fail_client,
     gzipped_tar,
     integrity,
@@ -97,7 +98,7 @@ async fn reuses_cached_cas_paths_when_index_entry_is_live() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -183,7 +184,7 @@ async fn reuses_prefetched_cas_paths_when_provided() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -692,7 +693,7 @@ async fn falls_through_when_cafs_file_missing() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -774,7 +775,7 @@ async fn falls_through_when_cafs_path_is_a_directory() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&pkg_integrity),
+            integrity: Some(checkable(&pkg_integrity)),
             unpacked_size: None,
             file_count: None,
             url: UNREACHABLE_URL,
@@ -846,7 +847,11 @@ fn the_store_index_key_of_a_synthesized_manifest_names_the_layout() {
     let manifest = br#"{"name":"tool"}"#;
     let key_of = |archive| {
         ArchiveStoreProjection::Package {
-            append_manifest: Some(crate::SynthesizedManifest { bytes: manifest, archive }),
+            append_manifest: Some(crate::SynthesizedManifest {
+                bytes: manifest,
+                archive,
+                links: crate::ArchiveLinks::Skip,
+            }),
         }
         .store_index_key("sha256-AAAA", "tool@1.0.0")
     };
@@ -856,6 +861,7 @@ fn the_store_index_key_of_a_synthesized_manifest_names_the_layout() {
         BinaryArchive::File,
         BinaryArchive::Gz,
         BinaryArchive::TarXz,
+        BinaryArchive::TarZst,
     ];
     let keys: std::collections::BTreeSet<String> = layouts
         .into_iter()
@@ -900,16 +906,26 @@ fn a_row_whose_one_program_is_the_download_fits_only_the_bare_program_layout() {
     let bare_program = row(&[("package.json", &manifest), ("tool", &program)]);
     let one_file_archive = row(&[("package.json", &manifest), ("tool", &unpacked)]);
     let archive = row(&[("package.json", &manifest), ("tool", &program), ("README", &readme)]);
-    for layout in
-        [BinaryArchive::Tarball, BinaryArchive::Zip, BinaryArchive::Gz, BinaryArchive::TarXz]
-    {
-        assert!(!crate::row_fits_layout(&bare_program, &integrity, layout), "{layout:?}");
-        assert!(crate::row_fits_layout(&one_file_archive, &integrity, layout), "{layout:?}");
-        assert!(crate::row_fits_layout(&archive, &integrity, layout), "{layout:?}");
+    for layout in [
+        BinaryArchive::Tarball,
+        BinaryArchive::Zip,
+        BinaryArchive::Gz,
+        BinaryArchive::TarXz,
+        BinaryArchive::TarZst,
+    ] {
+        assert!(
+            !crate::row_fits_layout(&bare_program, checkable(&integrity), layout),
+            "{layout:?}",
+        );
+        assert!(
+            crate::row_fits_layout(&one_file_archive, checkable(&integrity), layout),
+            "{layout:?}",
+        );
+        assert!(crate::row_fits_layout(&archive, checkable(&integrity), layout), "{layout:?}");
     }
-    assert!(crate::row_fits_layout(&bare_program, &integrity, BinaryArchive::File));
-    assert!(!crate::row_fits_layout(&one_file_archive, &integrity, BinaryArchive::File));
-    assert!(!crate::row_fits_layout(&archive, &integrity, BinaryArchive::File));
+    assert!(crate::row_fits_layout(&bare_program, checkable(&integrity), BinaryArchive::File));
+    assert!(!crate::row_fits_layout(&one_file_archive, checkable(&integrity), BinaryArchive::File));
+    assert!(!crate::row_fits_layout(&archive, checkable(&integrity), BinaryArchive::File));
 }
 
 #[tokio::test]
@@ -965,7 +981,7 @@ async fn raw_archive_projection_ignores_legacy_package_rows() {
         },
         package: crate::TarballPackage {
             integrity_kind: crate::IntegrityKind::Resource,
-            integrity: Some(&integrity),
+            integrity: Some(checkable(&integrity)),
             unpacked_size: None,
             file_count: None,
             url: &package_url,
