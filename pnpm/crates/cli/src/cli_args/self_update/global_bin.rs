@@ -1,5 +1,3 @@
-pub(super) mod slot_backup;
-
 use super::{
     SelfUpdateError,
     install_pnpm,
@@ -31,11 +29,10 @@ use std::{
     path::Path,
 };
 
-use slot_backup::{
-    SlotFiles,
+use crate::shim_dispatch::{
     finish_retirement,
-    restore_retired,
     retire_executables,
+    serves_pnpm_shims,
 };
 
 /// Link the installed engine's bins into the global bin directory and
@@ -45,7 +42,7 @@ pub(super) fn link_into_global_bin(
     config: &Config,
     installed: &install_pnpm::InstallPnpmResult,
     version: &str,
-) -> miette::Result<()> {
+) -> miette::Result<Option<String>> {
     let global_bin = config.global_bin.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let global_pkg_dir = config.global_pkg_dir.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let _global_bin_lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(&global_bin)?;
@@ -58,33 +55,46 @@ pub(super) fn link_into_global_bin(
     // The update may run from one of these, as a shim waiting for the engine.
     let retired =
         if cfg!(windows) { retire_executables(&global_bin, &pnpm_slots)? } else { Vec::new() };
-    let kept = match SlotFiles::keep(&global_bin, &pnpm_slots) {
-        Ok(kept) => kept,
-        Err(error) => return Err(restore_retired(retired, error)),
-    };
     let aliases = vec![installed.package_name.to_string()];
     let cache_hash = create_global_cache_key(&aliases, &registries_for_cache_key(config));
     let hash_link = get_hash_link(&global_pkg_dir, &cache_hash);
-    let linked = refresh_global_shims(&global_bin, installed, version)
-        .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots))
-        .and_then(|()| register_install_dir(&installed.install_dir, &hash_link));
-    finish_retirement(retired, kept.finish(linked))?;
-    unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)
+    let slot_names = pnpm_slots
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    // A failure puts pnpm's commands back on the engine the global package
+    // still links.
+    let linked = crate::cli_args::global::replace_bin_slots(&global_bin, &slot_names, || {
+        refresh_global_shims(&global_bin, installed, version)?;
+        link_pnpm_commands(installed, &global_bin, version, &pnpm_slots)?;
+        register_install_dir(&installed.install_dir, &hash_link)
+    });
+    let leftover_backup = finish_retirement(retired, linked)?;
+    unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)?;
+    Ok(leftover_backup)
 }
 
 /// Point `hash_link` at `install_dir`. Replacing a link removes it before
 /// creating the new one, so a failure puts back the install it registered.
 fn register_install_dir(install_dir: &Path, hash_link: &Path) -> miette::Result<()> {
     let registered = fs::read_link(hash_link).ok();
-    force_symlink_dir(install_dir, hash_link)
+    let Err(error) = force_symlink_dir(install_dir, hash_link)
         .map(drop)
-        .inspect_err(|_| {
-            if let Some(registered) = &registered {
-                let _ = force_symlink_dir(registered, hash_link);
-            }
-        })
         .into_diagnostic()
         .wrap_err("link the global pnpm install directory")
+    else {
+        return Ok(());
+    };
+    let Some(registered) = registered else {
+        return Err(error);
+    };
+    match force_symlink_dir(&registered, hash_link) {
+        Ok(_) => Err(error),
+        Err(restore_error) => Err(error.wrap_err(format!(
+            "the previous pnpm at {} is no longer registered as a global package: {restore_error}",
+            registered.display(),
+        ))),
+    }
 }
 
 pub(super) const LEGACY_HOME_DIR_WARNING: &str = "Detected a pnpm v10 installation layout at \
@@ -157,12 +167,6 @@ fn link_pnpm_commands(
         .into_diagnostic()
         .wrap_err("remove the pnpm shims")?;
     link_pnpm_bins(installed, global_bin)
-}
-
-/// Whether pnpm `version` handles a launch through its own shims, which
-/// first shipped in pnpm 13.
-fn serves_pnpm_shims(version: &str) -> bool {
-    node_semver::Version::parse(version).is_ok_and(|version| version.major >= 13)
 }
 
 fn link_pnpm_bins(

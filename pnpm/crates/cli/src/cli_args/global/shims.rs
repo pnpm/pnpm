@@ -31,6 +31,11 @@ use super::{
     virtual_shim_owner,
     virtual_shim_restoration_owners,
 };
+use crate::shim_dispatch::{
+    finish_retirement,
+    retire_executables,
+    serves_pnpm_shims,
+};
 use pnpm_cmd_shim::{
     FsEnsureExecutableBits,
     get_bins_from_package_manifest,
@@ -129,18 +134,24 @@ fn link_pnpm_cli(
             })
             .map(|(command, _)| command.name.as_str())
             .collect();
-        link_pnpm_shims(global_bin_dir, &executable, names.iter().copied())
+        // The command may run from one of these, as a shim waiting for the
+        // engine.
+        let retired =
+            if cfg!(windows) { retire_executables(global_bin_dir, &names)? } else { Vec::new() };
+        let published = link_pnpm_shims(global_bin_dir, &executable, names.iter().copied())
             .into_diagnostic()
-            .wrap_err("link the pnpm shims")?;
+            .wrap_err("link the pnpm shims");
+        finish_retirement(retired, published)?;
         linked.extend(names.into_iter().map(str::to_string));
     }
     Ok(linked)
 }
 
-/// The native executable behind the `pnpm` bin of `pkg`, when `pkg` is the
-/// pnpm CLI.
+/// The native executable behind the `pnpm` bin of `pkg`, when `pkg` is a
+/// pnpm CLI that serves its own shims.
 fn pnpm_cli_executable(pkg: &PackageBinSource) -> Option<PathBuf> {
-    if pkg.manifest.get("name").and_then(serde_json::Value::as_str) != Some("pnpm") {
+    let field = |name| pkg.manifest.get(name).and_then(serde_json::Value::as_str);
+    if field("name") != Some("pnpm") || !field("version").is_some_and(serves_pnpm_shims) {
         return None;
     }
     get_bins_from_package_manifest::<CmdShimHost>(&pkg.manifest, &pkg.location)

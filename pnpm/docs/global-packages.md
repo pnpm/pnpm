@@ -256,7 +256,7 @@ If the project provides nothing, or the lookup is declined, the globally install
 
 Added in: v13.0.0
 
-`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). A `pnpm self-update` to a version older than v13 replaces them with that version's own bins.
+`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). A `pnpm self-update` to a version older than v13 replaces them with that version's own bins. A command whose shim belongs to another globally installed package keeps running that package.
 
 On Windows, they are `.exe` files, so no batch file stands between the shell and pnpm. A quoted `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed. The shell's own quoting rules still apply: `cmd.exe` reads an unquoted `^` as its escape character before pnpm starts. A `pnpm.cmd` stays beside `pnpm.exe` for programs that start it by name.
 

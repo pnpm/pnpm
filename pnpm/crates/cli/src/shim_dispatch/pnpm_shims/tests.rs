@@ -4,6 +4,7 @@ use super::{
     pnpm_may_take_slot,
     pnpm_shim_engine,
     remove_pnpm_shims,
+    serves_pnpm_shims,
 };
 use pnpm_cmd_shim::{
     read_native_shim_target,
@@ -114,4 +115,12 @@ fn pnpm_takes_only_slots_that_are_free_or_its_own() {
     assert!(pnpm_may_take_slot(&bin_dir, "pnpm"));
     assert!(!pnpm_may_take_slot(&bin_dir, "pn"));
     assert!(pnpm_may_take_slot(&bin_dir, "pnx"));
+}
+
+#[test]
+fn only_pnpm_13_and_the_running_pnpm_serve_the_pnpm_shims() {
+    assert!(!serves_pnpm_shims("12.4.0"));
+    assert!(!serves_pnpm_shims("not a version"));
+    assert!(serves_pnpm_shims("13.0.0"));
+    assert!(serves_pnpm_shims(pnpm_config::PNPM_VERSION));
 }

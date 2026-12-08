@@ -260,6 +260,18 @@ pub enum GlobalError {
     CrateBinConflict { name: String, bin: String },
 }
 
+/// Replace the global bin slots `bin_names` as one recoverable operation,
+/// for a command outside `pnpm add -g` and `pnpm remove -g`. Returns the
+/// warning for a backup that could not be removed.
+pub(crate) fn replace_bin_slots(
+    global_bin_dir: &Path,
+    bin_names: &HashSet<String>,
+    replace_bins: impl FnOnce() -> miette::Result<()>,
+) -> miette::Result<Option<String>> {
+    replace_global_bin_slots::<CmdShimHost>(global_bin_dir, bin_names, replace_bins)
+        .map(|leftover| leftover.map(|leftover| leftover.to_string()))
+}
+
 /// Resolve the global packages and global bin directories, erroring with
 /// `NO_GLOBAL_BIN_DIR` when the pnpm home can't be determined.
 pub(crate) fn global_dirs(config: &Config) -> Result<(PathBuf, PathBuf), GlobalError> {

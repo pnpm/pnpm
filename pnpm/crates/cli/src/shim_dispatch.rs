@@ -43,6 +43,11 @@ pub(crate) use pnpm_shims::{
     link_pnpm_shims,
     pnpm_may_take_slot,
     remove_pnpm_shims,
+    retire::{
+        finish_retirement,
+        retire_executables,
+    },
+    serves_pnpm_shims,
 };
 pub(crate) use run_program::hand_over_to_pnpm;
 pub(crate) use runtime_env::{

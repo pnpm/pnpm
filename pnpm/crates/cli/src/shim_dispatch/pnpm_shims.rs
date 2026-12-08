@@ -7,6 +7,8 @@
 //! project's own settings decide that switch, so `globalShims` has no
 //! entry for pnpm.
 
+pub(crate) mod retire;
+
 use super::{
     ShimInvocation,
     ShimTarget,
@@ -38,6 +40,14 @@ use std::{
 };
 
 pub(crate) const PNPM_SHIM_NAMES: [&str; 4] = ["pnpm", "pn", "pnpx", "pnx"];
+
+/// Whether pnpm `version` handles a launch through its own shims. They first
+/// shipped in pnpm 13, and the running pnpm handles them whatever its
+/// version says.
+pub(crate) fn serves_pnpm_shims(version: &str) -> bool {
+    version == pnpm_config::PNPM_VERSION
+        || node_semver::Version::parse(version).is_ok_and(|version| version.major >= 13)
+}
 
 /// Publish each of `names`, a subset of [`PNPM_SHIM_NAMES`], as a shim of
 /// the pnpm executable `engine`, replacing whatever held those slots.

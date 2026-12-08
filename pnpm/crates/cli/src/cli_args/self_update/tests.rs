@@ -4,11 +4,6 @@ use super::{
         link_into_global_bin,
         link_into_legacy_home_dir,
         refresh_global_shims,
-        slot_backup::{
-            SlotFiles,
-            finish_retirement,
-            retire_executables,
-        },
     },
     handler,
     install_pnpm,
@@ -26,8 +21,10 @@ use crate::{
     shim_dispatch::{
         PNPM_SHIM_NAMES,
         ShimTarget,
+        finish_retirement,
         native_shim::install_native_shim_from,
         native_shim_target,
+        retire_executables,
     },
 };
 use pnpm_config::Config;
@@ -285,69 +282,6 @@ fn a_failed_self_update_leaves_the_pnpm_shims_on_the_linked_engine() {
 }
 
 #[test]
-fn a_failed_publish_puts_the_slot_files_back() {
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    fs::write(bin_dir.join("pnpm"), b"old shell shim").unwrap();
-    fs::write(bin_dir.join("pnpm.cmd"), b"old batch shim").unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-    assert_eq!(fs::read(bin_dir.join("pnpm.cmd")).unwrap(), b"old batch shim");
-    fs::write(bin_dir.join("pnpm"), b"new shim").unwrap();
-    fs::remove_file(bin_dir.join("pnpm.cmd")).unwrap();
-    fs::write(bin_dir.join("pnpm.ps1"), b"new").unwrap();
-    let error = kept
-        .finish(Err(miette::miette!("link failed")))
-        .unwrap_err();
-
-    assert_eq!(error.to_string(), "link failed");
-    let mut files: Vec<_> = fs::read_dir(&bin_dir)
-        .unwrap()
-        .map(|entry| {
-            entry
-                .unwrap()
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
-    files.sort();
-    assert_eq!(files, ["pnpm", "pnpm.cmd"]);
-    assert_eq!(fs::read(bin_dir.join("pnpm")).unwrap(), b"old shell shim");
-    assert_eq!(fs::read(bin_dir.join("pnpm.cmd")).unwrap(), b"old batch shim");
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-    kept.finish(Ok(())).unwrap();
-    assert_eq!(fs::read_dir(&bin_dir).unwrap().count(), 2);
-}
-
-#[test]
-fn a_failed_downgrade_puts_the_pnpm_executables_back() {
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let executable = [b"\x7fELF".as_slice(), b"old shim"].concat();
-    fs::write(bin_dir.join("pnpm"), &executable).unwrap();
-    fs::write(bin_dir.join("pn"), b"old shell shim").unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink("old-engine/pnpm", bin_dir.join("pnx")).unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm", "pn", "pnx"]).unwrap();
-    for name in ["pnpm", "pn", "pnx"] {
-        let _ = fs::remove_file(bin_dir.join(name));
-    }
-    fs::write(bin_dir.join("pnpm"), b"older pnpm bin").unwrap();
-    kept.finish(Err(miette::miette!("link failed")))
-        .unwrap_err();
-
-    assert_eq!(fs::read(bin_dir.join("pnpm")).unwrap(), executable);
-    assert_eq!(fs::read(bin_dir.join("pn")).unwrap(), b"old shell shim");
-    #[cfg(unix)]
-    assert_eq!(fs::read_link(bin_dir.join("pnx")).unwrap(), Path::new("old-engine/pnpm"));
-}
-
-#[test]
 fn a_self_update_that_cannot_link_its_global_package_leaves_the_pnpm_shims_alone() {
     let root = tempfile::tempdir().unwrap();
     let global_dir = root.path().join("global");
@@ -378,30 +312,12 @@ fn a_self_update_that_cannot_link_its_global_package_leaves_the_pnpm_shims_alone
 }
 
 #[test]
-fn a_restored_executable_leaves_no_copy_behind() {
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    fs::write(bin_dir.join("pnpm"), [b"\x7fELF".as_slice(), b"shim"].concat()).unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-    kept.finish(Err(miette::miette!("link failed")))
-        .unwrap_err();
-
-    let files: Vec<_> = fs::read_dir(&bin_dir)
-        .unwrap()
-        .map(Result::unwrap)
-        .map(|entry| entry.file_name())
-        .collect();
-    assert_eq!(files, ["pnpm"]);
-}
-
-#[test]
 fn an_update_removes_only_the_copies_it_kept() {
     let root = tempfile::tempdir().unwrap();
     let bin_dir = root.path().join("bin");
     fs::create_dir_all(&bin_dir).unwrap();
-    fs::write(bin_dir.join(".pnpx.cmd.12.retired"), b"kept by an earlier update").unwrap();
+    fs::write(bin_dir.join(".pnpx.exe.12.retired"), b"retired by an earlier update").unwrap();
+    fs::write(bin_dir.join(".pnpx.exe.12-replaced.retired"), b"replaced by it").unwrap();
     fs::write(bin_dir.join(".pnpx.tools.retired"), b"another command").unwrap();
 
     retire_executables(&bin_dir, &PNPM_SHIM_NAMES).unwrap();
@@ -412,79 +328,6 @@ fn an_update_removes_only_the_copies_it_kept() {
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(files, [".pnpx.tools.retired"]);
-}
-
-#[cfg(unix)]
-#[test]
-fn keeping_a_slot_file_does_not_write_through_a_link_at_the_backup_path() {
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    fs::write(bin_dir.join("pnpm.cmd"), b"batch shim").unwrap();
-    let unrelated = root.path().join("unrelated");
-    fs::write(&unrelated, b"unrelated").unwrap();
-    let backup = bin_dir.join(format!(".pnpm.cmd.{}.retired", pnpm_fs::process_id()));
-    std::os::unix::fs::symlink(&unrelated, &backup).unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-
-    assert_eq!(fs::read(&unrelated).unwrap(), b"unrelated");
-    assert!(!fs::symlink_metadata(&backup).unwrap().is_symlink());
-    use std::os::unix::fs::PermissionsExt as _;
-    assert_eq!(
-        fs::metadata(&backup)
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        fs::metadata(bin_dir.join("pnpm.cmd"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-    );
-    kept.finish(Ok(())).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn a_rollback_keeps_a_link_the_update_did_not_change() {
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    std::os::unix::fs::symlink("engine/pnpm", bin_dir.join("pnpm")).unwrap();
-    let before = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-    kept.finish(Err(miette::miette!("link failed")))
-        .unwrap_err();
-
-    let after = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
-    use std::os::unix::fs::MetadataExt as _;
-    assert_eq!(after.ino(), before.ino());
-}
-
-/// The relative target resolves from the bin directory only, not from the
-/// working directory of the test.
-#[cfg(windows)]
-#[test]
-fn a_rollback_restores_a_windows_directory_link_as_one() {
-    use std::os::windows::fs::FileTypeExt as _;
-    let root = tempfile::tempdir().unwrap();
-    let bin_dir = root.path().join("bin");
-    fs::create_dir_all(bin_dir.join("engine-dir")).unwrap();
-    fs::create_dir_all(bin_dir.join("other-dir")).unwrap();
-    std::os::windows::fs::symlink_dir("engine-dir", bin_dir.join("pnpm")).unwrap();
-
-    let kept = SlotFiles::keep(&bin_dir, &["pnpm"]).unwrap();
-    fs::remove_dir(bin_dir.join("pnpm")).unwrap();
-    std::os::windows::fs::symlink_dir("other-dir", bin_dir.join("pnpm")).unwrap();
-    kept.finish(Err(miette::miette!("link failed")))
-        .unwrap_err();
-
-    let restored = fs::symlink_metadata(bin_dir.join("pnpm")).unwrap();
-    assert!(restored.file_type().is_symlink_dir());
-    assert_eq!(fs::read_link(bin_dir.join("pnpm")).unwrap(), Path::new("engine-dir"));
 }
 
 #[test]
@@ -561,7 +404,7 @@ fn self_update_retires_every_pnpm_shim_executable() {
         );
     }
     assert!(bin_dir.join("node.exe").is_file());
-    finish_retirement(retired, Err(miette::miette!("link failed"))).unwrap_err();
+    finish_retirement::<()>(retired, Err(miette::miette!("link failed"))).unwrap_err();
     for name in PNPM_SHIM_NAMES {
         assert!(
             bin_dir
@@ -570,6 +413,21 @@ fn self_update_retires_every_pnpm_shim_executable() {
             "{name}.exe is restored",
         );
     }
+}
+
+#[test]
+fn a_restore_moves_the_executable_published_since_aside() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join("pnpm.exe"), b"old pnpm").unwrap();
+
+    let retired = retire_executables(&bin_dir, &["pnpm"]).unwrap();
+    fs::write(bin_dir.join("pnpm.exe"), b"new pnpm").unwrap();
+    finish_retirement::<()>(retired, Err(miette::miette!("link failed"))).unwrap_err();
+
+    assert_eq!(fs::read(bin_dir.join("pnpm.exe")).unwrap(), b"old pnpm");
+    assert_eq!(fs::read_dir(&bin_dir).unwrap().count(), 1);
 }
 
 /// pnpm/pnpm#9094
@@ -582,7 +440,7 @@ fn self_update_restores_a_standalone_executable_when_linking_fails() {
 
     let retired = retire_executables(&bin_dir, &["pnpm"]).unwrap();
     assert!(!bin_dir.join("pnpm.exe").exists());
-    let error = finish_retirement(retired, Err(miette::miette!("link failed"))).unwrap_err();
+    let error = finish_retirement::<()>(retired, Err(miette::miette!("link failed"))).unwrap_err();
 
     assert_eq!(error.to_string(), "link failed");
     assert_eq!(fs::read(bin_dir.join("pnpm.exe")).unwrap(), b"old standalone pnpm");
