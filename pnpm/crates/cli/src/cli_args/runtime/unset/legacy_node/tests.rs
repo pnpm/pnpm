@@ -1,8 +1,7 @@
 use super::remove_legacy_node_installs;
-use std::{
-    collections::HashSet,
-    fs,
-};
+use std::collections::HashSet;
+#[cfg(unix)]
+use std::fs;
 
 #[cfg(unix)]
 #[test]
