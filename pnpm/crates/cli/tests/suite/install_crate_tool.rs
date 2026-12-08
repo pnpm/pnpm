@@ -168,7 +168,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     ];
     let root = project(
         &url,
-        &serde_json::json!({ "devDependencies": { "fake": "crate:fake-tool@1" } }),
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
         "allowBuilds:\n  fake-tool: true\n",
     );
 
@@ -181,7 +181,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     for expected in [
         "specifier: crate:fake-tool@1",
-        "version: fake-tool@crate:1.0.0",
+        "version: crate:1.0.0",
         "fake-tool@crate:1.0.0:",
         "bin: [fake-tool]",
         "type: crate",
