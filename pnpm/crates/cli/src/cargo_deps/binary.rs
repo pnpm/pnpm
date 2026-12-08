@@ -38,10 +38,6 @@ use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
 use serde::Deserialize;
 use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
     fs,
     io::Read as _,
     path::{
@@ -174,41 +170,21 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     collect_executables(&executables, bin_dir)
 }
 
-/// The executables a build of `release` with [`ShippedLock::Required`]
-/// produces, without building it. Works in `work_dir`, which is removed
-/// afterwards.
-pub(crate) async fn resolve_bins<Reporter: self::Reporter + 'static>(
+/// Check that `release` ships the `Cargo.lock` a build with
+/// [`ShippedLock::Required`] needs. Works in `work_dir`, which is removed
+/// afterwards. The download stays in the store for the build.
+pub(crate) async fn check_shipped_lock<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
     work_dir: &Path,
-) -> Result<Vec<String>> {
-    let resolved = resolve_bins_in::<Reporter>(config, http_client, release, work_dir).await;
-    let _ = fs::remove_dir_all(work_dir);
-    resolved
-}
-
-async fn resolve_bins_in<Reporter: self::Reporter + 'static>(
-    config: &'static Config,
-    http_client: Arc<ThrottledClient>,
-    release: &CrateRelease,
-    work_dir: &Path,
-) -> Result<Vec<String>> {
+) -> Result<()> {
     let build_dir = work_dir.join("build");
-    unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, &build_dir).await?;
-    let build_dir = dunce::canonicalize(&build_dir)
-        .into_diagnostic()
-        .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
-    require_shipped_lock(&build_dir, release)?;
-    let manifest = build_dir.join("Cargo.toml");
-    provision_toolchain::<Reporter>(config, &http_client, &build_dir, &manifest).await?;
-    let metadata =
-        super::lockfile::read_cargo_metadata_for_manifest(&manifest, Some(&build_dir)).await?;
-    let bins = default_bins(&metadata, &release.name)?;
-    if bins.is_empty() {
-        return Err(miette::miette!("crate {} has no executables", release.name));
-    }
-    Ok(bins)
+    let checked = unpack_sources::<Reporter>(config, http_client, release, &build_dir)
+        .await
+        .and_then(|()| require_shipped_lock(&build_dir, release));
+    let _ = fs::remove_dir_all(work_dir);
+    checked
 }
 
 fn require_shipped_lock(build_dir: &Path, release: &CrateRelease) -> Result<()> {
@@ -222,77 +198,6 @@ fn require_shipped_lock(build_dir: &Path, release: &CrateRelease) -> Result<()> 
     ))
 }
 
-/// What `cargo metadata` reports about a package.
-#[derive(Deserialize)]
-struct MetadataDocument {
-    packages: Vec<MetadataPackage>,
-}
-
-#[derive(Deserialize)]
-struct MetadataPackage {
-    name: String,
-    targets: Vec<MetadataTarget>,
-    #[serde(default)]
-    features: BTreeMap<String, Vec<String>>,
-}
-
-#[derive(Deserialize)]
-struct MetadataTarget {
-    name: String,
-    kind: Vec<String>,
-    #[serde(default, rename = "required-features")]
-    required_features: Vec<String>,
-}
-
-/// The executables of the crate `crate_name` in `metadata`, the output of
-/// `cargo metadata`, that its default features build.
-fn default_bins(metadata: &str, crate_name: &str) -> Result<Vec<String>> {
-    let document: MetadataDocument = serde_json::from_str(metadata)
-        .into_diagnostic()
-        .wrap_err("parse the output of cargo metadata")?;
-    let package = document.packages
-        .into_iter()
-        .find(|package| package.name == crate_name)
-        .ok_or_else(|| miette::miette!("cargo metadata does not list crate {crate_name}"))?;
-    let enabled = default_features(&package.features);
-    let mut bins: Vec<String> = package.targets
-        .into_iter()
-        .filter(|target| {
-            target.kind
-                .iter()
-                .any(|kind| kind == "bin")
-        })
-        .filter(|target| {
-            target.required_features
-                .iter()
-                .all(|feature| enabled.contains(feature.as_str()))
-        })
-        .map(|target| target.name)
-        .collect();
-    bins.sort();
-    Ok(bins)
-}
-
-/// The features `default` enables, directly or through other features.
-fn default_features(features: &BTreeMap<String, Vec<String>>) -> BTreeSet<&str> {
-    let mut enabled = BTreeSet::new();
-    let mut pending = vec!["default"];
-    while let Some(feature) = pending.pop() {
-        let Some(enables) = features.get(feature) else { continue };
-        for enabled_feature in enables {
-            // `dep:<name>` and `<dependency>/<feature>` enable no feature of
-            // the crate itself.
-            if enabled_feature.contains([':', '/']) {
-                continue;
-            }
-            if enabled.insert(enabled_feature.as_str()) {
-                pending.push(enabled_feature);
-            }
-        }
-    }
-    enabled
-}
-
 /// Install the toolchain the build directory names and the dependencies of
 /// the crate in it, as an install of a Cargo workspace does.
 async fn install_dependencies<Reporter: self::Reporter + 'static>(
@@ -301,7 +206,14 @@ async fn install_dependencies<Reporter: self::Reporter + 'static>(
     build_dir: &Path,
     manifest: &Path,
 ) -> Result<()> {
-    provision_toolchain::<Reporter>(config, &http_client, build_dir, manifest).await?;
+    toolchain::provision_for_command::<Reporter>(
+        config,
+        &http_client,
+        &[manifest.to_path_buf()],
+        Some(build_dir),
+        ToolchainLink::Preserve,
+    )
+    .await?;
     let context =
         InstallContext { config, http_client, lockfile_only: false, frozen_lockfile: false };
     let prepared = prepare::<Reporter>(
@@ -315,22 +227,6 @@ async fn install_dependencies<Reporter: self::Reporter + 'static>(
         workspace.publish()?;
     }
     Ok(())
-}
-
-async fn provision_toolchain<Reporter: self::Reporter + 'static>(
-    config: &'static Config,
-    http_client: &Arc<ThrottledClient>,
-    build_dir: &Path,
-    manifest: &Path,
-) -> Result<()> {
-    toolchain::provision_for_command::<Reporter>(
-        config,
-        http_client,
-        &[manifest.to_path_buf()],
-        Some(build_dir),
-        ToolchainLink::Preserve,
-    )
-    .await
 }
 
 /// Unpack the sources of `release` into `build_dir`, with the toolchain

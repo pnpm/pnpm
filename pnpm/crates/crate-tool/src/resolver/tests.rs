@@ -23,7 +23,6 @@ fn wanted(bare_specifier: &str) -> WantedDependency {
 fn locked_resolution() -> CrateResolution {
     CrateResolution {
         integrity: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap(),
-        bin: vec!["cargo-nextest".to_string()],
     }
 }
 
@@ -63,8 +62,5 @@ async fn the_locked_release_is_kept_without_building() {
     let manifest = result.package.manifest.expect("a manifest");
     assert_eq!(manifest["name"], "cargo-nextest");
     assert_eq!(manifest["version"], "0.9.100");
-    assert_eq!(
-        manifest["bin"]["cargo-nextest"],
-        format!("bin/cargo-nextest{}", std::env::consts::EXE_SUFFIX),
-    );
+    assert_eq!(manifest["directories"]["bin"], "bin");
 }

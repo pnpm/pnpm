@@ -1,8 +1,8 @@
 //! The resolver of `crate:` dependencies.
 
 use crate::{
+    BIN_DIR,
     builder,
-    executable_path,
 };
 use miette::Diagnostic;
 use pnpm_lockfile::{
@@ -92,14 +92,13 @@ fn resolved(
     version: &str,
     resolution: CrateResolution,
 ) -> ResolveResult {
-    let bin: serde_json::Map<String, serde_json::Value> = resolution.bin
-        .iter()
-        .map(|name| (name.clone(), executable_path(name).into()))
-        .collect();
+    // The executables are known once the crate is built, and the build
+    // names them in its own manifest. This one says only that there are
+    // some, which is what the lockfile records.
     let manifest = serde_json::json!({
         "name": request.name,
         "version": version,
-        "bin": bin,
+        "directories": { "bin": BIN_DIR },
     });
     ResolveResult {
         id: format!("{}@{CRATE_PROTOCOL}{version}", request.name).into(),

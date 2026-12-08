@@ -52,10 +52,13 @@ pub struct LockedCrateTool<'a> {
 /// as a `package.json` does.
 pub const MANIFEST_FILE: &str = "package.json";
 
+/// The directory of a built tool's directory that holds its executables.
+pub const BIN_DIR: &str = "bin";
+
 /// The path of the executable `name` in a built tool's directory.
 #[must_use]
 pub fn executable_path(name: &str) -> String {
-    format!("bin/{name}{}", std::env::consts::EXE_SUFFIX)
+    format!("{BIN_DIR}/{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
 /// Resolves and builds crates for an install.

@@ -183,8 +183,9 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
         "specifier: crate:fake-tool@1",
         "version: crate:1.0.0",
         "fake-tool@crate:1.0.0:",
-        "bin: [fake-tool]",
-        "type: crate",
+        "resolution: {integrity: sha256-",
+        "type: crate}",
+        "hasBin: true",
     ] {
         assert!(lockfile.contains(expected), "{expected} in {lockfile}");
     }

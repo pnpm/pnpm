@@ -22,10 +22,7 @@ fn release(version: &str) -> CrateRelease {
 }
 
 fn resolution() -> CrateResolution {
-    CrateResolution {
-        integrity: checksum_integrity(CHECKSUM).unwrap(),
-        bin: vec!["fake-tool".to_string()],
-    }
+    CrateResolution { integrity: checksum_integrity(CHECKSUM).unwrap() }
 }
 
 #[test]

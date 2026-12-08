@@ -6,7 +6,7 @@ use super::{
         CrateRelease,
         ShippedLock,
         build_executables,
-        resolve_bins,
+        check_shipped_lock,
         resolve_release,
     },
     lockfile::validate_package_identity,
@@ -76,7 +76,7 @@ impl Builder {
         };
         let release = resolve_release(self.config, &specifier, &self.http_client).await?;
         let work_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
-        let bin = resolve_bins::<CliReporter>(
+        check_shipped_lock::<CliReporter>(
             self.config,
             Arc::clone(&self.http_client),
             &release,
@@ -85,7 +85,7 @@ impl Builder {
         .await?;
         Ok(ResolvedCrateTool {
             version: release.version.to_string(),
-            resolution: CrateResolution { integrity: checksum_integrity(&release.checksum)?, bin },
+            resolution: CrateResolution { integrity: checksum_integrity(&release.checksum)? },
         })
     }
 

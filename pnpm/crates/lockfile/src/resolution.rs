@@ -313,8 +313,6 @@ pub struct VariationsResolution {
 pub struct CrateResolution {
     /// The checksum of the crate's `.crate` archive.
     pub integrity: Integrity,
-    /// The executables the crate builds, without an executable suffix.
-    pub bin: Vec<String>,
 }
 
 /// The `type` tag of a [`CustomResolution`]. Any tag other than the

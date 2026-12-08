@@ -334,7 +334,7 @@ async fn read_cargo_metadata(root_dir: &Path, checkout: Option<&Path>) -> Result
     with_path_packages(&document, &cargo).await
 }
 
-pub(super) async fn read_cargo_metadata_for_manifest(
+async fn read_cargo_metadata_for_manifest(
     manifest_path: &Path,
     checkout: Option<&Path>,
 ) -> Result<String> {
