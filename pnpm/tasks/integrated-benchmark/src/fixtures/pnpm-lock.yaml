@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
   autoDedupe: false
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
+  dedupePeerDependents: false
   linkWorkspacePackages: false
 
 importers:

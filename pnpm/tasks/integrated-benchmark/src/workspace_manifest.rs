@@ -46,6 +46,10 @@ pub struct MinimalWorkspaceManifest {
     /// Pin `autoDedupe` to match `fixtures/pnpm-lock.yaml` across revisions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_dedupe: Option<bool>,
+    /// Pin `dedupePeerDependents` to match `fixtures/pnpm-lock.yaml` across
+    /// revisions. A revision that no longer reads it resolves as with `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dedupe_peer_dependents: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore_scripts: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

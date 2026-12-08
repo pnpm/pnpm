@@ -11,6 +11,7 @@ virtualStoreType: project
 # Pin to match `fixtures/pnpm-lock.yaml` (resolved with these settings off).
 addMissingPeerTypes: false
 autoDedupe: false
+dedupePeerDependents: false
 
 # Force pnpm to install every optional dependency in the lockfile
 # regardless of the runner's own os/cpu/libc, so its install payload
