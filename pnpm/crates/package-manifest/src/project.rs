@@ -113,6 +113,11 @@ pub fn meta_optional_dependencies(dependencies_meta: Option<&Value>) -> impl Ite
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter(|(_, entry)| entry.get("optional").and_then(Value::as_bool) == Some(true))
+        .filter(|(_, entry)| {
+            entry
+                .get("optional")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
         .map(|(alias, _)| alias.as_str())
 }
