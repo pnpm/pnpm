@@ -16,15 +16,16 @@ use std::{
 /// The directories of a skipped package, resolved once so each candidate
 /// link is compared by its own resolved target, the way pnpm's `linksTo`
 /// compares `realpath`s. A directory that does not exist, such as the
-/// package directory of a global virtual store slot whose build never
-/// placed its package, is resolved through its parent.
+/// package directory of a slot removed after a failed build, is resolved
+/// through its nearest existing ancestor.
 pub(super) struct LinkTargets(Vec<PathBuf>);
 
 impl LinkTargets {
     pub(super) fn resolve(dirs: &[PathBuf]) -> Self {
         LinkTargets(
             dirs.iter()
-                .filter_map(|dir| resolve_location(dir))
+                .map(|dir| pnpm_fs::realpath_missing(dir))
+                .filter_map(Result::ok)
                 .collect(),
         )
     }
@@ -37,28 +38,14 @@ impl LinkTargets {
         if !pnpm_fs::is_symlink_or_junction(entry).unwrap_or(false) {
             return false;
         }
-        let resolved = std::fs::canonicalize(entry)
+        let resolved = dunce::canonicalize(entry)
             .ok()
             .or_else(|| {
                 let target = pnpm_fs::read_symlink_dir(entry).ok()?;
-                resolve_location(&entry.parent()?.join(target))
+                pnpm_fs::realpath_missing(&entry.parent()?.join(target)).ok()
             });
         resolved.is_some_and(|resolved| self.0.contains(&resolved))
     }
-}
-
-/// `path` with every link resolved: the path itself when it exists,
-/// otherwise its resolved parent joined with its name.
-fn resolve_location(path: &Path) -> Option<PathBuf> {
-    std::fs::canonicalize(path)
-        .ok()
-        .or_else(|| {
-            Some(
-                std::fs::canonicalize(path.parent()?)
-                    .ok()?
-                    .join(path.file_name()?),
-            )
-        })
 }
 
 /// A link that could not be removed, with the path it sits at.
@@ -102,6 +89,56 @@ pub(super) fn discard_failed_optional(
         context.directories.lockfile_dir,
         snapshot_key,
     )
+}
+
+pub(super) fn discard_after_build_failure(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+    error: &BuildModulesError,
+) -> Result<(), BuildModulesError> {
+    let BuildModulesError::PrepareBuildFiles { path, .. } = error else {
+        return discard_failed_optional(context, snapshot_key);
+    };
+    discard_project_slot(context, snapshot_key, path)
+        .map_err(|source| BuildModulesError::RemoveSkippedOptionalDependency {
+            path: path.clone(),
+            source,
+        })
+}
+
+// Preparation may have failed because a component of the package path is a link.
+fn discard_project_slot(
+    context: &BuildOneSnapshot<'_>,
+    key: &PackageKey,
+    package: &Path,
+) -> io::Result<()> {
+    let layout = context.directories.layout;
+    let store = layout.package_store_dir();
+    let slot = layout.slot_dir(key);
+    let relative = package.strip_prefix(store).map_err(|_| io::ErrorKind::InvalidInput)?;
+    let slot_name = slot
+        .strip_prefix(store)
+        .map_err(|_| io::ErrorKind::InvalidInput)?
+        .as_os_str();
+    let root = pnpm_fs::OpenDir::open(store)?;
+    if root.has_symlink_child(slot_name)? {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected a real virtual store slot",
+        ));
+    }
+    let target = root
+        .canonical_path()?
+        .ok_or(io::ErrorKind::NotFound)?
+        .join(relative);
+    root.remove_child_dir(slot_name)?;
+    unlink_project_links(context, &LinkTargets(vec![target]))
+        .map_err(|error| {
+            io::Error::new(
+                error.source.kind(),
+                format!("{}: {}", error.path.display(), error.source),
+            )
+        })
 }
 
 /// The `node_modules` directory of every project in the lockfile. An importer

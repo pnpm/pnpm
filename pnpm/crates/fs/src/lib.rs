@@ -21,6 +21,7 @@ pub use copy_file_exclusive::{
     read_file_permissions,
 };
 pub use cross_device::is_cross_device;
+pub use de_hardlink_dir::de_hardlink_dir;
 pub use dir_lock::DirLock;
 pub use ensure_file::*;
 pub use exchange_dirents::exchange_dirents;
@@ -61,6 +62,7 @@ pub use mapped_drive_path::canonicalize_preserving_mapped_drive;
 pub use open_dir::{
     ChildFileStat,
     OpenDir,
+    detach_external_hardlinks,
 };
 #[cfg(unix)]
 pub use pending_temp::die_from_signal;
@@ -144,6 +146,7 @@ mod capabilities;
 mod copy_dirent;
 mod copy_file_exclusive;
 mod cross_device;
+mod de_hardlink_dir;
 mod dir_lock;
 mod ensure_file;
 mod exchange_dirents;

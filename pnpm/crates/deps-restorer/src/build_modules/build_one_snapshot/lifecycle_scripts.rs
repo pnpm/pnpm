@@ -73,20 +73,24 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
     extra_bin_paths: &[PathBuf],
     run: &ScriptRun<'_>,
 ) -> Result<Option<bool>, BuildModulesError> {
-    let result = run_candidate_hooks::<Reporter>(
-        context,
-        snapshot_key,
-        pkg_dir,
-        extra_bin_paths,
-        run.optional,
-    );
+    let result = prepare_build_files(context, snapshot_key, pkg_dir)
+        .and_then(|()| {
+            run_candidate_hooks::<Reporter>(
+                context,
+                snapshot_key,
+                pkg_dir,
+                extra_bin_paths,
+                run.optional,
+            )
+            .map_err(BuildModulesError::LifecycleScript)
+        });
     match result {
         Ok(ran) => Ok(Some(ran)),
         Err(err) => {
             if !run.optional || context.rebuild.is_some_and(RebuildOptions::rebuilds_edited_files) {
-                return Err(BuildModulesError::LifecycleScript(err));
+                return Err(err);
             }
-            linked_copies::discard_failed_optional(context, snapshot_key)?;
+            linked_copies::discard_after_build_failure(context, snapshot_key, &err)?;
             Reporter::emit(&LogEvent::SkippedOptionalDependency(SkippedOptionalDependencyLog {
                 level: LogLevel::Debug,
                 details: Some(err.to_string()),
@@ -102,6 +106,45 @@ fn run_snapshot_scripts<Reporter: self::Reporter>(
             Ok(None)
         }
     }
+}
+
+fn prepare_build_files(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+    pkg_dir: &Path,
+) -> Result<(), BuildModulesError> {
+    let layout = context.directories.layout;
+    let error =
+        |source| BuildModulesError::PrepareBuildFiles { path: pkg_dir.to_path_buf(), source };
+    if !builds_in_project_slots(context)
+        || !crate::shared_slot_files::is_marked(layout, snapshot_key).map_err(error)?
+    {
+        return Ok(());
+    }
+    pnpm_fs::detach_external_hardlinks(layout.package_store_dir(), pkg_dir).map_err(error)
+}
+
+/// Whether `context` builds packages in project-local virtual store slots.
+pub(super) fn builds_in_project_slots(context: &BuildOneSnapshot<'_>) -> bool {
+    context.directories.pkg_roots_by_key.is_none()
+        && !context.directories.layout.enable_global_virtual_store()
+}
+
+/// Mark a slot that a side-effects cache restore may fill with shared files.
+pub(super) fn mark_restored_slot(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+    pkg_dir: &Path,
+) -> Result<(), BuildModulesError> {
+    if !builds_in_project_slots(context) {
+        return Ok(());
+    }
+    crate::shared_slot_files::mark_for_import(
+        context.directories.layout,
+        snapshot_key,
+        context.directories.import_method,
+    )
+    .map_err(|source| BuildModulesError::MarkSharedFiles { path: pkg_dir.to_path_buf(), source })
 }
 
 pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(

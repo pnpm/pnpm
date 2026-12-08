@@ -85,6 +85,7 @@ pub use windows_file::{
     local_app_data_directory,
     rename_over,
     reparse_tag,
+    replace_readonly_child,
     short_path,
     system_directory,
 };

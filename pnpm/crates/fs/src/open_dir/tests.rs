@@ -608,3 +608,52 @@ fn windows_retargeted_ancestor_junction_stays_bound_to_opened_root() {
             .exists(),
     );
 }
+
+#[test]
+fn detachment_requires_a_real_package_directory_beneath_the_store() {
+    let store = tempdir().unwrap();
+    let package = store.path().join("package");
+    fs::create_dir(&package).unwrap();
+    super::detach_external_hardlinks(store.path(), &package).unwrap();
+
+    let alias = store.path().join("alias");
+    symlink_dir(&package, &alias).unwrap();
+    assert!(super::detach_external_hardlinks(store.path(), &alias).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn detaching_a_readonly_file_preserves_both_attributes() {
+    let root = tempdir().unwrap();
+    let package = root.path().join("pkg");
+    fs::create_dir(&package).unwrap();
+    let original = root.path().join("store-file");
+    let installed = package.join("payload");
+    fs::write(&original, "shared").unwrap();
+    fs::hard_link(&original, &installed).unwrap();
+    let writable = fs::metadata(&original).unwrap().permissions();
+    let mut readonly = writable.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&original, readonly).unwrap();
+
+    super::detach_external_hardlinks(root.path(), &package).unwrap();
+
+    assert!(
+        fs::metadata(&original)
+            .unwrap()
+            .permissions()
+            .readonly(),
+    );
+    assert!(
+        fs::metadata(&installed)
+            .unwrap()
+            .permissions()
+            .readonly(),
+    );
+    assert!(!same_file::is_same_file(&original, &installed).unwrap());
+    assert_eq!(fs::read_to_string(&installed).unwrap(), "shared");
+    fs::set_permissions(&installed, writable.clone()).unwrap();
+    fs::write(&installed, "built").unwrap();
+    assert_eq!(fs::read_to_string(&original).unwrap(), "shared");
+    fs::set_permissions(&original, writable).unwrap();
+}

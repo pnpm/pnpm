@@ -1175,3 +1175,4 @@ fn permissions_approval_rebuilds_the_selected_dependency() {
 }
 
 mod non_interactive;
+mod shared_files;

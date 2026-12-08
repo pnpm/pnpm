@@ -345,3 +345,100 @@ fn wide(path: &OsStr) -> io::Result<Vec<u16>> {
     units.push(0);
     Ok(units)
 }
+
+/// Replace a single read-only directory entry without clearing the read-only
+/// attribute on its other hard links. The replacement must have DELETE access.
+pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) -> io::Result<()> {
+    use windows_sys::{
+        Wdk::Storage::FileSystem::{
+            FileRenameInformationEx,
+            NtSetInformationFile,
+        },
+        Win32::{
+            Foundation::RtlNtStatusToDosError,
+            System::IO::IO_STATUS_BLOCK,
+        },
+    };
+    // `SetFileInformationByHandle` converts the name as a DOS path, which
+    // rejects a name relative to `RootDirectory`. The native call takes it as is.
+    let mut info = RenameInfo::new(parent, name)?;
+    let mut status_block = IO_STATUS_BLOCK::default();
+    // SAFETY: the call reads `info.length` bytes of the record, which
+    // `RenameInfo::new` filled and which `info` keeps alive. `replacement` and
+    // `parent`, the record's `RootDirectory`, are open handles borrowed for the
+    // call. It writes only the local `status_block`. Missing DELETE access is
+    // reported as an error, not undefined behaviour.
+    let status = unsafe {
+        NtSetInformationFile(
+            replacement.as_raw_handle(),
+            &raw mut status_block,
+            info.as_mut_ptr().cast(),
+            info.length,
+            FileRenameInformationEx,
+        )
+    };
+    if status < 0 {
+        // SAFETY: the translation reads the status by value and dereferences nothing.
+        let code = unsafe { RtlNtStatusToDosError(status) };
+        return Err(io::Error::from_raw_os_error(code as i32));
+    }
+    Ok(())
+}
+
+/// A `FILE_RENAME_INFORMATION` record that replaces `name` beneath `parent`.
+/// The native struct ends in a variable-length UTF-16 name, so it lives in
+/// pointer-sized storage for the alignment of its directory handle.
+struct RenameInfo {
+    storage: Vec<usize>,
+    length: u32,
+}
+
+impl RenameInfo {
+    fn new(parent: &File, name: &Path) -> io::Result<Self> {
+        use windows_sys::Wdk::Storage::FileSystem::{
+            FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,
+            FILE_RENAME_INFORMATION,
+            FILE_RENAME_POSIX_SEMANTICS,
+            FILE_RENAME_REPLACE_IF_EXISTS,
+        };
+        let name = child_name_units(name)?;
+        let bytes = size_of_val(name.as_slice());
+        let end_of_name = std::mem::offset_of!(FILE_RENAME_INFORMATION, FileName) + bytes;
+        let length = end_of_name.max(size_of::<FILE_RENAME_INFORMATION>());
+        let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
+        let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
+        // SAFETY: `storage` holds at least `length` bytes, and `length` is at
+        // least the offset of `FileName` plus the name's `bytes`, so the header
+        // writes and the `name.len()` units copied from `FileName` stay inside
+        // it. `Vec<usize>` gives the struct's pointer alignment. `name` is a
+        // separate allocation, so the copy does not overlap.
+        unsafe {
+            (*info).Anonymous.Flags = FILE_RENAME_REPLACE_IF_EXISTS
+                | FILE_RENAME_POSIX_SEMANTICS
+                | FILE_RENAME_IGNORE_READONLY_ATTRIBUTE;
+            (*info).RootDirectory = parent.as_raw_handle();
+            (*info).FileNameLength = bytes as u32;
+            std::ptr::copy_nonoverlapping(
+                name.as_ptr(),
+                (&raw mut (*info).FileName).cast(),
+                name.len(),
+            );
+        }
+        Ok(Self { storage, length: length as u32 })
+    }
+
+    fn as_mut_ptr(&mut self) -> *mut usize {
+        self.storage.as_mut_ptr()
+    }
+}
+
+fn child_name_units(name: &Path) -> io::Result<Vec<u16>> {
+    if name.file_name() != Some(name.as_os_str()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let name: Vec<u16> = name.as_os_str().encode_wide().collect();
+    if name.len() > 255 || name.contains(&0) || name.contains(&u16::from(b':')) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(name)
+}
