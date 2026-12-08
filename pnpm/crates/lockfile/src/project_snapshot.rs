@@ -13,6 +13,17 @@ use std::collections::{
     HashSet,
 };
 
+/// Whether an install may skip a direct dependency that the host cannot
+/// install. Unlike [`crate::SnapshotEntry::optional`], an `Optional` edge
+/// does not make `--no-optional` leave the dependency out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectEdge {
+    Required,
+    /// An `optionalDependencies` entry, or one
+    /// [`ProjectSnapshot::dependencies_meta`] marks `optional`.
+    Optional,
+}
+
 /// Snapshot of a single project.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -94,27 +105,28 @@ impl ProjectSnapshot {
             .flatten()
     }
 
-    /// Every direct dependency, with whether an install may skip it when the
-    /// host cannot install it: an `optionalDependencies` entry, or one
-    /// [`Self::dependencies_meta`] marks `optional`. Unlike
-    /// [`crate::SnapshotEntry::optional`], this does not make
-    /// `--no-optional` leave the dependency out.
-    pub fn dependencies_with_optional(
+    /// Every direct dependency, with its [`DirectEdge`].
+    pub fn direct_edges(
         &self,
-    ) -> impl Iterator<Item = (&'_ PkgName, &'_ ResolvedDependencySpec, bool)> {
+    ) -> impl Iterator<Item = (&'_ PkgName, &'_ ResolvedDependencySpec, DirectEdge)> {
         let meta_optional: HashSet<&str> =
             pnpm_package_manifest::meta_optional_dependencies(self.dependencies_meta.as_ref())
                 .collect();
         let declared = self
             .dependencies_by_groups([DependencyGroup::Prod, DependencyGroup::Dev])
             .map(move |(alias, spec)| {
-                let optional =
-                    !meta_optional.is_empty() && meta_optional.contains(alias.to_string().as_str());
-                (alias, spec, optional)
+                let edge = if !meta_optional.is_empty()
+                    && meta_optional.contains(alias.to_string().as_str())
+                {
+                    DirectEdge::Optional
+                } else {
+                    DirectEdge::Required
+                };
+                (alias, spec, edge)
             });
         let optional = self
             .dependencies_by_groups([DependencyGroup::Optional])
-            .map(|(alias, spec)| (alias, spec, true));
+            .map(|(alias, spec)| (alias, spec, DirectEdge::Optional));
         declared.chain(optional)
     }
 
