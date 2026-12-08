@@ -46,6 +46,11 @@ pub(super) fn create_package_json(
             .expect("write linked-workspace package.json");
         return;
     }
+    if scenario.uses_workspace_heavy_fixture() {
+        fs::write(dst, super::workspace_heavy::root_manifest())
+            .expect("write workspace-heavy root manifest");
+        return;
+    }
     if let Some(src_dir) = src_dir {
         let src = src_dir.join("package.json");
         assert!(src.is_file(), "{src:?} must be a file");
@@ -64,6 +69,9 @@ pub(super) fn create_generated_projects(dir: &Path, scenario: BenchmarkScenario)
     }
     if scenario.uses_linked_workspace_fixture() {
         super::linked_workspace::create_projects(dir);
+    }
+    if scenario.uses_workspace_heavy_fixture() {
+        super::workspace_heavy::create_projects(dir);
     }
 }
 pub(super) fn peer_heavy_root_manifest() -> String {
@@ -162,7 +170,10 @@ fn apply_scenario_settings(manifest: &mut MinimalWorkspaceManifest, scenario: Be
     if scenario.uses_cargo_workspace_fixture() {
         manifest.cargo = Some(CargoSettings { enabled: true });
     }
-    if scenario.uses_linked_workspace_fixture() || scenario.uses_injected_workspace_fixture() {
+    if scenario.uses_linked_workspace_fixture()
+        || scenario.uses_workspace_heavy_fixture()
+        || scenario.uses_injected_workspace_fixture()
+    {
         manifest.packages = Some(vec![".".to_string(), "packages/*".to_string()]);
     }
     if scenario.enables_gvs() {

@@ -285,18 +285,26 @@ fn seed_scenario_fixture(
     scenario: Option<cli_args::BenchmarkScenario>,
     registry_mode: RegistryMode,
 ) {
-    if !scenario.is_some_and(cli_args::BenchmarkScenario::uses_peer_heavy_fixture) {
+    let Some(scenario) = scenario else { return };
+    let seeds_packages =
+        scenario.uses_peer_heavy_fixture() || scenario.uses_workspace_heavy_fixture();
+    if !seeds_packages {
         return;
     }
     assert!(
         matches!(registry_mode, RegistryMode::Verdaccio),
-        "the peer-heavy benchmark requires --registry=verdaccio",
+        "the generated-fixture benchmarks require --registry=verdaccio",
     );
     // Seed the fixtures first, so the scenario's packages go into the
     // database the shared mock serves.
     pnpm_registry_mock::seed_runtime_storage()
         .unwrap_or_else(|err| panic!("seed registry-mock fixtures into runtime storage: {err}"));
-    work_env::seed_peer_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    if scenario.uses_peer_heavy_fixture() {
+        work_env::seed_peer_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    }
+    if scenario.uses_workspace_heavy_fixture() {
+        work_env::seed_workspace_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    }
 }
 
 fn prepared_work_env(work_env: &std::path::Path) -> std::path::PathBuf {

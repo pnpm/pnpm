@@ -90,6 +90,16 @@ pub enum BenchmarkScenario {
     /// once per importer that reaches it (pnpm/pnpm#14906).
     #[value(name = "isolated-linker.linked-workspace-resolve.hot-cache.offline")]
     IsolatedLinkedWorkspaceResolveHotCacheOffline,
+    /// Generated workspace of many projects that all resolve one registry
+    /// package whose packument is tens of megabytes, the shape of
+    /// pnpm/pnpm#13077, where concurrent importers each re-serialized the
+    /// same packument and exhausted the heap. Like the other generated
+    /// fixtures, the timed command resolves offline with no lockfile and no
+    /// linking, so resolution of the heavy packument is the only variable
+    /// cost; pair it with `--measure-memory` to record the peak RSS the
+    /// fan-out produces.
+    #[value(name = "isolated-linker.workspace-heavy-resolve.hot-cache.offline")]
+    IsolatedWorkspaceHeavyResolveHotCacheOffline,
     /// Frozen lockfile, hot cache + hot store, `enableGlobalVirtualStore: true` with a pre-warmed GVS.
     #[value(name = "gvs-linker.fresh-restore.hot-cache.hot-store")]
     GvsFreshRestoreHotCacheHotStore,
@@ -183,7 +193,8 @@ impl BenchmarkScenario {
             }
             BenchmarkScenario::IsolatedFreshResolveHotCacheOffline
             | BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline
-            | BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline => {
+            | BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline
+            | BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline => {
                 &["install", "--offline", "--lockfile-only"]
             }
         }
@@ -199,9 +210,10 @@ impl BenchmarkScenario {
                 Some(&["install", "--offline", "--no-frozen-lockfile"])
             }
             BenchmarkScenario::IsolatedFreshResolveHotCacheOffline => Some(&["install"]),
-            // This resolution-only fixture has no fetchable tarballs, so its
-            // metadata prewarm must not proceed to fetching or linking.
-            BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline => {
+            // These resolution-only fixtures have no fetchable tarballs, so
+            // their metadata prewarm must not proceed to fetching or linking.
+            BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline
+            | BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline => {
                 Some(&["install", "--lockfile-only"])
             }
             _ => None,
@@ -229,6 +241,7 @@ impl BenchmarkScenario {
             | BenchmarkScenario::IsolatedFreshResolveHotCacheOffline
             | BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline
             | BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline
+            | BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline
             | BenchmarkScenario::GvsFreshRestoreHotCacheHotStore
             | BenchmarkScenario::IsolatedRepeatInstallHotCacheHotStore
             | BenchmarkScenario::IsolatedRepeatInstallColdCacheHotStore
@@ -326,7 +339,8 @@ impl BenchmarkScenario {
             // scenario's contract and survive.
             Self::IsolatedFreshResolveHotCacheOffline
             | Self::IsolatedPeerHeavyResolveHotCacheOffline
-            | Self::IsolatedLinkedWorkspaceResolveHotCacheOffline => {
+            | Self::IsolatedLinkedWorkspaceResolveHotCacheOffline
+            | Self::IsolatedWorkspaceHeavyResolveHotCacheOffline => {
                 Cleanup::removing(&["node_modules", "pnpm-lock.yaml"])
             }
         }
@@ -392,6 +406,13 @@ impl BenchmarkScenario {
         matches!(self, BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline)
     }
 
+    /// Whether to use the generated multi-project fixture whose importers all
+    /// resolve one heavy registry packument, the shape that reproduces the
+    /// per-importer packument re-serialization of pnpm/pnpm#13077.
+    pub fn uses_workspace_heavy_fixture(self) -> bool {
+        matches!(self, BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline)
+    }
+
     /// Whether the scenario brings its own generated fixture rather than the
     /// static `package.json` / `pnpm-lock.yaml` pair. Such a fixture needs no
     /// pass to populate the npm proxy cache, since it names none of the
@@ -399,6 +420,7 @@ impl BenchmarkScenario {
     pub fn uses_generated_fixture(self) -> bool {
         self.uses_peer_heavy_fixture()
             || self.uses_linked_workspace_fixture()
+            || self.uses_workspace_heavy_fixture()
             || self.uses_injected_workspace_fixture()
             || self.uses_cargo_workspace_fixture()
     }
@@ -432,7 +454,8 @@ impl BenchmarkScenario {
             self,
             BenchmarkScenario::IsolatedFreshResolveHotCacheOffline
                 | BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline
-                | BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline,
+                | BenchmarkScenario::IsolatedLinkedWorkspaceResolveHotCacheOffline
+                | BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline,
         )
     }
 }

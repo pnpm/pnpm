@@ -52,25 +52,42 @@ pub(crate) fn seed_peer_heavy_registry(database: PathBuf) {
 /// Publish the peer-heavy packages to the npm registry at `registry` as the
 /// caller `token` signs in, each with its archive.
 pub(super) fn publish_peer_heavy(registry: &str, token: String) {
+    let documents = peer_heavy_packages()
+        .into_iter()
+        .map(|(name, manifest)| {
+            let document = publish_document(&name, manifest);
+            (name, document)
+        })
+        .collect();
+    publish_documents_blocking(registry, token, documents);
+}
+
+/// Publish each `(name, publish document)` pair to the npm registry at
+/// `registry` as the caller `token` signs in.
+pub(super) fn publish_documents_blocking(
+    registry: &str,
+    token: String,
+    documents: Vec<(String, Value)>,
+) {
     let registry = registry.trim_end_matches('/').to_string();
     let published = std::thread::spawn(move || {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .expect("create the peer-heavy publish runtime")
-            .block_on(publish_all(&registry, &token));
+            .expect("create the publish runtime")
+            .block_on(publish_documents(&registry, &token, documents));
     });
-    published.join().expect("the peer-heavy publish thread panicked");
+    published.join().expect("the publish thread panicked");
 }
 
-async fn publish_all(registry: &str, token: &str) {
+async fn publish_documents(registry: &str, token: &str, documents: Vec<(String, Value)>) {
     let client = reqwest::Client::new();
-    for (name, manifest) in peer_heavy_packages() {
+    for (name, document) in documents {
         let url = format!("{registry}/{}", name.replace('/', "%2f"));
         let response = client
             .put(&url)
             .bearer_auth(token)
-            .json(&publish_document(&name, manifest))
+            .json(&document)
             .send()
             .await
             .unwrap_or_else(|error| panic!("publish {name} to {url}: {error}"));
@@ -156,7 +173,7 @@ pub(super) fn manifest(name: &str, dependencies: &Map<String, Value>, has_peer: 
 
 /// The manifest an archive's `package.json` holds: `manifest` without its
 /// `dist`.
-fn package_json(manifest: &Value) -> Value {
+pub(super) fn package_json(manifest: &Value) -> Value {
     let mut package = manifest.clone();
     if let Some(fields) = package.as_object_mut() {
         fields.remove("dist");
@@ -183,7 +200,7 @@ pub(super) fn tarball(package: &Value) -> Vec<u8> {
         .expect("finish the peer-heavy archive")
 }
 
-fn archive_file(name: &str) -> String {
+pub(super) fn archive_file(name: &str) -> String {
     let basename = name
         .rsplit('/')
         .next()
@@ -214,6 +231,11 @@ impl WorkEnv {
     pub(super) fn publish_scenario_packages(&self, mock_port: u16) {
         if self.uses_peer_heavy_fixture() {
             publish_peer_heavy_to(mock_port);
+        }
+        if self.options.selection.scenario.is_some_and(
+            BenchmarkScenario::uses_workspace_heavy_fixture,
+        ) {
+            super::workspace_heavy::publish_workspace_heavy_to(mock_port);
         }
     }
 }

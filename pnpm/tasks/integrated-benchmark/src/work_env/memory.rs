@@ -13,7 +13,7 @@
 use super::{
     PnprResolverServer,
     WorkEnv,
-    resolution_cold_servers,
+    pnpr_restart::resolution_cold_servers,
 };
 use crate::cli_args::BenchmarkScenario;
 use std::collections::HashMap;
