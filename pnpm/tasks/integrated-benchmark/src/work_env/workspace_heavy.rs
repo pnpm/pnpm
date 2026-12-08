@@ -103,8 +103,8 @@ pub(super) fn publish_workspace_heavy_to(mock_port: u16) {
 }
 
 /// The heavy package's packument: [`WORKSPACE_HEAVY_VERSION_COUNT`] versions,
-/// each with a padded description, sized like the ~31 MB packument of a
-/// popular package in pnpm/pnpm#13077.
+/// each with a padded `directories` entry, sized like the ~31 MB packument of
+/// a popular package.
 pub(super) fn heavy_packument() -> Value {
     json!({
         "name": WORKSPACE_HEAVY_PACKAGE,
@@ -114,49 +114,52 @@ pub(super) fn heavy_packument() -> Value {
     })
 }
 
-/// The npm publish document of the heavy package: every version shares the
-/// one real archive, so a single attachment covers them all.
+/// The npm publish document of the heavy package. The server requires a
+/// tarball attachment per new version, so every version gets its own
+/// attachment file; they all carry the same archive, the one built from the
+/// pinned [`WORKSPACE_HEAVY_VERSION`]'s manifest, since the scenario never
+/// fetches tarballs.
 fn heavy_publish_document() -> Value {
     let archive = peer_heavy::tarball(&heavy_package_json());
-    let file = peer_heavy::archive_file(WORKSPACE_HEAVY_PACKAGE);
+    let attachments: Map<String, Value> = version_ids()
+        .map(|version| {
+            let file = archive_file_for_version(&version);
+            (
+                file,
+                json!({
+                    "content_type": "application/octet-stream",
+                    "data": BASE64.encode(&archive),
+                    "length": archive.len(),
+                }),
+            )
+        })
+        .collect();
     json!({
         "_id": WORKSPACE_HEAVY_PACKAGE,
         "name": WORKSPACE_HEAVY_PACKAGE,
         "dist-tags": { "latest": WORKSPACE_HEAVY_VERSION },
         "versions": version_manifests(),
-        "_attachments": {
-            file: {
-                "content_type": "application/octet-stream",
-                "data": BASE64.encode(&archive),
-                "length": archive.len(),
-            },
-        },
+        "_attachments": Value::Object(attachments),
     })
 }
 
-/// Every version's manifest, `dist` included. All versions point at the same
-/// archive, the one built from the pinned [`WORKSPACE_HEAVY_VERSION`]'s
-/// manifest.
+/// Every version's manifest, `dist` included, each pointing at its own
+/// attachment file.
 fn version_manifests() -> Map<String, Value> {
     let archive = peer_heavy::tarball(&heavy_package_json());
     let integrity = ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha512)
         .chain(&archive)
         .result();
-    let dist = json!({
-        "tarball": format!(
-            "http://example.test/{WORKSPACE_HEAVY_PACKAGE}/-/{}",
-            peer_heavy::archive_file(WORKSPACE_HEAVY_PACKAGE),
-        ),
-        "integrity": integrity.to_string(),
-    });
-    (0..WORKSPACE_HEAVY_VERSION_COUNT)
-        .map(|index| {
-            let version = if index == 0 {
-                WORKSPACE_HEAVY_VERSION.to_string()
-            } else {
-                format!("0.{index}.0")
-            };
+    version_ids()
+        .map(|version| {
+            let dist = json!({
+                "tarball": format!(
+                    "http://example.test/{WORKSPACE_HEAVY_PACKAGE}/-/{}",
+                    archive_file_for_version(&version),
+                ),
+                "integrity": integrity.to_string(),
+            });
             let manifest = json!({
                 "name": WORKSPACE_HEAVY_PACKAGE,
                 "version": version,
@@ -169,6 +172,19 @@ fn version_manifests() -> Map<String, Value> {
             (version, manifest)
         })
         .collect()
+}
+
+/// The packument's version ids: the pinned [`WORKSPACE_HEAVY_VERSION`] plus
+/// [`WORKSPACE_HEAVY_VERSION_COUNT`] padding versions.
+fn version_ids() -> impl Iterator<Item = String> {
+    (0..WORKSPACE_HEAVY_VERSION_COUNT).map(|index| {
+        if index == 0 { WORKSPACE_HEAVY_VERSION.to_string() } else { format!("0.{index}.0") }
+    })
+}
+
+/// The attachment file name that publishes `version`.
+fn archive_file_for_version(version: &str) -> String {
+    format!("heavy-packument-{version}.tgz")
 }
 
 /// The `package.json` the heavy package's archive holds: the pinned version's
