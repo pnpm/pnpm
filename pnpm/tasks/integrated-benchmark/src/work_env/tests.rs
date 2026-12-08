@@ -274,12 +274,8 @@ fn workspace_heavy_scenario_resolves_offline_from_a_generated_workspace() {
 #[test]
 fn workspace_heavy_scenario_generates_a_shared_heavy_dependency_workspace() {
     let scenario = BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline;
-    let dir = std::env::temp_dir()
-        .join(format!(
-            "pacquet-integrated-benchmark-workspace-heavy-workspace-{}",
-            std::process::id(),
-        ));
-    fs::create_dir_all(&dir).expect("create workspace-heavy workspace test dir");
+    let tmp = tempfile::tempdir().expect("create a temp dir");
+    let dir = tmp.path().to_path_buf();
 
     create_package_json(&dir, None, scenario);
     super::workspace_heavy::create_projects(&dir);
@@ -293,7 +289,6 @@ fn workspace_heavy_scenario_generates_a_shared_heavy_dependency_workspace() {
         fs::read_to_string(dir.join("pnpm-workspace.yaml")).expect("read generated workspace");
     let prewarm = fs::read_to_string(dir.join("prewarm.bash")).expect("read prewarm script");
     let project_count = fs::read_dir(dir.join("packages")).expect("read projects").count();
-    let _ = fs::remove_dir_all(&dir);
 
     assert!(workspace.contains("- packages/*"), "workspace = {workspace}");
     assert_eq!(root["dependencies"][WORKSPACE_HEAVY_PACKAGE], "1.0.0");

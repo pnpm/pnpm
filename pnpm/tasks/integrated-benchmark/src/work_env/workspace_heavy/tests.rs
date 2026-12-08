@@ -29,7 +29,6 @@ fn every_project_depends_on_the_heavy_package() {
         &fs::read(dir.join("packages/project-00/package.json")).expect("read first project"),
     )
     .expect("parse first project");
-    let _ = fs::remove_dir_all(&dir);
 
     assert_eq!(project_count, WORKSPACE_HEAVY_PROJECT_COUNT);
     assert_eq!(first["dependencies"][WORKSPACE_HEAVY_PACKAGE], WORKSPACE_HEAVY_VERSION);
