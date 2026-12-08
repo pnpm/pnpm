@@ -46,9 +46,9 @@ for (const [name, initial, confirmation, expectedCalls, expectedStatus] of [
       } })
       assert.equal(status, 0)
       assert.equal(calls.length, expectedCalls)
-      assert.deepEqual(calls[0], [...args, '--count-syscalls'])
+      assert.deepEqual(calls[0], [...args, '--measure-memory', '--count-syscalls'])
       if (expectedCalls === 2) {
-        assert.deepEqual(calls[1], ['--scenario=example', '--runs=9', 'pacquet@main', 'pacquet@HEAD'])
+        assert.deepEqual(calls[1], ['--scenario=example', '--runs=9', 'pacquet@main', 'pacquet@HEAD', '--measure-memory'])
         assert.match(await readFile(join(directory, 'BENCHMARK_REPORT.md'), 'utf8'), /Run 1[\s\S]*Confirmation[\s\S]*Run 2/)
       }
       const result = JSON.parse(await readFile(join(directory, 'BENCHMARK_REPORT.json'), 'utf8'))
@@ -117,7 +117,7 @@ test('a harness failure before the traced runs leaves an earlier run\'s counts o
 test('main-only runs do not require comparison reports or syscall counts', async () => {
   const calls = []
   assert.equal(await runBenchmark(['pacquet@HEAD', 'pnpr@HEAD'], { execute: received => { calls.push(received); return 0 } }), 0)
-  assert.deepEqual(calls, [['pacquet@HEAD', 'pnpr@HEAD']])
+  assert.deepEqual(calls, [['pacquet@HEAD', 'pnpr@HEAD', '--measure-memory']])
 })
 
 test('missing or malformed syscall counts fail the run', async () => {

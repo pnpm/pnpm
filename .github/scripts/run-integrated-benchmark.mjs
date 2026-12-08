@@ -5,6 +5,9 @@ import { pathToFileURL } from 'node:url'
 import { compare, parseSyscallSummary, syscallCountRounds } from './compare-integrated-benchmarks.mjs'
 
 export async function runBenchmark (args, { directory = 'bench-work-env', execute = executeBenchmark } = {}) {
+  // Record-only: peak RSS lands in the scenario diagnostics and the Bencher
+  // report, nothing gates on it yet.
+  args = [...args, '--measure-memory']
   const engines = ['pacquet', 'pnpr'].filter(engine => args.includes(`${engine}@HEAD`) && args.includes(`${engine}@main`))
   if (engines.length === 0) return execute(args)
   // A harness that fails before its traced runs must not leave an earlier
