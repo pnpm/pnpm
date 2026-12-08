@@ -96,7 +96,7 @@ Remove a runtime installed by `runtime set`.
 pnpm runtime unset <name> [-g]
 ```
 
-Without `-g`, pnpm removes the runtime dependency from the current project. A declaration must use the `runtime:` or `tool:` protocol; an ordinary dependency with the same name is left in place. Without `--save-dev` or `--save-prod`, pnpm removes the runtime from both `devEngines.runtime` and `engines.runtime`. With `-g`, pnpm removes the global install of the runtime and unlinks its bins. For Node.js, pnpm also removes the Node.js versions installed by `pnpm env use -g` and their active link. The runtime files stay in the store until [`pnpm store prune`](./store.md#prune), so projects that use the runtime keep working.
+Without `-g`, pnpm removes the runtime dependency from the current project. A declaration must use the `runtime:` or `tool:` protocol; an ordinary dependency with the same name is left in place. Without `--save-dev` or `--save-prod`, pnpm removes the runtime from both `devEngines.runtime` and `engines.runtime`. With `-g`, pnpm removes the global install of the runtime and unlinks its bins. For Node.js, pnpm also removes the Node.js versions that older pnpm versions installed under `PNPM_HOME/nodejs`, and the links into them. The runtime files stay in the store until [`pnpm store prune`](./store.md#prune), so projects that use the runtime keep working.
 
 #### Examples
 

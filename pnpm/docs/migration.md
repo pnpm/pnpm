@@ -45,6 +45,16 @@ With [`autoInstallPeers: false`](./settings/peer-dependencies.md#autoinstallpeer
 
 A lockfile from pnpm 12 keeps peers that another project supplied until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
 
+### `pnpm env` is removed
+
+`pnpm env` fails with `ERR_PNPM_ENV_REMOVED`. Use these commands instead:
+
+| pnpm 12 | pnpm 13 |
+| --- | --- |
+| `pnpm env use --global <version>` | [`pnpm runtime set node <version> -g`](./cli/runtime.md#set) |
+| `pnpm env remove --global <version>` | [`pnpm runtime unset node -g`](./cli/runtime.md#unset) |
+| `pnpm env list` | [`pnpm view node versions`](./cli/view.md#nodejs) |
+
 ### `scriptsPrependNodePath` is no longer recognized
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.

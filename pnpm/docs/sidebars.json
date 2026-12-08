@@ -120,8 +120,7 @@
           "label": "Manage environments",
           "items": [
             "cli/runtime",
-            "cli/shim",
-            "cli/env"
+            "cli/shim"
           ]
         },
         {

@@ -66,7 +66,7 @@ pub(super) async fn fetch_node_view(config: &Config, specifier: &str) -> miette:
 
 /// The mirror of `release_channel`, as installing Node.js reads it from
 /// the config.
-pub(crate) fn node_mirror(config: &Config, release_channel: &str) -> String {
+fn node_mirror(config: &Config, release_channel: &str) -> String {
     let channels = config.tool_channel_mirrors(Tool::Node);
     get_node_mirror(
         config.tool_mirror(Tool::Node),

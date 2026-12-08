@@ -70,7 +70,7 @@ pub fn handle_global_remove<Reporter: self::Reporter>(
 
 /// The removal behind [`handle_global_remove`], without its check that the
 /// global bin directory is on `PATH`. `global_bin_dir` must already exist.
-pub fn remove_global_groups<Reporter: self::Reporter>(
+fn remove_global_groups<Reporter: self::Reporter>(
     global_pkg_dir: &Path,
     global_bin_dir: &Path,
     params: &[String],

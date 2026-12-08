@@ -254,6 +254,31 @@ fn unset_cleans_up_the_active_legacy_node_link() {
     assert_link_removed(&active_link);
 }
 
+#[test]
+fn unset_removes_windows_cmd_shims_into_a_legacy_node_install() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("package.json"), "{}").unwrap();
+    let pnpm_home = root.path().join("pnpm-home");
+    let global_bin = pnpm_home.join("bin");
+    fs::create_dir_all(&global_bin).unwrap();
+    fs::create_dir_all(pnpm_home.join("nodejs/18.12.0")).unwrap();
+    let cmd_shim = global_bin.join("node.cmd");
+    let ps1_shim = global_bin.join("node.ps1");
+    fs::write(&cmd_shim, r#"@"%~dp0\..\nodejs\18.12.0\node.exe" %*"#).unwrap();
+    fs::write(&ps1_shim, r#"& "$PSScriptRoot\..\nodejs\18.12.0\node.exe" @args"#).unwrap();
+
+    let output = pacquet
+        .with_env("PNPM_HOME", &pnpm_home)
+        .with_args(["runtime", "unset", "node", "-g"])
+        .output()
+        .expect("spawn pacquet runtime unset");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success(), "stderr={stderr}");
+    assert!(!cmd_shim.exists());
+    assert!(!ps1_shim.exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn unset_preserves_an_unrelated_dangling_npm_link_during_legacy_cleanup() {
