@@ -251,8 +251,8 @@ fn a_command_that_the_archive_links_to_its_program_runs() {
 
 /// A `.tar.zst` archive compressed as `zstd --long=27` writes it, whose
 /// command is a link to its program.
-#[cfg(unix)]
 #[test]
+#[cfg_attr(not(unix), ignore = "the program is a POSIX shell script")]
 fn a_zstd_release_archive_installs_from_the_lockfile_and_runs() {
     use std::io::Write;
     let mut tar = tar::Builder::new(Vec::new());
