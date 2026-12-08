@@ -16,9 +16,8 @@ import { renderUndoHint } from './undoHint.js'
 import { type SigningKey, verifyRegistrySignature } from './verifySignature.js'
 
 /**
- * The package whose dist-tags name every pnpm release. `@pnpm/exe` carries the
- * same versions today, but only `pnpm` is published from v12 onward, so its
- * tags are the ones that cannot go stale.
+ * The package whose dist-tags name every pnpm release. `@pnpm/exe` is not
+ * published from v13 onward.
  */
 const CLI_PKG_NAME = 'pnpm'
 

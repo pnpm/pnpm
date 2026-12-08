@@ -21,7 +21,7 @@ class TestPromotion(unittest.TestCase):
         for major, packages in [
             (11, ["pnpm", "@pnpm/exe"]),
             (12, ["pnpm", "@pnpm/exe", "@pnpm/napi"]),
-            (13, ["pnpm", "@pnpm/exe", "@pnpm/napi"]),
+            (13, ["pnpm", "@pnpm/napi"]),
         ]:
             version = f"{major}.2.0"
             line = f"latest-{major}"

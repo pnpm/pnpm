@@ -68,7 +68,7 @@ See [#13578](https://github.com/pnpm/pnpm/issues/13578).
    ```
 
 6. After the workflow finishes, approve the staged npm packages. The pnpm
-   release stages its native packages, then its `@pnpm/napi` and `@pnpm/exe` wrappers, and finally
+   release stages its native packages, then its `@pnpm/napi` wrapper, and finally
    `pnpm`. Approve them from a maintainer's machine:
 
    ```bash
