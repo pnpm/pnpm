@@ -33,7 +33,7 @@ extern_spec! {
         fn pick_algorithm(&self) -> Algorithm;
 
         #[requires(has_hash(*self))]
-        fn check<B: AsRef<[u8]>>(&self, data: B) -> Result<Algorithm, Error>;
+        fn check<Data: AsRef<[u8]>>(&self, data: Data) -> Result<Algorithm, Error>;
 
         #[requires(has_hash(*other))]
         fn matches(&self, other: &Integrity) -> Option<Algorithm>;
@@ -42,7 +42,7 @@ extern_spec! {
             Ok(integrity) => integrity.hashes@.len() == 1,
             Err(_) => true,
         })]
-        fn from_hex<B: AsRef<[u8]>>(hex: B, algorithm: Algorithm) -> Result<Integrity, Error>;
+        fn from_hex<Hex: AsRef<[u8]>>(hex: Hex, algorithm: Algorithm) -> Result<Integrity, Error>;
     }
 
     impl Clone for Integrity {
