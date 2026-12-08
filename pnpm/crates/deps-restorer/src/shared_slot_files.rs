@@ -4,10 +4,7 @@
 //! build of the slot detaches those files first; a build of an unmarked slot
 //! skips that walk, since its files were imported private.
 
-use crate::{
-    BuildLayout,
-    VirtualStoreLayout,
-};
+use crate::VirtualStoreLayout;
 use pnpm_config::PackageImportMethod;
 use pnpm_lockfile::PackageKey;
 use std::{
@@ -20,11 +17,6 @@ use std::{
 };
 
 const MARKER: &str = ".pnpm-shared-files";
-
-/// Whether `directories` builds packages in project-local virtual store slots.
-pub(crate) fn applies_to(directories: &BuildLayout<'_>) -> bool {
-    directories.pkg_roots_by_key.is_none() && !directories.layout.enable_global_virtual_store()
-}
 
 /// Mark the slot of `key` before its files are imported, so an interrupted
 /// import leaves the slot marked.

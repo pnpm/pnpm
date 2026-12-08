@@ -234,7 +234,7 @@ pub(super) fn materialize_overlay_into_slot<Reporter: self::Reporter>(
     pkg_dir: &Path,
     overlay: &pnpm_store_dir::SideEffectsOverlay,
 ) -> OverlayOutcome {
-    if crate::shared_slot_files::applies_to(&context.directories)
+    if super::lifecycle_scripts::builds_in_project_slots(context)
         && let Err(source) = crate::shared_slot_files::mark_for_import(
             context.directories.layout,
             snapshot_key,

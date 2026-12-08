@@ -116,13 +116,19 @@ fn prepare_build_files(
     let layout = context.directories.layout;
     let error =
         |source| BuildModulesError::PrepareBuildFiles { path: pkg_dir.to_path_buf(), source };
-    if !crate::shared_slot_files::applies_to(&context.directories)
+    if !builds_in_project_slots(context)
         || !crate::shared_slot_files::is_marked(layout, snapshot_key).map_err(error)?
     {
         return Ok(());
     }
     pnpm_fs::detach_external_hardlinks(layout.package_store_dir(), pkg_dir).map_err(error)?;
     crate::shared_slot_files::unmark(layout, snapshot_key).map_err(error)
+}
+
+/// Whether `context` builds packages in project-local virtual store slots.
+pub(super) fn builds_in_project_slots(context: &BuildOneSnapshot<'_>) -> bool {
+    context.directories.pkg_roots_by_key.is_none()
+        && !context.directories.layout.enable_global_virtual_store()
 }
 
 pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(
