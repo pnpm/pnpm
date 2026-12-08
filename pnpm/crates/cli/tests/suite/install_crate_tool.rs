@@ -199,6 +199,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
         assert!(lockfile.contains(expected), "{expected} in {lockfile}");
     }
     assert!(!lockfile.contains("fake-dep"), "{lockfile}");
+    assert!(!lockfile.contains("\n    version: 1.0.0"), "{lockfile}");
 
     succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
     assert_eq!(fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap(), lockfile);
