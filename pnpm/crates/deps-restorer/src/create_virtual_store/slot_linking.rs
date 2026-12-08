@@ -250,17 +250,21 @@ fn import_source(
         return Ok(source);
     }
     source.needs_build = false;
-    crate::shared_slot_files::mark(opts.link.layout, slot.snapshot_key)
-        .map_err(|error| {
-            CreateVirtualStoreError::InstallPackageBySnapshot(
-                InstallPackageBySnapshotError::CreateVirtualDir(
-                    crate::CreateVirtualDirError::CreateSlotDir {
-                        dir: opts.link.layout.slot_dir(slot.snapshot_key),
-                        error,
-                    },
-                ),
-            )
-        })?;
+    crate::shared_slot_files::mark_for_import(
+        opts.link.layout,
+        slot.snapshot_key,
+        opts.import.method_for(source.is_mutable, source.needs_build),
+    )
+    .map_err(|error| {
+        CreateVirtualStoreError::InstallPackageBySnapshot(
+            InstallPackageBySnapshotError::CreateVirtualDir(
+                crate::CreateVirtualDirError::CreateSlotDir {
+                    dir: opts.link.layout.slot_dir(slot.snapshot_key),
+                    error,
+                },
+            ),
+        )
+    })?;
     Ok(source)
 }
 pub(super) fn emit_group_warm_progress<Reporter: self::Reporter>(

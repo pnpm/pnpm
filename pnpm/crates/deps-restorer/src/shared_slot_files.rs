@@ -22,7 +22,7 @@ const MARKER: &str = ".pnpm-shared-files";
 
 /// Mark the slot of `key` before its files are imported, so an interrupted
 /// import leaves the slot marked.
-pub(crate) fn mark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<()> {
+fn mark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<()> {
     // The import rejects a slot outside the virtual store before writing.
     if !layout.is_slot_contained(key) {
         return Ok(());
