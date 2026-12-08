@@ -108,7 +108,7 @@ crates = [
 [[layer]]
 name = "service"
 description = "One capability each: resolve, fetch, link, patch, run scripts, talk to a registry. Takes its settings as values and never reads the configuration."
-max_transitive_dependencies = 49
+max_transitive_dependencies = 50
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
@@ -313,7 +313,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 86
+pnpm-cli = 87
 pnpm-cmd-shim = 4
 pnpm-config = 21
 pnpm-config-parse-overrides = 3

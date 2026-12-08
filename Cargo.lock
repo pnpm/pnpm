@@ -4980,6 +4980,8 @@ version = "0.0.1"
 name = "pnpm-checkable-integrity"
 version = "0.0.1"
 dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
  "ssri",
 ]
 

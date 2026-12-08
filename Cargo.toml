@@ -108,7 +108,6 @@ pnpm-hash-tiles = { path = "pnpm/crates/hash-tiles" }
 pnpm-tile-path = { path = "pnpm/crates/tile-path" }
 pnpm-hooks = { path = "pnpm/crates/hooks" }
 pnpm-http = { path = "pnpm/crates/http" }
-pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-http-date = { path = "pnpm/crates/http-date" }
 pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-which = { path = "pnpm/crates/which" }
