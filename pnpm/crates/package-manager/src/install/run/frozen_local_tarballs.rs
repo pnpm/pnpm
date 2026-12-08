@@ -154,13 +154,28 @@ fn selected_closure(
         settled.mode.included,
         settled.install.context.config.peer_edge_options(),
     );
-    let closure = crate::materialization_closure(
-        &narrowed,
-        workspace_root,
-        importer_ids,
-        &groups,
-        &crate::SkippedSnapshots::new(),
-    );
+    let skipped = crate::SkippedSnapshots::new();
+    let importers = &settled.projects.scope.importers;
+    let closure = match importers.requested_importer_ids.as_ref() {
+        // The materialization keeps the groups a prior hoisted install
+        // gave the projects it leaves unselected, and so does this check.
+        Some(selected) => crate::selected_materialization_closure(
+            &narrowed,
+            workspace_root,
+            selected,
+            Some(&importers.real_importer_ids),
+            hoisted_prior(settled),
+            &groups,
+            &skipped,
+        ),
+        None => crate::materialization_closure(
+            &narrowed,
+            workspace_root,
+            importer_ids,
+            &groups,
+            &skipped,
+        ),
+    };
     Ok(closure.lockfile)
 }
 
@@ -245,15 +260,20 @@ fn installed_importer_ids(
                 &settled.projects.scope.importers.real_importer_ids,
             )
         });
-    let hoisted_prior = settled.loaded.current
-        .as_ref()
-        .filter(|_| settled.install.execution.node_linker == pnpm_config::NodeLinker::Hoisted);
     crate::install::materialize::initial_materialization_ids(
         lockfile,
         requested,
         Some(&settled.projects.scope.importers.real_importer_ids),
-        hoisted_prior,
+        hoisted_prior(settled),
     )
+}
+
+/// The current lockfile of a hoisted install, whose unselected projects a
+/// filtered install keeps.
+fn hoisted_prior<'r>(settled: Settled<'r, '_>) -> Option<&'r pnpm_lockfile::Lockfile> {
+    settled.loaded.current
+        .as_ref()
+        .filter(|_| settled.install.execution.node_linker == pnpm_config::NodeLinker::Hoisted)
 }
 
 /// Whether any package resolves to a tarball on the local filesystem, the

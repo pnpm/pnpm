@@ -421,8 +421,8 @@ fn exclude_links_from_lockfile_rejects_a_dependency_selector() {
 }
 
 /// A workspace whose root depends on `HELLO` and on a local tarball that
-/// requires a Node.js version no host has, with `engineStrict` set after the
-/// lockfile was written.
+/// requires a newer Node.js than the pinned `nodeVersion`, with
+/// `engineStrict` set after the lockfile was written.
 fn workspace_with_an_incompatible_local_tarball() -> WorkspaceFixture {
     let fixture = WorkspaceFixture::new();
     std::fs::write(
@@ -441,7 +441,7 @@ fn workspace_with_an_incompatible_local_tarball() -> WorkspaceFixture {
         },
     );
     fixture.run(["install", "--lockfile-only"]);
-    fixture.append_workspace_yaml("engineStrict: true\n");
+    fixture.append_workspace_yaml("engineStrict: true\nnodeVersion: 20.0.0\n");
     fixture
 }
 
@@ -461,4 +461,5 @@ fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
     let output = fixture.command_at(&fixture.workspace, ["--filter", ".>incompatible", "install"]);
 
     assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_UNSUPPORTED_ENGINE");
 }
