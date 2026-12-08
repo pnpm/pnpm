@@ -208,7 +208,8 @@ impl SlotFiles {
                 return Ok(());
             }
             Err(error) => {
-                return Err(miette::miette!("inspect {}: {error}", path.display()));
+                let path = path.display();
+                return Err(miette::miette!("inspect {path}: {error}"));
             }
         };
         if !metadata.is_file() || crate::shim_dispatch::is_native_executable(&path) {
@@ -264,10 +265,8 @@ fn retired_path(path: &Path) -> PathBuf {
         .file_name()
         .expect("a slot file has a name")
         .to_string_lossy();
-    path.with_file_name(format!(
-        ".{file_name}.{}{RETIRED_EXECUTABLE_SUFFIX}",
-        pnpm_fs::process_id()
-    ))
+    let process_id = pnpm_fs::process_id();
+    path.with_file_name(format!(".{file_name}.{process_id}{RETIRED_EXECUTABLE_SUFFIX}"))
 }
 
 /// Move the `<name>.exe` of each of `names` in `dir` out of the way, first
@@ -347,22 +346,27 @@ fn remove_retired_executables(dir: &Path, names: &[&str]) -> io::Result<()> {
         let is_retired = entry
             .file_name()
             .to_str()
-            .is_some_and(|file_name| {
-                file_name.ends_with(RETIRED_EXECUTABLE_SUFFIX)
-                    && names
-                        .iter()
-                        .flat_map(|name| slot_files(dir, name))
-                        .filter_map(|path| {
-                            path.file_name()
-                                .map(|name| name.to_string_lossy().into_owned())
-                        })
-                        .any(|slot_file| file_name.starts_with(&format!(".{slot_file}.")))
-            });
+            .is_some_and(|file_name| is_kept_slot_file(dir, names, file_name));
         if is_retired {
             remove_retired_executable(&entry.path())?;
         }
     }
     Ok(())
+}
+
+/// Whether `file_name` in `dir` is a slot file of one of `names` that an
+/// update kept aside.
+fn is_kept_slot_file(dir: &Path, names: &[&str], file_name: &str) -> bool {
+    file_name.ends_with(RETIRED_EXECUTABLE_SUFFIX)
+        && names
+            .iter()
+            .flat_map(|name| slot_files(dir, name))
+            .any(|path| {
+                path.file_name()
+                    .is_some_and(|slot_file| {
+                        file_name.starts_with(&format!(".{}.", slot_file.to_string_lossy()))
+                    })
+            })
 }
 
 /// Windows reports a retired executable that is still running as access
