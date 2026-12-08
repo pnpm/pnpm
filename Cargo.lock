@@ -5263,7 +5263,6 @@ dependencies = [
  "pnpm-tool-protocol",
  "pretty_assertions",
  "serde_json",
- "ssri",
  "tokio",
 ]
 
@@ -7000,6 +6999,7 @@ dependencies = [
  "pnpm-workspace-spec",
  "pretty_assertions",
  "rustc-hash 2.1.4",
+ "semver",
  "serde_json",
  "smart-default",
  "tempfile",

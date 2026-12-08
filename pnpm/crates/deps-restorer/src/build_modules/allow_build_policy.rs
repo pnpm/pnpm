@@ -26,7 +26,6 @@ use pnpm_config::version_policy::{
     lists_policy_version,
     policy_version_key,
 };
-use pnpm_lockfile::Prefix;
 use pnpm_package_name::is_git_repo_dep_path;
 
 /// Build policy derived from `allowBuilds` and
@@ -187,12 +186,6 @@ impl AllowBuildPolicy {
         let git_repo_key = git_repo_allow_build_key_from_dep_path(&normalized_dep_path);
         let git_repo_key = git_repo_key.as_deref();
         let (name, version) = parse_name_version_from_key(&normalized_dep_path);
-        // A crate tool's key names the crate and its version, which a rule
-        // by name and version matches as it does an npm package's.
-        let version = match version.strip_prefix(Prefix::Crate.as_str()) {
-            Some(crate_version) => crate_version.to_owned(),
-            None => version,
-        };
         // A `name@version` denial also blocks the same version from a named
         // registry. Approvals stay registry-exact, see below.
         let name_at_version = format!(

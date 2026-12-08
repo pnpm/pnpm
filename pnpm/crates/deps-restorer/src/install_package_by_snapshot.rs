@@ -238,9 +238,9 @@ pub enum InstallPackageBySnapshotError {
     )]
     #[diagnostic(
         code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
-        help("Set \"{crate_name}\" to true in the allowBuilds setting of pnpm-workspace.yaml.")
+        help("Set \"{approval_key}\" to true in the allowBuilds setting of pnpm-workspace.yaml.")
     )]
-    CrateBuildNotApproved { crate_name: String },
+    CrateBuildNotApproved { crate_name: String, approval_key: String },
 
     #[display("Failed to build crate tool \"{package_key}\": {message}")]
     #[diagnostic(code(ERR_PNPM_CRATE_BUILD_FAILED))]

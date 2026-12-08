@@ -167,13 +167,14 @@ impl PkgVerPeer {
     }
 
     /// The version of a `crate:` tool: `crate:0.9.100`. The key's name is
-    /// the crate's.
+    /// the crate's. It is kept as Cargo spells it, which node-semver does
+    /// not always round-trip, so it is no npm version.
     #[must_use]
-    pub fn crate_version(&self) -> Option<&'_ Version> {
-        let VersionPart::Semver(version) = &self.version else {
+    pub fn crate_version(&self) -> Option<&'_ str> {
+        let VersionPart::NonSemver(version) = &self.version else {
             return None;
         };
-        (self.prefix == Prefix::Crate).then_some(version)
+        (self.prefix == Prefix::Crate).then_some(version.as_str())
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -294,6 +295,16 @@ pub enum ParsePkgVerPeerError {
     ConflictingSchemes,
 }
 
+fn parse_prefixed_version_part(
+    prefix: Prefix,
+    input: &str,
+) -> Result<VersionPart, ParsePkgVerPeerError> {
+    if prefix == Prefix::Crate && !input.is_empty() {
+        return Ok(VersionPart::NonSemver(input.to_string()));
+    }
+    parse_version_part(input)
+}
+
 fn parse_version_part(input: &str) -> Result<VersionPart, ParsePkgVerPeerError> {
     if let Some(path) = input.strip_prefix("file:") {
         if path.is_empty() {
@@ -357,13 +368,13 @@ impl FromStr for PkgVerPeer {
                 return Err(ParsePkgVerPeerError::MismatchParenthesis);
             }
 
-            let version = parse_version_part(body)?;
+            let version = parse_prefixed_version_part(prefix, body)?;
             return Ok(PkgVerPeer { prefix, version, peer: String::new() });
         }
 
         let opening_parenthesis =
             body.find('(').ok_or(ParsePkgVerPeerError::MismatchParenthesis)?;
-        let version = parse_version_part(&body[..opening_parenthesis])?;
+        let version = parse_prefixed_version_part(prefix, &body[..opening_parenthesis])?;
         let peer = body[opening_parenthesis..].to_string();
         Ok(PkgVerPeer { prefix, version, peer })
     }

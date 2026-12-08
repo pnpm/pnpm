@@ -212,6 +212,33 @@ fn reuses_a_locked_registry_tool_the_edited_range_still_admits() {
 }
 
 #[test]
+fn reuses_a_locked_crate_only_under_its_unchanged_admitting_requirement() {
+    let reusable = |locked_specifier: &str, bare_specifier: &str| {
+        let lockfile = single_dep_lockfile("fake-tool", locked_specifier, "crate:1.0.0");
+        reusable_importer_dep(
+            &lockfile,
+            ".",
+            "fake-tool",
+            bare_specifier,
+            &registry_context(default_registry()),
+        )
+        .map(|key| key.to_string())
+    };
+    assert_eq!(
+        reusable("crate:fake-tool@1", "crate:fake-tool@1").as_deref(),
+        Some("fake-tool@crate:1.0.0"),
+    );
+    assert_eq!(
+        reusable("crate:fake-tool", "crate:fake-tool").as_deref(),
+        Some("fake-tool@crate:1.0.0"),
+    );
+    assert_eq!(reusable("crate:fake-tool@1", "crate:fake-tool@^1.0"), None);
+    assert_eq!(reusable("crate:fake-tool@2", "crate:fake-tool@2"), None);
+    assert_eq!(reusable("crate:fake-tool@0.9.0", "crate:fake-tool@0.9.0"), None);
+    assert_eq!(reusable("crate:other-tool@1", "crate:other-tool@1"), None);
+}
+
+#[test]
 fn fresh_resolves_a_runtime_range_that_excludes_the_locked_version() {
     let lockfile = single_dep_lockfile("node", "runtime:^26", "runtime:26.10.0");
     assert!(

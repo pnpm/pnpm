@@ -9,10 +9,12 @@ use super::{
     pnpr_config_validation::validate_pnpr_config,
 };
 use pnpm_local_spec::is_host_filesystem_specifier;
+use pnpm_tool_protocol::CrateToolRequest;
 
 /// The install declares a local filesystem dependency (`file:`, `link:`, a bare
 /// local path, or an escaping `workspace:` path) that a remote `pnpr` server
-/// cannot evaluate against the client's disk.
+/// cannot evaluate against the client's disk, or a `crate:` tool, which only
+/// the `pnpm` command resolves.
 #[derive(Debug, Display, Error)]
 #[display(r#""{spec}""#)]
 pub(crate) struct PnprLocalDependencyUnsupported {
@@ -107,7 +109,10 @@ fn first_local_project_spec<'a>(
             if let Some(spec) = dependencies
                 .values()
                 .map(String::as_str)
-                .find(|spec| is_host_filesystem_specifier(spec, &project.dir, is_declared_prefix))
+                .find(|spec| {
+                    is_host_filesystem_specifier(spec, &project.dir, is_declared_prefix)
+                        || CrateToolRequest::parse(spec).is_some()
+                })
             {
                 return Some(spec);
             }

@@ -21,7 +21,6 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
-ssri = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

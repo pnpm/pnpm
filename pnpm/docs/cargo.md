@@ -60,7 +60,7 @@ A crate that an earlier install unpacked into the store is linked as it is, with
 
 Without `.pnpm`, for example in a fresh clone, Cargo skips the include and fetches crates from their registry as usual.
 
-Crates are recorded in `Cargo.lock`, never in `pnpm-lock.yaml`. The two lockfiles stay independent.
+The crates of the Cargo workspace are recorded in `Cargo.lock`, never in `pnpm-lock.yaml`. The two lockfiles stay independent.
 
 `--lockfile-only`, `--frozen-lockfile`, and `--offline` mean for crates what they mean for npm packages: resolve without materializing, fail rather than change the lockfile, and refuse the network.
 

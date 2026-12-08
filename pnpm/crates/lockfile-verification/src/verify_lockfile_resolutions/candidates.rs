@@ -93,6 +93,7 @@ pub(super) fn collect_candidates(lockfile: &Lockfile) -> Vec<Candidate> {
 
 /// Check offline invariants between a `packages:` key and its resolution:
 /// - a registry-style key must have a registry-shaped resolution;
+/// - a `crate:` key must have a crate resolution;
 /// - a local-filesystem resolution (`directory` or `file:` tarball) must have
 ///   a `file:` key whose workspace containment agrees with its target path;
 /// - a local-git resolution must have a matching `git+file:` key.
@@ -103,6 +104,11 @@ pub(super) fn shape_mismatch_reason(
 ) -> Option<&'static str> {
     if has_registry_shape_mismatch(key, resolution) {
         return Some("a registry-style dependency path is backed by a non-registry resolution");
+    }
+    if key.suffix.prefix() == pnpm_lockfile::Prefix::Crate
+        && !matches!(resolution, pnpm_lockfile::LockfileResolution::Crate(_))
+    {
+        return Some("a crate dependency path is backed by a non-crate resolution");
     }
     if !matches!(key.suffix.version(), pnpm_lockfile::VersionPart::File(_))
         && has_local_filesystem_resolution(resolution)

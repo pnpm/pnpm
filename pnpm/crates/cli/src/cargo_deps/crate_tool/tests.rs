@@ -10,6 +10,11 @@ use pnpm_crate_tool::{
     LockedCrateTool,
 };
 use pretty_assertions::assert_eq;
+use ssri::{
+    Algorithm,
+    Hash,
+    Integrity,
+};
 
 const CHECKSUM: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
@@ -51,12 +56,33 @@ fn a_locked_crate_with_an_unsafe_identity_is_refused() {
 }
 
 #[test]
-fn a_build_is_keyed_by_its_release() {
+fn a_lockfile_integrity_without_a_sha256_checksum_is_refused() {
+    let integrity = |hashes: &[(Algorithm, &str)]| Integrity {
+        hashes: hashes
+            .iter()
+            .map(|(algorithm, digest)| Hash {
+                algorithm: *algorithm,
+                digest: (*digest).to_string(),
+            })
+            .collect(),
+    };
+    for refused in [
+        integrity(&[]),
+        integrity(&[(Algorithm::Sha512, "AAAA")]),
+        integrity(&[(Algorithm::Sha256, "AAAA")]),
+        integrity(&[(Algorithm::Sha256, "!!!!")]),
+    ] {
+        assert!(hex_checksum("fake-tool", &refused).is_err(), "{refused}");
+    }
+}
+
+#[test]
+fn a_build_is_keyed_by_its_release_and_platform() {
     let index = "https://index.crates.io/";
-    assert_eq!(build_key(index, &release("1.2.3")), build_key(index, &release("1.2.3")));
-    assert_ne!(build_key(index, &release("1.2.3")), build_key(index, &release("1.2.4")));
-    assert_ne!(
-        build_key(index, &release("1.2.3")),
-        build_key("https://other.example/", &release("1.2.3")),
-    );
+    let glibc = "linux\0x86_64\0glibc\0";
+    let key = |platform, index, version| build_key(platform, index, &release(version));
+    assert_eq!(key(glibc, index, "1.2.3"), key(glibc, index, "1.2.3"));
+    assert_ne!(key(glibc, index, "1.2.3"), key(glibc, index, "1.2.4"));
+    assert_ne!(key(glibc, index, "1.2.3"), key(glibc, "https://other.example/", "1.2.3"));
+    assert_ne!(key(glibc, index, "1.2.3"), key("linux\0x86_64\0musl\0", index, "1.2.3"));
 }

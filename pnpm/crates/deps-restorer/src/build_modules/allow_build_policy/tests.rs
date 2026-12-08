@@ -68,7 +68,7 @@ fn handles_multibyte_utf8_package_names() {
 }
 
 #[test]
-fn a_crate_tool_is_approved_by_its_name_and_version() {
+fn a_crate_tool_is_approved_by_its_exact_key_only() {
     let approvals = |entries: &[(&str, bool)]| {
         let approvals = entries
             .iter()
@@ -77,9 +77,12 @@ fn a_crate_tool_is_approved_by_its_name_and_version() {
         super::AllowBuildPolicy::from_approvals(&approvals, false).unwrap()
     };
     let key = "fake-tool@crate:1.0.0";
-    assert_eq!(approvals(&[("fake-tool", true)]).check(key), Some(true));
-    assert_eq!(approvals(&[("fake-tool@1.0.0", true)]).check(key), Some(true));
-    assert_eq!(approvals(&[("fake-tool@2.0.0", true)]).check(key), None);
+    assert_eq!(approvals(&[(key, true)]).check(key), Some(true));
+    assert_eq!(approvals(&[("fake-tool@crate:2.0.0", true)]).check(key), None);
+    // An approval of the npm package of the same name is not one of the crate.
+    assert_eq!(approvals(&[("fake-tool", true)]).check(key), None);
+    assert_eq!(approvals(&[("fake-tool@1.0.0", true)]).check(key), None);
     assert_eq!(approvals(&[("fake-tool", false)]).check(key), Some(false));
+    assert_eq!(approvals(&[("fake-tool@1.0.0", false)]).check(key), Some(false));
     assert_eq!(approvals(&[]).check(key), None);
 }

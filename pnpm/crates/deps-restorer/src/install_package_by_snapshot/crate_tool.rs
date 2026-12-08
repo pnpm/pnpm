@@ -57,18 +57,20 @@ impl InstallPackageBySnapshot<'_> {
         Ok((Arc::new(pnpm_fs::cas_paths_from_paths(output.files_map)), extracted, true))
     }
 
-    /// A crate tool builds only with an approval of its crate's name in
-    /// `allowBuilds`, as an npm package runs its scripts only with one of
-    /// its own.
+    /// A crate tool builds only with an approval of its exact key in
+    /// `allowBuilds`, `<name>@crate:<version>`. An approval of an npm package
+    /// of the same name approves another artifact.
     fn check_crate_build_approval(
         &self,
         package_key: &PackageKey,
         name: &str,
     ) -> Result<(), InstallPackageBySnapshotError> {
-        match self.ctx.allow_build_policy.check(&package_key.without_peer().to_string()) {
+        let approval_key = package_key.without_peer().to_string();
+        match self.ctx.allow_build_policy.check(&approval_key) {
             Some(true) => Ok(()),
             Some(false) | None => Err(InstallPackageBySnapshotError::CrateBuildNotApproved {
                 crate_name: name.to_string(),
+                approval_key,
             }),
         }
     }

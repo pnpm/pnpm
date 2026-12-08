@@ -8,12 +8,17 @@ use super::{
         build_executables,
         check_shipped_lock,
         resolve_release,
+        user_cargo_config,
     },
     lockfile::validate_package_identity,
 };
 use crate::{
     cli_args::reporter::CliReporter,
     package_specifier::RegistryPackageSpecifier,
+};
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64_STANDARD,
 };
 use miette::{
     IntoDiagnostic,
@@ -90,19 +95,28 @@ impl Builder {
     }
 
     /// The directory of the build of `tool`, built unless an earlier install
-    /// left it in the store.
+    /// left it in the store. `--force` builds it again.
     async fn build_tool(&self, tool: LockedCrateTool<'_>) -> Result<PathBuf> {
         let release = locked_release(tool)?;
         let index_url = self.config.cargo_index_url();
         let built_dir = self.config.store_dir
             .crate_tools()
-            .join(build_key(index_url, &release));
-        if built_dir.join(MANIFEST_FILE).is_file() {
+            .join(build_key(&build_platform(), index_url, &release));
+        if !self.config.force && built_dir.join(MANIFEST_FILE).is_file() {
             return Ok(built_dir);
+        }
+        if self.config.frozen_store {
+            return Err(miette::miette!(
+                code = "ERR_PNPM_FROZEN_STORE_NEEDS_BUILD",
+                "Cannot build crate {} {} because the store is read-only (frozenStore is enabled)",
+                release.name,
+                release.version,
+            ));
         }
         let staging_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
         let built = self.build_into(&release, &staging_dir).await;
-        let published = built.and_then(|()| publish_build(&staging_dir, &built_dir));
+        let published =
+            built.and_then(|()| publish_build(&staging_dir, &built_dir, self.config.force));
         if staging_dir.exists() {
             let _ = fs::remove_dir_all(&staging_dir);
         }
@@ -137,12 +151,23 @@ impl Builder {
 }
 
 /// Move a finished build into the store, unless another install got there
-/// first.
-fn publish_build(staging_dir: &Path, built_dir: &Path) -> Result<()> {
+/// first. `replace` drops the build already there.
+fn publish_build(staging_dir: &Path, built_dir: &Path, replace: bool) -> Result<()> {
     if let Some(parent) = built_dir.parent() {
         fs::create_dir_all(parent)
             .into_diagnostic()
             .wrap_err_with(|| format!("create {}", parent.display()))?;
+    }
+    if replace {
+        match fs::remove_dir_all(built_dir) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error)
+                    .into_diagnostic()
+                    .wrap_err_with(|| format!("remove {}", built_dir.display()));
+            }
+        }
     }
     match fs::rename(staging_dir, built_dir) {
         Ok(()) => Ok(()),
@@ -170,17 +195,32 @@ fn parse_version(name: &str, version: &str) -> Result<semver::Version> {
 }
 
 /// The name of the directory of a build in the store. Every input of the
-/// build is part of it, and so is the platform the executables run on.
-fn build_key(index_url: &str, release: &CrateRelease) -> String {
+/// build is part of it, and so is the `platform` the executables run on.
+fn build_key(platform: &str, index_url: &str, release: &CrateRelease) -> String {
     let key = format!(
-        "{}\0{}\0{index_url}\0{}\0{}\0{}",
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        release.name,
-        release.version,
-        release.checksum,
+        "{platform}\0{index_url}\0{}\0{}\0{}",
+        release.name, release.version, release.checksum,
     );
     pnpm_crypto_hash::create_short_hash(&key)
+}
+
+/// The machine a build runs on, with its C library, and the user's Cargo
+/// configuration, which can pick another target or other compiler flags.
+fn build_platform() -> String {
+    let libc = match pnpm_detect_libc::detect() {
+        Some(pnpm_detect_libc::Implementation::Musl) => "musl",
+        Some(pnpm_detect_libc::Implementation::Glibc) => "glibc",
+        None => "",
+    };
+    let cargo_config = user_cargo_config()
+        .and_then(|path| fs::read(path).ok())
+        .unwrap_or_default();
+    format!(
+        "{}\0{}\0{libc}\0{}",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        String::from_utf8_lossy(&cargo_config),
+    )
 }
 
 /// The integrity of an archive whose SHA-256 checksum the Cargo index lists
@@ -194,11 +234,22 @@ fn checksum_integrity(checksum: &str) -> Result<Integrity> {
 /// The hexadecimal SHA-256 checksum that `integrity` holds, as the Cargo index
 /// lists it.
 fn hex_checksum(name: &str, integrity: &Integrity) -> Result<String> {
-    match integrity.to_hex() {
-        (Algorithm::Sha256, checksum) => Ok(checksum),
-        _ => Err(miette::miette!("pnpm-lock.yaml records no SHA-256 checksum for crate {name}")),
-    }
+    integrity.hashes
+        .iter()
+        .find(|hash| hash.algorithm == Algorithm::Sha256)
+        .filter(|hash| {
+            BASE64_STANDARD
+                .decode(&hash.digest)
+                .is_ok_and(|digest| digest.len() == SHA256_LEN)
+        })
+        .map(|hash| Integrity { hashes: vec![hash.clone()] }.to_hex().1)
+        .ok_or_else(|| {
+            miette::miette!("pnpm-lock.yaml records no SHA-256 checksum for crate {name}")
+        })
 }
+
+/// The length of a SHA-256 digest, in bytes.
+const SHA256_LEN: usize = 32;
 
 #[cfg(test)]
 mod tests;
