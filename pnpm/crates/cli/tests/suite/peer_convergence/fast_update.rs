@@ -23,7 +23,7 @@ fn removing_a_deduplicated_peer_dependent_restores_required_children() {
 fn check_removal(bundle: Option<&OsStr>, auto_install: bool, format: &str) {
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: {auto_install}\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n",
+        "autoInstallPeers: {auto_install}\nresolvePeersFromWorkspaceRoot: false\nlockfile:\n  format: {format}\n",
     ));
     fixture.write_root_manifest(
         "root",

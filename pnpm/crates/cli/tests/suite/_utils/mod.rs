@@ -74,6 +74,10 @@ pub fn v11_in(bundle: &OsStr, workspace: &Path) -> Command {
     command.with_current_dir(workspace).without_ambient_pnpm_config()
 }
 
+/// pnpm has no `dedupePeerDependents`, so a test that compares pnpm v11's
+/// peer resolution with pnpm's turns it off in pnpm v11.
+pub const V11_WITHOUT_PEER_DEDUPE: &str = "--config.dedupe-peer-dependents=false";
+
 #[cfg(unix)]
 pub fn write_executable(path: &Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;

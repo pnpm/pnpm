@@ -183,7 +183,7 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     .expect("write member manifest");
     let manifest = PackageManifest::from_path(manifest_path).expect("read member manifest");
 
-    let current = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      sibling:\n        specifier: link:../../sibling\n        version: link:../../sibling\n";
+    let current = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n  packages/app:\n    dependencies:\n      sibling:\n        specifier: link:../../sibling\n        version: link:../../sibling\n";
     std::fs::write(virtual_store_dir.join(Lockfile::CURRENT_FILE_NAME), current)
         .expect("write current lockfile");
     std::fs::write(project_root.join(Lockfile::FILE_NAME), "not: [valid")

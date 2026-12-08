@@ -43,9 +43,12 @@ fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
     append_v11_compat_workspace_yaml(
         &fixture,
         &format!(
-            "autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n",
+            "autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\nlockfile:\n  format: {format}\n",
         ),
     );
+    if bundle.is_some() {
+        fixture.append_workspace_yaml("dedupePeerDependents: false\n");
+    }
     fixture.project(
         "shared",
         "shared",

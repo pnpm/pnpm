@@ -146,7 +146,6 @@ async fn another_importers_local_workspace_package_does_not_supply_an_optional_p
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
@@ -223,15 +222,13 @@ fn optional_peer_table() -> HashMap<(String, String), pnpm_resolving_resolver_ba
 }
 
 /// `pkg-b` depends on `opt`. Returns how `pkg-a`'s `needs-opt` resolved.
-async fn resolve_optional_peer_of_pkg_a(pkg_a_deps: serde_json::Value, dedupe: bool) -> String {
-    resolve_optional_peer_of_pkg_a_beside(pkg_a_deps, serde_json::json!({ "opt": "1.0.0" }), dedupe)
-        .await
+async fn resolve_optional_peer_of_pkg_a(pkg_a_deps: serde_json::Value) -> String {
+    resolve_optional_peer_of_pkg_a_beside(pkg_a_deps, serde_json::json!({ "opt": "1.0.0" })).await
 }
 
 async fn resolve_optional_peer_of_pkg_a_beside(
     pkg_a_deps: serde_json::Value,
     pkg_b_deps: serde_json::Value,
-    dedupe: bool,
 ) -> String {
     let resolver =
         RecordingResolver { table: optional_peer_table(), seen: Mutex::new(HashMap::default()) };
@@ -247,7 +244,6 @@ async fn resolve_optional_peer_of_pkg_a_beside(
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = dedupe;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
@@ -263,24 +259,18 @@ async fn resolve_optional_peer_of_pkg_a_beside(
 /// <https://github.com/orgs/pnpm/discussions/16666>
 #[tokio::test]
 async fn another_importers_version_does_not_supply_an_optional_peer() {
-    for dedupe in [false, true] {
-        let resolved =
-            resolve_optional_peer_of_pkg_a(serde_json::json!({ "needs-opt": "1.0.0" }), dedupe)
-                .await;
-        assert_eq!(resolved, "needs-opt@1.0.0", "dedupePeerDependents: {dedupe}");
-    }
+    let resolved =
+        resolve_optional_peer_of_pkg_a(serde_json::json!({ "needs-opt": "1.0.0" })).await;
+    assert_eq!(resolved, "needs-opt@1.0.0");
 }
 
 #[tokio::test]
 async fn the_importers_own_dependencies_supply_an_optional_peer() {
-    for dedupe in [false, true] {
-        let resolved = resolve_optional_peer_of_pkg_a(
-            serde_json::json!({ "needs-opt": "1.0.0", "provider": "1.0.0" }),
-            dedupe,
-        )
-        .await;
-        assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)", "dedupePeerDependents: {dedupe}");
-    }
+    let resolved = resolve_optional_peer_of_pkg_a(
+        serde_json::json!({ "needs-opt": "1.0.0", "provider": "1.0.0" }),
+    )
+    .await;
+    assert_eq!(resolved, "needs-opt@1.0.0(opt@1.0.0)");
 }
 
 /// `pkg-b` resolves `needs-opt` with the peer, and deduplication must not
@@ -290,7 +280,6 @@ async fn optional_peers_stay_project_scoped_through_peer_dependents_deduplicatio
     let resolved = resolve_optional_peer_of_pkg_a_beside(
         serde_json::json!({ "needs-opt": "1.0.0" }),
         serde_json::json!({ "needs-opt": "1.0.0", "opt": "1.0.0" }),
-        true,
     )
     .await;
     assert_eq!(resolved, "needs-opt@1.0.0");
@@ -299,11 +288,9 @@ async fn optional_peers_stay_project_scoped_through_peer_dependents_deduplicatio
 /// A workspace package resolved without a registry `name_ver` still
 /// counts as part of the importer's own dependencies.
 #[tokio::test]
-async fn without_dedupe_peer_dependents_a_workspace_package_in_the_importers_own_dependencies_supplies_an_optional_peer()
- {
+async fn a_workspace_package_in_the_importers_own_dependencies_supplies_an_optional_peer() {
     let resolved = resolve_optional_peer_of_pkg_a(
         serde_json::json!({ "needs-opt": "1.0.0", "workspace-carrier": "1.0.0" }),
-        false,
     )
     .await;
     assert!(resolved.starts_with("needs-opt@1.0.0(opt@"), "{resolved}");
@@ -1051,7 +1038,6 @@ async fn resolve_needs_carrier_of_pkg_a(pkg_a_y: &str) -> String {
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
@@ -1139,14 +1125,11 @@ async fn optional_peers_stay_unbound_across_cyclic_peer_variants() {
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = true;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = dirs[next].to_path_buf();
         next += 1;
-        let mut importer = importer_opts(dir, None);
-        importer.peers.dedupe_peer_dependents = true;
-        importer
+        importer_opts(dir, None)
     })
     .await
     .unwrap();
@@ -1174,7 +1157,6 @@ async fn optional_peers_stay_unbound_across_cyclic_peer_variants() {
 async fn resolve_linters(
     linter_plugin_range: &str,
     importer_deps: &[(&str, serde_json::Value)],
-    dedupe: bool,
 ) -> BTreeMap<String, String> {
     let mut table = HashMap::default();
     let manifests = [
@@ -1226,7 +1208,6 @@ async fn resolve_linters(
 
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
-    opts.peers.dedupe_peer_dependents = dedupe;
     let mut next = 0;
     let result = resolve_workspace(&resolver, &importers, &[DependencyGroup::Prod], opts, |_| {
         let dir = manifests[next].0.path().to_path_buf();
@@ -1246,7 +1227,6 @@ async fn resolve_linter_beside_hoisted_plugin(linter_plugin_range: &str) -> Stri
     let linters = resolve_linters(
         linter_plugin_range,
         &[(".", serde_json::json!({ "linter": "2.0.0", "toolkit": "1.0.0" }))],
-        true,
     )
     .await;
     linters["."].clone()
@@ -1285,7 +1265,6 @@ async fn another_importers_hoist_does_not_change_a_declared_optional_peer_provid
                 (first, linter_importer_deps(first)),
                 (second, linter_importer_deps(second)),
             ],
-            false,
         )
         .await;
         assert_eq!(linters["a"], "linter@2.0.0", "{first} walked first");
@@ -1303,7 +1282,6 @@ async fn a_cached_binding_to_a_declared_provider_does_not_bind_an_optional_peer_
             ".",
             serde_json::json!({ "a-wrapper": "1.0.0", "linter": "2.0.0", "toolkit": "1.0.0" }),
         )],
-        false,
     )
     .await;
     assert_eq!(linters["."], "linter@2.0.0");

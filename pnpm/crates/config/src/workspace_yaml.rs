@@ -91,7 +91,6 @@ use crate::{
     known_settings::{
         SCHEMA_DIRECTIVE_KEY,
         annotate_unknown_setting,
-        deprecated_setting_advice,
         is_known_setting_key,
     },
     naming_cases::{
@@ -155,8 +154,8 @@ use std::{
 /// The keys of a project's `pnpm-workspace.yaml` worth reporting, bucketed
 /// by why: refused values a project may not contribute, keys naming no
 /// setting any supported pnpm reads, kebab-case spellings of keys pnpm only
-/// reads in camelCase, the `tasks` entries' fields no supported pnpm reads,
-/// and deprecated settings, which still apply.
+/// reads in camelCase, and the `tasks` entries' fields no supported pnpm
+/// reads.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct WorkspaceKeyIssues {
     pub refused: Vec<String>,
@@ -166,9 +165,6 @@ pub struct WorkspaceKeyIssues {
     /// `permissions` capabilities no supported pnpm reads, e.g.
     /// `permissions['esbuild'].mcp`.
     pub unrecognized_permissions: UnrecognizedSettings,
-    /// Deprecated settings. See
-    /// [`crate::known_settings::deprecated_setting_advice`].
-    pub deprecated: Vec<String>,
 }
 
 impl WorkspaceKeyIssues {
@@ -179,7 +175,6 @@ impl WorkspaceKeyIssues {
             && self.non_camel_case.is_empty()
             && self.unrecognized_task_settings.total == 0
             && self.unrecognized_permissions.total == 0
-            && self.deprecated.is_empty()
     }
 }
 
@@ -344,7 +339,7 @@ macro_rules! identically_named_settings {
             hoist_workspace_packages,
             extend_node_path,
             hoisting_limits, external_dependencies,
-            dedupe_peer_dependents, auto_dedupe,
+            auto_dedupe,
             dedupe_direct_deps, dedupe_injected_deps,
             strict_peer_dependencies, ignore_compatibility_db, add_missing_peer_types,
             resolve_peers_from_workspace_root,

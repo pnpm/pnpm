@@ -105,12 +105,13 @@ keys by name regardless of their order.
 | `autoInstallPeers` | Always. The value of [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers). |
 | `excludeLinksFromLockfile` | Always. The value of [`excludeLinksFromLockfile`](./settings/store.md#excludelinksfromlockfile). |
 | `dedupePeers` | Written by the removed `dedupePeers` setting. pnpm no longer writes it. A lockfile that records `true` is out of date. |
+| `dedupePeerDependents` | Written by the removed `dedupePeerDependents` setting. pnpm no longer writes it. A lockfile that records `true` is out of date. |
 | `addMissingPeerTypes` | As `true`, when [`addMissingPeerTypes`](./settings/peer-dependencies.md#addmissingpeertypes) is on. |
 | `injectWorkspacePackages` | As `true`, when [`injectWorkspacePackages`](./workspaces.md#injectworkspacepackages) is on. |
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
 | `integrityTarget` | As `tar`, when [`lockfile.integrityTarget`](./settings/store.md#lockfileintegritytarget) is `tar`. |
 | `ghReleaseTools` | When [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) has entries: a hash of each, by repository. |
-| `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents`, `linkWorkspacePackages` | Always in `v13`, or in `v9` when [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) was enabled. |
+| `autoDedupe`, `dedupeInjectedDeps`, `linkWorkspacePackages` | Always in `v13`, or in `v9` when [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) was enabled. |
 
 ### catalogs
 

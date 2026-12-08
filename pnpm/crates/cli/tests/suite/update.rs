@@ -103,12 +103,6 @@ fn add_workspace_package(workspace: &Path, name: &str, version: &str) {
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 }
 
-/// [`append_workspace_yaml_key`] for `dedupePeerDependents: false`, the
-/// setting under which pnpm/pnpm#12456 reproduces on the TypeScript stack.
-fn disable_dedupe_peer_dependents(workspace: &Path) {
-    append_workspace_yaml_key(workspace, "dedupePeerDependents", false);
-}
-
 fn dep_spec(workspace: &Path, name: &str) -> Option<String> {
     let manifest = PackageManifest::from_path(workspace.join("package.json")).unwrap();
     manifest

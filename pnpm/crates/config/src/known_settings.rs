@@ -119,17 +119,13 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
 const CATALOG_PRUNE_ADVICE: &str =
     r#"set "unused: prune" in each catalog to prune, with the catalog's packages under "entries""#;
 
-/// Settings pnpm still reads but will stop reading, each with what to do
-/// instead. When the reading code goes, the entry moves to
-/// [`REMOVED_SETTINGS`].
-const DEPRECATED_SETTINGS: &[(&str, &str)] = &[("dedupePeerDependents", "remove it")];
-
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
     ("auditLevel", r#"use "audit.level""#),
     ("catalogPrune", CATALOG_PRUNE_ADVICE),
     ("cleanupUnusedCatalogs", CATALOG_PRUNE_ADVICE),
+    ("dedupePeerDependents", "remove it"),
     ("dedupePeers", "remove it"),
     ("enableGlobalVirtualStore", r#"use "virtualStoreType""#),
     ("ignoredOptionalDependencies", r#"use "overrides" with ":optional""#),
@@ -192,16 +188,6 @@ fn known_setting_keys_sorted() -> &'static Vec<String> {
 #[must_use]
 pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
-}
-
-/// What to do instead of setting `key`, given in camelCase, if it is
-/// deprecated.
-#[must_use]
-pub fn deprecated_setting_advice(key: &str) -> Option<&'static str> {
-    DEPRECATED_SETTINGS
-        .iter()
-        .find(|(setting, _)| *setting == key)
-        .map(|(_, advice)| *advice)
 }
 
 /// Render an unrecognized key for a warning or error, appending the closest

@@ -155,7 +155,6 @@ pub(super) fn create_deploy_install_config(
     deploy_config.enable_global_virtual_store = false;
     deploy_config.pnpr_server = None;
     deploy_config.optimistic_repeat_install = false;
-    deploy_config.dedupe_peer_dependents = false;
     deploy_config.dedupe_injected_deps = false;
     deploy_config.node_linker = node_linker;
     deploy_config

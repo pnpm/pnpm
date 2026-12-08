@@ -158,8 +158,8 @@ fn prod_deploy_skips_a_devengines_runtime_without_failing_the_frozen_lockfile_ch
         pnpm_lockfile::ResolutionSettings {
             auto_dedupe: Some(false),
             dedupe_injected_deps: Some(true),
-            dedupe_peer_dependents: Some(true),
             link_workspace_packages: Some(serde_json::Value::Bool(false)),
+            ..pnpm_lockfile::ResolutionSettings::default()
         };
     lockfile
         .save_to_path(&workspace.join("pnpm-lock.yaml"), pnpm_lockfile::SymlinkedLockfile::Refuse)

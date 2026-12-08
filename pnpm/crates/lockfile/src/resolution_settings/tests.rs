@@ -51,23 +51,33 @@ importers:
     assert_eq!(std::fs::read_to_string(&path).unwrap(), yaml);
 }
 
-#[test]
-fn first_difference_names_the_first_differing_setting() {
-    let expected = ResolutionSettings {
+fn recorded() -> ResolutionSettings {
+    ResolutionSettings {
         auto_dedupe: Some(true),
         dedupe_injected_deps: Some(true),
         dedupe_peer_dependents: Some(true),
         link_workspace_packages: Some(Value::Bool(false)),
-    };
+    }
+}
+
+#[test]
+fn first_difference_names_the_first_differing_setting() {
+    let expected = recorded();
     assert_eq!(expected.first_difference(&expected), None);
-    let recorded = ResolutionSettings { dedupe_peer_dependents: Some(false), ..expected.clone() };
     assert_eq!(
-        recorded.first_difference(&expected),
+        ResolutionSettings { link_workspace_packages: Some(Value::Bool(true)), ..recorded() }
+            .first_difference(&expected),
         Some(ResolutionSettingDifference {
-            setting: ResolutionSetting::DedupePeerDependents,
-            recorded: Some(Value::Bool(false)),
-            expected: Some(Value::Bool(true)),
+            setting: ResolutionSetting::LinkWorkspacePackages,
+            recorded: Some(Value::Bool(true)),
+            expected: Some(Value::Bool(false)),
         }),
+    );
+    assert_eq!(
+        ResolutionSettings { dedupe_peer_dependents: Some(false), ..recorded() }.first_difference(
+            &expected
+        ),
+        None,
     );
     assert_eq!(
         ResolutionSettings::default()

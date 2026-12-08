@@ -107,7 +107,6 @@ pub(super) const EXCLUDED_PNPM_KEYS: &[&str] = &[
     "merge-git-branch-lockfiles",
     "merge-git-branch-lockfiles-branch-pattern",
     "deploy-all-files",
-    "dedupe-peer-dependents",
     "dedupe-direct-deps",
     "dedupe-injected-deps",
     "dev",

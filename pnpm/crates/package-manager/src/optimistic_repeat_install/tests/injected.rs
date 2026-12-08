@@ -26,7 +26,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   addMissingPeerTypes: true
   injectWorkspacePackages: true

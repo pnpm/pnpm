@@ -21,10 +21,7 @@ use pnpm_config::{
     ProjectConfig,
     UnrecognizedSettings,
     WorkspaceKeyIssues,
-    known_settings::{
-        annotate_unknown_setting,
-        deprecated_setting_advice,
-    },
+    known_settings::annotate_unknown_setting,
     naming_cases::to_camel_case,
     refused_keys::where_refused_key_belongs,
 };
@@ -189,7 +186,7 @@ pub(crate) struct UnrecognizedTaskSettingsError {
 }
 
 /// Report the problem keys of the project's `pnpm-workspace.yaml`, in pnpm's
-/// order (refused, unrecognized, kebab-case), then the deprecated ones.
+/// order (refused, unrecognized, kebab-case).
 /// Unrecognized keys are a warning, or (when `strict` (the running pnpm is
 /// the version the project pins)) the errors above, raised after the other
 /// warnings are out.
@@ -218,7 +215,7 @@ pub(crate) fn report_workspace_key_issues(
         ));
     }
     warn_unrecognized_permissions(&issues.unrecognized_permissions);
-    warn_spelling_and_deprecation_issues(issues);
+    warn_non_camel_case_keys(issues);
     if !strict {
         return Ok(());
     }
@@ -236,14 +233,11 @@ pub(crate) fn key_issues_fail_when_strict(issues: &WorkspaceKeyIssues) -> bool {
     !issues.unrecognized.is_empty() || issues.unrecognized_task_settings.total > 0
 }
 
-/// Warn about kebab-case spellings of known settings and about deprecated
-/// settings. Neither fails the command under `strict`.
-fn warn_spelling_and_deprecation_issues(issues: &WorkspaceKeyIssues) {
+/// Warn about kebab-case spellings of known settings. They do not fail the
+/// command under `strict`.
+fn warn_non_camel_case_keys(issues: &WorkspaceKeyIssues) {
     if !issues.non_camel_case.is_empty() {
         emit_config_warning(&non_camel_case_workspace_keys_warning(&issues.non_camel_case));
-    }
-    if !issues.deprecated.is_empty() {
-        emit_config_warning(&deprecated_workspace_keys_warning(&issues.deprecated));
     }
 }
 
@@ -304,15 +298,6 @@ fn non_camel_case_workspace_keys_warning(keys: &[String]) -> String {
     format!(
         "The following settings in pnpm-workspace.yaml were ignored because they are not written in camelCase: {keys}.",
     )
-}
-
-fn deprecated_workspace_keys_warning(keys: &[String]) -> String {
-    let keys = keys
-        .iter()
-        .filter_map(|key| Some(format!(r#""{key}" ({})"#, deprecated_setting_advice(key)?)))
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!("The following settings in pnpm-workspace.yaml are deprecated: {keys}.")
 }
 
 pub(crate) fn warn_shared_workspace_lockfile_outside_workspace(

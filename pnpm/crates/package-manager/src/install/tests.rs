@@ -214,7 +214,6 @@ const PARTIAL_INSTALL_LOCKFILE: &str = text_block! {
     "  autoDedupe: true"
     "  autoInstallPeers: true"
     "  dedupeInjectedDeps: true"
-    "  dedupePeerDependents: true"
     "  excludeLinksFromLockfile: false"
     "  linkWorkspacePackages: false"
     "importers:"

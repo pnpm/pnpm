@@ -146,9 +146,6 @@ pub(super) fn apply_install_flags(config: &mut Config, overlay: &ConfigOverlay) 
 
 /// Deduplication and peer-resolution settings.
 pub(super) fn apply_dedupe_settings(config: &mut Config, overlay: &ConfigOverlay) {
-    if let Some(value) = overlay.dedupe_peer_dependents {
-        config.dedupe_peer_dependents = value;
-    }
     if let Some(value) = overlay.add_missing_peer_types {
         config.add_missing_peer_types = value;
     }

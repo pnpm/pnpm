@@ -23,7 +23,6 @@ use std::collections::{
 pub(super) struct DeployPeerSettings {
     pub(super) add_missing_peer_types: bool,
     pub(super) auto_install_peers: bool,
-    pub(super) dedupe_peer_dependents: bool,
     pub(super) peers_suffix_max_length: u64,
 }
 
@@ -32,7 +31,6 @@ impl DeployPeerSettings {
         Self {
             add_missing_peer_types: config.add_missing_peer_types,
             auto_install_peers: config.auto_install_peers,
-            dedupe_peer_dependents: false,
             peers_suffix_max_length: config.peers_suffix_max_length,
         }
     }
@@ -40,16 +38,11 @@ impl DeployPeerSettings {
     fn apply_to_config(&self, config: &mut Config) {
         config.add_missing_peer_types = self.add_missing_peer_types;
         config.auto_install_peers = self.auto_install_peers;
-        config.dedupe_peer_dependents = self.dedupe_peer_dependents;
         config.peers_suffix_max_length = self.peers_suffix_max_length;
     }
 
     fn insert_into_manifest(&self, manifest: &mut Map<String, Value>) {
         manifest.insert("autoInstallPeers".to_string(), Value::Bool(self.auto_install_peers));
-        manifest.insert(
-            "dedupePeerDependents".to_string(),
-            Value::Bool(self.dedupe_peer_dependents),
-        );
         manifest.insert(
             "peersSuffixMaxLength".to_string(),
             Value::Number(Number::from(self.peers_suffix_max_length)),
@@ -224,9 +217,7 @@ impl DeployWorkspaceSettings {
         if resolution.dedupe_injected_deps.is_some() {
             resolution.dedupe_injected_deps = Some(self.store.dedupe_injected_deps);
         }
-        if resolution.dedupe_peer_dependents.is_some() {
-            resolution.dedupe_peer_dependents = Some(self.peers.dedupe_peer_dependents);
-        }
+        resolution.dedupe_peer_dependents = None;
         if resolution.auto_dedupe.is_some() {
             resolution.auto_dedupe = Some(self.lockfile.auto_dedupe);
         }

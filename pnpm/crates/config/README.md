@@ -47,7 +47,6 @@ For more information, read [pnpm docs about .npmrc](https://pnpm.io/npmrc)
 | Done | Field                             | Notes |
 |------|-----------------------------------|-------|
 | ✅    | auto_install_peers                |       |
-|      | dedupe_peer_dependents            |       |
 |      | strict_peer_dependencies          |       |
 |      | resolve_peers_from_workspace_root |       |
 

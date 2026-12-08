@@ -250,8 +250,6 @@ pub struct DependencyGraphSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dedupe_injected_deps: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dedupe_peer_dependents: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub link_workspace_packages: Option<LinkWorkspacePackages>,
     /// pnpr refuses `false`: it does not fetch exotic subdependencies, and the
     /// client resolves locally instead.
@@ -265,7 +263,6 @@ impl Default for DependencyGraphSettings {
             inject_workspace_packages: false,
             auto_dedupe: None,
             dedupe_injected_deps: None,
-            dedupe_peer_dependents: None,
             link_workspace_packages: None,
             block_exotic_subdeps: true,
         }

@@ -151,7 +151,7 @@ pub(super) fn unavailable_non_transitive_peer_segment_names(
     )
 }
 
-pub(crate) fn merge_additional_edges(
+fn merge_additional_edges(
     existing: &mut DependenciesGraphNode,
     candidate: DependenciesGraphNode,
     transitive_by_dep_path: &HashMap<DepPath, HashSet<String>>,

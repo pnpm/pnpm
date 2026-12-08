@@ -235,9 +235,6 @@ pub struct ResolveRequest {
     /// The client's `dedupeInjectedDeps`. `None` keeps the default.
     #[serde(default)]
     pub dedupe_injected_deps: Option<bool>,
-    /// The client's `dedupePeerDependents`. `None` keeps the default.
-    #[serde(default)]
-    pub dedupe_peer_dependents: Option<bool>,
     /// The client's `linkWorkspacePackages`. `None` keeps the default.
     #[serde(default)]
     pub link_workspace_packages: Option<pnpm_config::LinkWorkspacePackages>,

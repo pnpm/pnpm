@@ -26,7 +26,6 @@ const JSR_LOCKFILE: &str = r#"{
 		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
-		"dedupePeerDependents": true,
 		"excludeLinksFromLockfile": false,
 		"linkWorkspacePackages": false
 	},

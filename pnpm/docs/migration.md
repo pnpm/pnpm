@@ -37,9 +37,13 @@ pnpm no longer bundles `node-gyp`. If an addon fails to install because `node-gy
 
 pnpm caches a dependency build that changes no files in its package. Other installs on the machine reuse the package without running its scripts. A build whose effect lands outside its package, such as a git hook installer, now runs only in the first project on the machine that installs it. List such packages in [`sideEffectsCache.exclude`](./settings/build.md#sideeffectscacheexclude).
 
-### Optional peers come only from the project
+### Peers come only from the project
 
-A project gets a missing optional peer only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies it, even with `dedupePeerDependents: true`. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`. A lockfile from pnpm 12 keeps such peers until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
+A project gets a peer dependency only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies one. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`.
+
+With [`autoInstallPeers: false`](./settings/peer-dependencies.md#autoinstallpeers), a required peer that another project supplied in pnpm 12 is now reported as missing. Add it to the project's dependencies, or to the workspace root's. With the default `autoInstallPeers: true`, pnpm installs it for the project, unless the project's dependencies require conflicting versions of it. Resolve such a conflict as described in [Version conflicts](./settings/peer-dependencies.md#version-conflicts).
+
+A lockfile from pnpm 12 keeps peers that another project supplied until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
 
 ### `scriptsPrependNodePath` is no longer recognized
 
@@ -54,6 +58,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `auditConfig` | [`audit.ignore`](./cli/audit.md#auditignore), holding the `ignoreGhsas` list |
 | `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel) |
 | `catalogPrune`, `cleanupUnusedCatalogs` | [`unused: prune`](./settings/other.md#catalogentries-and-catalogunused) in each catalog to prune, with the catalog's packages under `entries`. If the setting was `false`, or the file also sets `catalog.unused`, remove it. |
+| `dedupePeerDependents` | None. Delete it. See [Peers come only from the project](#peers-come-only-from-the-project). A frozen install fails on a lockfile that records `dedupePeerDependents: true`. pnpm 12 records it only with `lockfile.format: v13` or `lockfile.includeResolutionSettings`. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
 | `dedupePeers` | None. Delete it. A frozen install fails on a lockfile resolved with `dedupePeers: true`. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
 | `ignoredOptionalDependencies` | [`overrides`](./settings/dependency-resolution.md#dependency-type-selectors) with `"<name>:optional": "-"` for each name or glob. An override has no `!` exception, so replace a `!` entry by listing the packages its glob should still remove. A frozen install fails on a lockfile that still records a non-empty list. Run `pnpm install --no-frozen-lockfile` to resolve it again. |

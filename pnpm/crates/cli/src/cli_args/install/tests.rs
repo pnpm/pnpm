@@ -358,11 +358,8 @@ fn pnpr_lockfile_resolved_without_add_missing_peer_types_is_rejected() {
 
 #[test]
 fn pnpr_request_asks_for_project_scoped_optional_peers() {
-    for dedupe_peer_dependents in [false, true] {
-        let config =
-            pnpm_config::Config { dedupe_peer_dependents, ..pnpm_config::Config::default() };
-        assert_eq!(resolution_settings(&config).project_scoped_optional_peers, Some(true));
-    }
+    let config = pnpm_config::Config::default();
+    assert_eq!(resolution_settings(&config).project_scoped_optional_peers, Some(true));
 }
 
 #[test]

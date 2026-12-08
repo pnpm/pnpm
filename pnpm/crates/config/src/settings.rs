@@ -687,9 +687,9 @@ pub struct Config {
     /// write fails.
     pub symlinked_lockfile_target_dirs: Vec<PathBuf>,
 
-    /// Record `autoDedupe`, `dedupeInjectedDeps`, `dedupePeerDependents` and
-    /// `linkWorkspacePackages` in the lockfile's `settings`, so a lockfile
-    /// resolved under other values counts as outdated. The
+    /// Record `autoDedupe`, `dedupeInjectedDeps` and `linkWorkspacePackages`
+    /// in the lockfile's `settings`, so a lockfile resolved under other
+    /// values counts as outdated. The
     /// `lockfile.includeResolutionSettings` setting. Read it through
     /// [`Self::lockfile_records_resolution_settings`], which the `v13` format
     /// also turns on.
@@ -861,10 +861,6 @@ pub struct Config {
     ///
     /// Default empty. No effect under `nodeLinker: isolated`.
     pub external_dependencies: BTreeSet<String>,
-
-    /// When this setting is set to true, packages with peer dependencies will be deduplicated after peers resolution.
-    #[default = true]
-    pub dedupe_peer_dependents: bool,
 
     /// Deduplicate compatible versions during non-frozen installs. The
     /// `autoDedupe` setting; default `true`.

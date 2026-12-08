@@ -361,7 +361,7 @@ pub(crate) fn current_settings(
         auto_install_peers: Some(config.auto_install_peers),
         dedupe_direct_deps: Some(config.dedupe_direct_deps),
         dedupe_injected_deps: Some(config.dedupe_injected_deps),
-        dedupe_peer_dependents: Some(config.dedupe_peer_dependents),
+        dedupe_peer_dependents: Some(false),
         dedupe_peers: Some(false),
         auto_dedupe: config.auto_dedupe.then_some(true),
         dev: Some(included.dev_dependencies),

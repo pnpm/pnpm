@@ -309,7 +309,7 @@ fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = cycle_registry(registry_dir.path());
     fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n",
+        "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n",
     ));
     fixture.write_root_manifest(
         "root",
@@ -829,7 +829,7 @@ fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
             json!({"name":"p4","version":"2.0.0","peerDependencies":{"p0":"*","p1":"^1.0.0"}}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: false\ninjectWorkspacePackages: true\nlockfile:\n  format: {format}\ncatalog:\n  p2: ^1.0.0\n  p3: ^1.0.0\n  p4: ^2.0.0\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ninjectWorkspacePackages: true\nlockfile:\n  format: {format}\ncatalog:\n  p2: ^1.0.0\n  p3: ^1.0.0\n  p4: ^2.0.0\n"));
     let shared = fixture.project("shared", "shared", ManifestDeps::default());
     fs::write(
         shared.join("package.json"),
@@ -898,7 +898,7 @@ fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: Peer
             json!({"name":"other","version":"1.0.0","dependencies":{"provider":"2.0.0"}}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: false\nlockfile:\n  format: {format}\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\nlockfile:\n  format: {format}\n"));
     fixture.write_root_manifest(
         "root",
         ManifestDeps {
@@ -982,7 +982,7 @@ fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_
         ],
     );
     fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ndedupePeerDependents: true\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n",
+        "autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n",
     ));
     fixture.project("a", "app", ManifestDeps::default());
     fixture.project("shared", "shared", ManifestDeps::default());
@@ -1076,7 +1076,7 @@ fn check_injected_children_owner(bundle: Option<&OsStr>, format: &str, suffix_le
     ];
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(registry_dir.path(), manifests);
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\ndedupeInjectedDeps: false\nautoDedupe: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\nautoDedupe: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: {format}\n"));
     fixture.write_root_manifest("root", ManifestDeps::default());
     fixture.project("a", "app", ManifestDeps::default());
     fixture.project("shared", "shared", ManifestDeps::default());

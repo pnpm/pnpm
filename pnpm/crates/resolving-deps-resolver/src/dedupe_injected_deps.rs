@@ -34,11 +34,7 @@ use pnpm_deps_path::{
 };
 
 use crate::{
-    collapse_guard::{
-        CollapseGuard,
-        OptionalPeerScope,
-        UnboundOptionalPeers,
-    },
+    collapse_guard::UnboundOptionalPeers,
     dep_path_compatibility::is_compatible_and_has_more_deps,
     dependencies_graph::DependenciesGraph,
 };
@@ -66,11 +62,8 @@ pub(crate) fn dedupe_injected_deps(
         .keys()
         .cloned()
         .collect();
-    let guard = CollapseGuard {
-        optional_peers: OptionalPeerScope::Workspace,
-        unbound_optional_peers: Some(unbound_optional_peers),
-    };
-    let dedupe_map = build_dedupe_map(graph, direct_by_importer, &workspace_project_ids, guard);
+    let dedupe_map =
+        build_dedupe_map(graph, direct_by_importer, &workspace_project_ids, unbound_optional_peers);
     if dedupe_map.is_empty() {
         return;
     }
@@ -87,7 +80,7 @@ fn build_dedupe_map(
     graph: &DependenciesGraph,
     direct_by_importer: &DirectByImporter,
     workspace_project_ids: &HashSet<String>,
-    guard: CollapseGuard<'_>,
+    unbound_optional_peers: &UnboundOptionalPeers,
 ) -> DedupeMap {
     let mut dedupe_map: DedupeMap = BTreeMap::new();
     for (importer_id, direct) in direct_by_importer {
@@ -102,7 +95,12 @@ fn build_dedupe_map(
             let children_match = node.edges.children
                 .iter()
                 .all(|(child_alias, child_dep_path)| {
-                    child_matches_target(graph, target_direct, (child_alias, child_dep_path), guard)
+                    child_matches_target(
+                        graph,
+                        target_direct,
+                        (child_alias, child_dep_path),
+                        unbound_optional_peers,
+                    )
                 });
             if !children_match {
                 continue;
@@ -128,7 +126,7 @@ fn child_matches_target(
     graph: &DependenciesGraph,
     target_direct: Option<&BTreeMap<String, DepPath>>,
     (child_alias, child_dep_path): (&str, &DepPath),
-    guard: CollapseGuard<'_>,
+    unbound_optional_peers: &UnboundOptionalPeers,
 ) -> bool {
     let Some(target_dep_path) = target_direct.and_then(|map| map.get(child_alias)) else {
         return false;
@@ -146,7 +144,7 @@ fn child_matches_target(
     }
     // The child collapses into the target project's own dependency, so it
     // gains only peers that project already resolves.
-    is_compatible_and_has_more_deps(graph, target_dep_path, child_dep_path, guard)
+    is_compatible_and_has_more_deps(graph, target_dep_path, child_dep_path, unbound_optional_peers)
 }
 
 /// Return the workspace project id (lockfile importer key) this node
@@ -205,16 +203,12 @@ fn make_link_dep_path(source_root: &Path, target_root: &Path) -> DepPath {
     DepPath::from(format!("link:{rel_posix}"))
 }
 
-/// Remove graph nodes no importer reaches after a dedupe pass.
-/// A snapshot that loses all references, an injected `file:` rewritten
-/// to `link:`, or a peer-variant collapsed by
-/// [`fn@crate::dedupe_peer_dependents::dedupe_peer_dependents`], would
-/// otherwise remain in the graph and surface in `pnpm-lock.yaml` as an
-/// orphan, since pacquet has no unified post-resolve lockfile pruner.
-pub(crate) fn prune_unreachable(
-    graph: &mut DependenciesGraph,
-    direct_by_importer: &DirectByImporter,
-) {
+/// Remove graph nodes no importer reaches after the dedupe. A snapshot
+/// that loses all references, such as an injected `file:` rewritten to
+/// `link:`, would otherwise remain in the graph and surface in
+/// `pnpm-lock.yaml` as an orphan, since pacquet has no unified
+/// post-resolve lockfile pruner.
+fn prune_unreachable(graph: &mut DependenciesGraph, direct_by_importer: &DirectByImporter) {
     let mut reachable: HashSet<DepPath> = HashSet::default();
     let mut stack: Vec<DepPath> = direct_by_importer
         .values()

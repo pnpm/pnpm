@@ -49,7 +49,6 @@ fn write_policy_rejected_project(workspace: &Path) {
 		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
-		"dedupePeerDependents": true,
 		"excludeLinksFromLockfile": false,
 		"linkWorkspacePackages": false
 	},
@@ -426,7 +425,6 @@ fn trust_lockfile_still_rejects_traversal_dependency_name() {
 		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
-		"dedupePeerDependents": true,
 		"excludeLinksFromLockfile": false,
 		"linkWorkspacePackages": false
 	},
@@ -524,7 +522,6 @@ fn install_rejects_a_traversal_version_under_global_virtual_store() {
 		"autoDedupe": true,
 		"autoInstallPeers": true,
 		"dedupeInjectedDeps": true,
-		"dedupePeerDependents": true,
 		"excludeLinksFromLockfile": false,
 		"linkWorkspacePackages": false
 	},
@@ -648,7 +645,6 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
             "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
-            "dedupePeerDependents": true,
             "excludeLinksFromLockfile": false,
             "linkWorkspacePackages": false
         },

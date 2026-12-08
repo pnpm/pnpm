@@ -145,7 +145,6 @@ fn resolve_workspace_peers(
 ) -> WorkspaceResolvePeersResult {
     let settings_for_peers = WorkspacePeerSettings {
         dedupe_injected_deps: settings.peers.dedupe_injected_deps,
-        dedupe_peer_dependents: settings.peers.dedupe_peer_dependents,
         resolve_peers_from_workspace_root: settings.peers.resolve_peers_from_workspace_root,
         max_snapshots: settings.max_snapshots,
         cancel: settings.cancel.clone(),

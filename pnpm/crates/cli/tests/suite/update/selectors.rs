@@ -11,7 +11,6 @@ use super::{
     append_workspace_yaml_key,
     assert_eq,
     dep_spec,
-    disable_dedupe_peer_dependents,
     fs,
     list_virtual_store,
     lockfile_package_keys,
@@ -728,11 +727,10 @@ fn update_npm_alias_selector_targets_the_aliased_package() {
 }
 
 /// Updating one dependency must not drop the transitive snapshots of an
-/// unrelated, non-targeted dependency when `dedupePeerDependents` is
-/// disabled. Parity guard for pnpm/pnpm#12456: on the TypeScript stack
-/// the already-linked resolver shortcut fired below the update-depth
-/// boundary, so a partial update made a reused parent snapshot appear
-/// childless. pacquet reuses the whole subtree of a non-targeted package
+/// unrelated, non-targeted dependency. Parity guard for pnpm/pnpm#12456: on
+/// the TypeScript stack, with `dedupePeerDependents` disabled, the
+/// already-linked resolver shortcut fired below the update-depth boundary,
+/// so a partial update made a reused parent snapshot appear childless. pacquet reuses the whole subtree of a non-targeted package
 /// from the lockfile ([`UpdateReuseScope::Except`]), so the transitive
 /// edge survives; this test locks that in.
 ///
@@ -742,9 +740,8 @@ fn update_npm_alias_selector_targets_the_aliased_package() {
 /// no-op. The reused parent is `pkg-with-1-dep`, whose transitive
 /// `dep-of-pkg-with-1-dep` must remain in the lockfile.
 #[test]
-fn update_preserves_unrelated_transitives_without_peer_dedupe() {
+fn update_preserves_unrelated_transitives() {
     let (root, workspace, anchor) = setup();
-    disable_dedupe_peer_dependents(&workspace);
 
     write_manifest(&workspace, &format!(r#"{{ "{PARENT}": "100.0.0", "{FOO}": "100.1.0" }}"#));
     pacquet(&workspace, ["install"]).assert().success();

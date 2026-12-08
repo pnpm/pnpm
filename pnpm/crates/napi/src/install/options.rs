@@ -77,7 +77,6 @@ pub struct InstallOptions {
     /// workspaces resolve.
     pub allow_unused_patches: Option<bool>,
     pub peers_suffix_max_length: Option<u32>,
-    pub dedupe_peer_dependents: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub dedupe_injected_deps: Option<bool>,

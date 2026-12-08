@@ -207,7 +207,6 @@ When set to `true`, pnpm records these settings in the `settings` section of `pn
 
 * [autoDedupe](./dependency-resolution.md#autodedupe)
 * [dedupeInjectedDeps](../workspaces.md#dedupeinjecteddeps)
-* [dedupePeerDependents](./peer-dependencies.md#dedupepeerdependents)
 * [linkWorkspacePackages](../workspaces.md#linkworkspacepackages)
 
 ```yaml title="pnpm-workspace.yaml"

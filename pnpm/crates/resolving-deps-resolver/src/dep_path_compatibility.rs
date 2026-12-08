@@ -1,5 +1,4 @@
-//! Shared depPath-compatibility helpers used by both
-//! [`fn@crate::dedupe_peer_dependents::dedupe_peer_dependents`] and
+//! Whether one depPath variant can stand in for another, for
 //! [`fn@crate::dedupe_injected_deps::dedupe_injected_deps`].
 
 use std::collections::VecDeque;
@@ -8,10 +7,7 @@ use pnpm_deps_path::DepPath;
 use rustc_hash::FxHashSet as HashSet;
 
 use crate::{
-    collapse_guard::{
-        CollapseGuard,
-        OptionalPeerScope,
-    },
+    collapse_guard::UnboundOptionalPeers,
     dependencies_graph::{
         DependenciesGraph,
         DependenciesGraphNode,
@@ -20,7 +16,7 @@ use crate::{
 
 /// Number of edges a variant carries: its child dependencies plus the
 /// peers it resolved against its ancestors.
-pub(crate) fn node_deps_count(node: &DependenciesGraphNode) -> usize {
+fn node_deps_count(node: &DependenciesGraphNode) -> usize {
     node.edges.children.len() + node.edges.resolved_peer_names.len()
 }
 
@@ -42,11 +38,11 @@ pub(crate) fn is_compatible_and_has_more_deps<'a>(
     graph: &'a DependenciesGraph,
     larger: &'a DepPath,
     smaller: &'a DepPath,
-    guard: CollapseGuard<'_>,
+    unbound_optional_peers: &UnboundOptionalPeers,
 ) -> bool {
     let mut queue = PairQueue::new(larger, smaller);
     while let Some((larger, smaller)) = queue.pop() {
-        if !pair_is_compatible(graph, (larger, smaller), guard, &mut queue) {
+        if !pair_is_compatible(graph, (larger, smaller), unbound_optional_peers, &mut queue) {
             return false;
         }
     }
@@ -83,7 +79,7 @@ impl<'a> PairQueue<'a> {
 fn pair_is_compatible<'a>(
     graph: &'a DependenciesGraph,
     (larger, smaller): (&DepPath, &DepPath),
-    guard: CollapseGuard<'_>,
+    unbound_optional_peers: &UnboundOptionalPeers,
     queue: &mut PairQueue<'a>,
 ) -> bool {
     let (Some(larger_node), Some(smaller_node)) = (graph.get(larger), graph.get(smaller)) else {
@@ -98,16 +94,7 @@ fn pair_is_compatible<'a>(
         return false;
     }
 
-    match guard.optional_peers {
-        OptionalPeerScope::Workspace => {}
-        OptionalPeerScope::Project => {
-            if adds_optional_peer(larger_node, smaller_node) {
-                return false;
-            }
-        }
-    }
-
-    if resolves_unbound_optional_peer(guard, larger_node, smaller) {
+    if resolves_unbound_optional_peer(unbound_optional_peers, larger_node, smaller) {
         return false;
     }
 
@@ -127,30 +114,14 @@ fn has_all_resolved_peers(
         .all(|peer| larger_node.edges.resolved_peer_names.contains(peer))
 }
 
-/// Whether `larger` resolves one of its own optional peers that `smaller`
-/// left missing.
-fn adds_optional_peer(
-    larger_node: &DependenciesGraphNode,
-    smaller_node: &DependenciesGraphNode,
-) -> bool {
-    larger_node.edges.peer_set
-        .taken()
-        .iter()
-        .any(|(name, peer)| {
-            peer.optional
-                && larger_node.edges.resolved_peer_names.contains(name)
-                && !smaller_node.edges.resolved_peer_names.contains(name)
-        })
-}
-
 /// Whether `larger` resolves a peer that `smaller` must leave unbound.
 fn resolves_unbound_optional_peer(
-    guard: CollapseGuard<'_>,
+    unbound_optional_peers: &UnboundOptionalPeers,
     larger_node: &DependenciesGraphNode,
     smaller: &DepPath,
 ) -> bool {
-    guard.unbound_optional_peers
-        .and_then(|unbound| unbound.get(smaller))
+    unbound_optional_peers
+        .get(smaller)
         .is_some_and(|names| {
             names
                 .iter()

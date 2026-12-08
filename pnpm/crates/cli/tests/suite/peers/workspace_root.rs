@@ -199,7 +199,6 @@ fn linked_package_peer_not_resolved_from_root_when_setting_is_disabled() {
 #[derive(Clone, Copy)]
 struct PeerReuseSettings {
     auto_install: bool,
-    dedupe: bool,
     from_root: bool,
 }
 
@@ -207,14 +206,10 @@ struct PeerReuseSettings {
 fn workspace_peer_reuse_settings_matrix() {
     let bundle = crate::_utils::read_v11_bundle_path();
     let settings = [
-        PeerReuseSettings { auto_install: false, dedupe: false, from_root: false },
-        PeerReuseSettings { auto_install: false, dedupe: false, from_root: true },
-        PeerReuseSettings { auto_install: false, dedupe: true, from_root: false },
-        PeerReuseSettings { auto_install: false, dedupe: true, from_root: true },
-        PeerReuseSettings { auto_install: true, dedupe: false, from_root: false },
-        PeerReuseSettings { auto_install: true, dedupe: false, from_root: true },
-        PeerReuseSettings { auto_install: true, dedupe: true, from_root: false },
-        PeerReuseSettings { auto_install: true, dedupe: true, from_root: true },
+        PeerReuseSettings { auto_install: false, from_root: false },
+        PeerReuseSettings { auto_install: false, from_root: true },
+        PeerReuseSettings { auto_install: true, from_root: false },
+        PeerReuseSettings { auto_install: true, from_root: true },
     ];
     for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
         for row in settings {
@@ -231,7 +226,11 @@ fn run_peer_fixture(
     args: &[&str],
 ) -> std::process::Output {
     match bundle {
-        Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, args),
+        Some(bundle) => fixture.v11_command_at(
+            bundle,
+            &fixture.workspace,
+            std::iter::once(crate::_utils::V11_WITHOUT_PEER_DEDUPE).chain(args.iter().copied()),
+        ),
         None => fixture.command_at(&fixture.workspace, args),
     }
 }
@@ -277,11 +276,11 @@ fn check_peer_reuse(
         assert_success,
         ndjson_records,
     };
-    let PeerReuseSettings { auto_install, dedupe, from_root } = settings;
+    let PeerReuseSettings { auto_install, from_root } = settings;
     let root_provider = provider_location == "root";
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: {auto_install}\ndedupePeerDependents: {dedupe}\nresolvePeersFromWorkspaceRoot: {from_root}\n",
+        "autoInstallPeers: {auto_install}\nresolvePeersFromWorkspaceRoot: {from_root}\n",
     ));
     write_peer_provider(&fixture, provider_location);
     fixture.project(
@@ -307,14 +306,11 @@ fn check_peer_reuse(
         .map(|(_, dep)| dep.version.to_string())
         .unwrap();
     let root_scope_provides = root_provider && from_root;
-    let required_resolved = auto_install || dedupe || root_scope_provides;
-    // pnpm v11 lets `dedupePeerDependents` supply an optional peer from
-    // another project.
-    let optional_resolved = root_scope_provides || (bundle.is_some() && dedupe);
+    let required_resolved = auto_install || root_scope_provides;
     assert_eq!(
         version.contains("peer-c@1.0.0"),
-        optional_resolved,
-        "bundle={bundle:?}, auto={auto_install}, dedupe={dedupe}, root={root_provider}, root scope={from_root}: {version}",
+        root_scope_provides,
+        "bundle={bundle:?}, auto={auto_install}, root={root_provider}, root scope={from_root}: {version}",
     );
     assert_eq!(version.contains("peer-a@"), required_resolved);
     let issues = ndjson_records(&output)
@@ -330,116 +326,11 @@ fn check_peer_reuse(
 
     assert_success(&run(&["install", "--lockfile-only", "--frozen-lockfile"]));
     assert_eq!(fs::read_to_string(&lock_path).unwrap(), fresh);
-    if bundle.is_none() && required_resolved {
-        check_reuse_warning(&fixture, !auto_install && dedupe && !root_scope_provides);
-    }
-}
-
-fn check_reuse_warning(fixture: &crate::_utils::WorkspaceFixture, expected: bool) {
-    let output = fixture.command_at(
-        &fixture.workspace.join("packages/consumer"),
-        ["peers", "check", "--lockfile-only", "--json"],
-    );
-    crate::_utils::assert_success(&output);
-    let report: serde_json::Value =
-        serde_json::from_slice(&output.stdout).expect("read peer report");
-    let warnings = report["packages/consumer"]["undeclared"].as_array();
-    assert_eq!(warnings.is_some_and(|warnings| !warnings.is_empty()), expected);
-    if let Some(warnings) = warnings {
-        assert!(
-            warnings
-                .iter()
-                .all(|warning| warning["peer"] == "@pnpm.e2e/peer-a"),
-            "{report}",
-        );
-    }
-    if expected {
-        let output = fixture.command_at(
-            &fixture.workspace.join("packages/consumer"),
-            ["peers", "check", "--lockfile-only"],
-        );
-        crate::_utils::assert_success(&output);
-        assert!(
-            String::from_utf8_lossy(&output.stdout).contains("is resolved but is not declared"),
-            "{output:?}",
-        );
-        crate::_utils::assert_success(&fixture.command_at(
-            &fixture.workspace,
-            ["install", "--lockfile-only", "--strict-peer-dependencies"],
-        ));
-    }
-}
-
-#[test]
-fn reused_required_peer_executable_availability() {
-    use crate::_utils::{
-        ManifestDeps,
-        WorkspaceFixture,
-        assert_success,
-        read_v11_bundle_path,
-    };
-
-    let bundle = read_v11_bundle_path();
-    for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
-        let fixture = WorkspaceFixture::new();
-        fixture.append_workspace_yaml("autoInstallPeers: false\ndedupePeerDependents: true\n");
-        fixture.write_root_manifest("root", ManifestDeps::default());
-        fixture.project(
-            "provider",
-            "provider",
-            ManifestDeps {
-                prod: &[("@pnpm.e2e/peer-with-bin", "1.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        let consumer = fixture.project(
-            "consumer",
-            "consumer",
-            ManifestDeps {
-                prod: &[("@pnpm.e2e/pkg-with-peer-having-bin", "1.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        let output = run_peer_fixture(&fixture, cli, &["install"]);
-        assert_success(&output);
-        let lock = crate::_utils::read_lockfile(&fixture.workspace.join("pnpm-lock.yaml"));
-        assert!(
-            lock.snapshots
-                .as_ref()
-                .is_some_and(|snapshots| {
-                    snapshots
-                        .keys()
-                        .any(|key| {
-                            let key = key.to_string();
-                            key.contains("(peer-with-bin@")
-                                || key.contains("(@pnpm.e2e/peer-with-bin@")
-                        })
-                }),
-            "{lock:#?}",
-        );
-        let bin = if cfg!(windows) { "peer-with-bin.cmd" } else { "peer-with-bin" };
-        // Peer reuse currently exposes the executable at the importer only in v11.
-        assert_eq!(
-            consumer
-                .join("node_modules/.bin")
-                .join(bin)
-                .exists(),
-            cli.is_some(),
-            "cli={cli:?}",
-        );
-        assert!(
-            fixture.workspace
-                .join("packages/provider/node_modules/.bin")
-                .join(bin)
-                .exists(),
-            "missing provider executable {bin}: {output:?}",
-        );
-    }
 }
 
 /// <https://github.com/orgs/pnpm/discussions/16666>
 #[test]
-fn dedupe_peer_dependents_keeps_another_projects_optional_peer_out() {
+fn another_projects_optional_peer_stays_out() {
     use crate::_utils::{
         ManifestDeps,
         WorkspaceFixture,
@@ -447,7 +338,6 @@ fn dedupe_peer_dependents_keeps_another_projects_optional_peer_out() {
     };
 
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("dedupePeerDependents: true\n");
     fixture.write_root_manifest("root", ManifestDeps::default());
     fixture.project(
         "provider",

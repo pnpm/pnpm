@@ -550,12 +550,11 @@ async fn aliased_install_with_transitive_mutual_peer_cycle_terminates() {
     );
 }
 
-/// `hoistPeers` is `autoInstallPeers || dedupePeerDependents`: with both
-/// off, a missing optional peer stays missing even though a preferred
-/// version is in scope, so the packages that declare it keep an
-/// unsuffixed snapshot.
+/// Without `autoInstallPeers`, a missing optional peer stays missing even
+/// though a preferred version is in scope, so the packages that declare it
+/// keep an unsuffixed snapshot.
 #[tokio::test]
-async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
+async fn without_auto_install_peers_the_optional_peer_stays_missing() {
     let mut table = HashMap::default();
     table.insert(
         ("abc".to_string(), "1.0.0".to_string()),
@@ -591,29 +590,26 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
 
     // `provider` resolves the peer, so the optional hoist would have a
     // version to pick.
-    let seeded_preferred_versions = || {
-        let mut selectors = VersionSelectors::new();
-        selectors.insert(
-            "1.0.0".to_string(),
-            VersionSelectorEntry::Plain(VersionSelectorType::Version),
-        );
-        PreferredVersions::from([("peer-c".to_string(), selectors)])
-    };
+    let mut selectors = VersionSelectors::new();
+    selectors.insert(
+        "1.0.0".to_string(),
+        VersionSelectorEntry::Plain(VersionSelectorType::Version),
+    );
+    let seeded_preferred_versions = PreferredVersions::from([("peer-c".to_string(), selectors)]);
 
     let hoisting_off = ResolveImporterOptions {
         peers: crate::ImporterPeerOptions {
             explicitly_requested_direct_dependencies: HashSet::default(),
             auto_install_peers: false,
-            dedupe_peer_dependents: false,
             ..default_opts().peers
         },
         resolution: crate::ImporterResolutionInputs {
-            all_preferred_versions: Arc::new(seeded_preferred_versions()),
+            all_preferred_versions: Arc::new(seeded_preferred_versions),
             ..default_opts().resolution
         },
         ..default_opts()
     };
-    let resolver = StubResolver { table: table.clone(), calls: Mutex::new(Vec::new()) };
+    let resolver = StubResolver { table, calls: Mutex::new(Vec::new()) };
     let result = resolve_importer(&resolver, &manifest, [DependencyGroup::Prod], hoisting_off)
         .await
         .unwrap();
@@ -625,29 +621,5 @@ async fn both_hoist_settings_off_leaves_the_optional_peer_missing() {
     assert_eq!(
         result.peers_result.direct_dependencies_by_alias.get("abc"),
         Some(&DepPath::from("abc@1.0.0".to_string())),
-    );
-
-    // `dedupePeerDependents` alone still hoists it, without
-    // `autoInstallPeers`.
-    let dedupe_only = ResolveImporterOptions {
-        peers: crate::ImporterPeerOptions {
-            explicitly_requested_direct_dependencies: HashSet::default(),
-            auto_install_peers: false,
-            dedupe_peer_dependents: true,
-            ..default_opts().peers
-        },
-        resolution: crate::ImporterResolutionInputs {
-            all_preferred_versions: Arc::new(seeded_preferred_versions()),
-            ..default_opts().resolution
-        },
-        ..default_opts()
-    };
-    let resolver = StubResolver { table, calls: Mutex::new(Vec::new()) };
-    let result = resolve_importer(&resolver, &manifest, [DependencyGroup::Prod], dedupe_only)
-        .await
-        .unwrap();
-    assert_eq!(
-        result.peers_result.direct_dependencies_by_alias.get("abc"),
-        Some(&DepPath::from("abc@1.0.0(peer-c@1.0.0)".to_string())),
     );
 }

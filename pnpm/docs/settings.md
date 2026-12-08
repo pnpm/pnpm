@@ -270,7 +270,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
   * [Version Conflicts](./settings/peer-dependencies.md#version-conflicts)
   * [Conflict Resolution](./settings/peer-dependencies.md#conflict-resolution)
 * [autoInstallPeersFromHighestMatch](./settings/peer-dependencies.md#autoinstallpeersfromhighestmatch)
-* [dedupePeerDependents](./settings/peer-dependencies.md#dedupepeerdependents)
 * [addMissingPeerTypes](./settings/peer-dependencies.md#addmissingpeertypes)
 * [strictPeerDependencies](./settings/peer-dependencies.md#strictpeerdependencies)
 * [resolvePeersFromWorkspaceRoot](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot)

@@ -142,7 +142,6 @@ fn build_dependencies_overlay(
         // would fail with `ERR_PNPM_NO_LOCKFILE`.
         lockfile: (fetch_shaped || !options.enable_modules_dir.unwrap_or(true)).then_some(true),
         prefer_frozen_lockfile: options.prefer_frozen_lockfile,
-        dedupe_peer_dependents: options.dedupe_peer_dependents,
         add_missing_peer_types: options.add_missing_peer_types,
         dedupe_direct_deps: options.dedupe_direct_deps,
         dedupe_injected_deps: options.dedupe_injected_deps,

@@ -128,7 +128,6 @@ pub struct ConfigOverlay {
     pub prefer_frozen_lockfile: Option<bool>,
     /// `lockfile.format`: the format the wanted lockfile is written in.
     pub lockfile_format: Option<pnpm_lockfile::LockfileFormat>,
-    pub dedupe_peer_dependents: Option<bool>,
     pub add_missing_peer_types: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub dedupe_injected_deps: Option<bool>,

@@ -174,7 +174,7 @@ fn write_local_tarball_lockfile(
     fs::write(
         workspace_root.join(Lockfile::FILE_NAME),
         format!(
-            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    {dependency_group}:\n      tar:\n        specifier: file:./vendor/tar.tgz\n        version: file:vendor/tar.tgz\npackages:\n  tar@file:vendor/tar.tgz:\n    resolution: {{integrity: {integrity}, tarball: file:vendor/tar.tgz}}\nsnapshots:\n  tar@file:vendor/tar.tgz: {{}}\n",
+            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    {dependency_group}:\n      tar:\n        specifier: file:./vendor/tar.tgz\n        version: file:vendor/tar.tgz\npackages:\n  tar@file:vendor/tar.tgz:\n    resolution: {{integrity: {integrity}, tarball: file:vendor/tar.tgz}}\nsnapshots:\n  tar@file:vendor/tar.tgz: {{}}\n",
         ),
     )
     .expect("write local tarball lockfile");
@@ -199,7 +199,7 @@ fn write_bare_tarball_lockfile(
     fs::write(
         workspace_root.join(Lockfile::FILE_NAME),
         format!(
-            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      tar:\n        specifier: dependency.tgz\n        version: file:dependency.tgz\npackages:\n  tar@file:dependency.tgz:\n    resolution: {{integrity: {integrity}, tarball: file:dependency.tgz}}\nsnapshots:\n  tar@file:dependency.tgz: {{}}\n",
+            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      tar:\n        specifier: dependency.tgz\n        version: file:dependency.tgz\npackages:\n  tar@file:dependency.tgz:\n    resolution: {{integrity: {integrity}, tarball: file:dependency.tgz}}\nsnapshots:\n  tar@file:dependency.tgz: {{}}\n",
         ),
     )
     .expect("write bare tarball lockfile");
@@ -224,7 +224,7 @@ fn write_registry_lockfile(
     fs::write(
         workspace_root.join(Lockfile::FILE_NAME),
         format!(
-            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      tar:\n        specifier: {specifier}\n        version: 1.0.0\npackages:\n  tar@1.0.0:\n    resolution: {{integrity: {integrity}}}\nsnapshots:\n  tar@1.0.0: {{}}\n",
+            "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    dependencies:\n      tar:\n        specifier: {specifier}\n        version: 1.0.0\npackages:\n  tar@1.0.0:\n    resolution: {{integrity: {integrity}}}\nsnapshots:\n  tar@1.0.0: {{}}\n",
         ),
     )
     .expect("write registry lockfile");
@@ -470,7 +470,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
@@ -777,7 +776,7 @@ fn setup_filtered_install_workspace()
         r#"{"name":"a","version":"1.0.0","dependencies":{"foo":"^1.0.0"}}"#,
     )
     .unwrap();
-    let lockfile = "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n\n  .: {}\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\npackages:\n\n  foo@1.0.0:\n    resolution: {integrity: sha512-aaa}\n\nsnapshots:\n\n  foo@1.0.0: {}\n";
+    let lockfile = "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n\n  .: {}\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\npackages:\n\n  foo@1.0.0:\n    resolution: {integrity: sha512-aaa}\n\nsnapshots:\n\n  foo@1.0.0: {}\n";
     fs::write(workspace_root.join(Lockfile::FILE_NAME), lockfile).unwrap();
 
     let mut config = Config::new();
@@ -929,7 +928,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
@@ -973,7 +971,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
@@ -1092,7 +1089,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
@@ -1167,7 +1163,7 @@ fn setup_stale_unselected_importer_workspace(
     }
     fs::write(workspace_root.join(Lockfile::FILE_NAME), STALE_IMPORTER_WANTED_LOCKFILE).unwrap();
     let current_lockfile = format!(
-        "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n\n  .: {{}}\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/b:\n{b_current_importer}\npackages:\n\n  bar@1.0.0:\n    resolution: {{integrity: sha512-bbb}}\n\n  foo@1.0.0:\n    resolution: {{integrity: sha512-aaa}}\n\nsnapshots:\n\n  bar@1.0.0: {{}}\n\n  foo@1.0.0: {{}}\n",
+        "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\n\nimporters:\n\n  .: {{}}\n\n  packages/a:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/b:\n{b_current_importer}\npackages:\n\n  bar@1.0.0:\n    resolution: {{integrity: sha512-bbb}}\n\n  foo@1.0.0:\n    resolution: {{integrity: sha512-aaa}}\n\nsnapshots:\n\n  bar@1.0.0: {{}}\n\n  foo@1.0.0: {{}}\n",
     );
 
     let mut config = Config::new();
@@ -1376,7 +1372,7 @@ fn linked_sibling_decision_for_spec(
     fs::write(
         workspace_root.join(Lockfile::FILE_NAME),
         format!(
-            "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: {exclude_links_from_lockfile}\n  linkWorkspacePackages: {link_wp}\n\nimporters:\n\n{root_importer}\n\n  pkg-a: {{}}\n",
+            "lockfileVersion: '9.0'\n\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: {exclude_links_from_lockfile}\n  linkWorkspacePackages: {link_wp}\n\nimporters:\n\n{root_importer}\n\n  pkg-a: {{}}\n",
         ),
     )
     .unwrap();

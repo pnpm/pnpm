@@ -172,7 +172,6 @@ export interface InstallOptions extends SharedEngineOptions {
    */
   allowUnusedPatches?: boolean
   peersSuffixMaxLength?: number
-  dedupePeerDependents?: boolean
   /**
    * Add the `@types` package of every peer dependency as an optional peer,
    * unless the package already declares it (the `addMissingPeerTypes`

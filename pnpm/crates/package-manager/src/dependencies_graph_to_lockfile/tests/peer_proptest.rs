@@ -71,7 +71,6 @@ fn importer_opts(id: &str, settings: Settings) -> ResolveImporterOptions {
             auto_install_peers: settings.auto_install_peers,
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
-            dedupe_peer_dependents: true,
         },
         links: pnpm_resolving_deps_resolver::PeerLinkOptions {
             exclude_links_from_lockfile: false,
@@ -104,7 +103,6 @@ fn workspace_opts(settings: Settings, reuse: Reuse<'_>) -> WorkspaceResolveOptio
         allowed_deprecated_versions: BTreeMap::new(),
         peers: pnpm_resolving_deps_resolver::WorkspacePeerResolutionOptions {
             dedupe_injected_deps: false,
-            dedupe_peer_dependents: true,
             resolve_peers_from_workspace_root: false,
             exclude_links_from_lockfile: false,
             lockfile_dir: std::path::PathBuf::from("/repo"),

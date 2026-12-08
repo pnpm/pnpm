@@ -185,7 +185,6 @@ fn create_config(
         inject_workspace_packages: false,
         prefer_workspace_packages: false,
         external_dependencies: Default::default(),
-        dedupe_peer_dependents: false,
         auto_dedupe: false,
         dedupe_direct_deps: true,
         dedupe_injected_deps: false,

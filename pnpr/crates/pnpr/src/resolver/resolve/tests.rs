@@ -424,7 +424,6 @@ settings:
   excludeLinksFromLockfile: false
   autoDedupe: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   linkWorkspacePackages: false
 projects:
   .: {}

@@ -38,14 +38,13 @@ fn assert_importer_peer_bindings(lockfile: &Lockfile, label: &str) {
 fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
     let bundle = read_v11_bundle_path();
     let mut fresh_by_settings = std::collections::HashMap::new();
-    for (bundle, format, dedupe, suffix_length) in bundle
+    for (bundle, format, suffix_length) in bundle
         .as_deref()
         .map(|bundle| (Some(bundle), "v9"))
         .into_iter()
         .chain([(None, "v13")])
-        .flat_map(|(bundle, format)| [false, true].map(move |dedupe| (bundle, format, dedupe)))
-        .flat_map(|(bundle, format, dedupe)| {
-            [1, 1000].map(move |suffix_length| (bundle, format, dedupe, suffix_length))
+        .flat_map(|(bundle, format)| {
+            [1, 1000].map(move |suffix_length| (bundle, format, suffix_length))
         })
     {
         let registry_dir = tempfile::tempdir().unwrap();
@@ -67,9 +66,12 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         append_v11_compat_workspace_yaml(
             &fixture,
             &format!(
-                "autoInstallPeers: false\ndedupePeerDependents: {dedupe}\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
+                "autoInstallPeers: false\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
             ),
         );
+        if bundle.is_some() {
+            fixture.append_workspace_yaml("dedupePeerDependents: false\n");
+        }
 
         fixture.write_root_manifest(
             "root",
@@ -88,16 +90,14 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
         );
         install_lockfile(&fixture, bundle);
         let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        let label = format!("{bundle:?} {format} {dedupe} {suffix_length}");
+        let label = format!("{bundle:?} {format} {suffix_length}");
         assert_importer_peer_bindings(&lockfile, &label);
         install_lockfile(&fixture, bundle);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_eq!(lockfile, reused, "{label}");
         let normalized = normalize_for_v11_comparison(lockfile, &fixture);
-        if let Some(previous) =
-            fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
-        {
-            assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
+        if let Some(previous) = fresh_by_settings.insert(suffix_length, normalized.clone()) {
+            assert_eq!(previous, normalized, "fresh parity, {suffix_length}");
         }
     }
 }
