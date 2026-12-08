@@ -1,6 +1,7 @@
 use super::{
     Arc,
     DashMap,
+    DashSet,
     Package,
     Semaphore,
     Timestamp,
@@ -110,6 +111,12 @@ pub struct PackumentFetchState {
     /// The release records the install read, by URL (see
     /// [`super::release_records`]).
     pub(super) release_records: super::release_records::ReleaseRecords,
+    /// The cache keys whose packument this install fetched or revalidated
+    /// from the registry, so the registry answered the caller's access
+    /// policy for them this install. Install-scoped on purpose: a
+    /// [`PackageMetaCache`] may be shared across installs, and a cached
+    /// registry source from an earlier install must not count.
+    pub(super) registry_verified: DashSet<String>,
 }
 
 impl PackumentFetchState {
@@ -125,6 +132,18 @@ impl PackumentFetchState {
 
     pub(super) fn mark_release_age_upgrade_checked(&self, cache_key: String, meta: &Arc<Package>) {
         self.release_age_upgrade_checked.insert(cache_key, Arc::clone(meta));
+    }
+
+    /// Record that the packument under `cache_key` was fetched or
+    /// revalidated from the registry this install.
+    pub(super) fn mark_registry_verified(&self, cache_key: String) {
+        self.registry_verified.insert(cache_key);
+    }
+
+    /// Whether the packument under `cache_key` was fetched or revalidated
+    /// from the registry during this install.
+    pub(super) fn registry_verified_this_install(&self, cache_key: &str) -> bool {
+        self.registry_verified.contains(cache_key)
     }
 }
 

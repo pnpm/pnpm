@@ -69,6 +69,8 @@ pub(crate) use mirror_persistence::{
     warn_missing_time_once,
 };
 pub(crate) use release_records::{
+    AccessCheck,
+    RecordDiskAccess,
     ReleaseRecordError,
     ReleaseRecordRequest,
 };
@@ -134,7 +136,10 @@ use crate::{
         pick_version_by_version_range,
     },
 };
-use dashmap::DashMap;
+use dashmap::{
+    DashMap,
+    DashSet,
+};
 use derive_more::{
     Display,
     Error,
@@ -200,12 +205,32 @@ pub async fn pick_package<Cache: PackageMetaCache>(
                 opts.registry,
                 version,
                 spec.revision.as_ref(),
+                || access_check(ctx, spec, opts),
             )
             .await?,
         ),
         None => None,
     };
     Ok(PickPackageResult { picked_package, ..result })
+}
+
+/// Whether this install has checked the caller's read access with the
+/// registry: the package document was fetched (or revalidated) from it this
+/// install. A mirror fast path answers the pick with no request, and then a
+/// persisted caller-gated release record must not be reused without one.
+/// Tracked in the install-scoped fetch locker, not the metadata cache, which
+/// may be shared across installs.
+fn access_check<Cache: PackageMetaCache>(
+    ctx: &PickPackageContext<'_, Cache>,
+    spec: &RegistryPackageSpec,
+    opts: &PickPackageOptions<'_>,
+) -> release_records::AccessCheck {
+    let (_, cache_key) = PickState::route_scope_and_key(ctx, spec, opts);
+    if ctx.metadata.fetch_locker.registry_verified_this_install(&cache_key) {
+        release_records::AccessCheck::RegistryThisInstall
+    } else {
+        release_records::AccessCheck::NotThisInstall
+    }
 }
 
 /// Whether `registry` is declared `serverType: pnpr`, so its abbreviated

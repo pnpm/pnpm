@@ -24,6 +24,8 @@ use super::{
     to_registry_url,
 };
 use crate::pick_package::{
+    AccessCheck,
+    RecordDiskAccess,
     ReleaseRecordError,
     ReleaseRecordRequest,
 };
@@ -172,8 +174,14 @@ impl NpmResolutionVerifier {
         (name, version, revision): (&str, &str, u64),
     ) -> Result<Option<ssri::Integrity>, String> {
         let fetch = ReleaseRecordRequest {
-            cache_dir: self.metadata.cache_dir.as_deref(),
-            forbids_registry: self.metadata.offline,
+            disk: RecordDiskAccess {
+                cache_dir: self.metadata.cache_dir.as_deref(),
+                forbids_registry: self.metadata.offline,
+                // Verification has no package document this install, so a
+                // persisted gated record is reused only offline; online it is
+                // re-fetched and the registry's access check answers.
+                access: AccessCheck::NotThisInstall,
+            },
             http: crate::MetadataHttpClient {
                 http_client: &self.metadata.http_client,
                 auth_headers: &self.metadata.auth_headers,

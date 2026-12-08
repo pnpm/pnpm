@@ -36,6 +36,7 @@ use crate::{
     RegistryRevisionSelector,
     mirror::{
         RELEASE_RECORDS_DIR,
+        RecordKind,
         release_record_path,
         save_meta,
         scoped_meta_dir,
@@ -51,16 +52,66 @@ const RELEASE_RECORD_BODY_LIMIT: usize = 8 * 1024 * 1024;
 /// The in-flight and fetched records of one install, keyed by URL.
 pub(super) type ReleaseRecords = dashmap::DashMap<String, Arc<OnceCell<Arc<PackageVersion>>>>;
 
-/// One release record to read, from disk or from the registry.
-pub(crate) struct ReleaseRecordRequest<'ctx> {
+/// Whether the current install has verified the caller's read access with
+/// the registry for the package whose record is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AccessCheck {
+    /// The package document was fetched or revalidated from the registry
+    /// this install, so the registry answered the access policy.
+    RegistryThisInstall,
+    /// No registry request for the package this install (a mirror fast
+    /// path answered), so a persisted caller-gated record must not be
+    /// reused from disk.
+    NotThisInstall,
+}
+
+/// Where a record may be read from before the registry, and under what
+/// access conditions.
+pub(crate) struct RecordDiskAccess<'ctx> {
     pub cache_dir: Option<&'ctx std::path::Path>,
     pub forbids_registry: bool,
+    /// The access-check contract for reusing a persisted caller-gated
+    /// record: reused only on [`AccessCheck::RegistryThisInstall`] (or
+    /// offline), so a revoked caller gets the registry's refusal instead
+    /// of the saved copy.
+    pub access: AccessCheck,
+}
+
+/// One release record to read, from disk or from the registry.
+pub(crate) struct ReleaseRecordRequest<'ctx> {
+    pub disk: RecordDiskAccess<'ctx>,
     pub http: crate::MetadataHttpClient<'ctx>,
     pub registry: &'ctx str,
     pub url: &'ctx str,
     pub name: &'ctx str,
     pub version: &'ctx str,
     pub revision: u64,
+}
+
+/// What a record's response allows for on-disk persistence: `immutable`
+/// means it never changes at its address, and `private`/`no-store` means
+/// the response was scoped to one caller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordPersistence {
+    /// `immutable`, publicly readable: kept in the shared records dir.
+    Shared,
+    /// `immutable` and caller-gated: kept in the caller-scoped namespace,
+    /// marked as gated.
+    Gated,
+    /// No `immutable`: the record may still gain archive facts, never kept.
+    Ephemeral,
+}
+
+impl RecordPersistence {
+    /// The on-disk kind a record may be kept as, or `None` when the
+    /// response did not mark it `immutable`.
+    fn on_disk(self) -> Option<RecordKind> {
+        match self {
+            Self::Shared => Some(RecordKind::Shared),
+            Self::Gated => Some(RecordKind::Gated),
+            Self::Ephemeral => None,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -79,37 +130,57 @@ impl ReleaseRecordError {
 
 impl ReleaseRecordRequest<'_> {
     pub(crate) async fn run(&self) -> Result<Arc<PackageVersion>, ReleaseRecordError> {
-        let path = self.disk_path();
-        let cached = match path.as_deref() {
-            Some(path) => tokio::fs::read(path).await.ok(),
-            None => None,
-        };
-        if let Some(record) = cached.and_then(|body| self.parse(&body).ok()) {
+        // A publicly served record never varies by caller, so its disk copy
+        // is always reusable.
+        if let Some(record) = self.cached_record(RecordKind::Shared).await {
             return Ok(record);
         }
-        if self.forbids_registry {
+        // A caller-gated record is reused from disk only when this install
+        // has checked read access with the registry, or when offline leaves
+        // no check possible. Otherwise it is fetched again, so the access
+        // policy answers on this request.
+        let access_checked = match self.disk.access {
+            AccessCheck::RegistryThisInstall => true,
+            AccessCheck::NotThisInstall => false,
+        };
+        if (self.disk.forbids_registry || access_checked)
+            && let Some(record) = self.cached_record(RecordKind::Gated).await
+        {
+            return Ok(record);
+        }
+        if self.disk.forbids_registry {
             return Err(ReleaseRecordError::Other(
                 "it is not in the metadata cache, and the registry may not be reached".into(),
             ));
         }
-        let (body, lasting) = self.download().await?;
+        let (body, persistence) = self.download().await?;
         let record = self.parse(&body).map_err(ReleaseRecordError::Other)?;
-        if let Some(path) = path.filter(|_| lasting) {
+        if let Some(kind) = persistence.on_disk()
+            && let Some(path) = self.disk_path(kind)
+        {
             // A record that fails to persist is fetched again next time.
             let _ = save_meta(&path, &body);
         }
         Ok(record)
     }
 
-    /// Where the record is cached, in the same metadata scope as its
-    /// package document, so a caller-gated record stays with its caller.
-    fn disk_path(&self) -> Option<PathBuf> {
-        let cache_dir = self.cache_dir?;
+    /// The record cached on disk for `kind`, when it parses.
+    async fn cached_record(&self, kind: RecordKind) -> Option<Arc<PackageVersion>> {
+        let path = self.disk_path(kind)?;
+        let body = tokio::fs::read(path).await.ok()?;
+        self.parse(&body).ok()
+    }
+
+    /// Where the record of `kind` is cached, in the same metadata scope as
+    /// its package document, so a caller-gated record stays with its
+    /// caller.
+    fn disk_path(&self, kind: RecordKind) -> Option<PathBuf> {
+        let cache_dir = self.disk.cache_dir?;
         let auth_headers = self.http.auth_headers;
         let scope = auth_headers.metadata_scope(self.url, Some(self.name));
         let meta_dir = scoped_meta_dir(&scope, RELEASE_RECORDS_DIR);
         let address = (self.version, self.revision);
-        release_record_path(cache_dir, &meta_dir, self.registry, self.name, address).ok()
+        release_record_path(cache_dir, &meta_dir, self.registry, self.name, address, kind).ok()
     }
 
     async fn retry_local_response(
@@ -139,12 +210,12 @@ impl ReleaseRecordRequest<'_> {
         .await
     }
 
-    /// The record's body, and whether it may be kept on disk with no
-    /// expiry: pnpr serves a record `immutable` once it has derived every
-    /// fact about the archive. A caller-gated package's records are
-    /// `private, no-store`, so they are read once per install and never
-    /// kept.
-    async fn download(&self) -> Result<(Vec<u8>, bool), ReleaseRecordError> {
+    /// The record's body and its response's persistence contract: pnpr
+    /// marks a record `immutable` once it has derived every fact about the
+    /// archive, and `private, no-store` when the package is caller-gated.
+    /// Whether a kept gated copy may be reused is [`RecordDiskAccess::access`]'s
+    /// contract, decided in [`Self::run`].
+    async fn download(&self) -> Result<(Vec<u8>, RecordPersistence), ReleaseRecordError> {
         let local =
             self.http.auth_headers.fetch_local(self.url, Some(self.name), header::HeaderMap::new());
         if let Some(response) = local {
@@ -204,7 +275,7 @@ impl ReleaseRecordRequest<'_> {
 
 async fn read_release_record_response(
     response: reqwest::Response,
-) -> Result<(Vec<u8>, bool), ReleaseRecordError> {
+) -> Result<(Vec<u8>, RecordPersistence), ReleaseRecordError> {
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         let error = response.error_for_status().expect_err("404 is an error status");
         return Err(ReleaseRecordError::NotFound(error.to_string()));
@@ -213,7 +284,7 @@ async fn read_release_record_response(
         .error_for_status()
         .map_err(|error| error.to_string())
         .map_err(ReleaseRecordError::Other)?;
-    let lasting = is_immutable_cache_control(response.headers());
+    let persistence = record_persistence(response.headers());
     let body = read_limited_body(response, RELEASE_RECORD_BODY_LIMIT).await
         .map_err(|error| error.to_string())
         .map_err(ReleaseRecordError::Other)?;
@@ -222,20 +293,33 @@ async fn read_release_record_response(
             "it is larger than {RELEASE_RECORD_BODY_LIMIT} bytes",
         )));
     }
-    Ok((body.bytes, lasting))
+    Ok((body.bytes, persistence))
 }
 
-fn is_immutable_cache_control(headers: &header::HeaderMap) -> bool {
-    headers
-        .get(header::CACHE_CONTROL)
-        .map(reqwest::header::HeaderValue::to_str)
-        .and_then(Result::ok)
-        .is_some_and(|value| {
-            value
-                .split(',')
-                .map(str::trim)
-                .any(|directive| directive == "immutable")
-        })
+/// A record's persistence from every `Cache-Control` line, with directive
+/// names compared case-insensitively: `immutable` when the record never
+/// changes at its address, combined with `private`/`no-store` when the
+/// response was scoped to one caller.
+fn record_persistence(headers: &header::HeaderMap) -> RecordPersistence {
+    let mut immutable = false;
+    let mut gated = false;
+    let directives = headers
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .map(header::HeaderValue::to_str)
+        .filter_map(Result::ok)
+        .flat_map(|value| value.split(','))
+        .map(str::trim);
+    for directive in directives {
+        immutable |= directive.eq_ignore_ascii_case("immutable");
+        gated |=
+            directive.eq_ignore_ascii_case("no-store") || directive.eq_ignore_ascii_case("private");
+    }
+    match (immutable, gated) {
+        (true, true) => RecordPersistence::Gated,
+        (true, false) => RecordPersistence::Shared,
+        (false, _) => RecordPersistence::Ephemeral,
+    }
 }
 
 /// The picked `version`, read from the release record it needs: the
@@ -248,6 +332,7 @@ pub(super) async fn with_release_record<Cache: PackageMetaCache>(
     registry: &str,
     version: Arc<PackageVersion>,
     requested: Option<&RegistryRevisionSelector>,
+    access: impl FnOnce() -> AccessCheck,
 ) -> Result<Arc<PackageVersion>, PickPackageError> {
     if !serves_pnpr_format(ctx, registry) {
         return Ok(version);
@@ -255,7 +340,7 @@ pub(super) async fn with_release_record<Cache: PackageMetaCache>(
     let Some(revision) = record_revision(&version, registry, requested)? else {
         return Ok(version);
     };
-    let record = release_record(ctx, registry, &version, revision).await?;
+    let record = release_record(ctx, registry, &version, revision, access()).await?;
     let mut picked = PackageVersion::clone(&record);
     picked.deprecated.clone_from(&version.deprecated);
     picked.npm_user.clone_from(&version.npm_user);
@@ -328,6 +413,7 @@ async fn release_record<Cache: PackageMetaCache>(
     registry: &str,
     version: &PackageVersion,
     revision: u64,
+    access: AccessCheck,
 ) -> Result<Arc<PackageVersion>, PickPackageError> {
     let version_str = version.version.to_string();
     let url = format!("{}/{version_str}+r{revision}", to_registry_url(registry, &version.name));
@@ -338,8 +424,11 @@ async fn release_record<Cache: PackageMetaCache>(
             .value(),
     );
     let fetch = ReleaseRecordRequest {
-        cache_dir: ctx.metadata.cache_dir,
-        forbids_registry: ctx.cache_policy.network.forbids_registry(),
+        disk: RecordDiskAccess {
+            cache_dir: ctx.metadata.cache_dir,
+            forbids_registry: ctx.cache_policy.network.forbids_registry(),
+            access,
+        },
         http: ctx.metadata.http,
         registry,
         url: &url,
