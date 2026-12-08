@@ -6,7 +6,10 @@
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
 use pretty_assertions::assert_eq;
 use std::{
     fs,
@@ -272,6 +275,7 @@ fn frozen_install_accepts_an_equivalent_spelling_of_a_local_override_path() {
         let frozen = Command::cargo_bin("pnpm")
             .expect("find the pnpm binary")
             .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
             .with_args(["install", "--offline", "--frozen-lockfile"])
             .output()
             .expect("run install");
