@@ -26,6 +26,7 @@ use super::{
     PathBuf,
     Reporter,
     WorkspaceState,
+    forget_workspace_state,
     modules_layout_consistent_with,
     tree_may_move,
 };
@@ -45,6 +46,8 @@ pub(super) struct PrepareModulesStateInputs<'a, 'install> {
     pub(crate) write: crate::install::state_options::LockfileWritePolicy,
     pub(super) resolve_only: bool,
     pub(super) installs_only: bool,
+    /// Whether the install writes `.pnpm-workspace-state-v1.json`.
+    pub(super) records_workspace_state: bool,
 }
 
 pub(super) struct PreparedModulesState<'install> {
@@ -86,9 +89,11 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
         inputs.tree.config,
     )?;
     let drifted = modules_layout_drifted(modules_manifest, &inputs);
-    let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
-
     let recorded_state = load_recorded_workspace_state(&inputs);
+    if !inputs.resolve_only && inputs.records_workspace_state {
+        forget_workspace_state(inputs.tree.workspace_root, inputs.tree.config)?;
+    }
+    let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
     let recorded = recorded_workspace(
         recorded_state.as_ref(),
         modules_manifest.is_some() || inputs.lockfiles.current.is_some(),

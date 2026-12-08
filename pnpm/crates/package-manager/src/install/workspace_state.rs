@@ -26,6 +26,7 @@ use super::{
     Catalogs,
     Clock,
     Config,
+    InstallError,
     NodeLinker,
     PackageManifest,
     Path,
@@ -148,43 +149,53 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
 
 /// Remove the current lockfile and `.pnpm-workspace-state-v1.json`, which
 /// vouch for a tree an install has replaced without recording it. The next
-/// install then relinks.
+/// install then relinks. A lost removal warns, as
+/// [`update_workspace_state_or_warn`] does for a lost write, and names the
+/// file to delete.
 pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
     workspace_root: &Path,
     config: &Config,
 ) {
-    remove_or_warn::<Reporter>(&config.install_state_dir.join(
-        pnpm_lockfile::Lockfile::CURRENT_FILE_NAME,
-    ));
-    forget_workspace_state::<Reporter>(workspace_root, config);
+    let paths = [
+        config.install_state_dir.join(pnpm_lockfile::Lockfile::CURRENT_FILE_NAME),
+        workspace_state_path(workspace_root, config),
+    ];
+    for path in paths {
+        if let Err(error) = remove_if_present(&path) {
+            pnpm_reporter::emit_global_warning::<Reporter>(&format!(
+                "Failed to remove {}, delete it before the next install: {error}",
+                path.display(),
+            ));
+        }
+    }
 }
 
 /// Remove `.pnpm-workspace-state-v1.json` before an install changes
 /// `node_modules`. An install that stops before it writes the state again
 /// leaves none behind, so the next install links the whole tree instead of
 /// reporting it up to date.
-pub(crate) fn forget_workspace_state<Reporter: self::Reporter>(
+pub(crate) fn forget_workspace_state(
     workspace_root: &Path,
     config: &Config,
-) {
-    remove_or_warn::<Reporter>(
-        &config
-            .workspace_state_modules_dir(workspace_root)
-            .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME),
-    );
+) -> Result<(), InstallError> {
+    let path = workspace_state_path(workspace_root, config);
+    match remove_if_present(&path) {
+        // Readers load only a file, so anything else in its place vouches for nothing.
+        Err(_) if !path.is_file() => Ok(()),
+        result => result.map_err(|error| InstallError::RemoveWorkspaceState { path, error }),
+    }
 }
 
-/// A lost removal warns, as [`update_workspace_state_or_warn`] does for a
-/// lost write, and names the file to delete.
-fn remove_or_warn<Reporter: self::Reporter>(path: &Path) {
+fn workspace_state_path(workspace_root: &Path, config: &Config) -> PathBuf {
+    config
+        .workspace_state_modules_dir(workspace_root)
+        .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME)
+}
+
+fn remove_if_present(path: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            pnpm_reporter::emit_global_warning::<Reporter>(&format!(
-                "Failed to remove {}, delete it before the next install: {error}",
-                path.display(),
-            ));
-        }
-        _ => {}
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

@@ -219,6 +219,7 @@ pub(super) async fn prepare_dispatched_modules<'install, Reporter: self::Reporte
         resolve_only: mode.resolve_only,
 
         installs_only: install.execution.installs_only,
+        records_workspace_state: options.save.workspace_state,
     })
     .await?;
     let script_options = (options.selection.as_ref(), options.rebuild.as_ref());
