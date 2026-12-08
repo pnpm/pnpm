@@ -41,7 +41,7 @@ pnpm caches a dependency build that changes no files in its package. Other insta
 
 A project gets a peer dependency only from its own dependencies, or from the workspace root's dependencies with [`resolvePeersFromWorkspaceRoot`](./settings/peer-dependencies.md#resolvepeersfromworkspaceroot). Another workspace project no longer supplies one. pnpm 13 no longer has the `projectScopedOptionalPeers` setting. Delete it from `pnpm-workspace.yaml`.
 
-With [`autoInstallPeers: false`](./settings/peer-dependencies.md#autoinstallpeers), a required peer that another project supplied in pnpm 12 is now reported as missing. Add it to the project's dependencies, or to the workspace root's. With the default `autoInstallPeers: true`, pnpm installs it for the project.
+With [`autoInstallPeers: false`](./settings/peer-dependencies.md#autoinstallpeers), a required peer that another project supplied in pnpm 12 is now reported as missing. Add it to the project's dependencies, or to the workspace root's. With the default `autoInstallPeers: true`, pnpm installs it for the project, unless the project's dependencies require conflicting versions of it. Resolve such a conflict as described in [Version conflicts](./settings/peer-dependencies.md#version-conflicts).
 
 A lockfile from pnpm 12 keeps peers that another project supplied until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
 
