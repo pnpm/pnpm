@@ -101,13 +101,12 @@ proptest! {
     }
 }
 
-/// The first and last seconds of the range the model admits, and the
-/// second before it.
 #[test]
 fn parse_http_date_matches_model_at_the_edges() {
-    let edges =
-        [(1970, 1, 1, (0, 0, 0)), (9999, 12, 31, (23, 59, 59)), (1969, 12, 31, (23, 59, 59))];
-    for (year, month, day, time_of_day) in edges {
+    let first_second = (1970, 1, 1, (0, 0, 0));
+    let last_second = (9999, 12, 31, (23, 59, 59));
+    let second_before_first = (1969, 12, 31, (23, 59, 59));
+    for (year, month, day, time_of_day) in [first_second, last_second, second_before_first] {
         for text in http_date_texts(year, month, day, time_of_day) {
             if let Ok(time) = httpdate::parse_http_date(&text) {
                 let nanos = system_time_nanos(time);
