@@ -22,6 +22,7 @@ use super::{
 };
 use crate::{
     BundledDependencies,
+    CrateResolution,
     DirectoryResolution,
     LockfileResolution,
     PackageMetadata,
@@ -65,9 +66,9 @@ mod peers;
 pub struct NextPackage {
     /// The resolution without its integrity, and absent where it follows
     /// from the entry: a registry package without a revision, the common
-    /// case, whose resolution is the integrity alone, and a directory
-    /// package, whose directory is the `<path>` of its `name@file:<path>`
-    /// key.
+    /// case, and a crate tool, whose resolutions are the integrity alone,
+    /// and a directory package, whose directory is the `<path>` of its
+    /// `name@file:<path>` key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<LockfileResolution>,
     /// The integrity of the package's tarball, whatever its resolution:
@@ -296,6 +297,9 @@ impl NextPackage {
         peer_dependencies_meta: Option<HashMap<String, crate::PeerDependencyMeta>>,
     ) -> Result<PackageMetadata, NextFormatError> {
         let resolution = match (self.resolution, self.integrity) {
+            (None, Some(integrity)) if key.suffix.prefix() == crate::Prefix::Crate => {
+                LockfileResolution::Crate(CrateResolution { integrity })
+            }
             (None, Some(integrity)) => {
                 LockfileResolution::Registry(RegistryResolution { integrity, revision: None })
             }
@@ -346,6 +350,11 @@ fn split_resolution<'a>(
 ) -> (Option<std::borrow::Cow<'a, LockfileResolution>>, Option<&'a Integrity>) {
     match resolution {
         LockfileResolution::Registry(RegistryResolution { integrity, revision: None }) => {
+            (None, Some(integrity))
+        }
+        LockfileResolution::Crate(CrateResolution { integrity })
+            if key.suffix.prefix() == crate::Prefix::Crate =>
+        {
             (None, Some(integrity))
         }
         LockfileResolution::Directory(DirectoryResolution { directory })

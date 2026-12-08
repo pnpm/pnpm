@@ -1966,3 +1966,35 @@ fn tool_keys_read_as_runtime_keys_in_both_formats() {
     }
     assert_eq!(parse(&next_tool_text), as_next(lockfile));
 }
+
+/// A crate tool's entry records its integrity alone: the `crate:` key says
+/// what the integrity is of.
+#[test]
+fn crate_tool_entry_is_its_integrity_alone() {
+    let lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        ""
+        "importers:"
+        ""
+        "  .:"
+        "    devDependencies:"
+        "      fake-tool:"
+        "        specifier: crate:fake-tool@1"
+        "        version: crate:1.0.0"
+        ""
+        "packages:"
+        ""
+        "  fake-tool@crate:1.0.0:"
+        "    resolution: {integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: crate}"
+        "    hasBin: true"
+        ""
+        "snapshots:"
+        ""
+        "  fake-tool@crate:1.0.0: {}"
+    });
+    let (written, restored) = written_and_read(&lockfile);
+    assert!(!written.contains("resolution"), "{written}");
+    assert!(!written.contains(r#""type""#), "{written}");
+    assert!(written.contains("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="), "{written}");
+    assert_eq!(restored.packages, lockfile.packages);
+}
