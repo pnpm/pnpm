@@ -40,6 +40,13 @@ pub struct CliArgs {
     /// filesystem work that wall time is too noisy to show.
     #[clap(long)]
     pub count_syscalls: bool,
+    /// After the timed runs, run every benchmarked install once more,
+    /// untimed, under GNU `time -v` (Linux only), starting from the state a
+    /// timed run starts from. Each target's peak RSS lands in the benchmark
+    /// diagnostics as `peak_rss_bytes`. Record-only: nothing gates on it
+    /// yet, the noise profile of peak RSS needs a baseline first.
+    #[clap(long)]
+    pub measure_memory: bool,
     #[clap(flatten)]
     pub selection: crate::cli_args::BenchmarkSelection,
     #[clap(flatten)]

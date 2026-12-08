@@ -54,6 +54,7 @@ async fn main() {
         args.selection.with_pnpm,
         args.network.registry,
         args.count_syscalls,
+        args.measure_memory,
     );
 
     let build_only = args.build.build_only;
@@ -225,6 +226,7 @@ fn verify_prerequisites(
     with_pnpm: bool,
     registry_mode: RegistryMode,
     count_syscalls: bool,
+    measure_memory: bool,
 ) {
     let has_pacquet_target = targets
         .iter()
@@ -251,6 +253,11 @@ fn verify_prerequisites(
     verify::ensure_program("hyperfine");
     if count_syscalls {
         verify::ensure_program("strace");
+    }
+    // The benchmarks run on Linux, where GNU time lives; on other platforms
+    // `--measure-memory` records nothing rather than failing.
+    if measure_memory && cfg!(target_os = "linux") {
+        verify::ensure_program("time");
     }
     if needs_pacquet_repo {
         verify::ensure_program("cargo");

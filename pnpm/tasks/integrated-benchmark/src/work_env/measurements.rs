@@ -57,6 +57,9 @@ pub(super) struct BenchmarkTargetDiagnostics {
     pub(super) id: String,
     pub(super) hyperfine_mean_seconds: Option<f64>,
     pub(super) hyperfine_min_seconds: Option<f64>,
+    /// Peak RSS of one untimed install, in bytes. Only present when the run
+    /// passed `--measure-memory` on a platform with GNU `time -v`.
+    pub(super) peak_rss_bytes: Option<u64>,
     pub(super) phase_summary: PhaseSummary,
     pub(super) phase_events: Vec<PhaseEvent>,
 }
@@ -269,17 +272,18 @@ pub(super) fn render_diagnostics_markdown(
         );
     }
     out.push_str(
-        "| Target | hyperfine mean | hyperfine min | warm | cold | skipped | CreateVirtualStore mean | link warm mean | link cold mean |\n",
+        "| Target | hyperfine mean | hyperfine min | peak RSS | warm | cold | skipped | CreateVirtualStore mean | link warm mean | link cold mean |\n",
     );
-    out.push_str("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
+    out.push_str("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
     for target in &diagnostics.targets {
         let partition = target.phase_summary.partition.as_ref();
         let _ = writeln!(
             out,
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             target.id,
             format_seconds(target.hyperfine_mean_seconds),
             format_seconds(target.hyperfine_min_seconds),
+            format_bytes(target.peak_rss_bytes),
             format_u64(partition.map(|metric| metric.warm)),
             format_u64(partition.map(|metric| metric.cold)),
             format_u64(partition.map(|metric| metric.skipped)),
@@ -323,4 +327,16 @@ pub(super) fn format_ms(value: Option<f64>) -> String {
 }
 pub(super) fn format_u64(value: Option<u64>) -> String {
     value.map(|value| value.to_string()).unwrap_or_else(|| "-".to_string())
+}
+pub(super) fn format_bytes(value: Option<u64>) -> String {
+    value
+        .map(|bytes| {
+            const MIB: u64 = 1024 * 1024;
+            if bytes >= MIB {
+                format!("{:.1}MiB", bytes as f64 / MIB as f64)
+            } else {
+                format!("{bytes}B")
+            }
+        })
+        .unwrap_or_else(|| "-".to_string())
 }

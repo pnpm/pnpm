@@ -331,6 +331,7 @@ fn peer_heavy_diagnostics(pacquet: (f64, f64), pnpm: (f64, f64)) -> super::Bench
         id: id.to_string(),
         hyperfine_mean_seconds: Some(mean),
         hyperfine_min_seconds: Some(min),
+        peak_rss_bytes: None,
         phase_summary: super::measurements::PhaseSummary::default(),
         phase_events: vec![],
     };
@@ -486,6 +487,7 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
                 id: "pnpr@HEAD".to_string(),
                 hyperfine_mean_seconds: Some(7.5),
                 hyperfine_min_seconds: Some(7.5),
+                peak_rss_bytes: Some(1572864),
                 phase_summary: super::measurements::PhaseSummary {
                     partition: Some(super::measurements::PartitionMetric {
                         warm: 12,
@@ -506,6 +508,8 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
     assert!(markdown.contains("CreateVirtualStore mean"));
     assert!(markdown.contains("1234.0ms"));
     assert!(markdown.contains("| pnpr@HEAD |"));
+    assert!(markdown.contains("peak RSS"));
+    assert!(markdown.contains("1.5MiB"), "markdown = {markdown}");
 }
 
 #[test]
@@ -516,6 +520,7 @@ fn diagnostics_markdown_notes_fresh_install_cold_store_tarball_baseline_shift() 
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),
+                peak_rss_bytes: None,
                 phase_summary: super::measurements::PhaseSummary::default(),
                 phase_events: vec![],
             }],
@@ -537,6 +542,7 @@ fn diagnostics_markdown_omits_baseline_note_after_pnpr_main_is_instrumented() {
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),
+                peak_rss_bytes: None,
                 phase_summary: super::measurements::PhaseSummary {
                     partition: Some(super::measurements::PartitionMetric {
                         warm: 0,

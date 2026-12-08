@@ -66,6 +66,8 @@ use measurements::{
 
 mod diagnostics;
 
+mod memory;
+
 mod mock_home;
 mod pnpr_restart;
 use pnpr_restart::PnprRestartListener;
@@ -433,6 +435,9 @@ impl WorkEnv {
             self.install_for_lockfile_comparison(&cleanup_command);
         }
         self.write_benchmark_diagnostics();
+        if self.options.measure_memory {
+            self.run_peak_rss_measurement(scenario, &cleanup_command, &mut pnpr_servers);
+        }
         // After the diagnostics are written: the traced runs append their
         // events to `BENCHMARK_OUTPUT.ndjson` like the timed runs, and only
         // the timed runs' events may reach the diagnostics.
