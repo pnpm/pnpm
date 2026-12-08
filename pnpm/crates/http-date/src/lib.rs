@@ -1,7 +1,7 @@
 //! Conversions to an HTTP date, the form of the time that `If-Modified-Since`
 //! carries (RFC 9110 §5.6.7).
 //!
-//! [`httpdate`] panics on a time before 1970. Creusot proves, see
+//! [`httpdate`] panics on a time outside 1970 to 9999. Creusot proves, see
 //! `pnpm/VERIFICATION.md`, that no function here panics, and that
 //! [`http_date`] returns `None` exactly for a time before 1970.
 
