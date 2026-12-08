@@ -261,7 +261,6 @@ pub struct WorkspaceSettings {
     /// and stripped from the hoist tree. Empty / missing → no
     /// externals.
     pub external_dependencies: Option<BTreeSet<String>>,
-    pub dedupe_peer_dependents: Option<bool>,
     pub auto_dedupe: Option<bool>,
     pub dedupe_direct_deps: Option<bool>,
     pub prefer_workspace_packages: Option<bool>,

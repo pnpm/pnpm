@@ -69,27 +69,22 @@ fn merged_peer_locators_survive_preferred_registry_versions() {
         for auto_install_peers_from_highest_match in [false, true] {
             let merged = merge_ranges(&[range, range], auto_install_peers_from_highest_match)
                 .expect("identical peer locators merge");
-            for auto_install_peers in [false, true] {
-                let opts = HoistPeersOptions {
-                    auto_install_peers,
-                    all_preferred_versions: &preferred,
-                    workspace_root_deps: &[],
-                    override_bare_specifier: None,
-                    project_dir: Path::new("/workspace"),
-                    resolved_versions: &HashMap::default(),
-                    locked_versions: &HashMap::default(),
-                };
-                let hoisted = hoist_peers(
-                    &opts,
-                    &[("b".to_string(), MissingPeerInfo { range: merged.clone() })],
-                );
-                assert_eq!(
-                    hoisted.get("b").map(String::as_str),
-                    auto_install_peers.then_some(range),
-                    "range={range}, highest_match={auto_install_peers_from_highest_match}, auto_install={auto_install_peers}",
-                );
-                assert_eq!(hoisted.len(), usize::from(auto_install_peers));
-            }
+            let opts = HoistPeersOptions {
+                all_preferred_versions: &preferred,
+                workspace_root_deps: &[],
+                override_bare_specifier: None,
+                project_dir: Path::new("/workspace"),
+                resolved_versions: &HashMap::default(),
+                locked_versions: &HashMap::default(),
+            };
+            let hoisted =
+                hoist_peers(&opts, &[("b".to_string(), MissingPeerInfo { range: merged })]);
+            assert_eq!(
+                hoisted.get("b").map(String::as_str),
+                Some(range),
+                "range={range}, highest_match={auto_install_peers_from_highest_match}",
+            );
+            assert_eq!(hoisted.len(), 1);
         }
     }
 }

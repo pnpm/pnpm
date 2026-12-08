@@ -32,6 +32,7 @@ impl StalenessReason {
         match self {
             StalenessReason::AutoInstallPeersChanged { .. } => Some("settings.autoInstallPeers"),
             StalenessReason::RecordsDedupePeers => Some("settings.dedupePeers"),
+            StalenessReason::RecordsDedupePeerDependents => Some("settings.dedupePeerDependents"),
             StalenessReason::AddMissingPeerTypesChanged { .. } => {
                 Some("settings.addMissingPeerTypes")
             }
@@ -106,6 +107,10 @@ fn check_peer_settings(
 
     if recorded_dedupe_peers(settings) {
         return Err(StalenessReason::RecordsDedupePeers);
+    }
+
+    if recorded_dedupe_peer_dependents(settings) {
+        return Err(StalenessReason::RecordsDedupePeerDependents);
     }
 
     if let Some(settings) = settings
@@ -186,6 +191,12 @@ pub fn exclude_links_from_lockfile_changed(
 #[must_use]
 pub fn recorded_dedupe_peers(recorded: Option<&LockfileSettings>) -> bool {
     recorded.and_then(|settings| settings.dedupe_peers).unwrap_or(false)
+}
+
+/// See [`auto_install_peers_changed`].
+#[must_use]
+pub fn recorded_dedupe_peer_dependents(recorded: Option<&LockfileSettings>) -> bool {
+    recorded.and_then(|settings| settings.resolution.dedupe_peer_dependents).unwrap_or(false)
 }
 
 /// See [`auto_install_peers_changed`].

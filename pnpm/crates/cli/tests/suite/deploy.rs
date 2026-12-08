@@ -179,7 +179,6 @@ fn deployed_project_passes_dependency_verification() {
             "autoDedupe": false,
             "autoInstallPeers": false,
             "dedupeInjectedDeps": false,
-            "dedupePeerDependents": false,
             "excludeLinksFromLockfile": true,
             "ignorePnpmfile": true,
             "injectWorkspacePackages": false,
@@ -200,11 +199,9 @@ fn deployed_project_passes_dependency_verification() {
     drop((root, mock_instance));
 }
 
-/// A deploy from a project that sets none of the deprecated settings writes
-/// none the deployed project would be warned about. It writes
-/// `dedupePeerDependents: false`, which the deprecation report skips.
+/// A deploy writes no setting the deployed project would be warned about.
 #[test]
-fn deployed_project_gets_no_deprecation_warning() {
+fn deployed_project_gets_no_setting_warning() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -236,13 +233,13 @@ fn deployed_project_gets_no_deprecation_warning() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stderr.contains("deprecated"), "unexpected warning:\n{stderr}");
+    assert!(!stderr.contains("pnpm-workspace.yaml"), "unexpected warning:\n{stderr}");
 
     drop((root, mock_instance));
 }
 
-/// The deploy install normalizes `dedupeInjectedDeps`, `dedupePeerDependents`,
-/// `autoDedupe`, and `linkWorkspacePackages`, and writes
+/// The deploy install normalizes `dedupeInjectedDeps`, `autoDedupe`, and
+/// `linkWorkspacePackages`, and writes
 /// `lockfile.includeResolutionSettings` to `pnpm-workspace.yaml` when the
 /// source lockfile records its resolution settings.
 #[test]
@@ -261,7 +258,6 @@ fn deploy_records_its_own_resolution_settings() {
     workspace_manifest.push_str(concat!(
         "autoDedupe: true\n",
         "dedupeInjectedDeps: true\n",
-        "dedupePeerDependents: true\n",
         "linkWorkspacePackages: deep\n",
         "lockfile:\n  includeResolutionSettings: true\n",
     ));
@@ -275,7 +271,6 @@ fn deploy_records_its_own_resolution_settings() {
     let source_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(source_lockfile.contains(r#""autoDedupe": true"#), "{source_lockfile}");
     assert!(source_lockfile.contains(r#""dedupeInjectedDeps": true"#), "{source_lockfile}");
-    assert!(source_lockfile.contains(r#""dedupePeerDependents": true"#), "{source_lockfile}");
     assert!(source_lockfile.contains(r#""linkWorkspacePackages": "deep""#), "{source_lockfile}");
     pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--prod", deploy_dir.to_str().unwrap()])
@@ -285,7 +280,7 @@ fn deploy_records_its_own_resolution_settings() {
     let deployed_lockfile = fs::read_to_string(deploy_dir.join("pnpm-lock.yaml")).unwrap();
     assert!(deployed_lockfile.contains(r#""autoDedupe": false"#), "{deployed_lockfile}");
     assert!(deployed_lockfile.contains(r#""dedupeInjectedDeps": false"#), "{deployed_lockfile}");
-    assert!(deployed_lockfile.contains(r#""dedupePeerDependents": false"#), "{deployed_lockfile}");
+    assert!(!deployed_lockfile.contains("dedupePeerDependents"), "{deployed_lockfile}");
     assert!(deployed_lockfile.contains(r#""linkWorkspacePackages": false"#), "{deployed_lockfile}");
     let deployed_workspace_manifest =
         fs::read_to_string(deploy_dir.join("pnpm-workspace.yaml")).unwrap();

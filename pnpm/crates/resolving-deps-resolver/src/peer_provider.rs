@@ -9,13 +9,9 @@
 //!   that provides a missing peer when it is hoisted to the importer. The
 //!   orchestrator (`resolve_importer`) calls them inside its hoist loop.
 //!
-//! Two decisions that shape a peer suffix are not provider picks, so they
-//! live elsewhere:
-//!
-//! - The cycle cut. A provider that is still being walked is written as
-//!   `name@version` in the suffix (`Walker::build_peer_id`).
-//! - The dedupe survivor. `dedupe_peer_dependents` keeps the largest
-//!   compatible variant of a package. It picks a variant, not a provider.
+//! The cycle cut shapes a peer suffix but is not a provider pick, so it
+//! lives elsewhere: a provider that is still being walked is written as
+//! `name@version` in the suffix (`Walker::build_peer_id`).
 //!
 //! Both pickers go through [`highest_provider_version`]. They differ only
 //! in their tiers and range check:
@@ -88,9 +84,8 @@ pub struct MissingPeerInfo {
 /// target is made relative to.
 pub type DependencyOverrider = dyn Fn(&str, &str, &Path) -> Option<String> + Send + Sync;
 
-/// Options for [`hoist_peers`].
+/// Options for [`hoist_peers`], which runs only under `autoInstallPeers`.
 pub struct HoistPeersOptions<'a> {
-    pub auto_install_peers: bool,
     pub all_preferred_versions: &'a PreferredVersions,
     pub workspace_root_deps: &'a [WorkspaceRootDep],
     pub override_bare_specifier: Option<&'a DependencyOverrider>,
@@ -124,33 +119,24 @@ pub fn hoist_peers(
 /// The specifier one missing required peer hoists to, or `None` when it must
 /// stay missing.
 fn hoisted_specifier(opts: &HoistPeersOptions<'_>, peer_name: &str, range: &str) -> Option<String> {
-    let root_bare_specifier = find_workspace_root_dep(opts.workspace_root_deps, peer_name)
-        .and_then(|dep| dep.normalized_bare_specifier.as_ref());
-    // An override redirects a hoist; it must never create one, or
-    // disabling auto-install-peers would still install a peer nobody
-    // depends on. Only the workspace root's own dependency hoists a
-    // peer that auto-install-peers is not asking for, so that is the
-    // one hoist an override still governs here; the deduplication
-    // below installs nothing new either way.
-    let overrider = (opts.auto_install_peers || root_bare_specifier.is_some())
-        .then_some(opts.override_bare_specifier)
-        .flatten();
-    if let Some(overridden) =
-        overrider.and_then(|overrider| overrider(peer_name, range, opts.project_dir))
-    {
+    if let Some(overridden) = opts.override_bare_specifier.and_then(|overrider| {
+        overrider(peer_name, range, opts.project_dir)
+    }) {
         return (overridden != "-").then_some(overridden);
     }
-    if let Some(spec) = root_bare_specifier {
+    if let Some(spec) = find_workspace_root_dep(opts.workspace_root_deps, peer_name)
+        .and_then(|dep| dep.normalized_bare_specifier.as_ref())
+    {
         return Some(spec.clone());
     }
     let Some(selectors) = opts.all_preferred_versions.get(peer_name) else {
-        return opts.auto_install_peers.then(|| range.to_string());
+        return Some(range.to_string());
     };
     if !is_registry_peer_specifier(range) {
-        return opts.auto_install_peers.then(|| range.to_string());
+        return Some(range.to_string());
     }
     let tiers = [opts.resolved_versions.get(peer_name), opts.locked_versions.get(peer_name)];
-    preferred_version_specifier(opts, selectors, &tiers, range)
+    preferred_version_specifier(selectors, &tiers, range)
 }
 
 /// `false` for a path or a protocol-prefixed locator. `node_semver` parses
@@ -166,7 +152,6 @@ pub(crate) fn is_registry_peer_specifier(range: &str) -> bool {
 /// silently producing a peer graph that mixes incompatible majors. Dist-tags
 /// yield a non-semver value and keep the dedupe-to-highest behavior.
 fn preferred_version_specifier(
-    opts: &HoistPeersOptions<'_>,
     selectors: &VersionSelectors,
     tiers: &[Option<&HashSet<String>>],
     range: &str,
@@ -191,9 +176,8 @@ fn preferred_version_specifier(
             // Preferred versions exist but none satisfies the wanted
             // range. Use the range directly so it resolves from the
             // registry rather than installing a version the peer
-            // explicitly rejects. Without auto-install-peers, hoist
-            // nothing and leave the peer missing.
-            return opts.auto_install_peers.then(|| range.to_string());
+            // explicitly rejects.
+            return Some(range.to_string());
         }
     }
     let mut parts: Vec<&str> = Vec::new();

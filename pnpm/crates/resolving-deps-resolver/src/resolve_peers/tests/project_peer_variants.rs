@@ -84,14 +84,13 @@ fn build_projects(
 fn resolve_projects(
     projects: &[ProjectDependencies<'_>],
     packages: &[PackageShape<'_>],
-    dedupe: bool,
 ) -> WorkspaceResolvePeersResult {
     let (mut tree, importers) = build_projects(projects, packages);
     resolve_with_cache_oracle(
         &mut tree,
         &importers,
         std::path::Path::new("/repo"),
-        WorkspacePeerSettings { dedupe_peer_dependents: dedupe, ..Default::default() },
+        WorkspacePeerSettings::default(),
         ResolvePeersOptions::default(),
     )
 }
@@ -133,26 +132,24 @@ fn project_peer_provider_keeps_its_nested_peer_variant() {
             ),
         );
     }
-    for dedupe in [false, true] {
-        for shift in 0..3 {
-            let mut tree = tree.clone();
-            let mut importers = importers.clone();
-            for importer in &mut importers {
-                importer.direct.rotate_left(shift);
-            }
-            let result = resolve_with_cache_oracle(
-                &mut tree,
-                &importers,
-                std::path::Path::new("/repo"),
-                WorkspacePeerSettings { dedupe_peer_dependents: dedupe, ..Default::default() },
-                ResolvePeersOptions::default(),
-            );
-            let direct = &result.direct_dependencies_by_importer["1"];
-            assert_eq!(
-                result.graph[&direct["consumer"]].edges.children["provider"],
-                direct["provider"],
-            );
+    for shift in 0..3 {
+        let mut tree = tree.clone();
+        let mut importers = importers.clone();
+        for importer in &mut importers {
+            importer.direct.rotate_left(shift);
         }
+        let result = resolve_with_cache_oracle(
+            &mut tree,
+            &importers,
+            std::path::Path::new("/repo"),
+            WorkspacePeerSettings::default(),
+            ResolvePeersOptions::default(),
+        );
+        let direct = &result.direct_dependencies_by_importer["1"];
+        assert_eq!(
+            result.graph[&direct["consumer"]].edges.children["provider"],
+            direct["provider"],
+        );
     }
 }
 
@@ -169,7 +166,6 @@ fn unbound_optional_peer_dedupes_consistently_across_dependency_paths() {
             ("middle", &[], &[("inner", "inner@1.0.0")]),
             ("outer", &[], &[("middle", "middle@1.0.0")]),
         ],
-        true,
     );
     let direct = &result.direct_dependencies_by_importer["0"];
     assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
@@ -188,7 +184,6 @@ fn unbound_optional_peer_dedupes_consistently_with_different_parent_variants() {
             ("middle", &[], &[("inner", "inner@1.0.0")]),
             ("outer", &[], &[("middle", "middle@1.0.0")]),
         ],
-        true,
     );
     let direct = &result.direct_dependencies_by_importer["0"];
     assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
@@ -235,33 +230,31 @@ fn locked_optional_peers_do_not_split_an_unbound_project() {
             );
         }
     }
-    for dedupe in [false, true] {
-        let mut tree = tree.clone();
-        let result = resolve_with_cache_oracle(
-            &mut tree,
-            &importers,
-            std::path::Path::new("/repo"),
-            WorkspacePeerSettings { dedupe_peer_dependents: dedupe, ..Default::default() },
-            ResolvePeersOptions {
-                scope: crate::PeerResolutionScope {
-                    resolved_peer_provider_paths: Some(paths.clone()),
-                    ..Default::default()
-                },
+    let mut tree = tree.clone();
+    let result = resolve_with_cache_oracle(
+        &mut tree,
+        &importers,
+        std::path::Path::new("/repo"),
+        WorkspacePeerSettings::default(),
+        ResolvePeersOptions {
+            scope: crate::PeerResolutionScope {
+                resolved_peer_provider_paths: Some(paths.clone()),
                 ..Default::default()
             },
-        );
-        let direct = &result.direct_dependencies_by_importer["0"];
-        assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
-        assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"), "dedupe: {dedupe}");
-        assert_eq!(
-            result.direct_dependencies_by_importer["1"]["middle"],
-            DepPath::from("middle@1.0.0(peer@1.0.0)"),
-        );
-        assert_eq!(
-            result.direct_dependencies_by_importer["2"]["outer"],
-            DepPath::from("outer@1.0.0(peer@2.0.0)"),
-        );
-    }
+            ..Default::default()
+        },
+    );
+    let direct = &result.direct_dependencies_by_importer["0"];
+    assert_eq!(result.graph[&direct["outer"]].edges.children["middle"], direct["middle"]);
+    assert_eq!(direct["middle"], DepPath::from("middle@1.0.0"));
+    assert_eq!(
+        result.direct_dependencies_by_importer["1"]["middle"],
+        DepPath::from("middle@1.0.0(peer@1.0.0)"),
+    );
+    assert_eq!(
+        result.direct_dependencies_by_importer["2"]["outer"],
+        DepPath::from("outer@1.0.0(peer@2.0.0)"),
+    );
 }
 
 #[test]
@@ -282,7 +275,6 @@ fn optional_peer_stays_unbound_across_mutual_peer_cycle() {
             ("v", &[("t", "*", true), ("u", "*", true)], &[]),
             ("u-carrier", &[], &[("u", "u@1.0.0"), ("v", "v@1.0.0")]),
         ],
-        true,
     );
     let app = &result.direct_dependencies_by_importer["1"];
     let app_x = &result.graph[&app["x"]];
@@ -307,7 +299,6 @@ fn cyclic_peer_variant_stays_distinct_when_dependent_has_same_named_ordinary_chi
             ("w@2.0.0", &[], &[]),
             ("w@3.0.0", &[], &[]),
         ],
-        true,
     );
     let first_y = &result.graph[&result.direct_dependencies_by_importer["0"]["y"]];
     let second_y = &result.graph[&result.direct_dependencies_by_importer["1"]["y"]];
@@ -333,7 +324,6 @@ fn cyclic_peer_propagation_does_not_mark_unresolved_own_peer_as_resolved() {
             ("w", &[("q", "*", true)], &[]),
             ("q", &[], &[]),
         ],
-        true,
     );
     let first_y = &result.graph[&result.direct_dependencies_by_importer["0"]["y"]];
     assert!(!first_y.edges.resolved_peer_names.contains("w"));
@@ -353,7 +343,6 @@ fn peerless_version_of_cycle_member_keeps_its_external_context() {
             ("middle", &[("bridge", "^1", false)], &[]),
             ("bridge", &[("source", "*", true)], &[]),
         ],
-        true,
     );
     let first = &result.direct_dependencies_by_importer["0"]["middle"];
     let second = &result.direct_dependencies_by_importer["1"]["middle"];

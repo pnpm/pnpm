@@ -89,7 +89,6 @@ impl Divergence {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Row {
     pub(super) auto_install_peers: bool,
-    pub(super) dedupe_peer_dependents: bool,
     pub(super) inject_workspace_packages: bool,
     pub(super) auto_dedupe: bool,
     format: LockfileFormat,
@@ -100,14 +99,13 @@ impl Row {
     /// Every combination of the settings. `injectWorkspacePackages` varies
     /// only for fixtures that depend on a workspace package.
     fn all(with_workspace_deps: bool) -> impl Iterator<Item = Self> {
-        (0..64u8)
+        (0..32u8)
             .map(|bits| Self {
                 auto_install_peers: bits & 1 != 0,
-                dedupe_peer_dependents: bits & 2 != 0,
-                inject_workspace_packages: bits & 4 != 0,
-                auto_dedupe: bits & 8 != 0,
-                format: if bits & 16 != 0 { LockfileFormat::V13 } else { LockfileFormat::V9 },
-                peers_suffix_max_length: (bits & 32 != 0).then_some(1),
+                inject_workspace_packages: bits & 2 != 0,
+                auto_dedupe: bits & 4 != 0,
+                format: if bits & 8 != 0 { LockfileFormat::V13 } else { LockfileFormat::V9 },
+                peers_suffix_max_length: (bits & 16 != 0).then_some(1),
             })
             .filter(move |row| with_workspace_deps || !row.inject_workspace_packages)
     }
@@ -119,19 +117,15 @@ impl Row {
             .map(|limit| format!("peersSuffixMaxLength: {limit}\n"))
             .unwrap_or_default();
         format!(
-            "{suffix}{lockfile_section}autoInstallPeers: {}\ndedupePeerDependents: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
-            self.auto_install_peers,
-            self.dedupe_peer_dependents,
-            self.inject_workspace_packages,
-            self.auto_dedupe,
+            "{suffix}{lockfile_section}autoInstallPeers: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
+            self.auto_install_peers, self.inject_workspace_packages, self.auto_dedupe,
         )
     }
 
     fn settings_key(self) -> String {
         format!(
-            "autoInstallPeers={} dedupePeerDependents={} injectWorkspacePackages={} autoDedupe={} peersSuffixMaxLength={:?}",
+            "autoInstallPeers={} injectWorkspacePackages={} autoDedupe={} peersSuffixMaxLength={:?}",
             self.auto_install_peers,
-            self.dedupe_peer_dependents,
             self.inject_workspace_packages,
             self.auto_dedupe,
             self.peers_suffix_max_length,
@@ -143,9 +137,8 @@ impl fmt::Display for Row {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "autoInstallPeers={} dedupePeerDependents={} injectWorkspacePackages={} autoDedupe={} lockfile.format=v{} peersSuffixMaxLength={:?}",
+            "autoInstallPeers={} injectWorkspacePackages={} autoDedupe={} lockfile.format=v{} peersSuffixMaxLength={:?}",
             self.auto_install_peers,
-            self.dedupe_peer_dependents,
             self.inject_workspace_packages,
             self.auto_dedupe,
             self.format.version().major,
@@ -255,6 +248,10 @@ impl Harness {
             .expect("read pnpm-workspace.yaml");
         if read_v11_bundle_path().is_some() {
             base_yaml.push_str("addMissingPeerTypes: false\n");
+        }
+        // pnpm has no `dedupePeerDependents`.
+        if matches!(cli, Cli::V11(_)) {
+            base_yaml.push_str("dedupePeerDependents: false\n");
         }
         Self {
             cli,

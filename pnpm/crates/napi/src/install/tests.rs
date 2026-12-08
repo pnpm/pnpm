@@ -128,7 +128,6 @@ fn install_options() -> InstallOptions {
         patched_dependencies: None,
         allow_unused_patches: None,
         peers_suffix_max_length: None,
-        dedupe_peer_dependents: None,
         add_missing_peer_types: None,
         dedupe_direct_deps: None,
         dedupe_injected_deps: None,

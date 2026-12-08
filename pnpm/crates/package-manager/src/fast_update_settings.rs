@@ -163,7 +163,7 @@ pub fn recorded_resolution_settings(config: &Config) -> ResolutionSettings {
     ResolutionSettings {
         auto_dedupe: Some(config.auto_dedupe),
         dedupe_injected_deps: Some(config.dedupe_injected_deps),
-        dedupe_peer_dependents: Some(config.dedupe_peer_dependents),
+        dedupe_peer_dependents: None,
         link_workspace_packages: Some(
             crate::install_state::settings::link_workspace_packages_to_json(
                 config.link_workspace_packages,
@@ -178,6 +178,7 @@ pub fn recorded_resolution_settings(config: &Config) -> ResolutionSettings {
 pub(crate) enum ChangedSetting {
     AutoInstallPeers,
     DedupePeers,
+    DedupePeerDependents,
     ExcludeLinksFromLockfile,
     AddMissingPeerTypes,
     PeersSuffixMaxLength,
@@ -299,8 +300,9 @@ fn changed_flags<'a>(
     settings: &'a LockfileSettings,
 ) -> impl Iterator<Item = ChangedSetting> + 'a {
     type RecordedFlag = fn(Option<&LockfileSettings>) -> bool;
-    let flags: [(ChangedSetting, RecordedFlag); 2] = [
+    let flags: [(ChangedSetting, RecordedFlag); 3] = [
         (ChangedSetting::DedupePeers, pnpm_lockfile::recorded_dedupe_peers),
+        (ChangedSetting::DedupePeerDependents, pnpm_lockfile::recorded_dedupe_peer_dependents),
         (
             ChangedSetting::InjectWorkspacePackages,
             pnpm_lockfile::recorded_inject_workspace_packages,
@@ -331,6 +333,7 @@ fn setting_cannot_affect_lockfile(
     match setting {
         ChangedSetting::AutoInstallPeers
         | ChangedSetting::DedupePeers
+        | ChangedSetting::DedupePeerDependents
         | ChangedSetting::AddMissingPeerTypes
         | ChangedSetting::PeersSuffixMaxLength => has_no_peer_dependencies(lockfile, manifests),
         ChangedSetting::ExcludeLinksFromLockfile => {

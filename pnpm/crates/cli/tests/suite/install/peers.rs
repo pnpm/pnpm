@@ -1436,3 +1436,91 @@ fn re_resolving_one_parent_keeps_dependency_that_is_also_optional_peer() {
 
     drop((root, mock_instance));
 }
+
+/// A lockfile from an earlier pnpm can bind a project's required peer to a
+/// provider that only another project installs. Resolving it again leaves
+/// the peer unbound.
+#[test]
+fn a_locked_peer_that_another_project_supplied_is_dropped_on_resolution() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
+    let mut workspace_yaml =
+        fs::read_to_string(&workspace_yaml_path).expect("read workspace settings");
+    workspace_yaml.push_str(
+        "packages:\n  - packages/*\nautoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\n",
+    );
+    fs::write(workspace_yaml_path, workspace_yaml).expect("write workspace settings");
+    for (dir, name, dependency) in [
+        (workspace.clone(), "root", None),
+        (workspace.join("packages/a"), "a", Some("@pnpm.e2e/peer-scope-host")),
+        (workspace.join("packages/b"), "b", Some("@pnpm.e2e/peer-scope-plugin")),
+    ] {
+        fs::create_dir_all(&dir).expect("create project dir");
+        let dependencies = dependency
+            .map(|dependency| serde_json::json!({ dependency: "1.0.0" }))
+            .unwrap_or_default();
+        let manifest =
+            serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies });
+        fs::write(dir.join("package.json"), manifest.to_string()).expect("write manifest");
+    }
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let mut lockfile = read_lockfile(&lockfile_path);
+    lockfile.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
+    lockfile
+        .save_to_path(&lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("save the lockfile in the v9 format");
+    let text = fs::read_to_string(&lockfile_path).expect("read lockfile");
+    let bound = "1.0.0(@pnpm.e2e/peer-scope-host@1.0.0)";
+    let plugin_of_b = text.find("  packages/b:").expect("packages/b importer");
+    let version_offset =
+        plugin_of_b + text[plugin_of_b..].find("version: 1.0.0\n").expect("version of the plugin");
+    let mut edited = format!(
+        "{}version: {bound}\n{}",
+        &text[..version_offset],
+        &text[version_offset + "version: 1.0.0\n".len()..],
+    );
+    let unbound_snapshot = "  '@pnpm.e2e/peer-scope-plugin@1.0.0': {}\n";
+    assert!(edited.contains(unbound_snapshot), "{edited}");
+    edited = edited.replace(
+        unbound_snapshot,
+        &format!(
+            "  '@pnpm.e2e/peer-scope-plugin@{bound}':\n    dependencies:\n      '@pnpm.e2e/peer-scope-host': 1.0.0\n",
+        ),
+    );
+    fs::write(&lockfile_path, edited).expect("write the edited lockfile");
+    assert_eq!(plugin_version_of_b(&lockfile_path), bound);
+
+    new_pacquet_command(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let after = fs::read_to_string(&lockfile_path).unwrap();
+    assert_eq!(plugin_version_of_b(&lockfile_path), "1.0.0", "{after}");
+    drop((root, mock_instance));
+}
+
+fn plugin_version_of_b(lockfile_path: &std::path::Path) -> String {
+    let lockfile = read_lockfile(lockfile_path);
+    lockfile.importers["packages/b"].dependencies
+        .as_ref()
+        .and_then(|deps| {
+            deps.iter()
+                .find(|(name, _)| name.to_string() == "@pnpm.e2e/peer-scope-plugin")
+        })
+        .map(|(_, dep)| dep.version.to_string())
+        .expect("packages/b depends on the plugin")
+}

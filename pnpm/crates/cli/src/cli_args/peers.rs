@@ -27,11 +27,7 @@ use pnpm_lockfile::{
     Lockfile,
     WantedLockfileSelection,
 };
-use report::{
-    UndeclaredWarnings,
-    report_issues,
-    undeclared_warnings,
-};
+use report::report_issues;
 use std::{
     collections::{
         BTreeSet,
@@ -87,12 +83,12 @@ impl PeersArgs {
             return Ok(PeersOutcome::UnknownSubcommand);
         }
 
-        let (issues, undeclared) = if self.global {
-            (self.global_issues(config)?, UndeclaredWarnings::new())
+        let issues = if self.global {
+            self.global_issues(config)?
         } else {
             self.workspace_issues(config, dir, recursive)?
         };
-        report_issues(&issues, &undeclared, self.json)
+        report_issues(&issues, self.json)
     }
 
     fn workspace_issues(
@@ -100,7 +96,7 @@ impl PeersArgs {
         config: &Config,
         dir: &Path,
         recursive: bool,
-    ) -> miette::Result<(IssuesByProjects, UndeclaredWarnings)> {
+    ) -> miette::Result<IssuesByProjects> {
         let projects = listed_projects(config, dir, recursive)?;
         if config.shares_one_lockfile() || config.workspace_dir.is_none() {
             self.shared_lockfile_issues(config, dir, projects)
@@ -114,7 +110,7 @@ impl PeersArgs {
         config: &Config,
         dir: &Path,
         projects: Vec<(PathBuf, Option<String>)>,
-    ) -> miette::Result<(IssuesByProjects, UndeclaredWarnings)> {
+    ) -> miette::Result<IssuesByProjects> {
         let lockfile_dir = config.lockfile_dir_for(dir);
         let project_dirs: Vec<PathBuf> = projects
             .into_iter()
@@ -126,17 +122,14 @@ impl PeersArgs {
             &config.wanted_lockfile_selection(),
         )?;
         let catalogs = resolved_catalogs(config)?;
-        let issues = checked_issues(
+        checked_issues(
             config,
             lockfile_dir,
             &project_dirs,
             lockfile.as_ref(),
             catalogs.as_ref(),
             None,
-        )?;
-        let undeclared =
-            undeclared_warnings(config, lockfile_dir, &project_dirs, lockfile.as_ref());
-        Ok((issues, undeclared))
+        )
     }
 
     fn dedicated_lockfile_issues(
@@ -145,32 +138,28 @@ impl PeersArgs {
         dir: &Path,
         projects: Vec<(PathBuf, Option<String>)>,
         recursive: bool,
-    ) -> miette::Result<(IssuesByProjects, UndeclaredWarnings)> {
+    ) -> miette::Result<IssuesByProjects> {
         let workspace_root = config.workspace_dir.as_deref().unwrap_or(dir);
         let catalogs = resolved_catalogs(config)?;
         let mut cache = DedicatedLockfiles::new(self, config, &projects);
         let mut issues = IssuesByProjects::new();
-        let mut undeclared = UndeclaredWarnings::new();
         for (project_dir, name) in projects {
             let project_key = if recursive {
                 pnpm_workspace::importer_id_from_root_dir(workspace_root, &project_dir)
             } else {
                 ".".to_string()
             };
-            let (mut project_issues, mut project_undeclared) = dedicated_project_issues(
+            let mut project_issues = dedicated_project_issues(
                 &mut cache,
                 &project_dir,
                 name.as_deref(),
                 catalogs.as_ref(),
             )?;
             if let Some(entry) = project_issues.remove(".") {
-                issues.insert(project_key.clone(), entry);
-            }
-            if let Some(peers) = project_undeclared.remove(".") {
-                undeclared.insert(project_key, peers);
+                issues.insert(project_key, entry);
             }
         }
-        Ok((issues, undeclared))
+        Ok(issues)
     }
 
     fn global_issues(&self, config: &Config) -> miette::Result<IssuesByProjects> {
@@ -306,7 +295,7 @@ fn dedicated_project_issues(
     project_dir: &Path,
     name: Option<&str>,
     catalogs: Option<&Catalogs>,
-) -> miette::Result<(IssuesByProjects, UndeclaredWarnings)> {
+) -> miette::Result<IssuesByProjects> {
     let lockfile = cache.load(project_dir, name)?;
     let mut project_config = cache.base_config.clone();
     project_config.anchor_dedicated_project(project_dir, name);
@@ -334,9 +323,7 @@ fn dedicated_project_issues(
     if let Some(err) = sibling_err {
         return Err(err);
     }
-    let undeclared =
-        undeclared_warnings(&project_config, project_dir, &project_dirs, lockfile.as_deref());
-    Ok((issues, undeclared))
+    Ok(issues)
 }
 
 fn resolved_catalogs(config: &Config) -> miette::Result<Option<Catalogs>> {

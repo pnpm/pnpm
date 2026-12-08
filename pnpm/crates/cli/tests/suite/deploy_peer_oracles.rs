@@ -28,17 +28,15 @@ struct Scenario {
     own_dependency: bool,
     catalogs: bool,
     short_suffix: bool,
-    dedupe_peers: bool,
 }
 
 impl Scenario {
     fn all() -> impl Iterator<Item = Self> {
-        (0..32).map(|bits| Self {
+        (0..16).map(|bits| Self {
             optional_peer: bits & 1 != 0,
             own_dependency: bits & 2 != 0,
             catalogs: bits & 4 != 0,
             short_suffix: bits & 8 != 0,
-            dedupe_peers: bits & 16 != 0,
         })
     }
 
@@ -51,8 +49,7 @@ impl Scenario {
         };
         // Hoisted siblings must not supply peers absent from this app's recorded graph.
         fixture.append_workspace_yaml(&format!(
-            "hoistPattern: []\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\nautoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: {}\npeersSuffixMaxLength: {}\nlockfile:\n  format: {format}\ncatalogs:\n  peers:\n    '@pnpm.e2e/foo': '^100.0.0'\n  children:\n    '@pnpm.e2e/foo': '100.0.0'\n",
-            self.dedupe_peers,
+            "hoistPattern: []\ninjectWorkspacePackages: true\ndedupeInjectedDeps: false\nautoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\npeersSuffixMaxLength: {}\nlockfile:\n  format: {format}\ncatalogs:\n  peers:\n    '@pnpm.e2e/foo': '^100.0.0'\n  children:\n    '@pnpm.e2e/foo': '100.0.0'\n",
             if self.short_suffix { 20 } else { 1000 },
         ));
         self.write_shared_package(&fixture, publish_directory);

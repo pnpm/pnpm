@@ -143,7 +143,6 @@ pub(super) fn resolution_settings(
             inject_workspace_packages: config.inject_workspace_packages,
             auto_dedupe: config.auto_dedupe.then_some(true),
             dedupe_injected_deps: (!config.dedupe_injected_deps).then_some(false),
-            dedupe_peer_dependents: (!config.dedupe_peer_dependents).then_some(false),
             link_workspace_packages: (config.link_workspace_packages
                 != pnpm_config::LinkWorkspacePackages::Off)
                 .then_some(config.link_workspace_packages),

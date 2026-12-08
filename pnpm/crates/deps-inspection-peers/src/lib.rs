@@ -17,12 +17,6 @@
 //! resolution instead, which is the one place the two stacks compute
 //! the same verdict by different routes.
 
-pub use undeclared::{
-    UndeclaredPeer,
-    UndeclaredPeerInspector,
-    WorkspaceRootScope,
-};
-
 pub use render::{
     BadPeerIssue,
     MissingPeerIssue,
@@ -425,7 +419,6 @@ impl LinkedDependency<'_> {
 }
 
 mod snapshot;
-mod undeclared;
 use snapshot::{
     extract_peer_version,
     satisfies,

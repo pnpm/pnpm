@@ -184,9 +184,6 @@ fn build_config(
     if let Some(dedupe_injected_deps) = request.dedupe_injected_deps {
         config.dedupe_injected_deps = dedupe_injected_deps;
     }
-    if let Some(dedupe_peer_dependents) = request.dedupe_peer_dependents {
-        config.dedupe_peer_dependents = dedupe_peer_dependents;
-    }
     if let Some(link_workspace_packages) = request.link_workspace_packages {
         config.link_workspace_packages = link_workspace_packages;
     }
@@ -266,10 +263,6 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
     KeyPart {
         fields: &["dedupeInjectedDeps"],
         value: |request, _| serde_json::json!(request.dedupe_injected_deps),
-    },
-    KeyPart {
-        fields: &["dedupePeerDependents"],
-        value: |request, _| serde_json::json!(request.dedupe_peer_dependents),
     },
     KeyPart {
         fields: &["linkWorkspacePackages"],

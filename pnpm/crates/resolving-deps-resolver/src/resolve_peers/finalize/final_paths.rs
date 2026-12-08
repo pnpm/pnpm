@@ -16,21 +16,8 @@ use std::sync::Arc;
 /// The depPaths [`Walker::build_final_dep_paths`] settled on.
 pub(crate) struct FinalDepPaths {
     pub(crate) by_node_id: HashMap<NodeId, DepPath>,
-    /// The peer ids each peer-suffixed final depPath was built from, so a
-    /// pass that later retargets those peers can build the suffix again.
-    /// Empty unless [`Walker::build_final_dep_paths`] was asked for them.
-    pub(crate) peer_ids: HashMap<DepPath, Vec<PeerId>>,
     bindings: HashMap<DepPath, Arc<RecordedPeerBindings>>,
-    recording: PeerIdRecording,
     visiting: HashSet<NodeId>,
-}
-
-/// Whether [`Walker::build_final_dep_paths`] keeps the peer ids behind
-/// each peer-suffixed depPath, for a pass that retargets those peers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PeerIdRecording {
-    Record,
-    Skip,
 }
 
 impl Walker<'_> {
@@ -39,18 +26,13 @@ impl Walker<'_> {
     /// SCCs, or self-loops) keep the `name@version` collapse; every other
     /// peer slot carries the peer's own depPath. The cycle detection
     /// runs synchronously over the already-walked graph.
-    pub(in super::super) fn build_final_dep_paths(
-        &mut self,
-        recording: PeerIdRecording,
-    ) -> FinalDepPaths {
+    pub(in super::super) fn build_final_dep_paths(&mut self) -> FinalDepPaths {
         let (_, scc_of) = self.peer_sccs();
         let cyclic_peer_names = self.cyclic_peer_names();
         let context = FinalPeerContext { scc_of: &scc_of, cyclic_peer_names: &cyclic_peer_names };
         self.propagate_cyclic_external_peers(context);
         let mut final_dep_paths = FinalDepPaths {
-            recording,
             by_node_id: HashMap::default(),
-            peer_ids: HashMap::default(),
             bindings: HashMap::default(),
             visiting: HashSet::default(),
         };
@@ -96,12 +78,6 @@ impl Walker<'_> {
         let dep_path = DepPath::from(format!("{}{}", self.tree.packages[pkg_id].id, suffix));
         if let Some(bindings) = RecordedPeerBindings::for_dep_path(&dep_path, &peer_ids) {
             final_dep_paths.bindings.insert(dep_path.clone(), bindings);
-        }
-        match final_dep_paths.recording {
-            PeerIdRecording::Record => {
-                final_dep_paths.peer_ids.insert(dep_path.clone(), peer_ids);
-            }
-            PeerIdRecording::Skip => {}
         }
         final_dep_paths.by_node_id.insert(node_id.clone(), dep_path.clone());
         final_dep_paths.visiting.remove(node_id);

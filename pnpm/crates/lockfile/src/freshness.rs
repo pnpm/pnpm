@@ -20,6 +20,7 @@ pub use recorded_settings::{
     auto_install_peers_changed,
     exclude_links_from_lockfile_changed,
     recorded_add_missing_peer_types,
+    recorded_dedupe_peer_dependents,
     recorded_dedupe_peers,
     recorded_inject_workspace_packages,
     recorded_peers_suffix_max_length,
@@ -307,6 +308,12 @@ pub enum StalenessReason {
     #[display("the lockfile records `dedupePeers: true`, which pnpm no longer supports")]
     RecordsDedupePeers,
 
+    /// The lockfile records `settings.dedupePeerDependents: true`, a setting
+    /// pnpm no longer supports. It may give a project a peer that another
+    /// project resolved, so it has to be resolved again.
+    #[display("the lockfile records `dedupePeerDependents: true`, which pnpm no longer supports")]
+    RecordsDedupePeerDependents,
+
     /// The lockfile's `settings.addMissingPeerTypes` differs from the
     /// current install's `Config::add_missing_peer_types`. The key is
     /// written only while the setting is on, so both sides normalize to a
@@ -376,6 +383,7 @@ impl StalenessReason {
             StalenessReason::PatchedDependenciesChanged { .. } => Some("patchedDependencies"),
             StalenessReason::AutoInstallPeersChanged { .. }
             | StalenessReason::RecordsDedupePeers
+            | StalenessReason::RecordsDedupePeerDependents
             | StalenessReason::AddMissingPeerTypesChanged { .. }
             | StalenessReason::ExcludeLinksFromLockfileChanged { .. }
             | StalenessReason::PeersSuffixMaxLengthChanged { .. }

@@ -13,7 +13,6 @@ pub(super) use peer_specifier::{
     peer_segment_names,
     remap_link_node_id,
 };
-pub(crate) use pnpm_lockfile::split_peer_suffix_segments;
 
 mod peer_specifier;
 use peer_specifier::version_gte;

@@ -27,7 +27,7 @@ fn check_contexts(providers: usize, flags: usize) {
     let nested_provider = flags & 4 != 0;
     let (tree, importers) =
         context_fixture(providers, optional, default_dependency, nested_provider);
-    let mut expected_by_dedupe = BTreeMap::new();
+    let mut expected = None;
     for order in ORDERS {
         let ordered: Vec<_> = order
             .iter()
@@ -38,30 +38,28 @@ fn check_contexts(providers: usize, flags: usize) {
                 importer
             })
             .collect();
-        for dedupe in [false, true] {
-            let mut tree = tree.clone();
-            let result = resolve_with_cache_oracle(
-                &mut tree,
-                &ordered,
-                Path::new("/repo"),
-                WorkspacePeerSettings { dedupe_peer_dependents: dedupe, ..Default::default() },
-                ResolvePeersOptions::default(),
-            );
-            let by_project: BTreeMap<_, _> = ordered
-                .iter()
-                .map(|importer| {
-                    (
-                        importer.root_dir.clone(),
-                        result.direct_dependencies_by_importer[&importer.id].clone(),
-                    )
-                })
-                .collect();
-            let expected = expected_by_dedupe.entry(dedupe).or_insert_with(|| by_project.clone());
-            assert_eq!(
-                &by_project, expected,
-                "providers={providers}, optional={optional}, default_dependency={default_dependency}, nested_provider={nested_provider}, order={order:?}, dedupe={dedupe:?}",
-            );
-        }
+        let mut tree = tree.clone();
+        let result = resolve_with_cache_oracle(
+            &mut tree,
+            &ordered,
+            Path::new("/repo"),
+            WorkspacePeerSettings::default(),
+            ResolvePeersOptions::default(),
+        );
+        let by_project: BTreeMap<_, _> = ordered
+            .iter()
+            .map(|importer| {
+                (
+                    importer.root_dir.clone(),
+                    result.direct_dependencies_by_importer[&importer.id].clone(),
+                )
+            })
+            .collect();
+        let expected = expected.get_or_insert_with(|| by_project.clone());
+        assert_eq!(
+            &by_project, expected,
+            "providers={providers}, optional={optional}, default_dependency={default_dependency}, nested_provider={nested_provider}, order={order:?}",
+        );
     }
 }
 

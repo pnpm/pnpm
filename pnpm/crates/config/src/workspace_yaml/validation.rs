@@ -17,7 +17,6 @@ use super::{
     UnrecognizedSettings,
     WorkspaceKeyIssues,
     WorkspaceSettings,
-    deprecated_setting_advice,
     is_camel_case,
     is_known_setting_key,
     is_refused_by_a_project_manifest,
@@ -290,7 +289,7 @@ impl WorkspaceSettings {
     /// Bucket the file's keys worth reporting into [`Self::key_issues`],
     /// under the project-file rules: refused values, keys naming no setting
     /// any supported pnpm reads, kebab-case spellings of known settings, the
-    /// `tasks` entries' own unknown fields, and deprecated settings.
+    /// and the `tasks` entries' own unknown fields.
     /// Reporting is the caller's job, how severe an unrecognized key is
     /// depends on whether the running pnpm is the project's pinned version,
     /// which only the CLI layer knows.
@@ -300,10 +299,6 @@ impl WorkspaceSettings {
         let mut issues = Self::top_level_key_issues(text);
         issues.unrecognized_task_settings = unrecognized_task_settings;
         issues.unrecognized_permissions = unrecognized_permissions;
-        if !self.dedupe_peer_dependents.unwrap_or(true) {
-            // `pnpm deploy` writes this value into every deployed project.
-            issues.deprecated.retain(|key| key != "dedupePeerDependents");
-        }
         self.key_issues = issues;
     }
 
@@ -327,8 +322,6 @@ impl WorkspaceSettings {
                 issues.unrecognized.push(key);
             } else if !is_camel_case(&key) {
                 issues.non_camel_case.push(key);
-            } else if deprecated_setting_advice(&key).is_some() {
-                issues.deprecated.push(key);
             }
         }
         issues
@@ -379,8 +372,7 @@ impl WorkspaceSettings {
                 key != SCHEMA_DIRECTIVE_KEY
                     && (!is_camel_case(key)
                         || !is_known_setting_key(key)
-                        || is_refused_by_a_project_manifest(key)
-                        || deprecated_setting_advice(key).is_some())
+                        || is_refused_by_a_project_manifest(key))
             })
     }
 }

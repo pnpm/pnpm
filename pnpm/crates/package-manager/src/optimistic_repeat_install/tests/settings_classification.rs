@@ -116,7 +116,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("dangerously_allow_all_builds", Recorded { key: "dangerouslyAllowAllBuilds", change: |config| config.dangerously_allow_all_builds = !config.dangerously_allow_all_builds }),
     ("dedupe_direct_deps", Recorded { key: "dedupeDirectDeps", change: |config| config.dedupe_direct_deps = !config.dedupe_direct_deps }),
     ("dedupe_injected_deps", Recorded { key: "dedupeInjectedDeps", change: |config| config.dedupe_injected_deps = !config.dedupe_injected_deps }),
-    ("dedupe_peer_dependents", Recorded { key: "dedupePeerDependents", change: |config| config.dedupe_peer_dependents = !config.dedupe_peer_dependents }),
     ("deploy_all_files", NotAnInput(OTHER_COMMAND)),
     ("deployed_manifests", NotAnInput(OTHER_COMMAND)),
     ("disallow_workspace_cycles", NotAnInput("whether a cycle fails the install")),

@@ -418,6 +418,25 @@ fn check_settings_rejects_a_recorded_dedupe_peers() {
     assert_eq!(err.setting_name(), Some("settings.dedupePeers"));
 }
 
+/// A lockfile resolved with `dedupePeerDependents` may give a project a peer
+/// that another project resolved, so it is stale. One that records the
+/// setting off is resolved as pnpm resolves now.
+#[test]
+fn check_settings_rejects_only_a_recorded_dedupe_peer_dependents() {
+    let parse = |value: &str| -> Lockfile {
+        serde_saphyr::from_str(&format!(
+            "lockfileVersion: '9.0'\nsettings:\n  autoInstallPeers: true\n  dedupePeerDependents: {value}\n  excludeLinksFromLockfile: false\n",
+        ))
+        .expect("parse lockfile with settings")
+    };
+    check_lockfile_settings(&parse("false"), settings_check(&Catalogs::new()))
+        .expect("a recorded false matches the current resolution");
+    let err = check_lockfile_settings(&parse("true"), settings_check(&Catalogs::new()))
+        .expect_err("a recorded dedupePeerDependents must surface drift");
+    assert_eq!(err, StalenessReason::RecordsDedupePeerDependents);
+    assert_eq!(err.setting_name(), Some("settings.dedupePeerDependents"));
+}
+
 #[test]
 fn check_settings_returns_drift_when_exclude_links_from_lockfile_differs() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {

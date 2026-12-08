@@ -103,7 +103,6 @@ define_workspace_only_groups! {
         link_workspace_packages,
         save_workspace_protocol,
         inject_workspace_packages,
-        dedupe_peer_dependents,
         auto_dedupe,
         dedupe_direct_deps,
         prefer_workspace_packages,

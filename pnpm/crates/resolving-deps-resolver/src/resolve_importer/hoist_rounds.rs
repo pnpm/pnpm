@@ -261,7 +261,6 @@ impl ImporterHoistState {
         resolved_versions: &'a HashMap<String, HashSet<String>>,
     ) -> HoistPeersOptions<'a> {
         HoistPeersOptions {
-            auto_install_peers: self.policy.peers.auto_install_peers,
             all_preferred_versions,
             workspace_root_deps: self.hoist_root_deps(),
             override_bare_specifier: self.selection.override_bare_specifier.as_deref(),

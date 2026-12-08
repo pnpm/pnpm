@@ -154,7 +154,7 @@ Resolve responses no longer carry a separate capability header.
 `minimumReleaseAgeExclude`, `minimumReleaseAgeIgnoreMissingTime`,
 `trustPolicy`, `trustPolicyExclude`, `trustPolicyIgnoreAfter`,
 `injectWorkspacePackages`, `autoDedupe`, `dedupeInjectedDeps`,
-`dedupePeerDependents`, `linkWorkspacePackages`, `updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
+`linkWorkspacePackages`, `updateChecksums`, and `fixLockfile`. Each project in `projects` can carry its
 `dependenciesMeta`. A repair request regenerates broken lockfile metadata while
 retaining compatible locked versions, including for a filtered install.
 

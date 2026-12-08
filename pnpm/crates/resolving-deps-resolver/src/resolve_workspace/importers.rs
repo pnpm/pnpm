@@ -34,10 +34,9 @@ pub(super) struct SortedImporters<'i, 'a> {
 
 /// Build every importer's options up front so the `time-based` pre-pass
 /// and the resolve loop see the same per-importer wiring.
-/// `auto_install_peers` and `dedupe_peer_dependents` are workspace-wide
-/// (one setting per install), so the workspace-level values override
-/// whatever the per-importer callback set, the importer hoist loop and
-/// the tree walk's shadow pruning must agree.
+/// `auto_install_peers` is workspace-wide (one setting per install), so the
+/// workspace-level value overrides whatever the per-importer callback set,
+/// the importer hoist loop and the tree walk's shadow pruning must agree.
 ///
 /// Sorted by importer id: children-owner claims are ranked by importer
 /// position and the hoist rounds run sequentially in list order, so a
@@ -57,7 +56,6 @@ where
         .map(|importer| {
             let mut opts = per_importer_options(importer);
             opts.peers.auto_install_peers = settings.peers.auto_install_peers;
-            opts.peers.dedupe_peer_dependents = settings.peers.dedupe_peer_dependents;
             (importer, opts)
         })
         .collect();

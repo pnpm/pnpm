@@ -121,7 +121,6 @@ fn deployed_project_is_self_contained_with_include_resolution_settings() {
     workspace_manifest.push_str(concat!(
         "autoDedupe: true\n",
         "dedupeInjectedDeps: true\n",
-        "dedupePeerDependents: true\n",
         "linkWorkspacePackages: deep\n",
         "lockfile:\n  includeResolutionSettings: true\n",
     ));

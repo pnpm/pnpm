@@ -1481,7 +1481,6 @@ fn write_runtime_lockfile_for_group(
             "autoDedupe": true,
             "autoInstallPeers": true,
             "dedupeInjectedDeps": true,
-            "dedupePeerDependents": true,
             "excludeLinksFromLockfile": false,
             "linkWorkspacePackages": false,
         },

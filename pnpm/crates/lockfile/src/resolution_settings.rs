@@ -16,6 +16,8 @@ pub struct ResolutionSettings {
     pub auto_dedupe: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedupe_injected_deps: Option<bool>,
+    /// pnpm no longer writes it. A recorded `true` is
+    /// [`crate::StalenessReason::RecordsDedupePeerDependents`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedupe_peer_dependents: Option<bool>,
     /// `true`, `false` or `"deep"`.
@@ -30,8 +32,6 @@ pub enum ResolutionSetting {
     AutoDedupe,
     #[display("dedupeInjectedDeps")]
     DedupeInjectedDeps,
-    #[display("dedupePeerDependents")]
-    DedupePeerDependents,
     #[display("linkWorkspacePackages")]
     LinkWorkspacePackages,
 }
@@ -43,7 +43,6 @@ impl ResolutionSetting {
         match self {
             ResolutionSetting::AutoDedupe => "settings.autoDedupe",
             ResolutionSetting::DedupeInjectedDeps => "settings.dedupeInjectedDeps",
-            ResolutionSetting::DedupePeerDependents => "settings.dedupePeerDependents",
             ResolutionSetting::LinkWorkspacePackages => "settings.linkWorkspacePackages",
         }
     }
@@ -73,11 +72,10 @@ impl ResolutionSettings {
             })
     }
 
-    fn values(&self) -> [(ResolutionSetting, Option<Value>); 4] {
+    fn values(&self) -> [(ResolutionSetting, Option<Value>); 3] {
         [
             (ResolutionSetting::AutoDedupe, self.auto_dedupe.map(Value::Bool)),
             (ResolutionSetting::DedupeInjectedDeps, self.dedupe_injected_deps.map(Value::Bool)),
-            (ResolutionSetting::DedupePeerDependents, self.dedupe_peer_dependents.map(Value::Bool)),
             (ResolutionSetting::LinkWorkspacePackages, self.link_workspace_packages.clone()),
         ]
     }

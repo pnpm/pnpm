@@ -38,14 +38,12 @@ pub(crate) mod test_support;
 pub(crate) use context::{
     SharedChain,
     satisfies_with_prereleases,
-    split_peer_suffix_segments,
 };
 pub(crate) use discovery::{
     PeerDiscoveryResult,
     PeerHoistDiscovery,
     apply_hoist_missing_scope,
 };
-pub(crate) use finalize::merge_additional_edges;
 pub(crate) use provider_peers::{
     CandidatePeer,
     CandidatePeers,
@@ -204,11 +202,6 @@ pub struct WorkspacePeerSettings {
     /// back to `link:` when the injected snapshot's children are a subset
     /// of the target project's own direct deps.
     pub dedupe_injected_deps: bool,
-    /// The peer-dependent dedupe pass: peer-suffixed variants of one
-    /// package that are a subset of a larger compatible variant collapse
-    /// into it, except into one that resolves an optional peer it lacks.
-    /// Maps to `dedupePeerDependents`.
-    pub dedupe_peer_dependents: bool,
     /// When true, non-root importers can resolve peers from the workspace
     /// root's direct dependencies. Maps to the
     /// `resolvePeersFromWorkspaceRoot` setting.
@@ -431,30 +424,20 @@ pub fn resolve_peers_workspace(
         walker,
         &importers,
         lockfile_dir,
-        FinishDedupeSettings {
-            peer_dependents: settings.dedupe_peer_dependents,
-            injected_deps: settings.dedupe_injected_deps,
-        },
+        settings.dedupe_injected_deps,
         peer_dependency_issues_by_importer,
     )
-}
-
-#[derive(Clone, Copy)]
-struct FinishDedupeSettings {
-    peer_dependents: bool,
-    injected_deps: bool,
 }
 
 fn finish_resolved_workspace_peers(
     mut walker: Walker<'_>,
     importers: &[&ImporterPeerInput],
     lockfile_dir: &Path,
-    dedupe: FinishDedupeSettings,
+    dedupe_injected_deps: bool,
     peer_dependency_issues_by_importer: BTreeMap<String, PeerDependencyIssues>,
 ) -> WorkspaceResolvePeersResult {
     walker.patch_pending_peer_edges();
-    let mut finished =
-        finish_workspace_graph(&mut walker, importers, lockfile_dir, dedupe.peer_dependents);
+    let mut finished = finish_workspace_graph(&mut walker, importers, lockfile_dir);
     if walker.traversal.snapshot_budget.poll_cancelled() {
         return WorkspaceResolvePeersResult {
             abort: Some(PeerWalkAbort::Cancelled),
@@ -469,16 +452,7 @@ fn finish_resolved_workspace_peers(
             ..Default::default()
         };
     }
-    if dedupe.peer_dependents {
-        finished.dedupe_peer_dependents(walker.opts.peers_suffix_max_length, importers);
-    }
-    if walker.traversal.snapshot_budget.poll_cancelled() {
-        return WorkspaceResolvePeersResult {
-            abort: Some(PeerWalkAbort::Cancelled),
-            ..Default::default()
-        };
-    }
-    if dedupe.injected_deps {
+    if dedupe_injected_deps {
         finished.dedupe_injected_deps(importers);
     }
     let abort =

@@ -180,7 +180,6 @@ pub use resolved_tree::{
 
 mod collapse_guard;
 mod dedupe_injected_deps;
-mod dedupe_peer_dependents;
 mod dep_path_compatibility;
 mod dependencies_graph;
 mod link_target;

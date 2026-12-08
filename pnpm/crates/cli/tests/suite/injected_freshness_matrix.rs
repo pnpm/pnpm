@@ -623,9 +623,9 @@ fn a_workspace_version_that_is_not_semver_agrees_across_layouts() {
 }
 
 #[test]
-fn recorded_directory_specs_accept_deduplicated_optional_peer_also_in_dependencies() {
+fn recorded_directory_specs_accept_an_optional_peer_also_in_dependencies() {
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\ndedupeInjectedDeps: false\n");
+    fixture.append_workspace_yaml("autoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\n");
     let dependency = "@pnpm.e2e/foo";
     write_manifest_value(
         &fixture.workspace,
@@ -664,7 +664,7 @@ fn recorded_directory_specs_accept_deduplicated_optional_peer_also_in_dependenci
 fn required_catalog_child_cannot_use_an_excluded_optional_entry() {
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml(
-        "lockfile:\n  format: v13\nautoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: false\ndedupeInjectedDeps: false\ncatalog:\n  '@pnpm.e2e/foo': '100.0.0'\n",
+        "lockfile:\n  format: v13\nautoInstallPeers: false\nresolvePeersFromWorkspaceRoot: false\ndedupeInjectedDeps: false\ncatalog:\n  '@pnpm.e2e/foo': '100.0.0'\n",
     );
     let dependency = "@pnpm.e2e/foo";
     write_manifest_value(

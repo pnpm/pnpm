@@ -317,7 +317,7 @@ fn incremental_install_preserves_a_valid_optional_peer_pin() {
         ],
         importers: vec![vec![], vec![Edge { target: 0, major: 2 }, Edge { target: 2, major: 1 }]],
     };
-    let settings = super::Settings { auto_install_peers: false, ..super::Settings::default() };
+    let settings = super::Settings::default();
     let order = in_order(&workspace);
     let initial = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
     let lockfile = super::lockfile_with_settings(&initial, &workspace, settings);
@@ -508,7 +508,6 @@ fn frozen_check_accepts_injected_catalog_optional_peer_dependency() {
         importers: vec![direct(1, 1), direct(0, 1)],
     };
     let settings = super::Settings {
-        auto_install_peers: false,
         catalogs: true,
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,

@@ -102,12 +102,8 @@ fn optional_peer_specifier_retains_the_selected_version_without_a_matching_works
 static NOTHING_RESOLVED: LazyLock<HashMap<String, HashSet<String>>> =
     LazyLock::new(HashMap::default);
 
-fn opts(
-    auto_install_peers: bool,
-    all_preferred_versions: &PreferredVersions,
-) -> HoistPeersOptions<'_> {
+fn opts(all_preferred_versions: &PreferredVersions) -> HoistPeersOptions<'_> {
     HoistPeersOptions {
-        auto_install_peers,
         all_preferred_versions,
         workspace_root_deps: &[],
         override_bare_specifier: None,
@@ -120,7 +116,7 @@ fn opts(
 #[test]
 fn picks_already_available_prerelease_version() {
     let preferred = preferred(&[("foo", &[("1.0.0-beta.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(false, &preferred), &[missing("foo", "*")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "*")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "1.0.0-beta.0".to_string());
     assert_eq!(result, expected);
@@ -131,7 +127,7 @@ fn still_deduplicates_registry_tags_onto_preferred_versions() {
     let preferred = preferred(&[("foo", &[("1.0.0", plain(VersionSelectorType::Version))])]);
     for range in ["latest", "next"] {
         assert_eq!(
-            hoist_peers(&opts(true, &preferred), &[missing("foo", range)]),
+            hoist_peers(&opts(&preferred), &[missing("foo", range)]),
             BTreeMap::from([("foo".to_string(), "1.0.0".to_string())]),
         );
     }
@@ -146,7 +142,7 @@ fn respects_peer_dep_range_when_preferred_versions_exist() {
             ("4.3.0", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("chai", "4.3.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("chai", "4.3.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("chai".to_string(), "4.3.0".to_string());
     assert_eq!(result, expected);
@@ -155,7 +151,7 @@ fn respects_peer_dep_range_when_preferred_versions_exist() {
 #[test]
 fn falls_back_to_range_when_no_preferred_version_satisfies_it() {
     let preferred = preferred(&[("chai", &[("5.2.1", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("chai", "4.3.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("chai", "4.3.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("chai".to_string(), "4.3.0".to_string());
     assert_eq!(result, expected);
@@ -171,7 +167,7 @@ fn picks_highest_preferred_version_satisfying_range_for_deduplication() {
             ("3.0.0", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "^2.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "^2.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "2.1.0".to_string());
     assert_eq!(result, expected);
@@ -180,7 +176,7 @@ fn picks_highest_preferred_version_satisfying_range_for_deduplication() {
 #[test]
 fn does_not_reuse_preferred_version_that_the_peer_range_rejects() {
     let preferred = preferred(&[("foo", &[("2.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "1")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "1")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "1".to_string());
     assert_eq!(result, expected);
@@ -197,7 +193,7 @@ fn prefers_preferred_version_satisfying_non_exact_range() {
             ("2.0.0", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "^1.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "^1.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "1.0.0".to_string());
     assert_eq!(result, expected);
@@ -212,7 +208,7 @@ fn does_not_treat_prerelease_of_next_major_as_satisfying_caret_range() {
             ("2.0.0-beta.1", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "^1.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "^1.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "1.0.0".to_string());
     assert_eq!(result, expected);
@@ -221,24 +217,17 @@ fn does_not_treat_prerelease_of_next_major_as_satisfying_caret_range() {
 #[test]
 fn falls_back_to_range_when_no_preferred_version_satisfies_non_exact_range() {
     let preferred = preferred(&[("foo", &[("2.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "^1.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "^1.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "^1.0.0".to_string());
     assert_eq!(result, expected);
-}
-
-#[test]
-fn hoists_nothing_when_no_preferred_version_satisfies_range_without_auto_install() {
-    let preferred = preferred(&[("foo", &[("2.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(false, &preferred), &[missing("foo", "^1.0.0")]);
-    assert_eq!(result, BTreeMap::new());
 }
 
 /// Regression for <https://github.com/pnpm/pnpm/pull/11049>.
 #[test]
 fn returns_valid_specifier_when_given_only_range_preferred_version_selectors() {
     let preferred = preferred(&[("foo", &[("^2.0.0", plain(VersionSelectorType::Range))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "2")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "2")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "^2.0.0".to_string());
     assert_eq!(result, expected);
@@ -247,17 +236,10 @@ fn returns_valid_specifier_when_given_only_range_preferred_version_selectors() {
 #[test]
 fn keeps_a_workspace_range_instead_of_a_preferred_version() {
     let preferred = preferred(&[("foo", &[("1.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "workspace:*")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "workspace:*")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "workspace:*".to_string());
     assert_eq!(result, expected);
-}
-
-#[test]
-fn leaves_a_workspace_peer_missing_without_auto_install_peers() {
-    let preferred = preferred(&[("foo", &[("1.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(false, &preferred), &[missing("foo", "workspace:*")]);
-    assert_eq!(result, BTreeMap::new());
 }
 
 #[test]
@@ -269,7 +251,7 @@ fn preserves_named_registry_peer_specifiers_when_preferred_versions_exist() {
             ("2.0.0", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "work:^1.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "work:^1.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "work:^1.0.0".to_string());
     assert_eq!(result, expected);
@@ -278,7 +260,7 @@ fn preserves_named_registry_peer_specifiers_when_preferred_versions_exist() {
 #[test]
 fn falls_back_to_raw_scheme_specifier_when_no_preferred_version_satisfies_its_extracted_range() {
     let preferred = preferred(&[("foo", &[("2.0.0", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "work:^1.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "work:^1.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "work:^1.0.0".to_string());
     assert_eq!(result, expected);
@@ -294,8 +276,7 @@ fn preserves_registry_prefixes_in_merged_peer_specifiers() {
             ("4.0.0", plain(VersionSelectorType::Version)),
         ],
     )]);
-    let result =
-        hoist_peers(&opts(true, &preferred), &[missing("foo", "work:^2.0.0 || work:^3.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "work:^2.0.0 || work:^3.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "work:^2.0.0 || work:^3.0.0".to_string());
     assert_eq!(result, expected);
@@ -314,7 +295,7 @@ fn handles_version_selector_with_weight() {
             }),
         )],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("foo", "1")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("foo", "1")]);
     let mut expected = BTreeMap::new();
     expected.insert("foo".to_string(), "1.0.0".to_string());
     assert_eq!(result, expected);
@@ -509,7 +490,7 @@ fn get_hoistable_optional_peers_handles_version_selector_with_weight() {
 fn hoist_peers_rejects_a_prerelease_below_a_spelled_out_lower_bound() {
     let preferred =
         preferred(&[("react", &[("18.0.0-rc.1", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("react", "^18.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("react", "^18.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("react".to_string(), "^18.0.0".to_string());
     assert_eq!(result, expected);
@@ -522,7 +503,7 @@ fn hoist_peers_rejects_a_prerelease_below_a_spelled_out_lower_bound() {
 fn hoist_peers_accepts_a_prerelease_below_a_synthesized_lower_bound() {
     let preferred =
         preferred(&[("react", &[("18.0.0-rc.1", plain(VersionSelectorType::Version))])]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("react", "^18.x")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("react", "^18.x")]);
     let mut expected = BTreeMap::new();
     expected.insert("react".to_string(), "18.0.0-rc.1".to_string());
     assert_eq!(result, expected);
@@ -534,7 +515,7 @@ fn hoist_peers_accepts_a_prerelease_inside_the_span_of_a_union() {
         "react",
         &[("19.3.0-canary-28cd4bb0-20260723", plain(VersionSelectorType::Version))],
     )]);
-    let result = hoist_peers(&opts(true, &preferred), &[missing("react", "^18.x || ^19.x")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("react", "^18.x || ^19.x")]);
     let mut expected = BTreeMap::new();
     expected.insert("react".to_string(), "19.3.0-canary-28cd4bb0-20260723".to_string());
     assert_eq!(result, expected);
@@ -547,8 +528,7 @@ fn hoist_peers_accepts_a_prerelease_inside_the_span_of_a_union() {
 fn hoist_peers_rejects_a_prerelease_at_the_lower_bound_of_a_union() {
     let preferred =
         preferred(&[("jest-util", &[("30.0.0-alpha.6", plain(VersionSelectorType::Version))])]);
-    let result =
-        hoist_peers(&opts(true, &preferred), &[missing("jest-util", "^29.0.0 || ^30.0.0")]);
+    let result = hoist_peers(&opts(&preferred), &[missing("jest-util", "^29.0.0 || ^30.0.0")]);
     let mut expected = BTreeMap::new();
     expected.insert("jest-util".to_string(), "^29.0.0 || ^30.0.0".to_string());
     assert_eq!(result, expected);
@@ -593,7 +573,6 @@ fn installs_auto_installed_peer_at_the_overridden_specifier() {
         (name == "react").then(|| "npm:react@19.2.0".to_string())
     };
     let opts = HoistPeersOptions {
-        auto_install_peers: true,
         all_preferred_versions: &preferred,
         workspace_root_deps: &root_deps,
         override_bare_specifier: Some(&overrider),
@@ -608,75 +587,11 @@ fn installs_auto_installed_peer_at_the_overridden_specifier() {
 }
 
 #[test]
-fn override_does_not_install_a_peer_nothing_provides_without_auto_install_peers() {
-    let preferred = PreferredVersions::new();
-    let overrider =
-        |_name: &str, _range: &str, _pkg_dir: &Path| Some("npm:react@19.2.0".to_string());
-    let opts = HoistPeersOptions {
-        auto_install_peers: false,
-        all_preferred_versions: &preferred,
-        workspace_root_deps: &[],
-        override_bare_specifier: Some(&overrider),
-        project_dir: Path::new("/workspace"),
-        resolved_versions: &NOTHING_RESOLVED,
-        locked_versions: &NOTHING_RESOLVED,
-    };
-    let result = hoist_peers(&opts, &[missing("react", "^18.0.0")]);
-    assert_eq!(result, BTreeMap::new());
-}
-
-#[test]
-fn leaves_a_deduplicating_hoist_to_the_graph_without_auto_install_peers() {
-    let preferred = preferred(&[("react", &[("18.3.1", plain(VersionSelectorType::Version))])]);
-    let overrider =
-        |_name: &str, _range: &str, _pkg_dir: &Path| Some("npm:react@19.2.0".to_string());
-    let opts = HoistPeersOptions {
-        auto_install_peers: false,
-        all_preferred_versions: &preferred,
-        workspace_root_deps: &[],
-        override_bare_specifier: Some(&overrider),
-        project_dir: Path::new("/workspace"),
-        resolved_versions: &NOTHING_RESOLVED,
-        locked_versions: &NOTHING_RESOLVED,
-    };
-    let result = hoist_peers(&opts, &[missing("react", "^18.0.0")]);
-    let mut expected = BTreeMap::new();
-    expected.insert("react".to_string(), "18.3.1".to_string());
-    assert_eq!(result, expected);
-}
-
-#[test]
-fn override_redirects_the_workspace_roots_hoist_without_auto_install_peers() {
-    let empty = PreferredVersions::new();
-    let root_deps = [WorkspaceRootDep {
-        alias: "react".to_string(),
-        pkg_name: "react".to_string(),
-        normalized_bare_specifier: Some("18.3.1".to_string()),
-    }];
-    let overrider =
-        |_name: &str, _range: &str, _pkg_dir: &Path| Some("npm:react@19.2.0".to_string());
-    let opts = HoistPeersOptions {
-        auto_install_peers: false,
-        all_preferred_versions: &empty,
-        workspace_root_deps: &root_deps,
-        override_bare_specifier: Some(&overrider),
-        project_dir: Path::new("/workspace"),
-        resolved_versions: &NOTHING_RESOLVED,
-        locked_versions: &NOTHING_RESOLVED,
-    };
-    let result = hoist_peers(&opts, &[missing("react", "^18.0.0")]);
-    let mut expected = BTreeMap::new();
-    expected.insert("react".to_string(), "npm:react@19.2.0".to_string());
-    assert_eq!(result, expected);
-}
-
-#[test]
 fn passes_the_importer_directory_to_the_overrider() {
     let preferred = preferred(&[("react", &[("18.3.1", plain(VersionSelectorType::Version))])]);
     let overrider =
         |_name: &str, _range: &str, pkg_dir: &Path| Some(format!("link:{}", pkg_dir.display()));
     let opts = HoistPeersOptions {
-        auto_install_peers: true,
         all_preferred_versions: &preferred,
         workspace_root_deps: &[],
         override_bare_specifier: Some(&overrider),
@@ -695,7 +610,6 @@ fn leaves_peer_removed_by_an_override_uninstalled() {
     let preferred = preferred(&[("react", &[("18.3.1", plain(VersionSelectorType::Version))])]);
     let overrider = |_name: &str, _range: &str, _pkg_dir: &Path| Some("-".to_string());
     let opts = HoistPeersOptions {
-        auto_install_peers: true,
         all_preferred_versions: &preferred,
         workspace_root_deps: &[],
         override_bare_specifier: Some(&overrider),
@@ -794,7 +708,6 @@ fn skips_a_workspace_root_dep_without_a_specifier_in_favor_of_one_with() {
     ];
     let empty = PreferredVersions::new();
     let opts = HoistPeersOptions {
-        auto_install_peers: true,
         all_preferred_versions: &empty,
         workspace_root_deps: &root_deps,
         override_bare_specifier: None,
@@ -883,8 +796,7 @@ fn pick_required_peer(candidates: &[&str], range: &str, resolved: &[&str]) -> Op
             .map(ToString::to_string)
             .collect(),
     )]);
-    let opts =
-        HoistPeersOptions { resolved_versions: &resolved_versions, ..opts(true, &preferred) };
+    let opts = HoistPeersOptions { resolved_versions: &resolved_versions, ..opts(&preferred) };
     hoist_peers(&opts, &[missing("peer", range)]).remove("peer")
 }
 
@@ -1026,7 +938,7 @@ fn required_peer_pins_are_fallbacks_for_current_providers() {
         let opts = HoistPeersOptions {
             resolved_versions: &resolved,
             locked_versions: &locked,
-            ..opts(true, &preferred)
+            ..opts(&preferred)
         };
         assert_eq!(
             hoist_peers(&opts, &[missing("peer", range)]).get("peer").map(String::as_str),

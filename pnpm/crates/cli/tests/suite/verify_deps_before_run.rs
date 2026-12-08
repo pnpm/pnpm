@@ -1333,7 +1333,7 @@ fn filtered_exec_keeps_the_packages_of_the_other_projects_in_a_hoisted_layout() 
         .success();
     assert!(workspace.join("node_modules/@pnpm.e2e/bar").exists());
 
-    yaml.push_str("dedupePeerDependents: false\n");
+    yaml.push_str("dedupeInjectedDeps: false\n");
     fs::write(&workspace_yaml, &yaml).expect("write pnpm-workspace.yaml");
     bump_mtime(&workspace_yaml);
 

@@ -131,13 +131,16 @@ impl Walker<'_> {
     }
 
     /// The pin one entry of the wanted lockfile's peer context puts into the
-    /// scope, when [`provider_for`] picks the recorded provider.
+    /// scope, when [`provider_for`] picks the recorded provider. A recorded
+    /// provider only stands in for one the scope already has: without one,
+    /// it would come from another project's graph.
     fn locked_peer_pin(
         &self,
         peer_name: &str,
         previous_dep_path: &DepPath,
         site: &PinSite<'_>,
     ) -> Option<(String, ParentRef)> {
+        site.parent_refs.get(peer_name)?;
         let peer_dep = site.pkg.peer_set.taken().get(peer_name)?;
         let locked = self.locked_provider(previous_dep_path, site.provider_paths)?;
         let scope = PeerScope {

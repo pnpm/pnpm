@@ -656,7 +656,7 @@ fn filtered_install_keeps_the_packages_of_installed_projects_with_hoisted_linker
     );
     fixture.run(["install"]);
 
-    fixture.append_workspace_yaml("dedupePeerDependents: false\n");
+    fixture.append_workspace_yaml("dedupeInjectedDeps: false\n");
     bump_mtime(&fixture.workspace.join("pnpm-workspace.yaml"));
     fixture.run(["--filter", "project-1", "install"]);
 

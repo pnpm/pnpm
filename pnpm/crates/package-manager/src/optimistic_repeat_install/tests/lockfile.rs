@@ -404,7 +404,7 @@ fn large_lockfile(tail: Option<&str>) -> String {
     const COMMENT_LINE: &str =
         "# padding padding padding padding padding padding padding padding\n";
     let mut lockfile = String::from(
-        "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  dedupePeerDependents: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
+        "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
     );
     let target = 17 * 1024 * 1024;
     lockfile.reserve(target + COMMENT_LINE.len());
@@ -608,7 +608,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
@@ -639,7 +638,6 @@ settings:
   autoDedupe: true
   autoInstallPeers: true
   dedupeInjectedDeps: true
-  dedupePeerDependents: true
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 

@@ -468,7 +468,6 @@ struct DifferentialRow {
     hoisted: bool,
     inject_workspace_packages: bool,
     auto_install_peers: bool,
-    dedupe_peer_dependents: bool,
     auto_dedupe: bool,
 }
 
@@ -476,13 +475,12 @@ impl DifferentialRow {
     fn workspace_yaml(self) -> String {
         format!(
             "\npackages:\n  - 'packages/*'\nsharedWorkspaceLockfile: {}\nnodeLinker: {}\n\
-             injectWorkspacePackages: {}\nautoInstallPeers: {}\ndedupePeerDependents: {}\n\
+             injectWorkspacePackages: {}\nautoInstallPeers: {}\n\
              addMissingPeerTypes: false\nautoDedupe: {}\n",
             self.shared_lockfile,
             if self.hoisted { "hoisted" } else { "isolated" },
             self.inject_workspace_packages,
             self.auto_install_peers,
-            self.dedupe_peer_dependents,
             self.auto_dedupe,
         )
     }
@@ -720,7 +718,9 @@ fn wipe_workspace_install_outputs(
 fn pnpm_command_in(workspace: &Path) -> Command {
     let bundle = read_v11_bundle_path().expect("PNPM_V11_BUNDLE must be set");
 
-    v11_in(&bundle, workspace).with_arg("--config.confirm-modules-purge=false")
+    v11_in(&bundle, workspace)
+        .with_arg("--config.confirm-modules-purge=false")
+        .with_arg(crate::_utils::V11_WITHOUT_PEER_DEDUPE)
 }
 
 fn check_differential_row(row: DifferentialRow) {
@@ -808,19 +808,12 @@ fn check_differential_row(row: DifferentialRow) {
 #[test]
 #[ignore = "requires PNPM_V11_BUNDLE; run with --run-ignored all in the convergence job"]
 fn same_lockfiles_modules_and_tree_isolated_shared() {
-    for (auto_install_peers, dedupe_peer_dependents, auto_dedupe) in [
-        (true, true, false),
-        (true, true, true),
-        (true, false, false),
-        (false, true, false),
-        (false, false, false),
-    ] {
+    for (auto_install_peers, auto_dedupe) in [(true, false), (true, true), (false, false)] {
         check_differential_row(DifferentialRow {
             shared_lockfile: true,
             hoisted: false,
             inject_workspace_packages: false,
             auto_install_peers,
-            dedupe_peer_dependents,
             auto_dedupe,
         });
     }
@@ -837,7 +830,6 @@ fn same_lockfiles_modules_and_tree_isolated_injected_and_dedicated() {
             hoisted: false,
             inject_workspace_packages,
             auto_install_peers: true,
-            dedupe_peer_dependents: true,
             auto_dedupe: false,
         });
     }
@@ -881,7 +873,6 @@ fn same_lockfiles_modules_and_tree_hoisted_and_filtered() {
             hoisted: true,
             inject_workspace_packages,
             auto_install_peers: true,
-            dedupe_peer_dependents: true,
             auto_dedupe: false,
         };
         check_differential_row(row);
@@ -898,7 +889,6 @@ fn same_lockfiles_modules_and_tree_hoisted_and_filtered() {
             hoisted,
             inject_workspace_packages: false,
             auto_install_peers: true,
-            dedupe_peer_dependents: true,
             auto_dedupe: false,
         };
 

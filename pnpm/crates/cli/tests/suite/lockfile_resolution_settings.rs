@@ -83,8 +83,8 @@ fn the_lockfile_records_resolution_settings_by_default() {
     let defaults = ResolutionSettings {
         auto_dedupe: Some(true),
         dedupe_injected_deps: Some(true),
-        dedupe_peer_dependents: Some(true),
         link_workspace_packages: Some(Value::Bool(false)),
+        ..ResolutionSettings::default()
     };
     for settings in ["", V13, RECORDING] {
         write_injected_workspace(&workspace, settings);
@@ -130,7 +130,7 @@ fn a_frozen_install_rejects_a_changed_recorded_setting() {
     write_injected_workspace(&workspace, RECORDING);
     install(&workspace, &["install"]);
 
-    write_injected_workspace(&workspace, &format!("{RECORDING}dedupePeerDependents: false\n"));
+    write_injected_workspace(&workspace, &format!("{RECORDING}dedupeInjectedDeps: false\n"));
     let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
@@ -140,7 +140,47 @@ fn a_frozen_install_rejects_a_changed_recorded_setting() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let combined = format!("{stdout}{stderr}");
     assert!(combined.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{combined}");
+    assert!(combined.contains("settings.dedupeInjectedDeps"), "{combined}");
+    drop((root, mock_instance));
+}
+
+fn record_dedupe_peer_dependents(workspace: &Path, value: bool) {
+    let mut lockfile = Lockfile::load_wanted_from_dir(workspace).unwrap().unwrap();
+    lockfile.settings.as_mut().unwrap().resolution.dedupe_peer_dependents = Some(value);
+    lockfile
+        .save_to_path(&workspace.join("pnpm-lock.yaml"), pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .unwrap();
+}
+
+/// pnpm no longer reads `dedupePeerDependents` and resolves as it did with
+/// the setting off, so only a lockfile resolved with it on is outdated.
+#[test]
+fn only_a_lockfile_resolved_with_dedupe_peer_dependents_is_outdated() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_injected_workspace(&workspace, RECORDING);
+    install(&workspace, &["install"]);
+
+    record_dedupe_peer_dependents(&workspace, false);
+    install(&workspace, &["install", "--frozen-lockfile"]);
+
+    record_dedupe_peer_dependents(&workspace, true);
+    let output = pnpm_at(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(combined.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "{combined}");
     assert!(combined.contains("settings.dedupePeerDependents"), "{combined}");
+
+    install(&workspace, &["install", "--no-frozen-lockfile"]);
+    assert_eq!(recorded(&workspace).dedupe_peer_dependents, None);
     drop((root, mock_instance));
 }
 
@@ -267,8 +307,7 @@ fn a_v13_lockfile_without_the_settings_needs_a_regular_install() {
     install(&workspace, &["install"]);
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).unwrap();
-    let keys =
-        ["autoDedupe", "dedupeInjectedDeps", "dedupePeerDependents", "linkWorkspacePackages"];
+    let keys = ["autoDedupe", "dedupeInjectedDeps", "linkWorkspacePackages"];
     let mut stripped = lockfile
         .lines()
         .filter(|line| {

@@ -14,7 +14,6 @@ mod overrides;
 
 mod optional_peers;
 
-mod hoist_preferences;
 mod locked_peer_cycles;
 mod locked_peers;
 mod manifest_peer_pins;
@@ -281,7 +280,6 @@ fn default_opts() -> ResolveImporterOptions {
             auto_install_peers: true,
             auto_install_peers_from_highest_match: false,
             resolve_peers_from_workspace_root: false,
-            dedupe_peer_dependents: true,
         },
         links: crate::PeerLinkOptions {
             exclude_links_from_lockfile: false,

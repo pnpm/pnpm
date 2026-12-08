@@ -419,7 +419,6 @@ fn peer_variants_keep_one_link_target_and_replace_unrecorded_links() {
         PACKAGE,
         concat!(
             "packages:\n  - packages/*\n",
-            "dedupePeerDependents: false\n",
             "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
             "packageExtensions:\n  '@pnpm.e2e/with-agent-skills@*':\n",
             "    peerDependencies:\n      '@pnpm.e2e/peer-a': '*'\n",

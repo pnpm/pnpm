@@ -60,15 +60,18 @@ fn first_difference_names_the_first_differing_setting() {
         link_workspace_packages: Some(Value::Bool(false)),
     };
     assert_eq!(expected.first_difference(&expected), None);
-    let recorded = ResolutionSettings { dedupe_peer_dependents: Some(false), ..expected.clone() };
+    let recorded =
+        ResolutionSettings { link_workspace_packages: Some(Value::Bool(true)), ..expected.clone() };
     assert_eq!(
         recorded.first_difference(&expected),
         Some(ResolutionSettingDifference {
-            setting: ResolutionSetting::DedupePeerDependents,
-            recorded: Some(Value::Bool(false)),
-            expected: Some(Value::Bool(true)),
+            setting: ResolutionSetting::LinkWorkspacePackages,
+            recorded: Some(Value::Bool(true)),
+            expected: Some(Value::Bool(false)),
         }),
     );
+    let recorded = ResolutionSettings { dedupe_peer_dependents: Some(false), ..expected.clone() };
+    assert_eq!(recorded.first_difference(&expected), None);
     assert_eq!(
         ResolutionSettings::default()
             .first_difference(&expected)
