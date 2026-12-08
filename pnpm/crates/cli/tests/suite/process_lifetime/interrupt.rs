@@ -256,16 +256,30 @@ fn a_closing_terminal_leaves_the_same_processes_running_as_without_pnpm() {
 #[cfg(windows)]
 #[test]
 fn repeated_ctrl_c_ends_a_command_that_ignores_it_but_not_its_leftovers() {
+    assert_repeated_ctrl_c_ends_only_the_command(false);
+}
+
+/// The `pnpm` shim leaves both interrupts to the pnpm it runs.
+#[cfg(windows)]
+#[test]
+fn repeated_ctrl_c_through_the_pnpm_shim_ends_the_command_but_not_its_leftovers() {
+    assert_repeated_ctrl_c_ends_only_the_command(true);
+}
+
+#[cfg(windows)]
+fn assert_repeated_ctrl_c_ends_only_the_command(through_shim: bool) {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     write_fixture(&workspace);
     let leftovers = [Leftover::Detached];
 
     let console = PrivateConsole::attach();
-    let mut process = pacquet
+    let pnpm = pacquet
         .with_arg("exec")
         .with_arg(super::node_executable())
         .with_arg("launcher.js")
-        .with_args(launcher_args("hold", &leftovers))
+        .with_args(launcher_args("hold", &leftovers));
+    let pnpm = if through_shim { super::through_pnpm_shim(&pnpm, root.path()) } else { pnpm };
+    let mut process = pnpm
         .with_stdin(Stdio::null())
         .with_stdout(Stdio::null())
         .with_stderr(Stdio::null())

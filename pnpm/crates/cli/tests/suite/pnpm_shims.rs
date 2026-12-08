@@ -38,13 +38,13 @@ fn isolated(shim: &Path, root: &TempDir) -> Command {
         .with_env("XDG_CONFIG_HOME", root.path().join("config"))
 }
 
-/// A copy of the pnpm under test in a `pnpm` package, as the installed pnpm
-/// the shims run.
-fn installed_pnpm(root: &TempDir) -> PathBuf {
+/// A copy of the pnpm under test, named `file_stem`, in a `pnpm` package, as
+/// the installed pnpm the shims run.
+fn installed_pnpm(root: &TempDir, file_stem: &str) -> PathBuf {
     let package_dir = root.path().join("engine");
     fs::create_dir_all(&package_dir).unwrap();
     fs::write(package_dir.join("package.json"), r#"{"name":"pnpm"}"#).unwrap();
-    let engine = package_dir.join(format!("pnpm{EXE_SUFFIX}"));
+    let engine = package_dir.join(format!("{file_stem}{EXE_SUFFIX}"));
     fs::copy(assert_cmd::cargo::cargo_bin("pnpm"), &engine).unwrap();
     engine
 }
@@ -52,7 +52,7 @@ fn installed_pnpm(root: &TempDir) -> PathBuf {
 #[test]
 fn the_pnpm_and_pn_shims_run_the_installed_pnpm() {
     let root = TempDir::new().unwrap();
-    let engine = installed_pnpm(&root);
+    let engine = installed_pnpm(&root, "pnpm");
     let expected = isolated(&engine, &root)
         .with_arg("--version")
         .output()
@@ -71,8 +71,18 @@ fn the_pnpm_and_pn_shims_run_the_installed_pnpm() {
 
 #[test]
 fn the_pnx_shims_run_the_installed_pnpm_as_dlx() {
+    assert_pnx_shims_run_as_dlx("pnpm");
+}
+
+/// `pnpm setup` from a standalone executable that kept its download name.
+#[test]
+fn the_pnx_shims_run_a_renamed_pnpm_executable_as_dlx() {
+    assert_pnx_shims_run_as_dlx("pnpm-linux-x64");
+}
+
+fn assert_pnx_shims_run_as_dlx(engine_file_stem: &str) {
     let root = TempDir::new().unwrap();
-    let engine = installed_pnpm(&root);
+    let engine = installed_pnpm(&root, engine_file_stem);
     let via_dlx = isolated(&engine, &root)
         .with_args(["dlx", "--help"])
         .output()
