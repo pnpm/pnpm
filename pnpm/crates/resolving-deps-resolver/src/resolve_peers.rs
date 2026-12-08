@@ -427,13 +427,16 @@ pub fn resolve_peers_workspace(
     walker.traversal.snapshot_budget.max_snapshots = settings.max_snapshots;
     walker.traversal.snapshot_budget.cancel.set_probe(settings.cancel);
     let importers = sorted_importer_inputs(importers);
+    let walk_start = std::time::Instant::now();
     let peer_dependency_issues_by_importer =
         walk_importers(&mut walker, &importers, settings.resolve_peers_from_workspace_root);
+    tracing::info!(target: "pnpm::install::phase", phase = "resolve.peers.walk_importers", elapsed_ms = walk_start.elapsed().as_millis() as u64, "phase complete");
     let _ = walker.traversal.snapshot_budget.poll_cancelled();
     if let Some(abort) = walker.traversal.snapshot_budget.abort {
         return WorkspaceResolvePeersResult { abort: Some(abort), ..Default::default() };
     }
-    finish_resolved_workspace_peers(
+    let finish_start = std::time::Instant::now();
+    let result = finish_resolved_workspace_peers(
         walker,
         &importers,
         lockfile_dir,
@@ -442,7 +445,9 @@ pub fn resolve_peers_workspace(
             injected_deps: settings.dedupe_injected_deps,
         },
         peer_dependency_issues_by_importer,
-    )
+    );
+    tracing::info!(target: "pnpm::install::phase", phase = "resolve.peers.finish", elapsed_ms = finish_start.elapsed().as_millis() as u64, "phase complete");
+    result
 }
 
 #[derive(Clone, Copy)]

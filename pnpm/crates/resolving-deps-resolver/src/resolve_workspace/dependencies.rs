@@ -61,6 +61,7 @@ impl ResolvedWorkspaceDependencies {
         Chain: Resolver + ?Sized,
     {
         share_root_deps(&mut self.initialized.states)?;
+        let hoist_start = std::time::Instant::now();
         run_hoist_rounds(
             resolver,
             &mut self.initialized.states,
@@ -69,7 +70,11 @@ impl ResolvedWorkspaceDependencies {
             &self.settings.cancel,
         )
         .await?;
-        finish(&self.settings, self.workspace, self.initialized, self.time)
+        tracing::info!(target: "pnpm::install::phase", phase = "resolve.hoist_rounds", elapsed_ms = hoist_start.elapsed().as_millis() as u64, "phase complete");
+        let finish_start = std::time::Instant::now();
+        let result = finish(&self.settings, self.workspace, self.initialized, self.time);
+        tracing::info!(target: "pnpm::install::phase", phase = "resolve.finish", elapsed_ms = finish_start.elapsed().as_millis() as u64, "phase complete");
+        result
     }
 }
 
@@ -92,7 +97,9 @@ where
         release_stale_peer_pins(&mut workspace, &mut sorted);
     }
     let cutoff = time_cutoff(resolver, &sorted, dependency_groups, &settings).await;
+    let init_start = std::time::Instant::now();
     let initialized =
         init_importers(resolver, sorted, dependency_groups, &cutoff, &settings, &workspace).await?;
+    tracing::info!(target: "pnpm::install::phase", phase = "resolve.init_importers", elapsed_ms = init_start.elapsed().as_millis() as u64, "phase complete");
     Ok(ResolvedWorkspaceDependencies { workspace, settings, initialized, time: cutoff.time })
 }

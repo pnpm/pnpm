@@ -58,8 +58,13 @@ where
     Chain: Resolver + ?Sized,
 {
     let mut peer_discovery = PeerHoistDiscovery::with_limits(max_snapshots, cancel.clone());
+    let initial_start = std::time::Instant::now();
     run_initial_required_rounds(resolver, states, workspace, &mut peer_discovery, cancel).await?;
-    run_hoist_barrier(resolver, states, workspace, &mut peer_discovery, cancel).await
+    tracing::info!(target: "pnpm::install::phase", phase = "resolve.hoist_rounds.initial", elapsed_ms = initial_start.elapsed().as_millis() as u64, "phase complete");
+    let barrier_start = std::time::Instant::now();
+    run_hoist_barrier(resolver, states, workspace, &mut peer_discovery, cancel).await?;
+    tracing::info!(target: "pnpm::install::phase", phase = "resolve.hoist_rounds.barrier", elapsed_ms = barrier_start.elapsed().as_millis() as u64, "phase complete");
+    Ok(())
 }
 
 /// The first required round of every importer, prepared against one quiescent
