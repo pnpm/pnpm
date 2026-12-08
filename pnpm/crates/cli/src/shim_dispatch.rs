@@ -22,7 +22,6 @@
 //! Without a terminal the dispatcher falls back to the global target.
 
 pub(crate) mod native_shim;
-mod pnpm_shims;
 pub(crate) mod runtime_env;
 pub(crate) mod rust_toolchain;
 
@@ -148,6 +147,7 @@ use std::{
 use trust::is_trusted;
 
 mod identity;
+mod pnpm_shims;
 mod trust;
 
 /// Environment variable that short-circuits the dispatcher to the global
