@@ -321,6 +321,31 @@ fn a_failed_publish_puts_the_slot_files_back() {
 }
 
 #[test]
+fn a_failed_downgrade_puts_the_pnpm_executables_back() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let executable = [b"\x7fELF".as_slice(), b"old shim"].concat();
+    fs::write(bin_dir.join("pnpm"), &executable).unwrap();
+    fs::write(bin_dir.join("pn"), b"old shell shim").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("old-engine/pnpm", bin_dir.join("pnx")).unwrap();
+
+    let kept = SlotFiles::keep(&bin_dir, &["pnpm", "pn", "pnx"]).unwrap();
+    for name in ["pnpm", "pn", "pnx"] {
+        let _ = fs::remove_file(bin_dir.join(name));
+    }
+    fs::write(bin_dir.join("pnpm"), b"older pnpm bin").unwrap();
+    kept.finish(Err(miette::miette!("link failed")))
+        .unwrap_err();
+
+    assert_eq!(fs::read(bin_dir.join("pnpm")).unwrap(), executable);
+    assert_eq!(fs::read(bin_dir.join("pn")).unwrap(), b"old shell shim");
+    #[cfg(unix)]
+    assert_eq!(fs::read_link(bin_dir.join("pnx")).unwrap(), Path::new("old-engine/pnpm"));
+}
+
+#[test]
 fn self_update_to_a_pnpm_that_cannot_serve_its_shims_replaces_them_with_bins() {
     let root = tempfile::tempdir().unwrap();
     let global_dir = root.path().join("global");

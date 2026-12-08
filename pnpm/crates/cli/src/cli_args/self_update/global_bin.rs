@@ -176,12 +176,13 @@ pub(super) struct RetiredExecutable {
 
 /// The files of pnpm's command slots as an update found them, so a failed
 /// update leaves each slot running the engine it ran before, which is the
-/// one the global package still links. A native executable stays in place,
-/// as any pnpm shim runs the target of the restored sidecar. A `<name>.exe`
-/// is a [`RetiredExecutable`].
+/// one the global package still links. A `<name>.exe` is a
+/// [`RetiredExecutable`].
 #[derive(Debug)]
 pub(super) struct SlotFiles {
     copies: Vec<RetiredExecutable>,
+    /// Each symlink, with its target.
+    links: Vec<(PathBuf, PathBuf)>,
     absent: Vec<PathBuf>,
 }
 
@@ -189,7 +190,7 @@ impl SlotFiles {
     /// Copy aside the files of each of `names` in `dir` that an update
     /// replaces, and note the ones it may add.
     pub(super) fn keep(dir: &Path, names: &[&str]) -> miette::Result<Self> {
-        let mut kept = Self { copies: Vec::new(), absent: Vec::new() };
+        let mut kept = Self { copies: Vec::new(), links: Vec::new(), absent: Vec::new() };
         let paths = names.iter().flat_map(|name| slot_files(dir, name));
         match paths
             .into_iter()
@@ -212,11 +213,18 @@ impl SlotFiles {
                 return Err(miette::miette!("inspect {path}: {error}"));
             }
         };
-        if !metadata.is_file() || crate::shim_dispatch::is_native_executable(&path) {
+        if metadata.is_symlink() {
+            let target = fs::read_link(&path)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("read the link at {}", path.display()))?;
+            self.links.push((path, target));
+            return Ok(());
+        }
+        if !metadata.is_file() {
             return Ok(());
         }
         let copy = retired_path(&path);
-        fs::copy(&path, &copy)
+        keep_copy(&path, &copy)
             .into_diagnostic()
             .wrap_err_with(|| format!("keep a copy of {}", path.display()))?;
         self.copies.push(RetiredExecutable { executable: path, retired: copy });
@@ -244,8 +252,37 @@ impl SlotFiles {
                 error = error.wrap_err(format!("remove {}: {remove_error}", path.display()));
             }
         }
+        for (path, target) in self.links {
+            if let Err(link_error) = restore_symlink(&path, &target) {
+                error =
+                    error.wrap_err(format!("restore the link at {}: {link_error}", path.display()));
+            }
+        }
         restore_retired(self.copies, error)
     }
+}
+
+/// Keep the content of `path` at `copy`. An executable is hard linked, as
+/// an update replaces or removes a slot file and never writes into it.
+fn keep_copy(path: &Path, copy: &Path) -> io::Result<()> {
+    if crate::shim_dispatch::is_native_executable(path) && fs::hard_link(path, copy).is_ok() {
+        return Ok(());
+    }
+    fs::copy(path, copy).map(drop)
+}
+
+fn restore_symlink(path: &Path, target: &Path) -> io::Result<()> {
+    remove_retired_executable(path)?;
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, path);
+    #[cfg(windows)]
+    return if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, path)
+    } else {
+        std::os::windows::fs::symlink_file(target, path)
+    };
+    #[cfg(not(any(unix, windows)))]
+    return Err(io::Error::from(io::ErrorKind::Unsupported));
 }
 
 /// The files that make up the command `name` in `dir`.
