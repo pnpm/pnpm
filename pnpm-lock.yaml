@@ -1714,7 +1714,7 @@ snapshots:
 			},
 			"dependencies": {
 				"@eslint/js": "10.0.1",
-				"@stylistic/eslint-plugin": "6.0.1",
+				"@stylistic/eslint-plugin": "6.1.0",
 				"eslint": "10.16.0",
 				"eslint-plugin-import-x": "4.19.0",
 				"eslint-plugin-jest": "29.17.2",
@@ -3233,8 +3233,8 @@ snapshots:
 			},
 		},
 
-		"@stylistic/eslint-plugin@6.0.1": {
-			"integrity": "sha512-7nyi2RmGIuzBYGq5C8cFaoQsh+COfo6oHMWCygzg2iaqJJ4RDThaKCMYRkkOUAQWv80R7sbBbpuKZfulH7bFcw==",
+		"@stylistic/eslint-plugin@6.1.0": {
+			"integrity": "sha512-U6X+5shXSFpniAR4Pi4O+ccDxscyky6obXKd+O5P8pGPkGwo4vTdsXynA0ldCi4lwpEPdDLtZbAsci+AnpMvXw==",
 			"engines": {"node": "^20.19.0 || ^22.13.0 || >=24"},
 			"peerDependencies": {
 				"eslint": {
@@ -3858,7 +3858,7 @@ snapshots:
 			"integrity": "sha512-WoxUM/Be4hfsX06FxsvpGgfYqwgivMV7/Ol7aFuSfSmY6rRaiju4QxOEe9RUS0iYcSHWl5i9AhB1cMoE0p+XiA==",
 			"engines": {"node": ">=18.12.0"},
 			"dependencies": {
-				"js-yaml": "4.3.2",
+				"js-yaml": "4.3.3",
 				"tslib": "2.9.1",
 			},
 		},
@@ -4794,7 +4794,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"get-tsconfig": "4.14.6",
+				"get-tsconfig": "4.14.7",
 				"stable-hash-x": "0.2.0",
 			},
 		},
@@ -4911,11 +4911,11 @@ snapshots:
 				"@eslint-community/eslint-utils": "4.10.1",
 				"enhanced-resolve": "5.27.2",
 				"eslint-plugin-es-x": "7.8.0",
-				"get-tsconfig": "4.14.6",
+				"get-tsconfig": "4.14.7",
 				"globals": "15.15.0",
 				"globrex": "0.1.2",
 				"ignore": "5.3.2",
-				"js-yaml": "5.5.0",
+				"js-yaml": "5.5.1",
 				"semver": "7.8.6",
 			},
 		},
@@ -5289,8 +5289,8 @@ snapshots:
 			"engines": {"node": ">=10"},
 		},
 
-		"get-tsconfig@4.14.6": {
-			"integrity": "sha512-rAoS+bjL3OtXp9TsB5FQZc3qPh01/82Ymqn1/VQUvtp5f+rKIfxyKLm9ZcT5/lj5j1VAndqJUzMdxjjXe7GC+A==",
+		"get-tsconfig@4.14.7": {
+			"integrity": "sha512-uT5DTS9DxGH3MRSl+tqgUAeHHOG9eiJQQS6U3fWoP3W2o3qeo8EZTGXVy97+/0RGZTykasxCr2coaVs/vGsujA==",
 			"dependencies": {
 				"resolve-pkg-maps": "1.0.0",
 			},
@@ -5699,8 +5699,8 @@ snapshots:
 			"integrity": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==",
 		},
 
-		"js-yaml@3.15.2": {
-			"integrity": "sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==",
+		"js-yaml@3.15.3": {
+			"integrity": "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==",
 			"hasBin": true,
 			"dependencies": {
 				"argparse": "1.0.10",
@@ -5708,16 +5708,16 @@ snapshots:
 			},
 		},
 
-		"js-yaml@4.3.2": {
-			"integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+		"js-yaml@4.3.3": {
+			"integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
 			"hasBin": true,
 			"dependencies": {
 				"argparse": "2.0.1",
 			},
 		},
 
-		"js-yaml@5.5.0": {
-			"integrity": "sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg==",
+		"js-yaml@5.5.1": {
+			"integrity": "sha512-yGfcrUmqLe9gF2XWYmoS05HHltnn8w+OW/F7EYBUXXTnqTRjOcliEcSQ/K4joI5ioKhwkAemxHAnxMNuwT5JLg==",
 			"hasBin": true,
 			"dependencies": {
 				"argparse": "3.0.4",
@@ -5810,7 +5810,7 @@ snapshots:
 			"engines": {"node": ">=6"},
 			"dependencies": {
 				"graceful-fs": "4.2.12",
-				"js-yaml": "3.15.2",
+				"js-yaml": "3.15.3",
 				"pify": "4.0.1",
 				"strip-bom": "3.0.0",
 			},
@@ -6083,7 +6083,7 @@ snapshots:
 				"nopt": "9.0.0",
 				"proc-log": "6.1.0",
 				"semver": "7.8.6",
-				"tar": "8.1.3",
+				"tar": "8.1.4",
 				"tinyglobby": "0.2.17",
 				"undici": "7.30.5",
 				"which": "6.0.1",
@@ -6101,7 +6101,7 @@ snapshots:
 				"nopt": "9.0.0",
 				"proc-log": "6.1.0",
 				"semver": "7.8.6",
-				"tar": "8.1.3",
+				"tar": "8.1.4",
 				"tinyglobby": "0.2.17",
 				"undici": "7.30.5",
 				"which": "6.0.1",
@@ -6900,7 +6900,7 @@ snapshots:
 			"integrity": "sha512-UkRNRIwnhG+y7hpqnycCL/xbTk7+ia9VuVTC0S+zVbwd65DI9eUpRMfsWIGrCWxTU/mi+JW8cHQCrv+zfCbEPQ==",
 			"engines": {"node": ">=10.13"},
 			"dependencies": {
-				"js-yaml": "4.3.2",
+				"js-yaml": "4.3.3",
 				"strip-bom": "4.0.0",
 			},
 		},
@@ -6909,7 +6909,7 @@ snapshots:
 			"integrity": "sha512-7urDNDyx3oJt9NGkymzT3qudju76BoJhT6ICWclx6274zxMeSUOhyiceHscSBk4Lfbs0IYpjOjUwLkaOzrsJdQ==",
 			"engines": {"node": ">=22.13"},
 			"dependencies": {
-				"js-yaml": "4.3.2",
+				"js-yaml": "4.3.3",
 				"strip-bom": "5.0.0",
 			},
 		},
@@ -7340,8 +7340,8 @@ snapshots:
 			"engines": {"node": ">=6"},
 		},
 
-		"tar@8.1.3": {
-			"integrity": "sha512-fHIMw03Uyq1N9ZKZhNjz3lEgr/vvZ8FtkVMxkXVSNFnNGZiSeEelLsP3RkVEq8kZbyT7u8schJSKAuMZpyOIEg==",
+		"tar@8.1.4": {
+			"integrity": "sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==",
 			"engines": {"node": ">=22"},
 		},
 
@@ -7777,7 +7777,7 @@ snapshots:
 			"integrity": "sha512-FdNA4RyH1L43TlvGG8qOMIfcEczwA5ij+zLXUy3Z83CjxhLvcV7/Q/8pk22wnCgYw7PJhtK+7lhO+qqyT4NdvQ==",
 			"engines": {"node": ">=16.14"},
 			"dependencies": {
-				"js-yaml": "4.3.2",
+				"js-yaml": "4.3.3",
 				"write-file-atomic": "5.0.1",
 			},
 		},
