@@ -234,20 +234,14 @@ pub(super) fn materialize_overlay_into_slot<Reporter: self::Reporter>(
     pkg_dir: &Path,
     overlay: &pnpm_store_dir::SideEffectsOverlay,
 ) -> OverlayOutcome {
-    if super::lifecycle_scripts::builds_in_project_slots(context)
-        && let Err(source) = crate::shared_slot_files::mark_for_import(
-            context.directories.layout,
-            snapshot_key,
-            context.directories.import_method,
-        )
-    {
-        return OverlayOutcome::Rebuild(BuildModulesError::MarkSharedFiles {
-            path: pkg_dir.to_path_buf(),
-            source,
-        });
+    let mark = || super::lifecycle_scripts::mark_restored_slot(context, snapshot_key, pkg_dir);
+    if let Err(error) = mark() {
+        return OverlayOutcome::Rebuild(error);
     }
     match materialize_side_effects::<Reporter>(&context.directories, pkg_dir, overlay) {
-        Ok(()) => OverlayOutcome::Materialized,
+        // Marked again: a concurrent rebuild may have detached the old files
+        // and removed the first mark while the overlay was being staged.
+        Ok(()) => mark().map_or_else(OverlayOutcome::Broken, |()| OverlayOutcome::Materialized),
         Err(error) if pkg_dir.join("package.json").exists() => OverlayOutcome::Rebuild(error),
         Err(error) => OverlayOutcome::Broken(error),
     }

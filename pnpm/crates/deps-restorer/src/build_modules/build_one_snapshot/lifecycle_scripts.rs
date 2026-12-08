@@ -131,6 +131,23 @@ pub(super) fn builds_in_project_slots(context: &BuildOneSnapshot<'_>) -> bool {
         && !context.directories.layout.enable_global_virtual_store()
 }
 
+/// Mark a slot that a side-effects cache restore may fill with shared files.
+pub(super) fn mark_restored_slot(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+    pkg_dir: &Path,
+) -> Result<(), BuildModulesError> {
+    if !builds_in_project_slots(context) {
+        return Ok(());
+    }
+    crate::shared_slot_files::mark_for_import(
+        context.directories.layout,
+        snapshot_key,
+        context.directories.import_method,
+    )
+    .map_err(|source| BuildModulesError::MarkSharedFiles { path: pkg_dir.to_path_buf(), source })
+}
+
 pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
     snapshot_key: &PackageKey,
