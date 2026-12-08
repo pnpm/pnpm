@@ -144,6 +144,67 @@ fn a_failed_build_writes_no_current_lockfile() {
     drop((root, mock_instance));
 }
 
+/// An install that stops after relinking a direct dependency leaves the
+/// records of the previous install behind. Returning to that install's
+/// lockfile must relink the dependency, not report the tree up to date.
+#[test]
+fn an_install_after_an_interrupted_one_relinks_what_it_changed() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let write_dependencies = |dependencies: serde_json::Value| {
+        let manifest = serde_json::json!({ "dependencies": dependencies });
+        fs::write(workspace.join("package.json"), manifest.to_string())
+            .expect("write package.json");
+    };
+    let installed_version = || {
+        let manifest = fs::read_to_string(workspace.join("node_modules/is-positive/package.json"))
+            .expect("read the installed is-positive manifest");
+        serde_json::from_str::<serde_json::Value>(&manifest).expect("parse the manifest")["version"]
+            .clone()
+    };
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  '@pnpm.e2e/failing-postinstall': true\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+
+    write_dependencies(serde_json::json!({ "is-positive": "1.0.0" }));
+    pacquet
+        .with_args(["install"])
+        .assert()
+        .success();
+    let first_lockfile =
+        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+
+    // The failing build stops the install after it relinked `is-positive`.
+    write_dependencies(serde_json::json!({
+        "is-positive": "3.1.0",
+        "@pnpm.e2e/failing-postinstall": "1.0.0",
+    }));
+    let output = rerun(&workspace)
+        .with_arg("install")
+        .output()
+        .expect("run the interrupted install");
+    assert!(!output.status.success(), "a failing postinstall must fail the install: {output:?}");
+    assert_eq!(installed_version(), "3.1.0");
+
+    write_dependencies(serde_json::json!({ "is-positive": "1.0.0" }));
+    fs::write(workspace.join("pnpm-lock.yaml"), first_lockfile).expect("restore pnpm-lock.yaml");
+    rerun(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert_eq!(installed_version(), "1.0.0");
+
+    drop((root, mock_instance));
+}
+
 /// TS: `use current pnpm-lock.yaml as initial wanted one, when wanted was
 /// removed` (`deps-installer/test/lockfile.ts:1007`). Deleting
 /// `pnpm-lock.yaml` must not re-resolve from scratch, the current

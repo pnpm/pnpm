@@ -148,29 +148,43 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
 
 /// Remove the current lockfile and `.pnpm-workspace-state-v1.json`, which
 /// vouch for a tree an install has replaced without recording it. The next
-/// install then relinks. A lost removal warns, as
-/// [`update_workspace_state_or_warn`] does for a lost write, and names the
-/// file to delete.
+/// install then relinks.
 pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
     workspace_root: &Path,
     config: &Config,
 ) {
-    let paths = [
-        config.install_state_dir.join(pnpm_lockfile::Lockfile::CURRENT_FILE_NAME),
-        config
+    remove_or_warn::<Reporter>(&config.install_state_dir.join(
+        pnpm_lockfile::Lockfile::CURRENT_FILE_NAME,
+    ));
+    forget_workspace_state::<Reporter>(workspace_root, config);
+}
+
+/// Remove `.pnpm-workspace-state-v1.json` before an install changes
+/// `node_modules`. An install that stops before it writes the state again
+/// leaves none behind, so the next install links the whole tree instead of
+/// reporting it up to date.
+pub(crate) fn forget_workspace_state<Reporter: self::Reporter>(
+    workspace_root: &Path,
+    config: &Config,
+) {
+    remove_or_warn::<Reporter>(
+        &config
             .workspace_state_modules_dir(workspace_root)
             .join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME),
-    ];
-    for path in paths {
-        match std::fs::remove_file(&path) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                pnpm_reporter::emit_global_warning::<Reporter>(&format!(
-                    "Failed to remove {}, delete it before the next install: {error}",
-                    path.display(),
-                ));
-            }
-            _ => {}
+    );
+}
+
+/// A lost removal warns, as [`update_workspace_state_or_warn`] does for a
+/// lost write, and names the file to delete.
+fn remove_or_warn<Reporter: self::Reporter>(path: &Path) {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            pnpm_reporter::emit_global_warning::<Reporter>(&format!(
+                "Failed to remove {}, delete it before the next install: {error}",
+                path.display(),
+            ));
         }
+        _ => {}
     }
 }
 

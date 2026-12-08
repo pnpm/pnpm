@@ -8,6 +8,7 @@ use super::{
         PathBuf,
         Reporter,
         apply_materialization_result,
+        forget_workspace_state,
         materialize,
     },
     Dispatched,
@@ -137,6 +138,12 @@ impl<'a> RunExecution<'a> {
                 .await?;
             return Ok(self.take_settled_outcome());
         };
+        if !self.mode.resolve_only && self.options.save.workspace_state {
+            forget_workspace_state::<Reporter>(
+                &self.workspace.dirs.workspace_root,
+                self.install.context.config,
+            );
+        }
         let materialized = materialize::<Reporter>(self.materialization_inputs(
             (scope, project_manifests),
             loaded,

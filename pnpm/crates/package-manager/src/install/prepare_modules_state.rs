@@ -17,7 +17,6 @@ use purge::{
 
 use super::{
     Config,
-    HashSet,
     Host,
     InstallError,
     Lockfile,
@@ -55,10 +54,10 @@ pub(super) struct PreparedModulesState<'install> {
     pub(super) lockfile_verification_override:
         Option<super::LockfileVerificationOverride<'install>>,
     pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
-    /// See [`ApplyPriorState::proven_importer_ids`].
+    /// See [`ApplyPriorState::workspace_state`].
     ///
-    /// [`ApplyPriorState::proven_importer_ids`]: crate::install::state_options::ApplyPriorState::proven_importer_ids
-    pub(super) proven_importer_ids: Option<HashSet<String>>,
+    /// [`ApplyPriorState::workspace_state`]: crate::install::state_options::ApplyPriorState::workspace_state
+    pub(super) workspace_state: Option<Box<WorkspaceState>>,
 }
 
 pub(super) fn prior_hoisted_dependencies(
@@ -118,13 +117,8 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
         is_inconsistent,
         lockfile_verification_override: inputs.verification.override_check,
         prior_changes: recorded.changes(inputs.tree.config),
-        proven_importer_ids: recorded_state.and_then(proven_importer_ids_of),
+        workspace_state: recorded_state.map(Box::new),
     }))
-}
-
-fn proven_importer_ids_of(state: WorkspaceState) -> Option<HashSet<String>> {
-    let validation = state.validation?;
-    Some(validation.manifests.into_keys().collect())
 }
 
 /// The workspace state, read once for the recorded `supportedArchitectures`
