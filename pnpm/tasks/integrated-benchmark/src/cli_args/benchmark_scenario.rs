@@ -97,7 +97,8 @@ pub enum BenchmarkScenario {
     /// fixtures, the timed command resolves offline with no lockfile and no
     /// linking, so resolution of the heavy packument is the only variable
     /// cost; pair it with `--measure-memory` to record the peak RSS the
-    /// fan-out produces.
+    /// fan-out produces. Requires `--registry=verdaccio`: the fixture's
+    /// packument is seeded into the shared mock's storage.
     #[value(name = "isolated-linker.workspace-heavy-resolve.hot-cache.offline")]
     IsolatedWorkspaceHeavyResolveHotCacheOffline,
     /// Frozen lockfile, hot cache + hot store, `enableGlobalVirtualStore: true` with a pre-warmed GVS.

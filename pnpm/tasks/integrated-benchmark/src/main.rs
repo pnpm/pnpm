@@ -54,7 +54,8 @@ async fn main() {
         args.selection.with_pnpm,
         args.network.registry,
         args.count_syscalls,
-        args.measure_memory,
+        // A build-only run never measures, so it needs no `time`.
+        args.measure_memory && !args.build.build_only,
     );
 
     let build_only = args.build.build_only;
@@ -257,7 +258,7 @@ fn verify_prerequisites(
     // The benchmarks run on Linux, where GNU time lives; on other platforms
     // `--measure-memory` records nothing rather than failing.
     if measure_memory && cfg!(target_os = "linux") {
-        verify::ensure_program("time");
+        verify::gnu_time();
     }
     if needs_pacquet_repo {
         verify::ensure_program("cargo");

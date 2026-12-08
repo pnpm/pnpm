@@ -90,8 +90,7 @@ impl WorkEnv {
         cleanup_command: &str,
         cold_servers: &mut [PnprResolverServer],
     ) -> HashMap<String, u64> {
-        let time = verify::ensure_program("time");
-        let time_program = time.get_program().to_os_string();
+        let time_program = verify::gnu_time();
         let mut peak_rss = HashMap::new();
         let mut cold_servers = cold_servers.iter_mut();
         for id in self.benchmarked_ids() {
@@ -107,7 +106,7 @@ impl WorkEnv {
                 .pipe_mut(executor("peak RSS cleanup"));
             let report_path = self.bench_dir(id).join(PEAK_RSS_REPORT);
             eprintln!("Measuring peak RSS for {id}...");
-            Command::new(&time_program)
+            Command::new(time_program)
                 .with_arg("-v")
                 .with_arg("-o")
                 .with_arg(&report_path)
