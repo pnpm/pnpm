@@ -162,8 +162,10 @@ fn a_zstd_tar_archive_is_stored_without_its_top_level_directory() {
         "format": "tar.zst",
         "files": [{"name": "tool", "src": "{{.AssetWithoutExt}}/tool"}],
     });
+    let found = asset(tool, "linux", "amd64");
+    dbg!(&found);
     assert_eq!(
-        asset(tool, "linux", "amd64"),
+        found,
         Ok(Some(Asset {
             source: Source::ReleaseAsset("tool-v1.2.3-linux.tar.zst".to_string()),
             format: Format::TarZst,

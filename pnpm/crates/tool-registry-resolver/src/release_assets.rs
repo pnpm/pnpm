@@ -197,7 +197,7 @@ fn asset_for_target<'a>(
             platform.goos == target.goos && platform.goarchs.contains(&target.goarch)
         })
         .collect();
-    let matching = formats::without_zstd_copies(formats::in_format(matching, declared));
+    let matching = formats::zstd_as_fallback(formats::in_format(matching, declared));
     let matching = named_after(matching, command);
     let best = matching
         .iter()

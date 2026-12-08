@@ -49,6 +49,7 @@ fn the_entries_are_stored_without_the_top_level_directory() {
         extract_tar_zst((&archive, URL), &store_dir, None, TarLimits::default()).unwrap();
     let mut keys = paths.keys().collect::<Vec<_>>();
     keys.sort();
+    dbg!(&keys);
     assert_eq!(keys, ["README.md", "bin/tool"]);
     assert_eq!(std::fs::read(&paths["bin/tool"].path).unwrap(), b"#!/bin/sh\n");
     assert_eq!(index.files["bin/tool"].mode & 0o111, 0o111);
@@ -61,7 +62,9 @@ fn an_archive_compressed_with_long_27_is_extracted() {
     let archive = compress(&tar(&[("tool-1.0.0/bin/tool", b"#!/bin/sh\n", 0o755)]), 27);
     let (paths, _) =
         extract_tar_zst((&archive, URL), &store_dir, None, TarLimits::default()).unwrap();
-    assert_eq!(paths.keys().collect::<Vec<_>>(), ["bin/tool"]);
+    let keys = paths.keys().collect::<Vec<_>>();
+    dbg!(&keys);
+    assert_eq!(keys, ["bin/tool"]);
 }
 
 /// The frame header declares the window, so the decoder refuses it before
@@ -119,5 +122,7 @@ fn ignored_entries_are_left_out() {
     let ignore: &crate::IgnoreEntryFilter = &|path: &str| path.ends_with("README.md");
     let (paths, _) =
         extract_tar_zst((&archive, URL), &store_dir, Some(ignore), TarLimits::default()).unwrap();
-    assert_eq!(paths.keys().collect::<Vec<_>>(), ["bin/tool"]);
+    let keys = paths.keys().collect::<Vec<_>>();
+    dbg!(&keys);
+    assert_eq!(keys, ["bin/tool"]);
 }

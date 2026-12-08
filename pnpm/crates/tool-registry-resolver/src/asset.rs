@@ -239,7 +239,7 @@ pub(crate) fn format_of(entry: &Entry, file_name: &str) -> Result<Format, AssetE
     match entry.text("format") {
         Some("tar.gz" | "tgz") => Ok(Format::TarGz),
         Some("tar.xz" | "txz") => Ok(Format::TarXz),
-        Some("tar.zst") => Ok(Format::TarZst),
+        Some("tar.zst") => tar_zst_format(),
         Some("zip") => Ok(Format::Zip),
         Some("raw") => Ok(Format::File),
         Some("gz") => Ok(Format::Gz),
@@ -263,7 +263,7 @@ pub(crate) fn format_of_name(file_name: &str) -> Result<Format, AssetError> {
         return Ok(Format::TarXz);
     }
     if file_name.ends_with(TAR_ZST_SUFFIX) {
-        return Ok(Format::TarZst);
+        return tar_zst_format();
     }
     if file_name.ends_with(".zip") {
         return Ok(Format::Zip);
@@ -346,14 +346,14 @@ fn commands_of(
         .collect()
 }
 
-/// `file_name` without the extension of its tar compression, or `None` when
-/// it names no compressed tar archive.
-pub(crate) fn tar_archive_stem(file_name: &str) -> Option<&str> {
-    TAR_GZ_SUFFIXES
-        .into_iter()
-        .chain(TAR_XZ_SUFFIXES)
-        .chain([TAR_ZST_SUFFIX])
-        .find_map(|suffix| file_name.strip_suffix(suffix))
+/// The WebAssembly build has no zstd decoder, so there a `.tar.zst` asset
+/// is unsupported and left out of automatic asset selection.
+fn tar_zst_format() -> Result<Format, AssetError> {
+    if cfg!(target_family = "wasm") {
+        Err(AssetError::UnsupportedFormat("tar.zst".to_string()))
+    } else {
+        Ok(Format::TarZst)
+    }
 }
 
 fn without_extension<'a>(file_name: &'a str, entry: &Entry) -> &'a str {

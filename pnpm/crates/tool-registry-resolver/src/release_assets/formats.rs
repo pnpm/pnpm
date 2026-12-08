@@ -1,10 +1,7 @@
 //! The assets of a target narrowed by their format.
 
 use super::NamedAsset;
-use crate::asset::{
-    Format,
-    tar_archive_stem,
-};
+use crate::asset::Format;
 
 /// The assets of `matching` whose names give them the `declared` format, or
 /// all of them when none does: the one chosen is then read in that format.
@@ -20,23 +17,16 @@ pub(super) fn in_format<'n, 'a>(
     if named_so.is_empty() { matching } else { named_so }
 }
 
-/// The assets of `matching` without each `.tar.zst` archive that `matching`
-/// also holds in another tar compression. A release that adds a zstd build
-/// keeps resolving to the archive it offered before.
-pub(super) fn without_zstd_copies<'n, 'a>(
+/// The assets of `matching` other than `.tar.zst` archives, unless only
+/// `.tar.zst` archives fit. A release that adds a zstd build keeps resolving
+/// to the asset it resolved to before.
+pub(super) fn zstd_as_fallback<'n, 'a>(
     matching: Vec<&'n NamedAsset<'a>>,
 ) -> Vec<&'n NamedAsset<'a>> {
-    let other_compressions: Vec<&str> = matching
+    let others: Vec<&NamedAsset<'a>> = matching
         .iter()
+        .copied()
         .filter(|(_, format, _)| *format != Format::TarZst)
-        .filter_map(|(asset, _, _)| tar_archive_stem(&asset.name))
         .collect();
-    matching
-        .into_iter()
-        .filter(|(asset, format, _)| {
-            *format != Format::TarZst
-                || !tar_archive_stem(&asset.name)
-                    .is_some_and(|stem| other_compressions.contains(&stem))
-        })
-        .collect()
+    if others.is_empty() { matching } else { others }
 }

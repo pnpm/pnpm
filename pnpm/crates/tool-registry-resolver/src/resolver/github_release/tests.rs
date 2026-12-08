@@ -180,9 +180,10 @@ async fn the_command_is_found_in_a_zstd_archive() {
     let mut server = Server::new_async().await;
     let linux = zstd::encode_all(tar("kit", &[("bin/kit-cli", 0o755)]).as_slice(), 1).unwrap();
     serve(&mut server, vec![("kit-linux-amd64.tar.zst", linux, None)]).await;
-    let result = resolve(&server, "kit-cli").await.unwrap();
+    let variants = variants(resolve(&server, "kit-cli").await.unwrap());
+    dbg!(&variants);
     assert_eq!(
-        variants(result),
+        variants,
         [("linux-x64".to_string(), BinaryArchive::TarZst, "bin/kit-cli".to_string())],
     );
 }

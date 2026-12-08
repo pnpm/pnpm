@@ -56,8 +56,20 @@ fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
 fn a_tar_zst_lists_its_files_without_the_top_level_directory() {
     let tar = tar(&[("tool-1.0.0/tool", 0o755), ("tool-1.0.0/README.md", 0o644)]);
     let archive = zstd::encode_all(tar.as_slice(), 1).unwrap();
-    let files = list_archive_files(&archive, BinaryArchive::TarZst, "u");
-    assert_eq!(files.unwrap(), [file("tool", true), file("README.md", false)]);
+    let files = list_archive_files(&archive, BinaryArchive::TarZst, "u").unwrap();
+    dbg!(&files);
+    assert_eq!(files, [file("tool", true), file("README.md", false)]);
+}
+
+/// The damage is in a second zstd frame, after the end of the tar.
+#[test]
+fn a_tar_zst_whose_stream_is_damaged_after_the_tar_is_rejected() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755)]);
+    let mut archive = zstd::encode_all(tar.as_slice(), 1).unwrap();
+    let trailer = zstd::encode_all(&[0u8; 4096][..], 1).unwrap();
+    archive.extend_from_slice(&trailer[..trailer.len() - 2]);
+    let error = list_archive_files(&archive, BinaryArchive::TarZst, "u");
+    assert!(matches!(error, Err(crate::TarballError::DecompressDownload { .. })), "{error:?}");
 }
 
 /// The archive records Unix modes on every host, as one built on Linux does.

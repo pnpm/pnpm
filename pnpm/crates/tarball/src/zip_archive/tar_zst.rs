@@ -45,8 +45,7 @@ pub(super) fn extract_tar_zst(
 
 /// Run `read_tar` on the tar that `buffer`, downloaded from `url`, holds
 /// compressed with zstd. A failure of the zstd stream, such as a window
-/// larger than [`ZSTD_ARCHIVE_WINDOW_LOG_MAX`], fails with an error that
-/// names `url`.
+/// larger than the limit, fails with an error that names `url`.
 pub(crate) fn read_tar_zst<Output>(
     (buffer, url): (&[u8], &str),
     read_tar: impl FnOnce(&mut dyn Read) -> Result<Output, TarballError>,
