@@ -9,9 +9,6 @@
 //! [`PartialOrd`] and [`PartialEq`] follow. Creusot specifies those traits
 //! for a type with a `DeepModel` alone, and the orphan rule forbids one for
 //! [`Version`] here, so verified code cannot call them on versions.
-//!
-//! No test runs these methods. Each contract was checked against
-//! node-semver's source and the running method when it was written.
 
 use creusot_std::{
     logic::{

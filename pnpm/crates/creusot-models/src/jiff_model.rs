@@ -3,9 +3,6 @@
 //! The orphan rule forbids a `View` impl for a jiff type in this crate, so
 //! each type has an opaque logic function instead, such as
 //! [`timestamp_nanos`].
-//!
-//! No test runs these methods. Each contract was checked against the
-//! running method when it was written.
 
 use crate::system_time_model::system_time_nanos;
 use creusot_std::{

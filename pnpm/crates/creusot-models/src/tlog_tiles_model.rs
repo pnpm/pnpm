@@ -9,9 +9,6 @@
 //!
 //! These contracts leave out the hashing and the proofs, which no verified
 //! crate calls.
-//!
-//! No test runs these methods. Each contract was checked against the
-//! running method when it was written.
 
 use creusot_std::{
     logic::Int,

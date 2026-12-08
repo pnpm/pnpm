@@ -2,9 +2,6 @@
 //! panic on an integrity that holds none, such as the one an empty string
 //! parses into.
 //!
-//! No test runs these methods. Each contract was checked against the
-//! method's source when it was written.
-//!
 //! These contracts leave out [`Integrity::to_hex`], which also decodes the
 //! first hash's digest as base64 and panics when it is not base64.
 

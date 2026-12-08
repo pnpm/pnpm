@@ -4,9 +4,6 @@
 //! [`fmt_http_date`](httpdate::fmt_http_date) formats a time from 1970 to
 //! the end of 9999 and panics on any other, and
 //! [`parse_http_date`](httpdate::parse_http_date) returns no other.
-//!
-//! No test runs these functions. Each contract was checked against the
-//! function's source when it was written.
 
 use crate::system_time_model::system_time_nanos;
 use creusot_std::{
