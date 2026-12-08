@@ -287,6 +287,7 @@ use modules_state::{
 };
 use prepare_modules_state::{
     PrepareModulesStateInputs,
+    PrepareRunMode,
     PreparedModulesState,
     prepare_modules_state,
     prior_hoisted_dependencies,
