@@ -134,6 +134,7 @@ fn output_globs_naming_missing_paths_match_no_files() {
 /// Only `NotFound` matches no files: a regular file where the glob expects
 /// a directory fails the walk for a reason no privilege level can bypass,
 /// so the fixture holds even when the tests run as root.
+#[cfg_attr(not(unix), ignore = "Windows reports a path through a regular file as not found")]
 #[test]
 fn output_globs_report_walk_failures_other_than_not_found() {
     let project = tempfile::tempdir().unwrap();
