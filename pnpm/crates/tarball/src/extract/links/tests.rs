@@ -363,3 +363,37 @@ fn copies_whose_paths_are_ignored_are_left_out() {
             .unwrap();
     assert_eq!(keys(&files_of(&paths, &index)), ["lib/current/keep", "lib/v1/drop", "lib/v1/keep"]);
 }
+
+/// A hard link names a member the way the archive spelled it, which need
+/// not be the way its stored path is cleaned.
+#[test]
+fn a_hard_link_reaches_a_member_spelled_with_a_leading_dot() {
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(4);
+    header.set_mode(0o755);
+    // Written raw: `set_path` would drop the leading `./`.
+    let name = b"./sdk/bin/real";
+    header.as_old_mut().name[..name.len()].copy_from_slice(name);
+    header.set_cksum();
+    builder
+        .append(&header, &b"real"[..])
+        .unwrap();
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Link);
+    link.set_size(0);
+    builder.append_link(&mut link, "sdk/bin/alias", "sdk/bin/real").unwrap();
+    let files = extract(&builder.into_inner().unwrap(), copying_links()).unwrap();
+    assert_eq!(keys(&files), ["bin/alias", "sdk/bin/real"]);
+}
+
+#[test]
+fn an_absolute_hard_link_is_left_out() {
+    let archive = tar(&[
+        Entry::File("sdk/bin/tool", b"tool", 0o755),
+        Entry::HardLink("sdk/bin/absolute", "/sdk/bin/tool"),
+        Entry::HardLink("sdk/bin/relative", "sdk/bin/tool"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(keys(&files), ["bin/relative", "bin/tool"]);
+}

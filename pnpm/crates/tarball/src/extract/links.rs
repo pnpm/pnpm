@@ -62,7 +62,8 @@ const FILE_TYPE_MASK: u32 = 0o170_000;
 pub(crate) enum LinkTarget {
     /// A symbolic link's target, relative to the link's directory.
     Symbolic(String),
-    /// A hard link's target, a path of the archive.
+    /// A hard link's target, the name of an earlier member of the archive,
+    /// as [`member_name`] spells it.
     Hard(String),
     /// A target that cannot be inside the archive.
     Outside,
@@ -81,6 +82,9 @@ impl LinkTarget {
 /// an earlier one, as it does when tar extracts the archive.
 pub(crate) struct LinkEntries<'a> {
     links: Option<HashMap<String, LinkTarget>>,
+    /// The path each member is stored under, by its [`member_name`], for
+    /// the hard links that name it.
+    members: HashMap<String, String>,
     max_payload: u64,
     ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
 }
@@ -98,7 +102,7 @@ impl<'a> LinkEntries<'a> {
             ArchiveLinks::Skip => None,
             ArchiveLinks::Copy => Some(HashMap::new()),
         };
-        Self { links, max_payload, ignore_file_pattern }
+        Self { links, members: HashMap::new(), max_payload, ignore_file_pattern }
     }
 
     /// Forget the link at `path`, which a later regular file replaces.
@@ -108,6 +112,32 @@ impl<'a> LinkEntries<'a> {
         }
     }
 
+    /// [`Self::replace_with_file`] for the regular file `entry`, stored at
+    /// `path`, which a later hard link may name.
+    pub(crate) fn record_tar_file<Source: Read>(
+        &mut self,
+        entry: &tar::Entry<'_, Source>,
+        path: &str,
+    ) -> Result<(), TarballError> {
+        if self.links.is_none() {
+            return Ok(());
+        }
+        self.replace_with_file(path);
+        self.record_member(entry, path)
+    }
+
+    fn record_member<Source: Read>(
+        &mut self,
+        entry: &tar::Entry<'_, Source>,
+        path: &str,
+    ) -> Result<(), TarballError> {
+        let name = entry.path().map_err(TarballError::ReadTarballEntries)?;
+        if let Some(name) = member_name(&name.to_string_lossy()) {
+            self.members.insert(name, path.to_string());
+        }
+        Ok(())
+    }
+
     /// Record `entry` when it is a link this walk keeps. `false` for any
     /// other entry.
     pub(crate) fn record_tar_entry<Source: Read>(
@@ -115,8 +145,7 @@ impl<'a> LinkEntries<'a> {
         entry: &tar::Entry<'_, Source>,
     ) -> Result<bool, TarballError> {
         let entry_type = entry.header().entry_type();
-        let Some(links) = &mut self.links else { return Ok(false) };
-        if !entry_type.is_symlink() && !entry_type.is_hard_link() {
+        if self.links.is_none() || (!entry_type.is_symlink() && !entry_type.is_hard_link()) {
             return Ok(false);
         }
         let path = {
@@ -137,7 +166,11 @@ impl<'a> LinkEntries<'a> {
                     symbolic_target(&target)
                 }
             });
-        links.insert(path, target);
+        self.record_member(entry, &path)?;
+        self.links
+            .as_mut()
+            .expect("checked above")
+            .insert(path, target);
         Ok(true)
     }
 
@@ -176,6 +209,10 @@ impl<'a> LinkEntries<'a> {
         files: &mut HashMap<String, CafsFileInfo>,
     ) -> Result<(), TarballError> {
         let Some(links) = self.links.filter(|links| !links.is_empty()) else { return Ok(()) };
+        let links = links
+            .into_iter()
+            .map(|(path, target)| (path, stored_target(target, &self.members)))
+            .collect();
         let rows = LinkCopies::new(&links, files, self.max_payload).collect()?;
         for (copy, source) in rows {
             if self.ignore_file_pattern.is_some_and(|filter| filter(&copy)) {
@@ -189,11 +226,34 @@ impl<'a> LinkEntries<'a> {
     }
 }
 
-/// The target of a hard link named `target`, a path of the archive.
+/// The target of a hard link named `target`, an earlier member of the
+/// archive. An absolute target is outside it.
 fn hard_target(target: &str) -> LinkTarget {
-    match clean_archive_entry_path(target) {
-        Ok(path) if target.len() <= MAX_LINK_TARGET_BYTES => LinkTarget::Hard(path),
-        _ => LinkTarget::Outside,
+    let name = (!target.starts_with('/') && target.len() <= MAX_LINK_TARGET_BYTES)
+        .then(|| member_name(target))
+        .flatten();
+    name.map_or(LinkTarget::Outside, LinkTarget::Hard)
+}
+
+/// The name of an archive member as hard links name it: its segments
+/// without empty and `.` ones. `None` for a name with a `..` segment.
+fn member_name(raw: &str) -> Option<String> {
+    let segments: Vec<&str> = raw
+        .split('/')
+        .filter(|segment| !matches!(*segment, "" | "."))
+        .collect();
+    (!segments.contains(&"..") && !segments.is_empty()).then(|| segments.join("/"))
+}
+
+/// `target` with a hard link's member name replaced by the path that
+/// member is stored at.
+fn stored_target(target: LinkTarget, members: &HashMap<String, String>) -> LinkTarget {
+    match target {
+        LinkTarget::Hard(name) => members
+            .get(&name)
+            .cloned()
+            .map_or(LinkTarget::Outside, LinkTarget::Hard),
+        other => other,
     }
 }
 

@@ -376,7 +376,7 @@ fn walk_tar_stream(
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
         };
-        extract.links.replace_with_file(&meta.cleaned_path);
+        extract.links.record_tar_file(&entry, &meta.cleaned_path)?;
         extract.triggers.add_file(&meta.cleaned_path);
         extract.add_entry(&mut entry, meta)?;
     }
