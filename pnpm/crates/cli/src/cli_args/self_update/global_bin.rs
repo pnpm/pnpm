@@ -63,14 +63,24 @@ pub(super) fn link_into_global_bin(
     let hash_link = get_hash_link(&global_pkg_dir, &cache_hash);
     let linked = refresh_global_shims(&global_bin, installed, version)
         .and_then(|()| link_pnpm_commands(installed, &global_bin, version, &pnpm_slots))
-        .and_then(|()| {
-            force_symlink_dir(&installed.install_dir, &hash_link)
-                .into_diagnostic()
-                .wrap_err("link the global pnpm install directory")
-                .map(drop)
-        });
+        .and_then(|()| register_install_dir(&installed.install_dir, &hash_link));
     finish_retirement(retired, kept.finish(linked))?;
     unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)
+}
+
+/// Point `hash_link` at `install_dir`. Replacing a link removes it before
+/// creating the new one, so a failure puts back the install it registered.
+fn register_install_dir(install_dir: &Path, hash_link: &Path) -> miette::Result<()> {
+    let registered = fs::read_link(hash_link).ok();
+    force_symlink_dir(install_dir, hash_link)
+        .map(drop)
+        .inspect_err(|_| {
+            if let Some(registered) = &registered {
+                let _ = force_symlink_dir(registered, hash_link);
+            }
+        })
+        .into_diagnostic()
+        .wrap_err("link the global pnpm install directory")
 }
 
 pub(super) const LEGACY_HOME_DIR_WARNING: &str = "Detected a pnpm v10 installation layout at \
@@ -274,10 +284,11 @@ fn keep_copy(path: &Path, copy: &Path) -> io::Result<()> {
         return Ok(());
     }
     let mut source = fs::File::open(path)?;
-    let mut kept = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(copy)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut kept = options.open(copy)?;
     io::copy(&mut source, &mut kept)?;
     kept.set_permissions(source.metadata()?.permissions())
 }

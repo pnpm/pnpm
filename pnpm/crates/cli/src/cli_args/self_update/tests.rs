@@ -428,6 +428,19 @@ fn keeping_a_slot_file_does_not_write_through_a_link_at_the_backup_path() {
 
     assert_eq!(fs::read(&unrelated).unwrap(), b"unrelated");
     assert!(!fs::symlink_metadata(&backup).unwrap().is_symlink());
+    use std::os::unix::fs::PermissionsExt as _;
+    assert_eq!(
+        fs::metadata(&backup)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        fs::metadata(bin_dir.join("pnpm.cmd"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+    );
     kept.finish(Ok(())).unwrap();
 }
 
