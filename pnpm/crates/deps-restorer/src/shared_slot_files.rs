@@ -1,18 +1,30 @@
 //! The marker of a project-local virtual store slot whose package files may
-//! be hard links shared outside the package, because its build was denied
-//! when they were imported. A later build of the slot detaches those files
-//! first; a build of an unmarked slot skips that walk, since its files were
-//! imported private.
+//! be hard links shared outside the package: its build was denied when they
+//! were imported, or they were restored from the side-effects cache. A later
+//! build of the slot detaches those files first; a build of an unmarked slot
+//! skips that walk, since its files were imported private.
 
-use crate::VirtualStoreLayout;
+use crate::{
+    BuildLayout,
+    VirtualStoreLayout,
+};
+use pnpm_config::PackageImportMethod;
 use pnpm_lockfile::PackageKey;
 use std::{
     fs,
     io,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const MARKER: &str = ".pnpm-shared-files";
+
+/// Whether `directories` builds packages in project-local virtual store slots.
+pub(crate) fn applies_to(directories: &BuildLayout<'_>) -> bool {
+    directories.pkg_roots_by_key.is_none() && !directories.layout.enable_global_virtual_store()
+}
 
 /// Mark the slot of `key` before its files are imported, so an interrupted
 /// import leaves the slot marked.
@@ -23,7 +35,21 @@ pub(crate) fn mark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<
     }
     let slot = layout.slot_dir(key);
     fs::create_dir_all(&slot)?;
-    fs::File::create(slot.join(MARKER)).map(drop)
+    create_marker(&slot.join(MARKER))
+}
+
+/// [`mark`] the slot of `key` unless `method` always gives private files.
+pub(crate) fn mark_for_import(
+    layout: &VirtualStoreLayout,
+    key: &PackageKey,
+    method: PackageImportMethod,
+) -> io::Result<()> {
+    match method {
+        PackageImportMethod::Copy
+        | PackageImportMethod::Clone
+        | PackageImportMethod::CloneOrCopy => Ok(()),
+        PackageImportMethod::Auto | PackageImportMethod::Hardlink => mark(layout, key),
+    }
 }
 
 pub(crate) fn is_marked(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<bool> {
@@ -42,6 +68,28 @@ pub(crate) fn unmark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Resul
     }
 }
 
+// An exclusive create neither follows nor truncates a link planted at the marker path.
+fn create_marker(marker: &Path) -> io::Result<()> {
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(marker)
+    {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            if fs::symlink_metadata(marker)?.is_file() {
+                Ok(())
+            } else {
+                Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular marker file"))
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
 fn marker_path(layout: &VirtualStoreLayout, key: &PackageKey) -> PathBuf {
     layout.slot_dir(key).join(MARKER)
 }
+
+#[cfg(test)]
+mod tests;

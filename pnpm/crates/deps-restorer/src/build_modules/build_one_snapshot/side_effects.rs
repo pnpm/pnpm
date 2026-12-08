@@ -171,7 +171,7 @@ pub(super) fn satisfy_from_side_effects_cache<Reporter: self::Reporter>(
         if !pkg_dir.exists() {
             continue;
         }
-        match materialize_overlay_into_slot::<Reporter>(context, &pkg_dir, overlay) {
+        match materialize_overlay_into_slot::<Reporter>(context, snapshot_key, &pkg_dir, overlay) {
             OverlayOutcome::Materialized => {}
             OverlayOutcome::Rebuild(error) => {
                 tracing::warn!(
@@ -230,9 +230,22 @@ pub(super) enum OverlayOutcome {
 }
 pub(super) fn materialize_overlay_into_slot<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
     pkg_dir: &Path,
     overlay: &pnpm_store_dir::SideEffectsOverlay,
 ) -> OverlayOutcome {
+    if crate::shared_slot_files::applies_to(&context.directories)
+        && let Err(source) = crate::shared_slot_files::mark_for_import(
+            context.directories.layout,
+            snapshot_key,
+            context.directories.import_method,
+        )
+    {
+        return OverlayOutcome::Rebuild(BuildModulesError::MarkSharedFiles {
+            path: pkg_dir.to_path_buf(),
+            source,
+        });
+    }
     match materialize_side_effects::<Reporter>(&context.directories, pkg_dir, overlay) {
         Ok(()) => OverlayOutcome::Materialized,
         Err(error) if pkg_dir.join("package.json").exists() => OverlayOutcome::Rebuild(error),

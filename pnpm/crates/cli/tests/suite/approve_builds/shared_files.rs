@@ -151,6 +151,39 @@ fn build_detaches_files_only_once_after_a_denied_import() {
     assert!(same_file::is_same_file(&outside, &inside).unwrap());
 }
 
+#[test]
+fn rebuild_detaches_files_restored_from_the_side_effects_cache() {
+    let root = tempfile::tempdir().unwrap();
+    write_fixture(root.path());
+    for name in ["seed", "restored"] {
+        let project = root.path().join(name);
+        fs::create_dir(&project).unwrap();
+        fs::write(
+            project.join("package.json"),
+            serde_json::json!({"dependencies": {"writer":"file:../writer.tgz"}}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            project.join("pnpm-workspace.yaml"),
+            "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: true\nallowBuilds:\n  'writer@file:../writer.tgz': true\n",
+        )
+        .unwrap();
+        pacquet(&project)
+            .with_arg("install")
+            .with_env("BUILD_STAMP", "seed")
+            .assert()
+            .success();
+    }
+    let restored = root.path().join("restored");
+    let cached = pnpm_store_dir::StoreDir::new(root.path().join("store"))
+        .cas_file_path(Sha512::digest("seed"), false);
+    assert!(same_file::is_same_file(restored.join(PAYLOAD), &cached).unwrap());
+
+    rebuild(&restored);
+    assert_eq!(fs::read_to_string(restored.join(PAYLOAD)).unwrap(), "rebuilt");
+    assert_eq!(fs::read_to_string(cached).unwrap(), "seed");
+}
+
 #[cfg_attr(not(unix), ignore = "requires Unix resource limits")]
 #[test]
 fn detachment_failure_skips_only_optional_packages() {

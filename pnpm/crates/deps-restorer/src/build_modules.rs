@@ -118,6 +118,13 @@ pub enum BuildModulesError {
     #[diagnostic(transparent)]
     PatchApply(#[error(source)] PatchApplyError),
 
+    #[display("Failed to mark {} as sharing files with the store: {source}", path.display())]
+    MarkSharedFiles {
+        path: PathBuf,
+        #[error(source)]
+        source: std::io::Error,
+    },
+
     #[display("Failed to detach shared files in {} before running build scripts: {source}", path.display())]
     PrepareBuildFiles {
         path: PathBuf,

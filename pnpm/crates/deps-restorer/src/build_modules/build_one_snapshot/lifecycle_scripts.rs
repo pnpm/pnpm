@@ -116,8 +116,7 @@ fn prepare_build_files(
     let layout = context.directories.layout;
     let error =
         |source| BuildModulesError::PrepareBuildFiles { path: pkg_dir.to_path_buf(), source };
-    if context.directories.pkg_roots_by_key.is_some()
-        || layout.enable_global_virtual_store()
+    if !crate::shared_slot_files::applies_to(&context.directories)
         || !crate::shared_slot_files::is_marked(layout, snapshot_key).map_err(error)?
     {
         return Ok(());
