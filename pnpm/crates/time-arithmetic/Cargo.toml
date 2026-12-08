@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-time-arithmetic"
-description = "Proved arithmetic on timestamps: Unix milliseconds and the minimumReleaseAge cutoff"
+description = "Arithmetic on timestamps: Unix milliseconds and the minimumReleaseAge cutoff"
 version = "0.0.1"
 publish = false
 authors.workspace = true

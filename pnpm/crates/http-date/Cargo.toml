@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-http-date"
-description = "Proved conversions to the HTTP date that If-Modified-Since carries"
+description = "Conversions to the HTTP date that If-Modified-Since carries"
 version = "0.0.1"
 publish = false
 authors.workspace = true

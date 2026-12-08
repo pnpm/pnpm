@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-tile-path"
-description = "Proved parser and printer of the resource paths of a tiled transparency log"
+description = "Parser and printer of the resource paths of a tiled transparency log"
 version = "0.0.1"
 publish = false
 authors.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-semver-increment"
-description = "Proved increments of parsed semver versions: the next major, minor and patch releases"
+description = "Increments of parsed semver versions: the next major, minor and patch releases"
 version = "0.0.1"
 publish = false
 authors.workspace = true

@@ -1,6 +1,6 @@
 [package]
 name = "pnpm-hash-tiles"
-description = "Proved arithmetic on the hash tiles of a tiled transparency log"
+description = "Arithmetic on the hash tiles of a tiled transparency log"
 version = "0.0.1"
 publish = false
 authors.workspace = true
