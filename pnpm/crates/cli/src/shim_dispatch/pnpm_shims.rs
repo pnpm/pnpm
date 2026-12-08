@@ -16,6 +16,12 @@ use super::{
     },
     run_program::run_in_place,
 };
+use pnpm_cmd_shim::{
+    CmdShimBatch,
+    ScriptRuntime,
+    end_replaced_cmd_shim_batch,
+    generate_cmd_shim,
+};
 use std::{
     ffi::OsString,
     fs,
@@ -34,12 +40,40 @@ pub(crate) const PNPM_SHIM_NAMES: [&str; 4] = ["pnpm", "pn", "pnpx", "pnx"];
 
 /// Publish every name in [`PNPM_SHIM_NAMES`] as a shim of the pnpm
 /// executable `engine`, replacing whatever held those slots.
+///
+/// On Windows each shim also gets a `.cmd` sibling, for programs that start
+/// `pnpm.cmd` by name. Command lookup prefers the `.exe`.
 pub(crate) fn link_pnpm_shims(bin_dir: &Path, engine: &Path) -> io::Result<()> {
     let target = ShimTarget::Installed(engine.to_path_buf());
     for name in PNPM_SHIM_NAMES {
+        let cmd_shim = cfg!(windows).then(|| cmd_shim(bin_dir, name, engine));
         install_native_shim_from(engine, bin_dir, name, &target)?;
+        if let Some((path, body)) = cmd_shim {
+            pnpm_fs::write_atomic(&path, body.as_bytes())?;
+        }
     }
     Ok(())
+}
+
+/// The `.cmd` sibling of the shim `name`: its path, and a body that ends its
+/// batch before it starts `engine`.
+///
+/// It is laid out over the `.cmd` at that path, which is read before the
+/// native shim replaces it. cmd.exe may still be running that file, as when
+/// an update runs from it, and reads on in the new one where the old one's
+/// command ended. A `.cmd` that cannot be read is replaced like a missing one.
+fn cmd_shim(bin_dir: &Path, name: &str, engine: &Path) -> (PathBuf, String) {
+    let path = bin_dir.join(format!("{name}.cmd"));
+    let dlx = ScriptRuntime {
+        prog: None,
+        args: if pnpm_executor::is_pnpx_alias(name) { "dlx".to_string() } else { String::new() },
+    };
+    let body = generate_cmd_shim(engine, &path, Some(&dlx), &[], CmdShimBatch::EndedBeforeTarget);
+    let body = match fs::read_to_string(&path) {
+        Ok(replaced) => end_replaced_cmd_shim_batch(&body, &replaced),
+        Err(_) => body,
+    };
+    (path, body)
 }
 
 /// The native pnpm executable at the root of `package_dir`, the way
@@ -100,3 +134,6 @@ pub(super) fn run_pnpm_shim(shim: &ShimInvocation<'_>, engine: &Path, args: &[Os
     forwarded.extend_from_slice(args);
     run_in_place(engine, &[], &forwarded, Vec::new())
 }
+
+#[cfg(test)]
+mod tests;

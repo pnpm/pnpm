@@ -333,9 +333,10 @@ fn stdin_reaches_the_command_pnpm_runs() {
 
 /// pnpm 12.8 and older linked a `pnpm.cmd` that cmd.exe is still reading
 /// while `pnpm.exe` runs. An update of the CLI from that shim, which is what
-/// `pnpm self-update` does, replaces it with the `pnpm.exe` shim while cmd.exe
-/// is still reading it. pnpm must run once, and cmd.exe must not run a line
-/// of anything else (pnpm/pnpm#16573).
+/// `pnpm self-update` does, replaces it while cmd.exe is still reading it.
+/// cmd.exe then reads on in the new file from where the old one's target
+/// line ended, which must neither run a piece of the new file nor the update
+/// again (pnpm/pnpm#16573).
 #[test]
 fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     let cli = GlobalCli::install();
@@ -356,12 +357,18 @@ fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{output:?}");
     assert!(!stderr.contains("is not recognized"), "cmd.exe ran a line of another file:\n{stderr}");
+    assert!(!stderr.contains("cannot be found"), "cmd.exe lost the file it was running:\n{stderr}");
     assert_eq!(stdout.matches("Done in ").count(), 1, "pnpm ran more than once:\n{stdout}");
-    assert!(!batch_kept_shim.exists(), "the update must remove the batch-kept shim");
     assert!(cli.shim().is_file(), "the update must link the pnpm.exe shim");
 
-    let from_cmd = run(cli.via_cmd("run exit-3"));
+    // The `pnpm.cmd` the update wrote, run from its start, passes the exit
+    // code through.
+    let from_cmd = run(cli.via_cmd_at(&batch_kept_shim, "run exit-3"));
     assert_eq!(from_cmd.status.code(), Some(3), "{from_cmd:?}");
+    assert!(
+        !String::from_utf8_lossy(&from_cmd.stderr).contains("is not recognized"),
+        "{from_cmd:?}",
+    );
 }
 
 /// Ctrl+C at the console reaches every process attached to it. With no batch

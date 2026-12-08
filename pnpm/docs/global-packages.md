@@ -256,7 +256,7 @@ If the project provides nothing, or the lookup is declined, the globally install
 
 Added in: v13.0.0
 
-`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). On Windows, they are `.exe` files, so PowerShell and `cmd.exe` pass arguments to pnpm unchanged. A `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed.
+`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). On Windows, they are `.exe` files, so PowerShell and `cmd.exe` pass arguments to pnpm unchanged. A `pnpm.cmd` stays beside `pnpm.exe` for programs that start it by name. A `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed.
 
 Inside a project that pins another pnpm version in `packageManager` or [`devEngines.packageManager`](./package_json.md#devenginespackagemanager), pnpm downloads that version and runs the command with it. Unlike the other shims, the project decides whether pnpm switches. [`pmOnFail`](./settings/cli.md#pmonfail) and the pin's `onFail` control it, and `globalShims` has no effect on pnpm.
 
