@@ -117,6 +117,20 @@ fn output_globs_select_only_declared_files_and_deduplicate() {
 }
 
 #[test]
+fn output_globs_naming_missing_paths_match_no_files() {
+    let project = tempfile::tempdir().unwrap();
+    fs::create_dir(project.path().join("out")).unwrap();
+    fs::write(project.path().join("out/result"), "built").unwrap();
+    let outputs = [
+        "out/**".to_string(),
+        "missing/**".to_string(),
+        "out/missing/**".to_string(),
+        "missing-file".to_string(),
+    ];
+    assert_eq!(collect_output_files(project.path(), &outputs).unwrap(), ["out/result"]);
+}
+
+#[test]
 fn output_globs_accept_current_directory_prefixes() {
     let (project, _storage, cache) = setup();
     fs::write(project.path().join("out/result.map"), "map").unwrap();
