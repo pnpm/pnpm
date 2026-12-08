@@ -1,12 +1,14 @@
 use super::{
     externally_managed::homebrew_formula,
     global_bin::{
-        SlotFiles,
-        finish_retirement,
         link_into_global_bin,
         link_into_legacy_home_dir,
         refresh_global_shims,
-        retire_executables,
+        slot_backup::{
+            SlotFiles,
+            finish_retirement,
+            retire_executables,
+        },
     },
     handler,
     install_pnpm,
