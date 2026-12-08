@@ -96,19 +96,22 @@ fn crate_keeps_locked_version(
         && crate_requirement_admits(request.requirement, locked_version)
 }
 
-/// Whether a `crate:` requirement admits `version`, as `cargo install` reads
-/// it: a complete version admits that version alone.
+/// Whether a `crate:` requirement admits `version`, as the release picker
+/// reads it. A complete version admits that release alone, whatever its
+/// build metadata, as `cargo install` does. An empty requirement admits any
+/// release, since the picker takes a prerelease when the crate has no other.
 fn crate_requirement_admits(requirement: &str, version: &str) -> bool {
     let Ok(version) = semver::Version::parse(version) else {
         return false;
     };
     if requirement.is_empty() {
-        return semver::VersionReq::STAR.matches(&version);
+        return true;
     }
-    if let Ok(exact) = semver::Version::parse(requirement) {
-        return exact == version;
-    }
-    semver::VersionReq::parse(requirement).is_ok_and(|requirement| requirement.matches(&version))
+    let requirement = match semver::Version::parse(requirement) {
+        Ok(exact) => semver::VersionReq::parse(&format!("={exact}")),
+        Err(_) => semver::VersionReq::parse(requirement),
+    };
+    requirement.is_ok_and(|requirement| requirement.matches(&version))
 }
 
 /// Whether an `aqua:` or `gh-release:` dependency keeps its locked version:

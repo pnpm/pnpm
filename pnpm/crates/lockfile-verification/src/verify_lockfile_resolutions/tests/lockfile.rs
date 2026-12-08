@@ -181,6 +181,34 @@ snapshots:
 }
 
 #[tokio::test]
+async fn rejects_crate_resolution_under_a_non_crate_key() {
+    let lockfile = parse(
+        "lockfileVersion: '9.0'
+
+packages:
+
+  acme@https://example.com/acme.tgz:
+    resolution: {integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: crate}
+
+snapshots:
+
+  acme@https://example.com/acme.tgz: {}
+",
+    );
+    let err = verify_lockfile_resolutions::<SilentReporter>(
+        &lockfile,
+        &[],
+        &VerifyLockfileResolutionsOptions::default(),
+    )
+    .await
+    .expect_err("a crate resolution under a URL key must be rejected");
+    let VerifyError::ResolutionShapeMismatch { breakdown, .. } = err else {
+        panic!("expected ResolutionShapeMismatch, got {err:?}");
+    };
+    assert!(breakdown.contains("a crate resolution backs"), "breakdown: {breakdown}");
+}
+
+#[tokio::test]
 async fn accepts_artifact_keys_with_non_registry_resolutions() {
     let lockfile = parse(
         "lockfileVersion: '9.0'

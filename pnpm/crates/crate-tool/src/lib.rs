@@ -93,6 +93,20 @@ pub fn builder() -> Result<Arc<dyn CrateToolBuilder>, CrateToolsUnavailableError
         .ok_or(CrateToolsUnavailableError)
 }
 
+/// The store is read-only and holds no build of a crate tool.
+#[derive(Debug, Display, Error, Diagnostic, Clone)]
+#[display(
+    "Cannot build crate {name} {version} because the store is read-only (frozenStore is enabled)"
+)]
+#[diagnostic(
+    code(ERR_PNPM_FROZEN_STORE_NEEDS_BUILD),
+    help("Seed the store with the build of this crate, or turn off frozenStore.")
+)]
+pub struct FrozenStoreNeedsBuildError {
+    pub name: String,
+    pub version: String,
+}
+
 /// No [`CrateToolBuilder`] is registered, as when the install does not run
 /// from the `pnpm` command.
 #[derive(Debug, Display, Error, Diagnostic)]

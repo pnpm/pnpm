@@ -42,10 +42,16 @@ impl InstallPackageBySnapshot<'_> {
             return Err(build_failed("the lockfile key names no crate version".to_string()));
         };
         let name = fetch.package_key.name.to_string();
-        self.check_crate_build_approval(fetch.package_key, &name)?;
+        self.check_crate_build_approval(fetch.package_key, name.clone())?;
         let version = version.to_string();
         let tool = LockedCrateTool { name: &name, version: &version, resolution };
-        let built = build(tool).await.map_err(build_failed)?;
+        let built = build(tool).await
+            .map_err(|failure| match failure {
+                BuildFailure::FrozenStore(error) => {
+                    InstallPackageBySnapshotError::CrateFrozenStore(error)
+                }
+                BuildFailure::Other(message) => build_failed(message),
+            })?;
         let manifest = read_manifest(&built).map_err(build_failed)?;
         let output = walk_directory(built, CopyFiles::AllFiles)
             .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
@@ -58,28 +64,48 @@ impl InstallPackageBySnapshot<'_> {
     }
 
     /// A crate tool builds only with an approval of its exact key in
-    /// `allowBuilds`, `<name>@crate:<version>`. An approval of an npm package
-    /// of the same name approves another artifact.
+    /// `allowBuilds`, `<name>@crate:<version>`, or under
+    /// `dangerouslyAllowAllBuilds`. An approval of an npm package of the same
+    /// name approves another artifact.
     fn check_crate_build_approval(
         &self,
         package_key: &PackageKey,
-        name: &str,
+        crate_name: String,
     ) -> Result<(), InstallPackageBySnapshotError> {
         let approval_key = package_key.without_peer().to_string();
         match self.ctx.allow_build_policy.check(&approval_key) {
             Some(true) => Ok(()),
-            Some(false) | None => Err(InstallPackageBySnapshotError::CrateBuildNotApproved {
-                crate_name: name.to_string(),
+            Some(false) => {
+                Err(InstallPackageBySnapshotError::CrateBuildDenied { crate_name, approval_key })
+            }
+            None => Err(InstallPackageBySnapshotError::CrateBuildNotApproved {
+                crate_name,
                 approval_key,
             }),
         }
     }
 }
 
+/// Why [`build`] produced no build.
+enum BuildFailure {
+    FrozenStore(pnpm_crate_tool::FrozenStoreNeedsBuildError),
+    Other(String),
+}
+
 /// The directory of the build of `tool`.
-async fn build(tool: LockedCrateTool<'_>) -> Result<PathBuf, String> {
-    let builder = pnpm_crate_tool::builder().map_err(|error| error.to_string())?;
-    builder.build(tool).await.map_err(|report| render_report(&report))
+async fn build(tool: LockedCrateTool<'_>) -> Result<PathBuf, BuildFailure> {
+    let builder = pnpm_crate_tool::builder()
+        .map_err(|error| error.to_string())
+        .map_err(BuildFailure::Other)?;
+    builder
+        .build(tool)
+        .await
+        .map_err(|report| {
+            match report.downcast_ref::<pnpm_crate_tool::FrozenStoreNeedsBuildError>() {
+                Some(error) => BuildFailure::FrozenStore(error.clone()),
+                None => BuildFailure::Other(render_report(&report)),
+            }
+        })
 }
 
 /// The [`MANIFEST_FILE`] of the build in `built`.

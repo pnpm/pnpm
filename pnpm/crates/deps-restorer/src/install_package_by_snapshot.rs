@@ -242,6 +242,20 @@ pub enum InstallPackageBySnapshotError {
     )]
     CrateBuildNotApproved { crate_name: String, approval_key: String },
 
+    /// A rule of `allowBuilds` denies building a `crate:` tool. A denial
+    /// outranks the approval of the tool's exact key.
+    #[display("Building crate \"{crate_name}\" runs its build scripts, which allowBuilds denies")]
+    #[diagnostic(
+        code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
+        help(
+            "Remove the allowBuilds rule that sets \"{crate_name}\" or one of its versions to false, and set \"{approval_key}\" to true."
+        )
+    )]
+    CrateBuildDenied { crate_name: String, approval_key: String },
+
+    #[diagnostic(transparent)]
+    CrateFrozenStore(#[error(source)] pnpm_crate_tool::FrozenStoreNeedsBuildError),
+
     #[display("Failed to build crate tool \"{package_key}\": {message}")]
     #[diagnostic(code(ERR_PNPM_CRATE_BUILD_FAILED))]
     CrateBuild {

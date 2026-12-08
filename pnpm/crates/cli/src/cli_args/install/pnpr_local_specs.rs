@@ -71,9 +71,7 @@ pub(super) fn check_no_local_lockfile_specs_for_pnpr(
         let groups = [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional];
         if let Some((_, dep)) = snapshot
             .dependencies_by_groups(groups)
-            .find(|(_, dep)| {
-                is_host_filesystem_specifier(&dep.specifier, importer_id, is_declared_prefix)
-            })
+            .find(|(_, dep)| resolves_on_client(&dep.specifier, importer_id, &is_declared_prefix))
         {
             return Err(miette::Report::new(PnprLocalDependencyUnsupported {
                 spec: dep.specifier.clone(),
@@ -81,6 +79,13 @@ pub(super) fn check_no_local_lockfile_specs_for_pnpr(
         }
     }
     Ok(())
+}
+
+/// Whether only the client can resolve `spec`: a local filesystem dependency,
+/// or a `crate:` tool, which only the `pnpm` command builds.
+fn resolves_on_client(spec: &str, dir: &str, is_declared_prefix: &impl Fn(&str) -> bool) -> bool {
+    is_host_filesystem_specifier(spec, dir, is_declared_prefix)
+        || CrateToolRequest::parse(spec).is_some()
 }
 
 pub(super) fn first_local_spec_for_pnpr<'a>(
@@ -109,10 +114,7 @@ fn first_local_project_spec<'a>(
             if let Some(spec) = dependencies
                 .values()
                 .map(String::as_str)
-                .find(|spec| {
-                    is_host_filesystem_specifier(spec, &project.dir, is_declared_prefix)
-                        || CrateToolRequest::parse(spec).is_some()
-                })
+                .find(|spec| resolves_on_client(spec, &project.dir, is_declared_prefix))
             {
                 return Some(spec);
             }
@@ -129,7 +131,7 @@ fn first_local_catalog_spec<'a>(
         .values()
         .flat_map(|catalog| catalog.values())
         .map(String::as_str)
-        .find(|spec| is_host_filesystem_specifier(spec, ".", is_declared_prefix))
+        .find(|spec| resolves_on_client(spec, ".", is_declared_prefix))
 }
 
 fn first_local_extension_spec<'a>(
@@ -149,7 +151,7 @@ fn first_local_extension_spec<'a>(
             if let Some(spec) = dependencies
                 .values()
                 .map(String::as_str)
-                .find(|spec| is_host_filesystem_specifier(spec, ".", is_declared_prefix))
+                .find(|spec| resolves_on_client(spec, ".", is_declared_prefix))
             {
                 return Some(spec);
             }
@@ -166,5 +168,5 @@ fn first_local_override_spec<'a>(
         .as_ref()?
         .values()
         .map(String::as_str)
-        .find(|spec| is_host_filesystem_specifier(spec, ".", is_declared_prefix))
+        .find(|spec| resolves_on_client(spec, ".", is_declared_prefix))
 }

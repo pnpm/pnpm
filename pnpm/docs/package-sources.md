@@ -175,7 +175,7 @@ The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>
 
 pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo install --locked` does. A crate published without a `Cargo.lock` fails the install.
 
-* The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, and refuses with `ignoreScripts`. An approval of an npm package of the same name does not approve the crate.
+* The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, and refuses with `ignoreScripts`. An approval of an npm package of the same name does not approve the crate. [`dangerouslyAllowAllBuilds`](./settings/build.md#dangerouslyallowallbuilds) approves every crate that no rule denies. `ignoreScripts` also refuses a build that an earlier install left in the store.
 * The crate can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
 * The build uses the stable Rust toolchain, which pnpm installs unless [`runtimeOnFail`](./settings/cli.md#runtimeonfail) leaves it to rustup.
 

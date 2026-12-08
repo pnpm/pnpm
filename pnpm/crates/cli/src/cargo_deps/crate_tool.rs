@@ -30,6 +30,7 @@ use pnpm_crate_tool::{
     BuilderFuture,
     CrateResolution,
     CrateToolBuilder,
+    FrozenStoreNeedsBuildError,
     LockedCrateTool,
     MANIFEST_FILE,
     ResolvedCrateTool,
@@ -98,30 +99,35 @@ impl Builder {
     /// left it in the store. `--force` builds it again.
     async fn build_tool(&self, tool: LockedCrateTool<'_>) -> Result<PathBuf> {
         let release = locked_release(tool)?;
+        if self.config.ignore_scripts {
+            return Err(miette::miette!(
+                "Building crate {} runs build scripts, which ignoreScripts forbids",
+                release.name,
+            ));
+        }
         let index_url = self.config.cargo_index_url();
-        let built_dir = self.config.store_dir
+        let tool_dir = self.config.store_dir
             .crate_tools()
             .join(build_key(&build_platform(), index_url, &release));
-        if !self.config.force && built_dir.join(MANIFEST_FILE).is_file() {
+        if !self.config.force
+            && let Some(built_dir) = current_build(&tool_dir)
+        {
             return Ok(built_dir);
         }
         if self.config.frozen_store {
-            return Err(miette::miette!(
-                code = "ERR_PNPM_FROZEN_STORE_NEEDS_BUILD",
-                "Cannot build crate {} {} because the store is read-only (frozenStore is enabled)",
-                release.name,
-                release.version,
-            ));
+            return Err(FrozenStoreNeedsBuildError {
+                name: release.name.clone(),
+                version: release.version.to_string(),
+            }
+            .into());
         }
         let staging_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
         let built = self.build_into(&release, &staging_dir).await;
-        let published =
-            built.and_then(|()| publish_build(&staging_dir, &built_dir, self.config.force));
+        let published = built.and_then(|()| publish_build(&staging_dir, &tool_dir));
         if staging_dir.exists() {
             let _ = fs::remove_dir_all(&staging_dir);
         }
-        published?;
-        Ok(built_dir)
+        published
     }
 
     /// Build `release` into `out_dir`, with the [`MANIFEST_FILE`] that names
@@ -150,32 +156,52 @@ impl Builder {
     }
 }
 
-/// Move a finished build into the store, unless another install got there
-/// first. `replace` drops the build already there.
-fn publish_build(staging_dir: &Path, built_dir: &Path, replace: bool) -> Result<()> {
-    if let Some(parent) = built_dir.parent() {
-        fs::create_dir_all(parent)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("create {}", parent.display()))?;
-    }
-    if replace {
-        match fs::remove_dir_all(built_dir) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(error)
-                    .into_diagnostic()
-                    .wrap_err_with(|| format!("remove {}", built_dir.display()));
-            }
-        }
-    }
-    match fs::rename(staging_dir, built_dir) {
-        Ok(()) => Ok(()),
-        Err(_) if built_dir.join(MANIFEST_FILE).is_file() => Ok(()),
-        Err(error) => Err(error)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("move the build into {}", built_dir.display())),
-    }
+/// The file of a tool's directory that names its current build.
+const CURRENT_BUILD_FILE: &str = "current";
+
+/// The build of a tool's directory that [`CURRENT_BUILD_FILE`] names, if it
+/// is complete.
+///
+/// Each build of a tool is a directory of its own that no install changes
+/// or removes, so an install that found one can read it while `--force`
+/// publishes another.
+fn current_build(tool_dir: &Path) -> Option<PathBuf> {
+    let name = fs::read_to_string(tool_dir.join(CURRENT_BUILD_FILE)).ok()?;
+    let mut components = Path::new(name.trim()).components();
+    let (Some(std::path::Component::Normal(name)), None) = (components.next(), components.next())
+    else {
+        return None;
+    };
+    let built_dir = tool_dir.join(name);
+    built_dir
+        .join(MANIFEST_FILE)
+        .is_file()
+        .then_some(built_dir)
+}
+
+/// Move a finished build into `tool_dir` and make it the current one.
+/// Returns its directory.
+fn publish_build(staging_dir: &Path, tool_dir: &Path) -> Result<PathBuf> {
+    fs::create_dir_all(tool_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("create {}", tool_dir.display()))?;
+    let name = staging_dir
+        .file_name()
+        .ok_or_else(|| {
+            let staging_dir = staging_dir.display();
+            miette::miette!("{staging_dir} names no directory")
+        })?;
+    let built_dir = tool_dir.join(name);
+    fs::rename(staging_dir, &built_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("move the build into {}", built_dir.display()))?;
+    let pointer = tool_dir.join(CURRENT_BUILD_FILE);
+    let staged_pointer = tool_dir.join(format!("{CURRENT_BUILD_FILE}-{}", name.to_string_lossy()));
+    fs::write(&staged_pointer, name.as_encoded_bytes())
+        .and_then(|()| fs::rename(&staged_pointer, &pointer))
+        .into_diagnostic()
+        .wrap_err_with(|| format!("write {}", pointer.display()))?;
+    Ok(built_dir)
 }
 
 /// The release the lockfile records for `tool`.
@@ -204,8 +230,30 @@ fn build_key(platform: &str, index_url: &str, release: &CrateRelease) -> String 
     pnpm_crypto_hash::create_short_hash(&key)
 }
 
+/// The environment variables that Cargo reads and that change what a build
+/// produces, such as the target and the compiler flags. The target directory
+/// is not one, since the build sets its own.
+fn affects_build(name: &str) -> bool {
+    let configured = ["CARGO_BUILD_", "CARGO_TARGET_", "CARGO_PROFILE_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix));
+    let flags = matches!(name, "RUSTFLAGS" | "CARGO_ENCODED_RUSTFLAGS");
+    (configured || flags) && !name.ends_with("TARGET_DIR")
+}
+
+/// The variables of `environment` that [`affects_build`], sorted.
+fn build_environment(environment: impl Iterator<Item = (String, String)>) -> String {
+    let mut variables: Vec<String> = environment
+        .filter(|(name, _)| affects_build(name))
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    variables.sort();
+    variables.join("\0")
+}
+
 /// The machine a build runs on, with its C library, and the user's Cargo
-/// configuration, which can pick another target or other compiler flags.
+/// configuration and environment, which can pick another target or other
+/// compiler flags.
 fn build_platform() -> String {
     let libc = match pnpm_detect_libc::detect() {
         Some(pnpm_detect_libc::Implementation::Musl) => "musl",
@@ -217,10 +265,11 @@ fn build_platform() -> String {
         .and_then(Result::ok)
         .unwrap_or_default();
     format!(
-        "{}\0{}\0{libc}\0{}",
+        "{}\0{}\0{libc}\0{}\0{}",
         std::env::consts::OS,
         std::env::consts::ARCH,
         String::from_utf8_lossy(&cargo_config),
+        build_environment(std::env::vars()),
     )
 }
 

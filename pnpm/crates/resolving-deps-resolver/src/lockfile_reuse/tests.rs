@@ -235,6 +235,36 @@ fn reuses_a_locked_crate_only_under_its_unchanged_admitting_requirement() {
     assert_eq!(reusable("crate:fake-tool@1", "crate:fake-tool@^1.0"), None);
     assert_eq!(reusable("crate:fake-tool@2", "crate:fake-tool@2"), None);
     assert_eq!(reusable("crate:fake-tool@0.9.0", "crate:fake-tool@0.9.0"), None);
+    assert_eq!(
+        reusable("crate:fake-tool@1.0.0", "crate:fake-tool@1.0.0").as_deref(),
+        Some("fake-tool@crate:1.0.0"),
+    );
+}
+
+#[test]
+fn reuses_a_locked_crate_that_the_release_picker_would_select() {
+    let reusable = |specifier: &str, locked: &str| {
+        let lockfile = single_dep_lockfile("fake-tool", specifier, locked);
+        reusable_importer_dep(
+            &lockfile,
+            ".",
+            "fake-tool",
+            specifier,
+            &registry_context(default_registry()),
+        )
+        .map(|key| key.to_string())
+    };
+    // The newest release of a crate with only prereleases.
+    assert_eq!(
+        reusable("crate:fake-tool", "crate:0.1.0-alpha.1").as_deref(),
+        Some("fake-tool@crate:0.1.0-alpha.1"),
+    );
+    // A complete version ignores build metadata.
+    assert_eq!(
+        reusable("crate:fake-tool@1.0.0", "crate:1.0.0+vendor.1").as_deref(),
+        Some("fake-tool@crate:1.0.0+vendor.1"),
+    );
+    assert_eq!(reusable("crate:fake-tool@1.0.0", "crate:1.0.1"), None);
     assert_eq!(reusable("crate:other-tool@1", "crate:other-tool@1"), None);
 }
 

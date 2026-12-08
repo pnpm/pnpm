@@ -8,6 +8,7 @@ pub const RESERVED_VERSION_PREFIXES: &[&str] = &[
     "aqua",
     "bitbucket",
     "catalog",
+    "crate",
     "custom",
     "file",
     "gh-release",

@@ -215,12 +215,17 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     assert_eq!(build_dirs(&store), builds);
     assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
 
-    // A read-only store has to hold the build.
+    // ignoreScripts refuses even a build the store holds.
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    let output =
+        fail(&pnpm(&root, &["install", "--frozen-lockfile", "--offline", "--ignore-scripts"]));
+    assert!(output.contains("ignoreScripts forbids"), "{output}");
+
+    // A read-only store has to hold the build.
     fs::remove_dir_all(&builds[0]).unwrap();
     let output =
         fail(&pnpm(&root, &["install", "--frozen-lockfile", "--offline", "--frozen-store"]));
-    assert!(output.contains("the store is read-only"), "{output}");
+    assert!(output.contains("ERR_PNPM_FROZEN_STORE_NEEDS_BUILD"), "{output}");
     assert!(!builds[0].exists());
     for mock in index_files.iter().chain(&downloads) {
         mock.assert();
