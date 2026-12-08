@@ -524,6 +524,10 @@ jobs:
           else
             XZ_OPT=-9 tar cJf pnpm-${{ matrix.code-target }}.tar.xz -C stage pnpm dist
           fi
+          mkdir xz-check
+          tar xJf pnpm-${{ matrix.code-target }}.tar.xz -C xz-check
+          diff -r stage xz-check
+          diff <(tar tvzf pnpm-${{ matrix.code-target }}.tar.gz) <(tar tvJf pnpm-${{ matrix.code-target }}.tar.xz)
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -535,6 +539,7 @@ jobs:
         with:
           if-no-files-found: error
           name: binaries-rust-${{ matrix.code-target }}
+          compression-level: 0
           path: |
             *.zip
             *.tar.gz
@@ -979,13 +984,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pnpm-smoke"
           7z x pnpm-${{ matrix.target }}.zip -o"$RUNNER_TEMP/pnpm-smoke"
 
-      - name: Extract archives (Unix)
+      - name: Extract archive (Unix)
         if: runner.os != 'Windows'
         run: |
-          mkdir -p "$RUNNER_TEMP/pnpm-smoke" "$RUNNER_TEMP/pnpm-smoke-xz"
+          mkdir -p "$RUNNER_TEMP/pnpm-smoke"
           tar xzf pnpm-${{ matrix.target }}.tar.gz -C "$RUNNER_TEMP/pnpm-smoke"
-          tar xJf pnpm-${{ matrix.target }}.tar.xz -C "$RUNNER_TEMP/pnpm-smoke-xz"
-          diff -r "$RUNNER_TEMP/pnpm-smoke" "$RUNNER_TEMP/pnpm-smoke-xz"
 
       - name: Smoke-test native binary
         if: matrix.type == 'native'
