@@ -73,7 +73,7 @@ impl GlobalCli {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let pnpm_home = root.path().join("pnpm-hömé");
         let package_dir = root.path().join("cli");
-        write_cli_package(&package_dir, "12.0.0");
+        write_cli_package(&package_dir, "13.0.0");
         fs::create_dir_all(pnpm_home.join("bin")).expect("create the global bin dir");
         // The per-test store and cache go in the global config of
         // `Self::isolated`.
@@ -348,7 +348,7 @@ fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     .expect("write the batch-kept shim");
 
     let update = cli.root.path().join("cli-update");
-    write_cli_package(&update, "12.0.1");
+    write_cli_package(&update, "13.0.1");
     let output = run(cli.via_cmd_at(
         &batch_kept_shim,
         &format!(r#"add -g --ignore-scripts "file:{}""#, update.display()),
