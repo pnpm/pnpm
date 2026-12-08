@@ -15,16 +15,16 @@ use super::{
     importer_id_from_root_dir,
     parse_project_selector,
 };
+use crate::cli_args::dependency_selector::{
+    DependencyGroupSelector,
+    split_dependency_selector,
+};
 use pnpm_package_manager::{
     DirectDependencyFilter,
     DirectDependencyRule,
 };
 use pnpm_package_manifest::DependencyGroup;
-use pnpm_workspace_projects_filter::{
-    DependencyGroupSelector,
-    FilterWorkspaceProjectsOptions,
-    split_dependency_selector,
-};
+use pnpm_workspace_projects_filter::FilterWorkspaceProjectsOptions;
 use std::{
     collections::{
         HashMap,

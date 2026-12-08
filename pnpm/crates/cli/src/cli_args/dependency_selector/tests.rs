@@ -1,4 +1,4 @@
-use crate::dependency_selector::{
+use crate::cli_args::dependency_selector::{
     DependencyGroupSelector,
     DependencySelector,
     SplitSelector,

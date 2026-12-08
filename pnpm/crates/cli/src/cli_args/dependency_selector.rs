@@ -17,7 +17,7 @@ use pnpm_config_parse_overrides::{
 /// The dependency group a `:prod`, `:dev`, or `:optional` pseudo-selector
 /// names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DependencyGroupSelector {
+pub(crate) enum DependencyGroupSelector {
     Prod,
     Dev,
     Optional,
@@ -25,20 +25,20 @@ pub enum DependencyGroupSelector {
 
 /// The direct dependencies one `--filter` selector keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DependencySelector {
+pub(crate) struct DependencySelector {
     /// Name or glob the dependency's alias matches. `None` matches every
     /// name.
-    pub name_pattern: Option<String>,
+    pub(crate) name_pattern: Option<String>,
     /// `None` matches every group.
-    pub group: Option<DependencyGroupSelector>,
+    pub(crate) group: Option<DependencyGroupSelector>,
 }
 
 /// A `--filter` selector split into its project part and the dependency
 /// selector after the `>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SplitSelector<'selector> {
-    pub project: &'selector str,
-    pub dependencies: Option<DependencySelector>,
+pub(crate) struct SplitSelector<'selector> {
+    pub(crate) project: &'selector str,
+    pub(crate) dependencies: Option<DependencySelector>,
 }
 
 #[derive(Debug, Display, Error, Diagnostic, PartialEq, Eq)]
@@ -49,15 +49,15 @@ pub struct SplitSelector<'selector> {
         "Write <project>><dependency>, where <dependency> is a name or glob, optionally followed by :prod, :dev, or :optional"
     )
 )]
-pub struct InvalidDependencySelector {
+pub(crate) struct InvalidDependencySelector {
     #[error(not(source))]
-    pub selector: String,
+    pub(crate) selector: String,
     #[error(not(source))]
-    pub reason: &'static str,
+    pub(crate) reason: &'static str,
 }
 
 /// Split `raw` at its `>`. A selector without one has no dependency part.
-pub fn split_dependency_selector(
+pub(crate) fn split_dependency_selector(
     raw: &str,
 ) -> Result<SplitSelector<'_>, InvalidDependencySelector> {
     let invalid = |reason| InvalidDependencySelector { selector: raw.to_string(), reason };

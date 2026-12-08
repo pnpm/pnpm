@@ -21,12 +21,14 @@ use super::{
     warn_shared_workspace_lockfile_outside_workspace,
 };
 use crate::{
-    cli_args::reporter::CliReporter,
+    cli_args::{
+        dependency_selector::InvalidDependencySelector,
+        reporter::CliReporter,
+    },
     config_overrides::ConfigOverrides,
 };
 use pnpm_config::CommandTarget;
 use pnpm_hooks::PnpmfileHooks;
-use pnpm_workspace_projects_filter::InvalidDependencySelector;
 use std::sync::Arc;
 
 /// The directories a run is anchored at.

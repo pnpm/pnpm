@@ -2,7 +2,7 @@
 //! selection when the config is built.
 
 use super::Config;
-use pnpm_workspace_projects_filter::{
+use crate::cli_args::dependency_selector::{
     InvalidDependencySelector,
     split_dependency_selector,
 };
