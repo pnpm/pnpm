@@ -24,7 +24,8 @@ impl LinkTargets {
     pub(super) fn resolve(dirs: &[PathBuf]) -> Self {
         LinkTargets(
             dirs.iter()
-                .filter_map(|dir| pnpm_fs::realpath_missing(dir).ok())
+                .map(|dir| pnpm_fs::realpath_missing(dir))
+                .filter_map(Result::ok)
                 .collect(),
         )
     }

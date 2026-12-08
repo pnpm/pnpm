@@ -46,7 +46,7 @@ fn set_build_permission(project: &Path, permission: BuildPermission) {
         BuildPermission::Denied => false,
     };
     fs::write(project.join("pnpm-workspace.yaml"), format!(
-        "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\nallowBuilds:\n  'writer@file:../writer.tgz': {allowed}\n"
+        "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\nallowBuilds:\n  'writer@file:../writer.tgz': {allowed}\n",
     )).unwrap();
 }
 
@@ -150,7 +150,7 @@ os.execv(sys.argv[2], sys.argv[2:])",
         let logs = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
+            String::from_utf8_lossy(&output.stderr),
         );
         assert!(logs.contains("Failed to detach shared files"), "{logs}");
         if group == "optionalDependencies" {
@@ -158,7 +158,7 @@ os.execv(sys.argv[2], sys.argv[2:])",
             assert!(logs.contains("pnpm:skipped-optional-dependency"), "{logs}");
             assert!(
                 fs::symlink_metadata(package)
-                    .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                    .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound),
             );
         } else {
             assert!(!output.status.success(), "{logs}");
