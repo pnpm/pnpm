@@ -66,11 +66,11 @@ pub(crate) use run::{
 };
 pub(crate) use workspace_state::{
     CarriedSettings,
+    StateInvalidation,
     StateProjects,
     StateWrite,
     build_project_manifests_list,
     forget_installed_state,
-    forget_workspace_state,
     lockfile_root_dir,
     lockfile_root_for,
     recorded_workspace_state,

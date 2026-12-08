@@ -170,19 +170,34 @@ pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
     }
 }
 
-/// Remove `.pnpm-workspace-state-v1.json` before an install changes
-/// `node_modules`. An install that stops before it writes the state again
-/// leaves none behind, so the next install links the whole tree instead of
-/// reporting it up to date.
-pub(crate) fn forget_workspace_state(
-    workspace_root: &Path,
-    config: &Config,
-) -> Result<(), InstallError> {
-    let path = workspace_state_path(workspace_root, config);
-    match remove_if_present(&path) {
-        // Readers load only a file, so anything else in its place vouches for nothing.
-        Err(_) if !path.is_file() => Ok(()),
-        result => result.map_err(|error| InstallError::RemoveWorkspaceState { path, error }),
+/// Removes `.pnpm-workspace-state-v1.json` before a run changes
+/// `node_modules`. A run that stops before it records the tree again leaves
+/// no state behind, so the next install links the whole tree instead of
+/// reporting it up to date. Every pass that changes the tree calls
+/// [`Self::before_tree_change`] first; once the file is gone, the call finds
+/// nothing to remove.
+#[derive(Clone, Copy)]
+pub(crate) struct StateInvalidation<'a> {
+    pub(crate) workspace_root: &'a Path,
+    pub(crate) config: &'a Config,
+    /// `false` for a run that changes no tree or does not record the
+    /// workspace state.
+    pub(crate) enabled: bool,
+}
+
+impl StateInvalidation<'_> {
+    pub(crate) fn before_tree_change(self) -> Result<(), InstallError> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let path = workspace_state_path(self.workspace_root, self.config);
+        let Err(error) = remove_if_present(&path) else { return Ok(()) };
+        match std::fs::metadata(&path) {
+            Err(missing) if missing.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            // Readers load only a file, so anything else in its place vouches for nothing.
+            Ok(metadata) if !metadata.is_file() => Ok(()),
+            _ => Err(InstallError::RemoveWorkspaceState { path, error }),
+        }
     }
 }
 
@@ -193,7 +208,7 @@ fn workspace_state_path(workspace_root: &Path, config: &Config) -> PathBuf {
 }
 
 fn remove_if_present(path: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(path) {
+    match pnpm_fs::remove_file_with_retry(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }

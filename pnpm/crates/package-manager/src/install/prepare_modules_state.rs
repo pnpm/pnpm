@@ -25,8 +25,8 @@ use super::{
     PackageManifest,
     PathBuf,
     Reporter,
+    StateInvalidation,
     WorkspaceState,
-    forget_workspace_state,
     modules_layout_consistent_with,
     tree_may_move,
 };
@@ -95,7 +95,7 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
         inputs.tree.config,
     )?;
     let drifted = modules_layout_drifted(modules_manifest, &inputs);
-    let recorded_state = take_recorded_workspace_state(&inputs)?;
+    let recorded_state = load_recorded_workspace_state(&inputs);
     let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
     let recorded = recorded_workspace(
         recorded_state.as_ref(),
@@ -163,6 +163,7 @@ fn prepare_modules_layout<Reporter: self::Reporter>(
             node_linker: inputs.tree.node_linker,
             installs_only: inputs.mode.installs_only,
             filtered_install: inputs.repeat.filtered,
+            invalidation: state_invalidation(inputs),
         })?
     } else {
         is_inconsistent
@@ -176,6 +177,7 @@ fn prepare_modules_layout<Reporter: self::Reporter>(
         },
 
         tree: inputs.tree,
+        invalidation: state_invalidation(inputs),
         modules_manifest,
         current_lockfile: inputs.lockfiles.current,
         requested_importer_ids: inputs.lockfiles.importer_ids,
@@ -374,15 +376,17 @@ fn modules_layout_drifted(
     !modules_layout_consistent_with(modules, config, inputs.tree.node_linker)
 }
 
-/// The workspace state, removed from disk when this run changes the tree, so
-/// a run that stops before it records the tree again leaves none behind.
-fn take_recorded_workspace_state(
+fn load_recorded_workspace_state(
     inputs: &PrepareModulesStateInputs<'_, '_>,
-) -> Result<Option<pnpm_workspace_state::WorkspaceState>, InstallError> {
+) -> Option<pnpm_workspace_state::WorkspaceState> {
     let modules_dir = inputs.tree.config.workspace_state_modules_dir(inputs.tree.workspace_root);
-    let state = load_workspace_state_in_modules(&modules_dir).ok().flatten();
-    if !inputs.mode.resolve_only && inputs.mode.records_workspace_state {
-        forget_workspace_state(inputs.tree.workspace_root, inputs.tree.config)?;
+    load_workspace_state_in_modules(&modules_dir).ok().flatten()
+}
+
+fn state_invalidation<'a>(inputs: &PrepareModulesStateInputs<'a, '_>) -> StateInvalidation<'a> {
+    StateInvalidation {
+        workspace_root: inputs.tree.workspace_root,
+        config: inputs.tree.config,
+        enabled: !inputs.mode.resolve_only && inputs.mode.records_workspace_state,
     }
-    Ok(state)
 }
