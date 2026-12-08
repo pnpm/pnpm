@@ -50,7 +50,7 @@ fn check_locked_provider(
         ],
     );
     fixture.append_workspace_yaml(&format!(
-        "autoInstallPeers: false\npeersSuffixMaxLength: {length}\nlockfile:\n  format: {format}\n"
+        "autoInstallPeers: false\npeersSuffixMaxLength: {length}\nlockfile:\n  format: {format}\n",
     ));
     fixture.write_root_manifest(
         "root",

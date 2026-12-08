@@ -51,27 +51,28 @@ importers:
     assert_eq!(std::fs::read_to_string(&path).unwrap(), yaml);
 }
 
-#[test]
-fn first_difference_names_the_first_differing_setting() {
-    let expected = ResolutionSettings {
+fn recorded(link_workspace_packages: bool, dedupe_peer_dependents: bool) -> ResolutionSettings {
+    ResolutionSettings {
         auto_dedupe: Some(true),
         dedupe_injected_deps: Some(true),
-        dedupe_peer_dependents: Some(true),
-        link_workspace_packages: Some(Value::Bool(false)),
-    };
+        dedupe_peer_dependents: Some(dedupe_peer_dependents),
+        link_workspace_packages: Some(Value::Bool(link_workspace_packages)),
+    }
+}
+
+#[test]
+fn first_difference_names_the_first_differing_setting() {
+    let expected = recorded(false, true);
     assert_eq!(expected.first_difference(&expected), None);
-    let recorded =
-        ResolutionSettings { link_workspace_packages: Some(Value::Bool(true)), ..expected.clone() };
     assert_eq!(
-        recorded.first_difference(&expected),
+        recorded(true, true).first_difference(&expected),
         Some(ResolutionSettingDifference {
             setting: ResolutionSetting::LinkWorkspacePackages,
             recorded: Some(Value::Bool(true)),
             expected: Some(Value::Bool(false)),
         }),
     );
-    let recorded = ResolutionSettings { dedupe_peer_dependents: Some(false), ..expected.clone() };
-    assert_eq!(recorded.first_difference(&expected), None);
+    assert_eq!(recorded(false, false).first_difference(&expected), None);
     assert_eq!(
         ResolutionSettings::default()
             .first_difference(&expected)
