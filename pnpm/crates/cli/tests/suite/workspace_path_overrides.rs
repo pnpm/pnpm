@@ -232,6 +232,60 @@ fn workspace_path_override_applies_to_a_dependency_of_a_registry_package() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// pnpm/pnpm#18782
+#[test]
+fn frozen_install_accepts_an_equivalent_spelling_of_a_local_override_path() {
+    let mut failures = Vec::new();
+    for protocol in ["file:", "link:", "workspace:"] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        write_fixture(
+            &workspace,
+            &FixtureOptions {
+                inject_workspace_packages: false,
+                shared_workspace_lockfile: true,
+                override_specifier: &format!("{protocol}./packages/target"),
+            },
+        );
+        pacquet
+            .with_args(["install", "--offline"])
+            .assert()
+            .success();
+        let lockfile_before =
+            fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the lockfile");
+
+        fs::create_dir_all(workspace.join("packages/extra")).expect("create packages/extra");
+        let workspace_yaml_path = workspace.join("pnpm-workspace.yaml");
+        let workspace_yaml =
+            fs::read_to_string(&workspace_yaml_path).expect("read pnpm-workspace.yaml");
+        fs::write(
+            &workspace_yaml_path,
+            workspace_yaml.replace("./packages/target", "./packages/extra/../target"),
+        )
+        .expect("write pnpm-workspace.yaml");
+
+        let frozen = Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .with_args(["install", "--offline", "--frozen-lockfile"])
+            .output()
+            .expect("run install");
+        let lockfile_after =
+            fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the lockfile");
+        if !frozen.status.success() || lockfile_after != lockfile_before {
+            failures.push(format!("{protocol}: {frozen:?}"));
+        }
+
+        drop((root, npmrc_info));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 struct FixtureOptions<'a> {
     inject_workspace_packages: bool,
     shared_workspace_lockfile: bool,

@@ -162,6 +162,47 @@ fn check_settings_returns_drift_on_overrides_value_change() {
     assert_eq!(c.get("foo").map(String::as_str), Some("2.0.0"));
 }
 
+fn check_overrides(recorded: &str, configured: &str) -> Result<(), StalenessReason> {
+    let lockfile: Lockfile = serde_saphyr::from_str(&format!(
+        "lockfileVersion: '9.0'\noverrides:\n  foo: '{recorded}'\n"
+    ))
+    .expect("parse lockfile with overrides");
+    let config = std::collections::HashMap::from([("foo".to_string(), configured.to_string())]);
+    check_lockfile_settings(
+        &lockfile,
+        LockfileSettingsCheck { overrides: Some(&config), ..settings_check(&Catalogs::new()) },
+    )
+}
+
+/// pnpm/pnpm#18782
+#[test]
+fn check_settings_passes_when_a_local_override_path_is_spelled_differently() {
+    for protocol in ["file:", "link:", "workspace:"] {
+        for configured in ["./packages/extra/../dep", "./packages/./dep", "./packages/dep/"] {
+            check_overrides(
+                &format!("{protocol}./packages/dep"),
+                &format!("{protocol}{configured}"),
+            )
+            .unwrap_or_else(|err| panic!("{protocol}{configured}: {err}"));
+        }
+    }
+}
+
+#[test]
+fn check_settings_returns_drift_when_a_local_override_names_another_location() {
+    for (recorded, configured) in [
+        ("file:./packages/dep", "file:./packages/other"),
+        ("file:./packages/dep", "link:./packages/dep"),
+        ("link:./dep", "link:../dep"),
+        ("link:./dep", "link:/dep"),
+        ("workspace:./packages/dep", "workspace:./packages/extra/../../dep"),
+    ] {
+        let err = check_overrides(recorded, configured)
+            .expect_err(&format!("{recorded} -> {configured} must surface drift"));
+        assert!(matches!(err, StalenessReason::OverridesChanged { .. }), "{err}");
+    }
+}
+
 #[test]
 fn check_settings_returns_drift_when_lockfile_has_overrides_but_config_does_not() {
     let lockfile: Lockfile = serde_saphyr::from_str(text_block! {
