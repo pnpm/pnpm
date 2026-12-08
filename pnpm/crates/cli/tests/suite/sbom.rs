@@ -774,6 +774,12 @@ fn run_sbom_json_from_store(workspace: &Path, format: &str) -> serde_json::Value
     )
 }
 
+fn run_sbom_json_from_global_virtual_store(workspace: &Path, format: &str) -> serde_json::Value {
+    parse_sbom_output(
+        &pacquet(workspace, ["sbom", "--sbom-format", format]).output().expect("run pacquet"),
+    )
+}
+
 fn parse_sbom_output(output: &std::process::Output) -> serde_json::Value {
     assert!(
         output.status.success(),
@@ -941,7 +947,7 @@ fn sbom_reads_component_metadata_from_the_global_virtual_store() {
         "the package must be installed in the global virtual store only",
     );
 
-    let cyclonedx = run_sbom_json_from_store(&workspace, "cyclonedx");
+    let cyclonedx = run_sbom_json_from_global_virtual_store(&workspace, "cyclonedx");
     let component = cyclonedx_component(&cyclonedx, "sbom-shorthand-repo");
     assert_eq!(component["licenses"], serde_json::json!([{ "license": { "id": "MIT" } }]));
     assert_eq!(
@@ -949,7 +955,7 @@ fn sbom_reads_component_metadata_from_the_global_virtual_store() {
         "SBOM test fixture whose repository field is an npm org/repo shorthand",
     );
 
-    let spdx = run_sbom_json_from_store(&workspace, "spdx");
+    let spdx = run_sbom_json_from_global_virtual_store(&workspace, "spdx");
     assert_eq!(spdx_package(&spdx, "@pnpm.e2e/sbom-shorthand-repo")["licenseConcluded"], "MIT");
 
     drop((root, mock_instance));

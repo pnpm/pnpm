@@ -899,7 +899,10 @@ fn frozen_install_accepts_a_link_the_custom_resolver_returned() {
         .assert()
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("version: link:../a"), "lockfile records the link: {lockfile}");
+    assert!(
+        lockfile.contains(r#""version": "link:../a""#),
+        "lockfile records the link: {lockfile}"
+    );
     fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
 
     pnpm_at(&workspace)
@@ -984,7 +987,10 @@ fn frozen_install_accepts_a_link_the_custom_resolver_returned_for_a_workspace_pr
         .assert()
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains("version: link:../../a"), "lockfile records the link: {lockfile}");
+    assert!(
+        lockfile.contains(r#""version": "link:../../a""#),
+        "lockfile records the link: {lockfile}"
+    );
     fs::remove_dir_all(workspace.join("app/node_modules")).expect("remove node_modules");
 
     pnpm_at(&workspace)

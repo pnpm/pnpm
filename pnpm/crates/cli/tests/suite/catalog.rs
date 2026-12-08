@@ -75,6 +75,15 @@ fn catalog_snapshot(workspace: &Path, name: &str) -> (String, String) {
     (entry.specifier.clone(), entry.version.clone())
 }
 
+fn edit_lockfile(workspace: &Path, edit: impl FnOnce(&mut pnpm_lockfile::Lockfile)) {
+    let path = workspace.join("pnpm-lock.yaml");
+    let mut lockfile = crate::_utils::read_lockfile(&path);
+    edit(&mut lockfile);
+    lockfile
+        .save_to_path(&path, pnpm_lockfile::SymlinkedLockfile::Refuse)
+        .expect("save pnpm-lock.yaml");
+}
+
 fn lockfile_override(workspace: &Path, selector: &str) -> Option<String> {
     let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     lockfile.overrides
@@ -1883,7 +1892,9 @@ fn lock_catalog_range_below_a_newer_locked_version(workspace: &Path, registry_ya
     write_manifest(workspace, "{}");
     append_workspace_yaml(
         workspace,
-        &format!("{registry_yaml}packages:\n  - 'packages/*'\ncatalog:\n  '{FOO}': 100.0.0\n"),
+        &format!(
+            "{registry_yaml}autoDedupe: false\npackages:\n  - 'packages/*'\ncatalog:\n  '{FOO}': 100.0.0\n",
+        ),
     );
     write_project(
         workspace,
@@ -1944,14 +1955,14 @@ fn install_reconciles_importers_that_disagree_on_a_catalog_version() {
     let (root, workspace, anchor) = setup();
     lock_catalog_range_below_a_newer_locked_version(&workspace, "");
     run_ok(&workspace, &["install", "--lockfile-only"]);
-    let lockfile = read(&workspace, "pnpm-lock.yaml");
-    let (importer_b, rest) =
-        lockfile.split_once("  packages/b:\n").expect("the lockfile records packages/b");
-    let diverged = format!(
-        "{importer_b}  packages/b:\n{}",
-        rest.replacen("version: 100.0.0", "version: 100.1.0", 1),
-    );
-    fs::write(workspace.join("pnpm-lock.yaml"), diverged).expect("write pnpm-lock.yaml");
+    edit_lockfile(&workspace, |lockfile| {
+        lockfile.importers
+            .get_mut("packages/b")
+            .and_then(|snapshot| snapshot.dependencies.as_mut())
+            .and_then(|dependencies| dependencies.get_mut(&PkgName::parse(FOO).unwrap()))
+            .expect("the lockfile records packages/b")
+            .version = "100.1.0".parse().unwrap();
+    });
     assert_eq!(importer_dep_version(&workspace, "packages/b", FOO), "100.1.0");
 
     run_ok(&workspace, &["install", "--lockfile-only"]);
@@ -1968,7 +1979,7 @@ fn catalog_snapshot_version_outside_its_range_is_not_reused() {
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
         &workspace,
-        &format!("packages:\n  - 'packages/*'\ncatalog:\n  '{FOO}': ^1.0.0\n"),
+        &format!("autoDedupe: false\npackages:\n  - 'packages/*'\ncatalog:\n  '{FOO}': ^1.0.0\n"),
     );
     write_project(
         &workspace,
@@ -1978,13 +1989,14 @@ fn catalog_snapshot_version_outside_its_range_is_not_reused() {
     run_ok(&workspace, &["install", "--lockfile-only"]);
     let (specifier, locked) = catalog_snapshot(&workspace, FOO);
     assert_eq!(specifier, "^1.0.0");
-    let lockfile = read(&workspace, "pnpm-lock.yaml")
-        .replacen(
-            &format!("specifier: ^1.0.0\n      version: {locked}"),
-            "specifier: ^1.0.0\n      version: 100.1.0",
-            1,
-        );
-    fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write pnpm-lock.yaml");
+    edit_lockfile(&workspace, |lockfile| {
+        lockfile.catalogs
+            .as_mut()
+            .and_then(|catalogs| catalogs.get_mut("default"))
+            .and_then(|catalog| catalog.get_mut(FOO))
+            .expect("the default catalog snapshot records foo")
+            .version = "100.1.0".to_string();
+    });
     assert_eq!(catalog_snapshot(&workspace, FOO).1, "100.1.0");
 
     write_project(&workspace, "b", &serde_json::json!({ FOO: "catalog:" }));

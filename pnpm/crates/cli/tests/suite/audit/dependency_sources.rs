@@ -598,7 +598,7 @@ fn audit_signatures_reports_a_published_integrity_that_pins_no_archive() {
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
         format!(
-            "fetchRetries: 0\nstoreDir: {}\nlockfile:\n  integrityTarget: tar\nnamedRegistries:\n  work: {}/\n",
+            "fetchRetries: 0\nstoreDir: {}\nlockfile:\n  integrityTarget: tar\nregistries:\n  {}/: {{ prefix: work }}\n",
             store_dir.display(),
             work_registry.url(),
         ),

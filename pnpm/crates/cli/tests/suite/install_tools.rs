@@ -764,6 +764,14 @@ fn write_tool_project_for(
     fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
     let lockfile = json!({
         "lockfileVersion": "9.0",
+        "settings": {
+            "addMissingPeerTypes": true,
+            "autoDedupe": true,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false,
+        },
         "importers": { ".": importer },
         "packages": {
             "tool@aqua:acme/tool@1.2.3": {
