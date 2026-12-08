@@ -8,7 +8,21 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use std::collections::HashMap;
+use std::collections::{
+    HashMap,
+    HashSet,
+};
+
+/// Whether an install may skip a direct dependency that the host cannot
+/// install. Unlike [`crate::SnapshotEntry::optional`], an `Optional` edge
+/// does not make `--no-optional` leave the dependency out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectEdge {
+    Required,
+    /// An `optionalDependencies` entry, or one
+    /// [`ProjectSnapshot::dependencies_meta`] marks `optional`.
+    Optional,
+}
 
 /// Snapshot of a single project.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,27 +105,61 @@ impl ProjectSnapshot {
             .flatten()
     }
 
+    /// Every direct dependency, with its [`DirectEdge`].
+    pub fn direct_edges(
+        &self,
+    ) -> impl Iterator<Item = (&'_ PkgName, &'_ ResolvedDependencySpec, DirectEdge)> {
+        let meta_optional: HashSet<&str> =
+            pnpm_package_manifest::meta_optional_dependencies(self.dependencies_meta.as_ref())
+                .collect();
+        let declared = self
+            .dependencies_by_groups([DependencyGroup::Prod, DependencyGroup::Dev])
+            .map(move |(alias, spec)| {
+                let edge = if !meta_optional.is_empty()
+                    && meta_optional.contains(alias.to_string().as_str())
+                {
+                    DirectEdge::Optional
+                } else {
+                    DirectEdge::Required
+                };
+                (alias, spec, edge)
+            });
+        let optional = self
+            .dependencies_by_groups([DependencyGroup::Optional])
+            .map(|(alias, spec)| (alias, spec, DirectEdge::Optional));
+        declared.chain(optional)
+    }
+
     /// `meta`, a `dependenciesMeta` value, as the next lockfile format records
-    /// it: `{"<alias>": {"injected": true}}` for each dependency of this
-    /// importer that `meta` marks `injected`. `None` when there is none.
+    /// it: the `injected` and `optional` flags `meta` sets on the dependencies
+    /// of this importer, such as `{"<alias>": {"injected": true}}`. `None`
+    /// when there is none.
     #[must_use]
-    pub fn injected_dependencies_meta(
+    pub fn recorded_dependencies_meta(
         &self,
         meta: Option<&serde_json::Value>,
     ) -> Option<serde_json::Value> {
         let groups = [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional];
-        let injected: serde_json::Map<String, serde_json::Value> = self
+        let recorded: serde_json::Map<String, serde_json::Value> = self
             .dependencies_by_groups(groups)
             .map(|(alias, _)| alias.to_string())
-            .filter(|alias| {
-                meta.and_then(|meta| meta.get(alias))
-                    .and_then(|entry| entry.get("injected"))
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false)
+            .filter_map(|alias| {
+                let entry = meta.and_then(|meta| meta.get(&alias));
+                let flag = |name: &str| {
+                    entry
+                        .and_then(|entry| entry.get(name))
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false)
+                };
+                crate::next_format::RecordedMetaFlags {
+                    injected: flag("injected"),
+                    optional: flag("optional"),
+                }
+                .entry()
+                .map(|entry| (alias, entry))
             })
-            .map(|alias| (alias, serde_json::json!({ "injected": true })))
             .collect();
-        (!injected.is_empty()).then_some(serde_json::Value::Object(injected))
+        (!recorded.is_empty()).then_some(serde_json::Value::Object(recorded))
     }
 }
 

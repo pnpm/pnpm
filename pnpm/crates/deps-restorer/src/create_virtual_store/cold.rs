@@ -109,13 +109,6 @@ pub(super) fn add_cold_cas_paths(map: &mut CasPathsByPkgId, cold_cas_paths: Vec<
 /// to swallow. Local materialization (`CreateVirtualDir`) and config-shape
 /// errors (`MissingTarballIntegrity`, `UnsupportedResolution`) abort even for
 /// optional snapshots; they sit outside the swallowed fetch surface.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "`prefix` is copied only after the non-optional early return, and the caller borrows it from the install context, so an owned parameter would allocate on every failed fetch."
-    )
-)]
 pub(super) fn swallow_optional_fetch_failure<Reporter: self::Reporter, Captured>(
     snapshot_key: &PackageKey,
     snapshot: &SnapshotEntry,
@@ -125,6 +118,23 @@ pub(super) fn swallow_optional_fetch_failure<Reporter: self::Reporter, Captured>
     if !snapshot.optional || !is_fetch_side_failure(&err) {
         return Err(CreateVirtualStoreError::InstallPackageBySnapshot(err));
     }
+    report_optional_fetch_failure::<Reporter>(snapshot_key, &err, prefix);
+    Ok((Some(snapshot_key.clone()), None))
+}
+/// Report a fetch failure an install leaves an optional package out for, as a
+/// `pnpm:skipped-optional-dependency` with `reason=fetch_failure`.
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::needless_borrowed_parameters,
+        reason = "Callers borrow `prefix` from the install context and reach this only on a failed fetch, so an owned parameter would allocate for every caller."
+    )
+)]
+pub(super) fn report_optional_fetch_failure<Reporter: self::Reporter>(
+    snapshot_key: &PackageKey,
+    err: &InstallPackageBySnapshotError,
+    prefix: &str,
+) {
     let details = match err.code() {
         Some(code) => format!("{code}: {err}"),
         None => err.to_string(),
@@ -141,7 +151,6 @@ pub(super) fn swallow_optional_fetch_failure<Reporter: self::Reporter, Captured>
         prefix: prefix.to_string(),
         reason: SkippedOptionalReason::FetchFailure,
     }));
-    Ok((Some(snapshot_key.clone()), None))
 }
 /// See [`crate::unlink_fetch_failed_children`]. The hoisted linker has no
 /// slots, and a `frozenStore` store is read-only.

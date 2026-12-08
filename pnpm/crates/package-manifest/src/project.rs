@@ -104,3 +104,20 @@ pub fn published_name(manifest: &Value) -> Option<&str> {
         .as_str()
         .filter(|name| !name.is_empty())
 }
+
+/// The aliases `dependencies_meta`, a `dependenciesMeta` value, marks
+/// `optional`. Such a direct dependency is optional wherever it is declared:
+/// an install skips it when the host cannot install it.
+pub fn meta_optional_dependencies(dependencies_meta: Option<&Value>) -> impl Iterator<Item = &str> {
+    dependencies_meta
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, entry)| {
+            entry
+                .get("optional")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .map(|(alias, _)| alias.as_str())
+}

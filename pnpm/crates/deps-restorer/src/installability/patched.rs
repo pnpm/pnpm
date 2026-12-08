@@ -1,5 +1,5 @@
 use super::platform::{
-    check_installability,
+    check_metadata_installability,
     manifest_from_metadata,
 };
 use pnpm_lockfile::{
@@ -36,7 +36,7 @@ pub(super) fn without_published_engines(
     let mut manifest = manifest_from_metadata(metadata_key, metadata);
     manifest.engines = None;
     let options = InstallabilityOptions { optional, ..*base };
-    check_installability(&metadata_key.to_string(), &manifest, &options)
+    check_metadata_installability(metadata_key, metadata, &manifest, &options)
 }
 
 #[cfg(test)]

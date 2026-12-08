@@ -1,14 +1,19 @@
 use pnpm_lockfile::{
+    LockfileResolution,
     PackageKey,
     PackageMetadata,
     SnapshotEntry,
+    VariationsResolution,
+    select_platform_variant,
 };
 use pnpm_package_is_installable::{
     InstallabilityError,
     InstallabilityOptions,
     PackageInstallabilityManifest,
     SupportedArchitectures,
+    UnsupportedPlatformError,
     WantedEngine,
+    WantedPlatform,
     WantedPlatformRef,
     check_package,
     inferred_platform,
@@ -189,8 +194,9 @@ pub(super) fn read_string_list(manifest: Option<&Value>, key: &str) -> Option<Ve
 }
 /// True if any package metadata row in the lockfile declares an
 /// `engines` / `cpu` / `os` / `libc` constraint pacquet would need
-/// to evaluate, or any optional snapshot's package name infers a
-/// platform constraint its metadata row doesn't declare.
+/// to evaluate, or is a registry tool with per-platform archives, or any
+/// optional snapshot's package name infers a platform constraint its
+/// metadata row doesn't declare.
 /// Short-circuits on the first hit. When this returns false, both
 /// [`compute_skipped_snapshots`](crate::installability::compute_skipped_snapshots) and the caller can short-circuit:
 /// no need to spawn `node --version` or build the host context,
@@ -200,11 +206,12 @@ pub(super) fn read_string_list(manifest: Option<&Value>, key: &str) -> Option<Ve
 /// on it, the spawn is otherwise on the critical path of
 /// `CreateVirtualStore::run` and serializes ~100ms of node-binary
 /// startup with extraction.
+#[must_use]
 pub fn any_installability_constraint(
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
     packages: &HashMap<PackageKey, PackageMetadata>,
 ) -> bool {
-    packages.values().any(metadata_has_meaningful_constraint)
+    packages.iter().any(|(key, metadata)| metadata_has_meaningful_constraint(key, metadata))
         || snapshots
             .iter()
             .any(|(snapshot_key, snapshot)| {
@@ -241,7 +248,7 @@ pub fn any_optional_installability_constraint(
             packages
                 .get(&metadata_key)
                 .is_some_and(|metadata| {
-                    metadata_has_meaningful_constraint(metadata)
+                    metadata_has_meaningful_constraint(&metadata_key, metadata)
                         || inferred_platform(
                             metadata_key.name.bare.as_str(),
                             WantedPlatformRef {
@@ -256,7 +263,13 @@ pub fn any_optional_installability_constraint(
 }
 /// True if a single metadata row carries a constraint pacquet would
 /// actually evaluate.
-pub(super) fn metadata_has_meaningful_constraint(metadata: &PackageMetadata) -> bool {
+pub(super) fn metadata_has_meaningful_constraint(
+    metadata_key: &PackageKey,
+    metadata: &PackageMetadata,
+) -> bool {
+    if registry_tool_variations(metadata_key, metadata).is_some() {
+        return true;
+    }
     let engines_meaningful = metadata.engines
         .as_ref()
         .is_some_and(|engines| engines.contains_key("node") || engines.contains_key("pnpm"));
@@ -291,4 +304,65 @@ pub(super) fn manifest_from_metadata(
         os: metadata.os.clone(),
         libc: metadata.libc.as_deref().map(<[String]>::to_vec),
     }
+}
+
+/// [`check_installability`] of `manifest`, the installability manifest of
+/// `metadata`, followed by [`registry_tool_platform_error`] when the check is
+/// for an optional dependency. A required tool without an archive for the
+/// host fails when the install fetches it.
+pub(super) fn check_metadata_installability(
+    metadata_key: &PackageKey,
+    metadata: &PackageMetadata,
+    manifest: &PackageInstallabilityManifest,
+    options: &InstallabilityOptions<'_>,
+) -> Result<Option<InstallabilityError>, Box<InstallabilityError>> {
+    Ok(check_installability(&metadata_key.to_string(), manifest, options)?
+        .or_else(|| {
+            options.optional
+                .then(|| registry_tool_platform_error(metadata_key, metadata, options))
+                .flatten()
+        }))
+}
+
+/// The platform error for a registry tool (`aqua:`, `gh-release:`) that has
+/// no archive for the platform an install fetches it for, the one
+/// [`crate::runtime_platform_selector`] picks. `wanted` lists every os, cpu,
+/// and libc the tool's archives target.
+fn registry_tool_platform_error(
+    metadata_key: &PackageKey,
+    metadata: &PackageMetadata,
+    options: &InstallabilityOptions<'_>,
+) -> Option<InstallabilityError> {
+    let variations = registry_tool_variations(metadata_key, metadata)?;
+    let selector = crate::runtime_platform_selector(options.supported_architectures);
+    if select_platform_variant(&variations.variants, &selector).is_some() {
+        return None;
+    }
+    let targets = || variations.variants.iter().flat_map(|variant| &variant.targets);
+    let wanted = WantedPlatform {
+        os: distinct(targets().map(|target| &target.os)),
+        cpu: distinct(targets().map(|target| &target.cpu)),
+        libc: distinct(targets().filter_map(|target| target.libc.as_ref())),
+    };
+    Some(InstallabilityError::Platform(UnsupportedPlatformError::for_host(
+        metadata_key.to_string(),
+        wanted,
+        [options.current_os, options.current_cpu, options.current_libc],
+    )))
+}
+
+fn registry_tool_variations<'a>(
+    metadata_key: &PackageKey,
+    metadata: &'a PackageMetadata,
+) -> Option<&'a VariationsResolution> {
+    metadata_key.suffix.registry_tool()?;
+    match &metadata.resolution {
+        LockfileResolution::Variations(variations) => Some(variations),
+        _ => None,
+    }
+}
+
+fn distinct<'a>(values: impl Iterator<Item = &'a String>) -> Option<Vec<String>> {
+    let values: std::collections::BTreeSet<&String> = values.collect();
+    (!values.is_empty()).then(|| values.into_iter().cloned().collect())
 }

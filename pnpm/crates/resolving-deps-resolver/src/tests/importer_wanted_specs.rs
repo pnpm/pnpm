@@ -227,3 +227,37 @@ fn accepts_scheme_carrying_peer_specifiers() {
     )
     .expect("scheme-carrying peer specifiers are accepted");
 }
+
+#[test]
+fn dependencies_meta_makes_a_dev_dependency_optional() {
+    let (_tmp, manifest) = manifest_with(serde_json::json!({
+        "devDependencies": { "tool": "^1.0.0", "other": "^1.0.0" },
+        "dependenciesMeta": { "tool": { "optional": true }, "other": { "optional": false } },
+    }));
+    let mut wanted = importer_direct_wanted_specs(
+        &manifest,
+        ALL_GROUPS,
+        false,
+        &pnpm_catalogs_types::Catalogs::new(),
+        None,
+    )
+    .unwrap();
+    wanted.sort();
+    assert_eq!(
+        wanted,
+        vec![
+            DependencySpec {
+                alias: "other".to_string(),
+                bare_specifier: "^1.0.0".to_string(),
+                optional: false,
+                injected: false,
+            },
+            DependencySpec {
+                alias: "tool".to_string(),
+                bare_specifier: "^1.0.0".to_string(),
+                optional: true,
+                injected: false,
+            },
+        ],
+    );
+}

@@ -28,14 +28,15 @@ pub(super) fn next_importer(
     explicit: &Explicit,
     snapshots: &Snapshots<'_>,
 ) -> NextImporter {
-    let injected = importer.injected_dependencies_meta(importer.dependencies_meta.as_ref());
+    let recorded = importer.recorded_dependencies_meta(importer.dependencies_meta.as_ref());
     let convert = |map: &Option<ResolvedDependencyMap>| -> Option<NextImporterDeps> {
         map.as_ref()
             .map(|map| {
                 map.iter()
                     .map(|(alias, spec)| {
                         let dep = NextResolvedDep {
-                            injected: is_injected(injected.as_ref(), alias),
+                            injected: meta_flag(recorded.as_ref(), alias, "injected"),
+                            optional: meta_flag(recorded.as_ref(), alias, "optional"),
                             ..next_dep(id, alias, spec, explicit, snapshots)
                         };
                         (alias.clone(), NextImporterDep::Resolved(Box::new(dep)))
@@ -53,10 +54,11 @@ pub(super) fn next_importer(
     }
 }
 
-fn is_injected(injected: Option<&serde_json::Value>, alias: &PkgName) -> bool {
-    injected
-        .map(|injected| injected.get(alias.to_string()))
-        .is_some_and(|text| text.is_some())
+fn meta_flag(recorded: Option<&serde_json::Value>, alias: &PkgName, flag: &str) -> bool {
+    recorded
+        .and_then(|recorded| recorded.get(alias.to_string()))
+        .and_then(|entry| entry.get(flag))
+        .is_some()
 }
 
 fn next_dep(
@@ -76,6 +78,7 @@ fn next_dep(
         version: importer_version_without_groups(&spec.version),
         peers,
         injected: false,
+        optional: false,
     }
 }
 
