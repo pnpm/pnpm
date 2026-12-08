@@ -93,6 +93,7 @@ pub use setting_types::{
     AuditLevel,
     CatalogMode,
     ColorMode,
+    DependencyFilter,
     FilterSource,
     HoistingLimits,
     InitType,

@@ -114,31 +114,26 @@ fn verify_deps_before_run_in(
     else {
         return Ok(());
     };
-    let (issue, mut install_args) = match status {
+    let (issue, install) = match status {
         RunDepsStatus::UpToDate => return Ok(()),
-        RunDepsStatus::SkippedPnp => {
-            warn(
-                matches!(reporter, ReporterType::Silent),
-                "verify-deps-before-run does not work with node-linker=pnp",
-            );
-            return Ok(());
-        }
-        RunDepsStatus::Outdated { issue, install_args } => {
+        RunDepsStatus::SkippedPnp => return warn_skipped_pnp(reporter),
+        RunDepsStatus::Outdated {
+            issue,
+            install_args,
+            dependency_filters,
+        } => {
             if let Some(workspace) = workspace {
                 workspace.forget_projects();
             }
-            (issue, install_args)
+            (issue, gate_install_args(install_args, &dependency_filters, dir, config))
         }
     };
-    // A filtered `run` or `exec` only selected some of the workspace's
-    // projects, so its install has to select the same ones.
-    install_args.extend(install_selection_args(config));
     match config.verify_deps_before_run {
         VerifyDepsBeforeRun::Install => {
-            locked_install(dir, selected_project_dirs, config, &install_args, reporter)
+            locked_install(dir, selected_project_dirs, config, &install.args, reporter)
         }
         VerifyDepsBeforeRun::Prompt => {
-            prompt_install(dir, selected_project_dirs, config, &install_args, reporter, issue)
+            prompt_install(dir, selected_project_dirs, config, &install, reporter, issue)
         }
         VerifyDepsBeforeRun::Error => Err(VerifyDepsError::OutOfSync { issue }.into()),
         VerifyDepsBeforeRun::Warn => {
@@ -245,10 +240,9 @@ fn locked_install(
     });
     let install_args = if waited {
         match check_deps_status_before_run_at(dir, config, selected_project_dirs, None) {
-            Some(RunDepsStatus::Outdated { mut install_args, .. }) => {
-                install_args.extend(install_selection_args(config));
-                install_args
-            }
+            Some(RunDepsStatus::Outdated {
+                install_args, dependency_filters, ..
+            }) => gate_install_args(install_args, &dependency_filters, dir, config).args,
             _ => return Ok(()),
         }
     } else {
@@ -380,7 +374,7 @@ fn prompt_install(
     dir: &Path,
     selected_project_dirs: &[&Path],
     config: &Config,
-    install_args: &[String],
+    install: &GateInstall,
     reporter: ReporterType,
     issue: String,
 ) -> miette::Result<()> {
@@ -388,15 +382,12 @@ fn prompt_install(
         refuse_install_dropping_ignored_settings(dir, config)?;
         return Err(VerifyDepsError::CannotPrompt { issue }.into());
     }
-    let command = std::iter::once("install")
-        .chain(install_args.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let command = install.describe();
     let message = format!(
-        "Your \"node_modules\" directory is out of sync with the \"pnpm-lock.yaml\" file. This can lead to issues during scripts execution.\n\nWould you like to run \"pnpm {command}\" to update your \"node_modules\"?",
+        "Your \"node_modules\" directory is out of sync with the \"pnpm-lock.yaml\" file. This can lead to issues during scripts execution.\n\nWould you like to run {command} to update your \"node_modules\"?",
     );
     match crate::confirm_prompt::confirm(&message, Some(true)) {
-        Ok(true) => locked_install(dir, selected_project_dirs, config, install_args, reporter),
+        Ok(true) => locked_install(dir, selected_project_dirs, config, &install.args, reporter),
         Ok(false) => Ok(()),
         // The prompt was interrupted (Esc / Ctrl-C); exit like
         // pnpm's ExitPromptError handler.
@@ -412,6 +403,14 @@ fn prompt_install(
 /// per-project lockfiles the gate installs inside each selected project
 /// directory instead, where the command's selectors need not select the
 /// project, and such an install already covers the project.
+fn warn_skipped_pnp(reporter: ReporterType) -> miette::Result<()> {
+    warn(
+        matches!(reporter, ReporterType::Silent),
+        "verify-deps-before-run does not work with node-linker=pnp",
+    );
+    Ok(())
+}
+
 fn install_selection_args(config: &Config) -> Vec<String> {
     if config.shares_one_lockfile() {
         filter_selector_args(&config.filter, &config.filter_prod, &config.filter_order)
@@ -521,6 +520,13 @@ fn resolve_against_current_dir(path: &Path) -> std::path::PathBuf {
         path.to_path_buf()
     }
 }
+
+use install_args::{
+    GateInstall,
+    gate_install_args,
+};
+
+mod install_args;
 
 #[cfg(test)]
 mod tests;

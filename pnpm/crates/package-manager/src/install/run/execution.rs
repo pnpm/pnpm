@@ -291,6 +291,7 @@ impl<'a> RunExecution<'a> {
                     ),
                 ),
                 scope,
+                self.direct_dependency_filter(),
             ),
             modules: dispatched.materialization_modules(
                 (self.mode.included, self.options.rebuild.as_ref()),
@@ -329,6 +330,12 @@ impl<'a> RunExecution<'a> {
             inputs: std::mem::take(&mut self.owned.resolution),
             strict_peers: None,
         }
+    }
+
+    pub(super) fn direct_dependency_filter(&self) -> Option<&'a crate::DirectDependencyFilter> {
+        self.options.selection
+            .as_ref()
+            .and_then(|selection| selection.install.direct_dependency_filter)
     }
 
     fn take_completion_context(

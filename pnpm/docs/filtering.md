@@ -181,6 +181,46 @@ You may also set this permanently with a [`failIfNoMatch` setting].
 
 [`failIfNoMatch` setting]: workspaces.md#failifnomatch
 
+### --filter "&lt;package_selector>>&lt;dependency>" {#dependency-selectors}
+
+Since v12.29.0, `pnpm install` can install only some direct dependencies of
+the selected projects. Write the dependency after a `>`:
+
+```sh
+pnpm install --filter ".>eslint"
+pnpm install --filter ".>vale" --filter ".>cargo-nextest"
+pnpm install --filter "app>@types/*"
+```
+
+The dependency is a name or a glob. Add `:prod`, `:dev`, or `:optional` to
+select only `dependencies`, `devDependencies`, or `optionalDependencies`. The
+name can be left out when a group is given:
+
+```sh
+pnpm install --filter "app>:prod"
+pnpm install --filter "tools>*:dev"
+```
+
+pnpm installs the selected dependencies and their dependencies from the
+lockfile, as `--frozen-lockfile` does. It fails if the lockfile is out of
+date, or if a selector matches no direct dependency.
+
+* A project selected by a selector without `>` gets all of its dependencies.
+* Every other project of the install, the workspace root included, gets only
+  the dependencies a selector names for it.
+* Dependencies that are not selected are removed from `node_modules`. The next
+  `pnpm install` without such a selector installs them again.
+* [`verifyDepsBeforeRun`](./settings/build.md#verifydepsbeforerun)
+  checks the installed dependencies against the same selectors. When it
+  installs, it repeats them.
+
+Quote the selector, because `>` redirects output in a shell. Only `--filter`
+accepts this form, and only `pnpm install` runs it. It cannot be combined with
+`--filter-prod`, `--lockfile-only`, `--fix-lockfile`, `--no-frozen-lockfile`,
+`--dry-run`, `virtualStoreOnly`, `excludeLinksFromLockfile`,
+`sharedWorkspaceLockfile: false`, or `enableModulesDir: false` without the
+global virtual store.
+
 ## Excluding
 
 Any of the filter selectors may work as exclusion operators when they have a

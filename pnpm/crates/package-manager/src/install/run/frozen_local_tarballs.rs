@@ -37,9 +37,12 @@ fn read_skipped_seed(modules_dir: &Path) -> pnpm_deps_restorer::SkippedSnapshots
         .unwrap_or_default()
 }
 
+/// `lockfile` is the graph walked, which a dependency selector may have
+/// narrowed. `wanted` is the lockfile peer-satisfaction edges are classified
+/// from, as the materialization classifies them.
 async fn compute_frozen_skip_set(
     settled: &Settled<'_, '_>,
-    lockfile: &pnpm_lockfile::Lockfile,
+    (wanted, lockfile): (&pnpm_lockfile::Lockfile, &pnpm_lockfile::Lockfile),
     importer_ids: &HashSet<String>,
 ) -> Result<(pnpm_deps_restorer::SkippedSnapshots, crate::GroupSelection), InstallError> {
     let host = pnpm_deps_restorer::materialization_plan::with_locked_runtime_node(
@@ -48,7 +51,7 @@ async fn compute_frozen_skip_set(
         &lockfile.importers,
     );
     let groups = crate::GroupSelection::classify(
-        lockfile,
+        wanted,
         settled.mode.included,
         settled.install.context.config.peer_edge_options(),
     );
@@ -88,26 +91,38 @@ async fn compute_frozen_skip_set(
 /// freshness check cannot see it. `--frozen-lockfile` fails on such a
 /// tarball, and any other install leaves the frozen path so that a fresh
 /// resolve re-reads the tarball and records its new version and integrity.
+///
+/// A `direct_dependency_filter` narrows the lockfile first, so a tarball the
+/// install leaves out is not checked.
 pub(super) async fn local_tarballs_keep_frozen_path(
     settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
 ) -> Result<bool, InstallError> {
     if !settled.install.lockfile_policy.frozen {
         return Ok(!local_tarballs_changed(settled).await);
     }
     if !settled.mode.lockfile_only {
-        verify_frozen_tarballs(settled).await?;
+        verify_frozen_tarballs(settled, direct_dependency_filter).await?;
     }
     Ok(true)
 }
 
-async fn verify_frozen_tarballs(settled: Settled<'_, '_>) -> Result<(), InstallError> {
-    let lockfile =
+async fn verify_frozen_tarballs(
+    settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
+) -> Result<(), InstallError> {
+    let wanted =
         settled.lockfiles.wanted.get().expect("frozen dispatch verified lockfile is present");
-    if !has_local_tarball(lockfile) {
+    if !has_local_tarball(wanted) {
         return Ok(());
     }
-    let importer_ids = installed_importer_ids(settled, lockfile);
-    let (skipped, groups) = compute_frozen_skip_set(&settled, lockfile, &importer_ids).await?;
+    let importer_ids = installed_importer_ids(settled, wanted);
+    let selected = direct_dependency_filter
+        .map(|filter| selected_closure(settled, filter, wanted, &importer_ids))
+        .transpose()?;
+    let lockfile = selected.as_ref().unwrap_or(wanted);
+    let (skipped, groups) =
+        compute_frozen_skip_set(&settled, (wanted, lockfile), &importer_ids).await?;
 
     let targets = crate::install_state::frozen_local_tarballs_to_verify(
         &crate::install_state::FrozenLocalTarballCheck {
@@ -120,6 +135,33 @@ async fn verify_frozen_tarballs(settled: Settled<'_, '_>) -> Result<(), InstallE
     );
 
     verify_integrity(targets, lockfile.integrity_target().into()).await
+}
+
+/// The part of `wanted` that `filter` keeps, so the installability scan and
+/// the tarball check cover only what the install materializes. Peer edges are
+/// classified from the whole `wanted`, as the materialization classifies them.
+fn selected_closure(
+    settled: Settled<'_, '_>,
+    filter: &crate::DirectDependencyFilter,
+    wanted: &pnpm_lockfile::Lockfile,
+    importer_ids: &HashSet<String>,
+) -> Result<pnpm_lockfile::Lockfile, InstallError> {
+    let workspace_root = &settled.projects.workspace.dirs.workspace_root;
+    let narrowed =
+        filter.narrow(wanted, workspace_root).map_err(InstallError::UnmatchedDependencySelector)?;
+    let groups = crate::GroupSelection::classify(
+        wanted,
+        settled.mode.included,
+        settled.install.context.config.peer_edge_options(),
+    );
+    let closure = crate::materialization_closure(
+        &narrowed,
+        workspace_root,
+        importer_ids,
+        &groups,
+        &crate::SkippedSnapshots::new(),
+    );
+    Ok(closure.lockfile)
 }
 
 /// Whether a local tarball a project reaches was replaced since the

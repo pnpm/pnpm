@@ -224,7 +224,7 @@ pub(super) fn selection_importer_ids(
         .iter()
         .map(|project| pnpm_workspace::importer_id_from_root_dir(importer_root, &project.root_dir))
         .collect();
-    let selected_importer_ids = selection.install_dirs
+    let selected_importer_ids = selection.install.dirs
         .iter()
         .map(|project_dir| pnpm_workspace::importer_id_from_root_dir(importer_root, project_dir))
         .collect();

@@ -621,6 +621,7 @@ fn run_checks_registry_routes_when_its_install_can_resolve_the_whole_lockfile() 
             super::RunDepsStatus::Outdated {
                 issue: "The value of the registryRoutes setting has changed".into(),
                 install_args: Vec::new(),
+                dependency_filters: Vec::new(),
             }
         } else {
             super::RunDepsStatus::UpToDate
@@ -763,6 +764,7 @@ fn install_and_run_refuse_drifted_config_dependencies() {
         super::RunDepsStatus::Outdated {
             issue: "Configuration dependencies are not up to date".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
 }

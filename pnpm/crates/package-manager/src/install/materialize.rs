@@ -65,10 +65,32 @@ pub(super) struct MaterializationWorkspace<'a> {
     pub(super) project_manifests: &'a [(PathBuf, &'a PackageManifest)],
     pub(super) lockfile_specifier_project_manifests: Option<Vec<(PathBuf, PackageManifest)>>,
     pub(super) workspace_packages: WorkspacePackageSource<'a>,
-    pub(super) requested_importer_ids: Option<&'a HashSet<String>>,
-    pub(super) real_importer_ids: &'a HashSet<String>,
+    pub(super) importers: MaterializationImporters<'a>,
     pub(super) workspace_root: &'a Path,
     pub(super) catalogs: &'a Catalogs,
+}
+
+/// The importers a materialization installs.
+pub(super) struct MaterializationImporters<'a> {
+    pub(super) requested_ids: Option<&'a HashSet<String>>,
+    pub(super) real_ids: &'a HashSet<String>,
+    pub(super) direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
+}
+
+impl MaterializationImporters<'_> {
+    /// `lockfile`, whose importer ids are relative to `lockfile_root`,
+    /// narrowed by [`Self::direct_dependency_filter`]. `None` without a
+    /// filter.
+    fn narrow(
+        &self,
+        lockfile: &Lockfile,
+        lockfile_root: &Path,
+    ) -> Result<Option<Lockfile>, InstallError> {
+        self.direct_dependency_filter
+            .map(|filter| filter.narrow(lockfile, lockfile_root))
+            .transpose()
+            .map_err(InstallError::UnmatchedDependencySelector)
+    }
 }
 
 /// Where a fresh resolve takes its workspace-package index from.
@@ -170,6 +192,9 @@ pub(super) struct Materialized {
     /// The frozen path's peer classification of the wanted lockfile, which
     /// the current lockfile is filtered with. `None` on the fresh path.
     pub(super) groups: Option<crate::GroupSelection>,
+    /// See [`FrozenScope::narrowed`]. The current lockfile records this
+    /// graph, which is what the install materialized.
+    pub(super) narrowed_lockfile: Option<Box<Lockfile>>,
 }
 
 pub(super) struct MaterializationOutput {
@@ -204,6 +229,9 @@ struct FrozenScope<'a> {
     /// already applied `--no-optional` to the selected importers while
     /// keeping prior optional snapshots on unselected ones.
     installer_groups: crate::GroupSelection,
+    /// The wanted lockfile narrowed by
+    /// [`MaterializationImporters::direct_dependency_filter`].
+    narrowed: Option<Lockfile>,
 }
 
 impl FrozenScope<'_> {
@@ -277,10 +305,10 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
                 lockfile_dir: self.workspace.workspace_root,
                 supported_architectures: self.execution.supported_architectures,
                 is_full_install: self.install.execution.mutation.is_full_install(),
-                real_ids: self.workspace.requested_importer_ids.map(|_| {
-                    self.workspace.real_importer_ids
+                real_ids: self.workspace.importers.requested_ids.map(|_| {
+                    self.workspace.importers.real_ids
                 }),
-                selected_ids: self.workspace.requested_importer_ids,
+                selected_ids: self.workspace.importers.requested_ids,
             },
             execution: self.fresh_execution(),
             manifests: crate::install_with_fresh_lockfile::FreshManifestOptions {
@@ -389,7 +417,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
     ) -> Option<crate::LockfileVerificationGate> {
         let replaced = self.resolution.inputs.update_seed_policy.replaced_fresh_lockfile_entries(
             &loaded_lockfile,
-            self.workspace.requested_importer_ids,
+            self.workspace.importers.requested_ids,
             self.install.context.config,
             self.lockfiles.locked_registries,
         );
@@ -484,6 +512,7 @@ fn fresh_materialization_output(
             peer_issues: fresh_result.peer_issues,
             fresh_lockfile: fresh_result.wanted_lockfile,
             groups: None,
+            narrowed_lockfile: None,
         },
         store_index_teardown: fresh_result.store_index_teardown,
     }

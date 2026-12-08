@@ -79,7 +79,9 @@ fn select_apply_state<'a>(inputs: &'a ApplyMaterializationInputs<'_, '_>) -> Mat
     select_materialized_state(&SelectMaterializedStateInputs {
         lockfiles: crate::install::state_options::SelectedLockfiles {
             fresh: inputs.materialized.fresh_lockfile.as_ref(),
-            wanted: inputs.resolution.loaded,
+            wanted: inputs.materialized.narrowed_lockfile
+                .as_deref()
+                .or(inputs.resolution.loaded),
             current: inputs.prior.lockfile.as_ref(),
         },
         projects: inputs.projects.importers,
@@ -100,9 +102,8 @@ fn applied_groups(inputs: &ApplyMaterializationInputs<'_, '_>) -> crate::GroupSe
         return groups.clone();
     }
     let included = inputs.projects.included;
-    inputs.materialized.fresh_lockfile
-        .as_ref()
-        .or(inputs.resolution.loaded)
+    inputs
+        .wanted_lockfile()
         .map(|lockfile| {
             crate::GroupSelection::classify(
                 lockfile,
@@ -124,7 +125,8 @@ async fn link_apply_projects<Reporter: self::Reporter + 'static>(
         config: inputs.completion.config,
         lockfiles: LinkMaterializedLockfiles {
             current: state.current_lockfile.as_ref(),
-            wanted: state.wanted_lockfile,
+            // The whole lockfile, so a filtered-out dependency is not a manifest-only link.
+            wanted: inputs.wanted_lockfile(),
         },
         workspace_root: &inputs.projects.workspace_root,
         manifest_links: LinkMaterializedManifestLinks {
@@ -489,9 +491,7 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
         projects: crate::install::StateProjects {
             manifests: inputs.projects.importers.declared_manifests,
             workspace_projects: inputs.projects.importers.workspace_projects,
-            lockfile: inputs.materialized.fresh_lockfile
-                .as_ref()
-                .or(inputs.resolution.loaded),
+            lockfile: inputs.wanted_lockfile(),
         },
         filesystem_now_ms: filesystem_now_ms_in_modules(&modules_dir),
         carried,

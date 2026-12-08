@@ -40,7 +40,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             source: self.lockfiles.verification.cache_source(),
             current: self.lockfiles.current,
             current_entries: LockfileEntries::of_previous_install(self.lockfiles.current),
-            resolution_verifiers: self.workspace.requested_importer_ids
+            resolution_verifiers: self.workspace.importers.requested_ids
                 .map(|_| &[][..])
                 .unwrap_or(self.lockfiles.verification.resolution_verifiers.as_slice()),
             policies: pnpm_deps_restorer::FrozenVerificationPolicies {
@@ -130,12 +130,12 @@ impl<'a> MaterializationInputs<'a, '_> {
             self.hoisted_prior(),
             self.groups(lockfile),
             self.install.lockfile_policy.ignore_manifest_check,
-        );
+        )?;
         assert_supported_lockfile_major(scope.lockfile());
 
         let verification = &self.lockfiles.verification;
         let frozen_verification_override = settle_frozen_verification::<Reporter>(
-            self.workspace.requested_importer_ids,
+            self.workspace.importers.requested_ids,
             self.lockfiles.verification_override.take(),
             lockfile,
             &verification.resolution_verifiers,
@@ -160,7 +160,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             // than nesting it under `FrozenLockfile`, the concurrent gate
             // is the same gate, run alongside the fetch.
             .map_err(map_frozen_lockfile_error)?;
-        Ok(MaterializationOutput::from_frozen(frozen_result, scope.groups))
+        Ok(MaterializationOutput::from_frozen(frozen_result, (scope.groups, scope.narrowed)))
     }
 }
 
@@ -177,20 +177,22 @@ impl<'a> MaterializationWorkspace<'a> {
         hoisted_prior: Option<&Lockfile>,
         groups: crate::GroupSelection,
         ignore_manifest_check: bool,
-    ) -> FrozenScope<'a> {
+    ) -> Result<FrozenScope<'a>, InstallError> {
         let skipped = crate::SkippedSnapshots::new();
-        let closure = if let Some(selected) = self.requested_importer_ids {
+        let narrowed = self.importers.narrow(lockfile, self.workspace_root)?;
+        let lockfile = narrowed.as_ref().unwrap_or(lockfile);
+        let closure = if let Some(selected) = self.importers.requested_ids {
             crate::selected_materialization_closure(
                 lockfile,
                 self.workspace_root,
                 selected,
-                Some(self.real_importer_ids),
+                Some(self.importers.real_ids),
                 hoisted_prior,
                 &groups,
                 &skipped,
             )
         } else {
-            let ids = (!ignore_manifest_check).then_some(self.real_importer_ids);
+            let ids = (!ignore_manifest_check).then_some(self.importers.real_ids);
             let initial = initial_materialization_ids(lockfile, ids, None, None);
             crate::materialization_closure(
                 lockfile,
@@ -201,25 +203,26 @@ impl<'a> MaterializationWorkspace<'a> {
             )
         };
         let anchors = frozen_project_anchor_ids(
-            self.requested_importer_ids,
-            self.real_importer_ids,
+            self.importers.requested_ids,
+            self.importers.real_ids,
             &closure,
         );
         let project_manifests =
             anchored_project_manifests(self.project_manifests, self.workspace_root, &anchors);
-        let installer_groups = if self.requested_importer_ids.is_some() && hoisted_prior.is_some() {
+        let installer_groups = if self.importers.requested_ids.is_some() && hoisted_prior.is_some()
+        {
             crate::GroupSelection::all()
         } else {
             groups.clone()
         };
-        FrozenScope { closure, project_manifests, groups, installer_groups }
+        Ok(FrozenScope { closure, project_manifests, groups, installer_groups, narrowed })
     }
 }
 
 impl MaterializationOutput {
     fn from_frozen(
         frozen_result: pnpm_deps_restorer::InstallFrozenLockfileOutput,
-        groups: crate::GroupSelection,
+        (groups, narrowed_lockfile): (crate::GroupSelection, Option<Lockfile>),
     ) -> Self {
         MaterializationOutput {
             materialized: Materialized {
@@ -231,6 +234,7 @@ impl MaterializationOutput {
                 peer_issues: crate::ResolvedPeerIssues::default(),
                 fresh_lockfile: None,
                 groups: Some(groups),
+                narrowed_lockfile: narrowed_lockfile.map(Box::new),
             },
             store_index_teardown: frozen_result.store_index_teardown,
         }

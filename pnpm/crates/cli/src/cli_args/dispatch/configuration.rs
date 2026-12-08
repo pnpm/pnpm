@@ -14,13 +14,20 @@ use super::{
     configure_default_reporter,
     configure_max_log_level,
     default_pnpm_home_dir,
+    dependency_filters::{
+        SelectorBase,
+        project_parts,
+    },
     now_millis,
     prepare_config,
     seed_config,
     warn_shared_workspace_lockfile_outside_workspace,
 };
 use crate::{
-    cli_args::reporter::CliReporter,
+    cli_args::{
+        dependency_selector::InvalidDependencySelector,
+        reporter::CliReporter,
+    },
     config_overrides::ConfigOverrides,
 };
 use pnpm_config::CommandTarget;
@@ -237,10 +244,25 @@ pub(super) struct ProjectSelectors<'a> {
     pub(super) workspace_root: bool,
 }
 
-pub(super) fn apply_project_selectors(cfg: &mut Config, selectors: &ProjectSelectors<'_>) {
+/// `prefix` is where the command runs, which directory selectors are relative
+/// to.
+pub(super) fn apply_project_selectors(
+    cfg: &mut Config,
+    selectors: &ProjectSelectors<'_>,
+    prefix: &Path,
+) -> Result<(), InvalidDependencySelector> {
     cfg.recursive = selectors.recursive;
-    cfg.filter = selectors.filter.to_vec();
-    cfg.filter_prod = selectors.filter_prod.to_vec();
+    let workspace_root = cfg.workspace_dir.clone().unwrap_or_else(|| prefix.to_path_buf());
+    let base = SelectorBase { prefix, workspace_root: &workspace_root };
+    cfg.dependency_filters.clear();
+    cfg.filter = project_parts(selectors.filter, Some(&mut cfg.dependency_filters), &base)?;
+    cfg.filter_prod = project_parts(selectors.filter_prod, None, &base)?;
+    if let (Some(selector), Some(_)) = (cfg.dependency_selector(), cfg.filter_prod.first()) {
+        return Err(InvalidDependencySelector {
+            selector: selector.to_string(),
+            reason: "it cannot be combined with --filter-prod",
+        });
+    }
     cfg.filter_order = selectors.filter_order.to_vec();
     if selectors.recursive_from_command_line || selectors.no_recursive_from_command_line {
         cfg.cli_settings.insert("recursive".to_string());
@@ -262,6 +284,7 @@ pub(super) fn apply_project_selectors(cfg: &mut Config, selectors: &ProjectSelec
         cfg.filter.push("{.}...".to_string());
     }
     cfg.workspace_root = selectors.workspace_root;
+    Ok(())
 }
 
 /// The CLI flags that shape what the command prints and how much of it

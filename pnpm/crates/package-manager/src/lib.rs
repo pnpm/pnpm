@@ -29,6 +29,11 @@ pub use catalog_cleanup::{
 pub use catalog_mode::*;
 pub use command_lockfile::CommandLockfile;
 pub use dependencies_graph_to_lockfile::*;
+pub use direct_dependency_filter::{
+    DirectDependencyFilter,
+    DirectDependencyRule,
+    UnmatchedDependencySelector,
+};
 pub use fast_update_lockfile::prune_unreachable_packages;
 pub(crate) use hoisted_selection::{
     selected_materialization_closure,
@@ -106,6 +111,7 @@ mod catalog_mode;
 mod check_custom_resolver_force_resolve;
 mod command_lockfile;
 mod dependencies_graph_to_lockfile;
+mod direct_dependency_filter;
 mod early_materializer;
 mod fast_update_catalog_versions;
 mod fast_update_catalogs;

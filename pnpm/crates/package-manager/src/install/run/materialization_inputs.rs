@@ -75,6 +75,7 @@ impl super::InstallWorkspace<'_> {
             Option<&'r [pnpm_workspace::Project]>,
         ),
         scope: &'r InstallScope<'_>,
+        direct_dependency_filter: Option<&'r crate::DirectDependencyFilter>,
     ) -> crate::install::materialize::MaterializationWorkspace<'r> {
         crate::install::materialize::MaterializationWorkspace {
             dependency_groups,
@@ -86,8 +87,11 @@ impl super::InstallWorkspace<'_> {
                 .unwrap_or(crate::install::materialize::WorkspacePackageSource::Projects(
                     workspace_projects,
                 )),
-            requested_importer_ids: scope.importers.requested_importer_ids.as_ref(),
-            real_importer_ids: &scope.importers.real_importer_ids,
+            importers: crate::install::materialize::MaterializationImporters {
+                requested_ids: scope.importers.requested_importer_ids.as_ref(),
+                real_ids: &scope.importers.real_importer_ids,
+                direct_dependency_filter,
+            },
             workspace_root: &self.dirs.workspace_root,
             catalogs: &self.catalogs,
         }

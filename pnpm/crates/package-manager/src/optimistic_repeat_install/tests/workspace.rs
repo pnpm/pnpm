@@ -311,6 +311,7 @@ fn install_and_run_refuse_a_changed_workspace_project_set() {
         RunDepsStatus::Outdated {
             issue: "The workspace structure has changed since last install".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
     let state = load_workspace_state(dir.path()).unwrap().unwrap();
@@ -346,6 +347,7 @@ fn install_and_run_refuse_a_version_bump_of_a_lone_project_under_deep_linking() 
         RunDepsStatus::Outdated {
             issue: "The workspace structure has changed since last install".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
 }
@@ -401,6 +403,7 @@ fn install_and_run_refuse_a_version_bump_of_a_depended_on_workspace_project() {
         RunDepsStatus::Outdated {
             issue: "The workspace structure has changed since last install".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
 }
@@ -542,6 +545,7 @@ fn a_moved_tree_with_a_missing_current_lockfile_is_not_up_to_date() {
         RunDepsStatus::Outdated {
             issue: "The workspace structure has changed since last install".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
     let state = load_workspace_state(dir.path()).unwrap().unwrap();

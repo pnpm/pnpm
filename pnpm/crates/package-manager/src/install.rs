@@ -448,11 +448,21 @@ pub struct WorkspaceInstallSelection<'a> {
     /// The subset of [`Self::selected_dirs`] whose manifests the command
     /// changed; `None` when it changed every one of them.
     pub edited_dirs: Option<&'a HashSet<PathBuf>>,
-    /// Importers to materialize: [`Self::selected_dirs`] plus an omitted
-    /// workspace root that pnpm treats as a full-install importer.
-    pub install_dirs: &'a HashSet<PathBuf>,
+    pub install: InstallTargets<'a>,
     pub active_manifest_is_standin: bool,
     pub workspace_cycles: PrecomputedWorkspaceCycles<'a>,
+}
+
+/// What a selected install materializes.
+#[derive(Clone, Copy)]
+pub struct InstallTargets<'a> {
+    /// Importers to materialize: [`WorkspaceInstallSelection::selected_dirs`]
+    /// plus an omitted workspace root that pnpm treats as a full-install
+    /// importer.
+    pub dirs: &'a HashSet<PathBuf>,
+    /// Set for a frozen install whose `--filter` selectors narrow it to
+    /// some direct dependencies of [`Self::dirs`].
+    pub direct_dependency_filter: Option<&'a crate::DirectDependencyFilter>,
 }
 
 /// Whether the caller of a selected install already looked for

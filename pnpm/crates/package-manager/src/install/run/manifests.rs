@@ -178,7 +178,7 @@ pub(super) fn manifest_freshness_inputs<'a>(
             })
             .collect();
     };
-    selected_manifest_freshness_inputs(workspace_root, project_manifests, selection.install_dirs)
+    selected_manifest_freshness_inputs(workspace_root, project_manifests, selection.install.dirs)
 }
 /// What decides whether the root project's pre-resolution hooks,
 /// `pnpm:devPreinstall` and `preinstall`, run.
@@ -310,7 +310,7 @@ pub(super) fn installed_project_manifests<'manifest>(
     selection: Option<&crate::WorkspaceInstallSelection<'_>>,
 ) -> Vec<(PathBuf, &'manifest PackageManifest)> {
     let Some(selection) = selection else { return project_manifests.to_vec() };
-    let install_dirs = selection.install_dirs
+    let install_dirs = selection.install.dirs
         .iter()
         .map(|dir| pnpm_fs::lexical_normalize(dir))
         .collect::<HashSet<_>>();

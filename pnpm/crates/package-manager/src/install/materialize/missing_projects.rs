@@ -19,13 +19,13 @@ impl super::MaterializationInputs<'_, '_> {
         &self,
     ) -> Result<Vec<(String, PackageManifest)>, InstallError> {
         let (Some(_), Some(lockfile)) =
-            (self.workspace.requested_importer_ids, self.lockfiles.merge_wanted)
+            (self.workspace.importers.requested_ids, self.lockfiles.merge_wanted)
         else {
             return Ok(Vec::new());
         };
         let mut missing = pnpm_deps_restorer::missing_project_importers(
             lockfile,
-            self.workspace.real_importer_ids,
+            self.workspace.importers.real_ids,
         )
         .peekable();
         if missing.peek().is_none() {

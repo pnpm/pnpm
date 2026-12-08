@@ -60,7 +60,7 @@ impl PruneArgs {
             self.dependency_groups(state.config.optional).collect();
         let selection = selection.map(|sel| {
             let mut ws_selection = workspace_install_selection(sel);
-            ws_selection.install_dirs = sel.selected_dirs.as_ref();
+            ws_selection.install.dirs = sel.selected_dirs.as_ref();
             ws_selection
         });
 
