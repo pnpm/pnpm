@@ -115,7 +115,7 @@ fn rebuild_keeps_hard_links_created_by_the_package() {
     assert_eq!(fs::read_to_string(package.join("duplicate.txt")).unwrap(), ORIGINAL);
 }
 
-#[cfg(unix)]
+#[cfg_attr(not(unix), ignore = "requires Unix resource limits")]
 #[test]
 fn detachment_failure_skips_only_optional_packages() {
     let root = tempfile::tempdir().unwrap();
