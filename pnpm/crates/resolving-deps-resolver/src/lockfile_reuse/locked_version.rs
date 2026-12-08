@@ -30,7 +30,7 @@ pub(super) fn admits_locked_version(
         return Some(tool_selector_keeps_locked_version(&spec.specifier, bare_specifier, version));
     }
     // A crate is resolved again whenever its requirement changes.
-    if ver_peer.crate_tool().is_some() {
+    if ver_peer.crate_version().is_some() {
         return Some(spec.specifier == bare_specifier);
     }
     if ver_peer.prefix() == Prefix::Runtime {

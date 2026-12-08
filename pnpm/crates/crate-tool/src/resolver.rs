@@ -83,12 +83,7 @@ fn kept_crate(refresh: &ResolutionRefreshOptions) -> Option<(&str, &CrateResolut
     }
     let current = refresh.current_pkg.as_ref()?;
     let LockfileResolution::Crate(resolution) = &current.resolution else { return None };
-    let version = current.version.as_deref()?;
-    let version = version
-        .rsplit('@')
-        .next()
-        .unwrap_or(version);
-    Some((version, resolution))
+    Some((current.version.as_deref()?, resolution))
 }
 
 fn resolved(
@@ -107,7 +102,7 @@ fn resolved(
         "bin": bin,
     });
     ResolveResult {
-        id: format!("{}@{CRATE_PROTOCOL}{}", request.name, request.locked_version(version)).into(),
+        id: format!("{}@{CRATE_PROTOCOL}{version}", request.name).into(),
         resolution: LockfileResolution::Crate(resolution),
         resolved_via: RESOLVED_VIA.to_string(),
         normalized_bare_specifier: wanted_dependency.bare_specifier.clone(),

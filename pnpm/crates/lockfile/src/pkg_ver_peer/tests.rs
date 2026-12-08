@@ -177,15 +177,22 @@ fn a_github_release_tool_names_its_repository_in_the_version_part() {
 }
 
 #[test]
-fn a_crate_tool_names_its_crate_in_the_version_part() {
-    let parsed: PkgVerPeer = "crate:cargo-nextest@0.9.100".parse().expect("parse tool version");
+fn a_crate_tool_has_a_semver_version_part() {
+    let parsed: PkgVerPeer = "crate:0.9.100".parse().expect("parse tool version");
     assert_eq!(parsed.prefix(), Prefix::Crate);
     assert!(parsed.prefix().is_tool());
-    assert_eq!(parsed.crate_tool(), Some(("cargo-nextest", "0.9.100")));
-    assert_eq!(parsed.registry_tool(), None);
-    assert_eq!(parsed.to_string(), "crate:cargo-nextest@0.9.100");
-    let aqua: PkgVerPeer = "aqua:jqlang/jq@1.8.2".parse().expect("parse tool version");
-    assert_eq!(aqua.crate_tool(), None);
+    assert_eq!(
+        parsed
+            .crate_version()
+            .map(ToString::to_string)
+            .as_deref(),
+        Some("0.9.100"),
+    );
+    assert_eq!(parsed.to_string(), "crate:0.9.100");
+    for other in ["0.9.100", "runtime:0.9.100", "aqua:jqlang/jq@1.8.2"] {
+        let parsed: PkgVerPeer = other.parse().expect("parse version");
+        assert_eq!(parsed.crate_version(), None, "{other}");
+    }
 }
 
 /// The `runtime:` prefix composes with the peer-dependency suffix.

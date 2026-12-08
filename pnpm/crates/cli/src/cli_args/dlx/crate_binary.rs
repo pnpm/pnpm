@@ -21,8 +21,8 @@ use crate::{
     State,
     cargo_deps::binary::{
         BIN_DIR,
-        BuildLock,
         CrateRelease,
+        ShippedLock,
         build_executables,
         resolve_release,
     },
@@ -107,7 +107,7 @@ pub(crate) async fn built_executables<Reporter: self::Reporter + 'static>(
     let built = match cached_build(config, release)? {
         Ok(built) => built,
         Err(prepare_dir) => {
-            let out = (prepare_dir.as_path(), BuildLock::Shipped);
+            let out = (prepare_dir.as_path(), ShippedLock::Optional);
             let built = build_executables::<Reporter>(config, http_client, release, out)
                 .await
                 .and_then(|_| publish_build(config, release, &prepare_dir));

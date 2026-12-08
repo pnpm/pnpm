@@ -33,10 +33,3 @@ fn any_other_specifier_names_no_crate() {
     }
     assert_eq!(CrateToolRequest::parse(&format!("crate:{}", "a".repeat(65))), None);
 }
-
-#[test]
-fn the_locked_version_names_the_crate() {
-    let request = CrateToolRequest::parse("crate:cargo-nextest@0.9").unwrap();
-    assert_eq!(request.locked_version("0.9.100"), "cargo-nextest@0.9.100");
-    assert_eq!(request.with_requirement("^0.9.100"), "crate:cargo-nextest@^0.9.100");
-}

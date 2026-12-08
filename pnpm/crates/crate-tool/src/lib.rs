@@ -9,6 +9,7 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
+pub use pnpm_lockfile::CrateResolution;
 pub use resolver::CrateToolResolver;
 
 use derive_more::{
@@ -16,7 +17,6 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_lockfile::CrateResolution;
 use std::{
     future::Future,
     path::PathBuf,
@@ -33,8 +33,7 @@ mod resolver;
 pub type BuilderFuture<'a, Output> =
     Pin<Box<dyn Future<Output = miette::Result<Output>> + Send + 'a>>;
 
-/// The release of a crate that a requirement selects, and the crates a build
-/// of it compiles.
+/// The release of a crate that a requirement selects.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedCrateTool {
     pub version: String,

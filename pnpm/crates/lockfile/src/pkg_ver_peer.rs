@@ -113,7 +113,7 @@ pub enum Prefix {
     /// assets (`cargo-insta@gh-release:mitsuhiko/insta@1.49.0`).
     GhRelease,
     /// `crate:`: a tool built from the sources of a crate
-    /// (`cargo-nextest@crate:cargo-nextest@0.9.100`).
+    /// (`cargo-nextest@crate:0.9.100`).
     Crate,
 }
 
@@ -166,15 +166,14 @@ impl PkgVerPeer {
         matches!(self.prefix, Prefix::Aqua | Prefix::GhRelease).then_some((name, version))
     }
 
-    /// The name and the version of a `crate:` tool:
-    /// `crate:cargo-nextest@0.9.100`.
+    /// The version of a `crate:` tool: `crate:0.9.100`. The key's name is
+    /// the crate's.
     #[must_use]
-    pub fn crate_tool(&self) -> Option<(&'_ str, &'_ str)> {
-        let VersionPart::NonSemver(text) = &self.version else {
+    pub fn crate_version(&self) -> Option<&'_ Version> {
+        let VersionPart::Semver(version) = &self.version else {
             return None;
         };
-        let (name, version) = text.rsplit_once('@')?;
-        (self.prefix == Prefix::Crate).then_some((name, version))
+        (self.prefix == Prefix::Crate).then_some(version)
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else

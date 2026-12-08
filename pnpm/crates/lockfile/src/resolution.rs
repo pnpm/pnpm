@@ -306,8 +306,8 @@ pub struct VariationsResolution {
 /// A tool built from the sources of a crate in the Cargo index. The name
 /// and the version of the crate are in the package's key.
 ///
-/// The build compiles only the crates listed here, each checked against
-/// its checksum, so an install from the lockfile fetches no index file.
+/// The build compiles the crates that the `Cargo.lock` in the crate's
+/// archive locks, so `integrity` pins them too.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CrateResolution {
@@ -315,10 +315,6 @@ pub struct CrateResolution {
     pub integrity: Integrity,
     /// The executables the crate builds, without an executable suffix.
     pub bin: Vec<String>,
-    /// Every other crate the build compiles, keyed by `<name>@<version>`,
-    /// with the checksum of its `.crate` archive.
-    #[serde(default)]
-    pub crates: BTreeMap<String, Integrity>,
 }
 
 /// The `type` tag of a [`CustomResolution`]. Any tag other than the

@@ -3,29 +3,28 @@ use super::{
     build_key,
     checksum_integrity,
     hex_checksum,
-    pinned_cargo_lock,
+    locked_release,
 };
-use pnpm_lockfile::CrateResolution;
+use pnpm_crate_tool::{
+    CrateResolution,
+    LockedCrateTool,
+};
 use pretty_assertions::assert_eq;
 
 const CHECKSUM: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-fn release() -> CrateRelease {
+fn release(version: &str) -> CrateRelease {
     CrateRelease {
         name: "fake-tool".to_string(),
-        version: "1.2.3".parse().unwrap(),
+        version: version.parse().unwrap(),
         checksum: CHECKSUM.to_string(),
     }
 }
 
-fn resolution(crates: &[(&str, &str)]) -> CrateResolution {
+fn resolution() -> CrateResolution {
     CrateResolution {
         integrity: checksum_integrity(CHECKSUM).unwrap(),
         bin: vec!["fake-tool".to_string()],
-        crates: crates
-            .iter()
-            .map(|(locked, checksum)| (locked.to_string(), checksum_integrity(checksum).unwrap()))
-            .collect(),
     }
 }
 
@@ -37,40 +36,30 @@ fn a_checksum_round_trips_through_its_integrity() {
 }
 
 #[test]
-fn a_pinned_cargo_lock_lists_every_locked_crate_from_the_index() {
-    let lock = pinned_cargo_lock(
-        &release(),
-        &resolution(&[("fake-dep@0.4.0", CHECKSUM)]),
-        "https://index.crates.io/",
-    )
-    .unwrap();
-    assert_eq!(
-        lock,
-        format!(
-            "version = 4\n\n[[package]]\nname = \"fake-tool\"\nversion = \"1.2.3\"\n\n[[package]]\nname = \"fake-dep\"\nversion = \"0.4.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{CHECKSUM}\"\n",
-        ),
-    );
+fn a_locked_crate_is_the_release_the_lockfile_names() {
+    let resolution = resolution();
+    let tool = LockedCrateTool { name: "fake-tool", version: "1.2.3", resolution: &resolution };
+    assert_eq!(locked_release(tool).unwrap(), release("1.2.3"));
 }
 
 #[test]
-fn a_crate_that_could_inject_toml_is_refused() {
-    for locked in
-        [r#"fake"dep@0.4.0"#, "fake-dep@0.4.0\"\nsource = \"git", "fake-dep", "fake-dep@latest"]
+fn a_locked_crate_with_an_unsafe_identity_is_refused() {
+    let resolution = resolution();
+    for (name, version) in
+        [("../fake", "1.2.3"), (r#"fake"tool"#, "1.2.3"), ("fake-tool", "latest")]
     {
-        let error = pinned_cargo_lock(
-            &release(),
-            &resolution(&[(locked, CHECKSUM)]),
-            "https://index.crates.io/",
-        );
-        assert!(error.is_err(), "{locked:?}");
+        let tool = LockedCrateTool { name, version, resolution: &resolution };
+        assert!(locked_release(tool).is_err(), "{name}@{version}");
     }
 }
 
 #[test]
-fn a_build_is_keyed_by_every_crate_it_compiles() {
+fn a_build_is_keyed_by_its_release() {
     let index = "https://index.crates.io/";
-    let one = build_key(index, &release(), &resolution(&[("fake-dep@0.4.0", CHECKSUM)]));
-    let other = build_key(index, &release(), &resolution(&[("fake-dep@0.4.1", CHECKSUM)]));
-    assert_ne!(one, other);
-    assert_eq!(one, build_key(index, &release(), &resolution(&[("fake-dep@0.4.0", CHECKSUM)])));
+    assert_eq!(build_key(index, &release("1.2.3")), build_key(index, &release("1.2.3")));
+    assert_ne!(build_key(index, &release("1.2.3")), build_key(index, &release("1.2.4")));
+    assert_ne!(
+        build_key(index, &release("1.2.3")),
+        build_key("https://other.example/", &release("1.2.3")),
+    );
 }

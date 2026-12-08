@@ -3,16 +3,13 @@
 
 use super::{
     binary::{
-        BuildLock,
         CrateRelease,
+        ShippedLock,
         build_executables,
-        resolve_build,
+        resolve_bins,
         resolve_release,
     },
-    lockfile::{
-        parse_lockfile,
-        validate_package_identity,
-    },
+    lockfile::validate_package_identity,
 };
 use crate::{
     cli_args::reporter::CliReporter,
@@ -26,20 +23,19 @@ use miette::{
 use pnpm_config::Config;
 use pnpm_crate_tool::{
     BuilderFuture,
+    CrateResolution,
     CrateToolBuilder,
     LockedCrateTool,
     MANIFEST_FILE,
     ResolvedCrateTool,
     executable_path,
 };
-use pnpm_lockfile::CrateResolution;
 use pnpm_network::ThrottledClient;
 use ssri::{
     Algorithm,
     Integrity,
 };
 use std::{
-    fmt::Write as _,
     fs,
     path::{
         Path,
@@ -80,35 +76,16 @@ impl Builder {
         };
         let release = resolve_release(self.config, &specifier, &self.http_client).await?;
         let work_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
-        let build = resolve_build::<CliReporter>(
+        let bin = resolve_bins::<CliReporter>(
             self.config,
             Arc::clone(&self.http_client),
             &release,
             &work_dir,
         )
         .await?;
-        let packages = parse_lockfile(&build.cargo_lock, self.config.cargo_index_url())
-            .wrap_err_with(|| format!("read the Cargo.lock of crate {name}"))?;
-        if let Some(git) = packages.git.first() {
-            return Err(miette::miette!(
-                "crate {name} depends on {} from a git repository, which a crate tool cannot",
-                git.name,
-            ));
-        }
-        let crates = packages.crates
-            .into_iter()
-            .map(|locked| {
-                let integrity = checksum_integrity(&locked.checksum)?;
-                Ok((format!("{}@{}", locked.name, locked.version), integrity))
-            })
-            .collect::<Result<_>>()?;
         Ok(ResolvedCrateTool {
             version: release.version.to_string(),
-            resolution: CrateResolution {
-                integrity: checksum_integrity(&release.checksum)?,
-                bin: build.bins,
-                crates,
-            },
+            resolution: CrateResolution { integrity: checksum_integrity(&release.checksum)?, bin },
         })
     }
 
@@ -119,13 +96,12 @@ impl Builder {
         let index_url = self.config.cargo_index_url();
         let built_dir = self.config.store_dir
             .crate_tools()
-            .join(build_key(index_url, &release, tool.resolution));
+            .join(build_key(index_url, &release));
         if built_dir.join(MANIFEST_FILE).is_file() {
             return Ok(built_dir);
         }
-        let cargo_lock = pinned_cargo_lock(&release, tool.resolution, index_url)?;
         let staging_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
-        let built = self.build_into(&release, &cargo_lock, &staging_dir).await;
+        let built = self.build_into(&release, &staging_dir).await;
         let published = built.and_then(|()| publish_build(&staging_dir, &built_dir));
         if staging_dir.exists() {
             let _ = fs::remove_dir_all(&staging_dir);
@@ -136,17 +112,12 @@ impl Builder {
 
     /// Build `release` into `out_dir`, with the [`MANIFEST_FILE`] that names
     /// its executables.
-    async fn build_into(
-        &self,
-        release: &CrateRelease,
-        cargo_lock: &str,
-        out_dir: &Path,
-    ) -> Result<()> {
+    async fn build_into(&self, release: &CrateRelease, out_dir: &Path) -> Result<()> {
         let bins = build_executables::<CliReporter>(
             self.config,
             Arc::clone(&self.http_client),
             release,
-            (out_dir, BuildLock::Pinned(cargo_lock)),
+            (out_dir, ShippedLock::Required),
         )
         .await?;
         let bin: serde_json::Map<String, serde_json::Value> = bins
@@ -200,8 +171,8 @@ fn parse_version(name: &str, version: &str) -> Result<semver::Version> {
 
 /// The name of the directory of a build in the store. Every input of the
 /// build is part of it, and so is the platform the executables run on.
-fn build_key(index_url: &str, release: &CrateRelease, resolution: &CrateResolution) -> String {
-    let mut key = format!(
+fn build_key(index_url: &str, release: &CrateRelease) -> String {
+    let key = format!(
         "{}\0{}\0{index_url}\0{}\0{}\0{}",
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -209,39 +180,7 @@ fn build_key(index_url: &str, release: &CrateRelease, resolution: &CrateResoluti
         release.version,
         release.checksum,
     );
-    for (locked, integrity) in &resolution.crates {
-        let _ = write!(key, "\0{locked}\0{integrity}");
-    }
     pnpm_crypto_hash::create_short_hash(&key)
-}
-
-/// A `Cargo.lock` that lists `release` and the crates `resolution` locks,
-/// without their dependencies, which Cargo fills in from those crates alone.
-fn pinned_cargo_lock(
-    release: &CrateRelease,
-    resolution: &CrateResolution,
-    index_url: &str,
-) -> Result<String> {
-    let source = pnpm_cargo_resolver::registry_source(index_url);
-    let mut lock = String::from("version = 4\n");
-    let _ = write!(
-        lock,
-        "\n[[package]]\nname = \"{}\"\nversion = \"{}\"\n",
-        release.name, release.version,
-    );
-    for (locked, integrity) in &resolution.crates {
-        let (name, version) = locked
-            .rsplit_once('@')
-            .ok_or_else(|| miette::miette!("invalid crate {locked:?} in pnpm-lock.yaml"))?;
-        validate_package_identity(name, version)?;
-        let version = parse_version(name, version)?;
-        let checksum = hex_checksum(name, integrity)?;
-        let _ = write!(
-            lock,
-            "\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{source}\"\nchecksum = \"{checksum}\"\n",
-        );
-    }
-    Ok(lock)
 }
 
 /// The integrity of an archive whose SHA-256 checksum the Cargo index lists

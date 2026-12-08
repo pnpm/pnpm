@@ -30,20 +30,6 @@ impl<'a> CrateToolRequest<'a> {
             .unwrap_or((request, ""));
         is_crate_name(name).then_some(Self { name, requirement })
     }
-
-    /// The version part of the crate's lockfile key for `version`, without
-    /// the protocol: `cargo-nextest@0.9.100`. The alias a crate is listed
-    /// under need not be its name.
-    #[must_use]
-    pub fn locked_version(&self, version: &str) -> String {
-        format!("{}@{version}", self.name)
-    }
-
-    /// The specifier that selects `requirement` of this crate.
-    #[must_use]
-    pub fn with_requirement(&self, requirement: &str) -> String {
-        format!("{CRATE_PROTOCOL}{}@{requirement}", self.name)
-    }
 }
 
 fn is_crate_name(name: &str) -> bool {

@@ -16,7 +16,10 @@ use pnpm_crate_tool::{
     MANIFEST_FILE,
 };
 use pnpm_directory_fetcher::CopyFiles;
-use pnpm_lockfile::CrateResolution;
+use pnpm_lockfile::{
+    CrateResolution,
+    PackageKey,
+};
 use std::{
     path::{
         Path,
@@ -35,12 +38,14 @@ impl InstallPackageBySnapshot<'_> {
             package_key: fetch.package_key.to_string(),
             message,
         };
-        let Some((name, version)) = fetch.package_key.suffix.crate_tool() else {
-            return Err(build_failed("the lockfile key names no crate".to_string()));
+        let Some(version) = fetch.package_key.suffix.crate_version() else {
+            return Err(build_failed("the lockfile key names no crate version".to_string()));
         };
-        self.check_crate_build_approval(name, version)?;
-        let built =
-            build(LockedCrateTool { name, version, resolution }).await.map_err(build_failed)?;
+        let name = fetch.package_key.name.to_string();
+        self.check_crate_build_approval(fetch.package_key, &name)?;
+        let version = version.to_string();
+        let tool = LockedCrateTool { name: &name, version: &version, resolution };
+        let built = build(tool).await.map_err(build_failed)?;
         let manifest = read_manifest(&built).map_err(build_failed)?;
         let output = walk_directory(built, CopyFiles::AllFiles)
             .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
@@ -57,10 +62,10 @@ impl InstallPackageBySnapshot<'_> {
     /// its own.
     fn check_crate_build_approval(
         &self,
+        package_key: &PackageKey,
         name: &str,
-        version: &str,
     ) -> Result<(), InstallPackageBySnapshotError> {
-        match self.ctx.allow_build_policy.check(&format!("{name}@{version}")) {
+        match self.ctx.allow_build_policy.check(&package_key.without_peer().to_string()) {
             Some(true) => Ok(()),
             Some(false) | None => Err(InstallPackageBySnapshotError::CrateBuildNotApproved {
                 crate_name: name.to_string(),

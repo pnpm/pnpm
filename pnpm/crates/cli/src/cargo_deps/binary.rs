@@ -104,16 +104,13 @@ fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver:
     }
 }
 
-/// The `Cargo.lock` a build of a crate compiles against. Without one, the
-/// build uses the crate's own `Cargo.lock`, as `cargo install --locked`
-/// does, or resolves the crate's dependencies when it has none.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum BuildLock<'a> {
-    Shipped,
-    /// A `Cargo.lock` that lists the crates the build may compile, but not
-    /// which of them depends on which. Cargo resolves the build offline
-    /// from those crates alone.
-    Pinned(&'a str),
+/// Whether a crate must ship the `Cargo.lock` its build compiles against.
+/// A build uses the shipped one, as `cargo install --locked` does. Without
+/// one, the crate's dependencies are resolved when it is built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShippedLock {
+    Optional,
+    Required,
 }
 
 /// Build `release` and put its executables into [`BIN_DIR`] of `out_dir`.
@@ -124,7 +121,7 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    (out_dir, lock): (&Path, BuildLock<'_>),
+    (out_dir, lock): (&Path, ShippedLock),
 ) -> Result<Vec<String>> {
     if config.ignore_scripts {
         return Err(miette::miette!(
@@ -150,26 +147,22 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    (build_dir, lock): (&Path, BuildLock<'_>),
+    (build_dir, lock): (&Path, ShippedLock),
     bin_dir: &Path,
 ) -> Result<Vec<String>> {
     unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, build_dir).await?;
     let build_dir = dunce::canonicalize(build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
-    if let BuildLock::Pinned(cargo_lock) = lock {
-        let path = build_dir.join("Cargo.lock");
-        fs::write(&path, cargo_lock)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("write {}", path.display()))?;
+    if lock == ShippedLock::Required {
+        require_shipped_lock(&build_dir, release)?;
     }
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;
     let cargo = toolchain::program("cargo", &build_dir, Some(&build_dir));
     let crate_name = release.name.clone();
-    let locked = matches!(lock, BuildLock::Shipped);
     let executables = tokio::task::spawn_blocking(move || {
-        let artifacts = compile(&cargo, (&build_dir, locked), &crate_name)?;
+        let artifacts = compile(&cargo, &build_dir, &crate_name)?;
         Ok::<_, miette::Report>(built_executables(&artifacts, &manifest))
     })
     .await
@@ -181,63 +174,52 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     collect_executables(&executables, bin_dir)
 }
 
-/// What a build of a crate compiles, which [`resolve_build`] settles.
-pub(crate) struct ResolvedBuild {
-    /// The `Cargo.lock` of the build.
-    pub(crate) cargo_lock: String,
-    /// The executables `cargo build --bins` builds with the crate's default
-    /// features, without the executable suffix.
-    pub(crate) bins: Vec<String>,
-}
-
-/// Settle what [`build_executables`] would compile for `release` with
-/// [`BuildLock::Shipped`], without building it. Works in `work_dir`, which
-/// is removed afterwards.
-pub(crate) async fn resolve_build<Reporter: self::Reporter + 'static>(
+/// The executables a build of `release` with [`ShippedLock::Required`]
+/// produces, without building it. Works in `work_dir`, which is removed
+/// afterwards.
+pub(crate) async fn resolve_bins<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
     work_dir: &Path,
-) -> Result<ResolvedBuild> {
-    let resolved = resolve_build_in::<Reporter>(config, http_client, release, work_dir).await;
+) -> Result<Vec<String>> {
+    let resolved = resolve_bins_in::<Reporter>(config, http_client, release, work_dir).await;
     let _ = fs::remove_dir_all(work_dir);
     resolved
 }
 
-async fn resolve_build_in<Reporter: self::Reporter + 'static>(
+async fn resolve_bins_in<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
     work_dir: &Path,
-) -> Result<ResolvedBuild> {
+) -> Result<Vec<String>> {
     let build_dir = work_dir.join("build");
     unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, &build_dir).await?;
     let build_dir = dunce::canonicalize(&build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
+    require_shipped_lock(&build_dir, release)?;
     let manifest = build_dir.join("Cargo.toml");
     provision_toolchain::<Reporter>(config, &http_client, &build_dir, &manifest).await?;
-    let context =
-        InstallContext { config, http_client, lockfile_only: true, frozen_lockfile: false };
-    let prepared = prepare::<Reporter>(
-        context,
-        vec![build_dir.clone()],
-        Some(build_dir.clone()),
-        CargoLockfilePolicy::UseExisting,
-    )
-    .await?;
-    let cargo_lock = prepared
-        .into_iter()
-        .next()
-        .expect("one workspace was prepared")
-        .lock;
     let metadata =
         super::lockfile::read_cargo_metadata_for_manifest(&manifest, Some(&build_dir)).await?;
     let bins = default_bins(&metadata, &release.name)?;
     if bins.is_empty() {
         return Err(miette::miette!("crate {} has no executables", release.name));
     }
-    Ok(ResolvedBuild { cargo_lock, bins })
+    Ok(bins)
+}
+
+fn require_shipped_lock(build_dir: &Path, release: &CrateRelease) -> Result<()> {
+    if build_dir.join("Cargo.lock").is_file() {
+        return Ok(());
+    }
+    Err(miette::miette!(
+        "crate {} {} is published without a Cargo.lock, so pnpm cannot lock the crates its build compiles",
+        release.name,
+        release.version,
+    ))
 }
 
 /// What `cargo metadata` reports about a package.
@@ -447,15 +429,9 @@ fn built_executables(messages: &str, manifest: &Path) -> Vec<PathBuf> {
 /// tell a registry build from a checkout by that, as the one of `dylint`
 /// does. The configuration in the user's Cargo home, which names such
 /// things as the linker, is passed on by path.
-///
-/// Without `locked`, Cargo completes the `Cargo.lock` in the build
-/// directory from the vendored crates.
-fn compile(cargo: &Path, (build_dir, locked): (&Path, bool), crate_name: &str) -> Result<String> {
+fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
     let mut command = Command::new(cargo);
-    command.args(["build", "--release", "--offline", "--bins"]);
-    if locked {
-        command.arg("--locked");
-    }
+    command.args(["build", "--release", "--locked", "--offline", "--bins"]);
     command.arg("--message-format=json-render-diagnostics");
     command
         .arg("--target-dir")

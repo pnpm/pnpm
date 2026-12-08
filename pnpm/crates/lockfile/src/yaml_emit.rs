@@ -7,7 +7,7 @@
 //! - **`blankLines`**, a blank line separates the entries of the top-level map
 //!   and of the `packages:` / `importers:` / `snapshots:` maps.
 //! - **single-line keys**, `cpu`, `engines`, `os`, `libc`, and `resolution`
-//!   (unless its `type` is `variations`/`binary`/`crate`) render in flow style on one
+//!   (unless its `type` is `variations`/`binary`) render in flow style on one
 //!   line; everything else renders in block style.
 //! - **single-quote scalar style**, ambiguous scalars (`'9.0'`, `'>=10'`,
 //!   `'@scope/name@1.0.0'`) are single-quoted, matching `js-yaml`'s default

@@ -24,7 +24,6 @@ fn locked_resolution() -> CrateResolution {
     CrateResolution {
         integrity: "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap(),
         bin: vec!["cargo-nextest".to_string()],
-        crates: std::collections::BTreeMap::new(),
     }
 }
 
@@ -42,9 +41,9 @@ async fn the_locked_release_is_kept_without_building() {
     let opts = ResolveOptions {
         refresh: ResolutionRefreshOptions {
             current_pkg: Some(CurrentPkg {
-                id: "cargo-nextest@crate:cargo-nextest@0.9.100".to_string().into(),
+                id: "cargo-nextest@crate:0.9.100".to_string().into(),
                 name: Some("cargo-nextest".to_string()),
-                version: Some("cargo-nextest@0.9.100".to_string()),
+                version: Some("0.9.100".to_string()),
                 resolution: LockfileResolution::Crate(locked_resolution()),
                 published_at: None,
                 manifest: None,
@@ -58,7 +57,7 @@ async fn the_locked_release_is_kept_without_building() {
         .await
         .unwrap()
         .expect("a crate is resolved");
-    assert_eq!(result.id.to_string(), "cargo-nextest@crate:cargo-nextest@0.9.100");
+    assert_eq!(result.id.to_string(), "cargo-nextest@crate:0.9.100");
     assert_eq!(result.resolution, LockfileResolution::Crate(locked_resolution()));
     assert_eq!(result.alias.as_deref(), Some("nextest"));
     let manifest = result.package.manifest.expect("a manifest");

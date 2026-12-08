@@ -103,6 +103,7 @@ pub fn main() -> ExitCode {
     stdio_inheritance::disable();
     install_report_handler();
     set_panic_hook();
+    state::set_init_hook(cargo_deps::crate_tool::register);
     // The launch verdict is resolved once and carried into the command:
     // re-reading the shim sidecar later could observe a concurrent shim
     // install or removal and disagree with the gate below (see

@@ -66,3 +66,20 @@ fn handles_multibyte_utf8_package_names() {
     assert_eq!(short_package_label("ä@https://example.invalid/a.tgz"), "ä (tarball)");
     assert_eq!(super::allow_build_key_from_ignored_build("ä@1.0.0"), "ä");
 }
+
+#[test]
+fn a_crate_tool_is_approved_by_its_name_and_version() {
+    let approvals = |entries: &[(&str, bool)]| {
+        let approvals = entries
+            .iter()
+            .map(|(key, allowed)| ((*key).to_string(), *allowed))
+            .collect();
+        super::AllowBuildPolicy::from_approvals(&approvals, false).unwrap()
+    };
+    let key = "fake-tool@crate:1.0.0";
+    assert_eq!(approvals(&[("fake-tool", true)]).check(key), Some(true));
+    assert_eq!(approvals(&[("fake-tool@1.0.0", true)]).check(key), Some(true));
+    assert_eq!(approvals(&[("fake-tool@2.0.0", true)]).check(key), None);
+    assert_eq!(approvals(&[("fake-tool", false)]).check(key), Some(false));
+    assert_eq!(approvals(&[]).check(key), None);
+}

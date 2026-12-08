@@ -1,5 +1,5 @@
-//! A `crate:` development dependency: a crate's executables, built from the
-//! crates `pnpm-lock.yaml` locks and linked into `node_modules/.bin`.
+//! A `crate:` development dependency: a crate's executables, built with the
+//! `Cargo.lock` it is published with and linked into `node_modules/.bin`.
 
 use crate::dlx_crate::{
     Release,
@@ -36,7 +36,26 @@ fn dep(version: &str, says: &str) -> Release {
     )
 }
 
-fn tool() -> Release {
+/// The checksum the index lists for `release`.
+fn checksum(release: &Release) -> String {
+    let line: serde_json::Value = serde_json::from_str(&release.index_line).unwrap();
+    line["cksum"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// `fake-tool` 1.0.0, which depends on `fake-dep` and ships the given
+/// `Cargo.lock`.
+fn tool(cargo_lock: Option<&str>) -> Release {
+    let mut files = vec![
+        (
+            "Cargo.toml",
+            "[package]\nname = \"fake-tool\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfake-dep = \"1\"\n",
+        ),
+        ("src/main.rs", "fn main() { println!(\"fake-tool says {}\", fake_dep::SAYS); }\n"),
+    ];
+    files.extend(cargo_lock.map(|cargo_lock| ("Cargo.lock", cargo_lock)));
     release(
         "fake-tool",
         "1.0.0",
@@ -49,13 +68,15 @@ fn tool() -> Release {
             "target": null,
             "kind": "normal",
         }]),
-        &[
-            (
-                "Cargo.toml",
-                "[package]\nname = \"fake-tool\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfake-dep = \"1\"\n",
-            ),
-            ("src/main.rs", "fn main() { println!(\"fake-tool says {}\", fake_dep::SAYS); }\n"),
-        ],
+        &files,
+    )
+}
+
+/// The `Cargo.lock` of `fake-tool` that locks `fake-dep` to `pinned`.
+fn cargo_lock(pinned: &Release) -> String {
+    format!(
+        "version = 4\n\n[[package]]\nname = \"fake-tool\"\nversion = \"1.0.0\"\ndependencies = [\n \"fake-dep\",\n]\n\n[[package]]\nname = \"fake-dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
+        checksum(pinned),
     )
 }
 
@@ -122,12 +143,12 @@ fn build_dirs(store: &Path) -> Vec<std::path::PathBuf> {
 }
 
 #[test]
-fn a_crate_tool_is_built_from_the_crates_the_lockfile_locks() {
+fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let mut registry = registry();
     let url = registry.url();
-    let older = dep("1.0.0", "older");
+    let pinned = dep("1.0.0", "pinned");
     let newer = dep("1.1.0", "newer");
-    let tool = tool();
+    let tool = tool(Some(&cargo_lock(&pinned)));
     let index_files = [
         registry
             .mock("GET", "/fa/ke/fake-tool")
@@ -136,14 +157,14 @@ fn a_crate_tool_is_built_from_the_crates_the_lockfile_locks() {
             .create(),
         registry
             .mock("GET", "/fa/ke/fake-dep")
-            .with_body(format!("{}\n{}\n", older.index_line, newer.index_line))
-            .expect(1)
+            .with_body(format!("{}\n{}\n", pinned.index_line, newer.index_line))
+            .expect(0)
             .create(),
     ];
     let downloads = [
         serve(&mut registry, "fake-tool", "1.0.0", &tool, 1),
-        serve(&mut registry, "fake-dep", "1.1.0", &newer, 1),
-        serve(&mut registry, "fake-dep", "1.0.0", &older, 0),
+        serve(&mut registry, "fake-dep", "1.0.0", &pinned, 1),
+        serve(&mut registry, "fake-dep", "1.1.0", &newer, 0),
     ];
     let root = project(
         &url,
@@ -151,22 +172,25 @@ fn a_crate_tool_is_built_from_the_crates_the_lockfile_locks() {
         "allowBuilds:\n  fake-tool: true\n",
     );
 
-    succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
+    let output = pnpm(&root, &["install", "--no-frozen-lockfile"]);
+    succeed(&output);
 
-    assert!(run_bin(&root, "fake-tool").contains("fake-tool says newer"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("matched no dependency"), "{stderr}");
+    assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     for expected in [
         "specifier: crate:fake-tool@1",
-        "fake-tool@crate:fake-tool@1.0.0",
+        "version: fake-tool@crate:1.0.0",
+        "fake-tool@crate:1.0.0:",
+        "bin: [fake-tool]",
         "type: crate",
-        "- fake-tool",
-        "fake-dep@1.1.0: sha256-",
     ] {
         assert!(lockfile.contains(expected), "{expected} in {lockfile}");
     }
-    assert!(!lockfile.contains("fake-dep@1.0.0"), "{lockfile}");
+    assert!(!lockfile.contains("fake-dep"), "{lockfile}");
 
-    // A repeat install keeps the locked crates.
+    // A repeat install keeps the locked release.
     succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
     assert_eq!(fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap(), lockfile);
 
@@ -179,28 +203,41 @@ fn a_crate_tool_is_built_from_the_crates_the_lockfile_locks() {
     fs::remove_dir_all(&builds[0]).unwrap();
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     assert_eq!(build_dirs(&store), builds);
-    assert!(run_bin(&root, "fake-tool").contains("fake-tool says newer"));
+    assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
     for mock in index_files.iter().chain(&downloads) {
         mock.assert();
     }
 }
 
 #[test]
+fn a_crate_published_without_a_cargo_lock_is_refused() {
+    let mut registry = registry();
+    let url = registry.url();
+    let tool = tool(None);
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", tool.index_line))
+        .create();
+    serve(&mut registry, "fake-tool", "1.0.0", &tool, 1);
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
+        "allowBuilds:\n  fake-tool: true\n",
+    );
+
+    let output = fail(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
+
+    assert!(output.contains("is published without a Cargo.lock"), "{output}");
+    let lockfile = root.path().join("project/pnpm-lock.yaml");
+    assert!(!lockfile.exists(), "{}", lockfile.display());
+}
+
+#[test]
 fn a_crate_tool_is_not_built_without_an_approval() {
     let mut registry = registry();
     let url = registry.url();
-    let tool = release(
-        "fake-tool",
-        "1.0.0",
-        &serde_json::json!([]),
-        &[
-            (
-                "Cargo.toml",
-                "[package]\nname = \"fake-tool\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
-            ),
-            ("src/main.rs", "fn main() {}\n"),
-        ],
-    );
+    let pinned = dep("1.0.0", "pinned");
+    let tool = tool(Some(&cargo_lock(&pinned)));
     registry
         .mock("GET", "/fa/ke/fake-tool")
         .with_body(format!("{}\n", tool.index_line))
